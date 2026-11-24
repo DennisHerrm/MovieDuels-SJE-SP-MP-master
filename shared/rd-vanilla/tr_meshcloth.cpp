@@ -1358,6 +1358,8 @@ namespace {
 		const float* bendK = nullptr;	// SJE: per link, old projection's bend fraction per substep (nullptr = work it out)
 		const float* linkAlpha = nullptr;	// SJE r_meshClothAirFree: per link, this step's XPBD compliance (nullptr = the group's)
 		bool liftGrad = false;	// SJE r_meshClothAirFree: a point over the lift limit takes the nearest way back under it (not straight down)
+		bool liftOpenAll = false;	// SJE r_meshClothAirPhys: the lift limit is open in every step (as liftAir 1), for cloth that hangs from the shoulders
+		const unsigned char* liftLow = nullptr;	// ... per point: 1 = it hangs from below the trunk (a hip skirt; MC_AIRPHYS_HIP): the limit stays closed
 		const float* freeP = nullptr;	// SJE r_meshClothAirFree: per point, how free in this step (nullptr = none is)
 		float	freeTether = 0.0f;		// ... 'tether' x (1 + this x freeP) for loose cloth
 		const unsigned char* wornWrap = nullptr, * wornUnder = nullptr;	// ... which points are worn cloth (g->wrap / g->under)
@@ -1714,13 +1716,14 @@ namespace {
 				// Only behind the edge the point hangs from (fully MC_LIFT_BEHIND behind it, not at all in front): a cape never
 				// tips forward over its wearer's head. Worn cloth (robes, layers under them) keeps the limit. Closed (runs,
 				// turns, spawns): as before.
-				if (sv.liftAir > 0.0f && !(sv.liftWrap && (sv.liftWrap[p] || sv.liftUnder[p]))) {
+				const float liftA = sv.liftOpenAll ? 1.0f : sv.liftAir;	// SJE r_meshClothAirPhys: open in every step
+				if (liftA > 0.0f && !(sv.liftWrap && (sv.liftWrap[p] || sv.liftUnder[p])) && !(sv.liftLow && sv.liftLow[p])) {
 					vec3_t ra;
 					mcSub(pp, &in->p[an * 3], ra);
 					const float behind = -mcDot(ra, sv.liftFwd), bw = MC_LIFT_BEHIND * in->linkScale;
-					if (behind > 0.0f) lim += sv.liftAir * (behind < bw ? behind / bw : 1.0f) * (sv.liftSlope + MC_LIFT_OPEN) * g->lraLen[p] * in->linkScale;
+					if (behind > 0.0f) lim += liftA * (behind < bw ? behind / bw : 1.0f) * (sv.liftSlope + MC_LIFT_OPEN) * g->lraLen[p] * in->linkScale;
 					if (sv.liftGrad && behind < bw && bw > 1e-3f) {
-						rampK = sv.liftAir * (sv.liftSlope + MC_LIFT_OPEN) * g->lraLen[p] * in->linkScale / bw;
+						rampK = liftA * (sv.liftSlope + MC_LIFT_OPEN) * g->lraLen[p] * in->linkScale / bw;
 						rampB = behind;
 						rampW = bw;
 					}
@@ -2206,6 +2209,13 @@ namespace {
 	// 98 % - the rules 99 %. A fall reaches 450 only from great heights.)
 	const float MC_AIRPHYS_UMAX = 450.0f;
 	const float MC_AIRPHYS_DAMP = 0.0f;		// how much of 'damp' stays
+	// The lift limit (how high over its attached edge a point may rise) is OPEN in every step, as r_meshClothLiftAir opens
+	// it at most: cloth may rise by its own length over the edge it hangs from, behind that edge (MC_LIFT_BEHIND) - never
+	// forward over its wearer. Not for worn cloth (as there), and not for cloth that hangs from the hips: its attached
+	// edge lies more than MC_AIRPHYS_HIP units under the top of the body's shapes (x the figure's size), the trunk is
+	// above that edge and it cannot flip up over it. (A cape's edge at the shoulders lies 5 - 10 under the top of the
+	// head, a hip skirt's 26 - 30.)
+	const float MC_AIRPHYS_HIP = 18.0f;
 	const float MC_FREE_LAND = 70.0f;	// units/s at weight 1 (a heavy cape of weight 1.5: 86)
 	const float MC_FREE_LAND_K = 0.6f;	// part of the excess taken away per substep, in full
 	const float MC_FREE_LAND_FADE = 1.0f;
@@ -4244,9 +4254,34 @@ namespace {
 		solve.xpbd = prm->xpbd;
 		solve.xpbdIters = prm->xpbdIters;
 		solve.liftLimit = prm->liftLimit < -1.5f ? -2.0f : prm->liftLimit;
-		if (prm->airPhys > 0.0f) {	// SJE r_meshClothAirPhys: no lift limit (the body's shapes hold the cloth)
+		if (prm->airPhys > 0.0f) {
+			// SJE r_meshClothAirPhys: the lift limit is open in every step (see MC_AIRPHYS_HIP) - a cape's end may flip up and
+			// over behind its wearer, never forward over him; worn cloth and cloth that hangs from the hips keep it closed.
 			bool keep = false;
-			if (!keep) solve.liftLimit = -1.0f;
+			if (!keep) {
+				solve.liftOpenAll = true;
+				if ((int)g->wrap.size() == g->numParticles && (int)g->under.size() == g->numParticles) { solve.liftWrap = g->wrap.data(); solve.liftUnder = g->under.data(); }
+				// cloth that hangs from the hips: by where its attached edge lies under the top of the body's shapes (not arms
+				// or held things: a raised saber is no head)
+				thread_local static std::vector<unsigned char> lowP;
+				float top = -1.0e9f;
+				for (int c = 0; c < ncaps; c++) {
+					if (caps[c].hard == 1 || caps[c].hard == 4) continue;
+					const float ha = mcDot(caps[c].a, in->up), hb = mcDot(caps[c].b, in->up);
+					const float hc = (ha > hb ? ha : hb) + caps[c].r;
+					if (hc > top) top = hc;
+				}
+				if (top > -1.0e8f && (int)g->lraAnchor.size() == g->numParticles && in->p.size() == (size_t)g->numParticles * 3) {
+					float hip = MC_AIRPHYS_HIP;
+					hip *= in->linkScale > 1e-3f ? in->linkScale : 1.0f;
+					lowP.assign(g->numParticles, 0);
+					for (int p = 0; p < g->numParticles; p++) {
+						const int an = g->lraAnchor[p];
+						if (an >= 0 && top - mcDot(&in->p[an * 3], in->up) > hip) lowP[p] = 1;
+					}
+					solve.liftLow = lowP.data();
+				}
+			}
 		}
 		solve.liftSlope = prm->liftSlope > 0.0f ? (prm->liftSlope < 1.0f ? prm->liftSlope : 1.0f) : 0.0f;
 		solve.floorOk = prm->floor ? 1 : 0;
@@ -4890,6 +4925,11 @@ namespace {
 				if (fl > 1e-3f) mcScale(solve.liftFwd, 1.0f / fl, solve.liftFwd); else solve.liftAir = 0.0f;
 				if ((int)g->wrap.size() == g->numParticles && (int)g->under.size() == g->numParticles) { solve.liftWrap = g->wrap.data(); solve.liftUnder = g->under.data(); }
 			}
+		}
+		if (solve.liftOpenAll && !(solve.liftAir > 0.0f)) {	// SJE r_meshClothAirPhys: (with liftAir > 0 it is set above)
+			mcMA(in->fwd, -mcDot(in->fwd, in->up), in->up, solve.liftFwd);
+			const float fl = mcLen(solve.liftFwd);
+			if (fl > 1e-3f) mcScale(solve.liftFwd, 1.0f / fl, solve.liftFwd); else solve.liftOpenAll = false;
 		}
 		// flutter (r_meshClothFlutter): the wind's strength also varies across the cloth, in ripples that travel
 		// along it (a phase from each particle's position and the time), so wind flaps a cape instead of
