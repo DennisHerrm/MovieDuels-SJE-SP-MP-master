@@ -2206,8 +2206,10 @@ namespace {
 	// as the tail-side rule was made for: with the saber lit the cape was beside him 73 / 85 / 74 / 20 % of the time).
 	// (450, not 600: with the lift the push on a wing that streams past its wearer at a small angle is about what the rules
 	// give at 3200 units/s; at 600 a lit saber's run backwards on t1_rail had the cape beside him 85 % of the time, at 450
-	// 98 % - the rules 99 %. A fall reaches 450 only from great heights.)
-	const float MC_AIRPHYS_UMAX = 450.0f;
+	// 98 % - the rules 99 %. And 350, not 450: Kylo's cloak in a storm lay in his body twice as often as with the rules,
+	// with 350 less often than with them, and his arm goes through it as often as with them; Vader's cape with a lit
+	// saber is beside him as often and no more in his body. A fall reaches 350 after 0.44 s - a held jump's end.)
+	const float MC_AIRPHYS_UMAX = 350.0f;
 	const float MC_AIRPHYS_DAMP = 0.0f;		// how much of 'damp' stays
 	// The lift limit (how high over its attached edge a point may rise) is OPEN in every step, as r_meshClothLiftAir opens
 	// it at most: cloth may rise by its own length over the edge it hangs from, behind that edge (MC_LIFT_BEHIND) - never
