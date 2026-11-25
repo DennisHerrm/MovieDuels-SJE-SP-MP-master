@@ -5552,6 +5552,21 @@ namespace {
 		float physSkin = MC_AIRPHYS_SKIN, physGain = MC_AIRPHYS_GAIN, physLiftK = MC_AIRPHYS_LIFT, physPocket = MC_AIRPHYS_POCKET, physUmax = MC_AIRPHYS_UMAX;
 		bool physBillow = true;	// (the billow push stays: the air that gets under a cape in a run - a point's own drag does not give that)
 		const bool wornCap = prm->wornAir < 1.0f && (int)g->wrap.size() == g->numParticles && (int)g->under.size() == g->numParticles;	// SJE r_meshClothWornAir
+		// SJE r_meshClothWornWind: the quarter was made for the TRAVEL wind of a run (a robe flew up and kinked at the hip);
+		// it took the weather wind as well, and a robe or a hip skirt hung like a column in a storm - a unit or two from
+		// its animated place. Worn OUTER cloth (it wraps its wearer and is no layer under other cloth) catches the wind
+		// by more: its cap rises from wornAir towards wornWind with the wind's share of the air against the wearer, over
+		// the ground - all wind in a stand, next to none in a run through still air. Layers under it stay in its lee.
+		float wornWindK = 0.0f;
+		const float wornWindV = Clamp01(prm->wornWind);
+		if (wornCap && wornWindV > prm->wornAir) {
+			vec3_t lw, lv;
+			mcAdd(prm->wind, prm->zoneWind, lw);
+			mcMA(lw, -mcDot(lw, in->up), in->up, lw);
+			mcMA(in->originVel, -mcDot(in->originVel, in->up), in->up, lv);
+			const float uw = mcLen(lw), uv = mcLen(lv);
+			if (uw > 1.0f) wornWindK = uw / (uw + uv);
+		}
 		bool sinkOn = prm->airFree > 0.0f;	// SJE r_meshClothAirFree: the air's drag on loose cloth's own way down (below)
 		float sinkV = MC_FREE_SINK;
 		// ... and the landing: how strongly, the speed allowed at weight 1, and the wearer's own speed up or down
@@ -5738,6 +5753,10 @@ namespace {
 						const float tkp = g->tether[p] * (1.0f / MC_AIR_TETHER);
 						float akp = tkp >= 1.0f ? 1.0f : tkp * tkp * tkp;
 						if (wornCap && (g->wrap[p] || g->under[p]) && akp > prm->wornAir) akp = prm->wornAir;
+						if (wornWindK > 0.0f && g->wrap[p] && (!g->under[p] || in->freeAir)) {	// SJE r_meshClothWornWind (its tether's part as it is, not cubed; under a free cape that is out in the wind there is no lee)
+							const float full = (tkp >= 1.0f ? 1.0f : tkp) * wornWindV;
+							if (full > akp) akp += (full - akp) * wornWindK;
+						}
 						const float lt = mcLen(relT), lr = mcLen(rel), um = (fcPt && fcPeak > 0.0f ? fcUmax * fcPeak : physUmax) * h;	// SJE r_meshClothFree
 						const float uk = lr > um && um > 0.0f ? um / lr : 1.0f;	// (beyond MC_AIRPHYS_UMAX the push grows no further)
 						const float cq = prm->dragQuad * physGain * (fcPt ? fcGain : 1.0f) * invW * akp * uk * uk;

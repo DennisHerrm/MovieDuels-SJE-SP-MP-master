@@ -161,6 +161,8 @@ struct mcParams_t {
 	float	wornAir = 0.25f;	// SJE r_meshClothWornAir: cloth worn round the body (a robe, a skirt: it wraps its wearer, who
 							//   stands in the wind's way) and loose layers under it catch at most this part of the travel
 							//   wind (dragQuad, billow), whatever their tether; 1 = all of it, as before
+	float	wornWind = 1.0f;	// SJE r_meshClothWornWind: ... but of WIND (weather, pushers) worn outer cloth catches up to this part:
+							//   its cap rises from wornAir towards it with the wind's share of the air against the wearer; 0 = as wornAir
 	int		shown = 1;		// SJE r_meshClothShown: 1 = what the character's skin has switched off takes no part: the body
 							//   shapes are fitted to the switched-on surfaces only, and switched-off cloth surfaces hold no
 							//   drawn cloth through the layer rule; 0 = as before (the model's own flags, all cloth)

@@ -4586,6 +4586,7 @@ static void MC_SolverParams(mcParams_t& prm)
 	static cvar_t* brz = nullptr;
 	static cvar_t* bil = nullptr;
 	static cvar_t* wna = nullptr;	// SJE r_meshClothWornAir
+	static cvar_t* wnw = nullptr;	// SJE r_meshClothWornWind
 	static cvar_t* shn = nullptr;	// SJE r_meshClothShown
 	static cvar_t* cfl = nullptr;	// SJE r_meshClothCarryFloor
 	static cvar_t* nro = nullptr;	// SJE r_meshClothNoRoom
@@ -4621,6 +4622,7 @@ static void MC_SolverParams(mcParams_t& prm)
 		brz = ri.Cvar_Get("r_meshClothBreeze", "1", CVAR_ARCHIVE_ND, "A light, slowly wandering breeze sways hanging mesh cloth near the camera (strength); 0 off");
 		bil = ri.Cvar_Get("r_meshClothBillow", "1", CVAR_ARCHIVE_ND, "Mesh cloth fills out in the air stream of its wearer's travel, most a third of the way down its length (strength); 0 off");
 		wna = ri.Cvar_Get("r_meshClothWornAir", "0.25", CVAR_ARCHIVE_ND, "Mesh cloth worn round the body (a robe, a skirt) catches at most this part of the travel wind; 1 = all of it, as before");
+		wnw = ri.Cvar_Get("r_meshClothWornWind", "1", CVAR_ARCHIVE_ND, "Mesh cloth worn round the body (a robe, a skirt) catches up to this part of the WIND (weather, fans); its share rises from r_meshClothWornAir with the wind's part of the air against the wearer (0 = as r_meshClothWornAir)");
 		shn = ri.Cvar_Get("r_meshClothShown", "1", CVAR_ARCHIVE_ND, "Mesh cloth: what a character's skin has switched off takes no part - body shapes fitted to the switched-on surfaces only, hidden cloth holds no drawn cloth; 0 = as before");
 		cfl = ri.Cvar_Get("r_meshClothCarryFloor", "1", CVAR_ARCHIVE_ND, "Mesh cloth: the body carry takes worn cloth (a robe, a skirt, strips under it) down only as far as it has room above the floor, so it is not thrown out over the ground when its wearer drops into a crouch; 0 = as before");
 		nro = ri.Cvar_Get("r_meshClothNoRoom", "1", CVAR_ARCHIVE_ND, "Mesh cloth worn round the body (a robe, a skirt, strips under it) takes the shape its wearer's pose gives it while it has no room to hang (crouching, kneeling, sitting, lying); the value scales the pull, 0 = off");
@@ -4683,6 +4685,7 @@ static void MC_SolverParams(mcParams_t& prm)
 	prm.breeze = brz && brz->value > 0.0f ? brz->value : 0.0f;
 	prm.billow = bil && bil->value > 0.0f ? bil->value : 0.0f;
 	prm.wornAir = wna ? (wna->value > 0.0f ? (wna->value < 1.0f ? wna->value : 1.0f) : 0.0f) : 0.25f;
+	prm.wornWind = wnw ? wnw->value : 0.0f;
 	prm.shown = shn ? shn->integer : 1;
 	prm.carryFloor = cfl ? cfl->integer : 1;
 	prm.noRoom = nro ? (nro->value > 0.0f ? (nro->value < 8.0f ? nro->value : 8.0f) : 0.0f) : 1.0f;
