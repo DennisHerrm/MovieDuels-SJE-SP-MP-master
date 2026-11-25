@@ -4060,6 +4060,49 @@ namespace {
 		for (int w = 0; w < nw; w++) PlaneCollide(g, in, prm, prm->wallPt[w], prm->wallN[w]);
 	}
 
+	// SJE r_meshClothFree 4 (see MC_CAPE_FLING): the pull of a fast turn on a free cape, and the share of the turn it
+	// is carried along by. c1 = the attached edge's centre, up = the upright axis. A function of its own that is never
+	// inlined: the code of SpinLimit round the call stays what it was.
+#if defined(_MSC_VER)
+	__declspec(noinline)
+#else
+	__attribute__((noinline))
+#endif
+	static void FreeCapeTurn(const mcGroup_t* g, mcInstance_t* in, const mcParams_t* prm, const float* c1, const float* up, int dtMs) {
+		float ft = 0.0f, ff = 0.0f;
+		if (prm && (int)(prm->freeCape + 0.5f) == 4) { ft = MC_CAPE_TURN; ff = MC_CAPE_FLING; }
+		else if (prm && (int)(prm->freeCape + 0.5f) >= 5) { ft = MC_CAPE_TURN5; ff = MC_CAPE_FLING5; }
+		thread_local static std::vector<unsigned char> fp;
+		if ((ft > 0.0f || ff > 0.0f) && FreeCapePoints(g, prm, &fp)) {
+			// the turn of this step by the eased rate (60 ms, with its direction): a tremble to and fro is no turn
+			const float wStep = in->whirlRate * (3.14159265f / 180.0f) * (dtMs * 0.001f);
+			// ... and only a FAST turn counts (MC_CAPE_TURN_W0 .. W1 degrees/s): below that it is setting 1
+			const float fast = Clamp01((fabsf(in->whirlRate) - MC_CAPE_TURN_W0) / (MC_CAPE_TURN_W1 - MC_CAPE_TURN_W0));
+			const float ca = wStep * Clamp01(ft) * fast;
+			const float cs = cosf(ca), sn = sinf(ca);
+			// the pull is for a turn, not for circling: it goes as the circling rule comes in
+			const float tn = fabsf(in->whirlTurn);
+			const float fade = tn <= MC_WHIRL_TURN0 ? 1.0f : (tn >= MC_WHIRL_TURN1 ? 0.0f : (MC_WHIRL_TURN1 - tn) / (MC_WHIRL_TURN1 - MC_WHIRL_TURN0));
+			const float fl = ff * fade * fast * wStep * wStep;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
+			for (int p = 0; p < g->numParticles; p++) {
+				if (!fp[p] || g->freedom[p] <= 0.0f) continue;
+				const float w = Clamp01(g->freedom[p]);
+				float* pts[2] = { &in->p[p * 3], &in->prev[p * 3] };
+				for (int qi = 0; qi < 2; qi++) {
+					float* q = pts[qi];
+					vec3_t r, par, perp, side;
+					mcSub(q, c1, r);
+					mcScale(up, mcDot(r, up), par);
+					mcSub(r, par, perp);
+					mcCross(up, perp, side);
+					// (only the new position goes outwards: a push that stays as speed, not a shift)
+					const float out = qi == 0 ? 1.0f + fl * w : 1.0f;
+					for (int k = 0; k < 3; k++) q[k] = c1[k] + par[k] + (perp[k] * cs + side[k] * sn) * out;
+				}
+			}
+		}
+	}
+
 	void SpinLimit(const mcGroup_t* g, mcInstance_t* in, const std::vector<float>& target, int timeMs, float defSpin, const mcParams_t* prm) {
 		const size_t n3 = (size_t)g->numParticles * 3;
 		const int dtMs = timeMs - in->pinTime;
@@ -4224,40 +4267,7 @@ namespace {
 				angle -= ex;
 			}
 		}
-		{	// SJE r_meshClothFree 4 (see MC_CAPE_FLING)
-			float ft = 0.0f, ff = 0.0f;
-			if (prm && (int)(prm->freeCape + 0.5f) == 4) { ft = MC_CAPE_TURN; ff = MC_CAPE_FLING; }
-			else if (prm && (int)(prm->freeCape + 0.5f) >= 5) { ft = MC_CAPE_TURN5; ff = MC_CAPE_FLING5; }
-			thread_local static std::vector<unsigned char> fp;
-			if ((ft > 0.0f || ff > 0.0f) && FreeCapePoints(g, prm, &fp)) {
-				// the turn of this step by the eased rate (60 ms, with its direction): a tremble to and fro is no turn
-				const float wStep = in->whirlRate * (3.14159265f / 180.0f) * (dtMs * 0.001f);
-				// ... and only a FAST turn counts (MC_CAPE_TURN_W0 .. W1 degrees/s): below that it is setting 1
-				const float fast = Clamp01((fabsf(in->whirlRate) - MC_CAPE_TURN_W0) / (MC_CAPE_TURN_W1 - MC_CAPE_TURN_W0));
-				const float ca = wStep * Clamp01(ft) * fast;
-				const float cs = cosf(ca), sn = sinf(ca);
-				// the pull is for a turn, not for circling: it goes as the circling rule comes in
-				const float tn = fabsf(in->whirlTurn);
-				const float fade = tn <= MC_WHIRL_TURN0 ? 1.0f : (tn >= MC_WHIRL_TURN1 ? 0.0f : (MC_WHIRL_TURN1 - tn) / (MC_WHIRL_TURN1 - MC_WHIRL_TURN0));
-				const float fl = ff * fade * fast * wStep * wStep;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
-				for (int p = 0; p < g->numParticles; p++) {
-					if (!fp[p] || g->freedom[p] <= 0.0f) continue;
-					const float w = Clamp01(g->freedom[p]);
-					float* pts[2] = { &in->p[p * 3], &in->prev[p * 3] };
-					for (int qi = 0; qi < 2; qi++) {
-						float* q = pts[qi];
-						vec3_t r, par, perp, side;
-						mcSub(q, c1, r);
-						mcScale(up, mcDot(r, up), par);
-						mcSub(r, par, perp);
-						mcCross(up, perp, side);
-						// (only the new position goes outwards: a push that stays as speed, not a shift)
-						const float out = qi == 0 ? 1.0f + fl * w : 1.0f;
-						for (int k = 0; k < 3; k++) q[k] = c1[k] + par[k] + (perp[k] * cs + side[k] * sn) * out;
-					}
-				}
-			}
-		}
+		FreeCapeTurn(g, in, prm, c1, up, dtMs);	// SJE r_meshClothFree 4
 		// angular inertia scale: the attached edge's turn this frame (whatever turned it: the body
 		// turning, the legs re-facing or the torso aiming, it is read from the posed attachment
 		// itself) carries the free cloth along by 'turn', position and velocity alike; the cloth
