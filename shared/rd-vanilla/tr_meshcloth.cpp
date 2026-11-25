@@ -114,6 +114,7 @@ namespace {
 		float			ring = 0.0f;		// 'ring D': second tether level - every point further down is tied rigidly to the nearest point D units (along the cloth) below the attached edge
 		float			armGap = 0.0f;	// SJE 'armgap G': arms keep G units more off this cloth, push it out in bigger steps, every substep (a cloak over the arms)
 		float			freeC = 0.0f;	// SJE 'free F': over 0 = a free cape (r_meshClothFree; see MC_CAPE_UMAX)
+		float			backstop = -1.0f;	// SJE 'backstop D': 0 or more = a point does not go further than D units behind its animated place (r_meshClothBackstop)
 		float			bell = 0.0f;		// 'bell B': 0..1 the free cloth's animated spot is its bind shape carried by the hip bone alone (a rigid bell), blended in by B x freedom
 		float			spring = 0.0f, springFade = 0.0f;	// 'spring S A': pull per 16 ms toward the animated spot, S x exp(-A x metres along the cloth from the attached edge)
 		bool			wrap = false;		// 'wrap': cloth on a grid ('proxy N') is drawn from the grid's triangles (each drawn vertex bound to the nearest few)
@@ -1385,6 +1386,8 @@ namespace {
 		bool liftOpenAll = false;	// SJE r_meshClothAirPhys: the lift limit is open in every step (as liftAir 1), for cloth that hangs from the shoulders
 		const unsigned char* liftLow = nullptr;	// ... per point: 1 = it hangs from below the trunk (a hip skirt; MC_AIRPHYS_HIP): the limit stays closed
 		const unsigned char* liftFree = nullptr;	// SJE r_meshClothFree: per point, 1 = no lift limit
+		const float* backD = nullptr;	// SJE r_meshClothBackstop: per point, 0 or more = units it may go behind its animated place (under 0: no backstop)
+		const float* backN = nullptr;	// ... and the animated surface's outward normal there, at the end of the substep
 		const float* freeP = nullptr;	// SJE r_meshClothAirFree: per point, how free in this step (nullptr = none is)
 		float	freeTether = 0.0f;		// ... 'tether' x (1 + this x freeP) for loose cloth
 		const unsigned char* wornWrap = nullptr, * wornUnder = nullptr;	// ... which points are worn cloth (g->wrap / g->under)
@@ -1850,6 +1853,17 @@ namespace {
 #ifdef MC_DEBUG
 				g_mcDbgTether++;
 #endif
+			}
+			// SJE 'backstop D' (r_meshClothBackstop): worn cloth - a skirt round the hips, a sleeve - stays in front of its own
+			// animated place: not further than D units behind the plane through its animated spot, across the animated
+			// surface's normal. The body is behind that surface by the model's own skinning, whatever the body shapes catch:
+			// a hip skirt pressed on the legs by a storm had a leg poke through a coarse triangle for a second or two.
+			if (sv.backD && sv.backD[p] >= 0.0f) {
+				const float* bn = &sv.backN[p * 3];
+				vec3_t bd;
+				mcSub(pp, t, bd);
+				const float behind = -mcDot(bd, bn) - sv.backD[p];
+				if (behind > 0.0f) mcMA(pp, behind, bn, pp);
 			}
 		}
 		if (sv.faceCol & 1) { if (sv.faceNow) FaceCollide(g, in, caps, ncaps, sv.overArms, sv.rest, sv.ease, sv.limbLie, sv.armGapOn); }	// SJE: triangles against the whole body (covers the edges too)
@@ -5532,6 +5546,53 @@ namespace {
 			const float t1 = (float)(s + 1) / sub;
 			if (s > 0) in->targetSub.assign(in->target.begin(), in->target.end());
 			for (size_t i = 0; i < tgtTo.size(); i++) in->target[i] = tgtFrom[i] + (tgtTo[i] - tgtFrom[i]) * t1;
+			{	// SJE 'backstop D' (r_meshClothBackstop; see SolveConstraints)
+				thread_local static std::vector<float> bsD, bsN, bsSign;
+				if (s == 0) {
+					bsD.clear();
+					bool on = prm->backstop > 0.0f && (int)g->partSurf.size() == g->numParticles;
+					if (on) {
+						bool any = false;
+						for (const mcDef_t* d : g->defs) if (d && d->backstop >= 0.0f) { any = true; break; }
+						if (any) {
+							bsD.assign((size_t)g->numParticles, -1.0f);
+							for (int p = 0; p < g->numParticles; p++) {
+								const int si = g->partSurf[p];
+								if (g->freedom[p] > 0.0f && si >= 0 && si < (int)g->defs.size() && g->defs[si]) bsD[p] = g->defs[si]->backstop;
+							}
+						}
+					}
+				}
+				solve.backD = nullptr; solve.backN = nullptr;
+				if (!bsD.empty()) {
+					// the animated cloth's normals at the end of this substep (by area), for the triangles that have such a point
+					bsN.assign((size_t)g->numParticles * 3, 0.0f);
+					const int nt = (int)(g->tris.size() / 3);
+					for (int ti = 0; ti < nt; ti++) {
+						const int a = g->tris[ti * 3], b = g->tris[ti * 3 + 1], c = g->tris[ti * 3 + 2];
+						if (bsD[a] < 0.0f && bsD[b] < 0.0f && bsD[c] < 0.0f) continue;
+						vec3_t e1, e2, nn;
+						mcSub(&in->target[b * 3], &in->target[a * 3], e1);
+						mcSub(&in->target[c * 3], &in->target[a * 3], e2);
+						mcCross(e1, e2, nn);
+						mcAdd(&bsN[a * 3], nn, &bsN[a * 3]); mcAdd(&bsN[b * 3], nn, &bsN[b * 3]); mcAdd(&bsN[c * 3], nn, &bsN[c * 3]);
+					}
+					// 'outwards' = away from the wearer's upright axis, decided per surface (a mesh is wound one way)
+					bsSign.assign(g->defs.size(), 0.0f);
+					for (int p = 0; p < g->numParticles; p++) {
+						if (bsD[p] < 0.0f) continue;
+						if (mcNorm(&bsN[p * 3]) < 1e-6f) { bsD[p] = -1.0f; continue; }	// (no surface there: no backstop)
+						vec3_t ro;
+						mcSub(&in->target[p * 3], in->lastOrigin, ro);
+						mcMA(ro, -mcDot(ro, in->up), in->up, ro);
+						bsSign[g->partSurf[p]] += mcDot(&bsN[p * 3], ro);
+					}
+					for (int p = 0; p < g->numParticles; p++) {
+						if (bsD[p] >= 0.0f && bsSign[g->partSurf[p]] < 0.0f) mcScale(&bsN[p * 3], -1.0f, &bsN[p * 3]);
+					}
+					solve.backD = bsD.data(); solve.backN = bsN.data();
+				}
+			}
 			if (heavy) {
 				// SJE: each point's animated spot at the end of this substep ('bell' blended in)
 				for (int p = 0; p < g->numParticles; p++) {
@@ -6998,6 +7059,7 @@ int MC_LoadConfig(const char* text) {
 			else if (!Q_stricmp(tok, "armgap")) { d.armGap = (float)atof(COM_ParseExt(&p, qfalse)); if (d.armGap < 0.0f) d.armGap = 0.0f; if (d.armGap > 4.0f) d.armGap = 4.0f; }	// SJE
 			else if (!Q_stricmp(tok, "wrap")) d.wrap = true;
 			else if (!Q_stricmp(tok, "free")) d.freeC = Clamp01((float)atof(COM_ParseExt(&p, qfalse)));	// SJE r_meshClothFree
+			else if (!Q_stricmp(tok, "backstop")) { d.backstop = (float)atof(COM_ParseExt(&p, qfalse)); if (d.backstop < 0.0f) d.backstop = 0.0f; if (d.backstop > 20.0f) d.backstop = 20.0f; }	// SJE r_meshClothBackstop
 			else if (!Q_stricmp(tok, "spring")) {
 				d.spring = (float)atof(COM_ParseExt(&p, qfalse)); d.springFade = (float)atof(COM_ParseExt(&p, qfalse));
 				d.spring = d.spring < 0.0f ? 0.0f : (d.spring > 0.9f ? 0.9f : d.spring);
