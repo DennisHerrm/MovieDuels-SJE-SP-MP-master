@@ -3702,6 +3702,7 @@ static void MC_SolverParams(mcParams_t& prm)
 	static cvar_t* bil = nullptr;
 	static cvar_t* wna = nullptr;	// SJE r_meshClothWornAir
 	static cvar_t* wnw = nullptr;	// SJE r_meshClothWornWind
+	static cvar_t* fct = nullptr;	// SJE r_meshClothFreeCut
 	static cvar_t* shn = nullptr;	// SJE r_meshClothShown
 	static cvar_t* cfl = nullptr;	// SJE r_meshClothCarryFloor
 	static cvar_t* nro = nullptr;	// SJE r_meshClothNoRoom
@@ -3738,6 +3739,7 @@ static void MC_SolverParams(mcParams_t& prm)
 		bil = ri.Cvar_Get("r_meshClothBillow", "1", CVAR_ARCHIVE_ND);
 		wna = ri.Cvar_Get("r_meshClothWornAir", "0.25", CVAR_ARCHIVE_ND);
 		wnw = ri.Cvar_Get("r_meshClothWornWind", "1", CVAR_ARCHIVE_ND);
+		fct = ri.Cvar_Get("r_meshClothFreeCut", "1", CVAR_ARCHIVE_ND);
 		shn = ri.Cvar_Get("r_meshClothShown", "1", CVAR_ARCHIVE_ND);
 		cfl = ri.Cvar_Get("r_meshClothCarryFloor", "1", CVAR_ARCHIVE_ND);
 		nro = ri.Cvar_Get("r_meshClothNoRoom", "1", CVAR_ARCHIVE_ND);
@@ -3801,6 +3803,7 @@ static void MC_SolverParams(mcParams_t& prm)
 	prm.billow = bil && bil->value > 0.0f ? bil->value : 0.0f;
 	prm.wornAir = wna ? (wna->value > 0.0f ? (wna->value < 1.0f ? wna->value : 1.0f) : 0.0f) : 0.25f;
 	prm.wornWind = wnw ? wnw->value : 0.0f;
+	prm.freeCut = fct ? fct->value : 0.0f;
 	prm.shown = shn ? shn->integer : 1;
 	prm.carryFloor = cfl ? cfl->integer : 1;
 	prm.noRoom = nro ? (nro->value > 0.0f ? (nro->value < 8.0f ? nro->value : 8.0f) : 0.0f) : 1.0f;

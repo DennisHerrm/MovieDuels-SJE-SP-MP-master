@@ -357,6 +357,9 @@ namespace {
 		bool				freeAir = false;		// SJE r_meshClothFree: this step there is wind over MC_CAPE_LAYER_U1 - a free cape is left out of the layer rule
 		float				capeCarry = 0.0f;		// SJE r_meshClothFree: the share of his level travel that carries a free cape's sheets (MC_CAPE_CARRY; set in Step)
 		std::vector<unsigned char>	capeCarryP;		// ... and the points it carried in this frame (empty: none)
+		std::vector<float>	capeRest;			// SJE r_meshClothFreeCut: per link, the length a free cape's own cut has (under 0: the animated mesh's)
+		std::vector<float>	capeLra, capeRing;	// ... per point, the two length limits that go with that cut (under 0: none)
+		bool				capeRestOn = false;	// ... and whether the solver takes them
 		vec3_t				capeCarryF = {};		// ... and the way his travel does NOT carry it: where its attached edge faces (level, unit; set in Step)
 		std::vector<float>	linkAlphaAir;			// ... this step's link compliances (the bend links give)
 		std::vector<float>	expoP;					// SJE r_meshClothAirFree: per point, how far the air's eddies reach it (see MC_TURB_WALL)
@@ -1391,6 +1394,8 @@ namespace {
 		const unsigned char* liftLow = nullptr;	// ... per point: 1 = it hangs from below the trunk (a hip skirt; MC_AIRPHYS_HIP): the limit stays closed
 		const unsigned char* liftFree = nullptr;	// SJE r_meshClothFree: per point, 1 = no lift limit
 		const float* backD = nullptr;	// SJE r_meshClothBackstop: per point, 0 or more = units it may go behind its animated place (under 0: no backstop)
+		const float* linkRest = nullptr;	// SJE r_meshClothFreeCut: per link, 0 or more = its rest length (under 0: the animated mesh's, as before)
+		const float* cutLra = nullptr, * cutRing = nullptr;	// ... per point, the kept length limits (a floor; under 0: none)
 		const float* backN = nullptr;	// ... and the animated surface's outward normal there, at the end of the substep
 		const float* freeP = nullptr;	// SJE r_meshClothAirFree: per point, how free in this step (nullptr = none is)
 		float	freeTether = 0.0f;		// ... 'tether' x (1 + this x freeP) for loose cloth
@@ -1644,7 +1649,7 @@ namespace {
 					float* pa = &in->p[a * 3], * pb = &in->p[b * 3];
 					vec3_t dT, d;
 					mcSub(&in->target[b * 3], &in->target[a * 3], dT);
-					const float rest = mcLen(dT);
+					const float rest = sv.linkRest && sv.linkRest[l] >= 0.0f ? sv.linkRest[l] : mcLen(dT);	// SJE r_meshClothFreeCut
 					mcSub(pb, pa, d);
 					const float len = mcLen(d);
 					if (len < 1e-5f) continue;
@@ -1667,7 +1672,7 @@ namespace {
 				float* pa = &in->p[a * 3], * pb = &in->p[b * 3];
 				vec3_t dT, d;
 				mcSub(&in->target[b * 3], &in->target[a * 3], dT);
-				const float rest = mcLen(dT);
+				const float rest = sv.linkRest && sv.linkRest[l] >= 0.0f ? sv.linkRest[l] : mcLen(dT);	// SJE r_meshClothFreeCut
 				mcSub(pb, pa, d);
 				const float len = mcLen(d);
 				if (len < 1e-5f) continue;
@@ -1709,6 +1714,7 @@ namespace {
 				float maxLen = g->lraLen[p] * in->linkScale;
 				const float animLen = mcLen(dt);
 				if (animLen > maxLen) maxLen = animLen;
+				if (sv.cutLra && sv.cutLra[p] > maxLen) maxLen = sv.cutLra[p];	// SJE r_meshClothFreeCut
 				maxLen *= 1.03f;
 				const float len = mcLen(d);
 				if (len > maxLen && len > 1e-5f) mcMA(&in->p[an * 3], maxLen / len, d, pp);
@@ -1724,6 +1730,7 @@ namespace {
 					float maxLen = g->ringLen[p] * in->linkScale * sv.ringGive;	// SJE r_meshClothTurnCalm: x ringGive
 					const float animLen = mcLen(dt);
 					if (animLen > maxLen) maxLen = animLen;
+					if (sv.cutRing && sv.cutRing[p] * sv.ringGive > maxLen) maxLen = sv.cutRing[p] * sv.ringGive;	// SJE r_meshClothFreeCut
 					const float len = mcLen(d);
 					if (len > maxLen && len > 1e-5f) mcMA(&in->p[rn * 3], maxLen / len, d, pp);
 				}
@@ -2315,6 +2322,23 @@ namespace {
 	// and backwards a cape trails behind its wearer by his own travel, wind or not - carried there too, a sprint with
 	// the storm in his back had the cape up over his shoulders twice as often (36 % of the sprint against 16 %).
 	const float MC_CAPE_CARRY = 1.0f;
+	// A free cape keeps its own cut (r_meshClothFreeCut). Every link's rest length is the distance its two points have
+	// in the animated mesh of the moment - the cloth is as the pose cuts it. A cape is skinned to several bones, the
+	// lower part to hips and legs: in a side step the game turns the hips up to 60 degrees towards the step under the
+	// shoulders, and the animated cape is twisted - of the 133 edges of its free part 46 grew by more than 5 % and 40
+	// shrank, 0.72 .. 1.43 x. The cloth took exactly those lengths, and a sheet of triangles with given edge lengths
+	// has no choice in its plane: its hem went where the animated hem went, 20 - 30 units to the side within a quarter
+	// of a second - in a storm as readily against the wind as with it. So the cut is taken while the wearer STANDS
+	// (under MC_CAPE_CUT_V units/s over the ground and MC_CAPE_CUT_W degrees/s of turn; eased towards the animated
+	// mesh's lengths over MC_CAPE_CUT_T seconds) and kept while he moves. The two length limits belong to the cut:
+	// 'never further from the attached edge than the cloth is long' and the 'ring' are the modelled length x the
+	// animated mesh's size of the frame, so in a side step they shrank with the animation - with the links alone
+	// kept, the cloth was squeezed between its links and these limits and buckled up over its wearer's shoulders (a
+	// third of the time in a storm). Both keep their stand values with the links, as a floor. With the setting 1
+	// this holds in wind only (as for the layer rule: MC_CAPE_LAYER_U1); without wind the lengths go back to the
+	// animated mesh's within MC_CAPE_CUT_BACK seconds. (The lengths of the modelled shape throughout made a tent of
+	// a cape that is modelled as a cone.)
+	const float MC_CAPE_CUT_T = 0.5f, MC_CAPE_CUT_BACK = 0.3f, MC_CAPE_CUT_V = 30.0f, MC_CAPE_CUT_W = 90.0f;
 	const float MC_CAPE_TWIST = 0.0f;		// degrees/s of the attached edge's turn beyond which the cloth is carried along rigidly (0 = r_meshClothTwistFree)
 	// r_meshClothFree 4. Simulated in the world alone, the hem of a cape stays behind when its wearer turns fast and is
 	// then dragged round by the cloth above it, whose pull points inwards: the cape winds round him at the radius it
@@ -5530,6 +5554,57 @@ namespace {
 			animSum += mcLen(d);
 		}
 		in->linkScale = g->bindLinkSum > 1e-3f ? animSum / g->bindLinkSum : 1.0f;
+		{	// SJE r_meshClothFreeCut: a free cape keeps the cut it has while its wearer stands (see MC_CAPE_CUT_T)
+			solve.linkRest = nullptr; solve.cutLra = nullptr; solve.cutRing = nullptr;
+			const int cutMode = anyFc ? (int)prm->freeCut : 0;
+			if (cutMode <= 0) { in->capeRest.clear(); in->capeLra.clear(); in->capeRing.clear(); in->capeRestOn = false; }
+			else {
+				const size_t nl = g->linkA.size();
+				const int np = g->numParticles;
+				if (in->capeRest.size() != nl || (int)in->capeLra.size() != np) {
+					in->capeRest.assign(nl, -1.0f); in->capeLra.assign(np, -1.0f); in->capeRing.assign(np, -1.0f);
+					in->capeRestOn = false;
+				}
+				vec3_t lv;
+				mcMA(in->originVel, -mcDot(in->originVel, in->up), in->up, lv);
+				const bool cutAir = in->freeAir || cutMode >= 2;
+				float k;	// how far this step takes the cut towards the animated mesh's
+				if (!cutAir) k = in->capeRestOn ? 1.0f - expf(-MC_DT / MC_CAPE_CUT_BACK) : 1.0f;
+				else k = mcLen(lv) < MC_CAPE_CUT_V && in->turnRate < MC_CAPE_CUT_W ? 1.0f - expf(-MC_DT / MC_CAPE_CUT_T) : 0.0f;
+				float worst = 0.0f;
+				for (size_t l = 0; l < nl; l++) {
+					const int a = g->linkA[l], b = g->linkB[l];
+					float& r = in->capeRest[l];
+					if (!fcP[a] || !fcP[b] || g->freedom[a] < 0.99f || g->freedom[b] < 0.99f) { r = -1.0f; continue; }
+					vec3_t d;
+					mcSub(&tgtTo[b * 3], &tgtTo[a * 3], d);
+					const float len = mcLen(d);
+					if (r < 0.0f || k >= 1.0f) r = len;
+					else r += (len - r) * k;
+					const float dev = fabsf(r - len);
+					if (dev > worst) worst = dev;
+				}
+				const bool haveRing = (int)g->ringAnchor.size() == np && (int)g->ringLen.size() == np;
+				for (int p = 0; p < np; p++) {
+					if (!fcP[p]) { in->capeLra[p] = -1.0f; in->capeRing[p] = -1.0f; continue; }
+					for (int w = 0; w < 2; w++) {	// the limit from the attached edge, the limit from the ring
+						const int an = w == 0 ? g->lraAnchor[p] : haveRing ? g->ringAnchor[p] : -1;
+						float& r = w == 0 ? in->capeLra[p] : in->capeRing[p];
+						if (an < 0) { r = -1.0f; continue; }
+						vec3_t d;
+						mcSub(&tgtTo[p * 3], &tgtTo[an * 3], d);
+						float now = (w == 0 ? g->lraLen[p] : g->ringLen[p]) * in->linkScale;
+						const float al = mcLen(d);
+						if (al > now) now = al;
+						if (r < 0.0f || k >= 1.0f) r = now;
+						else r += (now - r) * k;
+					}
+				}
+				if (cutAir) in->capeRestOn = true;
+				else if (in->capeRestOn && worst < 0.02f) in->capeRestOn = false;
+				if (in->capeRestOn) { solve.linkRest = in->capeRest.data(); solve.cutLra = in->capeLra.data(); solve.cutRing = in->capeRing.data(); }
+			}
+		}
 
 		in->target.resize(tgtTo.size());
 		in->push.resize(tgtTo.size());
