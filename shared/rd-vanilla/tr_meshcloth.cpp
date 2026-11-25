@@ -4174,7 +4174,6 @@ namespace {
 			WhirlCount(in->whirlTurn, in->whirlBack, da, dts, MC_WHIRL_TURN1 * MC_WHIRL_CAP);
 		}
 		if (angle == 0.0f) { in->twistRun = 0.0f; return; }
-		const float fullTurn = angle;	// SJE r_meshClothFree 4: this frame's whole turn (the rigid carry below takes its part off 'angle')
 		// a turn faster than MC_TWIST_FREE deg/s (the player's body snapping round with the camera,
 		// an instant re-face in an animation) carries the cloth by the excess
 		{
@@ -4228,12 +4227,14 @@ namespace {
 			else if (prm && (int)(prm->freeCape + 0.5f) >= 5) { ft = MC_CAPE_TURN5; ff = MC_CAPE_FLING5; }
 			thread_local static std::vector<unsigned char> fp;
 			if ((ft > 0.0f || ff > 0.0f) && FreeCapePoints(g, prm, &fp)) {
-				const float ca = angle * Clamp01(ft);
+				// the turn of this step by the eased rate (60 ms, with its direction): a tremble to and fro is no turn
+				const float wStep = in->whirlRate * (3.14159265f / 180.0f) * (dtMs * 0.001f);
+				const float ca = wStep * Clamp01(ft);
 				const float cs = cosf(ca), sn = sinf(ca);
 				// the pull is for a turn, not for circling: it goes as the circling rule comes in
 				const float tn = fabsf(in->whirlTurn);
 				const float fade = tn <= MC_WHIRL_TURN0 ? 1.0f : (tn >= MC_WHIRL_TURN1 ? 0.0f : (MC_WHIRL_TURN1 - tn) / (MC_WHIRL_TURN1 - MC_WHIRL_TURN0));
-				const float fl = ff * fade * fullTurn * fullTurn;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
+				const float fl = ff * fade * wStep * wStep;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
 				for (int p = 0; p < g->numParticles; p++) {
 					if (!fp[p] || g->freedom[p] <= 0.0f) continue;
 					const float w = Clamp01(g->freedom[p]);
