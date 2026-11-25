@@ -2283,6 +2283,9 @@ namespace {
 	const float MC_CAPE_TURN = 0.3f;
 	const float MC_CAPE_FLING = 0.12f;
 	const float MC_CAPE_TURN5 = 0.5f, MC_CAPE_FLING5 = 0.15f;	// r_meshClothFree 5: the same, stronger
+	// ... for a FAST turn only: from MC_CAPE_TURN_W0 degrees/s of the eased turn rate, in full from MC_CAPE_TURN_W1 (a
+	// saber swing turns the shoulders at 120 - 300, a stance that flickers leaves an eased rate under 100).
+	const float MC_CAPE_TURN_W0 = 200.0f, MC_CAPE_TURN_W1 = 400.0f;
 	const float MC_CAPE_BILLOW = 1.0f;		// x the billow push of a run (r_meshClothBillow)
 	// (half: the pull to the animated bell held the cape to one shape - after a jump the hem now flips up over the
 	// shoulders, in a run it rides 8 units higher, a swing takes it further)
@@ -4229,12 +4232,14 @@ namespace {
 			if ((ft > 0.0f || ff > 0.0f) && FreeCapePoints(g, prm, &fp)) {
 				// the turn of this step by the eased rate (60 ms, with its direction): a tremble to and fro is no turn
 				const float wStep = in->whirlRate * (3.14159265f / 180.0f) * (dtMs * 0.001f);
-				const float ca = wStep * Clamp01(ft);
+				// ... and only a FAST turn counts (MC_CAPE_TURN_W0 .. W1 degrees/s): below that it is setting 1
+				const float fast = Clamp01((fabsf(in->whirlRate) - MC_CAPE_TURN_W0) / (MC_CAPE_TURN_W1 - MC_CAPE_TURN_W0));
+				const float ca = wStep * Clamp01(ft) * fast;
 				const float cs = cosf(ca), sn = sinf(ca);
 				// the pull is for a turn, not for circling: it goes as the circling rule comes in
 				const float tn = fabsf(in->whirlTurn);
 				const float fade = tn <= MC_WHIRL_TURN0 ? 1.0f : (tn >= MC_WHIRL_TURN1 ? 0.0f : (MC_WHIRL_TURN1 - tn) / (MC_WHIRL_TURN1 - MC_WHIRL_TURN0));
-				const float fl = ff * fade * wStep * wStep;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
+				const float fl = ff * fade * fast * wStep * wStep;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
 				for (int p = 0; p < g->numParticles; p++) {
 					if (!fp[p] || g->freedom[p] <= 0.0f) continue;
 					const float w = Clamp01(g->freedom[p]);
