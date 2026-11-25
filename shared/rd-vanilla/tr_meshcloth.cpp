@@ -2272,6 +2272,17 @@ namespace {
 	// in a swing (hem 23 units from its animated place instead of 13, at 52 from his axis instead of 42).
 	const int MC_CAPE_RULES = 1;			// bit 1: no turn-calm rule, bit 2: no circling rule
 	const float MC_CAPE_TWIST = 0.0f;		// degrees/s of the attached edge's turn beyond which the cloth is carried along rigidly (0 = r_meshClothTwistFree)
+	// r_meshClothFree 4. Simulated in the world alone, the hem of a cape stays behind when its wearer turns fast and is
+	// then dragged round by the cloth above it, whose pull points inwards: the cape winds round him at the radius it
+	// hangs at and swings out only when the turn is over. Here the turn's centrifugal pull acts on the free cloth
+	// (MC_CAPE_FLING x turn rate squared x the distance from the axis): it stands out sideways while he turns. For a
+	// turn, not for circling (it goes as the circling rule comes in). MC_CAPE_TURN: the share of the turn the free
+	// cloth is carried along by - without it the lower cape lags so far behind the upper that the wing is pinched
+	// where it leaves his back. (Half turn at 600 degrees/s: the hem's centre 38 units from the axis while he turns
+	// instead of 26; quick sweeps in a run: the hem trails as far as before.)
+	const float MC_CAPE_TURN = 0.3f;
+	const float MC_CAPE_FLING = 0.12f;
+	const float MC_CAPE_TURN5 = 0.5f, MC_CAPE_FLING5 = 0.15f;	// r_meshClothFree 5: the same, stronger
 	const float MC_CAPE_BILLOW = 1.0f;		// x the billow push of a run (r_meshClothBillow)
 	// (half: the pull to the animated bell held the cape to one shape - after a jump the hem now flips up over the
 	// shoulders, in a run it rides 8 units higher, a swing takes it further)
@@ -4163,6 +4174,7 @@ namespace {
 			WhirlCount(in->whirlTurn, in->whirlBack, da, dts, MC_WHIRL_TURN1 * MC_WHIRL_CAP);
 		}
 		if (angle == 0.0f) { in->twistRun = 0.0f; return; }
+		const float fullTurn = angle;	// SJE r_meshClothFree 4: this frame's whole turn (the rigid carry below takes its part off 'angle')
 		// a turn faster than MC_TWIST_FREE deg/s (the player's body snapping round with the camera,
 		// an instant re-face in an animation) carries the cloth by the excess
 		{
@@ -4208,6 +4220,36 @@ namespace {
 				if (prm) ex *= prm->twistCarry <= 0.0f ? 0.0f : (prm->twistCarry < 1.0f ? prm->twistCarry : 1.0f);
 				if (ex != 0.0f) RotateFree(g, in, c1, up, ex);
 				angle -= ex;
+			}
+		}
+		{	// SJE r_meshClothFree 4 (see MC_CAPE_FLING)
+			float ft = 0.0f, ff = 0.0f;
+			if (prm && (int)(prm->freeCape + 0.5f) == 4) { ft = MC_CAPE_TURN; ff = MC_CAPE_FLING; }
+			else if (prm && (int)(prm->freeCape + 0.5f) >= 5) { ft = MC_CAPE_TURN5; ff = MC_CAPE_FLING5; }
+			thread_local static std::vector<unsigned char> fp;
+			if ((ft > 0.0f || ff > 0.0f) && FreeCapePoints(g, prm, &fp)) {
+				const float ca = angle * Clamp01(ft);
+				const float cs = cosf(ca), sn = sinf(ca);
+				// the pull is for a turn, not for circling: it goes as the circling rule comes in
+				const float tn = fabsf(in->whirlTurn);
+				const float fade = tn <= MC_WHIRL_TURN0 ? 1.0f : (tn >= MC_WHIRL_TURN1 ? 0.0f : (MC_WHIRL_TURN1 - tn) / (MC_WHIRL_TURN1 - MC_WHIRL_TURN0));
+				const float fl = ff * fade * fullTurn * fullTurn;	// (turn rate x step)^2: the pull's way in this step, per unit from the axis
+				for (int p = 0; p < g->numParticles; p++) {
+					if (!fp[p] || g->freedom[p] <= 0.0f) continue;
+					const float w = Clamp01(g->freedom[p]);
+					float* pts[2] = { &in->p[p * 3], &in->prev[p * 3] };
+					for (int qi = 0; qi < 2; qi++) {
+						float* q = pts[qi];
+						vec3_t r, par, perp, side;
+						mcSub(q, c1, r);
+						mcScale(up, mcDot(r, up), par);
+						mcSub(r, par, perp);
+						mcCross(up, perp, side);
+						// (only the new position goes outwards: a push that stays as speed, not a shift)
+						const float out = qi == 0 ? 1.0f + fl * w : 1.0f;
+						for (int k = 0; k < 3; k++) q[k] = c1[k] + par[k] + (perp[k] * cs + side[k] * sn) * out;
+					}
+				}
 			}
 		}
 		// angular inertia scale: the attached edge's turn this frame (whatever turned it: the body
@@ -4370,7 +4412,8 @@ namespace {
 		if (anyFc) {
 			const int fcSet = (int)(prm->freeCape + 0.5f);
 			if (fcSet == 2) { fcRules = 0; fcSpring = 1.0f; }
-			else if (fcSet >= 3) { fcGain = 0.4f; fcBillow = 0.5f; fcUmax = 700.0f; }
+			else if (fcSet == 3) { fcGain = 0.4f; fcBillow = 0.5f; fcUmax = 700.0f; }
+			// (4, 5: the cape stands out in a turn - MC_CAPE_FLING in SpinLimit; the rest as setting 1)
 		}
 		in->capeArm = anyFc ? fcArm : 0.0f;
 		if (anyFc && fcLiftOff) {
