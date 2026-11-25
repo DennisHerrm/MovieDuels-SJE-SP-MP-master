@@ -2265,10 +2265,14 @@ namespace {
 	// MC_CAPE_PEAK x the cap (a gust's peak, a whipped hem).
 	const float MC_CAPE_UMAX = 450.0f;
 	const float MC_CAPE_PEAK = 1.5f;
-	// Air that goes ALONG a sheet: a sheet that flutters in it (a flag) is dragged by a tenth to a fifth of what air square
-	// to it does - not by the 2 % of smooth skin friction (MC_AIRPHYS_SKIN). With that a cape edge-on to a storm hung in its
-	// animated bell and did not move (t1_rail, turning on the spot: 70 degrees of the turn).
-	const float MC_CAPE_SKIN = 0.1f;
+	// Air that goes ALONG a sheet: a sheet that flutters in it (a flag) is dragged by an eighth to three tenths of what air
+	// square to it does (measured flags: a mean drag of 0.15 - 0.35 of their area, more for taller and heavier cloth; a
+	// plate square to the flow about 1.2) - not by the 2 % of smooth skin friction (MC_AIRPHYS_SKIN). With that a cape
+	// edge-on to a storm hung in its animated bell and did not move (t1_rail, turning on the spot: 70 degrees of the
+	// turn). A quarter, not a tenth: side-on to the storm with both hands on a lit saber - no arm at his side under the
+	// cape to hold it out into the wind - the cape lay flat on its wearer's back and stayed there, 33 - 84 % of a minute;
+	// with a quarter 14 - 15 %, the hem 16 units downwind instead of 4 - 12.
+	const float MC_CAPE_SKIN = 0.25f;
 	const float MC_CAPE_TAIL = 1.0f;		// wind from behind: this share of its forward part (MC_WIND_TAIL: 0.4)
 	// Air from the SIDE gets under a cape's open side edge and lifts it off its wearer (the pocket, MC_AIRPHYS_POCKET, has
 	// that for air from the hem's side only). Without it wind from the side and a little behind pressed the cape flat on
