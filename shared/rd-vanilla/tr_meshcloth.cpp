@@ -2260,6 +2260,11 @@ namespace {
 	// that for air from the hem's side only). Without it wind from the side and a little behind pressed the cape flat on
 	// its wearer's back - no rule took it off (the tail-side rule begins further round) and it hung there as in still air.
 	const float MC_CAPE_PSIDE = 1.0f;
+	// The tail-side rule's push for a group with free cloth (MC_TAIL_PUSH: 1.2). With the wind in full from behind the
+	// cape is pressed on its wearer harder than that push was made for: standing with a lit saber and the storm in his
+	// back the cape stayed low beside him (hem 37 units under the shoulders, 18 % of it on the body); with 1.5: 29 / 11 %,
+	// cloth in the body as often. (1.8: 25, and it moves less; 2.6: stiff, links stretch.)
+	const float MC_CAPE_TAILPUSH = 1.5f;
 	const float MC_CAPE_GAIN = 1.0f;		// x the air's push (x MC_AIRPHYS_GAIN)
 	const float MC_CAPE_DAMP = 0.0f;		// how much of 'damp' stays (as MC_AIRPHYS_DAMP)
 	// The turn-calm rule (MC_TURN_W0) is OFF for a group with free cloth: a saber swing turns the shoulders as fast as the
@@ -4625,6 +4630,7 @@ namespace {
 			in->tailRefMode = 0;
 			if (prm->tailSide > 0.0f && prm->dragQuad > 0.0f) {
 				float tPush = MC_TAIL_PUSH, tTry = MC_TAIL_TRY, tTry2 = MC_TAIL_TRY2, tLift = 0.0f;
+				if (anyFc) tPush = MC_CAPE_TAILPUSH;	// SJE r_meshClothFree
 				int tBlade = 7;	// a lit blade's side: 1 = not tried (see MC_TAIL_BLADE_LEN), 2 = given up at once (MC_TAIL_BLADE_GIVE), 4 = ... and not remembered as the lee side
 				vec3_t wd = { 0, 0, 0 }, fw, sd = { 0, 0, 0 };
 				float kk = 0.0f;
