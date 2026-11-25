@@ -355,6 +355,8 @@ namespace {
 		unsigned int		turbSeed = 0;			// SJE r_meshClothTurbulence: this cloth's own random sequence (MC_Prepare)
 		float				airFree = 0.0f;			// SJE r_meshClothAirFree: 0..1 how far moving air has freed the cloth (eased, Step)
 		bool				freeAir = false;		// SJE r_meshClothFree: this step there is wind over MC_CAPE_LAYER_U1 - a free cape is left out of the layer rule
+		float				capeCarry = 0.0f;		// SJE r_meshClothFree: the share of his level travel that carries a free cape's sheets (MC_CAPE_CARRY; set in Step)
+		std::vector<unsigned char>	capeCarryP;		// ... and the points it carried in this frame (empty: none)
 		std::vector<float>	linkAlphaAir;			// ... this step's link compliances (the bend links give)
 		std::vector<float>	expoP;					// SJE r_meshClothAirFree: per point, how far the air's eddies reach it (see MC_TURB_WALL)
 		std::vector<float>	freeP;					// ... per point: how free in this step (0 where the air presses it onto its wearer)
@@ -2298,6 +2300,18 @@ namespace {
 	// a free cape's points alone while the wind - weather wind and pushers' air, not his own travel - is over
 	// MC_CAPE_LAYER_U1 units/s (and takes them in again under MC_CAPE_LAYER_U0). Calm air: as before.
 	const float MC_CAPE_LAYER_U0 = 250.0f, MC_CAPE_LAYER_U1 = 300.0f;
+	// A storm over the cap carries the free cape. Of a storm a free cape feels MC_CAPE_UMAX (450 of 3200 units/s). His
+	// own starts and stops still reached the cape in full: a side step WITH the storm - 190 units/s in a quarter of a
+	// second, 1150 units/s^2 at its peak, against capped air that gives the hem 1000 - left the hem behind: from 11
+	// units downwind of the attached edge to 20 units UPWIND of it within 0.3 s, on the wrong side of him for half of
+	// every such step. The air's push goes with the square of its speed: the storm itself would hold the cape
+	// (wind / cap)^2 times as hard, and his start would move it that much less. (A higher cap keeps the swing and
+	// folds the collar; 'maxaccel' shifts the cloth by one frame's excess and gives it no speed.) So that share of
+	// his travel over the ground - (1 - (cap / steady wind over the ground)^2) x MC_CAPE_CARRY - takes the cape's
+	// sheets (all cloth joined to a free cape's by links) along, as a line's 'inertia' does; and where the cloth's
+	// speed is measured - against the air, against the frame of 'damp' - it gets that part back. Wind up to the cap,
+	// calm air, jumps and falls: as before.
+	const float MC_CAPE_CARRY = 1.0f;
 	const float MC_CAPE_TWIST = 0.0f;		// degrees/s of the attached edge's turn beyond which the cloth is carried along rigidly (0 = r_meshClothTwistFree)
 	// r_meshClothFree 4. Simulated in the world alone, the hem of a cape stays behind when its wearer turns fast and is
 	// then dragged round by the cloth above it, whose pull points inwards: the cape winds round him at the radius it
@@ -4451,6 +4465,7 @@ namespace {
 		const bool anyFc = FreeCapePoints(g, prm, &fcP);
 		float fcUmax = MC_CAPE_UMAX, fcPeak = MC_CAPE_PEAK, fcSkin = MC_CAPE_SKIN, fcTail = MC_CAPE_TAIL, fcGain = MC_CAPE_GAIN, fcDamp = MC_CAPE_DAMP;
 		float fcBillow = MC_CAPE_BILLOW, fcSpring = MC_CAPE_SPRING, fcArm = MC_CAPE_ARM, fcArmAir = MC_CAPE_ARMAIR, fcPSide = MC_CAPE_PSIDE;
+		float fcCarry = MC_CAPE_CARRY;
 		int fcRules = MC_CAPE_RULES;
 		bool fcLiftOff = true;
 		// r_meshClothFree 2: the calm one - the turn-calm rule and the whole 'spring' stay (the wind's part and no lift limit
@@ -5068,6 +5083,7 @@ namespace {
 		vec3_t windFc = { 0.0f, 0.0f, 0.0f };	// SJE r_meshClothFree: this step's wind for free cloth (from behind: MC_CAPE_TAIL of it)
 		bool fcWind = false;
 		float fcK = 1.0f;	// ... and the scale of the air field for it (see MC_CAPE_UMAX)
+		float fcCarryNow = 0.0f;	// ... and the share of his level travel that carries it from here on (see MC_CAPE_CARRY)
 		{
 			const float t = prm->timeSec;
 			const float gs = 1.0f + prm->gust * (0.6f * sinf(t * 1.3f) + 0.4f * sinf(t * 3.7f + 1.1f));
@@ -5096,11 +5112,27 @@ namespace {
 				vec3_t st;
 				mcScale(windFc, gs > 0.05f ? 1.0f / gs : 1.0f, st);
 				if (gs > 0.05f && mcDot(prm->zoneWind, prm->zoneWind) > 0.0f) mcMA(st, 1.0f - 1.0f / gs, prm->zoneWind, st);	// (the pushers' air is not gusted)
+				if (fcCarry > 0.0f && fcUmax > 0.0f) {
+					vec3_t sl;
+					mcMA(st, -mcDot(st, in->up), in->up, sl);
+					const float us = mcLen(sl);
+					if (us > fcUmax) fcCarryNow = fcCarry * (1.0f - (fcUmax / us) * (fcUmax / us));
+					if (fcCarryNow > 1.0f) fcCarryNow = 1.0f;
+				}
 				mcSub(st, in->originVel, st);
 				const float ul = mcLen(st);
 				if (ul > fcUmax && fcUmax > 0.0f) fcK = fcUmax / ul;
 			}
 		}
+		// SJE r_meshClothFree: the frame update carried the cape's sheets along with a share of his level travel
+		// (MC_CAPE_CARRY) - that much of their speed over the ground is not in the points' own
+		vec3_t fcCarryVel = { 0.0f, 0.0f, 0.0f };
+		const bool fcCarried = in->capeCarry > 0.0f && (int)in->capeCarryP.size() == g->numParticles;
+		if (fcCarried) {
+			mcMA(in->originVel, -mcDot(in->originVel, in->up), in->up, fcCarryVel);
+			mcScale(fcCarryVel, in->capeCarry, fcCarryVel);
+		}
+		in->capeCarry = fcCarryNow;
 		// SJE r_meshClothLiftAir: how far the lift limit opens in this step (SolveConstraints): air from below - the
 		// character's fall against the air, or an updraft - from MC_LIFT_FALL0 to MC_LIFT_FALL1 units/s, or wind over the
 		// ground from MC_LIFT_WIND0 to MC_LIFT_WIND1 (not the character's travel: a run keeps its look). It opens at once
@@ -5694,6 +5726,7 @@ namespace {
 					// by its own weight, as without 'damp'
 					mcMA(va, -mcDot(va, in->up), in->up, va);
 					mcSub(v, va, r);
+					if (fcCarried && in->capeCarryP[p]) mcMA(r, h, fcCarryVel, r);	// SJE r_meshClothFree: a carried sheet (see MC_CAPE_CARRY)
 					const float rv = mcDot(r, in->up);
 					mcMA(r, -rv, in->up, rh);
 					mcMA(v, -kDampH[p], rh, v);
@@ -5739,6 +5772,7 @@ namespace {
 						mcMA(rel, -fcK, aw, rel);
 						if (anyAirB) mcMA(rel, -h * ws, &airB[(size_t)p * 3], rel);
 					}
+					if (fcCarried && in->capeCarryP[p]) mcMA(rel, h, fcCarryVel, rel);	// SJE r_meshClothFree: a carried sheet (see MC_CAPE_CARRY)
 					const float* nn = &n[p * 3];
 					const float vn = mcDot(rel, nn);
 					float kn = prm->drag * h * invW;
@@ -6511,6 +6545,22 @@ namespace {
 				// rest sooner in a crouch, but lay into the skirt under it more often and stretched more in falls).
 				thread_local static std::vector<float> sheetRoom;
 				thread_local static std::vector<int> sheetCnt;
+				// SJE r_meshClothFree: a storm over the cap carries the free cape (see MC_CAPE_CARRY)
+				vec3_t capeShift = { 0.0f, 0.0f, 0.0f };
+				bool capeCarried = false;
+				if (in->capeCarry > 0.0f && g->numSheets > 0 && (int)g->sheetOf.size() == g->numParticles) {
+					thread_local static std::vector<unsigned char> fcF, fcSheet;
+					if (FreeCapePoints(g, prm, &fcF)) {
+						fcSheet.assign((size_t)g->numSheets, 0);
+						for (int p = 0; p < g->numParticles; p++) if (fcF[p]) fcSheet[g->sheetOf[p]] = 1;
+						in->capeCarryP.resize((size_t)g->numParticles);
+						for (int p = 0; p < g->numParticles; p++) in->capeCarryP[p] = fcSheet[g->sheetOf[p]];
+						mcMA(dO, -mcDot(dO, in->up), in->up, capeShift);
+						mcScale(capeShift, in->capeCarry, capeShift);
+						capeCarried = true;
+					}
+				}
+				if (!capeCarried) in->capeCarryP.clear();
 				const float carryDn = mcDot(bodyShift, prm->floorN);
 				const bool carryLim = prm->carryFloor && prm->floor && carryDn < 0.0f && g->numSheets > 0 && (int)g->sheetOf.size() == g->numParticles;
 				if (carryLim) {
@@ -6536,6 +6586,7 @@ namespace {
 					vec3_t shift;
 					const float carry = 1.0f - Clamp01(g->inertia[p] >= 0.0f ? g->inertia[p] : prm->inertia);
 					mcScale(dO, carry, shift);
+					if (capeCarried && in->capeCarryP[p]) mcMA(shift, 1.0f - carry, capeShift, shift);	// SJE r_meshClothFree (see MC_CAPE_CARRY)
 					const float amax = g->maxAccel[p] >= 0.0f ? g->maxAccel[p] : prm->maxAccel;
 					if (amax > 0.0f && aLen > amax) {
 						// the part of this frame's move that comes from acceleration over the limit
