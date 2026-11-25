@@ -4945,6 +4945,7 @@ static void MC_AirAround(const trRefEntity_t* ent, const void* key, const int ti
 	static cvar_t* tcm = nullptr;
 	static cvar_t* whl = nullptr;
 	static cvar_t* aph = nullptr;
+	static cvar_t* frc = nullptr;
 	static cvar_t* af = nullptr;
 	static cvar_t* ts = nullptr;
 	if (!tu)
@@ -4956,6 +4957,8 @@ static void MC_AirAround(const trRefEntity_t* ent, const void* key, const int ti
 		af = MC_ClothCvar("r_meshClothAirFree", "1", "Mesh cloth: moving air (travel, a fall, wind) frees the cloth (0 = as before)");
 		// SJE r_meshClothAirPhys (1 = on, 0 = the older air rules): the air's push by each point's own speed through it (tr_meshcloth.cpp)
 		aph = MC_ClothCvar("r_meshClothAirPhys", "1", "Mesh cloth: the air acts on each point of cloth by its own speed through it and by how the cloth lies to it, and the cloth falls with the game's gravity (0 = the older air rules, with r_meshClothGravity)");
+		// SJE r_meshClothFree (1 = on, 0 = off): a cloth line's 'free F' counts - a free cape (tr_meshcloth.cpp, MC_CAPE_UMAX)
+		frc = MC_ClothCvar("r_meshClothFree", "0", "Mesh cloth: a cloth line's 'free' counts - a free cape: no lift limit, a storm's gusts reach it, wind from behind in full (0 = ignored)");
 		// SJE r_meshClothWhirl (1 = on, 0 = off): in a turn that goes on round and round the cape is not flung out level (tr_meshcloth.cpp)
 		// (2 = only the frame 'damp' works in goes round with him; the cloth feels all of the whirl)
 		whl = MC_ClothCvar("r_meshClothWhirl", "1", "Mesh cloth: in a turn that goes on round and round (circling, a spin) the cape streams as in a run and is not flung out level (0 = off, 2 = it feels all of the whirl, only the damping goes round with its wearer)");
@@ -4976,6 +4979,7 @@ static void MC_AirAround(const trRefEntity_t* ent, const void* key, const int ti
 	prm.turnCalm = tcm ? tcm->value : 0.0f;
 	prm.whirl = whl ? whl->value : 0.0f;
 	prm.airPhys = aph ? aph->value : 0.0f;
+	prm.freeCape = frc ? frc->value : 0.0f;
 	if (prm.airPhys > 0.0f) {
 		// SJE r_meshClothAirPhys: the cloth falls as everything in the game does - the air model is made for that (how fast
 		// a sheet sinks is root(gravity x weight / drag)). r_meshClothGravity (700) belongs to the older air rules.
