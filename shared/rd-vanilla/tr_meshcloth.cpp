@@ -357,6 +357,7 @@ namespace {
 		bool				freeAir = false;		// SJE r_meshClothFree: this step there is wind over MC_CAPE_LAYER_U1 - a free cape is left out of the layer rule
 		float				capeCarry = 0.0f;		// SJE r_meshClothFree: the share of his level travel that carries a free cape's sheets (MC_CAPE_CARRY; set in Step)
 		std::vector<unsigned char>	capeCarryP;		// ... and the points it carried in this frame (empty: none)
+		vec3_t				capeCarryF = {};		// ... and the way his travel does NOT carry it: where its attached edge faces (level, unit; set in Step)
 		std::vector<float>	linkAlphaAir;			// ... this step's link compliances (the bend links give)
 		std::vector<float>	expoP;					// SJE r_meshClothAirFree: per point, how far the air's eddies reach it (see MC_TURB_WALL)
 		std::vector<float>	freeP;					// ... per point: how free in this step (0 where the air presses it onto its wearer)
@@ -2310,7 +2311,9 @@ namespace {
 	// his travel over the ground - (1 - (cap / steady wind over the ground)^2) x MC_CAPE_CARRY - takes the cape's
 	// sheets (all cloth joined to a free cape's by links) along, as a line's 'inertia' does; and where the cloth's
 	// speed is measured - against the air, against the frame of 'damp' - it gets that part back. Wind up to the cap,
-	// calm air, jumps and falls: as before.
+	// calm air, jumps and falls: as before. And only his travel ACROSS where the cape's attached edge faces: forwards
+	// and backwards a cape trails behind its wearer by his own travel, wind or not - carried there too, a sprint with
+	// the storm in his back had the cape up over his shoulders twice as often (36 % of the sprint against 16 %).
 	const float MC_CAPE_CARRY = 1.0f;
 	const float MC_CAPE_TWIST = 0.0f;		// degrees/s of the attached edge's turn beyond which the cloth is carried along rigidly (0 = r_meshClothTwistFree)
 	// r_meshClothFree 4. Simulated in the world alone, the hem of a cape stays behind when its wearer turns fast and is
@@ -5084,6 +5087,7 @@ namespace {
 		bool fcWind = false;
 		float fcK = 1.0f;	// ... and the scale of the air field for it (see MC_CAPE_UMAX)
 		float fcCarryNow = 0.0f;	// ... and the share of his level travel that carries it from here on (see MC_CAPE_CARRY)
+		vec3_t fcCarryFNow = { 0.0f, 0.0f, 0.0f };	// ... less his travel along this (where the attached edge faces)
 		{
 			const float t = prm->timeSec;
 			const float gs = 1.0f + prm->gust * (0.6f * sinf(t * 1.3f) + 0.4f * sinf(t * 3.7f + 1.1f));
@@ -5118,6 +5122,20 @@ namespace {
 					const float us = mcLen(sl);
 					if (us > fcUmax) fcCarryNow = fcCarry * (1.0f - (fcUmax / us) * (fcUmax / us));
 					if (fcCarryNow > 1.0f) fcCarryNow = 1.0f;
+					if (fcCarryNow > 0.0f) {
+						// where the attached edge faces, as the tail-side rule has it (MC_TAIL_FWD_LINE): of the two normals of
+						// its line the one on the legs' side; an edge that is no line: the legs' facing
+						mcMA(in->fwd, -mcDot(in->fwd, in->up), in->up, fcCarryFNow);
+						if (in->sideLine > MC_TAIL_FWD_LINE) {
+							vec3_t fa;
+							mcCross(in->side, in->up, fa);
+							if (mcNorm(fa) > 1e-3f) {
+								if (mcDot(fa, fcCarryFNow) < 0.0f) mcScale(fa, -1.0f, fa);
+								mcCopy(fa, fcCarryFNow);
+							}
+						}
+						if (mcNorm(fcCarryFNow) < 1e-3f) fcCarryNow = 0.0f;
+					}
 				}
 				mcSub(st, in->originVel, st);
 				const float ul = mcLen(st);
@@ -5130,9 +5148,11 @@ namespace {
 		const bool fcCarried = in->capeCarry > 0.0f && (int)in->capeCarryP.size() == g->numParticles;
 		if (fcCarried) {
 			mcMA(in->originVel, -mcDot(in->originVel, in->up), in->up, fcCarryVel);
+			mcMA(fcCarryVel, -mcDot(fcCarryVel, in->capeCarryF), in->capeCarryF, fcCarryVel);
 			mcScale(fcCarryVel, in->capeCarry, fcCarryVel);
 		}
 		in->capeCarry = fcCarryNow;
+		mcCopy(fcCarryFNow, in->capeCarryF);
 		// SJE r_meshClothLiftAir: how far the lift limit opens in this step (SolveConstraints): air from below - the
 		// character's fall against the air, or an updraft - from MC_LIFT_FALL0 to MC_LIFT_FALL1 units/s, or wind over the
 		// ground from MC_LIFT_WIND0 to MC_LIFT_WIND1 (not the character's travel: a run keeps its look). It opens at once
@@ -6556,6 +6576,7 @@ namespace {
 						in->capeCarryP.resize((size_t)g->numParticles);
 						for (int p = 0; p < g->numParticles; p++) in->capeCarryP[p] = fcSheet[g->sheetOf[p]];
 						mcMA(dO, -mcDot(dO, in->up), in->up, capeShift);
+						mcMA(capeShift, -mcDot(capeShift, in->capeCarryF), in->capeCarryF, capeShift);	// (not along where its attached edge faces)
 						mcScale(capeShift, in->capeCarry, capeShift);
 						capeCarried = true;
 					}
