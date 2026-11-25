@@ -5753,8 +5753,9 @@ namespace {
 						const float tkp = g->tether[p] * (1.0f / MC_AIR_TETHER);
 						float akp = tkp >= 1.0f ? 1.0f : tkp * tkp * tkp;
 						if (wornCap && (g->wrap[p] || g->under[p]) && akp > prm->wornAir) akp = prm->wornAir;
-						if (wornWindK > 0.0f && g->wrap[p] && (!g->under[p] || in->freeAir)) {	// SJE r_meshClothWornWind (its tether's part as it is, not cubed; under a free cape that is out in the wind there is no lee)
-							const float full = (tkp >= 1.0f ? 1.0f : tkp) * wornWindV;
+						if (wornWindK > 0.0f && g->wrap[p] && (!g->under[p] || in->freeAir)) {	// SJE r_meshClothWornWind (under a free cape that is out in the wind there is no lee)
+							// (its tether's part of the air stays as it is: a collar on a short leash is worn cloth too, and crumpled with more)
+							const float full = (tkp >= 1.0f ? 1.0f : tkp * tkp * tkp) * wornWindV;
 							if (full > akp) akp += (full - akp) * wornWindK;
 						}
 						const float lt = mcLen(relT), lr = mcLen(rel), um = (fcPt && fcPeak > 0.0f ? fcUmax * fcPeak : physUmax) * h;	// SJE r_meshClothFree
