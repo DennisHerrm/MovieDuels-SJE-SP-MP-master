@@ -354,6 +354,7 @@ namespace {
 		float				ripPhase = 0.0f;		// SJE: phase of the ripples the airflow sends down the cloth (r_meshClothDragQuad)
 		unsigned int		turbSeed = 0;			// SJE r_meshClothTurbulence: this cloth's own random sequence (MC_Prepare)
 		float				airFree = 0.0f;			// SJE r_meshClothAirFree: 0..1 how far moving air has freed the cloth (eased, Step)
+		bool				freeAir = false;		// SJE r_meshClothFree: this step there is wind over MC_CAPE_LAYER_U1 - a free cape is left out of the layer rule
 		std::vector<float>	linkAlphaAir;			// ... this step's link compliances (the bend links give)
 		std::vector<float>	expoP;					// SJE r_meshClothAirFree: per point, how far the air's eddies reach it (see MC_TURB_WALL)
 		std::vector<float>	freeP;					// ... per point: how free in this step (0 where the air presses it onto its wearer)
@@ -2289,6 +2290,14 @@ namespace {
 	// turns it was made for, and it held the cape in its bell through every swing - with it off the cape flares and flips
 	// in a swing (hem 23 units from its animated place instead of 13, at 52 from his axis instead of 42).
 	const int MC_CAPE_RULES = 1;			// bit 1: no turn-calm rule, bit 2: no circling rule
+	// In wind a free cape rides on the air, not on the cloth layer under it. The layer rule (r_meshClothLayers) keeps a
+	// cape's points on the outer side of the triangles of worn cloth under it - a hip skirt. Side-on to a storm the
+	// cape's windward flank lies on that skirt, and the rule's push held the middle of the cape against the air's (0.54
+	// against 0.45 units a step): with both hands on a lit saber the cape hung at its wearer's back 15 - 20 % of a
+	// minute, 6 - 8 % without the rule. The body's own shapes still keep the cape out of the body. So the rule leaves
+	// a free cape's points alone while the wind - weather wind and pushers' air, not his own travel - is over
+	// MC_CAPE_LAYER_U1 units/s (and takes them in again under MC_CAPE_LAYER_U0). Calm air: as before.
+	const float MC_CAPE_LAYER_U0 = 250.0f, MC_CAPE_LAYER_U1 = 300.0f;
 	const float MC_CAPE_TWIST = 0.0f;		// degrees/s of the attached edge's turn beyond which the cloth is carried along rigidly (0 = r_meshClothTwistFree)
 	// r_meshClothFree 4. Simulated in the world alone, the hem of a cape stays behind when its wearer turns fast and is
 	// then dragged round by the cloth above it, whose pull points inwards: the cape winds round him at the radius it
@@ -2958,7 +2967,11 @@ namespace {
 		// together share points: a robed figure's visible tunic strips are the front of its hidden whole tunic), a
 		// triangle when all three corners are.
 		const unsigned offM = prm->shown && (int)g->partUse.size() == g->numParticles ? in->offMask : 0u;
+		// SJE r_meshClothFree: in wind a free cape's points are left alone (see MC_CAPE_LAYER_U1)
+		thread_local static std::vector<unsigned char> fcLay;
+		const bool fcSkip = in->freeAir && FreeCapePoints(g, prm, &fcLay);
 		for (const mcLayerPair_t& lp : g->layerPairs) {
+			if (fcSkip && fcLay[lp.p]) continue;
 			if (offM && (!(g->partUse[lp.p] & ~offM) || (!(g->partUse[lp.a] & ~offM) && !(g->partUse[lp.b] & ~offM) && !(g->partUse[lp.c] & ~offM)))) continue;
 			// Worn cloth (it wraps round the body: a robe, a skirt - ComputeWrap) is held by the body all round: it
 			// does not give way to another layer. So a pair whose point is worn is left alone - its mirror, the
@@ -4465,6 +4478,13 @@ namespace {
 		solve.rest = prm->rest != 0;
 		solve.ease = prm->ease != 0;
 		solve.limbLie = prm->limbLie;
+		{	// SJE r_meshClothFree: in wind a free cape is left out of the layer rule (see MC_CAPE_LAYER_U1)
+			vec3_t aw;
+			mcAdd(prm->wind, prm->zoneWind, aw);
+			const float au = mcLen(aw);
+			bool windy = anyFc && (au > MC_CAPE_LAYER_U1 || (in->freeAir && au > MC_CAPE_LAYER_U0));
+			in->freeAir = windy;
+		}
 		// SJE: heavy-cape options ('damp', 'spring', 'bell', 'ring'; only groups with a line that asks for one).
 		solve.armGapOn = prm->armGap;	// SJE r_meshClothArmGap
 		// Per substep each point gets its animated spot (in->anchor): the animated pose, with the hip-carried shape
