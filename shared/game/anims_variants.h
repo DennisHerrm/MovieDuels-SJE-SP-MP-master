@@ -4710,7 +4710,7 @@ ANIM_VARIANT(BOTH_CIN_9_TASPIR2)
 ANIM_VARIANT(BOTH_CIN_9_VJUN3)
 ANIM_VARIANT(BOTH_CIN_9_YAVIN1B)
 
-// the MD team's Master, 2026-11-23: new versions of its own (entered at the end: every id above keeps its number)
+// the MD team's Master: versions of its own that the list did not have (entered at the end: every id above keeps its number)
 // _humanoid_ani
 ANIM_VARIANT(BOTH_RUNBACK2_ANI)
 ANIM_VARIANT(BOTH_WALKBACK2_ANI)

@@ -414,7 +414,7 @@ static void G_CheckAnimationStyle(void)
 			target ? "Master" : "Classic"));
 	}
 
-	char mapName[MAX_QPATH];
+	char mapName[MAX_QPATH] = { 0 };
 	trap->Cvar_VariableStringBuffer("mapname", mapName, sizeof mapName);
 	if (!mapName[0])
 	{
@@ -462,7 +462,7 @@ qboolean G_IsOutcastSPMap(const char* mapname)
 		"yavin_swamp", "yavin_canyon", "yavin_courtyard", "yavin_final", "dtention", "fuelstat", "gromas", "jabship",
 		"narshada", "robotics", "secbase", "sewers", "talay", "testbase"
 	};
-	int i;
+	int i = 0;
 
 	for (i = 0; i < (int)ARRAY_LEN(maps); i++)
 	{
@@ -477,8 +477,8 @@ qboolean G_IsOutcastSPMap(const char* mapname)
 void G_InitGame(int levelTime, int randomSeed, int restart)
 {
 	int i = 0;
-	vmCvar_t mapname;
-	vmCvar_t ckSum;
+	vmCvar_t mapname = { 0 };
+	vmCvar_t ckSum = { 0 };
 	char serverinfo[MAX_INFO_STRING] = { 0 };
 
 	// variable used in the SP buged maps fix
@@ -733,6 +733,36 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		Q_stricmp(sje_mapname, "talay") == 0 || Q_stricmp(sje_mapname, "testbase") == 0)
 	{
 		level.sp_map = qtrue;
+	}
+
+	// Missions only in GT_SINGLE_PLAYER (2026-11-25, Jace): an SP mission map in any other gametype (an edited
+	// missions.arena, a devmap from the console...) is not supported and can crash, so the gametype is set to
+	// Missions and the map is loaded again. (g_missionGametypeFix: the map this was tried for, so it can't loop.)
+	{
+		const qboolean academy = !Q_stricmpn(sje_mapname, "academy", 7) && sje_mapname[7] >= '1' && sje_mapname[7] <= '6'
+			&& !sje_mapname[8] ? qtrue : qfalse;
+		char tried[MAX_QPATH] = { 0 };
+
+		trap->Cvar_VariableStringBuffer("g_missionGametypeFix", tried, sizeof tried);
+		if (level.gametype != GT_SINGLE_PLAYER && (level.sp_map || G_IsOutcastSPMap(sje_mapname) || academy))
+		{
+			if (Q_stricmp(tried, sje_mapname))
+			{
+				trap->Print(S_COLOR_YELLOW "%s is a mission map: gametype set to Missions, loading it again\n", sje_mapname);
+				trap->Cvar_Set("g_missionGametypeFix", sje_mapname);
+				trap->Cvar_Set("g_gametype", va("%i", GT_SINGLE_PLAYER));
+				trap->SendConsoleCommand(EXEC_APPEND, va("%s %s\n",
+					trap->Cvar_VariableIntegerValue("sv_cheats") ? "devmap" : "map", sje_mapname));
+			}
+			else
+			{
+				trap->Print(S_COLOR_RED "%s is a mission map, but the gametype could not be set to Missions\n", sje_mapname);
+			}
+		}
+		else if (tried[0])
+		{
+			trap->Cvar_Set("g_missionGametypeFix", "");
+		}
 	}
 
 	if (G_IsOutcastSPMap(sje_mapname))
@@ -2832,7 +2862,7 @@ void FindIntermissionPoint(void)
 			const gentity_t* target = G_PickTarget(ent->target);
 			if (target)
 			{
-				vec3_t dir;
+				vec3_t dir = { 0 };
 				VectorSubtract(target->s.origin, level.intermission_origin, dir);
 				vectoangles(dir, level.intermission_angle);
 			}
@@ -3024,7 +3054,7 @@ Print to the logfile with a time stamp if it is open
 */
 void QDECL G_LogPrintf(const char* fmt, ...)
 {
-	va_list		argptr;
+	va_list		argptr = { 0 };
 	char		string[1024] = { 0 };
 	int			mins = 0, seconds = 0, msec = 0, l = 0;
 
@@ -3060,7 +3090,7 @@ Print to the security logfile with a time stamp if it is open
 */
 void QDECL G_SecurityLogPrintf(const char* fmt, ...)
 {
-	va_list argptr;
+	va_list argptr = { 0 };
 	char string[1024] = { 0 };
 	time_t rawtime = 0;
 
@@ -4474,8 +4504,8 @@ static void NAV_CheckCalcPaths(void)
 	if (navCalcPathTime && navCalcPathTime < level.time)
 	{
 		//first time we've ever loaded this map...
-		vmCvar_t mapname;
-		vmCvar_t ckSum;
+		vmCvar_t mapname = { 0 };
+		vmCvar_t ckSum = { 0 };
 
 		trap->Cvar_Register(&mapname, "mapname", "", CVAR_SERVERINFO | CVAR_ROM);
 		trap->Cvar_Register(&ckSum, "sv_mapChecksum", "", CVAR_ROM);
@@ -4680,7 +4710,7 @@ void G_RunFrame(const int levelTime)
 	{
 		if (level.restarted)
 		{
-			char buf[128];
+			char buf[128] = { 0 };
 
 			trap->Cvar_VariableStringBuffer("timescale", buf, sizeof buf);
 
@@ -4716,7 +4746,7 @@ void G_RunFrame(const int levelTime)
 			}
 			else
 			{
-				char buf[128];
+				char buf[128] = { 0 };
 
 				trap->Cvar_VariableStringBuffer("timescale", buf, sizeof buf);
 
@@ -4791,7 +4821,7 @@ void G_RunFrame(const int levelTime)
 	// get any cvar changes
 	G_UpdateCvars();
 
-	G_RancorPitThink(); // the rancor that lives on mp/duel7 (NPC_spawn.c)
+	G_RancorPitThink(); // the rancor on mp/duel7, the wampa on mp/ctf2 + mp/duel9 (NPC_spawn.c)
 
 #ifdef _G_FRAME_PERFANAL
 	trap->PrecisionTimer_Start(&timer_ItemRun);
@@ -4945,7 +4975,7 @@ void G_RunFrame(const int levelTime)
 			if (ent->client->isHacking > MAX_CLIENTS)
 			{ //hacking checks
 				gentity_t* hacked = &g_entities[ent->client->isHacking];
-				vec3_t angDif;
+				vec3_t angDif = { 0 };
 
 				VectorSubtract(ent->client->ps.viewangles, ent->client->hackingAngles, angDif);
 
@@ -5031,7 +5061,7 @@ void G_RunFrame(const int levelTime)
 			if (ent->client->isHacking)
 			{ //hacking checks
 				gentity_t* hacked = &g_entities[ent->client->isHacking];
-				vec3_t angDif;
+				vec3_t angDif = { 0 };
 
 				VectorSubtract(ent->client->ps.viewangles, ent->client->hackingAngles, angDif);
 
@@ -5311,6 +5341,8 @@ void G_RunFrame(const int levelTime)
 #endif
 	// see if it is time to do a tournament restart
 	CheckTournament();
+
+	G_MissionSquadThink(); // Missions: the squad's queue (g_cmds.c)
 
 	// see if it is time to end the level
 	CheckExitRules();
