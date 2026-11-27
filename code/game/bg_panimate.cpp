@@ -7740,6 +7740,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SPRINT_PISTOL_BDROID,                  BOTH_SPRINT_PISTOL_BDROID,                 qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_RUN2,                           BOTH_RUN2,                          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT2,                BOTH_RUNSTRAFE_LEFT2,               qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT2,               BOTH_RUNSTRAFE_RIGHT2,              qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_ANI,                       BOTH_RUN2_ANI,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_GALEN,                     BOTH_RUN2_GALEN,                                         qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_OBI3,                      BOTH_RUN2_OBI3,                                                             qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7957,6 +7959,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SABERSTAFFCROUCH_KOTOR,         BOTH_SABERSTAFFCROUCH_KOTOR,                     qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_WALK2,                          BOTH_WALK2,                         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT2,                   BOTH_STRAFE_LEFT2,                  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT2,                  BOTH_STRAFE_RIGHT2,                 qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_ANI,                      BOTH_WALK2_ANI,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_BEN,                      BOTH_WALK2_BEN,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_YODA,                     BOTH_WALK2_YODA,                    qtrue, qfalse, qfalse, qtrue, 0 },
@@ -8067,6 +8071,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SPRINT_PISTOL_BDROID,                  BOTH_SPRINT_PISTOL_BDROID,                 qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_RUN2,                           BOTH_RUN2,                          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT2,                BOTH_RUNSTRAFE_LEFT2,               qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT2,               BOTH_RUNSTRAFE_RIGHT2,              qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_ANI,                       BOTH_RUN2_ANI,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_GALEN,                     BOTH_RUN2_GALEN,                                         qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_OBI3,                      BOTH_RUN2_OBI3,                                                             qfalse, qfalse, qtrue, qfalse, 0 },
@@ -8266,6 +8272,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SABERSTAFFCROUCH_KOTOR,         BOTH_SABERSTAFFCROUCH_KOTOR,                     qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_WALK2,                          BOTH_WALK2,                         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT2,                   BOTH_STRAFE_LEFT2,                  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT2,                  BOTH_STRAFE_RIGHT2,                 qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_ANI,                      BOTH_WALK2_ANI,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_BEN,                      BOTH_WALK2_BEN,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_YODA,                     BOTH_WALK2_YODA,                    qfalse, qfalse, qtrue, qfalse, 0 },

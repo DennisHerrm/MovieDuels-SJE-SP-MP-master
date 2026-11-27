@@ -10485,6 +10485,8 @@ qboolean PM_WalkingAnim(const int anim)
 	case BOTH_WALK1: //# Normal walk
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_STRAFE_RIGHT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
 	case BOTH_STRAFE_RIGHT_BLASTER:
 	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
@@ -10679,6 +10681,8 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_RIGHT2:
 	case BOTH_RUNSTRAFE_LEFT_BLASTER:
 	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
 	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
@@ -10826,6 +10830,8 @@ static qboolean PM_NotWalkingAnim(const int anim)
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_RIGHT2:
 	case BOTH_RUNSTRAFE_LEFT_BLASTER:
 	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
 	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
@@ -14295,6 +14301,10 @@ qboolean PM_StrafeAnim(const int anim)
 	case BOTH_STRAFE_RIGHT1:
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_STRAFE_RIGHT2:
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_RIGHT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
 	case BOTH_STRAFE_RIGHT_BLASTER:
 	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
@@ -14324,6 +14334,8 @@ qboolean PM_StrafeLeftAnim(const int anim)
 	{
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_LEFT2:
 	case BOTH_STRAFE_LEFT_BLASTER:
 	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
 	case BOTH_STRAFE_LEFT_HEAVY:
@@ -14338,11 +14350,14 @@ qboolean PM_StrafeLeftAnim(const int anim)
 	}
 }
 
+extern qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim);
+
 // Moving only sideways - A or D alone, or an NPC whose move is nearly square to its facing - plays a side step: the
 // animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style system gives
-// each character its set's version), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with
-// the legs turned towards the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers
-// or a staff, grenades, the classes the run code handles itself, battle droids, riders, a cutscene, a scripted NPC.
+// each character its set's version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward
+// run takes BOTH_RUN2), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with the legs
+// turned towards the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers or a
+// staff, grenades, the classes the run code handles itself, battle droids, riders, a cutscene, a scripted NPC.
 static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 {
 	if (!pm->gent || !pm->gent->client || pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
@@ -14416,7 +14431,8 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 		{
 			return -1; // walking on block
 		}
-		anim = -2;
+		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
+		anim = pm->ps->SaberActive() && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
 	}
 	else
 	{
@@ -14461,9 +14477,14 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			anim = -2;
 		}
 	}
-	if (anim == -2)
+	if (anim == -2 || anim == -3)
 	{
-		anim = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
+		const int plain = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
+		const int saber = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
+		// the saber side step - unless the character's set has its own side step and no own saber one: each figure
+		// keeps its own
+		anim = anim == -3 && PM_HasAnimation(pm->gent, saber)
+			&& (G_AnimSetHasOwnVersion(pm->gent, saber) || !G_AnimSetHasOwnVersion(pm->gent, plain)) ? saber : plain;
 	}
 	return PM_HasAnimation(pm->gent, anim) ? anim : -1;
 }
