@@ -14405,6 +14405,7 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	case CLASS_HAZARD_TROOPER:
 	case CLASS_SAND_CREATURE:
 	case CLASS_VEHICLE:
+	case CLASS_GONK: // (the one creature set with side steps of its own: it moves as before, as every creature does)
 		return -1;
 	default:
 		break;

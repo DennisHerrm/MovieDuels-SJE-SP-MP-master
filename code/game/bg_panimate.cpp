@@ -79,6 +79,16 @@ extern cvar_t* g_AnimWarning;
 extern cvar_t* g_noFootSlide;
 extern cvar_t* g_gaitFootMatch;
 extern cvar_t* g_gaitBlend;
+extern cvar_t* g_gaitBlendSide;
+extern qboolean PM_StrafeAnim(int anim);
+extern qboolean PM_StrafeLeftAnim(int anim);
+
+// A side step into the side step to the other side (D <-> A): the hips turn round from one side to the other
+static qboolean PM_SideStepReversal(const int old_anim, const int new_anim)
+{
+	return old_anim >= 0 && old_anim < MAX_ANIMATIONS && PM_StrafeAnim(old_anim) && PM_StrafeAnim(new_anim)
+		&& !PM_StrafeLeftAnim(old_anim) != !PM_StrafeLeftAnim(new_anim) ? qtrue : qfalse;
+}
 extern cvar_t* g_noFootSlideRunScale;
 extern cvar_t* g_noFootSlideWalkScale;
 extern cvar_t* g_saberAnimSpeed;
@@ -110,6 +120,36 @@ extern qboolean PM_ForceAnim(int anim);
 extern qboolean PM_InKnockDownOnGround(playerState_t* ps);
 extern qboolean PM_InSpecialJump(int anim);
 extern qboolean PM_RunningAnim(int anim);
+extern qboolean PM_StrafeAnim(int anim);
+
+// Gaits that play at their own speed when it is above 30 fps (PM_SetAnimFinal's cap): the side steps and the weapon
+// runs / runs back / walks back - their recipe speed above 30 did nothing while he moved
+static qboolean PM_OwnSpeedGaitAnim(const int anim)
+{
+	if (PM_StrafeAnim(anim))
+	{
+		return qtrue;
+	}
+	switch (anim)
+	{
+	case BOTH_RUN_PISTOL:
+	case BOTH_RUN_DOUBLE_PISTOL:
+	case BOTH_RUN_BLASTER:
+	case BOTH_RUN_HEAVY:
+	case BOTH_RUN_MINIGUN:
+	case BOTH_RUNBACK_PISTOL:
+	case BOTH_RUNBACK_DUALPISTOL:
+	case BOTH_RUNBACK_BLASTER:
+	case BOTH_RUNBACK_HEAVY:
+	case BOTH_RUNBACK_GRENADE:
+	case BOTH_WALKBACK_PISTOL:
+	case BOTH_WALKBACK_DUALPISTOL:
+	case BOTH_WALKBACK_BLASTER:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_SwimmingAnim(int anim);
 extern qboolean PM_SaberStanceAnim(int anim);
@@ -7093,7 +7133,9 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		// Make Sure Not To Play Too Fast An Anim
 		//----------------------------------------
-		const float max_playback_speed = 1.5f * time_scale_mod;
+		// at most 30 fps (1.5 x 20); a side step or weapon gait made faster plays at its own speed (it played at 30)
+		const float own_speed = PM_OwnSpeedGaitAnim(anim) && cur_anim.frameLerp ? 50.0f / fabsf(static_cast<float>(cur_anim.frameLerp)) : 0.0f;
+		const float max_playback_speed = (own_speed > 1.5f ? own_speed : 1.5f) * time_scale_mod;
 		if (animSpeed > max_playback_speed)
 		{
 			animSpeed = max_playback_speed;
@@ -7259,6 +7301,11 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		{
 			blend_time = g_gaitBlend->integer;
 		}
+		if (g_gaitBlendSide && g_gaitBlendSide->integer > blend_time && !in_camera && tors_animating && !anim_restart
+			&& PM_SideStepReversal(tors_anim, anim))
+		{
+			blend_time = g_gaitBlendSide->integer;
+		}
 		*torso_anim = anim;
 		const float old_anim_current = anim_current;
 		if (anim_current != body_current && tors_on_anim_now && !anim_restart && !tors_match_body_frame)
@@ -7349,6 +7396,11 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			if (g_gaitBlend && g_gaitBlend->integer > blend_time && !in_camera)
 			{
 				blend_time = g_gaitBlend->integer;
+			}
+			// ... and from a side step into the one to the other side more slowly: the hips turn round (g_gaitBlendSide)
+			if (g_gaitBlendSide && g_gaitBlendSide->integer > blend_time && !in_camera && PM_SideStepReversal(body_anim, anim))
+			{
+				blend_time = g_gaitBlendSide->integer;
 			}
 			anim_current = static_cast<float>(anim_start) + cycle * static_cast<float>(anim_end - anim_start);
 		}

@@ -172,6 +172,7 @@ cvar_t* g_AnimWarning;
 cvar_t* g_noFootSlide;
 cvar_t* g_gaitFootMatch;
 cvar_t* g_gaitBlend;
+cvar_t* g_gaitBlendSide;
 cvar_t* g_noFootSlideRunScale;
 cvar_t* g_noFootSlideWalkScale;
 
@@ -811,6 +812,7 @@ static void G_InitCvars()
 	g_noFootSlide = gi.cvar("g_noFootSlide", "1", 0);
 	g_gaitFootMatch = gi.cvar("g_gaitFootMatch", "1", 0); // a new walk / run cycle starts at the step the old one was at (bg_panimate.cpp)
 	g_gaitBlend = gi.cvar("g_gaitBlend", "250", 0); // ms the legs blend from one walk / run cycle into another (bg_panimate.cpp; 0 = 100 as before)
+	g_gaitBlendSide = gi.cvar("g_gaitBlendSide", "400", 0); // ms of the blend from a side step into the one to the other side (bg_panimate.cpp; 0 = g_gaitBlend)
 	g_noFootSlideRunScale = gi.cvar("g_noFootSlideRunScale", "150.0", 0);
 	g_noFootSlideWalkScale = gi.cvar("g_noFootSlideWalkScale", "50.0", 0);
 
