@@ -130,8 +130,8 @@ extern qboolean PM_InSpecialJump(int anim);
 extern qboolean PM_RunningAnim(int anim);
 extern qboolean PM_StrafeAnim(int anim);
 
-// Gaits that play at their own speed when it is above 30 fps (PM_SetAnimFinal's cap): the side steps and the weapon
-// runs / runs back / walks back - their recipe speed above 30 did nothing while he moved
+// Gaits that play at their own speed when it is above 30 fps (PM_SetAnimFinal's cap): the side steps, the sprints and
+// the weapon runs / runs back / walks back - their recipe speed above 30 did nothing while he moved
 static qboolean PM_OwnSpeedGaitAnim(const int anim)
 {
 	if (PM_StrafeAnim(anim))
@@ -140,6 +140,57 @@ static qboolean PM_OwnSpeedGaitAnim(const int anim)
 	}
 	switch (anim)
 	{
+	case BOTH_SPRINT:
+	case BOTH_SPRINT_YODA:
+	case BOTH_SPRINT_BEN:
+	case BOTH_SPRINT_VADER:
+	case BOTH_SPRINT_GALEN:
+	case BOTH_SPRINT_BDROID:
+	case BOTH_SPRINT_GRIEV:
+	case BOTH_SPRINT_PAL:
+	case BOTH_SPRINT_MAUL:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_BEN:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_VADER:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_GALEN:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_OBI3:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_REN:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_REY:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_BDROID:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_CAL:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_GRIEV:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_PAL:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_DOOKU:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_MAUL:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_YODA:
+	case BOTH_SPRINT_STAFF_LIGHTSABER:
+	case BOTH_SPRINT_DUAL_LIGHTSABER:
+	case BOTH_SPRINT_DUAL_LIGHTSABER_BEN:
+	case BOTH_SPRINT_DUAL_LIGHTSABER_GALEN:
+	case BOTH_SPRINT_DUAL_LIGHTSABER_BDROID:
+	case BOTH_SPRINT_DUAL_LIGHTSABER_PAL:
+	case BOTH_SPRINT_DUAL_LIGHTSABER_MAUL:
+	case BOTH_SPRINT_BAZOOKA:
+	case BOTH_SPRINT_BAZOOKA_BDROID:
+	case BOTH_SPRINT_BLASTER:
+	case BOTH_SPRINT_BLASTER_BDROID:
+	case BOTH_SPRINT_DOUBLE_PISTOL:
+	case BOTH_SPRINT_DOUBLE_PISTOL_BDROID:
+	case BOTH_SPRINT_GRENADE:
+	case BOTH_SPRINT_GRENADE_BDROID:
+	case BOTH_SPRINT_HEAVY:
+	case BOTH_SPRINT_HEAVY_BDROID:
+	case BOTH_SPRINT_MINIGUN:
+	case BOTH_SPRINT_MINIGUN_BDROID:
+	case BOTH_SPRINT_PISTOL:
+	case BOTH_SPRINT_PISTOL_BDROID:
+	case BOTH_SPRINT_SINGLE_LIGHTSABER_ANI:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_ANI:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_GALEN:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_BDROID:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_CAL:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_PAL:
+	case BOTH_SPRINT_STAFF_LIGHTSABER_MAUL:
 	case BOTH_RUN_PISTOL:
 	case BOTH_RUN_DOUBLE_PISTOL:
 	case BOTH_RUN_BLASTER:
@@ -7141,7 +7192,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		// Make Sure Not To Play Too Fast An Anim
 		//----------------------------------------
-		// at most 30 fps (1.5 x 20); a side step or weapon gait made faster plays at its own speed (it played at 30)
+		// at most 30 fps (1.5 x 20); a side step, sprint or weapon gait made faster plays at its own speed (it played at 30)
 		const float own_speed = PM_OwnSpeedGaitAnim(anim) && cur_anim.frameLerp ? 50.0f / fabsf(static_cast<float>(cur_anim.frameLerp)) : 0.0f;
 		const float max_playback_speed = (own_speed > 1.5f ? own_speed : 1.5f) * time_scale_mod;
 		if (animSpeed > max_playback_speed)
