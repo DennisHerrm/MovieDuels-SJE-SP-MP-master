@@ -170,6 +170,7 @@ cvar_t* d_animLogEnt;
 cvar_t* g_AnimWarning;
 #endif
 cvar_t* g_noFootSlide;
+cvar_t* g_moveInertia;
 cvar_t* g_gaitFootMatch;
 cvar_t* g_gaitBlend;
 cvar_t* g_gaitBlendRunning;
@@ -811,6 +812,7 @@ static void G_InitCvars()
 	g_AnimWarning = gi.cvar("g_AnimWarning", "1", 0);
 #endif
 	g_noFootSlide = gi.cvar("g_noFootSlide", "1", 0);
+	g_moveInertia = gi.cvar("g_moveInertia", "0", 0); // (MD team) a change of direction takes the player longer (bg_pmove.cpp PM_WalkMove; 0 = as before, to try 0.4 - 0.8)
 	g_gaitFootMatch = gi.cvar("g_gaitFootMatch", "1", 0); // a new walk / run cycle starts at the step the old one was at (bg_panimate.cpp)
 	g_gaitBlend = gi.cvar("g_gaitBlend", "250", 0); // ms the legs blend from one walk / run cycle into another (bg_panimate.cpp; 0 = 100 as before)
 	g_gaitBlendRunning = gi.cvar("g_gaitBlendRunning", "1", 0); // the walk / run cycle blended from keeps running during the blend (0 = held on one frame as before)

@@ -4302,6 +4302,8 @@ PM_WalkMove
 
 ===================
 */
+extern cvar_t* g_moveInertia;
+
 static void PM_WalkMove()
 {
 	int i = 0;
@@ -4543,6 +4545,22 @@ static void PM_WalkMove()
 			}
 		}
 		//===================================================
+	}
+
+	// (MD team) movement inertia (g_moveInertia, 0 = off): a change of direction takes the player a little longer - the
+	// acceleration is cut by how far the wished way turns from the way he moves (reversing: by the full value, square to
+	// it: by half), so the walk / run animations can follow a change instead of the feet sliding through it. Starting from
+	// a stand (under 60 units/s) and running straight on are as before; friction is as before.
+	if (g_moveInertia && g_moveInertia->value > 0.0f && pm->ps->clientNum == 0 && !in_camera && wishspeed > 0.0f
+		&& pm->ps->groundEntityNum != ENTITYNUM_NONE)
+	{
+		vec3_t flat = { pm->ps->velocity[0], pm->ps->velocity[1], 0.0f };
+		vec3_t wish_flat = { wishdir[0], wishdir[1], 0.0f };
+		if (VectorNormalize(flat) > 60.0f && VectorNormalize(wish_flat) > 0.0f)
+		{
+			const float cut = g_moveInertia->value > 1.0f ? 1.0f : g_moveInertia->value;
+			accelerate *= 1.0f - cut * (1.0f - DotProduct(flat, wish_flat)) * 0.5f;
+		}
 	}
 
 	PM_Accelerate(wishdir, wishspeed, accelerate);
