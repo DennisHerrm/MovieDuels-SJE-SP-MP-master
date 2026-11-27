@@ -2235,6 +2235,9 @@ static qboolean CG_PlayerLegsYawFromMovement(const centity_t* cent, const vec3_t
 	return qtrue;
 }
 
+// when each entity last played a side step (CG_G2PlayerAngles: stopping out of one keeps the legs to the front)
+static int cg_strafeLegsTime[MAX_GENTITIES];
+
 // A side step (bg_pmove.cpp PM_StrafeLegsAnim): the animation steps to the side, the legs face the front and turn only by
 // how far the move is off his exact side - at most STRAFE_LEGS_TURN degrees, eased in as for a run -, as a run's legs
 // turn by how far the move is off his front. Without it a move between side and front slid the feet sideways.
@@ -2252,6 +2255,12 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 		if (fabsf(delta) <= 45.0f)
 		{
 			off = delta > STRAFE_LEGS_TURN ? STRAFE_LEGS_TURN : (delta < -STRAFE_LEGS_TURN ? -STRAFE_LEGS_TURN : delta);
+		}
+		// legs still turned the other way (a run's, after a change of keys) come to the front first, not over to this side
+		const float legs_now = AngleDelta(cent->pe.legs.yawAngle, cent->lerpAngles[YAW]);
+		if (legs_now * off < 0.0f && fabsf(legs_now) > 5.0f)
+		{
+			off = 0.0f;
 		}
 		if (ps.pm_flags & PMF_BACKWARDS_RUN)
 		{
@@ -3064,6 +3073,16 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 					{
 						// a side step: the animation steps to the side, the legs turn only by how far the move is off his side
 						CG_StrafeLegsYaw(cent, &angles[YAW]);
+						cg_strafeLegsTime[cent->currentState.number] = cg.time;
+					}
+					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps)
+						&& cg_strafeLegsTime[cent->currentState.number] && cg.time >= cg_strafeLegsTime[cent->currentState.number]
+						&& cg.time - cg_strafeLegsTime[cent->currentState.number] < 500
+						&& !PM_WalkingAnim(cent->gent->client->ps.legsAnim) && !PM_RunningAnim(cent->gent->client->ps.legsAnim))
+					{
+						// stopping out of a side step: the legs stay to the front - turned into the slide (as for a stop out of a
+						// run) they swung 60 degrees out and back while he came to a halt
+						CG_PlayerLegsYawFromMovement(cent, vec3_origin, &angles[YAW], cent->lerpAngles[YAW], -60, 60, qtrue);
 					}
 					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps))
 					{

@@ -14376,7 +14376,12 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	const qboolean moving = vel_fwd * vel_fwd + vel_side * vel_side >= 60.0f * 60.0f ? qtrue : qfalse;
 	const float need = PM_StrafeAnim(pm->ps->legsAnim) ? 1.43f : 2.41f;
 	const qboolean keys_side = pm->cmd.rightmove && abs(pm->cmd.rightmove) >= need * abs(pm->cmd.forwardmove) ? qtrue : qfalse;
-	const qboolean move_side = moving && vel_side != 0.0f && fabsf(vel_side) >= need * fabsf(vel_fwd) ? qtrue : qfalse;
+	// the move counts only while the keys do not ask for forward or a back diagonal: with W + D held the run starts at
+	// once - by the move the side step lasted until the move had turned (0.2 s), its legs turned 33 degrees the other way
+	// and then the run's legs 45 back: a twitch. S alone keeps the move's rule: the run back's legs follow a sideways
+	// move out to 60 degrees and back, the side step running out first turns them less.
+	const qboolean keys_front = !keys_side && (pm->cmd.forwardmove > 0 || pm->cmd.forwardmove < 0 && pm->cmd.rightmove) ? qtrue : qfalse;
+	const qboolean move_side = !keys_front && moving && vel_side != 0.0f && fabsf(vel_side) >= need * fabsf(vel_fwd) ? qtrue : qfalse;
 	if (!keys_side && !move_side)
 	{
 		return -1;
