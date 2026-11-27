@@ -1707,6 +1707,36 @@ int G_ModelSetStyle(const char* model_name)
 	return style;
 }
 
+// Does this character's animation set play its own version of anim - other frames than the Master set's base
+// animation (its style's copy took the set's NAME_SET in its place)? The Master set itself and a set without the anim:
+// no. Used where a base animation must not play for a character (PM_StrafeLegsAnim).
+qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, const int anim)
+{
+	if (!ent || !ent->client || anim < 0 || anim >= MAX_ANIMATIONS)
+	{
+		return qfalse;
+	}
+	const int file_index = ent->client->clientInfo.animFileIndex;
+	if (file_index < 0 || file_index >= level.numKnownAnimFileSets)
+	{
+		return qfalse;
+	}
+	const animation_t& own = level.knownAnimFileSets[file_index].animations[anim];
+	if (own.numFrames <= 0)
+	{
+		return qfalse;
+	}
+	for (int master = 0; master < level.numKnownAnimFileSets; master++)
+	{
+		if (!Q_stricmp(level.knownAnimFileSets[master].filename, MD_MASTER_HUMANOID_DIR))
+		{
+			const animation_t& base = level.knownAnimFileSets[master].animations[anim];
+			return master != file_index && (own.firstFrame != base.firstFrame || own.glaIndex != base.glaIndex) ? qtrue : qfalse;
+		}
+	}
+	return qfalse;
+}
+
 // Keeps a client's animFileIndex on the animation set of its current style (style changes by NPC file, the player's
 // menu choice, svcmds or a model change all come through here); called every client think
 void G_SyncAnimStyleSet(const gentity_t* ent)

@@ -77,6 +77,8 @@ extern cvar_t* d_animLogEnt;
 extern cvar_t* g_AnimWarning;
 #endif
 extern cvar_t* g_noFootSlide;
+extern cvar_t* g_gaitFootMatch;
+extern cvar_t* g_gaitBlend;
 extern cvar_t* g_noFootSlideRunScale;
 extern cvar_t* g_noFootSlideWalkScale;
 extern cvar_t* g_saberAnimSpeed;
@@ -6847,6 +6849,30 @@ float PM_WaterDeathFrame(const gentity_t* gent)
 	}
 	return (a.numFrames - 1) - gent->client->ps.legsAnimTimer / msPerFrame;
 }
+// The frame of the first right-foot step event (AEV_FOOTSTEP, right foot) of the legs events of a character's
+// animation set within the frames first .. end - 1 of one GLA, or -1
+static int PM_RightFootStepFrame(const gentity_t* gent, const int first, const int end, const int gla_index)
+{
+	const int file_index = gent->client->clientInfo.animFileIndex;
+	if (file_index < 0 || file_index >= level.numKnownAnimFileSets)
+	{
+		return -1;
+	}
+	const animFileSet_t& set = level.knownAnimFileSets[file_index];
+	int best = -1;
+	for (int i = 0; i < set.legsAnimEventCount && i < MAX_ANIM_EVENTS; i++)
+	{
+		const animevent_t& e = set.legsAnimEvents[i];
+		if (e.eventType == AEV_FOOTSTEP && e.glaIndex == gla_index && e.keyFrame >= first && e.keyFrame < end
+			&& (e.eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_R || e.eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_HEAVY_R)
+			&& (best < 0 || e.keyFrame < best))
+		{
+			best = e.keyFrame;
+		}
+	}
+	return best;
+}
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7275,6 +7301,26 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			{
 				cycle = 0.0f;
 			}
+			// ... at the same point of the step: as far after the new cycle's right-foot step as the old one was after its
+			// own (g_gaitFootMatch; the cycles put their steps at different places - by share the feet jumped to another
+			// step at every change between forward, backward and sideways)
+			if (g_gaitFootMatch && g_gaitFootMatch->integer && animations[body_anim].glaIndex == cur_anim.glaIndex)
+			{
+				const int old_step = PM_RightFootStepFrame(gent, body_start, body_end, cur_anim.glaIndex);
+				const int new_step = PM_RightFootStepFrame(gent, anim_start, anim_end, cur_anim.glaIndex);
+				if (old_step >= 0 && new_step >= 0)
+				{
+					cycle = (body_current - static_cast<float>(old_step)) / static_cast<float>(body_end - body_start)
+						+ static_cast<float>(new_step - anim_start) / static_cast<float>(anim_end - anim_start);
+					cycle -= floorf(cycle);
+				}
+			}
+			// ... and the legs blend into it over g_gaitBlend ms (a leg animation blends in 100 ms: between two cycles that
+			// read as a cut - the legs jumped from forward to sideways while the upper body turned smoothly)
+			if (g_gaitBlend && g_gaitBlend->integer > blend_time)
+			{
+				blend_time = g_gaitBlend->integer;
+			}
 			anim_current = static_cast<float>(anim_start) + cycle * static_cast<float>(anim_end - anim_start);
 		}
 
@@ -7594,6 +7640,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	// setSaberReady = qtrue, onlyForLightsaber = qtrue
 	// -----------------------
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7705,8 +7753,26 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN_HEAVY,                      BOTH_RUN_HEAVY,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN_MINIGUN,                    BOTH_RUN_MINIGUN,                   qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN_PISTOL,                     BOTH_RUN_PISTOL,                    qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_BLASTER,            BOTH_STRAFE_LEFT_BLASTER,           qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_BLASTER,           BOTH_STRAFE_RIGHT_BLASTER,          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_DOUBLE_PISTOL,      BOTH_STRAFE_LEFT_DOUBLE_PISTOL,     qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,     BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,    qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_HEAVY,              BOTH_STRAFE_LEFT_HEAVY,             qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_HEAVY,             BOTH_STRAFE_RIGHT_HEAVY,            qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_PISTOL,             BOTH_STRAFE_LEFT_PISTOL,            qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_PISTOL,            BOTH_STRAFE_RIGHT_PISTOL,           qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_BLASTER,         BOTH_RUNSTRAFE_LEFT_BLASTER,        qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_BLASTER,        BOTH_RUNSTRAFE_RIGHT_BLASTER,       qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,   BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL,  BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL, qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_HEAVY,           BOTH_RUNSTRAFE_LEFT_HEAVY,          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_HEAVY,          BOTH_RUNSTRAFE_RIGHT_HEAVY,         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_PISTOL,          BOTH_RUNSTRAFE_LEFT_PISTOL,         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_PISTOL,         BOTH_RUNSTRAFE_RIGHT_PISTOL,        qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7901,6 +7967,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	// requireNoWeaponBusy = qtrue, onlyForLightsaber = qfalse
 	// -----------------------
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qfalse, qfalse, qtrue, qfalse, 0 },
@@ -8012,8 +8080,26 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN_HEAVY,                      BOTH_RUN_HEAVY,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN_MINIGUN,                    BOTH_RUN_MINIGUN,                   qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN_PISTOL,                     BOTH_RUN_PISTOL,                    qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_BLASTER,            BOTH_STRAFE_LEFT_BLASTER,           qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_BLASTER,           BOTH_STRAFE_RIGHT_BLASTER,          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_DOUBLE_PISTOL,      BOTH_STRAFE_LEFT_DOUBLE_PISTOL,     qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,     BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,    qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_HEAVY,              BOTH_STRAFE_LEFT_HEAVY,             qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_HEAVY,             BOTH_STRAFE_RIGHT_HEAVY,            qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_PISTOL,             BOTH_STRAFE_LEFT_PISTOL,            qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_PISTOL,            BOTH_STRAFE_RIGHT_PISTOL,           qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_BLASTER,         BOTH_RUNSTRAFE_LEFT_BLASTER,        qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_BLASTER,        BOTH_RUNSTRAFE_RIGHT_BLASTER,       qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,   BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL,  BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL, qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_HEAVY,           BOTH_RUNSTRAFE_LEFT_HEAVY,          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_HEAVY,          BOTH_RUNSTRAFE_RIGHT_HEAVY,         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_PISTOL,          BOTH_RUNSTRAFE_LEFT_PISTOL,         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_PISTOL,         BOTH_RUNSTRAFE_RIGHT_PISTOL,        qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qfalse, qfalse, qtrue, qfalse, 0 },

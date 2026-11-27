@@ -9934,6 +9934,22 @@ qboolean PM_WeponRestAnim(const int anim)
 	case BOTH_RUN_HEAVY:
 	case BOTH_RUN_MINIGUN:
 	case BOTH_RUN_PISTOL:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
 		//
 	case BOTH_SPRINT_BAZOOKA:
 	case BOTH_SPRINT_BAZOOKA_BDROID:
@@ -10467,6 +10483,16 @@ qboolean PM_WalkingAnim(const int anim)
 	switch (anim)
 	{
 	case BOTH_WALK1: //# Normal walk
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
 	case BOTH_WALK1_YODA:
 	case BOTH_WALK1_MDA:
 	case BOTH_WALK1_MDA_PAL:
@@ -10653,6 +10679,14 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
 		//
 	case BOTH_RUNBACK_PISTOL:
 	case BOTH_RUNBACK_BLASTER:
@@ -10792,6 +10826,14 @@ static qboolean PM_NotWalkingAnim(const int anim)
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
 		//
 	case BOTH_RUNBACK_PISTOL:
 	case BOTH_RUNBACK_BLASTER:
@@ -14244,6 +14286,197 @@ static void PM_StandAnimFallback(const int set_anim_part)
 	}
 }
 
+// A side step (PM_StrafeLegsAnim): cgame keeps the legs to the front for it, the move is in the animation
+qboolean PM_StrafeAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_STRAFE_RIGHT1:
+	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_RUNSTRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// ... a side step to the left
+qboolean PM_StrafeLeftAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+extern qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim);
+
+// Moving only sideways - A or D alone, or an NPC whose move is nearly square to its facing - plays a side step: the
+// animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style system gives
+// each character its set's version), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with
+// the legs turned towards the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers
+// or a staff, grenades, the classes the run code handles itself, battle droids, riders, a cutscene, a scripted NPC.
+// A RUN side step needs the set's own version: the base set's BOTH_RUNSTRAFE_LEFT1 steps to the right (its source
+// holds the same move as BOTH_RUNSTRAFE_RIGHT1), so a character without its own runs as before.
+static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
+{
+	if (!pm->gent || !pm->gent->client || pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
+	{
+		return -1;
+	}
+	// the way he really moves - his velocity against his facing - as long as he moves at all, else the keys: a change of
+	// keys changes the animation only when the move has turned. A reversal from left to right slows the side step down
+	// to the turn (the walk / run playback follows the speed, g_noFootSlide) instead of jumping to the other side at once.
+	float fwd = static_cast<float>(abs(pm->cmd.forwardmove)), side = static_cast<float>(pm->cmd.rightmove);
+	{
+		vec3_t move_fwd, move_right;
+		const vec3_t yaw_only = { 0.0f, pm->ps->viewangles[YAW], 0.0f };
+		AngleVectors(yaw_only, move_fwd, move_right, nullptr);
+		const float vel_fwd = DotProduct(pm->ps->velocity, move_fwd), vel_side = DotProduct(pm->ps->velocity, move_right);
+		if (vel_fwd * vel_fwd + vel_side * vel_side >= 60.0f * 60.0f)
+		{
+			fwd = fabsf(vel_fwd);
+			side = vel_side;
+		}
+	}
+	// square to the facing: within 22.5 degrees of it to start, within 35 to stay (an NPC's move turns a little)
+	if (side == 0.0f || fabsf(side) < (PM_StrafeAnim(pm->ps->legsAnim) ? 1.43f : 2.41f) * fwd)
+	{
+		return -1;
+	}
+	// a cutscene (its camera), a scripted NPC: as before, a cutscene looks as it was made
+	if (in_camera || pm->gent->NPC && pm->gent->NPC->behaviorState == BS_CINEMATIC)
+	{
+		return -1;
+	}
+	switch (pm->gent->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+	case CLASS_DROIDEKA:
+	case CLASS_GALAKMECH:
+	case CLASS_SBD:
+	case CLASS_JAWA:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_SAND_CREATURE:
+	case CLASS_VEHICLE:
+		return -1;
+	default:
+		break;
+	}
+	if (pm->ps->eFlags & EF_IN_ATST || G_IsRidingVehicle(pm->gent))
+	{
+		return -1;
+	}
+	const animFlags_t flags = PM_Animationstyletable(pm);
+	if (flags.isBattleDroid == qtrue)
+	{
+		return -1;
+	}
+	const qboolean walk = pm->cmd.buttons & BUTTON_WALKING ? qtrue : qfalse;
+	const qboolean left = side < 0.0f ? qtrue : qfalse;
+	const int weapon = pm->ps->weapon;
+	int anim;
+	if (weapon == WP_SABER)
+	{
+		if (pm->ps->SaberActive() && (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
+		{
+			return -1;
+		}
+		if (!walk && (is_holding_block_button || pm->cmd.buttons & BUTTON_BLOCK) && pm->ps->sprintFuel > 15)
+		{
+			return -1; // sprint
+		}
+		if (walk && is_holding_block_button && pm->ps->SaberActive())
+		{
+			return -1; // walking on block
+		}
+		anim = -2;
+	}
+	else
+	{
+		if (!walk && pm->cmd.buttons & BUTTON_BLOCK && pm->ps->sprintFuel > 15)
+		{
+			return -1; // sprint
+		}
+		if (weapon == WP_BLASTER_PISTOL || weapon == WP_BRYAR_PISTOL || weapon == WP_DUAL_PISTOL || weapon == WP_DUAL_CLONEPISTOL
+			|| weapon == WP_REY || weapon == WP_CLONEPISTOL || weapon == WP_REBELBLASTER || weapon == WP_JANGO
+			|| weapon == WP_STUN_BATON || weapon == WP_SBD_BLASTER)
+		{
+			if (pm->gent->weaponModel[1] > 0)
+			{
+				anim = walk ? (left ? BOTH_STRAFE_LEFT_DOUBLE_PISTOL : BOTH_STRAFE_RIGHT_DOUBLE_PISTOL)
+					: (left ? BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL : BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL);
+			}
+			else
+			{
+				anim = walk ? (left ? BOTH_STRAFE_LEFT_PISTOL : BOTH_STRAFE_RIGHT_PISTOL)
+					: (left ? BOTH_RUNSTRAFE_LEFT_PISTOL : BOTH_RUNSTRAFE_RIGHT_PISTOL);
+			}
+		}
+		else if (weapon == WP_DISRUPTOR || weapon == WP_BLASTER || weapon == WP_BATTLEDROID || weapon == WP_THEFIRSTORDER
+			|| weapon == WP_CLONECARBINE || weapon == WP_CLONERIFLE || weapon == WP_CLONECOMMANDO || weapon == WP_BOBA
+			|| weapon == WP_REBELRIFLE || weapon == WP_REPEATER)
+		{
+			anim = walk ? (left ? BOTH_STRAFE_LEFT_BLASTER : BOTH_STRAFE_RIGHT_BLASTER)
+				: (left ? BOTH_RUNSTRAFE_LEFT_BLASTER : BOTH_RUNSTRAFE_RIGHT_BLASTER);
+		}
+		else if (weapon == WP_CONCUSSION || weapon == WP_ROCKET_LAUNCHER || weapon == WP_BOWCASTER || weapon == WP_FLECHETTE
+			|| weapon == WP_DEMP2 || weapon == WP_Z6_ROTARY_CANNON)
+		{
+			anim = walk ? (left ? BOTH_STRAFE_LEFT_HEAVY : BOTH_STRAFE_RIGHT_HEAVY)
+				: (left ? BOTH_RUNSTRAFE_LEFT_HEAVY : BOTH_RUNSTRAFE_RIGHT_HEAVY);
+		}
+		else if (weapon == WP_THERMAL || weapon == WP_DET_PACK || weapon == WP_TRIP_MINE)
+		{
+			return -1;
+		}
+		else
+		{
+			anim = -2;
+		}
+	}
+	if (anim == -2)
+	{
+		anim = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
+		if (!walk && !G_AnimSetHasOwnVersion(pm->gent, anim))
+		{
+			return -1;
+		}
+	}
+	return PM_HasAnimation(pm->gent, anim) ? anim : -1;
+}
+
 static void PM_Footsteps()
 {
 	float bobmove = 0.0f;
@@ -14987,6 +15220,7 @@ static void PM_Footsteps()
 	}
 
 #define OVERRIDE_ROLL_CHECK g_entities[pm->ps->clientNum].npc_roll_start
+	int strafe_anim = -1;
 
 	if (pm->ps->pm_flags & PMF_DUCKED || OVERRIDE_ROLL_CHECK)
 	{
@@ -15107,6 +15341,15 @@ static void PM_Footsteps()
 		}
 		// ducked characters never play footsteps
 
+		PM_RemoveSprintFlag(qtrue);
+	}
+	else if ((strafe_anim = PM_StrafeLegsAnim(is_holding_block_button)) != -1)
+	{
+		// moving only sideways: a side step (PM_StrafeLegsAnim), not a run / walk with the legs turned
+		const qboolean strafe_walk = pm->cmd.buttons & BUTTON_WALKING ? qtrue : qfalse;
+		bobmove = strafe_walk ? 0.3f : 0.4f;
+		PM_SetAnim(pm, SETANIM_LEGS, strafe_anim, set_anim_flags);
+		footstep = strafe_walk ? qfalse : qtrue;
 		PM_RemoveSprintFlag(qtrue);
 	}
 	else if (pm->ps->pm_flags & PMF_BACKWARDS_RUN)

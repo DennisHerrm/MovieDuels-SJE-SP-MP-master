@@ -141,6 +141,8 @@ extern vmCvar_t cg_DebugSaberCombat;
 
 extern qboolean PM_RunningAnim(int anim);
 extern qboolean PM_WalkingAnim(int anim);
+extern qboolean PM_StrafeAnim(int anim);
+extern qboolean PM_StrafeLeftAnim(int anim);
 extern qboolean PM_WindAnim(int anim);
 extern qboolean PM_StandingAtReadyAnim(int anim);
 extern qboolean PM_InKataAnim(int anim);
@@ -2233,6 +2235,29 @@ static qboolean CG_PlayerLegsYawFromMovement(const centity_t* cent, const vec3_t
 	return qtrue;
 }
 
+// A side step (bg_pmove.cpp PM_StrafeLegsAnim): the animation steps to the side, the legs face the front and turn only by
+// how far the move is off his exact side - at most STRAFE_LEGS_TURN degrees, eased in as for a run -, as a run's legs
+// turn by how far the move is off his front. Without it a move between side and front slid the feet sideways.
+static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
+{
+	constexpr float STRAFE_LEGS_TURN = 35.0f;
+	const playerState_t& ps = cent->gent->client->ps;
+	float off = 0.0f;
+	if (ps.velocity[0] || ps.velocity[1])
+	{
+		const float side_yaw = cent->lerpAngles[YAW] + (PM_StrafeLeftAnim(ps.legsAnim) ? 90.0f : -90.0f);
+		off = AngleDelta(vectoyaw(ps.velocity), side_yaw);
+		off = off > STRAFE_LEGS_TURN ? STRAFE_LEGS_TURN : (off < -STRAFE_LEGS_TURN ? -STRAFE_LEGS_TURN : off);
+		if (ps.pm_flags & PMF_BACKWARDS_RUN)
+		{
+			off = -off; // (CG_PlayerLegsYawFromMovement turns the other way while running backwards)
+		}
+	}
+	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off);
+	const vec3_t move = { cosf(move_yaw), sinf(move_yaw), 0.0f };
+	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -STRAFE_LEGS_TURN, STRAFE_LEGS_TURN, qtrue);
+}
+
 static void CG_ATSTLegsYaw(centity_t* cent, vec3_t trailing_legs_angles)
 {
 	float atst_legs_yaw = cent->lerpAngles[YAW];
@@ -3028,7 +3053,13 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 				{
 					//don't turn legs if in a spinning saber transition
 					//FIXME: use actual swing/clamp tolerances?
-					if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps))
+					if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps)
+						&& PM_StrafeAnim(cent->gent->client->ps.legsAnim))
+					{
+						// a side step: the animation steps to the side, the legs turn only by how far the move is off his side
+						CG_StrafeLegsYaw(cent, &angles[YAW]);
+					}
+					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps))
 					{
 						//on the ground
 						CG_PlayerLegsYawFromMovement(cent, cent->gent->client->ps.velocity, &angles[YAW],
