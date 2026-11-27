@@ -4885,3 +4885,10 @@ ANIM_VARIANT(BOTH_STRAFE_RIGHT1_STAFF_CAL)
 // the MD team's Master: more versions of its own (entered at the end: every id above keeps its number)
 // _humanoid_grievous
 ANIM_VARIANT(BOTH_RUNBACK_STAFF_GRIEV)
+
+// the MD team's Master: animations with no base animation in the list (no code plays them yet)
+// second side steps (run, walk)
+ANIM_VARIANT(BOTH_RUNSTRAFE_LEFT2)
+ANIM_VARIANT(BOTH_RUNSTRAFE_RIGHT2)
+ANIM_VARIANT(BOTH_STRAFE_LEFT2)
+ANIM_VARIANT(BOTH_STRAFE_RIGHT2)

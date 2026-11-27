@@ -4537,14 +4537,27 @@ static void CG_PlayerFootsteps(const centity_t* cent, const footstepType_t foot_
 		{
 			foot_bolt = cent->gent->footRBolt;
 		}
-		//FIXME: get yaw orientation of the foot and use on decal
 		gi.G2API_GetBoltMatrix(cent->gent->ghoul2, cent->gent->playerModel, foot_bolt,
 			&bolt_matrix, tempAngles, cent->lerpOrigin,
 			cg.time, cgs.model_draw, cent->currentState.modelScale);
 		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, side_origin);
 		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_Y, foot_down_dir);
 		VectorMA(side_origin, -8.0f, foot_down_dir, side_origin); //was [2] += 15;	//fudge up a bit for coplanar
-		player_foot_step(side_origin, foot_down_dir, cent->pe.legs.yawAngle, 6, cent, foot_step_type);
+		// the print points where the foot points: the foot tag's +Z axis runs along the foot (heel -> toes) - in a side
+		// step the feet point to the side while the legs face the front. The legs' yaw if that axis stands up or down,
+		// or lies more than 120 degrees off the legs (a model whose tag lies otherwise).
+		vec3_t foot_dir = {};
+		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Z, foot_dir);
+		float print_yaw = cent->pe.legs.yawAngle;
+		if (foot_dir[0] * foot_dir[0] + foot_dir[1] * foot_dir[1] > 0.04f)
+		{
+			const float foot_yaw = vectoyaw(foot_dir);
+			if (fabsf(AngleDelta(foot_yaw, print_yaw)) <= 120.0f)
+			{
+				print_yaw = foot_yaw;
+			}
+		}
+		player_foot_step(side_origin, foot_down_dir, print_yaw, 6, cent, foot_step_type);
 	}
 }
 

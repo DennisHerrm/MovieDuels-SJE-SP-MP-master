@@ -14338,15 +14338,11 @@ qboolean PM_StrafeLeftAnim(const int anim)
 	}
 }
 
-extern qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim);
-
 // Moving only sideways - A or D alone, or an NPC whose move is nearly square to its facing - plays a side step: the
 // animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style system gives
 // each character its set's version), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with
 // the legs turned towards the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers
 // or a staff, grenades, the classes the run code handles itself, battle droids, riders, a cutscene, a scripted NPC.
-// A RUN side step needs the set's own version: the base set's BOTH_RUNSTRAFE_LEFT1 steps to the right (its source
-// holds the same move as BOTH_RUNSTRAFE_RIGHT1), so a character without its own runs as before.
 static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 {
 	if (!pm->gent || !pm->gent->client || pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
@@ -14468,10 +14464,6 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	if (anim == -2)
 	{
 		anim = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
-		if (!walk && !G_AnimSetHasOwnVersion(pm->gent, anim))
-		{
-			return -1;
-		}
 	}
 	return PM_HasAnimation(pm->gent, anim) ? anim : -1;
 }
