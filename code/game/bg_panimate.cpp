@@ -7162,7 +7162,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	//----------------------------------------------------------
 	// (MD team) ... nor while the blend into it still runs (see PM_BlendRunning)
 	const int blend_ent = gent->s.number;
-	if (!anim_restart && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+	if (!anim_restart && !in_camera && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
 	{
 		if (tors_play && tors_on_anim_now && actual_time < pm_torsoBlendEnd[blend_ent])
 		{
@@ -7254,7 +7254,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	if (tors_play)
 	{
 		// from one walk / run cycle into another: as slowly as the legs (g_gaitBlend)
-		if (g_gaitBlend && g_gaitBlend->integer > blend_time && tors_animating && tors_anim != anim && !anim_restart
+		if (g_gaitBlend && g_gaitBlend->integer > blend_time && !in_camera && tors_animating && tors_anim != anim && !anim_restart
 			&& tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move && (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim)))
 		{
 			blend_time = g_gaitBlend->integer;
@@ -7333,7 +7333,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			// ... at the same point of the step: as far after the new cycle's right-foot step as the old one was after its
 			// own (g_gaitFootMatch; the cycles put their steps at different places - by share the feet jumped to another
 			// step at every change between forward, backward and sideways)
-			if (g_gaitFootMatch && g_gaitFootMatch->integer && animations[body_anim].glaIndex == cur_anim.glaIndex)
+			if (g_gaitFootMatch && g_gaitFootMatch->integer && !in_camera && animations[body_anim].glaIndex == cur_anim.glaIndex)
 			{
 				const int old_step = PM_RightFootStepFrame(gent, body_start, body_end, cur_anim.glaIndex);
 				const int new_step = PM_RightFootStepFrame(gent, anim_start, anim_end, cur_anim.glaIndex);
@@ -7346,7 +7346,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			}
 			// ... and the legs blend into it over g_gaitBlend ms (a leg animation blends in 100 ms: between two cycles that
 			// read as a cut - the legs jumped from forward to sideways while the upper body turned smoothly)
-			if (g_gaitBlend && g_gaitBlend->integer > blend_time)
+			if (g_gaitBlend && g_gaitBlend->integer > blend_time && !in_camera)
 			{
 				blend_time = g_gaitBlend->integer;
 			}
