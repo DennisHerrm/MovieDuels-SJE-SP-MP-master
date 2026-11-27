@@ -79,6 +79,14 @@ extern cvar_t* g_AnimWarning;
 extern cvar_t* g_noFootSlide;
 extern cvar_t* g_gaitFootMatch;
 extern cvar_t* g_gaitBlend;
+extern cvar_t* g_gaitBlendRunning;
+
+// (MD team) the blend between two walk / run cycles keeps the old cycle running (Ghoul2 held it on one frame: the legs
+// mixed a frozen pose into the moving one) - BONE_ANIM_BLEND_RUNNING with the blend, g_gaitBlendRunning
+static int PM_BlendRunningFlags(const int flags, const bool running)
+{
+	return running && flags & BONE_ANIM_BLEND ? flags | BONE_ANIM_BLEND_RUNNING : flags;
+}
 extern cvar_t* g_gaitBlendSide;
 extern qboolean PM_StrafeAnim(int anim);
 extern qboolean PM_StrafeLeftAnim(int anim);
@@ -7291,6 +7299,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	}
 #endif
 
+	bool tors_blend_running = false, legs_blend_running = false;
 	// PLAY ON THE TORSO
 	//========================
 	if (tors_play)
@@ -7306,6 +7315,10 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		{
 			blend_time = g_gaitBlendSide->integer;
 		}
+		// ... and the cycle it comes from runs on during the blend (g_gaitBlendRunning)
+		tors_blend_running = g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera && tors_animating && tors_anim != anim
+			&& !anim_restart && tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move
+			&& (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim));
 		*torso_anim = anim;
 		const float old_anim_current = anim_current;
 		if (anim_current != body_current && tors_on_anim_now && !anim_restart && !tors_match_body_frame)
@@ -7327,7 +7340,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], tors_bone,
 			anim_start,
 			anim_end,
-			tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+			PM_BlendRunningFlags(tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, tors_blend_running),
 			animSpeed,
 			actual_time,
 			anim_current,
@@ -7338,7 +7351,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->motionBone,
 				anim_start,
 				anim_end,
-				tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+				PM_BlendRunningFlags(tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, tors_blend_running),
 				animSpeed,
 				actual_time,
 				anim_current,
@@ -7402,6 +7415,8 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			{
 				blend_time = g_gaitBlendSide->integer;
 			}
+			// ... and the cycle it comes from runs on during the blend (g_gaitBlendRunning)
+			legs_blend_running = g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera;
 			anim_current = static_cast<float>(anim_start) + cycle * static_cast<float>(anim_end - anim_start);
 		}
 
@@ -7419,7 +7434,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], body_bone,
 			anim_start,
 			anim_end,
-			body_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+			PM_BlendRunningFlags(body_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, legs_blend_running),
 			animSpeed,
 			actual_time,
 			anim_current,

@@ -1714,6 +1714,124 @@ void G2_RagGetAnimMatrix(CGhoul2Info& ghoul2, const int bone_num, mdxaBone_t& ma
 
 // transform each individual bone's information - making sure to use any override information provided, both for angles and for animations, as
 // well as multiplying each bone's matrix by it's parents matrix
+// (MD team) A blend whose old loop runs on (BONE_ANIM_BLEND_RUNNING - the game marks a change between two walk / run
+// cycles). Ghoul2 blends from ONE frame of the old animation: it stood still for the whole blend, the legs mixed a frozen
+// pose into the moving one. For such a blend the old loop's frames, speed and the time it was at its blend frame are
+// kept here - not in boneInfo_t, which the save game writes as it is - and the blend takes the old loop's frame at the
+// drawing time. Keyed by the bone entry; an entry that no longer matches its bone (the list moved, another blend began)
+// is not used: that blend holds its frame as before.
+static constexpr int G2_BLEND_RUNNING_FLAG = 0x10000; // = BONE_ANIM_BLEND_RUNNING (code/game/ghoul2_shared.h)
+struct G2RunningBlend
+{
+	const boneInfo_t* bone;
+	int boneNumber;
+	float blendFrame; // the bone's blendFrame when the entry was made: the check that it is still this blend
+	int startFrame;   // the old loop
+	int endFrame;
+	float animSpeed;  // frames per 50 ms
+	int refTime;      // the old loop was at refFrame at refTime
+	float refFrame;
+};
+static G2RunningBlend g2RunningBlends[256];
+
+void G2_ForgetRunningBlend(const boneInfo_t& bone)
+{
+	for (G2RunningBlend& e : g2RunningBlends)
+	{
+		if (e.bone == &bone)
+		{
+			e.bone = nullptr;
+		}
+	}
+}
+
+void G2_NoteRunningBlend(const boneInfo_t& bone, const int startFrame, const int endFrame, const float animSpeed,
+	const int refTime, const float refFrame)
+{
+	G2RunningBlend* slot = nullptr;
+	for (G2RunningBlend& e : g2RunningBlends)
+	{
+		if (e.bone == &bone)
+		{
+			slot = &e;
+			break;
+		}
+	}
+	if (!slot)
+	{
+		// a free entry, or one whose blend is long over (no blend lasts 2 s), or the oldest
+		for (G2RunningBlend& e : g2RunningBlends)
+		{
+			if (!e.bone || refTime - e.refTime > 2000 || refTime < e.refTime)
+			{
+				slot = &e;
+				break;
+			}
+			if (!slot || e.refTime < slot->refTime)
+			{
+				slot = &e;
+			}
+		}
+	}
+	slot->bone = &bone;
+	slot->boneNumber = bone.boneNumber;
+	slot->blendFrame = bone.blendFrame;
+	slot->startFrame = startFrame;
+	slot->endFrame = endFrame;
+	slot->animSpeed = animSpeed;
+	slot->refTime = refTime;
+	slot->refFrame = refFrame;
+}
+
+// the old loop's frame at time (and the frame after it, for the lerp); false: no running blend for this bone
+static bool G2_RunningBlendFrame(const boneInfo_t& bone, const int time, float* frame, int* next)
+{
+	if (!(bone.flags & G2_BLEND_RUNNING_FLAG))
+	{
+		return false;
+	}
+	for (const G2RunningBlend& e : g2RunningBlends)
+	{
+		if (e.bone == &bone && e.boneNumber == bone.boneNumber && e.blendFrame == bone.blendFrame)
+		{
+			const int len = e.endFrame - e.startFrame;
+			if (len < 2 || e.animSpeed <= 0.0f || time < e.refTime)
+			{
+				return false;
+			}
+			float f = e.refFrame + static_cast<float>(time - e.refTime) / 50.0f * e.animSpeed;
+			f = static_cast<float>(e.startFrame) + fmodf(f - static_cast<float>(e.startFrame), static_cast<float>(len));
+			if (f < static_cast<float>(e.startFrame))
+			{
+				f += static_cast<float>(len);
+			}
+			int n = static_cast<int>(f) + 1;
+			if (n >= e.endFrame)
+			{
+				n = e.startFrame;
+			}
+			*frame = f;
+			*next = n;
+			return true;
+		}
+	}
+	return false;
+}
+
+// a running blend source that does not run on (a new animation that keeps the source - G2_KeepBlendSource - but is not
+// a running blend): it stands from now on on the frame it is at, not back on the frame it started from
+void G2_StopRunningBlend(boneInfo_t& bone, const int time)
+{
+	float frame = 0.0f;
+	int next = 0;
+	if (G2_RunningBlendFrame(bone, time, &frame, &next))
+	{
+		bone.blendFrame = frame;
+		bone.blendLerpFrame = next;
+	}
+	G2_ForgetRunningBlend(bone);
+}
+
 void G2_TransformBone(const int index, const CBoneCache& cb)
 {
 	SBoneCalc& tb = cb.mBones[index];
@@ -1750,8 +1868,19 @@ void G2_TransformBone(const int index, const CBoneCache& cb)
 			// only set up the blend anim if we actually have some blend time left on this bone anim - otherwise we might corrupt some blend higher up the hiearchy
 			if (blend_time >= 0.0f && blend_time < bone_list[bone_list_index].blend_time)
 			{
-				tb.blendFrame = bone_list[bone_list_index].blendFrame;
-				tb.blendOldFrame = bone_list[bone_list_index].blendLerpFrame;
+				// (MD team) a running blend: the old loop's frame now, not the frame it stood on (G2_RunningBlendFrame)
+				float running_frame = 0.0f;
+				int running_next = 0;
+				if (G2_RunningBlendFrame(bone_list[bone_list_index], cb.incomingTime, &running_frame, &running_next))
+				{
+					tb.blendFrame = running_frame;
+					tb.blendOldFrame = running_next;
+				}
+				else
+				{
+					tb.blendFrame = bone_list[bone_list_index].blendFrame;
+					tb.blendOldFrame = bone_list[bone_list_index].blendLerpFrame;
+				}
 				tb.blendLerp = blend_time / bone_list[bone_list_index].blend_time;
 				tb.blendMode = true;
 			}

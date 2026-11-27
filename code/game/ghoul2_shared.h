@@ -96,7 +96,10 @@ constexpr auto BONE_ANIM_OVERRIDE_LOOP = 0x0010; // Causes Last Frame To Lerp to
 #define BONE_ANIM_OVERRIDE_FREEZE	(0x0040 + BONE_ANIM_OVERRIDE)	// Causes Last Frame To Freeze And Not Loop To Beginning
 constexpr auto BONE_ANIM_BLEND = 0x0080; // Blends to and from previously played frame on same bone for given time;
 constexpr auto BONE_ANIM_NO_LERP = 0x1000;
-#define BONE_ANIM_TOTAL				(BONE_ANIM_NO_LERP| BONE_ANIM_OVERRIDE | BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND )
+// (MD team) with BONE_ANIM_BLEND: the loop blended from keeps running during the blend instead of standing on the frame it
+// was at (PM_SetAnimFinal between two walk / run cycles; the renderer's running-blend table in tr_ghoul2.cpp)
+constexpr auto BONE_ANIM_BLEND_RUNNING = 0x10000;
+#define BONE_ANIM_TOTAL				(BONE_ANIM_NO_LERP| BONE_ANIM_OVERRIDE | BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING )
 
 constexpr auto BONE_INDEX_INVALID = -1;
 
