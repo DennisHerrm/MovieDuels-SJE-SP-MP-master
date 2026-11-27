@@ -14353,26 +14353,25 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	{
 		return -1;
 	}
-	// the way he really moves - his velocity against his facing - as long as he moves at all, else the keys: a change of
-	// keys changes the animation only when the move has turned. A reversal from left to right slows the side step down
-	// to the turn (the walk / run playback follows the speed, g_noFootSlide) instead of jumping to the other side at once.
-	float fwd = static_cast<float>(abs(pm->cmd.forwardmove)), side = static_cast<float>(pm->cmd.rightmove);
-	{
-		vec3_t move_fwd, move_right;
-		const vec3_t yaw_only = { 0.0f, pm->ps->viewangles[YAW], 0.0f };
-		AngleVectors(yaw_only, move_fwd, move_right, nullptr);
-		const float vel_fwd = DotProduct(pm->ps->velocity, move_fwd), vel_side = DotProduct(pm->ps->velocity, move_right);
-		if (vel_fwd * vel_fwd + vel_side * vel_side >= 60.0f * 60.0f)
-		{
-			fwd = fabsf(vel_fwd);
-			side = vel_side;
-		}
-	}
-	// square to the facing: within 22.5 degrees of it to start, within 35 to stay (an NPC's move turns a little)
-	if (side == 0.0f || fabsf(side) < (PM_StrafeAnim(pm->ps->legsAnim) ? 1.43f : 2.41f) * fwd)
+	// Sideways by the keys OR by the way he really moves (his velocity against his facing): square to the facing - within
+	// 22.5 degrees of it to start, within 35 to stay (an NPC's move turns a little). By the keys alone a reversal from left
+	// to right jumped to the other side at once; by the move alone a change from backwards to sideways ran on the
+	// backward move into the FORWARD branch (the keys no longer said backwards) - a forward run for a tenth of a second,
+	// the upper body twitched. Both: the side step starts with the keys, and stays while the move is still sideways.
+	vec3_t move_fwd, move_right;
+	const vec3_t yaw_only = { 0.0f, pm->ps->viewangles[YAW], 0.0f };
+	AngleVectors(yaw_only, move_fwd, move_right, nullptr);
+	const float vel_fwd = DotProduct(pm->ps->velocity, move_fwd), vel_side = DotProduct(pm->ps->velocity, move_right);
+	const qboolean moving = vel_fwd * vel_fwd + vel_side * vel_side >= 60.0f * 60.0f ? qtrue : qfalse;
+	const float need = PM_StrafeAnim(pm->ps->legsAnim) ? 1.43f : 2.41f;
+	const qboolean keys_side = pm->cmd.rightmove && abs(pm->cmd.rightmove) >= need * abs(pm->cmd.forwardmove) ? qtrue : qfalse;
+	const qboolean move_side = moving && vel_side != 0.0f && fabsf(vel_side) >= need * fabsf(vel_fwd) ? qtrue : qfalse;
+	if (!keys_side && !move_side)
 	{
 		return -1;
 	}
+	// which side: the move's while it goes sideways at all (a reversal: the old side until he has turned), else the keys'
+	const float side = moving && fabsf(vel_side) >= 60.0f ? vel_side : (pm->cmd.rightmove ? static_cast<float>(pm->cmd.rightmove) : vel_side);
 	// a cutscene (its camera), a scripted NPC: as before, a cutscene looks as it was made
 	if (in_camera || pm->gent->NPC && pm->gent->NPC->behaviorState == BS_CINEMATIC)
 	{

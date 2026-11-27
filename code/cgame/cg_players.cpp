@@ -2243,11 +2243,16 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 	constexpr float STRAFE_LEGS_TURN = 35.0f;
 	const playerState_t& ps = cent->gent->client->ps;
 	float off = 0.0f;
-	if (ps.velocity[0] || ps.velocity[1])
+	// only a real move to that side turns them: slower than 60 units/s, or more than 45 degrees off the side (the last of
+	// the old move after a change of keys), the legs face the front - else they swung 25 - 35 degrees out and back
+	if (ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1] >= 60.0f * 60.0f)
 	{
 		const float side_yaw = cent->lerpAngles[YAW] + (PM_StrafeLeftAnim(ps.legsAnim) ? 90.0f : -90.0f);
-		off = AngleDelta(vectoyaw(ps.velocity), side_yaw);
-		off = off > STRAFE_LEGS_TURN ? STRAFE_LEGS_TURN : (off < -STRAFE_LEGS_TURN ? -STRAFE_LEGS_TURN : off);
+		const float delta = AngleDelta(vectoyaw(ps.velocity), side_yaw);
+		if (fabsf(delta) <= 45.0f)
+		{
+			off = delta > STRAFE_LEGS_TURN ? STRAFE_LEGS_TURN : (delta < -STRAFE_LEGS_TURN ? -STRAFE_LEGS_TURN : delta);
+		}
 		if (ps.pm_flags & PMF_BACKWARDS_RUN)
 		{
 			off = -off; // (CG_PlayerLegsYawFromMovement turns the other way while running backwards)
@@ -2255,7 +2260,8 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 	}
 	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off);
 	const vec3_t move = { cosf(move_yaw), sinf(move_yaw), 0.0f };
-	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -STRAFE_LEGS_TURN, STRAFE_LEGS_TURN, qtrue);
+	// (the swing limits stay a run's 60: legs a run had turned further come round at the turning rate, not in one frame)
+	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
 }
 
 static void CG_ATSTLegsYaw(centity_t* cent, vec3_t trailing_legs_angles)

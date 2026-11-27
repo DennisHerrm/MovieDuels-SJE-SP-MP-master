@@ -6873,6 +6873,12 @@ static int PM_RightFootStepFrame(const gentity_t* gent, const int first, const i
 	return best;
 }
 
+// (MD team) Until when a bone's blend into a new anim runs, per entity (legs = the root bone, torso = lower_lumbar).
+// Ghoul2 drops a running blend whenever the anim is set again without BONE_ANIM_BLEND; PM_SetAnimFinal does not set
+// the same anim again (a speed change, a frame sync) before this time.
+static int pm_legsBlendEnd[MAX_GENTITIES];
+static int pm_torsoBlendEnd[MAX_GENTITIES];
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7154,6 +7160,19 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 	// If Already Doing These Exact Parameters, Then Don't Play
 	//----------------------------------------------------------
+	// (MD team) ... nor while the blend into it still runs (see PM_BlendRunning)
+	const int blend_ent = gent->s.number;
+	if (!anim_restart && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+	{
+		if (tors_play && tors_on_anim_now && actual_time < pm_torsoBlendEnd[blend_ent])
+		{
+			tors_play = false;
+		}
+		if (body_play && body_on_anim_now && actual_time < pm_legsBlendEnd[blend_ent])
+		{
+			body_play = false;
+		}
+	}
 	if (!anim_restart)
 	{
 		tors_play &= !(tors_on_anim_now && PM_AnimSpeedUnchanged(tors_speed, animSpeed) && !tors_match_body_frame);
@@ -7234,6 +7253,12 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	//========================
 	if (tors_play)
 	{
+		// from one walk / run cycle into another: as slowly as the legs (g_gaitBlend)
+		if (g_gaitBlend && g_gaitBlend->integer > blend_time && tors_animating && tors_anim != anim && !anim_restart
+			&& tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move && (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim)))
+		{
+			blend_time = g_gaitBlend->integer;
+		}
 		*torso_anim = anim;
 		const float old_anim_current = anim_current;
 		if (anim_current != body_current && tors_on_anim_now && !anim_restart && !tors_match_body_frame)
@@ -7248,6 +7273,10 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel],
 			G_AnimGLAOffset(gent->client->clientInfo.animFileIndex, cur_anim.glaIndex)); // item 355
+		if (!(tors_on_anim_now && !anim_restart) && anim_flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+		{
+			pm_torsoBlendEnd[blend_ent] = actual_time + blend_time;
+		}
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], tors_bone,
 			anim_start,
 			anim_end,
@@ -7331,6 +7360,10 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel],
 			G_AnimGLAOffset(gent->client->clientInfo.animFileIndex, cur_anim.glaIndex)); // item 355
+		if (!(body_on_anim_now && !anim_restart) && anim_flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+		{
+			pm_legsBlendEnd[blend_ent] = actual_time + blend_time;
+		}
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], body_bone,
 			anim_start,
 			anim_end,
