@@ -14495,6 +14495,100 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	return PM_HasAnimation(pm->gent, anim) ? anim : -1;
 }
 
+// After a jump: the take-off (set without a timer) has played out in the air - its last frame stood still until
+// landing before. The figure's in-air anim for it, or -1 (DH 2026-11-28, g_jumpAirLoop)
+extern cvar_t* g_jumpAirLoop;
+
+static int PM_InAirLoopForTakeOff(const int anim, const animFlags_t& flags)
+{
+	switch (anim)
+	{
+	case BOTH_JUMP1:
+		return BOTH_INAIR1;
+	case BOTH_JUMP1_ANI:
+		return BOTH_INAIR1_ANI;
+	case BOTH_JUMP1_YODA:
+		return BOTH_INAIR1_YODA;
+	case BOTH_JUMP1_VADER:
+		return BOTH_INAIR1_VADER;
+	case BOTH_JUMP1_GALEN:
+		return BOTH_INAIR1_GALEN;
+	case BOTH_JUMP1_MAUL:
+		return BOTH_INAIR1_MAUL;
+	case BOTH_JUMPBACK1:
+		return BOTH_INAIRBACK1;
+	case BOTH_JUMPLEFT1:
+		return BOTH_INAIRLEFT1;
+	case BOTH_JUMPRIGHT1:
+		return BOTH_INAIRRIGHT1;
+	case BOTH_FLIP_F:
+	case BOTH_FLIP_F_ANI:
+	case BOTH_FLIP_F_GALEN:
+		// a forward flip ends facing forward: the figure's own in-air loop (as PM_JumpForDir picks its take-off)
+		if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
+		{
+			if (flags.isAnakin == qtrue)
+			{
+				return BOTH_INAIR1_ANI;
+			}
+			if (flags.isYoda == qtrue)
+			{
+				return BOTH_INAIR1_YODA;
+			}
+			if (flags.isVader == qtrue)
+			{
+				return BOTH_INAIR1_VADER;
+			}
+			if (flags.isGalenMarek == qtrue)
+			{
+				return BOTH_INAIR1_GALEN;
+			}
+			if (flags.isMaul == qtrue)
+			{
+				return BOTH_INAIR1_MAUL;
+			}
+		}
+		return BOTH_INAIR1;
+	default:
+		return -1;
+	}
+}
+
+static void PM_JumpIntoAirLoop(const animFlags_t& flags)
+{
+	if (!g_jumpAirLoop || g_jumpAirLoop->integer <= 0 || in_camera
+		|| !pm->gent || !pm->gent->client || pm->gent->playerModel < 0 || pm->gent->rootBone == -1
+		|| !ValidAnimFileIndex(pm->gent->client->clientInfo.animFileIndex)
+		|| pm->ps->legsAnimTimer > 0)
+	{
+		return;
+	}
+	const int legs_anim = pm->ps->legsAnim;
+	const int loop_anim = PM_InAirLoopForTakeOff(legs_anim, flags);
+	if (loop_anim < 0 || loop_anim >= MAX_ANIMATIONS)
+	{
+		return;
+	}
+	const animation_t* animations = level.knownAnimFileSets[pm->gent->client->clientInfo.animFileIndex].animations;
+	if (animations[loop_anim].numFrames <= 2 || animations[loop_anim].loopFrames < 0 || animations[legs_anim].frameLerp <= 0)
+	{
+		// no real in-air loop in this set (JKA's 2-frame BOTH_INAIR1): the take-off's last frame stays, as before
+		return;
+	}
+	// the take-off has reached its last frame (Ghoul2 time base of PM_SetAnimFinal)
+	float current = 0.0f;
+	int start = 0, end = 0;
+	if (!gi.G2API_GetBoneAnimIndex(&pm->gent->ghoul2[pm->gent->playerModel], pm->gent->rootBone,
+		cg.time ? cg.time : level.time, &current, &start, &end, nullptr, nullptr, nullptr)
+		|| start != animations[legs_anim].firstFrame || current < static_cast<float>(end) - 1.5f)
+	{
+		return;
+	}
+	// the upper body goes along when it only follows the legs
+	const int parts = pm->ps->torsoAnim == legs_anim && pm->ps->torsoAnimTimer <= 0 ? SETANIM_BOTH : SETANIM_LEGS;
+	PM_SetAnim(pm, parts, loop_anim, SETANIM_FLAG_OVERRIDE, g_jumpAirLoop->integer);
+}
+
 static void PM_Footsteps()
 {
 	float bobmove = 0.0f;
@@ -14806,6 +14900,10 @@ static void PM_Footsteps()
 				{
 					PM_SwimFloatAnim();
 				}
+			}
+			else
+			{
+				PM_JumpIntoAirLoop(flags);
 			}
 			return;
 		}
