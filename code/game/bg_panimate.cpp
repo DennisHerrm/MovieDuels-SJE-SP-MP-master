@@ -128,6 +128,7 @@ extern qboolean PM_ForceAnim(int anim);
 extern qboolean PM_InKnockDownOnGround(playerState_t* ps);
 extern qboolean PM_InSpecialJump(int anim);
 extern qboolean PM_RunningAnim(int anim);
+extern qboolean PM_AimedWeaponGaitAnim(int anim);
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_SwimmingAnim(int anim);
 extern qboolean PM_SaberStanceAnim(int anim);
@@ -10630,6 +10631,23 @@ void PM_TorsoAnimation()
 	{
 		//ducking is considered on alert... plus looks stupid to have arms hanging down when crouched
 		weaponBusy = qtrue;
+	}
+
+	// the player in one of his aimed weapon gaits (the gun held on target): the upper body plays the whole clip in every
+	// weapon state, also while and after shooting - no aim pose, no fixed walking pose over it (DH 2026-11-29). A held
+	// anim (reload, weapon change, pain) still runs out first (SETANIM_FLAG_NORMAL); aim mode and force powers as before
+	if ((pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer())
+		&& pm->ps->weapon != WP_NONE && pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE
+		&& PM_AimedWeaponGaitAnim(pm->ps->legsAnim)
+		&& !is_walking_and_blocking
+		&& !(pm->ps->forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_GRASP)))
+	{
+		PM_SetAnim(pm, SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		if (pm->ps->communicatingflags & (1u << CF_AIMINGGUN))
+		{
+			PM_RemoveGunnerAimFlag(qtrue);
+		}
+		return;
 	}
 
 	if (pm->ps->weapon == WP_NONE ||

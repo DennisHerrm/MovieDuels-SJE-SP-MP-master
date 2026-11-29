@@ -9873,8 +9873,56 @@ qboolean PM_ReloadAnim(const int anim)
 	return qfalse;
 }
 
+// His weapon gaits (since 26.11.2026, made after the other game's ones) hold the gun aimed forward: the player shoots
+// out of them at once and his upper body plays the whole clip (DH 2026-11-29). The old jog / grenade / bazooka / battle
+// droid clips hold it at rest (PM_WeponRestAnim)
+qboolean PM_AimedWeaponGaitAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_RUN_BLASTER:
+	case BOTH_RUN_DOUBLE_PISTOL:
+	case BOTH_RUN_HEAVY:
+	case BOTH_RUN_MINIGUN:
+	case BOTH_RUN_PISTOL:
+	case BOTH_RUNBACK_BLASTER:
+	case BOTH_RUNBACK_DUALPISTOL:
+	case BOTH_RUNBACK_HEAVY:
+	case BOTH_RUNBACK_PISTOL:
+	case BOTH_WALK_BLASTER:
+	case BOTH_WALK_DOUBLE_PISTOL:
+	case BOTH_WALK_HEAVY:
+	case BOTH_WALK_MINIGUN:
+	case BOTH_WALK_PISTOL:
+	case BOTH_WALKBACK_BLASTER:
+	case BOTH_WALKBACK_DUALPISTOL:
+	case BOTH_WALKBACK_HEAVY:
+	case BOTH_WALKBACK_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
 qboolean PM_WeponRestAnim(const int anim)
 {
+	// (his aimed weapon gaits are not in here since 2026-11-29 - PM_AimedWeaponGaitAnim)
 	switch (anim)
 	{
 	case TORSO_WEAPONREST2:
@@ -9904,13 +9952,10 @@ qboolean PM_WeponRestAnim(const int anim)
 		//
 	case BOTH_STANCE_MINIGUN_IDLE:
 		//
-	case BOTH_WALK_BLASTER:
 	case BOTH_WALK_BLASTER_BDROID:
 	case BOTH_WALK_BAZOOKA:
 	case BOTH_WALK_BAZOOKA_BDROID:
-	case BOTH_WALK_HEAVY:
 	case BOTH_WALK_HEAVY_BDROID:
-	case BOTH_WALK_PISTOL:
 	case BOTH_WALK_PISTOL_BDROID:
 	case BOTH_WALK_GRENADE:
 	case BOTH_WALK_GRENADE_BDROID:
@@ -9929,27 +9974,6 @@ qboolean PM_WeponRestAnim(const int anim)
 	case BOTH_JOG_MINIGUN_GALEN:
 	case BOTH_JOG_PISTOL:
 	case BOTH_JOG_PISTOL_GALEN:
-	case BOTH_RUN_BLASTER:
-	case BOTH_RUN_DOUBLE_PISTOL:
-	case BOTH_RUN_HEAVY:
-	case BOTH_RUN_MINIGUN:
-	case BOTH_RUN_PISTOL:
-	case BOTH_STRAFE_LEFT_BLASTER:
-	case BOTH_STRAFE_RIGHT_BLASTER:
-	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
-	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
-	case BOTH_STRAFE_LEFT_HEAVY:
-	case BOTH_STRAFE_RIGHT_HEAVY:
-	case BOTH_STRAFE_LEFT_PISTOL:
-	case BOTH_STRAFE_RIGHT_PISTOL:
-	case BOTH_RUNSTRAFE_LEFT_BLASTER:
-	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
-	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
-	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
-	case BOTH_RUNSTRAFE_LEFT_HEAVY:
-	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
-	case BOTH_RUNSTRAFE_LEFT_PISTOL:
-	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
 		//
 	case BOTH_SPRINT_BAZOOKA:
 	case BOTH_SPRINT_BAZOOKA_BDROID:
@@ -32786,9 +32810,12 @@ static void PM_Weapon()
 			(pm->ps->torsoAnim == BOTH_RIFLEFAIL || pm->ps->torsoAnim == BOTH_RIFLEFAIL_BDROID) ||
 			pm->ps->torsoAnim == BOTH_ROCKETFAIL ||
 			(pm->ps->torsoAnim == BOTH_2PISTOLFAIL || pm->ps->torsoAnim == BOTH_2PISTOLFAIL_JANGO) ||
-			pm->ps->torsoAnim == BOTH_RELOAD_FAIL_MINIGUN)
+			pm->ps->torsoAnim == BOTH_RELOAD_FAIL_MINIGUN ||
+			(pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && PM_AimedWeaponGaitAnim(pm->ps->legsAnim)
+			&& pm->ps->torsoAnim == pm->ps->legsAnim)
 		{
-			// No anims if on vehicle / in fail anims
+			// No anims if on vehicle / in fail anims / the player shoots out of his aimed weapon gait: it holds the
+			// gun on target, the whole clip stays on his upper body (DH 2026-11-29, PM_AimedWeaponGaitAnim)
 		}
 		// start the animation even if out of ammo
 		else if (pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_ROCKETTROOPER)
