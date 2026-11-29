@@ -8781,7 +8781,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
@@ -9004,7 +9005,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
@@ -9228,7 +9230,8 @@ static void PM_TorsoAnimLightsaber()
 							|| pm->ps->legsAnim == BOTH_WALK2_BEN
 							|| pm->ps->legsAnim == BOTH_WALKBACK2
 							|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+							|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 							&& pm->ps->saberBlockingTime < cg.time
 							&& !is_holding_block_button_and_attack
 							&& !is_holding_block_button
@@ -9677,7 +9680,8 @@ static void PM_TorsoAnimLightsaber()
 							|| pm->ps->legsAnim == BOTH_WALK2_BEN
 							|| pm->ps->legsAnim == BOTH_WALKBACK2
 							|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+							|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 							&& pm->ps->saberBlockingTime < cg.time
 							&& !is_holding_block_button_and_attack
 							&& !is_holding_block_button
@@ -10116,7 +10120,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
