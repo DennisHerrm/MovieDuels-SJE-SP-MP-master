@@ -23245,20 +23245,8 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		}
 	}
 
-	// DOOKU OVERRIDES: his two attacks stand in for the right-to-left and top-left-to-bottom-right swings of his
-	// styles (desann and tavion, the styles his NPCs use). They are longer than those swings, by design.
-	if (flags.isCountDooku)
-	{
-		if ((anim == BOTH_A4__R__L || anim == BOTH_A5__R__L)
-			&& PM_HasAnimation(pm->gent, BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU))
-		{
-			return BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU;
-		}
-		if ((anim == BOTH_A4_TL_BR || anim == BOTH_A5_TL_BR) && PM_HasAnimation(pm->gent, BOTH_TOP_LEFT_BOTTOM_RIGHT_DOOKU))
-		{
-			return BOTH_TOP_LEFT_BOTTOM_RIGHT_DOOKU;
-		}
-	}
+	// (Count Dooku: no whole-clip override any more - his whole attack clips are split into his style's own start /
+	// attack / return, which the style system plays; as the attack the whole clip played wind-up and return twice)
 
 	return anim;
 }
