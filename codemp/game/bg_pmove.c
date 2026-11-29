@@ -15108,6 +15108,78 @@ static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qbool
 static qboolean PM_SPGunWalkKeepsTorso(void);
 extern qboolean PM_StandingAnim(int anim);
 
+// After a jump: the take-off (set without a timer) has played out in the air - its last frame stood still until
+// landing before (as SP's PM_JumpIntoAirLoop, DH 2026-11-29). MP's shared code cannot ask Ghoul2 for the frame: the
+// time each client's legs took their anim is kept here (game and cgame each keep their own; both see the same commands)
+static int pm_airLoopLegsAnim[MAX_GENTITIES];
+static int pm_airLoopLegsTime[MAX_GENTITIES];
+
+static int PM_InAirLoopForTakeOff(const int base_anim)
+{
+	switch (base_anim)
+	{
+	case BOTH_JUMP1:
+	case BOTH_JUMP2:
+	case BOTH_FLIP_F: // a forward flip ends facing forward
+		return BOTH_INAIR1;
+	case BOTH_JUMPBACK1:
+		return BOTH_INAIRBACK1;
+	case BOTH_JUMPLEFT1:
+		return BOTH_INAIRLEFT1;
+	case BOTH_JUMPRIGHT1:
+		return BOTH_INAIRRIGHT1;
+	default:
+		return -1;
+	}
+}
+
+// every pmove: when did the legs take the anim they are in
+static void PM_NoteLegsAnimTime(void)
+{
+	const int num = pm->ps->clientNum;
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	if (pm_airLoopLegsAnim[num] != pm->ps->legsAnim || pm_airLoopLegsTime[num] > pm->cmd.serverTime)
+	{
+		pm_airLoopLegsAnim[num] = pm->ps->legsAnim;
+		pm_airLoopLegsTime[num] = pm->cmd.serverTime;
+	}
+}
+
+static void PM_JumpIntoAirLoop(void)
+{
+	const int num = pm->ps->clientNum;
+	if (num < 0 || num >= MAX_GENTITIES || !pm->animations || pm->ps->legsTimer > 0
+		|| pm->ps->legsAnim < 0 || pm->ps->legsAnim >= MAX_ANIMATIONS)
+	{
+		return;
+	}
+	const int base = BG_UnstyleAnim(pm->ps->legsAnim);
+	const int loop_base = PM_InAirLoopForTakeOff(base);
+	if (loop_base < 0)
+	{
+		return;
+	}
+	const int loop_anim = BG_StyleAnim(pm->ps->animStyle, pm->animations, loop_base);
+	if (loop_anim < 0 || loop_anim >= MAX_ANIMATIONS
+		|| pm->animations[loop_anim].numFrames <= 2 || pm->animations[loop_anim].loopFrames < 0)
+	{
+		// no real in-air loop in this set (JKA's 2-frame BOTH_INAIR1): the take-off's last frame stays, as before
+		return;
+	}
+	const animation_t* take_off = &pm->animations[pm->ps->legsAnim];
+	const int played = (take_off->numFrames - 1) * abs(take_off->frameLerp);
+	if (pm_airLoopLegsAnim[num] != pm->ps->legsAnim || pm->cmd.serverTime - pm_airLoopLegsTime[num] < played)
+	{
+		return;
+	}
+	// the upper body goes along when it only follows the legs
+	const int parts = BG_UnstyleAnim(pm->ps->torsoAnim) == base && pm->ps->torsoTimer <= 0 ? SETANIM_BOTH : SETANIM_LEGS;
+	PM_SetAnim(parts, loop_base, SETANIM_FLAG_OVERRIDE);
+}
+
 static void PM_Footsteps(void)
 {
 	float bobmove = 0.0f;
@@ -15177,6 +15249,7 @@ static void PM_Footsteps(void)
 	// all cyclic walking effects
 	//
 	pm->xyspeed = sqrt(pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1]);
+	PM_NoteLegsAnimTime();
 
 	if (pm->ps->groundEntityNum == ENTITYNUM_NONE) //not on the ground
 	{
@@ -15215,6 +15288,10 @@ static void PM_Footsteps(void)
 			{//not on a ladder
 				PM_SwimFloatAnim();
 			}
+		}
+		else
+		{// after a jump: the take-off played out -> the figure's in-air loop
+			PM_JumpIntoAirLoop();
 		}
 		return;
 	}
