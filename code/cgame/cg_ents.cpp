@@ -2022,6 +2022,7 @@ CG_CalcEntityLerpPositions
 ===============
 */
 extern char* vtos(const vec3_t v);
+extern qboolean G_LimbPhysicsOn(); // g_combat.cpp (g_limbPhysics)
 #if 1
 void CG_CalcEntityLerpPositions(centity_t* cent)
 {
@@ -2116,6 +2117,20 @@ void CG_CalcEntityLerpPositions(centity_t* cent)
 	if (pos_data)
 	{
 		EvaluateTrajectory(pos_data, cg.time, cent->lerpOrigin);
+		// DH 2026-11-30: a cut-off body part is never drawn past what stops it on its way from where the game last had
+		// it. (Between two thinks of the game its trajectory runs on through the floor or a wall: the part dipped in
+		// and jumped back out when the next think found the impact.)
+		const gentity_t* limb = &g_entities[cent->currentState.number];
+		if (limb->inuse && limb->e_ThinkFunc == thinkF_LimbThink && G_LimbPhysicsOn())
+		{
+			trace_t limb_tr;
+			gi.trace(&limb_tr, limb->currentOrigin, limb->mins, limb->maxs, cent->lerpOrigin,
+				limb->owner ? limb->owner->s.number : ENTITYNUM_NONE, limb->clipmask, static_cast<EG2_Collision>(0), 0);
+			if (!limb_tr.startsolid && limb_tr.fraction < 1.0f)
+			{
+				VectorCopy(limb_tr.endpos, cent->lerpOrigin);
+			}
+		}
 	}
 
 	// FIXME: this will stomp an apos trType of TR_INTERPOLATE!!

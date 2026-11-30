@@ -1979,6 +1979,8 @@ const float LIMB_SLIDE_START = 40.0f;       // ... if it is this fast along the 
 const float LIMB_SLIDE_STOP = 25.0f;        // units/s under which a slide ends
 const float LIMB_SPIN_MAX = 720.0f;         // degrees/s
 const float LIMB_FLOP_RATE = 7.0f;          // 1/s: on the floor its pitch and roll go to flat at this rate
+const float LIMB_WATER_DRAG = 3.0f;         // 1/s: what water takes of its speed
+const float LIMB_WATER_LIFT = 0.8f;         // part of gravity the water carries (it sinks slowly)
 // (whether a part slides is kept in its bounceCount: unused for a "limb" entity, and saved with it)
 
 static cvar_t* G_LimbPhysicsCvar()
@@ -2130,6 +2132,7 @@ void G_LimbTumble(gentity_t* limb, const gentity_t* by)
 		}
 	}
 	limb->bounceCount = 0;
+	limb->pushDebounceTime = 0; // (LimbStuck starts over)
 	const float speed = VectorLength(v);
 	LimbSpin(limb, 0.0f, speed > 120.0f ? speed : 120.0f);
 	if (by && limb->count == -1)
@@ -2191,10 +2194,16 @@ static void LimbImpact(gentity_t* ent, const trace_t* trace)
 		if (along > LIMB_SLIDE_START)
 		{
 			// it slides on, and flops flat as it goes
+			const qboolean bump = ent->bounceCount && into < 40.0f ? qtrue : qfalse;
 			VectorCopy(vt, ent->s.pos.trDelta);
 			ent->s.pos.trType = TR_LINEAR;
 			ent->bounceCount = 1;
-			LimbSpin(ent, 0.5f, along);
+			if (!bump)
+			{
+				// (a slide that only meets the next face of an uneven floor keeps its turn: a new chance spin at every
+				// seam made it twitch)
+				LimbSpin(ent, 0.5f, along);
+			}
 			LimbFlop(ent, 1.0f);
 		}
 		else
@@ -2241,7 +2250,12 @@ static qboolean LimbSlideStep(gentity_t* ent)
 		return qfalse;
 	}
 	const float speed = VectorLength(ent->s.pos.trDelta);
-	const float slower = speed - LIMB_FRICTION * (g_gravity->value > 100.0f ? g_gravity->value : 100.0f) * (dt > 0.0f ? dt : 0.05f);
+	const float step = dt > 0.0f ? dt : 0.05f;
+	float slower = speed - LIMB_FRICTION * (g_gravity->value > 100.0f ? g_gravity->value : 100.0f) * step;
+	if (ent->waterlevel)
+	{
+		slower -= LIMB_WATER_DRAG * speed * step; // under water
+	}
 	if (slower < LIMB_SLIDE_STOP || speed < 1.0f)
 	{
 		ent->bounceCount = 0;
@@ -2260,6 +2274,139 @@ static qboolean LimbSlideStep(gentity_t* ent)
 	return qfalse;
 }
 
+// water (lava, slime): it takes the part's speed and carries most of its weight - it sinks slowly; a splash where a
+// fast part goes in. 'was' = where the part was a think ago.
+static void LimbWater(gentity_t* ent, const vec3_t was)
+{
+	const qboolean in_water = gi.pointcontents(ent->currentOrigin, ent->s.number) & MASK_WATER ? qtrue : qfalse;
+	if (in_water && !ent->waterlevel)
+	{
+		vec3_t v = {};
+		EvaluateTrajectoryDelta(&ent->s.pos, level.time, v);
+		if (VectorLength(v) > 100.0f)
+		{
+			trace_t surface;
+			gi.trace(&surface, was, vec3_origin, vec3_origin, ent->currentOrigin, ent->s.number, MASK_WATER,
+				static_cast<EG2_Collision>(0), 0);
+			if (surface.fraction < 1.0f && !surface.startsolid)
+			{
+				vec3_t axis[3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } };
+				G_PlayEffect(surface.contents & CONTENTS_LAVA ? "env/lava_splash" : surface.contents & CONTENTS_SLIME ? "env/acid_splash" : "env/water_impact",
+					surface.endpos, axis);
+			}
+		}
+	}
+	ent->waterlevel = in_water ? 1 : 0;
+	if (!in_water || ent->s.pos.trType != TR_GRAVITY)
+	{
+		return; // (a slide under water is braked in LimbSlideStep)
+	}
+	// the fall starts over from here with what the water has done to its speed since the last think
+	vec3_t v = {};
+	EvaluateTrajectoryDelta(&ent->s.pos, level.time, v);
+	float dt = (level.time - ent->s.pos.trTime) * 0.001f;
+	if (dt > 0.1f || dt <= 0.0f)
+	{
+		dt = 0.05f;
+	}
+	VectorScale(v, 1.0f - LIMB_WATER_DRAG * dt, v);
+	v[2] += LIMB_WATER_LIFT * g_gravity->value * dt;
+	VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+	VectorCopy(v, ent->s.pos.trDelta);
+	ent->s.pos.trTime = level.time;
+}
+
+// a moving part that gets nowhere: qtrue when it has just been stopped where it is - it has not come 4 units in half a
+// second (wedged between two steep faces, hopping on the spot: it would never lie). And a part that has fallen for
+// ten seconds without touching anything is out of the world: it goes.
+// (pushDebounceTime = when it is looked at next, pos3 = where it was then: unused for a "limb" entity, saved with it)
+static qboolean LimbStuck(gentity_t* ent)
+{
+	if (ent->s.pos.trType == TR_GRAVITY && !ent->waterlevel && level.time - ent->s.pos.trTime > 10000)
+	{
+		ent->e_ThinkFunc = thinkF_G_FreeEntity;
+		return qfalse;
+	}
+	if (level.time < ent->pushDebounceTime)
+	{
+		return qfalse;
+	}
+	const qboolean stuck = ent->pushDebounceTime && DistanceSquared(ent->currentOrigin, ent->pos3) < 16.0f ? qtrue : qfalse;
+	VectorCopy(ent->currentOrigin, ent->pos3);
+	ent->pushDebounceTime = level.time + 500;
+	if (!stuck)
+	{
+		return qfalse;
+	}
+	ent->bounceCount = 0;
+	G_SetOrigin(ent, ent->currentOrigin);
+	gi.linkentity(ent);
+	return qtrue;
+}
+
+// a part that lies: is what it lies on still there? A lift that went down left it hanging in the air, one that came up
+// swallowed it, a floor that broke away likewise. qtrue when it has just begun to fall or rides something that moves -
+// this think is done then.
+static qboolean LimbGround(gentity_t* ent)
+{
+	if (!G_LimbPhysicsCvar()->integer)
+	{
+		return qfalse;
+	}
+	const int pass = ent->owner ? ent->owner->s.number : ENTITYNUM_NONE;
+	trace_t down;
+	vec3_t below = {};
+	VectorCopy(ent->currentOrigin, below);
+	below[2] -= 4.0f;
+	gi.trace(&down, ent->currentOrigin, ent->mins, ent->maxs, below, pass, ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	if (down.startsolid || down.allsolid)
+	{
+		// something has moved into it: onto its top, if that is within 48 units (else it is in the world for good)
+		trace_t top;
+		vec3_t above = {};
+		VectorCopy(ent->currentOrigin, above);
+		above[2] += 48.0f;
+		gi.trace(&top, above, ent->mins, ent->maxs, ent->currentOrigin, pass, ent->clipmask, static_cast<EG2_Collision>(0), 0);
+		if (top.startsolid || top.allsolid || top.fraction == 1.0f)
+		{
+			return qfalse;
+		}
+		top.endpos[2] += 1.0f;
+		G_SetOrigin(ent, top.endpos);
+		gi.linkentity(ent);
+		ent->nextthink = level.time + 50;
+		return qtrue;
+	}
+	if (down.fraction == 1.0f)
+	{
+		// nothing under it any more: it falls
+		VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+		VectorClear(ent->s.pos.trDelta);
+		ent->s.pos.trTime = level.time;
+		ent->s.pos.trType = TR_GRAVITY;
+		ent->bounceCount = 0;
+		ent->pushDebounceTime = 0;
+		ent->nextthink = level.time + 50;
+		return qtrue;
+	}
+	if (down.entityNum < ENTITYNUM_WORLD && g_entities[down.entityNum].inuse && g_entities[down.entityNum].s.pos.trType != TR_STATIONARY)
+	{
+		// on something that moves (a lift going down): it stays on it
+		down.endpos[2] += 1.0f;
+		G_SetOrigin(ent, down.endpos);
+		gi.linkentity(ent);
+		ent->nextthink = level.time + 50;
+		return qtrue;
+	}
+	return qfalse;
+}
+
+// (for the cgame: is the parts' own physics on?)
+qboolean G_LimbPhysicsOn()
+{
+	return G_LimbPhysicsCvar()->integer ? qtrue : qfalse;
+}
+
 void LimbThink(gentity_t* ent)
 {
 	//FIXME: just use object thinking?
@@ -2276,15 +2423,21 @@ void LimbThink(gentity_t* ent)
 		return;
 	}
 
-	if (ent->enemy)
+	if (ent->enemy && level.time >= ent->attackDebounceTime)
 	{
 		//alert people that I am a piece of one of their friends
+		// (once per 100 ms: a moving part thinks every 50 ms with g_limbPhysics; attackDebounceTime is unused for a limb)
 		AddSightEvent(ent->enemy, ent->currentOrigin, 384, AEL_DISCOVERED);
+		ent->attackDebounceTime = level.time + FRAMETIME;
 	}
 
 	if (ent->s.pos.trType == TR_STATIONARY)
 	{
 		//stopped
+		if (LimbGround(ent))
+		{
+			return; // what it lay on has gone or moves (g_limbPhysics)
+		}
 		if (ent->count == -1 && level.time > ent->s.apos.trTime + ent->s.apos.trDuration)
 		{
 			// saber slice piece: stays as long as its body does and goes with it (corpse removal)
@@ -2335,6 +2488,8 @@ void LimbThink(gentity_t* ent)
 	gi.trace(&tr, ent->currentOrigin, ent->mins, ent->maxs, origin,
 		ent->owner ? ent->owner->s.number : ENTITYNUM_NONE, ent->clipmask, static_cast<EG2_Collision>(0), 0);
 
+	vec3_t limb_was = {};
+	VectorCopy(ent->currentOrigin, limb_was);
 	VectorCopy(tr.endpos, ent->currentOrigin);
 	if (tr.startsolid)
 	{
@@ -2343,9 +2498,16 @@ void LimbThink(gentity_t* ent)
 
 	gi.linkentity(ent);
 
-	if (tr.fraction != 1 || LimbSlideStep(ent))
+	qboolean limb_stuck = qfalse;
+	if (G_LimbPhysicsCvar()->integer)
 	{
-		if (tr.fraction != 1)
+		LimbWater(ent, limb_was);
+		limb_stuck = LimbStuck(ent);
+	}
+
+	if (limb_stuck || tr.fraction != 1 || LimbSlideStep(ent))
+	{
+		if (!limb_stuck && tr.fraction != 1)
 		{
 			if (G_LimbPhysicsCvar()->integer)
 			{
@@ -3368,6 +3530,25 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		// wedged in a wall: a small box always fits
 		VectorSet(piece->mins, -2, -2, -2);
 		VectorSet(piece->maxs, 2, 2, 2);
+	}
+	if (G_LimbPhysicsCvar()->integer)
+	{
+		// DH 2026-11-30: a piece starts on the body's side of a wall. The cut bone of someone who stands at a wall can
+		// lie in it or behind it: the piece hung in the wall or fell down behind it.
+		trace_t from_body;
+		gi.trace(&from_body, ent->currentOrigin, piece->mins, piece->maxs, piece->s.pos.trBase, ent->s.number, piece->clipmask,
+			static_cast<EG2_Collision>(0), 0);
+		if ((from_body.startsolid || from_body.allsolid) && ent->enemy && ent->enemy->inuse)
+		{
+			// the body itself stands in it (hidden run tp_w6: a rebel with his origin on the face of the arena's gate):
+			// from the one who cut him then
+			gi.trace(&from_body, ent->enemy->currentOrigin, piece->mins, piece->maxs, piece->s.pos.trBase, ent->enemy->s.number,
+				piece->clipmask, static_cast<EG2_Collision>(0), 0);
+		}
+		if (!from_body.startsolid && !from_body.allsolid && from_body.fraction < 1.0f)
+		{
+			VectorCopy(from_body.endpos, piece->s.pos.trBase);
+		}
 	}
 	VectorCopy(piece->s.pos.trBase, piece->currentOrigin);
 
