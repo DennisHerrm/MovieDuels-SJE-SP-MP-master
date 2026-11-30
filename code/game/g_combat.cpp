@@ -1966,13 +1966,308 @@ extern void G_BounceMissile(gentity_t* ent, trace_t* trace);
 
 extern qboolean G_CorpseSeenByPlayer(const gentity_t* ent);
 
+// DH 2026-11-30: cut-off body parts move like things, not like shrapnel (g_limbPhysics 1; 0 = as before). With the
+// shrapnel bounce (G_BounceMissile) a part pushed away at 400 units/s lost three quarters of its speed at the first
+// touch of the floor and stopped dead there, every part made the same flat hop, and in the air it only spun about the
+// upright axis like a top. Now: a push throws it up and away, its own impact (a small bounce off the surface, friction
+// along it), a slide on the floor that friction brakes, and a tumble about all three axes that goes with its speed and
+// ends flat on the floor.
+const float LIMB_RESTITUTION = 0.3f;        // part of the speed into a surface that comes back off it
+const float LIMB_FRICTION = 0.55f;          // friction on a surface (x gravity = what brakes a slide)
+const float LIMB_SLIDE_BOUNCE = 60.0f;      // on the floor with less bounce than this left: it slides
+const float LIMB_SLIDE_START = 40.0f;       // ... if it is this fast along the floor; else it stops
+const float LIMB_SLIDE_STOP = 25.0f;        // units/s under which a slide ends
+const float LIMB_SPIN_MAX = 720.0f;         // degrees/s
+const float LIMB_FLOP_RATE = 7.0f;          // 1/s: on the floor its pitch and roll go to flat at this rate
+// (whether a part slides is kept in its bounceCount: unused for a "limb" entity, and saved with it)
+
+static cvar_t* G_LimbPhysicsCvar()
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_limbPhysics", "1", CVAR_ARCHIVE);
+	}
+	return cv;
+}
+
+// the spin from here on: 'keep' of what it has, and a new part that goes with 'speed' (pitch most: end over end)
+static void LimbSpin(gentity_t* ent, const float keep, const float speed)
+{
+	EvaluateTrajectory(&ent->s.apos, level.time, ent->currentAngles);
+	const float part[3] = { 0.9f, 0.35f, 0.6f };
+	for (int i = 0; i < 3; i++)
+	{
+		float rate = (ent->s.apos.trType == TR_LINEAR ? ent->s.apos.trDelta[i] * keep : 0.0f) + Q_flrand(-1.0f, 1.0f) * speed * part[i];
+		if (rate > LIMB_SPIN_MAX)
+		{
+			rate = LIMB_SPIN_MAX;
+		}
+		else if (rate < -LIMB_SPIN_MAX)
+		{
+			rate = -LIMB_SPIN_MAX;
+		}
+		ent->s.apos.trDelta[i] = rate;
+	}
+	VectorCopy(ent->currentAngles, ent->s.apos.trBase);
+	ent->s.apos.trTime = level.time;
+	ent->s.apos.trType = TR_LINEAR;
+}
+
+// A saber slice piece (count -1) is the body's own model with the other side cut away: pitch 0 and roll 0 is UPRIGHT,
+// as he stood - with the rule for limbs (roll to 0 or 180, any pitch) a cut-off upper body stood on the floor like a
+// bust, and slid on upright when it was pushed. It LIES when its pitch or its roll is 90 degrees either way: the
+// one of the two that is nearer goes there, the other stays as it is.
+static void LimbLieAngles(const vec3_t ang, vec3_t lie)
+{
+	const float pitch = AngleNormalize180(ang[0]), roll = AngleNormalize180(ang[2]);
+	VectorCopy(ang, lie);
+	if (fabsf(90.0f - fabsf(pitch)) <= fabsf(90.0f - fabsf(roll)))
+	{
+		lie[0] = pitch < 0.0f ? -90.0f : 90.0f;
+	}
+	else
+	{
+		lie[2] = roll < 0.0f ? -90.0f : 90.0f;
+	}
+}
+
+// on the floor it flops: its pitch and roll go to the pose it will lie in (quickly at first, then slower) - a slice
+// piece to lying, a limb to the flat pose LimbThink turns a stopped limb to; 'yaw_keep' of its turn about the upright
+// axis stays
+static void LimbFlop(gentity_t* ent, const float yaw_keep)
+{
+	EvaluateTrajectory(&ent->s.apos, level.time, ent->currentAngles);
+	const float yaw_rate = ent->s.apos.trType == TR_LINEAR ? ent->s.apos.trDelta[1] * yaw_keep : 0.0f;
+	for (int i = 0; i < 3; i++)
+	{
+		ent->currentAngles[i] = AngleNormalize180(ent->currentAngles[i]);
+	}
+	VectorClear(ent->s.apos.trDelta);
+	ent->s.apos.trDelta[1] = yaw_rate;
+	if (ent->count == -1)
+	{
+		vec3_t lie = {};
+		LimbLieAngles(ent->currentAngles, lie);
+		ent->s.apos.trDelta[0] = AngleNormalize180(lie[0] - ent->currentAngles[0]) * LIMB_FLOP_RATE;
+		ent->s.apos.trDelta[2] = AngleNormalize180(lie[2] - ent->currentAngles[2]) * LIMB_FLOP_RATE;
+		VectorCopy(ent->currentAngles, ent->s.apos.trBase);
+		ent->s.apos.trTime = level.time;
+		ent->s.apos.trType = TR_LINEAR;
+		return;
+	}
+	if (ent->s.angles2[0] != -1
+		&& !(ent->owner && ent->owner->client && ent->owner->client->NPC_class == CLASS_PROTOCOL && ent->count == BOTH_DISMEMBER_TORSO1))
+	{
+		const float flat = ent->currentAngles[0] > 90.0f || ent->currentAngles[0] < -90.0f ? 180.0f : 0.0f;
+		ent->s.apos.trDelta[0] = AngleNormalize180(flat - ent->currentAngles[0]) * LIMB_FLOP_RATE;
+	}
+	if (ent->s.angles2[2] != -1)
+	{
+		const float flat = ent->currentAngles[2] > 90.0f || ent->currentAngles[2] < -90.0f ? 180.0f : 0.0f;
+		ent->s.apos.trDelta[2] = AngleNormalize180(flat - ent->currentAngles[2]) * LIMB_FLOP_RATE;
+	}
+	VectorCopy(ent->currentAngles, ent->s.apos.trBase);
+	ent->s.apos.trTime = level.time;
+	ent->s.apos.trType = TR_LINEAR;
+}
+
+// a part is about to be given a new spin: it starts from the pose it has NOW. (A push sets the start time and the rate
+// of its turn but not the base: a part that had turned flat where it lay jumped back to the pose it had landed in.)
+void G_LimbAngles(gentity_t* limb)
+{
+	if (!limb || !limb->classname || Q_stricmp("limb", limb->classname) != 0 || !G_LimbPhysicsCvar()->integer)
+	{
+		return;
+	}
+	EvaluateTrajectory(&limb->s.apos, level.time, limb->currentAngles);
+	VectorCopy(limb->currentAngles, limb->s.apos.trBase);
+}
+
+// a part has just been given its speed: its tumble, and for a Force push or pull (by 'by') its weight and its arc
+void G_LimbTumble(gentity_t* limb, const gentity_t* by)
+{
+	if (!limb || !G_LimbPhysicsCvar()->integer)
+	{
+		return;
+	}
+	float* v = limb->s.pos.trDelta;
+	if (by)
+	{
+		// a trunk piece is heavy; no two parts fly alike
+		const qboolean heavy = limb->maxs[0] >= 6.0f ? qtrue : qfalse;
+		VectorScale(v, (heavy ? 0.65f : 1.0f) * Q_flrand(0.85f, 1.15f), v);
+		// thrown up and away (it only skimmed the floor: 100 units/s up at 400 along)
+		const float lift = heavy ? Q_flrand(0.2f, 0.35f) : Q_flrand(0.3f, 0.55f);
+		float along = sqrtf(v[0] * v[0] + v[1] * v[1]);
+		const float gravity = g_gravity->value;
+		if (gravity > 0 && along > 1.0f)
+		{
+			const float to[2] = { by->currentOrigin[0] - limb->currentOrigin[0], by->currentOrigin[1] - limb->currentOrigin[1] };
+			const float dist = sqrtf(to[0] * to[0] + to[1] * to[1]);
+			if (dist > 1.0f && v[0] * to[0] + v[1] * to[1] > 0.7f * along * dist)
+			{
+				// a PULL: it comes down at his feet. (A pull is twice as fast as a push - 800 units/s: the part flew
+				// past him, as far again and more.) How far it goes at this lift, for 1 unit/s along under 1 unit/s^2
+				// of gravity: its arc, the hop of its bounce and its slide (LimbImpact, LimbSlideStep).
+				const float hit = LIMB_FRICTION * (1.0f + LIMB_RESTITUTION) * lift;
+				const float left1 = 1.0f - hit > 0.0f ? 1.0f - hit : 0.0f;
+				const float left2 = left1 - hit * LIMB_RESTITUTION > 0.0f ? left1 - hit * LIMB_RESTITUTION : 0.0f;
+				const float reach = 2.0f * lift + left1 * 2.0f * LIMB_RESTITUTION * lift + left2 * left2 / (2.0f * LIMB_FRICTION);
+				const float most = sqrtf((dist > 70.0f ? dist - 40.0f : 30.0f) * gravity / reach);
+				if (along > most)
+				{
+					v[0] *= most / along;
+					v[1] *= most / along;
+					along = most;
+				}
+				v[2] = along * lift;
+			}
+			else if (v[2] < along * lift)
+			{
+				v[2] = along * lift;
+			}
+		}
+	}
+	limb->bounceCount = 0;
+	const float speed = VectorLength(v);
+	LimbSpin(limb, 0.0f, speed > 120.0f ? speed : 120.0f);
+	if (by && limb->count == -1)
+	{
+		// a slice piece goes over the way it is thrown, its top first (a piece that stands: pitch is its turn about
+		// its own left, roll about its own front) - on top of the chance spin
+		const float along = sqrtf(v[0] * v[0] + v[1] * v[1]);
+		if (along > 1.0f)
+		{
+			const float turn = DEG2RAD(vectoyaw(v) - limb->currentAngles[1]);
+			const float over = along * 0.6f;
+			limb->s.apos.trDelta[0] += over * cosf(turn);
+			limb->s.apos.trDelta[2] -= over * sinf(turn);
+			for (int i = 0; i < 3; i += 2)
+			{
+				if (limb->s.apos.trDelta[i] > LIMB_SPIN_MAX)
+				{
+					limb->s.apos.trDelta[i] = LIMB_SPIN_MAX;
+				}
+				else if (limb->s.apos.trDelta[i] < -LIMB_SPIN_MAX)
+				{
+					limb->s.apos.trDelta[i] = -LIMB_SPIN_MAX;
+				}
+			}
+		}
+	}
+}
+
+static void LimbImpact(gentity_t* ent, const trace_t* trace)
+{
+	if (trace->startsolid || trace->allsolid || DotProduct(trace->plane.normal, trace->plane.normal) < 0.5f)
+	{
+		// stuck in the world: it stays where it is (the caller turns it flat)
+		ent->bounceCount = 0;
+		G_SetOrigin(ent, ent->currentOrigin);
+		gi.linkentity(ent);
+		return;
+	}
+	vec3_t v = {}, vt = {};
+	EvaluateTrajectoryDelta(&ent->s.pos, level.time, v);
+	const float vn = DotProduct(v, trace->plane.normal);
+	VectorMA(v, -vn, trace->plane.normal, vt);
+	const float into = vn < 0.0f ? -vn : 0.0f;
+	const float bounce = into * LIMB_RESTITUTION;
+	// friction of the impact: it takes as much of the speed along the surface as the part hits it hard
+	float along = VectorLength(vt);
+	if (along > 0.0f)
+	{
+		const float left = along - LIMB_FRICTION * (1.0f + LIMB_RESTITUTION) * into;
+		VectorScale(vt, left > 0.0f ? left / along : 0.0f, vt);
+		along = left > 0.0f ? left : 0.0f;
+	}
+	VectorAdd(trace->endpos, trace->plane.normal, ent->currentOrigin); // a unit off the surface
+	VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+	ent->s.pos.trTime = level.time;
+	VectorCopy(trace->plane.normal, ent->pos1);
+	if (trace->plane.normal[2] > 0.7f && bounce < LIMB_SLIDE_BOUNCE)
+	{
+		if (along > LIMB_SLIDE_START)
+		{
+			// it slides on, and flops flat as it goes
+			VectorCopy(vt, ent->s.pos.trDelta);
+			ent->s.pos.trType = TR_LINEAR;
+			ent->bounceCount = 1;
+			LimbSpin(ent, 0.5f, along);
+			LimbFlop(ent, 1.0f);
+		}
+		else
+		{
+			ent->bounceCount = 0;
+			G_SetOrigin(ent, ent->currentOrigin); // it lies (the caller turns it flat)
+		}
+		gi.linkentity(ent);
+		return;
+	}
+	VectorMA(vt, bounce, trace->plane.normal, ent->s.pos.trDelta);
+	ent->s.pos.trType = TR_GRAVITY;
+	ent->bounceCount = 0;
+	LimbSpin(ent, 0.5f, VectorLength(ent->s.pos.trDelta) * 0.6f);
+	gi.linkentity(ent);
+}
+
+// one think of a part that slides on the floor: friction; qtrue when the slide has just ended (it lies now)
+static qboolean LimbSlideStep(gentity_t* ent)
+{
+	if (!ent->bounceCount)
+	{
+		return qfalse;
+	}
+	if (ent->s.pos.trType != TR_LINEAR || !G_LimbPhysicsCvar()->integer)
+	{
+		ent->bounceCount = 0; // pushed, gripped or thrown meanwhile
+		return qfalse;
+	}
+	trace_t down;
+	vec3_t below = {};
+	VectorCopy(ent->currentOrigin, below);
+	below[2] -= 6.0f;
+	gi.trace(&down, ent->currentOrigin, ent->mins, ent->maxs, below, ent->owner ? ent->owner->s.number : ENTITYNUM_NONE,
+		ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+	const float dt = (level.time - ent->s.pos.trTime) * 0.001f;
+	ent->s.pos.trTime = level.time;
+	if (down.fraction == 1.0f && !down.startsolid)
+	{
+		// the floor has ended under it: it falls on with the speed it has
+		ent->bounceCount = 0;
+		ent->s.pos.trType = TR_GRAVITY;
+		return qfalse;
+	}
+	const float speed = VectorLength(ent->s.pos.trDelta);
+	const float slower = speed - LIMB_FRICTION * (g_gravity->value > 100.0f ? g_gravity->value : 100.0f) * (dt > 0.0f ? dt : 0.05f);
+	if (slower < LIMB_SLIDE_STOP || speed < 1.0f)
+	{
+		ent->bounceCount = 0;
+		G_SetOrigin(ent, ent->currentOrigin);
+		gi.linkentity(ent);
+		return qtrue;
+	}
+	VectorScale(ent->s.pos.trDelta, slower / speed, ent->s.pos.trDelta);
+	if (!down.startsolid && down.plane.normal[2] > 0.7f)
+	{
+		// along the floor it lies on (a slope)
+		VectorMA(ent->s.pos.trDelta, -DotProduct(ent->s.pos.trDelta, down.plane.normal), down.plane.normal, ent->s.pos.trDelta);
+	}
+	// it flops flat as it goes, its turn about the upright axis dies down with its speed
+	LimbFlop(ent, slower / speed);
+	return qfalse;
+}
+
 void LimbThink(gentity_t* ent)
 {
 	//FIXME: just use object thinking?
 	vec3_t origin = {};
 	trace_t tr;
 
-	ent->nextthink = level.time + FRAMETIME;
+	// (a moving part thinks every 50 ms with g_limbPhysics: its slide is braked step by step)
+	ent->nextthink = level.time + (G_LimbPhysicsCvar()->integer && ent->s.pos.trType != TR_STATIONARY ? 50 : FRAMETIME);
 	if (ent->owner
 		&& ent->owner->client
 		&& ent->owner->client->ps.eFlags & EF_HELD_BY_RANCOR)
@@ -2048,13 +2343,31 @@ void LimbThink(gentity_t* ent)
 
 	gi.linkentity(ent);
 
-	if (tr.fraction != 1)
+	if (tr.fraction != 1 || LimbSlideStep(ent))
 	{
-		G_BounceMissile(ent, &tr);
+		if (tr.fraction != 1)
+		{
+			if (G_LimbPhysicsCvar()->integer)
+			{
+				LimbImpact(ent, &tr); // DH 2026-11-30: like a thing, not like shrapnel
+			}
+			else
+			{
+				G_BounceMissile(ent, &tr);
+			}
+		}
 		if (ent->s.pos.trType == TR_STATIONARY)
 		{
 			//stopped, stop spinning
 			//lay flat
+			if (G_LimbPhysicsCvar()->integer)
+			{
+				// (after a tumble the angles are whole turns on: the flat pose below is chosen from the angle itself)
+				for (float& a : ent->currentAngles)
+				{
+					a = AngleNormalize180(a);
+				}
+			}
 			//pitch
 			VectorCopy(ent->currentAngles, ent->s.apos.trBase);
 			vec3_t flat_angles{};
@@ -2111,6 +2424,11 @@ void LimbThink(gentity_t* ent)
 					flat_angles[2] = 0;
 				}
 			}
+			if (G_LimbPhysicsCvar()->integer && ent->count == -1)
+			{
+				// a saber slice piece comes to LIE (flat as above is upright for it: the body's own model)
+				LimbLieAngles(ent->currentAngles, flat_angles);
+			}
 			VectorSubtract(flat_angles, ent->s.apos.trBase, ent->s.apos.trDelta);
 			for (float& i : ent->s.apos.trDelta)
 			{
@@ -2119,6 +2437,17 @@ void LimbThink(gentity_t* ent)
 			ent->s.apos.trTime = level.time;
 			ent->s.apos.trDuration = 1000;
 			ent->s.apos.trType = TR_LINEAR_STOP;
+			if (G_LimbPhysicsCvar()->integer)
+			{
+				// it falls flat as fast as far it has to turn (a second for any angle before): 90 degrees in half a second
+				const float most = fabsf(ent->s.apos.trDelta[0]) > fabsf(ent->s.apos.trDelta[2]) ? fabsf(ent->s.apos.trDelta[0]) : fabsf(ent->s.apos.trDelta[2]);
+				const int flat_ms = 120 + static_cast<int>(most * 4.0f);
+				if (flat_ms < 1000)
+				{
+					VectorScale(ent->s.apos.trDelta, 1000.0f / flat_ms, ent->s.apos.trDelta);
+					ent->s.apos.trDuration = flat_ms;
+				}
+			}
 			//VectorClear( ent->s.apos.trDelta );
 		}
 	}

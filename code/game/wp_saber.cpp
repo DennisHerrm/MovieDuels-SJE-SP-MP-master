@@ -207,6 +207,8 @@ int WP_AbsorbConversion(const gentity_t* attacked, int atd_abs_level, int at_pow
 	int at_force_spent);
 void WP_ForcePowerStart(gentity_t* self, forcePowers_t force_power, int override_amt);
 void WP_ForcePowerStop(gentity_t* self, forcePowers_t force_power);
+extern void G_LimbTumble(gentity_t* limb, const gentity_t* by); // g_combat.cpp (g_limbPhysics)
+extern void G_LimbAngles(gentity_t* limb); // g_combat.cpp (g_limbPhysics)
 qboolean WP_ForcePowerUsable(const gentity_t* self, forcePowers_t force_power, int override_amt);
 void WP_SaberInFlightReflectCheck(gentity_t* self);
 void WP_SaberDrop(const gentity_t* self, gentity_t* saber);
@@ -28362,6 +28364,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 					if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 					{
 						//objects spin themselves?
+						G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 						push_target[x]->s.apos.trTime = level.time;
 						push_target[x]->s.apos.trType = TR_LINEAR;
 						VectorClear(push_target[x]->s.apos.trDelta);
@@ -28373,6 +28376,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 						//make sure it runs it's physics
 						push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 						push_target[x]->nextthink = level.time + FRAMETIME;
+						G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 					}
 					push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 					push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -30089,6 +30093,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 						//objects spin themselves?
 						//spin it
 						//FIXME: messing with roll ruins the rotational center???
+						G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 						push_target[x]->s.apos.trTime = level.time;
 						push_target[x]->s.apos.trType = TR_LINEAR;
 						VectorClear(push_target[x]->s.apos.trDelta);
@@ -30100,6 +30105,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 						//make sure it runs it's physics
 						push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 						push_target[x]->nextthink = level.time + FRAMETIME;
+						G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 					}
 					push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 					push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -32159,6 +32165,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 						{
 							//objects spin themselves?
+							G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 							push_target[x]->s.apos.trTime = level.time;
 							push_target[x]->s.apos.trType = TR_LINEAR;
 							VectorClear(push_target[x]->s.apos.trDelta);
@@ -32170,6 +32177,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 							//make sure it runs it's physics
 							push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 							push_target[x]->nextthink = level.time + FRAMETIME;
+							G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 						}
 						push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 						push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -33211,6 +33219,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 						{
 							//objects spin themselves?
+							G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 							push_target[x]->s.apos.trTime = level.time;
 							push_target[x]->s.apos.trType = TR_LINEAR;
 							VectorClear(push_target[x]->s.apos.trDelta);
@@ -33222,6 +33231,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 							//make sure it runs it's physics
 							push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 							push_target[x]->nextthink = level.time + FRAMETIME;
+							G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 						}
 						push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 						push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -34335,6 +34345,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 					//objects spin themselves?
 					//spin it
 					//FIXME: messing with roll ruins the rotational center???
+					G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 					push_target[x]->s.apos.trTime = level.time;
 					push_target[x]->s.apos.trType = TR_LINEAR;
 					VectorClear(push_target[x]->s.apos.trDelta);
@@ -34346,6 +34357,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 					//make sure it runs it's physics
 					push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 					push_target[x]->nextthink = level.time + FRAMETIME;
+					G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 				}
 				push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 				push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -46512,11 +46524,13 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 						{
 							// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
 							grip_ent->e_ThinkFunc = thinkF_LimbThink;
+							EvaluateTrajectory(&grip_ent->s.apos, level.time, grip_ent->currentAngles); // the pose it has now
 							VectorCopy(grip_ent->currentAngles, grip_ent->s.apos.trBase);
 							grip_ent->s.apos.trTime = level.time;
 							grip_ent->s.apos.trType = TR_LINEAR;
 							VectorClear(grip_ent->s.apos.trDelta);
 							grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
+							G_LimbTumble(grip_ent, nullptr); // about all three axes (g_limbPhysics)
 						}
 						else
 						{
