@@ -36026,6 +36026,101 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 	return best;
 }
 
+// DH 2026-11-30: a cut-off body part held by Force Grip or Force Grasp, every frame it is held (grip_level: the level
+// of the power that holds it; dir: where he looks).
+static void WP_GripHoldLimb(const gentity_t* self, gentity_t* grip_ent, const vec3_t dir, const int grip_level)
+{
+	// DH 2026-11-30: a cut-off body part in the grip - over where it lay (grip 1 / 2) or carried with the view
+	// (grip 3); it comes to that point quickly at every level. It is moved HERE, with its own trace: LimbThink
+	// runs every 100 ms only and would start the trajectory over at each frame's new target, so it rests
+	// while the part is held (its next think is pushed on) and takes over again when the part is let go.
+	static int s_gripLimbTime[MAX_GENTITIES];
+	static float s_gripLimbDist[MAX_GENTITIES]; // how far from his hand it was when it was gripped
+	int limb_ms = level.time - s_gripLimbTime[grip_ent->s.number];
+	if (limb_ms < 0 || limb_ms > 100)
+	{
+		limb_ms = 50; // the first frame of this grip
+		float limb_dist = Distance(self->client->renderInfo.handLPoint, grip_ent->currentOrigin);
+		if (limb_dist > FORCE_GRIP_3_MAX_DIST)
+		{
+			limb_dist = FORCE_GRIP_3_MAX_DIST;
+		}
+		else if (limb_dist < FORCE_GRIP_3_MIN_DIST)
+		{
+			limb_dist = FORCE_GRIP_3_MIN_DIST;
+		}
+		s_gripLimbDist[grip_ent->s.number] = limb_dist;
+	}
+	s_gripLimbTime[grip_ent->s.number] = level.time;
+	vec3_t limb_to = {}, limb_vel = {}, limb_new = {};
+	if (grip_level > FORCE_LEVEL_2)
+	{
+		// (at the distance it had when it was gripped: its distance of the moment shrinks as it is lifted, and the
+		// part crept towards him)
+		VectorMA(self->client->renderInfo.handLPoint, s_gripLimbDist[grip_ent->s.number], dir, limb_to);
+	}
+	else
+	{
+		VectorCopy(self->client->ps.forceGripOrg, limb_to);
+	}
+	// lifted first: never under his hand while it is held (looking at a part on the floor, grip 3's point lies
+	// on the floor too - the part did not rise until he looked up)
+	if (limb_to[2] < self->client->renderInfo.handLPoint[2])
+	{
+		limb_to[2] = self->client->renderInfo.handLPoint[2];
+	}
+	VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
+	VectorScale(limb_vel, 8.0f, limb_vel);
+	const float limb_speed = VectorLength(limb_vel);
+	if (limb_speed > 500.0f)
+	{
+		VectorScale(limb_vel, 500.0f / limb_speed, limb_vel);
+	}
+	VectorMA(grip_ent->currentOrigin, limb_ms * 0.001f, limb_vel, limb_new);
+	trace_t limb_tr;
+	gi.trace(&limb_tr, grip_ent->currentOrigin, grip_ent->mins, grip_ent->maxs, limb_new,
+		grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	for (int limb_lift = 4; limb_lift <= 16 && (limb_tr.startsolid || limb_tr.allsolid); limb_lift += 4)
+	{
+		// (a part that is a body lies as its shape says - the box round its origin can sit in the floor, and the
+		// grip did not lift it: from where it is free)
+		vec3_t limb_from = {};
+		VectorCopy(grip_ent->currentOrigin, limb_from);
+		limb_from[2] += static_cast<float>(limb_lift);
+		gi.trace(&limb_tr, limb_from, grip_ent->mins, grip_ent->maxs, limb_new,
+			grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	}
+	if (!limb_tr.startsolid && !limb_tr.allsolid)
+	{
+		VectorCopy(limb_tr.endpos, grip_ent->currentOrigin);
+	}
+	if (limb_tr.fraction < 1.0f)
+	{
+		VectorClear(limb_vel); // against a wall or the floor: held there, not thrown on
+	}
+	gi.linkentity(grip_ent);
+	VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+	VectorCopy(limb_vel, grip_ent->s.pos.trDelta);
+	grip_ent->s.pos.trType = TR_LINEAR;
+	grip_ent->s.pos.trTime = level.time;
+	grip_ent->e_ThinkFunc = thinkF_LimbThink;
+	grip_ent->nextthink = level.time + FRAMETIME;
+}
+
+// ... and let go by either power
+static void WP_GripDropLimb(gentity_t* grip_ent)
+{
+	// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
+	grip_ent->e_ThinkFunc = thinkF_LimbThink;
+	EvaluateTrajectory(&grip_ent->s.apos, level.time, grip_ent->currentAngles); // the pose it has now
+	VectorCopy(grip_ent->currentAngles, grip_ent->s.apos.trBase);
+	grip_ent->s.apos.trTime = level.time;
+	grip_ent->s.apos.trType = TR_LINEAR;
+	VectorClear(grip_ent->s.apos.trDelta);
+	grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
+	G_LimbTumble(grip_ent, nullptr); // about all three axes (g_limbPhysics)
+}
+
 void ForceGrip(gentity_t* self)
 {
 	trace_t tr;
@@ -44874,10 +44969,27 @@ void ForceGrasp(gentity_t* self)
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.entityNum >= ENTITYNUM_WORLD || tr.fraction == 1.0 || tr.allsolid || tr.startsolid)
 		{
-			return;
+			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			if (!traceEnt)
+			{
+				return;
+			}
 		}
-
-		traceEnt = &g_entities[tr.entityNum];
+		else
+		{
+			traceEnt = &g_entities[tr.entityNum];
+		}
+	}
+	if (traceEnt
+		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+	{
+		// straight ahead is a dead body or a thing the grasp cannot take: a cut-off body part near his aim instead?
+		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
+		gentity_t* near_limb = WP_GripFindLimb(self, forward);
+		if (near_limb)
+		{
+			traceEnt = near_limb;
+		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
 	{
@@ -45121,6 +45233,8 @@ void ForceGrasp(gentity_t* self)
 		//can't grip non-clients... right?
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
+		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
+		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
 		{
 			return;
 		}
@@ -46531,15 +46645,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 						//drop it
 						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
 						{
-							// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
-							grip_ent->e_ThinkFunc = thinkF_LimbThink;
-							EvaluateTrajectory(&grip_ent->s.apos, level.time, grip_ent->currentAngles); // the pose it has now
-							VectorCopy(grip_ent->currentAngles, grip_ent->s.apos.trBase);
-							grip_ent->s.apos.trTime = level.time;
-							grip_ent->s.apos.trType = TR_LINEAR;
-							VectorClear(grip_ent->s.apos.trDelta);
-							grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
-							G_LimbTumble(grip_ent, nullptr); // about all three axes (g_limbPhysics)
+							WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
 						}
 						else
 						{
@@ -46922,7 +47028,14 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
-						grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+						{
+							WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
+						}
+						else
+						{
+							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						}
 						grip_ent->nextthink = level.time + FRAMETIME;
 						grip_ent->s.pos.trType = TR_GRAVITY;
 						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
@@ -47563,81 +47676,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 
 			if (!grip_ent->client && grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
 			{
-				// DH 2026-11-30: a cut-off body part in the grip - over where it lay (grip 1 / 2) or carried with the view
-				// (grip 3); it comes to that point quickly at every level. It is moved HERE, with its own trace: LimbThink
-				// runs every 100 ms only and would start the trajectory over at each frame's new target, so it rests
-				// while the part is held (its next think is pushed on) and takes over again when the part is let go.
-				static int s_gripLimbTime[MAX_GENTITIES];
-				static float s_gripLimbDist[MAX_GENTITIES]; // how far from his hand it was when it was gripped
-				int limb_ms = level.time - s_gripLimbTime[grip_ent->s.number];
-				if (limb_ms < 0 || limb_ms > 100)
-				{
-					limb_ms = 50; // the first frame of this grip
-					float limb_dist = Distance(self->client->renderInfo.handLPoint, grip_ent->currentOrigin);
-					if (limb_dist > FORCE_GRIP_3_MAX_DIST)
-					{
-						limb_dist = FORCE_GRIP_3_MAX_DIST;
-					}
-					else if (limb_dist < FORCE_GRIP_3_MIN_DIST)
-					{
-						limb_dist = FORCE_GRIP_3_MIN_DIST;
-					}
-					s_gripLimbDist[grip_ent->s.number] = limb_dist;
-				}
-				s_gripLimbTime[grip_ent->s.number] = level.time;
-				vec3_t limb_to = {}, limb_vel = {}, limb_new = {};
-				if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2)
-				{
-					// (at the distance it had when it was gripped: its distance of the moment shrinks as it is lifted, and the
-					// part crept towards him)
-					VectorMA(self->client->renderInfo.handLPoint, s_gripLimbDist[grip_ent->s.number], dir, limb_to);
-				}
-				else
-				{
-					VectorCopy(self->client->ps.forceGripOrg, limb_to);
-				}
-				// lifted first: never under his hand while it is held (looking at a part on the floor, grip 3's point lies
-				// on the floor too - the part did not rise until he looked up)
-				if (limb_to[2] < self->client->renderInfo.handLPoint[2])
-				{
-					limb_to[2] = self->client->renderInfo.handLPoint[2];
-				}
-				VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
-				VectorScale(limb_vel, 8.0f, limb_vel);
-				const float limb_speed = VectorLength(limb_vel);
-				if (limb_speed > 500.0f)
-				{
-					VectorScale(limb_vel, 500.0f / limb_speed, limb_vel);
-				}
-				VectorMA(grip_ent->currentOrigin, limb_ms * 0.001f, limb_vel, limb_new);
-				trace_t limb_tr;
-				gi.trace(&limb_tr, grip_ent->currentOrigin, grip_ent->mins, grip_ent->maxs, limb_new,
-					grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
-				for (int limb_lift = 4; limb_lift <= 16 && (limb_tr.startsolid || limb_tr.allsolid); limb_lift += 4)
-				{
-					// (a part that is a body lies as its shape says - the box round its origin can sit in the floor, and the
-					// grip did not lift it: from where it is free)
-					vec3_t limb_from = {};
-					VectorCopy(grip_ent->currentOrigin, limb_from);
-					limb_from[2] += static_cast<float>(limb_lift);
-					gi.trace(&limb_tr, limb_from, grip_ent->mins, grip_ent->maxs, limb_new,
-						grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
-				}
-				if (!limb_tr.startsolid && !limb_tr.allsolid)
-				{
-					VectorCopy(limb_tr.endpos, grip_ent->currentOrigin);
-				}
-				if (limb_tr.fraction < 1.0f)
-				{
-					VectorClear(limb_vel); // against a wall or the floor: held there, not thrown on
-				}
-				gi.linkentity(grip_ent);
-				VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
-				VectorCopy(limb_vel, grip_ent->s.pos.trDelta);
-				grip_ent->s.pos.trType = TR_LINEAR;
-				grip_ent->s.pos.trTime = level.time;
-				grip_ent->e_ThinkFunc = thinkF_LimbThink;
-				grip_ent->nextthink = level.time + FRAMETIME;
+				WP_GripHoldLimb(self, grip_ent, dir, self->client->ps.forcePowerLevel[FP_GRIP]); // lifted, carried (DH 2026-11-30)
 			}
 			AddSightEvent(self, grip_org, 128, AEL_DISCOVERED, 20);
 			WP_ForceArcHold(self, FP_GRIP); // the level 3 arc's others
@@ -48502,6 +48541,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				grip_ent->s.eFlags |= EF_FORCE_GRASPED;
 			}
 
+			if (!grip_ent->client && grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+			{
+				// Force Grasp lifts and carries a cut-off body part as Force Grip does (DH 2026-11-30)
+				WP_GripHoldLimb(self, grip_ent, dir, self->client->ps.forcePowerLevel[FP_GRASP]);
+			}
 			AddSightEvent(self, grip_org, 128, AEL_DISCOVERED, 20);
 			WP_ForceArcHold(self, FP_GRASP); // the level 3 arc's others
 
