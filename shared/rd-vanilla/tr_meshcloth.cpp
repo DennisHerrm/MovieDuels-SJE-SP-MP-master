@@ -50,17 +50,6 @@ namespace {
 	const int	MC_LOD_MS = 32;		// mid-distance cloth (mcParams_t::lodNear) updates at most this often
 	const float	MC_DT = 0.016f;
 	const int	MC_MAX_STEPS = 2;		// SJE: was 4. A slow frame ran up to 4 steps, which made the next frame slower still
-	// SJE r_meshClothSteady: the frame clock is not the clock he moves by - it is nudged a few ms to and fro (and whole
-	// frames after a slow one) while he moves on by his frame time; at a steady walk his speed by that clock is
-	// 106 units/s +- 28. Placing the body at a step's tick by that clock fed the attached edge in with a speed that
-	// jumps from step to step: the cape trembled against the body while he moved. So at each tick he is on his own
-	// even path - his speed over the last MC_STEADY_SPAN ms (where he was then: the clock's error does not add up),
-	// pulled to the clock's place by MC_STEADY_PULL a step, never further from it than his speed x MC_STEADY_MS.
-	const float	MC_STEADY_MS = 4.0f;
-	const float	MC_STEADY_MIN = 0.02f;	// units
-	const float	MC_STEADY_PULL = 0.1f;
-	const int	MC_STEADY_SPAN = 100, MC_STEADY_SPAN_MIN = 40;
-	const int	MC_PATH_N = 32;
 	// (frame rate collapsed with heavy capes). Past 2 steps the cloth just runs a little slow.
 	const int	MC_STALE_MS = 250;
 	const float	MC_TELEPORT = 120.0f;
@@ -333,9 +322,6 @@ namespace {
 		std::vector<float>	offPrev, offCur;	// cloth offset from the animation after the last two steps (for drawing between steps)
 		std::vector<float>	pPrevStep, pCurStep;	// world positions after the last two steps
 		vec3_t				oPrevStep = {}, oCurStep = {};	// character origin at those two steps
-		vec3_t				steadyC = {};			// SJE r_meshClothSteady: the last tick's place on his even path against the clock's
-		float				pathO[MC_PATH_N * 3] = {};	// ... and where he was in the last frames (a ring), at pathT ms
-		int					pathT[MC_PATH_N] = {}, pathN = 0, pathAt = 0;
 		// SJE: sleeping cloth (r_meshClothSleep): cloth that has come to rest, on a character that stands still,
 		// stops simulating until the pose, the body capsules, the wind or a blast moves it again
 		bool				asleep = false;
@@ -2310,12 +2296,6 @@ namespace {
 	const float MC_CAPE_TAILPUSH = 1.5f;
 	const float MC_CAPE_GAIN = 1.0f;		// x the air's push (x MC_AIRPHYS_GAIN)
 	const float MC_CAPE_DAMP = 0.0f;		// how much of 'damp' stays (as MC_AIRPHYS_DAMP)
-	// ... but in a RUN it keeps it (r_meshClothFreeDamp x the line's): a run turns the shoulders to and fro and bobs them
-	// at about twice the pace of the cape's own swing - it was pumped like a child's swing (Dooku's saber run: the whole
-	// cape up to level and over about every second run cycle, in step with his arm swing), and the air's drag, which
-	// grows with the square of the speed, is next to nothing for a slow swing. From MC_CAPE_DAMP_V0 units/s of his
-	// travel over the ground, in full from MC_CAPE_DAMP_V1 (a walk is 100 - 126, a run 195 - 250).
-	const float MC_CAPE_DAMP_V0 = 140.0f, MC_CAPE_DAMP_V1 = 190.0f;
 	// The turn-calm rule (MC_TURN_W0) is OFF for a group with free cloth: a saber swing turns the shoulders as fast as the
 	// turns it was made for, and it held the cape in its bell through every swing - with it off the cape flares and flips
 	// in a swing (hem 23 units from its animated place instead of 13, at 52 from his axis instead of 42).
@@ -4693,13 +4673,6 @@ namespace {
 				// without it quick sweeps of the mouse whipped the cape again (wide sweeps: hem swing 122 -> 181 degrees, flung 27
 				// units over the origin) and the circling rule had no frame to turn.
 				float pd = anyFc ? fcDamp : MC_AIRPHYS_DAMP;	// SJE r_meshClothFree
-				if (anyFc && prm->freeDamp > 0.0f) {	// SJE r_meshClothFreeDamp: in a run (see MC_CAPE_DAMP_V0)
-					vec3_t vh;
-					mcMA(in->originVel, -mcDot(in->originVel, in->up), in->up, vh);
-					float k = (mcLen(vh) - MC_CAPE_DAMP_V0 * in->linkScale) / ((MC_CAPE_DAMP_V1 - MC_CAPE_DAMP_V0) * in->linkScale);
-					k = k <= 0.0f ? 0.0f : (k >= 1.0f ? 1.0f : k * k * (3.0f - 2.0f * k));
-					if (prm->freeDamp * k > pd) pd = prm->freeDamp * k;
-				}
 				dampW *= pd > in->turnCalm ? pd : in->turnCalm;
 			}
 			kDampH.resize(g->numParticles); kDampV.resize(g->numParticles); kSpring.resize(g->numParticles);
@@ -6276,7 +6249,7 @@ namespace {
 		in->pPrevStep = in->p;
 		in->pCurStep = in->p;
 		mcCopy(origin, in->oPrevStep);
-		mcCopy(origin, in->oCurStep); in->steadyC[0] = in->steadyC[1] = in->steadyC[2] = 0.0f; in->pathN = 0;	// (SJE r_meshClothSteady)
+		mcCopy(origin, in->oCurStep);
 		in->offCur.resize(n3);
 		for (size_t i = 0; i < n3; i++) in->offCur[i] = in->p[i] - target[i];
 		in->offPrev = in->offCur;
@@ -6426,7 +6399,7 @@ namespace {
 			in->pPrevStep = in->p;
 			in->pCurStep = in->p;
 			mcCopy(origin, in->oPrevStep);
-			mcCopy(origin, in->oCurStep); in->steadyC[0] = in->steadyC[1] = in->steadyC[2] = 0.0f; in->pathN = 0;	// (SJE r_meshClothSteady)
+			mcCopy(origin, in->oCurStep);
 			in->settleCaps.assign(useCaps, useCaps + nuse);
 			in->settleTravel[0] = in->settleTravel[1] = in->settleTravel[2] = 0.0f;
 			begun = true;
@@ -6513,7 +6486,7 @@ namespace {
 				in->pPrevStep = in->p;
 				in->pCurStep = in->p;
 				mcCopy(origin, in->oPrevStep);
-				mcCopy(origin, in->oCurStep); in->steadyC[0] = in->steadyC[1] = in->steadyC[2] = 0.0f; in->pathN = 0;	// (SJE r_meshClothSteady)
+				mcCopy(origin, in->oCurStep);
 				in->restRef.assign(target.begin(), target.end());
 				for (int k = 0; k < 8; k++) in->restCaps[k] = capSig[k];
 				in->restSteps = 0;
@@ -6542,7 +6515,7 @@ namespace {
 			in->pPrevStep = in->p;
 			in->pCurStep = in->p;
 			mcCopy(origin, in->oPrevStep);
-			mcCopy(origin, in->oCurStep); in->steadyC[0] = in->steadyC[1] = in->steadyC[2] = 0.0f; in->pathN = 0;	// (SJE r_meshClothSteady)
+			mcCopy(origin, in->oCurStep);
 			in->restRef.assign(target.begin(), target.end());
 			for (int k = 0; k < 8; k++) in->restCaps[k] = capSig[k];
 		}
@@ -6774,49 +6747,6 @@ namespace {
 				bool clamped = false;
 				if (steps > MC_MAX_STEPS) { steps = MC_MAX_STEPS; in->accum = 0; clamped = true; }
 				else in->accum -= steps * MC_STEP_MS;
-				// SJE r_meshClothSteady (see MC_STEADY_MS)
-				vec3_t steadyV = { 0.0f, 0.0f, 0.0f };
-				bool steadyOn = prm->steady > 0.0f;
-				{
-					vec3_t trav;
-					mcSub(origin, originFrom, trav);
-					if (mcDot(trav, trav) >= MC_TELEPORT * MC_TELEPORT) { steadyOn = false; in->pathN = 0; in->steadyC[0] = in->steadyC[1] = in->steadyC[2] = 0.0f; }
-					mcCopy(in->originVel, steadyV);
-					int best = -1, bestAge = 0;
-					for (int q = 0; q < in->pathN; q++) {
-						const int age = timeMs - in->pathT[q];
-						if (age >= MC_STEADY_SPAN_MIN && age <= MC_STEADY_SPAN && age > bestAge) { best = q; bestAge = age; }
-					}
-					if (best >= 0) for (int k = 0; k < 3; k++) steadyV[k] = (origin[k] - in->pathO[best * 3 + k]) * (1000.0f / bestAge);
-					const int at = in->pathN < MC_PATH_N ? in->pathN++ : (in->pathAt = (in->pathAt + 1) % MC_PATH_N);
-					in->pathT[at] = timeMs;
-					for (int k = 0; k < 3; k++) in->pathO[at * 3 + k] = origin[k];
-				}
-				if (steadyOn && clamped) {
-					// a frame too long for its steps: the travel they cannot cover is not squeezed into them (a jerk that threw
-					// the cloth) - cloth, its references and last frame's body shapes are carried along by it
-					const float keep = (float)(MC_MAX_STEPS * MC_STEP_MS) / (float)(dt + accumOld);
-					vec3_t carryE;
-					for (int k = 0; k < 3; k++) carryE[k] = (origin[k] - in->oCurStep[k]) * (keep < 1.0f ? 1.0f - keep : 0.0f);
-					const bool stepOk = in->pCurStep.size() == in->p.size() && in->pPrevStep.size() == in->p.size();
-					const bool restOk = in->restLo.size() == in->p.size() && in->restHi.size() == in->p.size();
-					const bool simOk = in->simTarget.size() == in->targetPrev.size();
-					for (int p = 0; p < g->numParticles; p++) {
-						vec3_t e;
-						mcScale(carryE, Clamp01(g->inertia[p] >= 0.0f ? g->inertia[p] : prm->inertia), e);	// (the rest of his travel it was carried by already)
-						mcAdd(&in->p[p * 3], e, &in->p[p * 3]);
-						mcAdd(&in->prev[p * 3], e, &in->prev[p * 3]);
-						if (stepOk) { mcAdd(&in->pCurStep[p * 3], e, &in->pCurStep[p * 3]); mcAdd(&in->pPrevStep[p * 3], e, &in->pPrevStep[p * 3]); }
-						if (restOk) { mcAdd(&in->restLo[p * 3], e, &in->restLo[p * 3]); mcAdd(&in->restHi[p * 3], e, &in->restHi[p * 3]); }
-						mcAdd(&in->targetPrev[p * 3], e, &in->targetPrev[p * 3]);
-						if (simOk) mcAdd(&in->simTarget[p * 3], e, &in->simTarget[p * 3]);
-						if (bellRun) { mcAdd(&in->bellPrev[p * 3], e, &in->bellPrev[p * 3]); mcAdd(&in->bellSim[p * 3], e, &in->bellSim[p * 3]); }
-					}
-					for (int c = 0; c < nnear; c++) { mcAdd(nearPrev[c].a, carryE, nearPrev[c].a); mcAdd(nearPrev[c].b, carryE, nearPrev[c].b); }
-					mcAdd(originFrom, carryE, originFrom);
-					mcAdd(in->oPrevStep, carryE, in->oPrevStep);
-					mcAdd(in->oCurStep, carryE, in->oCurStep);
-				}
 				std::vector<float>& from = in->scratchFrom, & to = in->scratchTo;
 				if (in->simTarget.size() != target.size()) in->simTarget.assign(in->targetPrev.begin(), in->targetPrev.end());
 				to.assign(in->simTarget.begin(), in->simTarget.end());
@@ -6830,32 +6760,15 @@ namespace {
 					if (t1 > 1.0f) t1 = 1.0f; else if (t1 < 0.0f) t1 = 0.0f;
 					from.swap(to);
 					to.resize(target.size());
-					// SJE r_meshClothSteady: where he is at this tick - on his own even path, not where the frame clock puts him
-					vec3_t steadyC = { 0.0f, 0.0f, 0.0f };
-					if (steadyOn) {
-						vec3_t oLin, oK, e;
-						for (int k = 0; k < 3; k++) oLin[k] = originFrom[k] + (origin[k] - originFrom[k]) * t1;
-						mcMA(in->oCurStep, MC_DT, steadyV, oK);
-						mcSub(oLin, oK, e);
-						mcMA(oK, MC_STEADY_PULL, e, oK);
-						mcSub(oLin, oK, e);
-						const float el = mcLen(e), lim = mcLen(steadyV) * (MC_STEADY_MS * 0.001f) + MC_STEADY_MIN;
-						if (el > lim) mcMA(oK, 1.0f - lim / el, e, oK);
-						mcSub(oK, oLin, steadyC);
-					}
-					for (size_t i = 0; i < target.size(); i++) to[i] = in->targetPrev[i] + (target[i] - in->targetPrev[i]) * t1 + steadyC[i % 3];
+					for (size_t i = 0; i < target.size(); i++) to[i] = in->targetPrev[i] + (target[i] - in->targetPrev[i]) * t1;
 					if (bellRun) {	// SJE 'bell': the hip-carried shape over the same step
 						in->bellFrom.swap(in->bellTo);
 						in->bellTo.resize(target.size());
-						for (size_t i = 0; i < target.size(); i++) in->bellTo[i] = in->bellPrev[i] + (in->bellNow[i] - in->bellPrev[i]) * t1 + steadyC[i % 3];
+						for (size_t i = 0; i < target.size(); i++) in->bellTo[i] = in->bellPrev[i] + (in->bellNow[i] - in->bellPrev[i]) * t1;
 						in->bellOk = true;
 					}
 					capsAt(tPrev, stepFrom);
 					capsAt(t1, stepTo);
-					if (steadyOn) for (int c = 0; c < nnear; c++) {	// SJE r_meshClothSteady: the body shapes with him
-						mcAdd(stepFrom[c].a, in->steadyC, stepFrom[c].a); mcAdd(stepFrom[c].b, in->steadyC, stepFrom[c].b);
-						mcAdd(stepTo[c].a, steadyC, stepTo[c].a); mcAdd(stepTo[c].b, steadyC, stepTo[c].b);
-					}
 					Step(g, in, from, to, stepTo, nnear, prm, sweep ? stepFrom : nullptr);
 					tPrev = t1;
 					in->offPrev.swap(in->offCur);
@@ -6864,8 +6777,7 @@ namespace {
 					in->pPrevStep.swap(in->pCurStep);
 					in->pCurStep.assign(in->p.begin(), in->p.end());
 					mcCopy(in->oCurStep, in->oPrevStep);
-					for (int k = 0; k < 3; k++) in->oCurStep[k] = originFrom[k] + (origin[k] - originFrom[k]) * t1 + steadyC[k];
-					mcCopy(steadyC, in->steadyC);
+					for (int k = 0; k < 3; k++) in->oCurStep[k] = originFrom[k] + (origin[k] - originFrom[k]) * t1;
 				}
 				// without a step the simulation clock stays put and keeps its pose sample
 				if (steps > 0) in->simTarget.assign(to.begin(), to.end());
