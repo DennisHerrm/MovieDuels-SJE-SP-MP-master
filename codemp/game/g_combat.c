@@ -5214,6 +5214,192 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 static void LimbTouch(gentity_t* self, gentity_t* other, trace_t* trace)
 {}
 
+// DH 2026-11-30 (g_limbPhysics, as in single player): a cut-off part lands, slides and comes to lie like a thing.
+// ExPhys made it fall as through oil (its speed went down by a tenth every step, in the air too) and come back off
+// the floor with MORE than it came in with (bounce 1.2 .. 1.4). Here epVelocity is the part's speed in units/s
+// (genericValue6: taken over from ExPhys' units - per tenth of a second, at 20 steps a second), the map's gravity pulls
+// it, off a surface it comes back with a third, friction takes as much of its speed along the surface as it hits it
+// hard, on the floor it slides (genericValue8) and is braked, slow it lies (genericValue7 = when its ground is looked
+// at next).
+#define LIMB_MP_RESTITUTION 0.3f
+#define LIMB_MP_FRICTION 0.55f
+#define LIMB_MP_STEP 0.05f
+
+static void G_LimbRestMP(gentity_t* ent, const int ground)
+{
+	VectorClear(ent->epVelocity);
+	ent->epGravFactor = 0;
+	ent->genericValue8 = 0;
+	ent->genericValue7 = level.time + 500;
+	ent->s.groundEntityNum = ground;
+}
+
+static void G_LimbPhysMP(gentity_t* ent)
+{
+	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
+	trace_t tr = { 0 };
+	vec3_t to = { 0 }, below = { 0 };
+
+	if (!ent->genericValue6)
+	{
+		VectorScale(ent->epVelocity, 2.0f, ent->epVelocity);
+		ent->genericValue6 = 1;
+	}
+	VectorCopy(ent->r.currentOrigin, below);
+	below[2] -= 2.0f;
+	if (ent->genericValue7)
+	{
+		// it lies: is what it lies on still there?
+		if (level.time < ent->genericValue7)
+		{
+			return;
+		}
+		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, below, ent->s.number, ent->clipmask, qfalse, 0, 0);
+		if (tr.fraction < 1.0f || tr.startsolid)
+		{
+			ent->genericValue7 = level.time + 500;
+			return;
+		}
+		ent->genericValue7 = 0; // gone: it falls
+		ent->s.groundEntityNum = ENTITYNUM_NONE;
+	}
+	if (ent->genericValue8)
+	{
+		// it slides on the floor
+		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, below, ent->s.number, ent->clipmask, qfalse, 0, 0);
+		if (tr.fraction == 1.0f && !tr.startsolid)
+		{
+			ent->genericValue8 = 0; // the floor has ended under it
+		}
+		else
+		{
+			float speed = 0.0f, slower = 0.0f;
+			ent->epVelocity[2] = 0.0f;
+			speed = VectorLength(ent->epVelocity);
+			slower = speed - LIMB_MP_FRICTION * gravity * LIMB_MP_STEP;
+			if (slower < 25.0f || speed < 1.0f)
+			{
+				G_LimbRestMP(ent, tr.entityNum);
+				return;
+			}
+			VectorScale(ent->epVelocity, slower / speed, ent->epVelocity);
+		}
+	}
+	if (!ent->genericValue8)
+	{
+		ent->epVelocity[2] -= gravity * LIMB_MP_STEP;
+	}
+	VectorMA(ent->r.currentOrigin, LIMB_MP_STEP, ent->epVelocity, to);
+	trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, ent->clipmask, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid)
+	{
+		// it sits in the world: 4 units up if that frees it, else it lies where it is
+		vec3_t up = { 0 };
+		trace_t tr2 = { 0 };
+		VectorCopy(ent->r.currentOrigin, up);
+		up[2] += 4.0f;
+		trap->Trace(&tr2, up, ent->r.mins, ent->r.maxs, up, ent->s.number, ent->clipmask, qfalse, 0, 0);
+		if (!tr2.startsolid && !tr2.allsolid)
+		{
+			G_SetOrigin(ent, up);
+			trap->LinkEntity((sharedEntity_t*)ent);
+			return;
+		}
+		G_LimbRestMP(ent, ENTITYNUM_WORLD);
+		return;
+	}
+	G_SetOrigin(ent, tr.endpos);
+	trap->LinkEntity((sharedEntity_t*)ent);
+	if (tr.fraction < 1.0f)
+	{
+		vec3_t along = { 0 };
+		float into = -DotProduct(ent->epVelocity, tr.plane.normal);
+		float along_len = 0.0f, left = 0.0f, bounce = 0.0f;
+		VectorMA(ent->epVelocity, into, tr.plane.normal, along);
+		if (into < 0.0f)
+		{
+			into = 0.0f;
+		}
+		along_len = VectorLength(along);
+		left = along_len - LIMB_MP_FRICTION * (1.0f + LIMB_MP_RESTITUTION) * into;
+		if (along_len > 0.0f)
+		{
+			VectorScale(along, left > 0.0f ? left / along_len : 0.0f, along);
+		}
+		bounce = into * LIMB_MP_RESTITUTION;
+		if (ent->touch && tr.entityNum != ENTITYNUM_NONE)
+		{
+			ent->touch(ent, &g_entities[tr.entityNum], &tr);
+		}
+		if (tr.plane.normal[2] > 0.7f && bounce < 60.0f)
+		{
+			if (left > 40.0f)
+			{
+				VectorCopy(along, ent->epVelocity); // it slides on
+				ent->genericValue8 = 1;
+			}
+			else
+			{
+				G_LimbRestMP(ent, tr.entityNum);
+			}
+		}
+		else
+		{
+			VectorMA(along, bounce, tr.plane.normal, ent->epVelocity);
+			ent->genericValue8 = 0;
+		}
+	}
+}
+
+// Force push / pull on a cut-off part (w_force.c ForceThrow): thrown up and away, each part its own speed and arc; a
+// pull so that its arc and its slide end 40 units before the puller.
+void G_LimbForceMP(const gentity_t* self, gentity_t* limb, const qboolean pull)
+{
+	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
+	const float lift = Q_flrand(0.3f, 0.55f);
+	vec3_t dir = { 0 };
+	float dist = 0.0f, speed = Q_flrand(380.0f, 520.0f);
+
+	if (!self || !self->client || !limb || !g_limbPhysics.integer)
+	{
+		return;
+	}
+	VectorSubtract(limb->r.currentOrigin, self->client->ps.origin, dir);
+	dir[2] = 0.0f;
+	dist = VectorNormalize(dir);
+	if (dist < 1.0f)
+	{
+		AngleVectors(self->client->ps.viewangles, dir, NULL, NULL);
+		dir[2] = 0.0f;
+		VectorNormalize(dir);
+	}
+	if (pull)
+	{
+		// how far it goes for 1 unit/s along under 1 unit/s^2: its arc, its bounce's hop, its slide (G_LimbPhysMP)
+		const float hit = LIMB_MP_FRICTION * (1.0f + LIMB_MP_RESTITUTION) * lift;
+		const float left1 = 1.0f - hit > 0.0f ? 1.0f - hit : 0.0f;
+		const float left2 = left1 - hit * LIMB_MP_RESTITUTION > 0.0f ? left1 - hit * LIMB_MP_RESTITUTION : 0.0f;
+		const float reach = 2.0f * lift + left1 * 2.0f * LIMB_MP_RESTITUTION * lift + left2 * left2 / (2.0f * LIMB_MP_FRICTION);
+		const float most = sqrtf((dist > 70.0f ? dist - 40.0f : 30.0f) * gravity / reach);
+		if (speed > most)
+		{
+			speed = most;
+		}
+		VectorScale(dir, -1.0f, dir);
+	}
+	VectorScale(dir, speed, limb->epVelocity);
+	limb->epVelocity[2] = speed * lift;
+	limb->epGravFactor = 0;
+	limb->genericValue6 = 1; // its speed is in units/s from here on
+	limb->genericValue7 = 0;
+	limb->genericValue8 = 0;
+	limb->s.groundEntityNum = ENTITYNUM_NONE;
+	if (limb->speed < level.time + 6000)
+	{
+		limb->speed = level.time + 6000; // it does not vanish in flight
+	}
+}
+
 static void LimbThink(gentity_t* ent)
 {
 	float mass = 0.09f;
@@ -5249,7 +5435,14 @@ static void LimbThink(gentity_t* ent)
 	{
 		const float gravity = 3.0f;
 		//this will be every frame by standard, but we want to compensate in case sv_fps is not 20.
-		G_RunExPhys(ent, gravity, mass, bounce, qtrue, NULL, 0);
+		if (g_limbPhysics.integer)
+		{
+			G_LimbPhysMP(ent); // DH 2026-11-30: like a thing, not a hop
+		}
+		else
+		{
+			G_RunExPhys(ent, gravity, mass, bounce, qtrue, NULL, 0);
+		}
 		ent->genericValue5 = level.time + 50;
 	}
 

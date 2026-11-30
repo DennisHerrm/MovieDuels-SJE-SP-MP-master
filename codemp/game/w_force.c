@@ -6352,6 +6352,7 @@ static void WP_NPCForceThrowShove(gentity_t* self, gentity_t* target, const qboo
 	target->forcePushTime = level.time + 600; // the push effect lasts 600 ms
 }
 
+extern void G_LimbForceMP(const gentity_t* self, gentity_t* limb, qboolean pull); // g_combat.c (g_limbPhysics)
 void ForceThrow(gentity_t* self, qboolean pull)
 {
 	//shove things in front of you away
@@ -6894,7 +6895,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 											/*F_PUSH*/) && !(ent->spawnflags & 2))
 										{
 											//not a force-usable func_static
-											if (Q_stricmp("limb", ent->classname))
+											if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
 											{
 												//not a limb
 												continue;
@@ -7057,7 +7058,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 												&& !(ent->spawnflags & 2))
 											{
 												//not a force-usable func_static
-												if (Q_stricmp("limb", ent->classname))
+												if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
 												{
 													//not a limb
 													continue;
@@ -7267,7 +7268,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 										ent->spawnflags & 2))
 									{
 										//not a force-usable func_static
-										if (Q_stricmp("limb", ent->classname))
+										if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
 										{
 											//not a limb
 											continue;
@@ -7922,6 +7923,12 @@ void ForceThrow(gentity_t* self, qboolean pull)
 						push_target[x]->client->ps.velocity[2] = push_dir[2] * push_power_mod;
 					}
 				}
+			}
+			else if (push_target[x]->classname && !Q_stricmp("playerlimb", push_target[x]->classname))
+			{
+				// DH 2026-11-30 (g_limbPhysics): a cut-off body part is thrown away or drawn in. (The filter above let only
+				// the classname "limb" through - single player's; a part here is a "playerlimb".)
+				G_LimbForceMP(self, push_target[x], pull);
 			}
 			else if (push_target[x]->s.eType == ET_MISSILE &&
 				push_target[x]->s.pos.trType != TR_STATIONARY && (push_target[x]->s.pos.trType != TR_INTERPOLATE ||
