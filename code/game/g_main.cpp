@@ -2022,6 +2022,51 @@ static void G_RagGripHang(gentity_t* ent, vec3_t ragAngles)
 
 extern qboolean WP_SaberBodyNoCut(const gentity_t* body);
 
+// DH 2026-11-30: the ragdoll's collision points (effectors) that lie beyond this body's cuts - a limb that has been cut
+// off is not drawn any more, but the body still lay on it. By the cut slot of each saber slice (the far side of the
+// cut is gone) and by the classic dismemberment's locationDamage. Named to the solver with RP_DISABLE_EFFECTORS.
+static int G_RagGoneEffectors(const gentity_t* ent)
+{
+	constexpr int head = CRagDollParams::RE_CRANIUM | CRagDollParams::RE_CEYEBROW;
+	constexpr int arm_r = CRagDollParams::RE_RRADIUS | CRagDollParams::RE_RHAND | CRagDollParams::RE_RRADIUSX;
+	constexpr int arm_l = CRagDollParams::RE_LRADIUS | CRagDollParams::RE_LHAND | CRagDollParams::RE_LRADIUSX;
+	constexpr int leg_r = CRagDollParams::RE_RTIBIA | CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL;
+	constexpr int leg_l = CRagDollParams::RE_LTIBIA | CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL;
+	constexpr int chest = CRagDollParams::RE_THORACIC | CRagDollParams::RE_RHUMEROUS | CRagDollParams::RE_LHUMEROUS | arm_r | arm_l | head;
+	int gone = 0;
+	for (int i = 0; i < ent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+	{
+		switch (ent->saberSliceBone[i])
+		{
+		case SABERSLICE_BONE_RHUMERUS: gone |= arm_r; break; // through the upper arm: the elbow and what hangs on it
+		case SABERSLICE_BONE_LHUMERUS: gone |= arm_l; break;
+		case SABERSLICE_BONE_RRADIUS: gone |= CRagDollParams::RE_RHAND; break; // through the forearm: the hand
+		case SABERSLICE_BONE_LRADIUS: gone |= CRagDollParams::RE_LHAND; break;
+		case SABERSLICE_BONE_RFEMUR: gone |= leg_r; break; // through the thigh: the knee and what hangs on it
+		case SABERSLICE_BONE_LFEMUR: gone |= leg_l; break;
+		case SABERSLICE_BONE_RTIBIA: gone |= CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL; break;
+		case SABERSLICE_BONE_LTIBIA: gone |= CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL; break;
+		case SABERSLICE_BONE_CERVICAL:
+		case SABERSLICE_BONE_NECK2:
+		case SABERSLICE_BONE_THORACIC: gone |= head; break; // through the neck, or between chest and neck
+		case SABERSLICE_BONE_UPPER_LUMBAR: gone |= chest; break; // through the trunk: the chest with arms and head
+		case SABERSLICE_BONE_LOWER_LUMBAR: gone |= chest | CRagDollParams::RE_UPPER_LUMBAR; break;
+		default: break;
+		}
+	}
+	if (ent->locationDamage[HL_HAND_RT] >= Q3_INFINITE) gone |= CRagDollParams::RE_RHAND;
+	if (ent->locationDamage[HL_HAND_LT] >= Q3_INFINITE) gone |= CRagDollParams::RE_LHAND;
+	if (ent->locationDamage[HL_ARM_RT] >= Q3_INFINITE) gone |= arm_r | CRagDollParams::RE_RHUMEROUS;
+	if (ent->locationDamage[HL_ARM_LT] >= Q3_INFINITE) gone |= arm_l | CRagDollParams::RE_LHUMEROUS;
+	if (ent->locationDamage[HL_FOOT_RT] >= Q3_INFINITE) gone |= CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL;
+	if (ent->locationDamage[HL_FOOT_LT] >= Q3_INFINITE) gone |= CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL;
+	if (ent->locationDamage[HL_LEG_RT] >= Q3_INFINITE) gone |= leg_r | CRagDollParams::RE_RFEMURX | CRagDollParams::RE_RFEMURYZ;
+	if (ent->locationDamage[HL_LEG_LT] >= Q3_INFINITE) gone |= leg_l | CRagDollParams::RE_LFEMURX | CRagDollParams::RE_LFEMURYZ;
+	if (ent->locationDamage[HL_HEAD] >= Q3_INFINITE) gone |= head;
+	if (ent->locationDamage[HL_WAIST] >= Q3_INFINITE) gone |= chest | CRagDollParams::RE_UPPER_LUMBAR;
+	return gone;
+}
+
 qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 {
 	vec3_t    G2Angles = {};
@@ -2312,6 +2357,20 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 		tParms.fShotStrength = 4.0f;
 
 		gi.G2API_SetRagDoll(ent->ghoul2, &tParms);
+		{
+			// DH 2026-11-30: the collision points of limbs that have been cut off are switched off (every frame: the
+			// solver sets its bones up when the ragdoll begins, and a cut can come later)
+			extern qboolean G_LimbPhysicsOn(); // g_combat.cpp (g_limbPhysics)
+			const int gone_effectors = G_LimbPhysicsOn() ? G_RagGoneEffectors(ent) : 0;
+			if (gone_effectors)
+			{
+				CRagDollParams off_parms = CRagDollParams();
+				off_parms.me = ent->s.number;
+				off_parms.RagPhase = CRagDollParams::RP_DISABLE_EFFECTORS;
+				off_parms.effectorsToTurnOff = static_cast<CRagDollParams::ERagEffector>(gone_effectors);
+				gi.G2API_SetRagDoll(ent->ghoul2, &off_parms);
+			}
+		}
 
 		// Update params
 		tuParms.hasEffectorData = qfalse;
