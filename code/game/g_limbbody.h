@@ -18,6 +18,12 @@ Drawn through TR_LINEAR_STOP trajectories from the state of the last think to
 this one (the cgame reads them from the entity): 50 ms behind, never through
 anything.
 
+LIMP parts (g_limbLimp 1): only the part's ROOT is put back into shape - a
+limb's first bone, a trunk with its shoulders and the neck's foot. The joints
+below hang on sticks of their bones' length (and cannot fold shut), and the
+bones are turned to follow them (LimbBody_Pose): a cut-off arm bends at the
+elbow and the wrist, a trunk's arms and head hang.
+
 The table is not saved: a part in motion after a load is built again from
 where it is (G_LimbBodyReset from InitGame).
 
@@ -43,8 +49,29 @@ struct limbBody_t
 	int airTime; // since when no point has touched anything
 	float mass[LIMB_BODY_POINTS];
 	float radius[LIMB_BODY_POINTS];
-	vec3_t rest[LIMB_BODY_POINTS]; // each point against the points' centre, in the part's own space
-	vec3_t centre; // that centre in the part's own space (the entity's origin is 0 0 0 there)
+	vec3_t rest[LIMB_BODY_POINTS]; // each point against the root's centre, in the part's own space, in the frozen pose
+	vec3_t conf[LIMB_BODY_POINTS]; // ... as the part is now (a limp part's joints have bent)
+	vec3_t centre; // the root's centre in the part's own space (the entity's origin is 0 0 0 there)
+	// limp parts (g_limbLimp): a point of the ROOT (parent -1) is rigid with the entity; the others hang on their parent
+	// by a stick, and the bone at the parent's joint is turned to follow it
+	signed char parent[LIMB_BODY_POINTS];
+	signed char grand[LIMB_BODY_POINTS]; // the point before the parent along the limb (the joint cannot fold shut), -1 none
+	float length[LIMB_BODY_POINTS]; // of the stick
+	const char* bone[LIMB_BODY_POINTS]; // the bone that follows the stick
+	float frame[LIMB_BODY_POINTS][3][3]; // that bone's turn in the frozen pose (model space)
+	const mdxaBone_t* inv[LIMB_BODY_POINTS]; // its BasePoseMatInv
+	float fold[LIMB_BODY_POINTS]; // the least distance to 'grand'
+	float rootMass;
+	float scale; // the model's
+	qboolean limp; // it has points that hang
+	qboolean known; // it has been in motion as a body before (its points' places 'conf' are its own)
+	// A part is made rigid. Its joints are let go when its pose has come to rest: for a moment after the cut the
+	// skeleton still blends into the animation it was in (pausing an animation does not stop its blend), and bones
+	// turned from a pose that is not the final one end up beside their points.
+	qboolean wantLimp;
+	int settleNext; // when the pose is looked at again
+	const char* self[LIMB_BODY_POINTS]; // the bone whose joint each point is (none: the cut point, a tip)
+	vec3_t settleAt[LIMB_BODY_POINTS]; // where each joint was at the last look (the part's own space)
 	vec3_t pos[LIMB_BODY_POINTS]; // world, now
 	vec3_t old[LIMB_BODY_POINTS]; // world, one step ago: pos - old is the point's way per step
 	float quat[4]; // w x y z: the part's own space -> world
@@ -185,6 +212,193 @@ static void LimbBody_Turn(const float m[3][3], const vec3_t in, vec3_t out)
 	out[2] = m[2][0] * in[0] + m[2][1] * in[1] + m[2][2] * in[2];
 }
 
+static void LimbBody_TurnBack(const float m[3][3], const vec3_t in, vec3_t out)
+{
+	out[0] = m[0][0] * in[0] + m[1][0] * in[1] + m[2][0] * in[2];
+	out[1] = m[0][1] * in[0] + m[1][1] * in[1] + m[2][1] * in[2];
+	out[2] = m[0][2] * in[0] + m[1][2] * in[1] + m[2][2] * in[2];
+}
+
+static void LimbBody_Mul3(const float a[3][3], const float b[3][3], float out[3][3])
+{
+	for (int r = 0; r < 3; r++)
+	{
+		for (int c = 0; c < 3; c++)
+		{
+			out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
+		}
+	}
+}
+
+// the shortest turn that takes the direction of 'from' to that of 'to'
+static void LimbBody_Between(const vec3_t from, const vec3_t to, float m[3][3])
+{
+	vec3_t a = {}, b = {}, axis = {};
+	VectorCopy(from, a);
+	VectorCopy(to, b);
+	float q[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+	if (VectorNormalize(a) > 0.001f && VectorNormalize(b) > 0.001f)
+	{
+		const float dot = DotProduct(a, b);
+		if (dot < -0.9999f)
+		{
+			// straight back: about any axis across
+			vec3_t any = { 1.0f, 0.0f, 0.0f };
+			if (fabsf(a[0]) > 0.9f)
+			{
+				VectorSet(any, 0.0f, 1.0f, 0.0f);
+			}
+			CrossProduct(a, any, axis);
+			VectorNormalize(axis);
+			q[0] = 0.0f; q[1] = axis[0]; q[2] = axis[1]; q[3] = axis[2];
+		}
+		else
+		{
+			CrossProduct(a, b, axis);
+			q[0] = 1.0f + dot; q[1] = axis[0]; q[2] = axis[1]; q[3] = axis[2];
+			const float len = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+			for (float& k : q)
+			{
+				k /= len;
+			}
+		}
+	}
+	LimbBody_QuatMatrix(q, m);
+}
+
+// 3x4 matrices as Ghoul2 has them (rotation | translation): out = a * b
+static void LimbBody_Mul34(const mdxaBone_t& a, const mdxaBone_t& b, mdxaBone_t* out)
+{
+	mdxaBone_t r = {};
+	for (int i = 0; i < 3; i++)
+	{
+		for (int j = 0; j < 3; j++)
+		{
+			r.matrix[i][j] = a.matrix[i][0] * b.matrix[0][j] + a.matrix[i][1] * b.matrix[1][j] + a.matrix[i][2] * b.matrix[2][j];
+		}
+		r.matrix[i][3] = a.matrix[i][0] * b.matrix[0][3] + a.matrix[i][1] * b.matrix[1][3] + a.matrix[i][2] * b.matrix[2][3] + a.matrix[i][3];
+	}
+	*out = r;
+}
+
+static qboolean LimbBody_Inv34(const mdxaBone_t& m, mdxaBone_t* out)
+{
+	const float a = m.matrix[0][0], b = m.matrix[0][1], c = m.matrix[0][2];
+	const float d = m.matrix[1][0], e = m.matrix[1][1], f = m.matrix[1][2];
+	const float g = m.matrix[2][0], h = m.matrix[2][1], i = m.matrix[2][2];
+	const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+	if (det > -1.0e-8f && det < 1.0e-8f)
+	{
+		return qfalse;
+	}
+	mdxaBone_t r = {};
+	r.matrix[0][0] = (e * i - f * h) / det; r.matrix[0][1] = (c * h - b * i) / det; r.matrix[0][2] = (b * f - c * e) / det;
+	r.matrix[1][0] = (f * g - d * i) / det; r.matrix[1][1] = (a * i - c * g) / det; r.matrix[1][2] = (c * d - a * f) / det;
+	r.matrix[2][0] = (d * h - e * g) / det; r.matrix[2][1] = (b * g - a * h) / det; r.matrix[2][2] = (a * e - b * d) / det;
+	for (int k = 0; k < 3; k++)
+	{
+		r.matrix[k][3] = -(r.matrix[k][0] * m.matrix[0][3] + r.matrix[k][1] * m.matrix[1][3] + r.matrix[k][2] * m.matrix[2][3]);
+	}
+	*out = r;
+	return qtrue;
+}
+
+// ---------------------------------------------------------------- limp parts: the skeleton's base pose
+// g_limbLimp 1: the joints of a cut-off part give way (0 = every part is one rigid piece)
+static cvar_t* G_LimbLimpCvar()
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_limbLimp", "1", CVAR_ARCHIVE);
+	}
+	return cv;
+}
+
+// The bones that are turned, and each one's BasePoseMatInv - read once per skeleton file from its skeleton block (the
+// game has no other way to it; a bone override works in base pose space, see LimbBody_Pose).
+static const char* const s_limbSkelNames[] = { "rhumerus", "rradius", "rhand", "lhumerus", "lradius", "lhand", "rfemurYZ", "rtibia", "rtalus",
+	"lfemurYZ", "ltibia", "ltalus", "cervical", "cranium" };
+constexpr int LIMB_SKEL_NAMES = 14;
+constexpr int LIMB_SKEL_FILES = 8;
+struct limbSkel_t
+{
+	char gla[MAX_QPATH];
+	qboolean found[LIMB_SKEL_NAMES];
+	mdxaBone_t inv[LIMB_SKEL_NAMES];
+};
+static limbSkel_t s_limbSkel[LIMB_SKEL_FILES];
+static int s_limbSkelNext = 0;
+
+static const mdxaBone_t* LimbBody_BasePoseInv(gentity_t* ent, const char* bone)
+{
+	const char* gla = gi.G2API_GetGLAName(&ent->ghoul2[ent->playerModel]);
+	if (!gla || !gla[0] || !bone)
+	{
+		return nullptr;
+	}
+	limbSkel_t* skel = nullptr;
+	for (auto& known : s_limbSkel)
+	{
+		if (Q_stricmp(known.gla, gla) == 0)
+		{
+			skel = &known;
+			break;
+		}
+	}
+	if (!skel)
+	{
+		skel = &s_limbSkel[s_limbSkelNext];
+		s_limbSkelNext = (s_limbSkelNext + 1) % LIMB_SKEL_FILES;
+		memset(skel, 0, sizeof(*skel));
+		Q_strncpyz(skel->gla, gla, sizeof(skel->gla));
+		char path[MAX_QPATH] = {};
+		Com_sprintf(path, sizeof(path), "%s%s", gla, strstr(gla, ".gla") ? "" : ".gla");
+		fileHandle_t file = 0;
+		const int len = gi.FS_FOpenFile(path, &file, FS_READ);
+		if (file)
+		{
+			static byte block[160 * 1024]; // the skeleton block stands right behind the header
+			mdxaHeader_t head = {};
+			if (len > static_cast<int>(sizeof(head)) && gi.FS_Read(&head, sizeof(head), file) == static_cast<int>(sizeof(head))
+				&& head.ident == MDXA_IDENT && head.numBones > 0 && head.numBones < 1024)
+			{
+				int size = len - static_cast<int>(sizeof(head));
+				size = size > static_cast<int>(sizeof(block)) ? static_cast<int>(sizeof(block)) : size;
+				if (gi.FS_Read(block, size, file) == size)
+				{
+					const int* offsets = reinterpret_cast<const int*>(block);
+					for (int i = 0; i < head.numBones && (i + 1) * 4 <= size; i++)
+					{
+						if (offsets[i] < 0 || offsets[i] + static_cast<int>(sizeof(mdxaSkel_t)) > size)
+						{
+							continue;
+						}
+						const auto bone_info = reinterpret_cast<const mdxaSkel_t*>(block + offsets[i]);
+						for (int n = 0; n < LIMB_SKEL_NAMES; n++)
+						{
+							if (!skel->found[n] && Q_stricmpn(bone_info->name, s_limbSkelNames[n], MAX_QPATH) == 0)
+							{
+								skel->inv[n] = bone_info->BasePoseMatInv;
+								skel->found[n] = qtrue;
+							}
+						}
+					}
+				}
+			}
+			gi.FS_FCloseFile(file);
+		}
+	}
+	for (int n = 0; n < LIMB_SKEL_NAMES; n++)
+	{
+		if (skel->found[n] && Q_stricmp(s_limbSkelNames[n], bone) == 0)
+		{
+			return &skel->inv[n];
+		}
+	}
+	return nullptr;
+}
+
 // ---------------------------------------------------------------- the points of a part
 // a bone's place in the part's own space (model space: the entity's origin is 0 0 0, no angles)
 static qboolean LimbBody_BonePos(gentity_t* ent, const char* bone, vec3_t out, mdxaBone_t* matrix_out = nullptr)
@@ -238,17 +452,33 @@ struct limbBuild_t
 	vec3_t pos[LIMB_BODY_POINTS];
 	float radius[LIMB_BODY_POINTS];
 	float mass[LIMB_BODY_POINTS];
+	// for limp parts: the point each one hangs on (-1: of the root), the one before that, the bone at the parent's joint,
+	// and what the point itself is: a bone's joint, or the tip past the last joint
+	signed char parent[LIMB_BODY_POINTS];
+	signed char grand[LIMB_BODY_POINTS];
+	const char* bone[LIMB_BODY_POINTS];
+	const char* self[LIMB_BODY_POINTS];
+	float tip[LIMB_BODY_POINTS];
+	int root_joints; // how many joints of the next chain are rigid with the root (99: all of it)
+	int chain_before; // the point the next chain's first joint comes after (a piece's cut point), -1 none
 };
 
-static void LimbBody_Add(limbBuild_t* build, const vec3_t pos, const float radius, const float mass)
+static int LimbBody_Add(limbBuild_t* build, const vec3_t pos, const float radius, const float mass)
 {
-	if (build->count < LIMB_BODY_POINTS)
+	if (build->count >= LIMB_BODY_POINTS)
 	{
-		VectorCopy(pos, build->pos[build->count]);
-		build->radius[build->count] = radius;
-		build->mass[build->count] = mass;
-		build->count++;
+		return -1;
 	}
+	const int n = build->count++;
+	VectorCopy(pos, build->pos[n]);
+	build->radius[n] = radius;
+	build->mass[n] = mass;
+	build->parent[n] = -1;
+	build->grand[n] = -1;
+	build->bone[n] = nullptr;
+	build->self[n] = nullptr;
+	build->tip[n] = 0.0f;
+	return n;
 }
 
 // the joints of chain 'c' from index 'from' up to (not with) 'to', and the tip past the last one if the chain is whole. 'planes' / 'signs': a joint has to be on
@@ -259,6 +489,8 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 	const limbChain_t& chain = s_limbChains[c];
 	vec3_t last = {}, before = {};
 	qboolean have_last = qfalse, have_before = qfalse;
+	int last_point = -1, before_point = build->chain_before, kept_joints = 0;
+	const char* last_bone = nullptr;
 	for (int i = 0; i < chain.count && i < to; i++)
 	{
 		vec3_t p = {};
@@ -291,7 +523,22 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 		}
 		VectorCopy(p, last);
 		have_last = qtrue;
-		LimbBody_Add(build, p, chain.marks[i].radius * scale, chain.marks[i].mass);
+		const int n = LimbBody_Add(build, p, chain.marks[i].radius * scale, chain.marks[i].mass);
+		if (n >= 0)
+		{
+			build->self[n] = chain.marks[i].bone;
+			if (kept_joints >= build->root_joints && last_point >= 0)
+			{
+				// it hangs on the joint before it; that joint's bone follows
+				build->parent[n] = static_cast<signed char>(last_point);
+				build->grand[n] = static_cast<signed char>(before_point);
+				build->bone[n] = last_bone;
+			}
+			before_point = last_point >= 0 ? last_point : build->chain_before;
+			last_point = n;
+			last_bone = chain.marks[i].bone;
+			kept_joints++;
+		}
 	}
 	if (have_last && have_before && chain.tip > 0.0f && to >= chain.count)
 	{
@@ -300,7 +547,17 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 		if (VectorNormalize(dir) > 0.1f)
 		{
 			VectorMA(last, chain.tip * scale, dir, tip);
-			LimbBody_Add(build, tip, chain.marks[chain.count - 1].radius * scale, 0.4f);
+			const int n = LimbBody_Add(build, tip, chain.marks[chain.count - 1].radius * scale, 0.4f);
+			if (n >= 0 && last_point >= 0)
+			{
+				build->tip[n] = chain.tip * scale;
+				if (kept_joints >= build->root_joints)
+				{
+					build->parent[n] = static_cast<signed char>(last_point);
+					build->grand[n] = static_cast<signed char>(before_point);
+					build->bone[n] = last_bone;
+				}
+			}
 		}
 	}
 }
@@ -391,9 +648,12 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 		LimbBody_Add(build, cut, own_seg->radius * scale * 0.8f, 1.0f);
 		if (SaberSlice_IsTorso(own_slot))
 		{
-			// through the trunk: every joint on the far side
+			// through the trunk: every joint on the far side. The trunk with the shoulders and the neck's foot is the
+			// root; arms and head hang on it.
 			for (int c = 0; c < LIMB_CHAIN_COUNT; c++)
 			{
+				build->root_joints = c == 5 ? 99 : 1;
+				build->chain_before = -1;
 				LimbBody_AddChain(ent, build, c, 0, chain_end[c], planes, signs, plane_count, scale);
 			}
 		}
@@ -404,6 +664,10 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 			const int c = LimbBody_FindMark(own_seg->bone, &index);
 			if (c >= 0)
 			{
+				// the cut bone's rest - from the cut to its first joint - is the root; what comes after hangs on it. A head
+				// is one piece.
+				build->root_joints = c == 4 ? 99 : 1;
+				build->chain_before = 0;
 				LimbBody_AddChain(ent, build, c, index + 1, 99, planes, signs, plane_count, scale);
 			}
 			if (build->count < 2)
@@ -421,13 +685,21 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 		{
 			return qfalse; // (the protocol droid's halves play their own animation)
 		}
-		// frozen in the pose it has (it went on with the body's animation)
-		for (const int bone : { static_cast<int>(ent->rootBone), static_cast<int>(ent->lowerLumbarBone), static_cast<int>(ent->motionBone) })
+		// frozen in the pose it has: it went on with the body's animation. (By the bones' names - a limb does not get the
+		// body's "Motion" bone index, and with that one left running its hand moved up to 13 units in 100 ms.)
+		for (const char* anim_bone : { "model_root", "lower_lumbar", "Motion" })
 		{
+			const int bone = gi.G2API_GetBoneIndex(&ent->ghoul2[ent->playerModel], anim_bone, qfalse);
 			if (bone >= 0)
 			{
 				gi.G2API_PauseBoneAnimIndex(&ent->ghoul2[ent->playerModel], bone, cg.time ? cg.time : level.time);
 			}
+		}
+		build->chain_before = -1;
+		build->root_joints = 2; // an arm or a leg: its upper bone is the root, the lower one and the hand / foot hang
+		if (Q_stricmpn(name, "r_hand", 6) == 0 || Q_stricmpn(name, "l_hand", 6) == 0 || Q_stricmpn(name, "head", 4) == 0)
+		{
+			build->root_joints = 99;
 		}
 		if (Q_stricmpn(name, "r_leg", 5) == 0)
 		{
@@ -464,6 +736,7 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 			{
 				LimbBody_Add(build, chest, 6.4f * scale, 3.0f);
 			}
+			build->root_joints = 1;
 			LimbBody_AddChain(ent, build, 0, 0, 99, nullptr, nullptr, 0, scale);
 			LimbBody_AddChain(ent, build, 1, 0, 99, nullptr, nullptr, 0, scale);
 			LimbBody_AddChain(ent, build, 4, 0, 99, nullptr, nullptr, 0, scale);
@@ -481,13 +754,20 @@ static void LimbBody_Match(limbBody_t* b)
 	float total = 0.0f;
 	for (int i = 0; i < b->count; i++)
 	{
-		VectorMA(centre, b->mass[i], b->pos[i], centre);
-		total += b->mass[i];
+		if (b->parent[i] < 0)
+		{
+			VectorMA(centre, b->mass[i], b->pos[i], centre);
+			total += b->mass[i];
+		}
 	}
 	VectorScale(centre, 1.0f / total, centre);
 	float a[3][3] = {};
 	for (int i = 0; i < b->count; i++)
 	{
+		if (b->parent[i] >= 0)
+		{
+			continue; // it hangs (LimbBody_Sticks)
+		}
 		vec3_t d = {};
 		VectorSubtract(b->pos[i], centre, d);
 		for (int r = 0; r < 3; r++)
@@ -536,9 +816,50 @@ static void LimbBody_Match(limbBody_t* b)
 	LimbBody_QuatMatrix(b->quat, m);
 	for (int i = 0; i < b->count; i++)
 	{
-		vec3_t turned = {};
-		LimbBody_Turn(m, b->rest[i], turned);
-		VectorAdd(centre, turned, b->pos[i]);
+		if (b->parent[i] < 0)
+		{
+			vec3_t turned = {};
+			LimbBody_Turn(m, b->rest[i], turned);
+			VectorAdd(centre, turned, b->pos[i]);
+		}
+	}
+}
+
+// the points that hang: each at its stick's length from its parent - both give way, the lighter one more (the root
+// counts whole) - and no nearer to the point before the parent than a joint can fold
+static void LimbBody_Sticks(limbBody_t* b)
+{
+	for (int i = 0; i < b->count; i++)
+	{
+		const int p = b->parent[i];
+		if (p < 0)
+		{
+			continue;
+		}
+		vec3_t d = {};
+		VectorSubtract(b->pos[i], b->pos[p], d);
+		const float len = VectorLength(d);
+		if (len < 0.01f)
+		{
+			b->pos[i][2] -= b->length[i];
+			continue;
+		}
+		const float parent_mass = b->parent[p] < 0 ? b->rootMass : b->mass[p];
+		const float mine = parent_mass / (parent_mass + b->mass[i]);
+		const float off = (len - b->length[i]) / len;
+		VectorMA(b->pos[i], -off * mine, d, b->pos[i]);
+		VectorMA(b->pos[p], off * (1.0f - mine), d, b->pos[p]);
+		const int g = b->grand[i];
+		if (g >= 0)
+		{
+			vec3_t e = {};
+			VectorSubtract(b->pos[i], b->pos[g], e);
+			const float span = VectorLength(e);
+			if (span < b->fold[i] && span > 0.01f)
+			{
+				VectorMA(b->pos[i], (b->fold[i] - span) / span, e, b->pos[i]);
+			}
+		}
 	}
 }
 
@@ -594,6 +915,10 @@ static float LimbBody_Substep(const gentity_t* ent, limbBody_t* b, const float h
 	for (int round = 0; round < 2; round++)
 	{
 		LimbBody_Match(b);
+		if (b->limp)
+		{
+			LimbBody_Sticks(b);
+		}
 		for (int i = 0; i < b->count; i++)
 		{
 			const float r = b->radius[i];
@@ -633,6 +958,41 @@ static float LimbBody_Substep(const gentity_t* ent, limbBody_t* b, const float h
 				VectorCopy(slide.startsolid || slide.allsolid ? tr.endpos : slide.endpos, b->pos[i]);
 				VectorCopy(tr.plane.normal, normal[i]);
 				hit[i] = qtrue;
+			}
+		}
+	}
+	if (b->limp)
+	{
+		// the sticks at their length to the end: the rounds above leave them stretched when a part is thrown hard, and the
+		// skeleton's joint (which is at the bone's length) was up to 14 units from its point. Each hanging point onto its
+		// stick, as far as the world lets it.
+		for (int i = 0; i < b->count; i++)
+		{
+			const int p = b->parent[i];
+			if (p < 0)
+			{
+				continue;
+			}
+			vec3_t d = {}, to = {};
+			VectorSubtract(b->pos[i], b->pos[p], d);
+			const float len = VectorNormalize(d);
+			if (len < 0.01f || fabsf(len - b->length[i]) < 0.05f)
+			{
+				continue;
+			}
+			const float r = b->radius[i];
+			const vec3_t mins = { -r, -r, -r }, maxs = { r, r, r };
+			trace_t tr;
+			VectorMA(b->pos[p], b->length[i], d, to);
+			gi.trace(&tr, b->pos[i], mins, maxs, to, pass, ent->clipmask, static_cast<EG2_Collision>(0), 0);
+			if (!tr.startsolid && !tr.allsolid)
+			{
+				VectorCopy(tr.endpos, b->pos[i]);
+				if (tr.fraction < 1.0f)
+				{
+					VectorCopy(tr.plane.normal, normal[i]);
+					hit[i] = qtrue;
+				}
 			}
 		}
 	}
@@ -689,14 +1049,23 @@ static void LimbBody_Out(gentity_t* ent, limbBody_t* b, const int ms)
 	float total = 0.0f;
 	for (int i = 0; i < b->count; i++)
 	{
-		VectorMA(centre, b->mass[i], b->pos[i], centre);
-		total += b->mass[i];
+		if (b->parent[i] < 0)
+		{
+			VectorMA(centre, b->mass[i], b->pos[i], centre);
+			total += b->mass[i];
+		}
 	}
 	VectorScale(centre, 1.0f / total, centre);
 	LimbBody_QuatMatrix(b->quat, m);
 	LimbBody_Turn(m, b->centre, turned);
 	VectorSubtract(centre, turned, origin);
 	LimbBody_MatrixAngles(m, angles);
+	for (int i = 0; i < b->count; i++)
+	{
+		vec3_t off = {};
+		VectorSubtract(b->pos[i], centre, off);
+		LimbBody_TurnBack(m, off, b->conf[i]);
+	}
 
 	const float per_second = ms > 0 ? 1000.0f / static_cast<float>(ms) : 0.0f;
 	VectorCopy(b->drawOrg, ent->s.pos.trBase);
@@ -718,6 +1087,69 @@ static void LimbBody_Out(gentity_t* ent, limbBody_t* b, const int ms)
 	VectorCopy(origin, ent->currentOrigin);
 	VectorCopy(angles, ent->currentAngles);
 	gi.linkentity(ent);
+}
+
+// A limp part's bones follow its sticks. A bone override (BONE_ANGLES_POSTMULT) is multiplied on the right of the bone's
+// final matrix, and that matrix takes BASE POSE model space to the animated model space (a bone's bolt = final x its
+// BasePoseMat). To turn a bone by q about its joint j in model space - M: x -> q (x - j) + j - the override is
+// final^-1 x M x final, with final = (the bone's frame before its own turn) x BasePoseMatInv. The frame before its own
+// turn: the frozen pose's frame, turned by what the bones above it have been turned ('above'), at the joint where the
+// skeleton has it now ('now').
+constexpr int LIMB_POSE_BLEND = 100; // ms: Ghoul2 blends from the last override to the new one
+static void LimbBody_Pose(gentity_t* ent, limbBody_t* b)
+{
+	float above[LIMB_BODY_POINTS][3][3] = {};
+	vec3_t now[LIMB_BODY_POINTS] = {};
+	const float scale = b->scale > 0.0f ? b->scale : 1.0f;
+	for (int i = 0; i < b->count; i++)
+	{
+		const int p = b->parent[i];
+		if (p < 0)
+		{
+			above[i][0][0] = above[i][1][1] = above[i][2][2] = 1.0f;
+			VectorCopy(b->rest[i], now[i]);
+			continue;
+		}
+		vec3_t frozen = {}, was = {}, is = {}, turned = {};
+		float q[3][3] = {};
+		VectorSubtract(b->rest[i], b->rest[p], frozen);
+		LimbBody_Turn(above[p], frozen, was); // the stick as the bones above have it
+		VectorSubtract(b->conf[i], b->conf[p], is); // the stick as the points have it
+		LimbBody_Between(was, is, q);
+		LimbBody_Mul3(q, above[p], above[i]);
+		LimbBody_Turn(q, was, turned);
+		VectorAdd(now[p], turned, now[i]);
+		if (!b->bone[i] || !b->inv[i])
+		{
+			continue;
+		}
+		mdxaBone_t frame = {}, final_m = {}, final_inv = {}, turn = {}, part = {}, over = {};
+		float rot[3][3] = {};
+		vec3_t joint = {}, moved = {};
+		LimbBody_Mul3(above[p], b->frame[i], rot);
+		VectorAdd(now[p], b->centre, joint);
+		VectorScale(joint, 1.0f / scale, joint); // model space as the skeleton file has it
+		LimbBody_Turn(q, joint, moved);
+		for (int r = 0; r < 3; r++)
+		{
+			for (int c = 0; c < 3; c++)
+			{
+				frame.matrix[r][c] = rot[r][c];
+				turn.matrix[r][c] = q[r][c];
+			}
+			frame.matrix[r][3] = joint[r];
+			turn.matrix[r][3] = joint[r] - moved[r];
+		}
+		LimbBody_Mul34(frame, *b->inv[i], &final_m);
+		if (!LimbBody_Inv34(final_m, &final_inv))
+		{
+			continue;
+		}
+		LimbBody_Mul34(turn, final_m, &part);
+		LimbBody_Mul34(final_inv, part, &over);
+		gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[ent->playerModel], b->bone[i], over, BONE_ANGLES_POSTMULT, nullptr, LIMB_POSE_BLEND,
+			cg.time ? cg.time : level.time);
+	}
 }
 
 // it lies: the entity stands still where the body is
@@ -777,7 +1209,7 @@ static void LimbBody_Place(gentity_t* ent, limbBody_t* b, const vec3_t origin, c
 	for (int i = 0; i < b->count; i++)
 	{
 		vec3_t arm = {}, around = {}, v = {};
-		LimbBody_Turn(m, b->rest[i], arm);
+		LimbBody_Turn(m, b->conf[i], arm);
 		VectorAdd(centre, arm, b->pos[i]);
 		{
 			// every point starts in free space: from the entity's origin (which is) towards its place, as far as it gets.
@@ -818,6 +1250,7 @@ static void LimbBody_Place(gentity_t* ent, limbBody_t* b, const vec3_t origin, c
 	VectorCopy(origin, b->drawOrg);
 	VectorCopy(angles, b->drawAng);
 	b->awake = qtrue;
+	b->known = qtrue;
 	b->touching = qfalse;
 	b->restSince = 0;
 	b->wakeTime = level.time;
@@ -842,6 +1275,137 @@ static void LimbBody_Place(gentity_t* ent, limbBody_t* b, const vec3_t origin, c
 	gi.linkentity(ent);
 }
 
+// A body's points from a build: which of them hang ('limp': those the build says, if their bone can be turned), the
+// root's centre, every point's place against it. The points' places in the world are not touched.
+static void LimbBody_Wire(gentity_t* ent, limbBody_t* b, const limbBuild_t* build, const qboolean limp)
+{
+	b->count = build->count;
+	b->scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
+	b->limp = qfalse;
+	for (int i = 0; i < build->count; i++)
+	{
+		b->self[i] = build->self[i];
+		b->parent[i] = -1;
+		b->grand[i] = -1;
+		b->bone[i] = nullptr;
+		b->inv[i] = nullptr;
+		const int p = build->parent[i];
+		if (!limp || p < 0 || !build->bone[i])
+		{
+			continue;
+		}
+		mdxaBone_t m = {};
+		vec3_t at = {};
+		const mdxaBone_t* inv = LimbBody_BasePoseInv(ent, build->bone[i]);
+		if (!inv || !LimbBody_BonePos(ent, build->bone[i], at, &m))
+		{
+			continue;
+		}
+		for (int r = 0; r < 3; r++)
+		{
+			// (the frame's turn alone: each column to length 1)
+			const float len = sqrtf(m.matrix[0][r] * m.matrix[0][r] + m.matrix[1][r] * m.matrix[1][r] + m.matrix[2][r] * m.matrix[2][r]);
+			for (int c = 0; c < 3; c++)
+			{
+				b->frame[i][c][r] = len > 0.0f ? m.matrix[c][r] / len : (c == r ? 1.0f : 0.0f);
+			}
+		}
+		b->parent[i] = static_cast<signed char>(p);
+		b->grand[i] = build->grand[i];
+		b->bone[i] = build->bone[i];
+		b->inv[i] = inv;
+		b->limp = qtrue;
+	}
+	float total = 0.0f;
+	VectorClear(b->centre);
+	for (int i = 0; i < build->count; i++)
+	{
+		if (b->parent[i] < 0)
+		{
+			VectorMA(b->centre, build->mass[i], build->pos[i], b->centre);
+			total += build->mass[i];
+		}
+	}
+	VectorScale(b->centre, 1.0f / total, b->centre);
+	b->rootMass = total;
+	for (int i = 0; i < build->count; i++)
+	{
+		VectorSubtract(build->pos[i], b->centre, b->rest[i]);
+		VectorCopy(b->rest[i], b->conf[i]);
+		b->radius[i] = build->radius[i];
+		b->mass[i] = build->mass[i];
+	}
+	for (int i = 0; i < build->count; i++)
+	{
+		const int p = b->parent[i], g = b->grand[i];
+		if (p >= 0)
+		{
+			b->length[i] = Distance(b->rest[i], b->rest[p]);
+			b->fold[i] = g >= 0 ? 0.5f * (Distance(b->rest[p], b->rest[g]) + b->length[i]) : 0.0f;
+		}
+	}
+}
+
+// Has the part's pose come to rest - does EVERY joint stand where it stood 100 ms ago (a trunk's spine stands at once
+// while its arms still blend)? Then its joints are let go: the points are read again from the pose it will keep, and
+// those that hang are wired.
+static void LimbBody_Settle(gentity_t* ent, limbBody_t* b)
+{
+	float moved = 0.0f;
+	int joints = 0;
+	b->settleNext = level.time + 100;
+	for (int i = 0; i < b->count; i++)
+	{
+		vec3_t at = {};
+		if (b->self[i] && LimbBody_BonePos(ent, b->self[i], at))
+		{
+			const float way = Distance(at, b->settleAt[i]);
+			moved = way > moved ? way : moved;
+			VectorCopy(at, b->settleAt[i]);
+			joints++;
+		}
+	}
+	if (!joints)
+	{
+		b->wantLimp = qfalse;
+		return;
+	}
+	if (moved > 0.05f)
+	{
+		return;
+	}
+	b->wantLimp = qfalse;
+	limbBuild_t build = {};
+	if (!LimbBody_Build(ent, &build) || build.count != b->count)
+	{
+		return; // (not the points it was made of: it stays rigid)
+	}
+	// the bones that will follow the sticks start without a turn of their own (a part that lay limp when the game was
+	// saved comes back with its bones turned and no body), and the points are read from that pose
+	qboolean cleared = qfalse;
+	mdxaBone_t none = {};
+	none.matrix[0][0] = none.matrix[1][1] = none.matrix[2][2] = 1.0f;
+	for (int i = 0; i < build.count; i++)
+	{
+		if (build.bone[i])
+		{
+			gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[ent->playerModel], build.bone[i], none, BONE_ANGLES_POSTMULT, nullptr, 0,
+				cg.time ? cg.time : level.time);
+			cleared = qtrue;
+		}
+	}
+	if (!cleared)
+	{
+		return; // nothing of it can hang
+	}
+	build = {};
+	if (!LimbBody_Build(ent, &build) || build.count != b->count)
+	{
+		return;
+	}
+	LimbBody_Wire(ent, b, &build, qtrue);
+}
+
 // A part that moves by a trajectory of the old code (just cut off; pushed, pulled or let go; kicked while it lay; after a
 // load) becomes a body in motion: from where that trajectory has it at this moment, with its speed and its turn.
 // qfalse: no body for this part.
@@ -852,6 +1416,7 @@ static qboolean LimbBody_Launch(gentity_t* ent)
 		return qfalse;
 	}
 	limbBody_t* b = LimbBody_Of(ent);
+	const qboolean known = b && b->known ? qtrue : qfalse;
 	if (!b)
 	{
 		limbBuild_t build = {};
@@ -859,19 +1424,12 @@ static qboolean LimbBody_Launch(gentity_t* ent)
 		{
 			return qfalse;
 		}
-		b->count = build.count;
-		float total = 0.0f;
-		for (int i = 0; i < build.count; i++)
+		LimbBody_Wire(ent, b, &build, qfalse);
+		b->wantLimp = G_LimbLimpCvar()->integer ? qtrue : qfalse;
+		b->settleNext = level.time + 100;
+		for (int n = 0; n < build.count; n++)
 		{
-			VectorMA(b->centre, build.mass[i], build.pos[i], b->centre);
-			total += build.mass[i];
-		}
-		VectorScale(b->centre, 1.0f / total, b->centre);
-		for (int i = 0; i < build.count; i++)
-		{
-			VectorSubtract(build.pos[i], b->centre, b->rest[i]);
-			b->radius[i] = build.radius[i];
-			b->mass[i] = build.mass[i];
+			VectorCopy(build.pos[n], b->settleAt[n]);
 		}
 	}
 	// where it is and how it goes at this moment
@@ -887,7 +1445,21 @@ static qboolean LimbBody_Launch(gentity_t* ent)
 		VectorCopy(tr.endpos, origin);
 	}
 	EvaluateTrajectory(&ent->s.apos, level.time, angles);
-	if (ent->s.apos.trType == TR_LINEAR)
+	if (known)
+	{
+		// set going again (pushed, pulled, let go, kicked): a tumble by its speed, and over the way it is thrown
+		const float speed = VectorLength(velocity);
+		VectorSet(spin, Q_flrand(-1.0f, 1.0f), Q_flrand(-1.0f, 1.0f), Q_flrand(-1.0f, 1.0f));
+		VectorScale(spin, DEG2RAD(speed * 0.6f > 480.0f ? 480.0f : speed * 0.6f), spin);
+		const float along = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+		if (along > 150.0f)
+		{
+			const float over = DEG2RAD(along * 0.5f > 360.0f ? 360.0f : along * 0.5f);
+			spin[0] += -velocity[1] / along * over; // about the axis to the left of its way: its top goes first
+			spin[1] += velocity[0] / along * over;
+		}
+	}
+	else if (ent->s.apos.trType == TR_LINEAR)
 	{
 		// the turn the old code gave it (rates of roll, pitch, yaw: about its forward, left and up)
 		float m[3][3] = {};
@@ -960,7 +1532,7 @@ static qboolean LimbBody_Think(gentity_t* ent)
 			const vec3_t mins = { -r, -r, -r }, maxs = { r, r, r };
 			vec3_t at = {}, below = {};
 			trace_t tr;
-			LimbBody_Turn(m, b->rest[i], turned);
+			LimbBody_Turn(m, b->conf[i], turned);
 			VectorAdd(centre, turned, at);
 			VectorCopy(at, below);
 			below[2] -= 4.0f;
@@ -1043,7 +1615,15 @@ static qboolean LimbBody_Think(gentity_t* ent)
 		}
 	}
 	b->touching = touched;
+	if (b->wantLimp && level.time >= b->settleNext)
+	{
+		LimbBody_Settle(ent, b);
+	}
 	LimbBody_Out(ent, b, LIMB_BODY_THINK);
+	if (b->limp)
+	{
+		LimbBody_Pose(ent, b);
+	}
 	if (hardest >= 150.0f)
 	{
 		trace_t thud = {};
@@ -1068,6 +1648,27 @@ static qboolean LimbBody_Think(gentity_t* ent)
 		if (!b->restSince)
 		{
 			b->restSince = level.time;
+			// A part that has come down on its end stands there - nothing in the step tips it (a hand stood on its
+			// wrist). If it stands steeply, its top gets a small push to one side, once as it comes to rest.
+			int top = 0, bottom = 0;
+			float longest = 0.0f;
+			for (int i = 0; i < b->count; i++)
+			{
+				top = b->pos[i][2] > b->pos[top][2] ? i : top;
+				bottom = b->pos[i][2] < b->pos[bottom][2] ? i : bottom;
+				for (int k = i + 1; k < b->count; k++)
+				{
+					const float apart = Distance(b->pos[i], b->pos[k]);
+					longest = apart > longest ? apart : longest;
+				}
+			}
+			if (longest > 4.0f && b->pos[top][2] - b->pos[bottom][2] > 0.75f * longest)
+			{
+				const float way = Q_flrand(0.0f, 2.0f * M_PI);
+				const vec3_t push = { cosf(way) * 70.0f, sinf(way) * 70.0f, 0.0f };
+				VectorMA(b->old[top], -LIMB_BODY_STEP, push, b->old[top]);
+				b->restSince = 0;
+			}
 		}
 	}
 	else

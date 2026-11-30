@@ -2138,6 +2138,10 @@ void G_LimbTumble(gentity_t* limb, const gentity_t* by)
 	}
 	limb->bounceCount = 0;
 	limb->pushDebounceTime = 0; // (LimbStuck starts over)
+	if (LimbBody_Has(limb))
+	{
+		return; // a body makes its own tumble as it is set going (g_limbbody.h)
+	}
 	const float speed = VectorLength(v);
 	LimbSpin(limb, 0.0f, speed > 120.0f ? speed : 120.0f);
 	if (by && limb->count == -1)
