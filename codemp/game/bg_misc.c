@@ -3249,6 +3249,19 @@ pmove_t* pm;
 
 bgEntity_t* pm_entBot = NULL;
 
+// Missions (GT_SINGLE_PLAYER, 2026-11-30): as SP, the player takes a gun with the use key (touching it, holding use);
+// the saber and the Bryar pistol are still taken by walking over them (SP's exceptions). Asked by the server's
+// Touch_Item (players, not bots), the cgame's pickup prediction (not predicted) and its use icon.
+qboolean BG_ItemNeedsUse(const int gametype, const entityState_t* ent)
+{
+	if (gametype != GT_SINGLE_PLAYER || !ent || ent->modelIndex < 1 || ent->modelIndex >= bg_numItems)
+	{
+		return qfalse;
+	}
+	const gitem_t* item = &bg_itemlist[ent->modelIndex];
+	return item->giType == IT_WEAPON && item->giTag != WP_SABER && item->giTag != WP_BRYAR_PISTOL ? qtrue : qfalse;
+}
+
 qboolean BG_CanItemBeGrabbed(const int gametype, const entityState_t* ent, const playerState_t* ps)
 {
 	if (ent->modelIndex < 1 || ent->modelIndex >= bg_numItems)

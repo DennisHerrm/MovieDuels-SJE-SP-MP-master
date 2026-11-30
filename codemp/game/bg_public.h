@@ -147,7 +147,7 @@ animFlags_t BG_AnimStyleFlags(int animStyle);
 #define DEFAULT_REDTEAM_NAME	"Empire"
 #define DEFAULT_BLUETEAM_NAME	"Rebellion"
 
-#define CURRENT_MD_CLIENTVERSION		"Day-27,Month-11,Year-26,BuildNum-15" // build date
+#define CURRENT_MD_CLIENTVERSION		"Day-30,Month-11,Year-26,BuildNum-15" // build date
 
 #define	STEPSIZE		18
 
@@ -1491,6 +1491,7 @@ gitem_t* BG_FindItemForHoldable(holdable_t pw);
 #define	ITEM_INDEX(x) ((x)-bg_itemlist)
 
 qboolean	BG_CanItemBeGrabbed(int gametype, const entityState_t* ent, const playerState_t* ps);
+qboolean	BG_ItemNeedsUse(int gametype, const entityState_t* ent);
 
 #define SABER_BLOCK_DUR 150		// number of milliseconds a block animation should take.
 

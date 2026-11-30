@@ -8329,89 +8329,11 @@ void SP_emplaced_gun(gentity_t* ent)
 	trap->LinkEntity((sharedEntity_t*)ent);
 }
 
+extern void G_SpawnMapEWeb(gentity_t* ent); // g_items.c: a standing E-Web on the portable one's code (2026-11-30)
+
 void SP_emplaced_eweb(gentity_t* ent)
 {
-	const char* name = "models/map_objects/hoth/eweb_model.glm";
-	vec3_t down = { 0 };
-	trace_t tr = { 0 };
-
-	//make sure our assets are precached
-	RegisterItem(BG_FindItemForWeapon(WP_EMPLACED_GUN));
-
-	ent->r.contents = CONTENTS_SOLID;
-	ent->s.solid = SOLID_BBOX;
-
-	ent->genericValue5 = 0;
-
-	VectorSet(ent->r.mins, -30, -20, 8);
-	VectorSet(ent->r.maxs, 30, 20, 60);
-
-	VectorCopy(ent->s.origin, down);
-
-	down[2] -= 1024;
-
-	trap->Trace(&tr, ent->s.origin, ent->r.mins, ent->r.maxs, down, ent->s.number, MASK_SOLID, qfalse, 0, 0);
-
-	if (tr.fraction != 1 && !tr.allsolid && !tr.startsolid)
-	{
-		VectorCopy(tr.endpos, ent->s.origin);
-	}
-
-	ent->spawnflags |= 4; // deadsolid
-
-	ent->health = EMPLACED_GUN_HEALTH;
-
-	if (ent->spawnflags & EMPLACED_CANRESPAWN)
-	{
-		//make it somewhat easier to kill if it can respawn
-		ent->health *= 0.4;
-	}
-
-	ent->maxHealth = ent->health;
-	G_ScaleNetHealth(ent);
-
-	ent->genericValue4 = 0;
-
-	ent->takedamage = qtrue;
-	ent->pain = emplaced_gun_pain;
-	ent->die = emplaced_gun_die;
-
-	// being caught in this thing when it blows would be really bad.
-	ent->splashDamage = 80;
-	ent->splashRadius = 128;
-
-	// amount of ammo that this little poochie has
-	G_SpawnInt("count", "600", &ent->count);
-
-	G_SpawnFloat("constraint", "60", &ent->s.origin2[0]);
-
-	ent->s.modelIndex = G_model_index((char*)name);
-	ent->s.modelGhoul2 = 1;
-	ent->s.g2radius = 110;
-
-	//so the cgame knows for sure that we're an emplaced weapon
-	ent->s.weapon = WP_EMPLACED_GUN;
-
-	G_SetOrigin(ent, ent->s.origin);
-
-	// store base angles for later
-	VectorCopy(ent->s.angles, ent->pos1);
-	VectorCopy(ent->s.angles, ent->r.currentAngles);
-	VectorCopy(ent->s.angles, ent->s.apos.trBase);
-
-	ent->think = emplaced_gun_update;
-	ent->nextthink = level.time + 50;
-
-	ent->use = emplaced_gun_realuse;
-
-	ent->r.svFlags |= SVF_PLAYER_USABLE;
-
-	ent->s.pos.trType = TR_STATIONARY;
-
-	ent->s.owner = MAX_CLIENTS + 1;
-	ent->s.shouldtarget = qtrue;
-
-	trap->LinkEntity((sharedEntity_t*)ent);
+	G_SpawnMapEWeb(ent);
 }
 
 //SS_BLASTER===================================================================
