@@ -35962,6 +35962,49 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const vec3_t dir)
 	}
 }
 
+// DH 2026-11-30: a cut-off body part (a classic limb or a saber slice piece - classname "limb") can be gripped:
+// lifted at grip 1 / 2, carried with the view at grip 3, thrown where it was going when let go. The parts are small
+// and lie on the floor, so when the straight trace finds no one the grip takes the part nearest to where he looks.
+static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
+{
+	gentity_t* entity_list[MAX_GENTITIES];
+	vec3_t mins = {}, maxs = {};
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = self->client->renderInfo.eyePoint[i] - FORCE_GRIP_DIST;
+		maxs[i] = self->client->renderInfo.eyePoint[i] + FORCE_GRIP_DIST;
+	}
+	const int num = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
+	gentity_t* best = nullptr;
+	float best_dot = 0.94f; // within about 20 degrees of his aim
+	for (int e = 0; e < num; e++)
+	{
+		gentity_t* ent = entity_list[e];
+		if (!ent || !ent->inuse || ent->client || !ent->classname || Q_stricmp("limb", ent->classname) != 0
+			|| ent->s.eFlags & EF_NODRAW)
+		{
+			continue;
+		}
+		vec3_t dir = {};
+		VectorSubtract(ent->currentOrigin, self->client->renderInfo.eyePoint, dir);
+		const float dist = VectorNormalize(dir);
+		if (dist > FORCE_GRIP_DIST || dist < 1.0f || DotProduct(dir, forward) <= best_dot)
+		{
+			continue;
+		}
+		trace_t tr;
+		gi.trace(&tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, ent->currentOrigin, self->s.number,
+			MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
+		if (tr.fraction < 1.0f && tr.entityNum != ent->s.number)
+		{
+			continue; // behind a wall
+		}
+		best = ent;
+		best_dot = DotProduct(dir, forward);
+	}
+	return best;
+}
+
 void ForceGrip(gentity_t* self)
 {
 	trace_t tr;
@@ -36088,10 +36131,27 @@ void ForceGrip(gentity_t* self)
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.entityNum >= ENTITYNUM_WORLD || tr.fraction == 1.0 || tr.allsolid || tr.startsolid)
 		{
-			return;
+			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			if (!traceEnt)
+			{
+				return;
+			}
 		}
-
-		traceEnt = &g_entities[tr.entityNum];
+		else
+		{
+			traceEnt = &g_entities[tr.entityNum];
+		}
+	}
+	if (traceEnt
+		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+	{
+		// straight ahead is a dead body or a thing the grip cannot take: a cut-off body part near his aim instead?
+		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
+		gentity_t* near_limb = WP_GripFindLimb(self, forward);
+		if (near_limb)
+		{
+			traceEnt = near_limb;
+		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
 	{
@@ -36343,6 +36403,8 @@ void ForceGrip(gentity_t* self)
 		//can't grip non-clients... right?
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
+		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
+		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
 		{
 			return;
 		}
@@ -46446,7 +46508,20 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
-						grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+						{
+							// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
+							grip_ent->e_ThinkFunc = thinkF_LimbThink;
+							VectorCopy(grip_ent->currentAngles, grip_ent->s.apos.trBase);
+							grip_ent->s.apos.trTime = level.time;
+							grip_ent->s.apos.trType = TR_LINEAR;
+							VectorClear(grip_ent->s.apos.trDelta);
+							grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
+						}
+						else
+						{
+							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						}
 						grip_ent->nextthink = level.time + FRAMETIME;
 						grip_ent->s.pos.trType = TR_GRAVITY;
 						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
@@ -47463,6 +47538,55 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				grip_ent->s.eFlags |= EF_FORCE_GRIPPED;
 			}
 
+			if (!grip_ent->client && grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+			{
+				// DH 2026-11-30: a cut-off body part in the grip - over where it lay (grip 1 / 2) or carried with the view
+				// (grip 3); it comes to that point quickly at every level. It is moved HERE, with its own trace: LimbThink
+				// runs every 100 ms only and would start the trajectory over at each frame's new target, so it rests
+				// while the part is held (its next think is pushed on) and takes over again when the part is let go.
+				static int s_gripLimbTime[MAX_GENTITIES];
+				int limb_ms = level.time - s_gripLimbTime[grip_ent->s.number];
+				if (limb_ms < 0 || limb_ms > 100)
+				{
+					limb_ms = 50; // the first frame of this grip
+				}
+				s_gripLimbTime[grip_ent->s.number] = level.time;
+				vec3_t limb_to = {}, limb_vel = {}, limb_new = {};
+				if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2)
+				{
+					VectorCopy(grip_org, limb_to);
+				}
+				else
+				{
+					VectorCopy(self->client->ps.forceGripOrg, limb_to);
+				}
+				VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
+				VectorScale(limb_vel, 8.0f, limb_vel);
+				const float limb_speed = VectorLength(limb_vel);
+				if (limb_speed > 500.0f)
+				{
+					VectorScale(limb_vel, 500.0f / limb_speed, limb_vel);
+				}
+				VectorMA(grip_ent->currentOrigin, limb_ms * 0.001f, limb_vel, limb_new);
+				trace_t limb_tr;
+				gi.trace(&limb_tr, grip_ent->currentOrigin, grip_ent->mins, grip_ent->maxs, limb_new,
+					grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+				if (!limb_tr.startsolid && !limb_tr.allsolid)
+				{
+					VectorCopy(limb_tr.endpos, grip_ent->currentOrigin);
+				}
+				if (limb_tr.fraction < 1.0f)
+				{
+					VectorClear(limb_vel); // against a wall or the floor: held there, not thrown on
+				}
+				gi.linkentity(grip_ent);
+				VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+				VectorCopy(limb_vel, grip_ent->s.pos.trDelta);
+				grip_ent->s.pos.trType = TR_LINEAR;
+				grip_ent->s.pos.trTime = level.time;
+				grip_ent->e_ThinkFunc = thinkF_LimbThink;
+				grip_ent->nextthink = level.time + FRAMETIME;
+			}
 			AddSightEvent(self, grip_org, 128, AEL_DISCOVERED, 20);
 			WP_ForceArcHold(self, FP_GRIP); // the level 3 arc's others
 
