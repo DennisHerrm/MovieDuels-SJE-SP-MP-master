@@ -2518,6 +2518,7 @@ int WP_SaberInitBladeData(gentity_t* ent)
 	return 1;
 }
 
+extern void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old); // g_combat.cpp
 void WP_SaberUpdateOldBladeData(gentity_t* ent)
 {
 	if (ent->client)
@@ -2527,6 +2528,14 @@ void WP_SaberUpdateOldBladeData(gentity_t* ent)
 		{
 			for (int bladeNum = 0; bladeNum < saberNum.numBlades; bladeNum++)
 			{
+				if (saberNum.blade[bladeNum].length > 0 && saberNum.blade[bladeNum].lengthOld > 0)
+				{
+					// DH 2026-11-30: a swung blade throws the cut-off body parts it goes through (g_limbPhysics)
+					vec3_t limb_tip = {}, limb_tip_old = {};
+					VectorMA(saberNum.blade[bladeNum].muzzlePoint, saberNum.blade[bladeNum].length, saberNum.blade[bladeNum].muzzleDir, limb_tip);
+					VectorMA(saberNum.blade[bladeNum].muzzlePointOld, saberNum.blade[bladeNum].lengthOld, saberNum.blade[bladeNum].muzzleDirOld, limb_tip_old);
+					G_LimbSaberSweep(ent, saberNum.blade[bladeNum].muzzlePoint, limb_tip, limb_tip_old);
+				}
 				VectorCopy(saberNum.blade[bladeNum].muzzlePoint, saberNum.blade[bladeNum].muzzlePointOld);
 				VectorCopy(saberNum.blade[bladeNum].muzzleDir, saberNum.blade[bladeNum].muzzleDirOld);
 				if (!did_event)
