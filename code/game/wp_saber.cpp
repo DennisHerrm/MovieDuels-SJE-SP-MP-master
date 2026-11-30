@@ -47545,20 +47545,39 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				// runs every 100 ms only and would start the trajectory over at each frame's new target, so it rests
 				// while the part is held (its next think is pushed on) and takes over again when the part is let go.
 				static int s_gripLimbTime[MAX_GENTITIES];
+				static float s_gripLimbDist[MAX_GENTITIES]; // how far from his hand it was when it was gripped
 				int limb_ms = level.time - s_gripLimbTime[grip_ent->s.number];
 				if (limb_ms < 0 || limb_ms > 100)
 				{
 					limb_ms = 50; // the first frame of this grip
+					float limb_dist = Distance(self->client->renderInfo.handLPoint, grip_ent->currentOrigin);
+					if (limb_dist > FORCE_GRIP_3_MAX_DIST)
+					{
+						limb_dist = FORCE_GRIP_3_MAX_DIST;
+					}
+					else if (limb_dist < FORCE_GRIP_3_MIN_DIST)
+					{
+						limb_dist = FORCE_GRIP_3_MIN_DIST;
+					}
+					s_gripLimbDist[grip_ent->s.number] = limb_dist;
 				}
 				s_gripLimbTime[grip_ent->s.number] = level.time;
 				vec3_t limb_to = {}, limb_vel = {}, limb_new = {};
 				if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2)
 				{
-					VectorCopy(grip_org, limb_to);
+					// (at the distance it had when it was gripped: its distance of the moment shrinks as it is lifted, and the
+					// part crept towards him)
+					VectorMA(self->client->renderInfo.handLPoint, s_gripLimbDist[grip_ent->s.number], dir, limb_to);
 				}
 				else
 				{
 					VectorCopy(self->client->ps.forceGripOrg, limb_to);
+				}
+				// lifted first: never under his hand while it is held (looking at a part on the floor, grip 3's point lies
+				// on the floor too - the part did not rise until he looked up)
+				if (limb_to[2] < self->client->renderInfo.handLPoint[2])
+				{
+					limb_to[2] = self->client->renderInfo.handLPoint[2];
 				}
 				VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
 				VectorScale(limb_vel, 8.0f, limb_vel);
