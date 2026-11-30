@@ -47613,6 +47613,16 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				trace_t limb_tr;
 				gi.trace(&limb_tr, grip_ent->currentOrigin, grip_ent->mins, grip_ent->maxs, limb_new,
 					grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+				for (int limb_lift = 4; limb_lift <= 16 && (limb_tr.startsolid || limb_tr.allsolid); limb_lift += 4)
+				{
+					// (a part that is a body lies as its shape says - the box round its origin can sit in the floor, and the
+					// grip did not lift it: from where it is free)
+					vec3_t limb_from = {};
+					VectorCopy(grip_ent->currentOrigin, limb_from);
+					limb_from[2] += static_cast<float>(limb_lift);
+					gi.trace(&limb_tr, limb_from, grip_ent->mins, grip_ent->maxs, limb_new,
+						grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+				}
 				if (!limb_tr.startsolid && !limb_tr.allsolid)
 				{
 					VectorCopy(limb_tr.endpos, grip_ent->currentOrigin);

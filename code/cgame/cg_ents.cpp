@@ -2121,7 +2121,7 @@ void CG_CalcEntityLerpPositions(centity_t* cent)
 		// it. (Between two thinks of the game its trajectory runs on through the floor or a wall: the part dipped in
 		// and jumped back out when the next think found the impact.)
 		const gentity_t* limb = &g_entities[cent->currentState.number];
-		if (limb->inuse && limb->e_ThinkFunc == thinkF_LimbThink && G_LimbPhysicsOn())
+		if (limb->inuse && limb->e_ThinkFunc == thinkF_LimbThink && limb->s.pos.trType != TR_LINEAR_STOP && G_LimbPhysicsOn())
 		{
 			trace_t limb_tr;
 			gi.trace(&limb_tr, limb->currentOrigin, limb->mins, limb->maxs, cent->lerpOrigin,
@@ -2134,7 +2134,14 @@ void CG_CalcEntityLerpPositions(centity_t* cent)
 	}
 
 	// FIXME: this will stomp an apos trType of TR_INTERPOLATE!!
-	EvaluateTrajectory(&cent->currentState.apos, cg.time, cent->lerpAngles);
+	{
+		// DH 2026-11-30: a cut-off body part that is a body (g_limbBody) is drawn by trajectories from its last state to
+		// this one. Its angles from the entity itself then, as its place above: the snapshot's copy is a frame older and
+		// has run out - the part turned in steps of 50 ms.
+		const gentity_t* limb_ent = &g_entities[cent->currentState.number];
+		EvaluateTrajectory(limb_ent->inuse && limb_ent->e_ThinkFunc == thinkF_LimbThink && limb_ent->s.apos.trType == TR_LINEAR_STOP
+			? &limb_ent->s.apos : &cent->currentState.apos, cg.time, cent->lerpAngles);
+	}
 
 	// adjust for riding a mover
 	CG_AdjustPositionForMover(cent->lerpOrigin, cent->currentState.groundEntityNum, cg.time, cent->lerpOrigin);

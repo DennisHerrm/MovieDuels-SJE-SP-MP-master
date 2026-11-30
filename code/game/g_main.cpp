@@ -1191,6 +1191,10 @@ static void InitGame(const char* mapname, const char* spawntarget, const int che
 	//Load sabers.cfg data
 	WP_SaberLoadParms();
 	//Set up NPC init data
+	{
+		extern void G_LimbBodyReset(); // g_combat.cpp (g_limbbody.h): no cut-off part is a body yet
+		G_LimbBodyReset();
+	}
 	NPC_InitGame();
 	G_Pazaak_Init();
 

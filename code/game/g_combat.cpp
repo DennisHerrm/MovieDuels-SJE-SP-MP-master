@@ -1966,6 +1966,11 @@ extern void G_BounceMissile(gentity_t* ent, trace_t* trace);
 
 extern qboolean G_CorpseSeenByPlayer(const gentity_t* ent);
 
+// (the parts as bodies: g_limbbody.h, included further down)
+static qboolean LimbBody_Think(gentity_t* ent);
+static qboolean LimbBody_Kick(gentity_t* ent, const vec3_t add);
+static qboolean LimbBody_Has(const gentity_t* ent);
+
 // DH 2026-11-30: cut-off body parts move like things, not like shrapnel (g_limbPhysics 1; 0 = as before). With the
 // shrapnel bounce (G_BounceMissile) a part pushed away at 400 units/s lost three quarters of its speed at the first
 // touch of the floor and stopped dead there, every part made the same flat hop, and in the air it only spun about the
@@ -2495,6 +2500,10 @@ void G_LimbKick(gentity_t* limb, const vec3_t add)
 	{
 		return; // held in the grip
 	}
+	if (LimbBody_Kick(limb, add))
+	{
+		return; // a body in motion takes it by itself (g_limbBody)
+	}
 	vec3_t v = {}, now = {};
 	VectorCopy(limb->currentOrigin, now);
 	if (limb->s.pos.trType != TR_STATIONARY)
@@ -2604,7 +2613,7 @@ void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t ti
 	{
 		gentity_t* limb = sweep_list[i];
 		if (!limb || !limb->inuse || limb->client || limb->e_ThinkFunc != thinkF_LimbThink
-			|| limb->s.pos.trType == TR_GRAVITY || level.time < limb->fly_sound_debounce_time)
+			|| limb->s.pos.trType == TR_GRAVITY || limb->s.pos.trType == TR_LINEAR_STOP || level.time < limb->fly_sound_debounce_time)
 		{
 			continue;
 		}
@@ -2695,10 +2704,14 @@ void LimbThink(gentity_t* ent)
 		ent->attackDebounceTime = level.time + FRAMETIME;
 	}
 
+	if (LimbBody_Think(ent))
+	{
+		return; // it is a body in motion (g_limbBody)
+	}
 	if (ent->s.pos.trType == TR_STATIONARY)
 	{
 		//stopped
-		if (LimbGround(ent))
+		if (!LimbBody_Has(ent) && !ent->splashDamage && LimbGround(ent))
 		{
 			return; // what it lay on has gone or moves (g_limbPhysics)
 		}
@@ -3518,6 +3531,8 @@ static int G_SaberSliceHasBone(void* ghl, const char* name)
 {
 	return gi.G2API_AddBolt(static_cast<CGhoul2Info*>(ghl), name) >= 0;
 }
+
+#include "g_limbbody.h" // the cut-off parts as bodies (g_limbBody)
 
 // a weapon in a hand that goes with the piece is taken off the body
 static void G_SaberSliceDropHandWeapons(gentity_t* ent, const int bone, const vec3_t normal, const float dist)
