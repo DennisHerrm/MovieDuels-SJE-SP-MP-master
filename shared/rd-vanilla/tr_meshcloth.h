@@ -163,6 +163,8 @@ struct mcParams_t {
 							//   wind (dragQuad, billow), whatever their tether; 1 = all of it, as before
 	float	wornWind = 1.0f;	// SJE r_meshClothWornWind: ... but of WIND (weather, pushers) worn outer cloth catches up to this part:
 							//   its cap rises from wornAir towards it with the wind's share of the air against the wearer; 0 = as wornAir
+	float	steady = 1.0f;	// SJE r_meshClothSteady: his travel reaches the cloth evenly (see MC_STEADY_MS); 0 = by the frame clock, as before
+	float	freeDamp = 3.5f;	// SJE r_meshClothFreeDamp: in a run a free cape keeps this part of its line's 'damp' (see MC_CAPE_DAMP_V0); 0 = none, as before
 	float	freeCut = 1.0f;	// SJE r_meshClothFreeCut: free cloth (r_meshClothFree) keeps the cut it has while its wearer stands -
 							//   1 = in wind, 2 = always; 0 = its lengths are the animated mesh's of the moment, as before
 	int		shown = 1;		// SJE r_meshClothShown: 1 = what the character's skin has switched off takes no part: the body
