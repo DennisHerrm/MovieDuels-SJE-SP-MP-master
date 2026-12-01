@@ -12965,6 +12965,65 @@ int PM_BlockingPoseForSaberAnimLevelStaffAMD();
 int PM_BlockingPoseForSaberAnimLevelSingleAMD();
 
 // ============================================================================
+// PM_CheckMoveBlocked (Bug 72, DH 2026-12-01)
+//
+// Sprint, its stamina and the leg animation follow the REAL movement, not the key: the player presses a move key on
+// the ground but gets on with less than a fifth of the speed he asks for (a wall, a closed door, a figure in his
+// way) for g_blockedStandTime ms -> pm_moveBlocked, and PM_Footsteps treats him as not moving: he stands, his sprint
+// ends, no footsteps. He counts as moving again over a third of that speed (two limits: no flicker at the edge).
+// Called after the move of this frame (pm->gent->resultspeed is this frame's real way), before the animation. The
+// move input itself is not touched: turning away from the wall he walks off at once, and what reads the keys after
+// this (saber attack directions) is as before. Raven's rule next to the call (1000 ms without real movement cancels
+// the input, for everyone) is unchanged.
+// ============================================================================
+extern cvar_t* g_blockedStandTime;
+static qboolean pm_moveBlocked = qfalse; // this Pmove's figure
+static int s_moveBlockedSince[MAX_GENTITIES];
+static qboolean s_moveBlockedOn[MAX_GENTITIES];
+
+static void PM_CheckMoveBlocked()
+{
+	pm_moveBlocked = qfalse;
+	if (pm == nullptr || pm->gent == nullptr || pm->gent->client == nullptr || pm->gent->s.number < 0
+		|| pm->gent->s.number >= MAX_GENTITIES)
+	{
+		return;
+	}
+	const int num = pm->gent->s.number;
+	const int wait = g_blockedStandTime ? g_blockedStandTime->integer : 0;
+	const int push = abs(pm->cmd.forwardmove) > abs(pm->cmd.rightmove) ? abs(pm->cmd.forwardmove) : abs(pm->cmd.rightmove);
+	const float wish = pm->ps->speed * static_cast<float>(push) / 127.0f; // the speed he asks for
+	if (wait <= 0 || !pml.walking || pm->ps->pm_type != PM_NORMAL || wish < 20.0f
+		|| !(pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()))
+	{
+		// not asked for, in the air, not his own master, no key, held in place by the game, or not the player
+		s_moveBlockedSince[num] = 0;
+		s_moveBlockedOn[num] = qfalse;
+		return;
+	}
+	float limit = wish * (s_moveBlockedOn[num] ? 0.35f : 0.2f);
+	if (limit < 10.0f)
+	{
+		limit = 10.0f;
+	}
+	if (pm->gent->resultspeed >= limit)
+	{
+		s_moveBlockedSince[num] = 0;
+		s_moveBlockedOn[num] = qfalse;
+		return;
+	}
+	if (!s_moveBlockedSince[num] || s_moveBlockedSince[num] > level.time)
+	{
+		s_moveBlockedSince[num] = level.time;
+	}
+	if (s_moveBlockedOn[num] || level.time - s_moveBlockedSince[num] >= wait)
+	{
+		s_moveBlockedOn[num] = qtrue;
+		pm_moveBlocked = qtrue;
+	}
+}
+
+// ============================================================================
 // PM_HandleSprint
 //
 // Handles activation of sprint state for players and NPCs, respecting
@@ -14939,9 +14998,12 @@ static void PM_Footsteps()
 		set_anim_flags |= SETANIM_FLAG_OVERRIDE;
 	}
 
-	// if not trying to move
-	if (!pm->cmd.forwardmove && !pm->cmd.rightmove)
+	// if not trying to move - or pressing against something without getting on (the player; PM_CheckMoveBlocked)
+	if ((!pm->cmd.forwardmove && !pm->cmd.rightmove) || pm_moveBlocked)
 	{
+		// standing: no sprint. (The sprint flags were cleared in the moving branches below only: they stayed set, and the
+		// stamina went on draining, when he stopped by letting go of forward first or stood at a wall; Bug 72, DH 2026-12-01)
+		PM_RemoveSprintFlag(qtrue);
 		if (pm->gent && pm->gent->client && (pm->gent->client->NPC_class == CLASS_ATST || pm->gent->client->NPC_class == CLASS_DROIDEKA))
 		{
 			if (!PM_AdjustStandAnimForSlope())
@@ -35302,6 +35364,7 @@ static void Pmove_Internal(pmove_t* pmove)
 			pm->cmd.forwardmove = pm->cmd.rightmove = 0;
 		}
 	}
+	PM_CheckMoveBlocked(); // the player pressing against something stands much sooner - for PM_Footsteps only (Bug 72)
 
 	// ANIMATION
 	//================================

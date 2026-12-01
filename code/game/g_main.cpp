@@ -175,6 +175,7 @@ cvar_t* g_gaitBlend;
 cvar_t* g_jumpAirLoop;
 cvar_t* g_gaitBlendRunning;
 cvar_t* g_gaitBlendSide;
+cvar_t* g_blockedStandTime;
 cvar_t* g_noFootSlideRunScale;
 cvar_t* g_noFootSlideWalkScale;
 
@@ -817,6 +818,7 @@ static void G_InitCvars()
 	g_jumpAirLoop = gi.cvar("g_jumpAirLoop", "250", 0); // ms of the blend from a jump's take-off into the in-air loop once it has played out (bg_pmove.cpp; 0 = the last frame stays)
 	g_gaitBlendRunning = gi.cvar("g_gaitBlendRunning", "1", 0); // the walk / run cycle blended from keeps running during the blend (0 = held on one frame as before)
 	g_gaitBlendSide = gi.cvar("g_gaitBlendSide", "400", 0); // ms of the blend from a side step into the one to the other side (bg_panimate.cpp; 0 = g_gaitBlend)
+	g_blockedStandTime = gi.cvar("g_blockedStandTime", "200", 0); // ms the player presses against something without getting on before he stands and his sprint ends (bg_pmove.cpp; 0 = off)
 	g_noFootSlideRunScale = gi.cvar("g_noFootSlideRunScale", "150.0", 0);
 	g_noFootSlideWalkScale = gi.cvar("g_noFootSlideWalkScale", "50.0", 0);
 
@@ -3171,7 +3173,9 @@ void G_RunFrame(const int level_time)
 			if (ent->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING)
 			{
 				//using sprint fuel
-				if (ent->client->sprintDebReduce < level.time)
+				// (only while he really moves - lastMoveTime is kept by Pmove from the way he really got on. Standing with a
+				// sprint flag left set, e.g. pressed against a wall, cost stamina all the time; Bug 72, DH 2026-12-01)
+				if (ent->client->sprintDebReduce < level.time && level.time - ent->lastMoveTime <= 250)
 				{
 					ent->client->ps.sprintFuel--;
 
