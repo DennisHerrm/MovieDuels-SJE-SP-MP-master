@@ -13265,6 +13265,12 @@ qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* g
 	{
 		return qfalse; // changing guns: Raven's lower / raise clips
 	}
+	if (cls == GUNSTANCE_GRENADE
+		&& ((cmd && cmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) || ps->weaponTime > 0
+			|| ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT || ps->weaponstate == WEAPON_FIRING))
+	{
+		return qfalse; // the set has no throw: holding, throwing and the time after it keeps Raven's throw clips
+	}
 	if (ps->forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_DRAIN | 1 << FP_GRASP))
 	{
 		return qfalse;
@@ -33286,7 +33292,8 @@ static void PM_Weapon()
 			pm->ps->torsoAnim == BOTH_RELOAD_FAIL_MINIGUN ||
 			(pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && PM_AimedWeaponGaitAnim(pm->ps->legsAnim)
 			&& pm->ps->torsoAnim == pm->ps->legsAnim
-			|| PM_GunStanceOn()) // (a gun stance: the set's whole-body shot, PM_GunStance)
+			|| PM_GunStanceOn() && PM_GunStanceClip(pm_gunStanceCls, GUNCLIP_ATTACK) >= 0) // (a gun stance: the set's whole-body
+			// shot, PM_GunStance; a class without one - grenades - keeps Raven's throw clips)
 		{
 			// No anims if on vehicle / in fail anims / the player shoots out of his aimed weapon gait: it holds the
 			// gun on target, the whole clip stays on his upper body (DH 2026-11-29, PM_AimedWeaponGaitAnim)
