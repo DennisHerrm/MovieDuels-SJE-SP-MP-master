@@ -13480,6 +13480,65 @@ PM_Footsteps
 extern qboolean PM_SaberInBrokenParry(int move);
 
 // ============================================================================
+// PM_CheckMoveBlocked (Bug 72, DH 2026-12-01; as SP)
+//
+// Sprint, its stamina and the leg animation follow the REAL movement, not the key: a player on the ground presses a
+// move key but gets on with less than a fifth of the speed he asks for (a wall, a door, a figure in his way) for
+// PM_BLOCKED_STAND_MS -> pm_moveBlocked, and PM_Footsteps treats him as not moving: he stands and his sprint ends.
+// He counts as moving again over a third of that speed (two limits: no flicker at the edge). The real way is this
+// move's: ps->origin against pml.previous_origin. Timed by the command's serverTime - the client predicts with this
+// same code and runs commands again; an earlier time only moves the start back. The move input is not touched.
+// ============================================================================
+#define PM_BLOCKED_STAND_MS 200
+static qboolean pm_moveBlocked = qfalse; // this move's figure
+static int pm_moveBlockedSince[MAX_CLIENTS];
+static qboolean pm_moveBlockedOn[MAX_CLIENTS];
+
+static void PM_CheckMoveBlocked(void)
+{
+	int num, push, now;
+	float wish, limit, real;
+
+	pm_moveBlocked = qfalse;
+	if (pm == NULL || pm->ps == NULL || pm->ps->clientNum < 0 || pm->ps->clientNum >= MAX_CLIENTS)
+	{
+		return; // players only
+	}
+	num = pm->ps->clientNum;
+	push = abs(pm->cmd.forwardmove) > abs(pm->cmd.rightmove) ? abs(pm->cmd.forwardmove) : abs(pm->cmd.rightmove);
+	wish = pm->ps->speed * (float)push / 127.0f; // the speed he asks for
+	if (!pml.walking || pm->ps->pm_type != PM_NORMAL || wish < 20.0f || pm->ps->m_iVehicleNum || pml.msec <= 0)
+	{
+		// in the air, not his own master, no key, held in place by the game, riding
+		pm_moveBlockedSince[num] = 0;
+		pm_moveBlockedOn[num] = qfalse;
+		return;
+	}
+	real = Distance(pm->ps->origin, pml.previous_origin) * 1000.0f / (float)pml.msec;
+	limit = wish * (pm_moveBlockedOn[num] ? 0.35f : 0.2f);
+	if (limit < 10.0f)
+	{
+		limit = 10.0f;
+	}
+	if (real >= limit)
+	{
+		pm_moveBlockedSince[num] = 0;
+		pm_moveBlockedOn[num] = qfalse;
+		return;
+	}
+	now = pm->cmd.serverTime;
+	if (!pm_moveBlockedSince[num] || pm_moveBlockedSince[num] > now)
+	{
+		pm_moveBlockedSince[num] = now;
+	}
+	if (pm_moveBlockedOn[num] || now - pm_moveBlockedSince[num] >= PM_BLOCKED_STAND_MS)
+	{
+		pm_moveBlockedOn[num] = qtrue;
+		pm_moveBlocked = qtrue;
+	}
+}
+
+// ============================================================================
 // PM_HandleSprint
 //
 // Handles activation of sprint state for players and NPCs, respecting
@@ -15295,9 +15354,12 @@ static void PM_Footsteps(void)
 		}
 		return;
 	}
-	// if not trying to move
-	else if (!pm->cmd.forwardmove && !pm->cmd.rightmove || pm->ps->speed == 0)
+	// if not trying to move - or pressing against something without getting on (PM_CheckMoveBlocked)
+	else if ((!pm->cmd.forwardmove && !pm->cmd.rightmove) || pm->ps->speed == 0 || pm_moveBlocked)
 	{// not trying to move
+		// standing: no sprint. (The sprint flags were cleared in the moving branches below only: they stayed set, and the
+		// stamina went on draining, when he stopped by letting go of forward first or stood at a wall; Bug 72, DH 2026-12-01)
+		PM_RemoveSprintFlag(qtrue);
 		// as SP: no move input = the stand anim at once (MP waited for xyspeed < 5, and meanwhile the walk / run
 		// anim, played at the moving speed (CG_NoFootSlideScale), slowed down to a freeze while stopping)
 		if (qtrue)
@@ -24819,6 +24881,7 @@ static void PmoveSingle(pmove_t* pmove)
 		}
 		else
 		{
+			PM_CheckMoveBlocked(); // pressing against something he stands and his sprint ends (Bug 72)
 			PM_Footsteps();
 		}
 		// a rolling droideka's torso stays on its legs anim (game code may have set another one since the last pmove)
