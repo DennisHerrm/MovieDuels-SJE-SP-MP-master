@@ -491,6 +491,25 @@ class CBoneCache
 			mFootIkKneePivot[leg][i] = k2[i];
 			mFootIkAnklePivot[leg][i] = t[i];
 		}
+		// the foot along its ground: matrix[0..2][1] is the ground's normal in model space ((0, 0, 1) or nothing:
+		// flat) - the foot is turned from "up" to it, round the ankle, after it got its own angle back
+		const float nrm[3] = { given->matrix.matrix[0][1], given->matrix.matrix[1][1], given->matrix.matrix[2][1] };
+		const float nl = sqrtf(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+		if (nl > 0.5f && nl < 1.5f && nrm[2] / nl > 0.7f && nrm[2] / nl < 0.99995f)
+		{
+			const float up_axis[3] = { 0.0f, 0.0f, 1.0f };
+			const float to_axis[3] = { nrm[0] / nl, nrm[1] / nl, nrm[2] / nl };
+			float tilt[3][3], both[3][3];
+			FootIkTurn(up_axis, to_axis, tilt);
+			for (int i = 0; i < 3; i++)
+			{
+				for (int j = 0; j < 3; j++)
+				{
+					both[i][j] = tilt[i][0] * mFootIkAnkleTurn[leg][0][j] + tilt[i][1] * mFootIkAnkleTurn[leg][1][j] + tilt[i][2] * mFootIkAnkleTurn[leg][2][j];
+				}
+			}
+			memcpy(mFootIkAnkleTurn[leg], both, sizeof(both));
+		}
 		mFootIkTouch[leg] = mCurrentTouch;
 	}
 
