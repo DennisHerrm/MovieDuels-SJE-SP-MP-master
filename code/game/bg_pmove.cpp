@@ -13066,6 +13066,8 @@ constexpr int GUNSTANCE_IDLE_AFTER = 4000; // ms in the stance without a shot be
 static int pm_gunStanceEnt = -1, pm_gunStanceTime = -1, pm_gunStanceCls = GUNSTANCE_NONE; // PM_GunStanceUpdate's answer
 qboolean pm_gunStanceTorsoLock = qfalse; // PM_TorsoAnimation runs for its flags only (PM_SetAnim, bg_panimate.cpp)
 static int s_gunStanceSince[MAX_GENTITIES];
+static int s_gunStanceLastShot[MAX_GENTITIES];
+static int pm_gunShotEnt = -1, pm_gunShotTime = -1; // a fire event was added in this move (PM_Weapon)
 
 // the set's clip of a class, or -1
 int PM_GunStanceClip(const int gun_class, const int clip)
@@ -13147,7 +13149,25 @@ int PM_GunStanceClass(const gentity_t* ent)
 	}
 	if (ent->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(ent))
 	{
-		return GUNSTANCE_NONE; // NPCs keep Raven's poses for now
+		// an NPC: in a fight only - a guard that stands around keeps Raven's relaxed poses
+		if (g_gunStance->integer < 2 || !ent->NPC || !ent->enemy)
+		{
+			return GUNSTANCE_NONE;
+		}
+		switch (ent->client->NPC_class)
+		{
+		case CLASS_ROCKETTROOPER:
+		case CLASS_ASSASSIN_DROID:
+		case CLASS_SABER_DROID:
+		case CLASS_TUSKEN:
+			return GUNSTANCE_NONE; // their own ways of holding / using a gun
+		default:
+			break;
+		}
+		if (Q3_TaskIDPending(ent, TID_ANIM_UPPER) || Q3_TaskIDPending(ent, TID_ANIM_LOWER) || Q3_TaskIDPending(ent, TID_ANIM_BOTH))
+		{
+			return GUNSTANCE_NONE; // a script plays its clips on it
+		}
 	}
 	// a cutscene (its camera), a scripted figure: as it was made
 	if (in_camera || (ent->NPC && ent->NPC->behaviorState == BS_CINEMATIC))
@@ -13311,8 +13331,9 @@ static void PM_GunStance()
 	}
 	const int cls = pm_gunStanceCls;
 	// a shot has just left the gun (PM_Weapon): the set's shot, whole body. Two pistols: the gun that fires now.
-	if (pm->ps->lastShotTime == level.time && pm->ps->weaponstate == WEAPON_FIRING)
+	if (pm_gunShotEnt == num && pm_gunShotTime == level.time)
 	{
+		s_gunStanceLastShot[num] = level.time;
 		const int fire = s_gunStanceClips[cls][pm->gent->count ? GUNCLIP_ATTACK_LEFT : GUNCLIP_ATTACK];
 		if (fire >= 0 && PM_HasAnimation(pm->gent, fire))
 		{
@@ -13330,7 +13351,11 @@ static void PM_GunStance()
 	{
 		parts = SETANIM_LEGS; // something holds the upper body (pain, a gesture, a throw): the legs alone
 	}
-	const int quiet_since = pm->ps->lastShotTime > s_gunStanceSince[num] ? pm->ps->lastShotTime : s_gunStanceSince[num];
+	if (s_gunStanceLastShot[num] > level.time)
+	{
+		s_gunStanceLastShot[num] = 0; // a new map
+	}
+	const int quiet_since = s_gunStanceLastShot[num] > s_gunStanceSince[num] ? s_gunStanceLastShot[num] : s_gunStanceSince[num];
 	int pose = s_gunStanceClips[cls][GUNCLIP_READY];
 	if (level.time - quiet_since > GUNSTANCE_IDLE_AFTER && !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
 		&& PM_HasAnimation(pm->gent, s_gunStanceClips[cls][GUNCLIP_IDLE]))
@@ -13343,6 +13368,21 @@ static void PM_GunStance()
 // WP_ReloadGun and FireWeapon's overheat fail call this right after they have put Raven's reload / recharge / fail
 // clip on the torso: standing in a gun stance, the set's clip of the gun on both halves instead. (The no-fire time
 // is the clip's length, as before: the callers take it from the torso timer.)
+// A clip of the set by its kind (GUNCLIP_*), whole body, when this figure stands in a gun stance.
+void G_GunStancePlay(gentity_t* ent, const int clip)
+{
+	int cls = GUNSTANCE_NONE;
+	if (!ent || !ent->client || clip < 0 || clip >= GUNCLIP_COUNT || !PM_GunStanceStanding(ent, &ent->client->usercmd, &cls))
+	{
+		return;
+	}
+	const int anim = s_gunStanceClips[cls][clip];
+	if (anim >= 0 && PM_HasAnimation(ent, anim))
+	{
+		NPC_SetAnim(ent, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	}
+}
+
 void G_GunStanceReloadClip(gentity_t* ent)
 {
 	int cls = GUNSTANCE_NONE;
@@ -13353,6 +13393,7 @@ void G_GunStanceReloadClip(gentity_t* ent)
 	int clip;
 	switch (ent->client->ps.torsoAnim)
 	{
+	case BOTH_RELOAD: // (the NPCs' reload clip)
 	case BOTH_RIFLERELOAD:
 	case BOTH_ROCKETRELOAD:
 	case BOTH_RELOAD_MINIGUN:
@@ -34100,6 +34141,12 @@ static void PM_Weapon()
 		return;
 	}
 
+	if (pm->gent)
+	{
+		// a fire event follows (for PM_GunStance: NPCs leave this function before ps.lastShotTime is set)
+		pm_gunShotEnt = pm->gent->s.number;
+		pm_gunShotTime = level.time;
+	}
 	if (pm->ps->weapon == WP_EMPLACED_GUN)
 	{
 		if (pm->gent

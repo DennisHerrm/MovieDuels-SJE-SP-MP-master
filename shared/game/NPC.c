@@ -4530,7 +4530,9 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 		}
 	}
 
-	if (!(ucmd.buttons & BUTTON_ATTACK) && NPC->attackDebounceTime > level.time)
+	extern qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* gun_class); // bg_pmove.cpp
+	// (not in a gun stance: it holds both halves - g_gunStance)
+	if (!(ucmd.buttons & BUTTON_ATTACK) && NPC->attackDebounceTime > level.time && !PM_GunStanceStanding(NPC, &ucmd, nullptr))
 	{
 		//We just shot but aren't still shooting, so hold the gun up for a while
 		if (client->ps.weapon == WP_SABER)
