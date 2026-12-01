@@ -372,6 +372,32 @@ static void IN_SpeedUp() { IN_KeyUp(&in_speed); }
 static void IN_StrafeDown() { IN_KeyDown(&in_strafe); }
 static void IN_StrafeUp() { IN_KeyUp(&in_strafe); }
 
+// (Bug 71, DH 2026-12-01) Force Fear, Deadly Sight, Blast and Projection have no button that a key can send: buttons
+// 12 - 15 are grapple, kick, block and dash (q_shared.h), and BUTTON_PROJECTION is bit 16 - the usercmd carries 16
+// button bits. Their key commands (+force_fear ...) used to set those four buttons. Now a press runs the power's own
+// command once (force_fear ... - what the controls menu binds); the key's auto-repeat does nothing.
+static qboolean in_forceOnceDown[4];
+
+static void IN_ForceOnceDown(const int slot, const char* command)
+{
+	if (in_forceOnceDown[slot])
+	{
+		return; // still held: the key repeats
+	}
+	in_forceOnceDown[slot] = qtrue;
+	// (at once, not appended: behind a "wait" in a config or a script the power would come late or never)
+	Cbuf_ExecuteText(EXEC_NOW, command);
+}
+
+static void IN_ForceFearDown() { IN_ForceOnceDown(0, "force_fear\n"); }
+static void IN_ForceFearUp() { in_forceOnceDown[0] = qfalse; }
+static void IN_ForceDeadlySightDown() { IN_ForceOnceDown(1, "force_deadlysight\n"); }
+static void IN_ForceDeadlySightUp() { in_forceOnceDown[1] = qfalse; }
+static void IN_ForceBlastDown() { IN_ForceOnceDown(2, "force_blast\n"); }
+static void IN_ForceBlastUp() { in_forceOnceDown[2] = qfalse; }
+static void IN_ForceProjectionDown() { IN_ForceOnceDown(3, "force_projection\n"); }
+static void IN_ForceProjectionUp() { in_forceOnceDown[3] = qfalse; }
+
 static void IN_Button0Down() { IN_KeyDown(&in_buttons[0]); }
 static void IN_Button0Up() { IN_KeyUp(&in_buttons[0]); }
 static void IN_Button1Down() { IN_KeyDown(&in_buttons[1]); }
@@ -1325,17 +1351,18 @@ void CL_InitInput()
 	Cmd_AddCommand("+force_strike", IN_Button11Down);
 	Cmd_AddCommand("-force_strike", IN_Button11Up);
 
-	Cmd_AddCommand("+force_fear", IN_Button12Down);
-	Cmd_AddCommand("-force_fear", IN_Button12Up);
+	// (Bug 71, DH 2026-12-01: these four were on buttons 12 - 15 = grapple, kick, block, dash - see IN_ForceOnceDown)
+	Cmd_AddCommand("+force_fear", IN_ForceFearDown);
+	Cmd_AddCommand("-force_fear", IN_ForceFearUp);
 
-	Cmd_AddCommand("+force_deadlysight", IN_Button13Down);
-	Cmd_AddCommand("-force_deadlysight", IN_Button13Up);
+	Cmd_AddCommand("+force_deadlysight", IN_ForceDeadlySightDown);
+	Cmd_AddCommand("-force_deadlysight", IN_ForceDeadlySightUp);
 
-	Cmd_AddCommand("+force_blast", IN_Button14Down);
-	Cmd_AddCommand("-force_blast", IN_Button14Up);
+	Cmd_AddCommand("+force_blast", IN_ForceBlastDown);
+	Cmd_AddCommand("-force_blast", IN_ForceBlastUp);
 
-	Cmd_AddCommand("+force_projection", IN_Button15Down);
-	Cmd_AddCommand("-force_projection", IN_Button15Up);
+	Cmd_AddCommand("+force_projection", IN_ForceProjectionDown);
+	Cmd_AddCommand("-force_projection", IN_ForceProjectionUp);
 
 	Cmd_AddCommand("+button0", IN_Button0Down);
 	Cmd_AddCommand("-button0", IN_Button0Up);
