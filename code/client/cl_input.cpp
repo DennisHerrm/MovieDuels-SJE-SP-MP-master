@@ -1314,11 +1314,13 @@ void CL_InitInput()
 	Cmd_AddCommand("+block", IN_Button8Down); //manual blocking
 	Cmd_AddCommand("-block", IN_Button8Up);
 #endif
-	Cmd_AddCommand("+force_grasp", IN_Button9Down);
-	Cmd_AddCommand("-force_grasp", IN_Button9Up);
+	// (Bug 71, DH 2026-12-01: these two were the wrong way round - BUTTON_REPULSE is button 9, BUTTON_FORCEGRASP is
+	// button 10 in q_shared.h, so +force_grasp did a repulse and +force_repulse a grasp)
+	Cmd_AddCommand("+force_grasp", IN_Button10Down);
+	Cmd_AddCommand("-force_grasp", IN_Button10Up);
 
-	Cmd_AddCommand("+force_repulse", IN_Button10Down);
-	Cmd_AddCommand("-force_repulse", IN_Button10Up);
+	Cmd_AddCommand("+force_repulse", IN_Button9Down);
+	Cmd_AddCommand("-force_repulse", IN_Button9Up);
 
 	Cmd_AddCommand("+force_strike", IN_Button11Down);
 	Cmd_AddCommand("-force_strike", IN_Button11Up);
