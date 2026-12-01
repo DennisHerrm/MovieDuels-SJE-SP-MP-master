@@ -11741,11 +11741,16 @@ struct slopeGuard_t
 static slopeGuard_t slope_guard[MAX_GENTITIES];
 extern qboolean g_standard_humanoid(gentity_t* self);
 
+extern qboolean CG_FootIKActive(int ent_num);
 static qboolean PM_AdjustStandAnimForSlope()
 {
 	if (!pm->gent || !pm->gent->client)
 	{
 		return qfalse;
+	}
+	if (CG_FootIKActive(pm->gent->s.number))
+	{
+		return qfalse; // the foot IK puts this figure's feet on the ground (cg_players.cpp CG_FootIK)
 	}
 	if (pm->gent->client->NPC_class != CLASS_ATST
 		&& (!pm->gent || !g_standard_humanoid(pm->gent)))

@@ -243,8 +243,291 @@ static void G2_ArcLerpBone(mdxaBone_t* out, const mdxaBone_t* a, const mdxaBone_
 
 void G2_TransformBone(int index, const CBoneCache& cb);
 
+// (DH 2026-12-01) foot IK: a number the game gave a bone (BONE_FOOT_IK in code/game/ghoul2_shared.h; MP never sets it)
+static constexpr int G2_FOOT_IK_FLAG = 0x20000;
+
 class CBoneCache
 {
+
+	// (DH 2026-12-01) foot IK. The game gives numbers with G2API_SetBoneAnglesMatrix and BONE_FOOT_IK (0x20000):
+	//   pelvis          matrix[2][3] = a shift along the model's up, in model units
+	//   ltalus / rtalus matrix[0..2][3] = that leg's target: with matrix[2][0] = 1 an offset from where the animation
+	//                   has the ankle, with 0 a place in model space
+	//   matrix[0][0] = weight 0..1, matrix[1][0] = the game time it was set (older than 300 ms: not used)
+	// The pelvis is shifted when it is evaluated - everything hangs on it. A leg (hip lfemurYZ / rfemurYZ, knee l/rtibia,
+	// ankle l/rtalus) is solved when its hip is evaluated: knee and ankle are evaluated as the animation has them, hip
+	// and knee are turned so that the ankle reaches the target (the knee stays on its side; out of reach the leg
+	// reaches towards it), the ankle gets the turn back so the foot keeps its angle. No number: as before.
+	int mFootIkBone[2][3] = { { -1, -1, -1 }, { -1, -1, -1 } };
+	int mFootIkPelvis = -1;
+	float mFootIkBase[2][3][3] = {};
+	int mFootIkTouch[2] = { -1, -1 };
+	float mFootIkKneeTurn[2][3][3] = {};
+	float mFootIkKneePivot[2][3] = {};
+	float mFootIkAnkleTurn[2][3][3] = {};
+	float mFootIkAnklePivot[2][3] = {};
+
+	void FootIkInit()
+	{
+		static const char* const names[2][3] = { { "lfemurYZ", "ltibia", "ltalus" }, { "rfemurYZ", "rtibia", "rtalus" } };
+		const mdxaSkelOffsets_t* offs = reinterpret_cast<const mdxaSkelOffsets_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t));
+		mFootIkPelvis = -1;
+		for (int i = 0; i < header->numBones; i++)
+		{
+			const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[i]);
+			if (!Q_stricmp(sk->name, "pelvis"))
+			{
+				mFootIkPelvis = i;
+				break;
+			}
+		}
+		for (int leg = 0; leg < 2; leg++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				mFootIkBone[leg][j] = -1;
+				for (int i = 0; i < header->numBones; i++)
+				{
+					const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[i]);
+					if (!Q_stricmp(sk->name, names[leg][j]))
+					{
+						mFootIkBone[leg][j] = i;
+						for (int k = 0; k < 3; k++)
+						{
+							mFootIkBase[leg][j][k] = sk->BasePoseMat.matrix[k][3];
+						}
+						break;
+					}
+				}
+			}
+			// only a plain chain hip -> knee -> ankle
+			if (mFootIkBone[leg][0] < 0 || mFootIkBone[leg][1] < 0 || mFootIkBone[leg][2] < 0
+				|| mFinalBones[mFootIkBone[leg][1]].parent != mFootIkBone[leg][0] || mFinalBones[mFootIkBone[leg][2]].parent != mFootIkBone[leg][1])
+			{
+				mFootIkBone[leg][0] = mFootIkBone[leg][1] = mFootIkBone[leg][2] = -1;
+			}
+		}
+	}
+
+	static void FootIkPoint(const mdxaBone_t& m, const float* p, float* out)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			out[i] = m.matrix[i][0] * p[0] + m.matrix[i][1] * p[1] + m.matrix[i][2] * p[2] + m.matrix[i][3];
+		}
+	}
+
+	// the turn that takes the unit vector a to the unit vector b
+	static void FootIkTurn(const float* a, const float* b, float r[3][3])
+	{
+		float ax[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+		const float s = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+		const float c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				r[i][j] = i == j ? 1.0f : 0.0f;
+			}
+		}
+		if (s < 1e-6f)
+		{
+			return;
+		}
+		ax[0] /= s;
+		ax[1] /= s;
+		ax[2] /= s;
+		const float k[3][3] = { { 0.0f, -ax[2], ax[1] }, { ax[2], 0.0f, -ax[0] }, { -ax[1], ax[0], 0.0f } };
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				r[i][j] = (i == j ? c : 0.0f) + s * k[i][j] + (1.0f - c) * ax[i] * ax[j];
+			}
+		}
+	}
+
+	// a bone matrix turned by r round the point p
+	static void FootIkTurnBone(mdxaBone_t& m, const float r[3][3], const float* p)
+	{
+		const mdxaBone_t o = m;
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				m.matrix[i][j] = r[i][0] * o.matrix[0][j] + r[i][1] * o.matrix[1][j] + r[i][2] * o.matrix[2][j];
+			}
+			m.matrix[i][3] = r[i][0] * (o.matrix[0][3] - p[0]) + r[i][1] * (o.matrix[1][3] - p[1]) + r[i][2] * (o.matrix[2][3] - p[2]) + p[i];
+		}
+	}
+
+	// the number the game gave this bone, when it is fresh
+	const boneInfo_t* FootIkGiven(const int bone, float* weight) const
+	{
+		if (bone < 0 || !rootBoneList)
+		{
+			return nullptr;
+		}
+		const int bi = G2_Find_Bone_In_List(*rootBoneList, bone);
+		if (bi < 0)
+		{
+			return nullptr;
+		}
+		const boneInfo_t& b = (*rootBoneList)[bi];
+		if (!(b.flags & G2_FOOT_IK_FLAG))
+		{
+			return nullptr;
+		}
+		const float w = b.matrix.matrix[0][0];
+		if (!(w > 0.001f) || fabsf(static_cast<float>(incomingTime) - b.matrix.matrix[1][0]) > 300.0f)
+		{
+			return nullptr;
+		}
+		*weight = w > 1.0f ? 1.0f : w;
+		return &b;
+	}
+
+	void FootIk(const int leg)
+	{
+		mFootIkTouch[leg] = -1;
+		float weight = 0.0f;
+		const boneInfo_t* given = FootIkGiven(mFootIkBone[leg][2], &weight);
+		if (!given)
+		{
+			return;
+		}
+		const float target[3] = { given->matrix.matrix[0][3], given->matrix.matrix[1][3], given->matrix.matrix[2][3] };
+		const bool from_animation = given->matrix.matrix[2][0] > 0.5f;
+		const int hip = mFootIkBone[leg][0], knee = mFootIkBone[leg][1], ankle = mFootIkBone[leg][2];
+		EvalLow(knee); // the leg as the animation has it
+		EvalLow(ankle);
+		float h[3], k[3], a[3];
+		FootIkPoint(mFinalBones[hip].boneMatrix, mFootIkBase[leg][0], h);
+		FootIkPoint(mFinalBones[knee].boneMatrix, mFootIkBase[leg][1], k);
+		FootIkPoint(mFinalBones[ankle].boneMatrix, mFootIkBase[leg][2], a);
+		mFinalBones[knee].touch = 0; // evaluated again on the turned hip
+		mFinalBones[ankle].touch = 0;
+		float t[3], hk[3], ka[3], d[3];
+		for (int i = 0; i < 3; i++)
+		{
+			t[i] = from_animation ? a[i] + weight * target[i] : a[i] + weight * (target[i] - a[i]);
+			hk[i] = k[i] - h[i];
+			ka[i] = a[i] - k[i];
+			d[i] = t[i] - h[i];
+		}
+		const float la = sqrtf(hk[0] * hk[0] + hk[1] * hk[1] + hk[2] * hk[2]);
+		const float lb = sqrtf(ka[0] * ka[0] + ka[1] * ka[1] + ka[2] * ka[2]);
+		float dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+		if (!(la >= 1.0f) || !(lb >= 1.0f) || !(dl >= 0.001f))
+		{
+			return;
+		}
+		const float dmax = la + lb - 0.25f, dmin = fabsf(la - lb) + 0.25f;
+		const float dc = dl > dmax ? dmax : dl < dmin ? dmin : dl;
+		float u[3] = { d[0] / dl, d[1] / dl, d[2] / dl };
+		for (int i = 0; i < 3; i++)
+		{
+			t[i] = h[i] + u[i] * dc; // out of reach: as far as the leg goes towards it
+		}
+		// the knee's side: the part of hip -> knee square to hip -> target
+		const float along = hk[0] * u[0] + hk[1] * u[1] + hk[2] * u[2];
+		float v[3] = { hk[0] - along * u[0], hk[1] - along * u[1], hk[2] - along * u[2] };
+		const float lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		if (!(lv >= 0.01f))
+		{
+			return; // a straight leg along the line: no side to bend to
+		}
+		v[0] /= lv;
+		v[1] /= lv;
+		v[2] /= lv;
+		float ca = (la * la + dc * dc - lb * lb) / (2.0f * la * dc);
+		ca = ca > 1.0f ? 1.0f : ca < -1.0f ? -1.0f : ca;
+		const float sa = sqrtf(1.0f - ca * ca);
+		float k2[3], from[3], to[3];
+		for (int i = 0; i < 3; i++)
+		{
+			k2[i] = h[i] + la * (ca * u[i] + sa * v[i]);
+			from[i] = hk[i] / la;
+			to[i] = (k2[i] - h[i]) / la;
+		}
+		float r1[3][3];
+		FootIkTurn(from, to, r1);
+		// the knee: from where the hip's turn takes the ankle to the target
+		float a1[3];
+		for (int i = 0; i < 3; i++)
+		{
+			a1[i] = h[i] + r1[i][0] * (a[0] - h[0]) + r1[i][1] * (a[1] - h[1]) + r1[i][2] * (a[2] - h[2]);
+			from[i] = a1[i] - k2[i];
+			to[i] = t[i] - k2[i];
+		}
+		const float lf = sqrtf(from[0] * from[0] + from[1] * from[1] + from[2] * from[2]);
+		const float lt = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+		if (!(lf >= 0.001f) || !(lt >= 0.001f))
+		{
+			return;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			from[i] /= lf;
+			to[i] /= lt;
+		}
+		FootIkTurnBone(mFinalBones[hip].boneMatrix, r1, h);
+		FootIkTurn(from, to, mFootIkKneeTurn[leg]);
+		// the ankle: both turns back, round the target, so the foot keeps the animation's angle
+		float r21[3][3];
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				r21[i][j] = mFootIkKneeTurn[leg][i][0] * r1[0][j] + mFootIkKneeTurn[leg][i][1] * r1[1][j] + mFootIkKneeTurn[leg][i][2] * r1[2][j];
+			}
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				mFootIkAnkleTurn[leg][i][j] = r21[j][i];
+			}
+			mFootIkKneePivot[leg][i] = k2[i];
+			mFootIkAnklePivot[leg][i] = t[i];
+		}
+		mFootIkTouch[leg] = mCurrentTouch;
+	}
+
+	// after a bone is evaluated: the pelvis takes its shift, a leg's hip runs the IK, its knee and ankle put on their turns
+	void FootIkAfter(const int index)
+	{
+		if (index == mFootIkPelvis)
+		{
+			float weight = 0.0f;
+			const boneInfo_t* given = FootIkGiven(mFootIkPelvis, &weight);
+			if (given && fabsf(given->matrix.matrix[2][3]) < 64.0f)
+			{
+				mFinalBones[index].boneMatrix.matrix[2][3] += weight * given->matrix.matrix[2][3];
+			}
+			return;
+		}
+		for (int leg = 0; leg < 2; leg++)
+		{
+			if (mFootIkBone[leg][0] < 0)
+			{
+				continue;
+			}
+			if (index == mFootIkBone[leg][0])
+			{
+				FootIk(leg);
+			}
+			else if (index == mFootIkBone[leg][1] && mFootIkTouch[leg] == mCurrentTouch)
+			{
+				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkKneeTurn[leg], mFootIkKneePivot[leg]);
+			}
+			else if (index == mFootIkBone[leg][2] && mFootIkTouch[leg] == mCurrentTouch)
+			{
+				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkAnkleTurn[leg], mFootIkAnklePivot[leg]);
+			}
+		}
+	}
+
 	void EvalLow(const int index)
 	{
 		assert(index >= 0 && index < mNumBones);
@@ -266,6 +549,7 @@ class CBoneCache
 			}
 			G2_TransformBone(index, *this);
 			mFinalBones[index].touch = mCurrentTouch;
+			FootIkAfter(index); // (DH) foot IK
 		}
 	}
 
@@ -374,6 +658,7 @@ public:
 		mLastTouch = 2;
 		mLastLastTouch = 1;
 		//rww - RAGDOLL_END
+		FootIkInit(); // (DH) foot IK
 	}
 
 	~CBoneCache()

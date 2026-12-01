@@ -17119,6 +17119,386 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// FOOT IK, step 1: a STANDING figure's feet sit on the ground under them (DH 2026-12-01).
+//   cg_footIK 1 (0 = off: Raven's five slope poses as before), cg_footIKRange, cg_footIKDebug.
+// The animation takes the ground to be flat, at the bottom of the bounding box. On stairs, a slope or a ledge the
+// box rests on its highest point and the feet hang in the air over the lower ground. (Raven's answer, bg_pmove.cpp
+// PM_AdjustStandAnimForSlope, picks one of five pre-made leg poses - for a few stand clips, not for the gun
+// stances.) Here, every frame, for a figure that stands still in a stand / stance clip: the ground under each foot
+// is traced (world and movers, no bodies), and the renderer is given three numbers (BONE_FOOT_IK, CBoneCache in
+// tr_ghoul2.cpp): how far the pelvis comes down - to the lower ground; arms, guns, the saber and the cloth's bones
+// hang on it and come along, the figure's origin and box stay - and how far each ankle is raised against the
+// animation - by what its own ground is higher. The renderer bends the legs on the animation's own pose (a solver
+// here would only see the bones of the last render, its own correction in them). Eased in and out (160 ms),
+// smoothed; the numbers die 300 ms after they were given, nothing stays on a body, a saved game or a cut-off limb.
+// In SP the game shares the model with the drawing: hits on the legs, kicks and the saber's place follow the pose.
+// Off: first-person view of the player, cutscenes, the dead and ragdolls, held / gripped / riding / frozen figures,
+// ducking, anything that is not a stand or stance clip, skeletons of their own (rancor, wampa, droids ...).
+// ---------------------------------------------------------------------------------------------------------------
+extern qboolean PM_StandingAnim(int anim);
+extern qboolean PM_StandingidleAnim(int anim);
+extern qboolean PM_StandingAtReadyAnim(int anim);
+extern qboolean PM_GunStancePoseAnim(int anim);
+extern qboolean PM_GunStanceTimedAnim(int anim);
+extern qboolean PM_InSlopeAnim(int anim);
+extern qboolean PM_SaberStanceAnim(int anim);
+extern qboolean g_standard_humanoid(gentity_t* self);
+extern qboolean G_ClassHasBadBones(int npc_class);
+
+static vmCvar_t cg_footIK;
+static vmCvar_t cg_footIKRange;
+static vmCvar_t cg_footIKDebug;
+
+constexpr float FOOTIK_MAX_DROP = 18.0f;    // the pelvis comes down by at most this (a step is 18)
+constexpr float FOOTIK_MAX_LIFT = 18.0f;    // an ankle is raised by at most this
+constexpr float FOOTIK_TRACE_UP = 20.0f;    // the ground is looked for from this far above the box's bottom
+constexpr float FOOTIK_RATE = 10.0f;        // how fast drop and lift follow, per second
+constexpr float FOOTIK_BLEND_MS = 160.0f;   // easing in / out
+constexpr float FOOTIK_STILL_SPEED = 15.0f; // "stands": slower than this
+constexpr int FOOTIK_EDGE_MS = 80;          // another ground height counts once it has held this long
+
+struct cgFootIK_t
+{
+	const void* info;	// the model instance this state belongs to
+	int wantTime;		// cg.time it last qualified
+	int lastTime;		// cg.time of the last update
+	int debugTime;
+	float weight;		// 0 .. 1
+	float drop;			// pelvis shift in use (<= 0)
+	float lift[2];		// ankle lift in use (>= 0): left, right
+	qboolean sent;		// the renderer holds numbers of ours
+	// the ground under each foot as accepted
+	qboolean groundKnown;
+	float spot[2][2];	// where each foot's ground is looked for: held while he stands (the idle sway carries a foot over a step's edge and back)
+	vec3_t spotOrigin;
+	float spotYaw;
+	int spotAnim;
+	float ground[2];
+	qboolean groundOk[2];
+	float cand[2];
+	qboolean candOk[2];
+	int candTime[2];
+};
+static cgFootIK_t cg_footIkState[MAX_GENTITIES];
+static const char* const cg_footIkAnkle[2] = { "ltalus", "rtalus" };
+static const char* const cg_footIkPelvis = "pelvis";
+
+// bg_pmove.cpp asks: does the foot IK put this figure's feet on the ground? (then no slope pose)
+qboolean CG_FootIKActive(const int ent_num)
+{
+	if (ent_num < 0 || ent_num >= MAX_GENTITIES || !cg_footIK.integer)
+	{
+		return qfalse;
+	}
+	const cgFootIK_t& st = cg_footIkState[ent_num];
+	return st.wantTime > 0 && cg.time >= st.wantTime && cg.time - st.wantTime < 250 ? qtrue : qfalse;
+}
+
+// the three numbers for the renderer (z in model units; weight 0 = nothing from now on)
+static void CG_FootIKSend(gentity_t* gent, const float weight, const float drop, const float lift_l, const float lift_r)
+{
+	CGhoul2Info* info = &gent->ghoul2[gent->playerModel];
+	mdxaBone_t m = {};
+	m.matrix[0][0] = weight;
+	m.matrix[1][0] = static_cast<float>(cg.time);
+	m.matrix[2][3] = drop;
+	gi.G2API_SetBoneAnglesMatrix(info, cg_footIkPelvis, m, BONE_FOOT_IK, cgs.model_draw, 0, cg.time);
+	m.matrix[2][0] = 1.0f; // an offset from the animation's ankle
+	m.matrix[2][3] = lift_l;
+	gi.G2API_SetBoneAnglesMatrix(info, cg_footIkAnkle[0], m, BONE_FOOT_IK, cgs.model_draw, 0, cg.time);
+	m.matrix[2][3] = lift_r;
+	gi.G2API_SetBoneAnglesMatrix(info, cg_footIkAnkle[1], m, BONE_FOOT_IK, cgs.model_draw, 0, cg.time);
+}
+
+// Does this figure stand in a way the foot IK is for?
+static qboolean CG_FootIKWants(const centity_t* cent)
+{
+	if (!cg_footIK.integer)
+	{
+		return qfalse;
+	}
+	gentity_t* gent = cent->gent;
+	const gclient_t* client = gent->client;
+	const playerState_t* ps = &client->ps;
+	if (in_camera || gent->health <= 0 || client->isRagging || gent->s.eFlags & EF_NODRAW)
+	{
+		return qfalse; // cutscenes pose their figures on purpose; the dead lie
+	}
+	if (cent->currentState.number == 0 && !cg.renderingThirdPerson)
+	{
+		return qfalse; // his own eyes: the body under the camera stays as it is (the slope poses are off there too)
+	}
+	if (gent->flags & FL_NO_ANGLES || ps->stasisTime > cg.time || ps->stasisJediTime > cg.time)
+	{
+		return qfalse; // frozen
+	}
+	if (ps->groundEntityNum == ENTITYNUM_NONE || ps->pm_type != PM_NORMAL || ps->pm_flags & PMF_DUCKED)
+	{
+		return qfalse;
+	}
+	// (held, locked to a gun and riding figures are "on the ground" for the move code)
+	if (ps->eFlags & EF_FORCE_GRIPPED || ps->eFlags & EF_FORCE_GRASPED || ps->eFlags & EF_HELD_BY_RANCOR
+		|| ps->eFlags & EF_HELD_BY_WAMPA || ps->eFlags & EF_HELD_BY_SAND_CREATURE || ps->eFlags & EF_LOCKED_TO_WEAPON
+		|| ps->eFlags & EF_IN_ATST || G_IsRidingVehicle(gent))
+	{
+		return qfalse;
+	}
+	if (ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1] > FOOTIK_STILL_SPEED * FOOTIK_STILL_SPEED
+		|| fabsf(ps->velocity[2]) > FOOTIK_STILL_SPEED)
+	{
+		return qfalse; // step 1 is for standing
+	}
+	const int legs = ps->legsAnim;
+	if (!PM_StandingAnim(legs) && !PM_StandingidleAnim(legs) && !PM_StandingAtReadyAnim(legs) && !PM_SaberStanceAnim(legs)
+		&& !PM_GunStancePoseAnim(legs) && !PM_GunStanceTimedAnim(legs) && !PM_InSlopeAnim(legs))
+	{
+		return qfalse;
+	}
+	if (gent->NPC && gent->NPC->behaviorState == BS_CINEMATIC)
+	{
+		return qfalse;
+	}
+	// rancor, wampa, droids, AT-ST ...: their own skeletons (some of them pass as "humanoid" by their file's name)
+	if (!g_standard_humanoid(gent) || G_ClassHasBadBones(client->NPC_class) || client->NPC_class == CLASS_ATST
+		|| client->NPC_class == CLASS_GALAKMECH || client->NPC_class == CLASS_VEHICLE)
+	{
+		return qfalse;
+	}
+	if (gent->footLBolt == -1 || gent->footRBolt == -1 || gent->ghoul2[gent->playerModel].animModelIndexOffset)
+	{
+		return qfalse; // no foot tags; a cutscene's own animation file (its root wanders out of the box)
+	}
+	if (cent->currentState.number != 0 && cg_footIKRange.value > 0.0f
+		&& DistanceSquared(cg.refdef.vieworg, cent->lerpOrigin) > cg_footIKRange.value * cg_footIKRange.value)
+	{
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static void CG_FootIK(const centity_t* cent, const float legs_yaw)
+{
+	static qboolean registered = qfalse;
+	if (!registered)
+	{
+		cgi_Cvar_Register(&cg_footIK, "cg_footIK", "1", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_footIKRange, "cg_footIKRange", "1500", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_footIKDebug, "cg_footIKDebug", "0", 0);
+		registered = qtrue;
+	}
+	if (!cent || !cent->gent || !cent->gent->client || !cent->gent->ghoul2.IsValid())
+	{
+		return;
+	}
+	gentity_t* gent = cent->gent;
+	const int num = cent->currentState.number;
+	if (num < 0 || num >= MAX_GENTITIES || gent->playerModel < 0 || gent->playerModel >= static_cast<int>(gent->ghoul2.size()))
+	{
+		return;
+	}
+	if (num == 0)
+	{
+		cgi_Cvar_Update(&cg_footIK);
+		cgi_Cvar_Update(&cg_footIKRange);
+		cgi_Cvar_Update(&cg_footIKDebug);
+	}
+	cgFootIK_t& st = cg_footIkState[num];
+	const void* info = &gent->ghoul2[gent->playerModel];
+	if (st.info != info)
+	{
+		memset(&st, 0, sizeof(st)); // another model instance in this slot (new figure, new model, a loaded game)
+		st.info = info;
+	}
+	if (gent->health <= 0 || gent->client->isRagging)
+	{
+		if (st.sent)
+		{
+			CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f); // dead: at once
+			st.sent = qfalse;
+		}
+		st.weight = st.drop = st.lift[0] = st.lift[1] = 0.0f;
+		st.groundKnown = qfalse;
+		st.lastTime = cg.time;
+		return;
+	}
+	int dt = cg.time - st.lastTime;
+	if (st.lastTime == 0 || dt < 0 || dt > 250)
+	{
+		dt = 0;
+		st.weight = st.drop = st.lift[0] = st.lift[1] = 0.0f; // not updated for a while: start over
+		st.groundKnown = qfalse;
+	}
+	st.lastTime = cg.time;
+
+	const qboolean want = CG_FootIKWants(cent);
+	if (want)
+	{
+		st.wantTime = cg.time;
+	}
+	st.weight += (want ? 1.0f : -1.0f) * static_cast<float>(dt) / FOOTIK_BLEND_MS;
+	if (st.weight > 1.0f)
+	{
+		st.weight = 1.0f;
+	}
+	else if (st.weight < 0.0f)
+	{
+		st.weight = 0.0f;
+	}
+	const qboolean debug = cg_footIKDebug.integer && cg.time - st.debugTime >= 200 && g_standard_humanoid(gent)
+		&& !G_ClassHasBadBones(gent->client->NPC_class) && gent->footLBolt != -1 && gent->footRBolt != -1 ? qtrue : qfalse;
+	if (!want && st.weight <= 0.0f && !debug)
+	{
+		if (st.sent)
+		{
+			CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f);
+			st.sent = qfalse;
+		}
+		st.drop = st.lift[0] = st.lift[1] = 0.0f;
+		st.groundKnown = qfalse;
+		return;
+	}
+
+	// where the feet are (as last drawn: the tags' places, taken a little later in CG_Player every frame)
+	vec3_t foot[2] = {};
+	VectorCopy(gent->client->renderInfo.footLPoint, foot[0]);
+	VectorCopy(gent->client->renderInfo.footRPoint, foot[1]);
+	for (int leg = 0; leg < 2; leg++)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			if (Q_isnan(foot[leg][i]))
+			{
+				return;
+			}
+		}
+		// (before the tags were read the first time they hold the origin: no feet 40 units apart from it then)
+		if (DistanceSquared(foot[leg], cent->lerpOrigin) > 48.0f * 48.0f)
+		{
+			return;
+		}
+	}
+
+	// the ground under each foot, as a height over the plane the animation stands on (the box's bottom)
+	const float feet_plane = cent->lerpOrigin[2] + gent->mins[2];
+	// the spots are taken anew when he has moved, turned, changed his clip, or a foot is far from its spot
+	if (!st.groundKnown || DistanceSquared(st.spotOrigin, cent->lerpOrigin) > 4.0f || fabsf(AngleSubtract(st.spotYaw, legs_yaw)) > 8.0f
+		|| st.spotAnim != gent->client->ps.legsAnim
+		|| (foot[0][0] - st.spot[0][0]) * (foot[0][0] - st.spot[0][0]) + (foot[0][1] - st.spot[0][1]) * (foot[0][1] - st.spot[0][1]) > 36.0f
+		|| (foot[1][0] - st.spot[1][0]) * (foot[1][0] - st.spot[1][0]) + (foot[1][1] - st.spot[1][1]) * (foot[1][1] - st.spot[1][1]) > 36.0f)
+	{
+		for (int leg = 0; leg < 2; leg++)
+		{
+			st.spot[leg][0] = foot[leg][0];
+			st.spot[leg][1] = foot[leg][1];
+		}
+		VectorCopy(cent->lerpOrigin, st.spotOrigin);
+		st.spotYaw = legs_yaw;
+		st.spotAnim = gent->client->ps.legsAnim;
+	}
+	for (int leg = 0; leg < 2; leg++)
+	{
+		const vec3_t start = { st.spot[leg][0], st.spot[leg][1], feet_plane + FOOTIK_TRACE_UP };
+		const vec3_t end = { st.spot[leg][0], st.spot[leg][1], feet_plane - FOOTIK_MAX_DROP - 6.0f };
+		const vec3_t mins = { -2.0f, -2.0f, 0.0f }, maxs = { 2.0f, 2.0f, 1.0f };
+		trace_t tr;
+		CG_Trace(&tr, start, mins, maxs, end, num, MASK_SOLID);
+		const qboolean ok = !tr.startsolid && !tr.allsolid && tr.fraction < 1.0f ? qtrue : qfalse;
+		float raw = ok ? tr.endpos[2] - feet_plane : 0.0f;
+		if (raw > FOOTIK_MAX_LIFT)
+		{
+			raw = FOOTIK_MAX_LIFT;
+		}
+		if (!st.groundKnown)
+		{
+			st.ground[leg] = raw;
+			st.groundOk[leg] = ok;
+			st.candTime[leg] = 0;
+		}
+		else if (ok == st.groundOk[leg] && fabsf(raw - st.ground[leg]) < 2.0f)
+		{
+			st.ground[leg] = raw; // the same ground, a little higher or lower
+			st.candTime[leg] = 0;
+		}
+		else if (st.candTime[leg] == 0 || ok != st.candOk[leg] || fabsf(raw - st.cand[leg]) >= 2.0f)
+		{
+			st.cand[leg] = raw; // another height: it has to hold a moment
+			st.candOk[leg] = ok;
+			st.candTime[leg] = cg.time;
+		}
+		else if (cg.time - st.candTime[leg] >= FOOTIK_EDGE_MS)
+		{
+			st.ground[leg] = raw;
+			st.groundOk[leg] = ok;
+			st.candTime[leg] = 0;
+		}
+	}
+	st.groundKnown = qtrue;
+	// the pelvis comes down to the lower ground; a foot with no ground in reach (over an edge) is left as animated
+	float want_drop = 0.0f;
+	for (int leg = 0; leg < 2; leg++)
+	{
+		if (st.groundOk[leg] && st.ground[leg] < want_drop)
+		{
+			want_drop = st.ground[leg];
+		}
+	}
+	if (want_drop < -FOOTIK_MAX_DROP)
+	{
+		want_drop = -FOOTIK_MAX_DROP;
+	}
+	float want_lift[2];
+	for (int leg = 0; leg < 2; leg++)
+	{
+		want_lift[leg] = st.groundOk[leg] ? st.ground[leg] - want_drop : 0.0f;
+		if (want_lift[leg] < 0.0f)
+		{
+			want_lift[leg] = 0.0f;
+		}
+		else if (want_lift[leg] > FOOTIK_MAX_LIFT)
+		{
+			want_lift[leg] = FOOTIK_MAX_LIFT;
+		}
+	}
+	if (!want)
+	{
+		want_drop = 0.0f;
+		want_lift[0] = want_lift[1] = 0.0f;
+	}
+
+	// smoothed, and given to the renderer
+	const float follow = dt > 0 ? 1.0f - expf(-FOOTIK_RATE * static_cast<float>(dt) * 0.001f) : 0.0f;
+	st.drop += (want_drop - st.drop) * follow;
+	st.lift[0] += (want_lift[0] - st.lift[0]) * follow;
+	st.lift[1] += (want_lift[1] - st.lift[1]) * follow;
+	const float on = cg_footIK.integer ? st.weight : 0.0f;
+	const float use_drop = st.drop * on;
+	const float use_lift[2] = { st.lift[0] * on, st.lift[1] * on };
+	const float model_scale = cent->currentState.modelScale[2] > 0.0f ? cent->currentState.modelScale[2] : 1.0f;
+	if (use_drop < -0.02f || use_lift[0] > 0.02f || use_lift[1] > 0.02f)
+	{
+		CG_FootIKSend(gent, 1.0f, use_drop / model_scale, use_lift[0] / model_scale, use_lift[1] / model_scale);
+		st.sent = qtrue;
+	}
+	else if (st.sent)
+	{
+		CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f);
+		st.sent = qfalse;
+	}
+
+	if (debug)
+	{
+		st.debugTime = cg.time;
+		// (the feet as they were last drawn: how high each foot tag is over its own ground - on flat ground under 1)
+		Com_Printf("FUSSIK t %d ent %d %s want %d w %.2f legs %s | ground L %.1f%s R %.1f%s | drop %.1f lift %.1f %.1f | drawn foot over its ground L %.1f R %.1f | org %.0f %.0f %.0f yaw %.0f feet %.0f %.0f / %.0f %.0f\n",
+			cg.time, num, num == 0 ? "player" : (gent->NPC_type ? gent->NPC_type : "?"), want ? 1 : 0, st.weight,
+			animTable[gent->client->ps.legsAnim].name,
+			st.ground[0], st.groundOk[0] ? "" : "(none)", st.ground[1], st.groundOk[1] ? "" : "(none)", use_drop, use_lift[0], use_lift[1],
+			foot[0][2] - feet_plane - st.ground[0], foot[1][2] - feet_plane - st.ground[1],
+			cent->lerpOrigin[0], cent->lerpOrigin[1], cent->lerpOrigin[2], legs_yaw, st.spot[0][0], st.spot[0][1], st.spot[1][0], st.spot[1][1]);
+	}
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = nullptr;
@@ -17530,6 +17910,8 @@ void CG_Player(centity_t* cent)
 			cent->gent->client->ps.legsYaw = tempAngles[YAW];
 		}
 		ScaleModelAxis(&ent);
+		// the feet of a standing figure onto the ground under them (cg_footIK)
+		CG_FootIK(cent, tempAngles[YAW]);
 
 		if (cg_debugHealthBars.integer)
 		{
