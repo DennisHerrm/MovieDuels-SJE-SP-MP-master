@@ -7520,6 +7520,8 @@ static qboolean GunisBomb(const gentity_t* ent)
 	return qfalse;
 }
 
+extern qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* gun_class); // bg_pmove.cpp
+extern void G_GunStanceReloadClip(gentity_t* ent); // bg_pmove.cpp
 static void G_CheckClientIdleGuns(gentity_t* ent, const usercmd_t* ucmd)
 {
 	animFlags_t flags = G_Animationstyletable(ent);
@@ -7532,6 +7534,10 @@ static void G_CheckClientIdleGuns(gentity_t* ent, const usercmd_t* ucmd)
 	if (ent && ent->client->ps.torsoAnim == BOTH_WIND)
 	{
 		return;
+	}
+	if (PM_GunStanceStanding(ent, ucmd, nullptr))
+	{
+		return; // a gun stance has its own idle clip (PM_GunStance) - Raven's rest poses are for the split
 	}
 
 	if (!ent->s.number && /*!cg_trueguns.integer ||*/ cg.zoomMode)
@@ -9747,6 +9753,7 @@ void WP_ReloadGun(gentity_t* ent)
 			{
 				ent->reloadTime = 0;
 			}
+			G_GunStanceReloadClip(ent); // standing in a gun stance: the set's whole-body reload / recharge / fail clip
 			ent->client->ps.weaponTime = ent->client->ps.torsoAnimTimer;
 			BG_ReduceBlasterMishapLevelAdvanced(&ent->client->ps);
 			ent->client->ps.muzzleOverheatTime = 0;

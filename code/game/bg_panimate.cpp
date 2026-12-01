@@ -7447,8 +7447,13 @@ static int PM_MoveAnimFallback(const gentity_t* ent, const int anim)
 	return anim;
 }
 
+extern qboolean pm_gunStanceTorsoLock; // bg_pmove.cpp: PM_TorsoAnimation runs for its flags only (g_gunStance)
 void PM_SetAnim(const pmove_t* pm, int set_anim_parts, int anim, const int set_anim_flags, const int blend_time)
 {
+	if (pm_gunStanceTorsoLock)
+	{
+		return; // the gun stance holds both halves (PM_GunStance)
+	}
 	// FIXME : once torsoAnim and legsAnim are in the same structure for NPC and Players
 	// rename PM_SetAnimFinal to PM_SetAnim and have both NPC and Players call PM_SetAnim
 
@@ -8357,6 +8362,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 // real shots still restart it in PM_Weapon.
 static void PM_HoldTorsoAimPose(pmove_t* pm, const int anim)
 {
+	if (pm_gunStanceTorsoLock)
+	{
+		return; // (it would keep the torso timer up)
+	}
 	if (pm->ps->torsoAnim != anim)
 	{
 		PM_SetAnim(pm, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -14359,6 +14368,21 @@ qboolean PM_StandingAnim(const int anim)
 {
 	switch (anim)
 	{
+	// the gun stances of the weapon set (g_gunStance)
+	case BOTH_STANCE_READY_BLASTER:
+	case BOTH_STANCE_READY_BLASTER_IDLE:
+	case BOTH_STANCE_READY_PISTOL:
+	case BOTH_STANCE_READY_PISTOL_IDLE:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL_IDLE:
+	case BOTH_STANCE_READY_HEAVY:
+	case BOTH_STANCE_READY_HEAVY_IDLE:
+	case BOTH_STANCE_READY_MINIGUN:
+	case BOTH_STANCE_READY_MINIGUN_IDLE:
+	case BOTH_STANCE_READY_BAZOOKA:
+	case BOTH_STANCE_READY_BAZOOKA_IDLE:
+	case BOTH_STANCE_READY_GRENADE:
+	case BOTH_STANCE_READY_GRENADE_IDLE:
 	case BOTH_STAND1:
 	case BOTH_STAND1_BDROID:
 	case BOTH_STAND2:

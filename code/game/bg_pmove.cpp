@@ -13024,6 +13024,371 @@ static void PM_CheckMoveBlocked()
 }
 
 // ============================================================================
+// THE GUN STANCES (DH 2026-12-01; g_gunStance 1, 0 = Raven's split poses as before)
+//
+// His weapon set is made of WHOLE-BODY clips: a stance per gun (feet turned, pelvis turned back, the gun ahead), an
+// idle version of it, a shot, a reload, a failed reload and a recharge that all start and end in that stance. On
+// Raven's split - legs BOTH_STAND1, the torso an aim pose - they do not fit, so while the player STANDS with a gun
+// both halves play the set's clip. Walking and running keep the gait clips (PM_AimedWeaponGaitAnim). That the shot
+// hits whatever the pose is, is g_aimConverge (g_weapon.cpp).
+// The player (or a figure he controls) only, for now.
+// ============================================================================
+extern cvar_t* g_gunStance;
+extern bool in_camera;
+enum
+{
+	GUNSTANCE_NONE = -1,
+	GUNSTANCE_BLASTER,
+	GUNSTANCE_PISTOL,
+	GUNSTANCE_DOUBLE_PISTOL,
+	GUNSTANCE_HEAVY,
+	GUNSTANCE_MINIGUN,
+	GUNSTANCE_BAZOOKA,
+	GUNSTANCE_GRENADE,
+	GUNSTANCE_COUNT
+};
+enum
+{
+	GUNCLIP_READY, GUNCLIP_IDLE, GUNCLIP_ATTACK, GUNCLIP_ATTACK_LEFT, GUNCLIP_RELOAD, GUNCLIP_RELOAD_FAIL, GUNCLIP_RECHARGE, GUNCLIP_COUNT
+};
+static const int s_gunStanceClips[GUNSTANCE_COUNT][GUNCLIP_COUNT] =
+{
+	{ BOTH_STANCE_READY_BLASTER, BOTH_STANCE_READY_BLASTER_IDLE, BOTH_ATTACK_BLASTER, BOTH_ATTACK_BLASTER, BOTH_RELOAD_BLASTER, BOTH_RELOAD_FAIL_BLASTER, BOTH_RECHARGE_BLASTER }, // GUNSTANCE_BLASTER
+	{ BOTH_STANCE_READY_PISTOL, BOTH_STANCE_READY_PISTOL_IDLE, BOTH_ATTACK_PISTOL, BOTH_ATTACK_PISTOL, BOTH_RELOAD_PISTOL, BOTH_RELOAD_FAIL_PISTOL, BOTH_RECHARGE_PISTOL }, // GUNSTANCE_PISTOL
+	{ BOTH_STANCE_READY_DOUBLE_PISTOL, BOTH_STANCE_READY_DOUBLE_PISTOL_IDLE, BOTH_ATTACK_DOUBLE_PISTOL_RIGHT, BOTH_ATTACK_DOUBLE_PISTOL_LEFT, BOTH_RELOAD_DOUBLE_PISTOL, BOTH_RELOAD_FAIL_DOUBLE_PISTOL, BOTH_RECHARGE_DOUBLE_PISTOL }, // GUNSTANCE_DOUBLE_PISTOL
+	{ BOTH_STANCE_READY_HEAVY, BOTH_STANCE_READY_HEAVY_IDLE, BOTH_ATTACK_HEAVY, BOTH_ATTACK_HEAVY, BOTH_RELOAD_HEAVY, BOTH_RELOAD_FAIL_HEAVY, BOTH_RECHARGE_HEAVY }, // GUNSTANCE_HEAVY
+	{ BOTH_STANCE_READY_MINIGUN, BOTH_STANCE_READY_MINIGUN_IDLE, BOTH_ATTACK_MINIGUN, BOTH_ATTACK_MINIGUN, BOTH_RELOAD_MINIGUN, BOTH_RELOAD_FAIL_MINIGUN, BOTH_RECHARGE_MINIGUN }, // GUNSTANCE_MINIGUN
+	{ BOTH_STANCE_READY_BAZOOKA, BOTH_STANCE_READY_BAZOOKA_IDLE, BOTH_ATTACK_BAZOOKA, BOTH_ATTACK_BAZOOKA, BOTH_RELOAD_BAZOOKA, BOTH_RELOAD_FAIL_BAZOOKA, BOTH_RECHARGE_BAZOOKA }, // GUNSTANCE_BAZOOKA
+	{ BOTH_STANCE_READY_GRENADE, BOTH_STANCE_READY_GRENADE_IDLE, -1, -1, -1, -1, -1 }, // GUNSTANCE_GRENADE
+};
+constexpr int GUNSTANCE_IDLE_AFTER = 4000; // ms in the stance without a shot before the idle clip
+
+static int pm_gunStanceEnt = -1, pm_gunStanceTime = -1, pm_gunStanceCls = GUNSTANCE_NONE; // PM_GunStanceUpdate's answer
+qboolean pm_gunStanceTorsoLock = qfalse; // PM_TorsoAnimation runs for its flags only (PM_SetAnim, bg_panimate.cpp)
+static int s_gunStanceSince[MAX_GENTITIES];
+
+// the set's clip of a class, or -1
+int PM_GunStanceClip(const int gun_class, const int clip)
+{
+	if (gun_class <= GUNSTANCE_NONE || gun_class >= GUNSTANCE_COUNT || clip < 0 || clip >= GUNCLIP_COUNT)
+	{
+		return -1;
+	}
+	return s_gunStanceClips[gun_class][clip];
+}
+
+// a stance or its idle version
+qboolean PM_GunStancePoseAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_STANCE_READY_BLASTER:
+	case BOTH_STANCE_READY_BLASTER_IDLE:
+	case BOTH_STANCE_READY_PISTOL:
+	case BOTH_STANCE_READY_PISTOL_IDLE:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL_IDLE:
+	case BOTH_STANCE_READY_HEAVY:
+	case BOTH_STANCE_READY_HEAVY_IDLE:
+	case BOTH_STANCE_READY_MINIGUN:
+	case BOTH_STANCE_READY_MINIGUN_IDLE:
+	case BOTH_STANCE_READY_BAZOOKA:
+	case BOTH_STANCE_READY_BAZOOKA_IDLE:
+	case BOTH_STANCE_READY_GRENADE:
+	case BOTH_STANCE_READY_GRENADE_IDLE:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// the set's clips that play once: shot, reload, failed reload, recharge
+qboolean PM_GunStanceTimedAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_ATTACK_BLASTER:
+	case BOTH_RELOAD_BLASTER:
+	case BOTH_RELOAD_FAIL_BLASTER:
+	case BOTH_RECHARGE_BLASTER:
+	case BOTH_ATTACK_PISTOL:
+	case BOTH_RELOAD_PISTOL:
+	case BOTH_RELOAD_FAIL_PISTOL:
+	case BOTH_RECHARGE_PISTOL:
+	case BOTH_ATTACK_DOUBLE_PISTOL_LEFT:
+	case BOTH_ATTACK_DOUBLE_PISTOL_RIGHT:
+	case BOTH_RELOAD_DOUBLE_PISTOL:
+	case BOTH_RELOAD_FAIL_DOUBLE_PISTOL:
+	case BOTH_RECHARGE_DOUBLE_PISTOL:
+	case BOTH_ATTACK_HEAVY:
+	case BOTH_RELOAD_HEAVY:
+	case BOTH_RELOAD_FAIL_HEAVY:
+	case BOTH_RECHARGE_HEAVY:
+	case BOTH_ATTACK_MINIGUN:
+	case BOTH_RELOAD_MINIGUN:
+	case BOTH_RELOAD_FAIL_MINIGUN:
+	case BOTH_RECHARGE_MINIGUN:
+	case BOTH_ATTACK_BAZOOKA:
+	case BOTH_RELOAD_BAZOOKA:
+	case BOTH_RELOAD_FAIL_BAZOOKA:
+	case BOTH_RECHARGE_BAZOOKA:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// Which class of the set this figure's gun is; GUNSTANCE_NONE: the stances are not for him / it.
+int PM_GunStanceClass(const gentity_t* ent)
+{
+	if (!g_gunStance || !g_gunStance->integer || !ent || !ent->client)
+	{
+		return GUNSTANCE_NONE;
+	}
+	if (ent->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(ent))
+	{
+		return GUNSTANCE_NONE; // NPCs keep Raven's poses for now
+	}
+	// a cutscene (its camera), a scripted figure: as it was made
+	if (in_camera || (ent->NPC && ent->NPC->behaviorState == BS_CINEMATIC))
+	{
+		return GUNSTANCE_NONE;
+	}
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+	case CLASS_DROIDEKA:
+	case CLASS_GALAKMECH:
+	case CLASS_SBD:
+	case CLASS_JAWA:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_SAND_CREATURE:
+	case CLASS_VEHICLE:
+	case CLASS_GONK:
+		return GUNSTANCE_NONE;
+	default:
+		break;
+	}
+	if (ent->client->ps.eFlags & (EF_IN_ATST | EF_LOCKED_TO_WEAPON | EF_HELD_BY_WAMPA | EF_HELD_BY_RANCOR | EF_HELD_BY_SAND_CREATURE)
+		|| ent->s.m_iVehicleNum != 0)
+	{
+		return GUNSTANCE_NONE;
+	}
+	if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && ent->client->animationstyle == CS_BATTLEDROID)
+	{
+		return GUNSTANCE_NONE; // the battle droids have their own clips
+	}
+	switch (ent->client->ps.weapon)
+	{
+	case WP_BLASTER_PISTOL:
+	case WP_BRYAR_PISTOL:
+	case WP_DUAL_PISTOL:
+	case WP_DUAL_CLONEPISTOL:
+	case WP_REY:
+	case WP_CLONEPISTOL:
+	case WP_REBELBLASTER:
+	case WP_JANGO:
+		return ent->weaponModel[1] > 0 ? GUNSTANCE_DOUBLE_PISTOL : GUNSTANCE_PISTOL;
+	case WP_DISRUPTOR:
+	case WP_BLASTER:
+	case WP_BATTLEDROID:
+	case WP_THEFIRSTORDER:
+	case WP_CLONECARBINE:
+	case WP_CLONERIFLE:
+	case WP_CLONECOMMANDO:
+	case WP_BOBA:
+	case WP_REBELRIFLE:
+	case WP_REPEATER:
+		return GUNSTANCE_BLASTER;
+	case WP_CONCUSSION:
+	case WP_BOWCASTER:
+	case WP_FLECHETTE:
+	case WP_DEMP2:
+		return GUNSTANCE_HEAVY;
+	case WP_Z6_ROTARY_CANNON:
+		return GUNSTANCE_MINIGUN;
+	case WP_ROCKET_LAUNCHER:
+		return GUNSTANCE_BAZOOKA;
+	case WP_THERMAL:
+	case WP_DET_PACK:
+	case WP_TRIP_MINE:
+		return GUNSTANCE_GRENADE;
+	default:
+		return GUNSTANCE_NONE;
+	}
+}
+
+// Does he stand in a gun stance right now? (cmd: his move keys; the class is given back.)
+qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* gun_class)
+{
+	const int cls = PM_GunStanceClass(ent);
+	if (cls == GUNSTANCE_NONE)
+	{
+		return qfalse;
+	}
+	const playerState_t* ps = &ent->client->ps;
+	if (ps->groundEntityNum == ENTITYNUM_NONE || ps->pm_type != PM_NORMAL || ps->pm_flags & PMF_DUCKED || ent->health <= 0)
+	{
+		return qfalse;
+	}
+	if (PM_InKnockDown(ps) || PM_InRoll(ps))
+	{
+		return qfalse;
+	}
+	if (cmd && (cmd->forwardmove || cmd->rightmove || cmd->upmove) && !s_moveBlockedOn[ent->s.number])
+	{
+		return qfalse; // moving (pressed against a wall he stands: PM_CheckMoveBlocked)
+	}
+	if (ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING)
+	{
+		return qfalse; // changing guns: Raven's lower / raise clips
+	}
+	if (ps->forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_DRAIN | 1 << FP_GRASP))
+	{
+		return qfalse;
+	}
+	if (ps->forceLowerAnimTimer > level.time || ps->forceUpperAnimTimer > level.time || ps->stasisTime >= level.time
+		|| ps->stasisJediTime >= level.time)
+	{
+		return qfalse; // a script holds his clips / he is frozen
+	}
+	if (!PM_StandingAnim(ps->legsAnim) && !PM_GunStancePoseAnim(ps->legsAnim) && !PM_GunStanceTimedAnim(ps->legsAnim))
+	{
+		return qfalse; // a landing, a kick, a special move: as before, until the legs stand
+	}
+	if (!PM_HasAnimation(ent, s_gunStanceClips[cls][GUNCLIP_READY]))
+	{
+		return qfalse; // a skeleton without the set
+	}
+	if (gun_class)
+	{
+		*gun_class = cls;
+	}
+	return qtrue;
+}
+
+// Once per Pmove (PM_Weapon's start): is this figure in a gun stance? Everything after it asks PM_GunStanceOn.
+static void PM_GunStanceUpdate()
+{
+	pm_gunStanceEnt = -1;
+	pm_gunStanceCls = GUNSTANCE_NONE;
+	if (pm && pm->gent && pm->gent->client && PM_GunStanceStanding(pm->gent, &pm->cmd, &pm_gunStanceCls))
+	{
+		pm_gunStanceEnt = pm->gent->s.number;
+		pm_gunStanceTime = level.time;
+	}
+}
+
+static qboolean PM_GunStanceOn()
+{
+	return pm && pm->gent && pm_gunStanceEnt == pm->gent->s.number && pm_gunStanceTime == level.time ? qtrue : qfalse;
+}
+
+// At the end of the animation step: the stance, its idle version, the shot.
+static void PM_GunStance()
+{
+	if (!pm || !pm->gent || !pm->gent->client)
+	{
+		return;
+	}
+	const int num = pm->gent->s.number;
+	if (!PM_GunStanceOn())
+	{
+		s_gunStanceSince[num] = 0;
+		// he starts to move out of a shot / reload of the set: the legs go with the move at once (the clip held them)
+		if ((pm->cmd.forwardmove || pm->cmd.rightmove) && pm->ps->legsAnimTimer > 0 && PM_GunStanceTimedAnim(pm->ps->legsAnim)
+			&& g_gunStance && g_gunStance->integer)
+		{
+			pm->ps->legsAnimTimer = 0;
+		}
+		return;
+	}
+	if (!s_gunStanceSince[num] || s_gunStanceSince[num] > level.time)
+	{
+		s_gunStanceSince[num] = level.time;
+	}
+	const int cls = pm_gunStanceCls;
+	// a shot has just left the gun (PM_Weapon): the set's shot, whole body. Two pistols: the gun that fires now.
+	if (pm->ps->lastShotTime == level.time && pm->ps->weaponstate == WEAPON_FIRING)
+	{
+		const int fire = s_gunStanceClips[cls][pm->gent->count ? GUNCLIP_ATTACK_LEFT : GUNCLIP_ATTACK];
+		if (fire >= 0 && PM_HasAnimation(pm->gent, fire))
+		{
+			PM_SetAnim(pm, SETANIM_BOTH, fire, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+			return;
+		}
+	}
+	const int torso = pm->ps->torsoAnim;
+	if (PM_GunStanceTimedAnim(torso) && pm->ps->torsoAnimTimer > 0)
+	{
+		return; // a shot / reload / recharge of the set plays out - it ends in the stance
+	}
+	int parts = SETANIM_BOTH;
+	if (pm->ps->torsoAnimTimer > 0 && !PM_GunStancePoseAnim(torso) && !PM_WeponRestAnim(torso))
+	{
+		parts = SETANIM_LEGS; // something holds the upper body (pain, a gesture, a throw): the legs alone
+	}
+	const int quiet_since = pm->ps->lastShotTime > s_gunStanceSince[num] ? pm->ps->lastShotTime : s_gunStanceSince[num];
+	int pose = s_gunStanceClips[cls][GUNCLIP_READY];
+	if (level.time - quiet_since > GUNSTANCE_IDLE_AFTER && !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
+		&& PM_HasAnimation(pm->gent, s_gunStanceClips[cls][GUNCLIP_IDLE]))
+	{
+		pose = s_gunStanceClips[cls][GUNCLIP_IDLE];
+	}
+	PM_SetAnim(pm, parts, pose, SETANIM_FLAG_NORMAL);
+}
+
+// WP_ReloadGun and FireWeapon's overheat fail call this right after they have put Raven's reload / recharge / fail
+// clip on the torso: standing in a gun stance, the set's clip of the gun on both halves instead. (The no-fire time
+// is the clip's length, as before: the callers take it from the torso timer.)
+void G_GunStanceReloadClip(gentity_t* ent)
+{
+	int cls = GUNSTANCE_NONE;
+	if (!ent || !ent->client || !PM_GunStanceStanding(ent, &ent->client->usercmd, &cls))
+	{
+		return;
+	}
+	int clip;
+	switch (ent->client->ps.torsoAnim)
+	{
+	case BOTH_RIFLERELOAD:
+	case BOTH_ROCKETRELOAD:
+	case BOTH_RELOAD_MINIGUN:
+		clip = GUNCLIP_RELOAD;
+		break;
+	case BOTH_RIFLERECHARGE:
+	case BOTH_PISTOLCHARGE:
+	case BOTH_PISTOLCHARGE_JANGO:
+	case BOTH_PISTOLCHARGE_BEN:
+	case BOTH_2PISTOLCHARGE:
+	case BOTH_2PISTOLCHARGE_JANGO:
+	case BOTH_ROCKETCHARGE:
+	case BOTH_RECHARGE_MINIGUN:
+		clip = GUNCLIP_RECHARGE;
+		break;
+	case BOTH_RIFLEFAIL:
+	case BOTH_PISTOLFAIL:
+	case BOTH_PISTOLFAIL_JANGO:
+	case BOTH_2PISTOLFAIL:
+	case BOTH_2PISTOLFAIL_JANGO:
+	case BOTH_ROCKETFAIL:
+	case BOTH_RELOAD_FAIL_MINIGUN:
+		clip = GUNCLIP_RELOAD_FAIL;
+		break;
+	default:
+		return;
+	}
+	const int anim = s_gunStanceClips[cls][clip];
+	if (anim < 0 || !PM_HasAnimation(ent, anim))
+	{
+		return;
+	}
+	NPC_SetAnim(ent, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+}
+
+// ============================================================================
 // PM_HandleSprint
 //
 // Handles activation of sprint state for players and NPCs, respecting
@@ -15004,6 +15369,10 @@ static void PM_Footsteps()
 		// standing: no sprint. (The sprint flags were cleared in the moving branches below only: they stayed set, and the
 		// stamina went on draining, when he stopped by letting go of forward first or stood at a wall; Bug 72, DH 2026-12-01)
 		PM_RemoveSprintFlag(qtrue);
+		if (PM_GunStanceOn())
+		{
+			return; // a gun stance takes the legs too (PM_GunStance, at the end of the animation step)
+		}
 		if (pm->gent && pm->gent->client && (pm->gent->client->NPC_class == CLASS_ATST || pm->gent->client->NPC_class == CLASS_DROIDEKA))
 		{
 			if (!PM_AdjustStandAnimForSlope())
@@ -32363,6 +32732,7 @@ void PM_SetMeleeBlock()
 
 static void PM_Weapon()
 {
+	PM_GunStanceUpdate(); // is he in a gun stance this move? (g_gunStance)
 	int add_time = 0, amount = 0, true_count = 1;
 	qboolean delayed_fire = qfalse;
 	animFlags_t flags = PM_Animationstyletable(pm);
@@ -32874,7 +33244,8 @@ static void PM_Weapon()
 			(pm->ps->torsoAnim == BOTH_2PISTOLFAIL || pm->ps->torsoAnim == BOTH_2PISTOLFAIL_JANGO) ||
 			pm->ps->torsoAnim == BOTH_RELOAD_FAIL_MINIGUN ||
 			(pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && PM_AimedWeaponGaitAnim(pm->ps->legsAnim)
-			&& pm->ps->torsoAnim == pm->ps->legsAnim)
+			&& pm->ps->torsoAnim == pm->ps->legsAnim
+			|| PM_GunStanceOn()) // (a gun stance: the set's whole-body shot, PM_GunStance)
 		{
 			// No anims if on vehicle / in fail anims / the player shoots out of his aimed weapon gait: it holds the
 			// gun on target, the whole clip stays on his upper body (DH 2026-11-29, PM_AimedWeaponGaitAnim)
@@ -35439,14 +35810,23 @@ static void Pmove_Internal(pmove_t* pmove)
 		}
 		else if (pm->ps->stasisTime < level.time)
 		{
+			pm_gunStanceTorsoLock = PM_GunStanceOn(); // in a gun stance: for its flags only, its clip choices are off
 			PM_TorsoAnimation();
 			PM_StandAnimFallback(SETANIM_TORSO);
+			pm_gunStanceTorsoLock = qfalse;
 		}
 		else if (pm->ps->stasisJediTime < level.time)
 		{
+			pm_gunStanceTorsoLock = PM_GunStanceOn(); // in a gun stance: for its flags only, its clip choices are off
 			PM_TorsoAnimation();
 			PM_StandAnimFallback(SETANIM_TORSO);
+			pm_gunStanceTorsoLock = qfalse;
 		}
+	}
+
+	if (!p_veh)
+	{
+		PM_GunStance(); // the stance / its idle / the shot of the weapon set, both halves (g_gunStance)
 	}
 
 	// entering / leaving water splashes

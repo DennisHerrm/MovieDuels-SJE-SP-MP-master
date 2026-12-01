@@ -1954,6 +1954,7 @@ static void G_AIClipShot(gentity_t* ent, const qboolean alt_fire)
 	}
 }
 
+extern void G_GunStanceReloadClip(gentity_t* ent); // bg_pmove.cpp
 //---------------------------------------------------------
 void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
@@ -2011,6 +2012,7 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 				? qtrue : qfalse;
 			NPC_SetAnim(ent, SETANIM_TORSO, battle_droid ? BOTH_RIFLEFAIL_BDROID : BOTH_RIFLEFAIL, SETANIM_AFLAG_BLOCKPACE);
 		}
+		G_GunStanceReloadClip(ent); // standing in a gun stance: the set's whole-body fail clip (g_gunStance)
 		G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reloadfail.mp3");
 		G_SoundOnEnt(ent, CHAN_VOICE_ATTEN, "*pain25.wav");
 		G_Damage(ent, nullptr, nullptr, nullptr, ent->currentOrigin, 2, DAMAGE_NO_ARMOR, MOD_LAVA);
