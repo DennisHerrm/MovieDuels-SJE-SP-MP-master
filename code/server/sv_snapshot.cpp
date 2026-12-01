@@ -285,6 +285,13 @@ static void SV_AddEntToSnapshot(svEntity_t* svEnt, const gentity_t* gEnt, snapsh
 	// if we are full, silently discard entities
 	if (eNums->numSnapshotEntities == MAX_SNAPSHOT_ENTITIES)
 	{
+		// (2026-12-01) say so once a map: entities in view were left out of a snapshot (they flicker / vanish)
+		static int warned_server_id = -1;
+		if (warned_server_id != sv.serverId)
+		{
+			warned_server_id = sv.serverId;
+			Com_Printf(S_COLOR_YELLOW "WARNING: snapshot entity limit (%d) reached, entities in view were left out\n", MAX_SNAPSHOT_ENTITIES);
+		}
 		return;
 	}
 

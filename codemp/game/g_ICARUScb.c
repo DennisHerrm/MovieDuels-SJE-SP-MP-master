@@ -11391,7 +11391,7 @@ static qboolean SetVar_IsNumber(const char* s)
 	{
 		return qtrue;
 	}
-	strtod(s, &end);
+	(void)strtod(s, &end); // only the end pointer is used
 	while (end && *end == ' ')
 	{
 		end++;

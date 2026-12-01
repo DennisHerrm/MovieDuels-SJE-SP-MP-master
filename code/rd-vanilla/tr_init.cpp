@@ -1671,7 +1671,12 @@ static void R_GrassWave_f(void) {
 	R_GrassAddWave(atoi(ri.Cmd_Argv(1)), org, dir, atoi(ri.Cmd_Argv(7)), (float)atof(ri.Cmd_Argv(8)));
 }
 
+extern cvar_t* g2_fastBones; // tr_ghoul2.cpp
+extern cvar_t* g2_fastBonesVerify;
+void G2_FastBonesReport_f(void);
+
 static consoleCommand_t	commands[] = {
+	{ "g2fastreport",		G2_FastBonesReport_f },
 	{ "imagelist",			R_ImageList_f },
 	{ "shaderlist",			R_ShaderList_f },
 	{ "skinlist",			R_SkinList_f },
@@ -1883,6 +1888,10 @@ static void R_Register()
 	r_Ghoul2NoBlend = ri.Cvar_Get("r_ghoul2noblend", "0", 0);
 	r_Ghoul2BlendMultiplier = ri.Cvar_Get("r_ghoul2blendmultiplier", "1", 0);
 	r_Ghoul2UnSqashAfterSmooth = ri.Cvar_Get("r_ghoul2unsquashaftersmooth", "1", 0);
+	// g2_fastBones (tr_ghoul2.cpp): reuse bone poses whose inputs are bit-identical (0 = original code);
+	// g2_fastBonesVerify: compute them anyway and compare bit by bit (g2fastreport prints the counts)
+	g2_fastBones = ri.Cvar_Get("g2_fastBones", "1", CVAR_ARCHIVE);
+	g2_fastBonesVerify = ri.Cvar_Get("g2_fastBonesVerify", "0", 0);
 
 	broadsword = ri.Cvar_Get("broadsword", "1", 0);
 	broadsword_kickbones = ri.Cvar_Get("broadsword_kickbones", "1", 0);

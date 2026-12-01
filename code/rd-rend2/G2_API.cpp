@@ -22,11 +22,11 @@ extern mdxaBone_t worldMatrixInv;
 #define NUM_G2T_TIME (2)
 #ifndef REND2_SP
 // must be a power of two
-#define MAX_G2_MODELS (1024) //jacesolaris was 512
-#define G2_MODEL_BITS (10)   //jacesolaris was 9
+#define MAX_G2_MODELS (65536) // was 1024: "Out of ghoul2 info slots" with big NPC scenes on a listen server (server + client share it; NicJK, 2026-12-01) //jacesolaris was 512
+#define G2_MODEL_BITS (16)   //jacesolaris was 9
 #else
-#define MAX_G2_MODELS (1024) //jacesolaris was 512
-#define G2_MODEL_BITS (10)   //jacesolaris was 9
+#define MAX_G2_MODELS (65536) // was 1024: "Out of ghoul2 info slots" with big NPC scenes on a listen server (server + client share it; NicJK, 2026-12-01) //jacesolaris was 512
+#define G2_MODEL_BITS (16)   //jacesolaris was 9
 #endif
 #define G2_INDEX_MASK (MAX_G2_MODELS-1)
 // rww - RAGDOLL_BEGIN
