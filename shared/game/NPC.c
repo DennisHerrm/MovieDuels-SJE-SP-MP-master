@@ -906,6 +906,13 @@ static int BodyRemovalPadTime(const gentity_t* ent)
 	if (!ent || !ent->client)
 		return 0;
 
+	if (g_droidCutStays.integer && ent->saberSliceCount > 0)
+	{
+		// a droid that a saber has cut apart stays lying like any cut body (a mouse, a gonk, an astromech: their body's
+		// time is 0 below) - DH 2026-12-02, as SP
+		return g_corpseRemovalTime.integer <= 0 ? Q3_INFINITE : g_corpseRemovalTime.integer * 1000;
+	}
+
 	// team no longer indicates species/race, so in this case we'd use NPC_class, but
 	switch (ent->client->NPC_class)
 	{
@@ -1385,6 +1392,10 @@ static int G_DroidCorpseDisintegrate(gentity_t* ent)
 		|| ent->client->ps.eFlags & EF_NODRAW)
 	{
 		return DROID_CORPSE_NONE;
+	}
+	if (g_droidCutStays.integer && ent->saberSliceCount > 0 && !(ent->client->ps.eFlags & EF_DISINTEGRATION))
+	{
+		return DROID_CORPSE_NONE; // cut apart by a saber: its halves lie, it is removed like any other body (DH 2026-12-02)
 	}
 	if (!deadSince[num] || deadLast[num] < level.time - 1000 || deadSince[num] > level.time)
 	{

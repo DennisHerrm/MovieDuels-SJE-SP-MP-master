@@ -2814,6 +2814,33 @@ static void G_DeathFXForGametype(gentity_t* ent)
 	}
 }
 
+// DH 2026-12-02 (his word for SP: "wenn man Droiden auseinander schneidet, dann verpuffen sie sofort", and for MP:
+// "mach das alles"): a protocol droid, an astromech, a gonk or a mouse droid that a saber has cut apart STAYS - no
+// death effect on top of the cut, its body is not gone. (Before: "cut, then explode", below.) g_droidCutStays 0 =
+// as before.
+static qboolean G_DroidCutStays(const gentity_t* ent)
+{
+	if (!g_droidCutStays.integer || !ent->client || ent->saberSliceCount <= 0)
+	{
+		return qfalse;
+	}
+	if (ent->s.number < MAX_CLIENTS && ent->saberSliceSpawn != ent->client->ps.persistant[PERS_SPAWN_COUNT])
+	{
+		return qfalse; // (the cuts of an earlier life)
+	}
+	switch (G_DeathFXClass(ent))
+	{
+	case CLASS_PROTOCOL:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_GONK:
+	case CLASS_MOUSE:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 // a small droid cut by a saber (DH 2026-10-31: "cut, then explode"): the explosion follows the cut a moment later,
 // then the droid and its pieces go (G_DroidVanishThink)
 #define SABERSLICE_DROID_EXPLODE_DELAY	500
@@ -4310,7 +4337,10 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 
 	trap->LinkEntity((sharedEntity_t*)self);
 
-	if (G_DroidBodyVanishes(self) && self->saberSliceCount > 0
+	if (G_DroidCutStays(self))
+	{	// cut apart by a saber: it stays as it lies - no death effect, the body is not gone (DH 2026-12-02)
+	}
+	else if (G_DroidBodyVanishes(self) && self->saberSliceCount > 0
 		&& self->saberSliceSpawn == self->client->ps.persistant[PERS_SPAWN_COUNT])
 	{	// a small droid a saber cut: the cut shows first, then it explodes and goes, pieces too (DH 2026-10-31)
 		G_SaberSliceDroidExplodeLater(self);
@@ -6580,6 +6610,24 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 			VectorScale(axis, min_cos, normal);
 			VectorMA(normal, sqrtf(1.0f - min_cos * min_cos), perp, normal);
 			VectorNormalize(normal);
+		}
+	}
+
+	// DH 2026-12-02, as SP: a droid on legs or wheels keeps the side it STANDS on. The child bone of an astromech's body
+	// is its leg: the legs were cut away and its dome stood in the air (it has no death animation that lays it down).
+	// The upper side is the piece now.
+	if (normal[2] < -0.3f && ent->client)
+	{
+		switch (G_DeathFXClass(ent))
+		{
+		case CLASS_R2D2:
+		case CLASS_R5D2:
+		case CLASS_GONK:
+		case CLASS_MOUSE:
+			VectorScale(normal, -1.0f, normal);
+			break;
+		default:
+			break;
 		}
 	}
 
