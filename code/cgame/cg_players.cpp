@@ -18772,6 +18772,10 @@ void CG_Player(centity_t* cent)
 			CG_G2PlayerHeadAnims(cent);
 			{
 				VectorCopy(cent->lerpOrigin, ent.origin);
+				// DH 2026-12-02: a held body that swings is drawn where its ragdoll was put (g_main.cpp G_RagGripSwing) -
+				// the ragdoll's bones are kept against that place, not against the entity's origin
+				extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+				G_RagGripSwingPlace(cent->gent, ent.origin);
 			}
 
 			if (ent.modelScale[2] && ent.modelScale[2] != 1.0f)
