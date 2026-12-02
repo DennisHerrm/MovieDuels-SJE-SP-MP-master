@@ -34,7 +34,7 @@ Included by g_combat.cpp only, after the saber slice helpers.
 */
 #pragma once
 
-constexpr int LIMB_BODY_POINTS = 12;
+constexpr int LIMB_BODY_POINTS = 14; // (a trunk with both arms, neck and head: 13)
 constexpr int LIMB_BODY_COUNT = 64;
 constexpr float LIMB_BODY_STEP = 0.025f; // seconds: two steps per think
 constexpr int LIMB_BODY_THINK = 50; // ms
@@ -92,6 +92,9 @@ struct limbBody_t
 	vec3_t confOld[LIMB_BODY_POINTS];
 	int poseTime, poseMs;
 	qboolean poseDone; // the last think's pose stands: nothing new to draw until the next think
+	// a trunk piece: which arms / legs go with it - found when it is first built (LimbBody_ChainSide), kept after
+	qboolean chainKnown;
+	signed char chainWith[4];
 };
 
 static limbBody_t s_limbBody[LIMB_BODY_COUNT];
@@ -494,6 +497,7 @@ struct limbBuild_t
 	const char* bone[LIMB_BODY_POINTS];
 	const char* self[LIMB_BODY_POINTS];
 	float tip[LIMB_BODY_POINTS];
+	signed char chain_with[4]; // a trunk piece, per arm / leg: 1 its first joint goes with it, 2 the rest does (-1: not asked)
 	int root_joints; // how many joints of the next chain are rigid with the root (99: all of it)
 	int chain_before; // the point the next chain's first joint comes after (a piece's cut point), -1 none
 };
@@ -614,10 +618,52 @@ static int LimbBody_FindMark(const char* bone, int* index)
 	return -1;
 }
 
+// A cut through the trunk: what of limb 'c' (0 / 1 an arm, 2 / 3 a leg) goes with the piece? As it is DRAWN
+// (tr_saberslice.h R_SliceBuildModes): the plane cuts the spine, the cut bone and the bones that hang on the cut bone;
+// a bone that hangs on one of those goes with the side its JOINT is on, and everything after it follows. The upper
+// arm hangs on the chest, the thigh on the pelvis:
+//   a cut of a lumbar slot: the whole arm goes with its shoulder's side, a leg with its hip's side;
+//   a cut of the chest bone itself (slot THORACIC - a cut at the neck's foot): the plane cuts the upper arm; the
+//   piece with the head gets the shoulder's cap. By the renderer's rule forearm and hand would go with the ELBOW's
+//   side - in the pictures the head's piece never had them (ds_nah_s2_50: its body said "elbow above the plane",
+//   drawn was a cap). So the head's piece gets no forearm and no hand here: a head with points for an arm it does
+//   not have lies on them and rolls about them, an arm without points only goes through the floor.
+// Returns bits: 1 the limb's first joint goes with the piece, 2 what comes after does. Against every plane that
+// counts ('slots': each plane's cut slot; 'signs': +1 the piece's own cut, -1 an earlier cut of the body it is of).
+// DH 2026-12-02: joint by joint, a trunk whose arms hung down past the cut had no points below its shoulders (stiff
+// arms), and a hand raised over a cut through the upper chest was a point of the piece with the head.
+static int LimbBody_ChainSide(gentity_t* ent, const int c, float (*planes)[4], const float* signs, const int* slots, const int plane_count)
+{
+	vec3_t first = {};
+	if (!LimbBody_BonePos(ent, s_limbChains[c].marks[0].bone, first))
+	{
+		return 0;
+	}
+	int with = 3;
+	for (int k = 0; k < plane_count; k++)
+	{
+		const qboolean on_side = (DotProduct(planes[k], first) - planes[k][3]) * signs[k] > 0.0f ? qtrue : qfalse;
+		if (c < 2 && slots[k] == SABERSLICE_BONE_THORACIC)
+		{
+			if (signs[k] > 0.0f)
+			{
+				with &= on_side ? ~2 : 0; // the head's piece: the shoulder's cap at most
+			}
+			continue; // (an earlier cut at the neck's foot: the arm stayed on the trunk)
+		}
+		if (!on_side)
+		{
+			with = 0;
+		}
+	}
+	return with;
+}
+
 // the points of a part, in its own space. qfalse: not a part this knows (it keeps the point physics).
 static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 {
 	build->count = 0;
+	memset(build->chain_with, -1, sizeof(build->chain_with));
 	if (!ent->ghoul2.size() || ent->playerModel < 0)
 	{
 		return qfalse;
@@ -628,6 +674,7 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 		// a saber slice piece: the side of its own cut that flies, less what earlier cuts had taken off the body
 		float planes[MAX_SABER_SLICES][4] = {};
 		float signs[MAX_SABER_SLICES] = {};
+		int plane_slot[MAX_SABER_SLICES] = {};
 		int plane_count = 0, own = -1, own_slot = -1;
 		int chain_end[LIMB_CHAIN_COUNT] = {};
 		for (int c = 0; c < LIMB_CHAIN_COUNT; c++)
@@ -657,6 +704,7 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 				continue;
 			}
 			signs[plane_count] = is_own ? 1.0f : -1.0f;
+			plane_slot[plane_count] = ent->saberSliceBone[s];
 			if (is_own)
 			{
 				own = plane_count;
@@ -683,12 +731,34 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 		LimbBody_Add(build, cut, own_seg->radius * scale * 0.8f, 1.0f);
 		if (SaberSlice_IsTorso(own_slot))
 		{
-			// through the trunk: every joint on the far side. The trunk with the shoulders and the neck's foot is the
+			// through the trunk: the spine's and the neck's joints on the far side, and of every arm and leg what goes
+			// with that side as it is drawn (LimbBody_ChainSide). The trunk with the shoulders and the neck's foot is the
 			// root; arms and head hang on it.
+			const limbBody_t* had = LimbBody_Of(ent);
 			for (int c = 0; c < LIMB_CHAIN_COUNT; c++)
 			{
 				build->root_joints = c == 5 ? 99 : 1;
 				build->chain_before = -1;
+				if (c < 4)
+				{
+					// (found once, when the piece is first built - as the renderer decides when the cut is first drawn: the
+					// pose still blends for a moment after the cut, and a joint near the plane would change sides)
+					const int with = had && had->chainKnown ? had->chainWith[c] : LimbBody_ChainSide(ent, c, planes, signs, plane_slot, plane_count);
+					build->chain_with[c] = static_cast<signed char>(with);
+					if (with == 3)
+					{
+						LimbBody_AddChain(ent, build, c, 0, chain_end[c], nullptr, nullptr, 0, scale);
+					}
+					else if (with == 1)
+					{
+						LimbBody_AddChain(ent, build, c, 0, chain_end[c] < 1 ? chain_end[c] : 1, nullptr, nullptr, 0, scale); // the shoulder's cap
+					}
+					else if (with == 2)
+					{
+						LimbBody_AddChain(ent, build, c, 1, chain_end[c], nullptr, nullptr, 0, scale); // forearm and hand alone
+					}
+					continue;
+				}
 				LimbBody_AddChain(ent, build, c, 0, chain_end[c], planes, signs, plane_count, scale);
 			}
 		}
@@ -1414,6 +1484,11 @@ static void LimbBody_Wire(gentity_t* ent, limbBody_t* b, const limbBuild_t* buil
 {
 	b->count = build->count;
 	b->scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
+	if (build->chain_with[0] >= 0)
+	{
+		memcpy(b->chainWith, build->chain_with, sizeof(b->chainWith));
+		b->chainKnown = qtrue;
+	}
 	b->limp = qfalse;
 	for (int i = 0; i < build->count; i++)
 	{
