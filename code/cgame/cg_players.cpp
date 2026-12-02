@@ -17276,7 +17276,8 @@ qboolean CG_FootIKActive(const int ent_num)
 
 // the numbers for the renderer (z and the normals in model space; weight 0 = nothing from now on)
 static void CG_FootIKSend(gentity_t* gent, const float weight, const float drop, const float lift_l, const float lift_r,
-	const vec3_t normal_l, const vec3_t normal_r, const float hip_roll = 0.0f, const float lean_forward = 0.0f, const float lean_side = 0.0f)
+	const vec3_t normal_l, const vec3_t normal_r, const float hip_roll = 0.0f, const float lean_forward = 0.0f, const float lean_side = 0.0f,
+	const qboolean debug_knee = qfalse)
 {
 	CGhoul2Info* info = &gent->ghoul2[gent->playerModel];
 	mdxaBone_t m = {};
@@ -17286,8 +17287,9 @@ static void CG_FootIKSend(gentity_t* gent, const float weight, const float drop,
 	m.matrix[0][2] = hip_roll; // degrees: the pelvis rolls (the left hip up), the spine takes it back
 	m.matrix[1][2] = lean_forward;
 	m.matrix[2][2] = lean_side; // to his right
+	m.matrix[0][1] = debug_knee ? 1.0f : 0.0f; // the renderer prints a KNIE line per solved leg
 	gi.G2API_SetBoneAnglesMatrix(info, cg_footIkPelvis, m, BONE_FOOT_IK, cgs.model_draw, 0, cg.time);
-	m.matrix[0][2] = m.matrix[1][2] = m.matrix[2][2] = 0.0f;
+	m.matrix[0][2] = m.matrix[1][2] = m.matrix[2][2] = m.matrix[0][1] = 0.0f;
 	m.matrix[2][0] = 1.0f; // an offset from the animation's ankle
 	m.matrix[2][3] = lift_l;
 	m.matrix[0][1] = normal_l[0];
@@ -17928,7 +17930,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		|| fabsf(use_side) > 0.05f)
 	{
 		CG_FootIKSend(gent, 1.0f, use_drop / model_scale, use_lift[0] / model_scale, use_lift[1] / model_scale, model_normal[0], model_normal[1],
-			use_roll, use_pitch, use_side);
+			use_roll, use_pitch, use_side, cg_footIKDebug.integer > 1 && num == 0 ? qtrue : qfalse);
 		st.sent = qtrue;
 	}
 	else if (st.sent)

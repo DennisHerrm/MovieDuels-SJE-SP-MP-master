@@ -737,22 +737,32 @@ class CBoneCache
 				toe[i] = mFootIkLean[0][i] * tilted[0] + mFootIkLean[1][i] * tilted[1] + mFootIkLean[2][i] * tilted[2];
 			}
 		}
+		// (Trusted only while the foot lies about flat and does not point backwards. In a gait it does both: at the
+		// push-off the toes point down, kicked up behind in a run they point backwards - laid flat such a foot "points"
+		// anywhere. Then: the model's forward.)
 		toe[2] = 0.0f;
-		float ltoe = sqrtf(toe[0] * toe[0] + toe[1] * toe[1]);
-		if (!(ltoe >= 0.3f))
-		{
-			toe[0] = 1.0f; // the foot points up or down: the model's forward
-			toe[1] = 0.0f;
-		}
-		else
+		const float ltoe = sqrtf(toe[0] * toe[0] + toe[1] * toe[1]);
+		float trust = (ltoe - 0.3f) / 0.3f;
+		trust = trust < 0.0f ? 0.0f : trust > 1.0f ? 1.0f : trust;
+		if (ltoe >= 0.001f)
 		{
 			toe[0] /= ltoe;
 			toe[1] /= ltoe;
-			if (toe[0] < 0.5f)
-			{
-				toe[0] = 0.5f;
-				toe[1] = toe[1] < 0.0f ? -0.866f : 0.866f;
-			}
+			const float ahead = toe[0] / 0.5f; // 60 degrees off the model's forward and more: less and less
+			trust *= ahead < 0.0f ? 0.0f : ahead > 1.0f ? 1.0f : ahead;
+		}
+		toe[0] = 1.0f + (toe[0] - 1.0f) * trust;
+		toe[1] *= trust;
+		const float lflat = sqrtf(toe[0] * toe[0] + toe[1] * toe[1]);
+		if (lflat >= 0.001f)
+		{
+			toe[0] /= lflat;
+			toe[1] /= lflat;
+		}
+		else
+		{
+			toe[0] = 1.0f;
+			toe[1] = 0.0f;
 		}
 		const float toe_along = toe[0] * u[0] + toe[1] * u[1];
 		const float front[3] = { toe[0] - toe_along * u[0], toe[1] - toe_along * u[1], -toe_along * u[2] };
@@ -762,11 +772,14 @@ class CBoneCache
 		{
 			return; // no side to bend to
 		}
+		// How much the animation's own side counts: by how clear the animation's bend is, and by that alone - under half
+		// a unit off its own leg's line none of it, from 2 units all of it. A leg the animation bends (every leg of a
+		// gait) keeps the animation's knee, however far its ankle is raised. (Up to step 10 the foot's "forward" took
+		// over the more the IK shortened a leg - on stairs, of all places, where a gait's foot points anywhere: "beim
+		// hoch und runterlaufen knicken die knie wieder weg", DH.)
 		const float animated = sqrtf((a[0] - h[0]) * (a[0] - h[0]) + (a[1] - h[1]) * (a[1] - h[1]) + (a[2] - h[2]) * (a[2] - h[2]));
-		float to_front = (animated - dc - 1.0f) / 5.0f; // shortened by 1 unit: the animation's side still; by 6: all forward
-		to_front = to_front < 0.0f ? 0.0f : to_front > 1.0f ? 1.0f : to_front;
-		float own = bend / 1.5f; // how clear the animation's own bend is
-		own = (own > 1.0f ? 1.0f : own) * (1.0f - to_front);
+		float own = (bend - 0.5f) / 1.5f;
+		own = own < 0.0f ? 0.0f : own > 1.0f ? 1.0f : own;
 		if (!has_front)
 		{
 			own = 1.0f; // the leg points straight ahead (a kick): nothing "forward" square to it
@@ -795,6 +808,15 @@ class CBoneCache
 		v[0] /= lside;
 		v[1] /= lside;
 		v[2] /= lside;
+		{
+			// (the game asks for a line per solved leg: cg_footIKDebug)
+			float pelvis_weight = 0.0f;
+			const boneInfo_t* pelvis_given = FootIkGiven(mFootIkPelvis, &pelvis_weight);
+			if (pelvis_given && pelvis_given->matrix.matrix[0][1] > 0.5f)
+			{
+				Com_Printf("KNIE leg %d bend %.2f short %.2f own %.2f pole %.2f %.2f %.2f toe %.2f %.2f\n", leg, bend, animated - dc, own, v[0], v[1], v[2], toe[0], toe[1]);
+			}
+		}
 		float ca = (la * la + dc * dc - lb * lb) / (2.0f * la * dc);
 		ca = ca > 1.0f ? 1.0f : ca < -1.0f ? -1.0f : ca;
 		const float sa = sqrtf(1.0f - ca * ca);
