@@ -1978,13 +1978,16 @@ int g_deathImpulseRagTime[MAX_GENTITIES]; // until when a thrown body starts its
 
 static qboolean G_RagGripped(const gentity_t* ent)
 {
-	if (ent->client->ps.eFlags & EF_FORCE_GRIPPED)
+	// DH 2026-12-02: Force Grasp holds a body as Force Grip does (the grasped flag; the player's FP_GRASP on the same
+	// entity field). Only the grip was known here: a body lifted with Force Grasp kept its ragdoll off and was carried
+	// stiff in the pose it lay in.
+	if (ent->client->ps.eFlags & (EF_FORCE_GRIPPED | EF_FORCE_GRASPED))
 	{
 		return qtrue;
 	}
 	const gentity_t* player = &g_entities[0];
 	return static_cast<qboolean>(player->inuse && player->client
-		&& player->client->ps.forcePowersActive & 1 << FP_GRIP
+		&& player->client->ps.forcePowersActive & (1 << FP_GRIP | 1 << FP_GRASP)
 		&& player->client->ps.forceGripEntityNum == ent->s.number);
 }
 
