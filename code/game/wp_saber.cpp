@@ -35991,7 +35991,7 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const vec3_t dir)
 // hit its box (low, round its origin: not where the legs lie) and no part lay near the aim. A dead body that has been
 // cut is looked for in the same way now, at its pelvis, knees and feet (and its chest while it has one), and a part at
 // every point of its body: what lies nearest to the crosshair is taken. g_gripCutBodies 0 = parts only, by their
-// origin, as before.
+// origin, as before. (Later that day: a WHOLE dead body is looked for too - WP_GripTakesBody.)
 extern int G_LimbBodyPoints(const gentity_t* ent, vec3_t* out, int most); // g_combat.cpp (g_limbbody.h)
 extern qboolean G_LimbHoldTo(gentity_t* ent, const vec3_t eye, const vec3_t aim, const vec3_t to);
 extern qboolean G_LimbHoldEnd(gentity_t* ent);
@@ -36024,6 +36024,64 @@ static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
 		}
 	}
 	return cut;
+}
+
+// DH 2026-12-02 ("ich habe gerade einen vollen ragdoll body genommen und rum geschleudert und nachdem er auf dem boden
+// aufprallte. Konnte ich ihn nicht mehr anheben"): a WHOLE dead body was only taken as his enemy of the moment or when
+// the straight trace from his hand hit its box - 16 high on the floor, and the hand's ray comes down in front of what he
+// looks at. Every dead body is looked for near his aim now. Not the bodies ForceGrip / ForceGrasp send away anyway (the
+// lists below in those functions - for the living; kept the same here): such a body near his aim would only stand in
+// the way of something that can be taken.
+static qboolean WP_GripTakesBody(const gentity_t* self, const gentity_t* ent)
+{
+	if (char_is_force_user_attacker(ent) || jedi_jedi_master_high(ent))
+	{
+		return qfalse;
+	}
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_GALAKMECH:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_ATST:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+	case CLASS_SAND_CREATURE:
+	case CLASS_GONK:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROTOCOL:
+	case CLASS_SABER_DROID:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_PROBE:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_SENTRY:
+	case CLASS_INTERROGATOR:
+	case CLASS_SITHLORD:
+	case CLASS_DESANN:
+	case CLASS_VADER:
+	case CLASS_KYLE:
+	case CLASS_GALEN:
+	case CLASS_TAVION:
+	case CLASS_YODA:
+	case CLASS_LUKE:
+		return qfalse;
+	case CLASS_REBORN:
+	case CLASS_BOC:
+	case CLASS_SHADOWTROOPER:
+	case CLASS_ALORA:
+	case CLASS_JEDI:
+	case CLASS_AHSOKA:
+	case CLASS_PROJECTION:
+	case CLASS_GROGU:
+		return ent->NPC && ent->NPC->rank > RANK_CIVILIAN && self->client->ps.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2 ? qfalse : qtrue;
+	default:
+		return qtrue;
+	}
 }
 
 static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
@@ -36071,11 +36129,11 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 		else
 		{
 			qboolean trunk = qfalse;
-			if (!cut_bodies->integer || ent->health > 0 || !WP_GripBodyIsCut(ent, &trunk)
-				|| ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE)
+			if (!cut_bodies->integer || ent->health > 0 || ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE || !WP_GripTakesBody(self, ent))
 			{
 				continue;
 			}
+			const qboolean cut = WP_GripBodyIsCut(ent, &trunk); // (a whole body too, DH 2026-12-02 - WP_GripTakesBody)
 			const renderInfo_t* at = &ent->client->renderInfo; // (where it is DRAWN - a ragdoll's legs are not where its box is)
 			VectorCopy(at->crotchPoint, points[0]);
 			VectorCopy(at->footLPoint, points[1]);
@@ -36091,12 +36149,21 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 				VectorCopy(at->torsoPoint, points[count]);
 				count++;
 			}
+			if (!cut)
+			{
+				VectorCopy(at->headPoint, points[count]);
+				count++;
+			}
 		}
 		float own_dot = 0.94f, own_dist = 0.0f; // within about 20 degrees of his aim
 		qboolean own = qfalse;
 		for (int p = 0; p < count; p++)
 		{
 			vec3_t dir = {}, see = {};
+			if (VectorCompare(points[p], vec3_origin))
+			{
+				continue; // (a body that has not been drawn yet has no drawn points)
+			}
 			VectorSubtract(points[p], self->client->renderInfo.eyePoint, dir);
 			const float dist = VectorNormalize(dir);
 			if (dist > FORCE_GRIP_DIST || dist < 1.0f || DotProduct(dir, forward) <= own_dot)
