@@ -36015,7 +36015,9 @@ static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
 		if (ent->locationDamage[place] >= Q3_INFINITE)
 		{
 			cut = qtrue;
-			if (place == HL_WAIST)
+			// (a body with saber slices is judged by its slices alone - G_SaberSlice marks the blow's hit location here
+			// too, and that is not where the slice went: g_main.cpp G_RagGoneEffectors)
+			if (place == HL_WAIST && !ent->saberSliceCount)
 			{
 				*trunk = qtrue;
 			}

@@ -2062,6 +2062,14 @@ static int G_RagGoneEffectors(const gentity_t* ent)
 		default: break;
 		}
 	}
+	if (ent->saberSliceCount > 0)
+	{
+		// A body with saber slices is judged by its slices alone: G_SaberSlice also marks the blow's HIT LOCATION in
+		// locationDamage (so the classic dismemberment leaves it alone), and that is not where the slice went - a blow
+		// booked on the waist very often slices a thigh or an arm. Read as "the chest is gone" it switched the upper
+		// body of a body that still has one out of its ragdoll (DH 2026-12-02).
+		return gone;
+	}
 	if (ent->locationDamage[HL_HAND_RT] >= Q3_INFINITE) gone |= CRagDollParams::RE_RHAND;
 	if (ent->locationDamage[HL_HAND_LT] >= Q3_INFINITE) gone |= CRagDollParams::RE_LHAND;
 	if (ent->locationDamage[HL_ARM_RT] >= Q3_INFINITE) gone |= arm_r | CRagDollParams::RE_RHUMEROUS;
