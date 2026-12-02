@@ -768,19 +768,53 @@ static inline unsigned long long R_SliceDecide(TBoneCache& bones, const mdxaHead
 // skeleton has no such cut (everything stays)
 static inline bool R_SliceModesOwned(const mdxaHeader_t* gla, const int b, const unsigned long long owned, const int most, unsigned char* mode)
 {
+	// (kept: a cut body is drawn every frame and the same few cuts are asked for again and again - by skeleton, slot and
+	// owners; the skeleton also by its name and size, in case its address is used again for another one)
+	struct kept_t
+	{
+		const mdxaHeader_t* gla;
+		int slot, most, numBones;
+		unsigned long long owned;
+		char name[MAX_QPATH];
+		unsigned char mode[SLICE_MAX_BONES];
+	};
+	static kept_t kept[32];
+	static int next = 0;
+
 	const sliceSkelInfo_t* info = R_SliceSkelInfo(gla);
 	if (b < 0 || b >= SABERSLICE_SLOT_COUNT || info->anchor[b] < 0)
 	{
 		memset(mode, SLICE_KEEP, SLICE_MAX_BONES);
 		return false;
 	}
+	for (const kept_t& k : kept)
+	{
+		if (k.gla == gla && k.slot == b && k.owned == owned && k.most == most && k.numBones == gla->numBones
+			&& !Q_stricmp(k.name, gla->name))
+		{
+			memcpy(mode, k.mode, SLICE_MAX_BONES);
+			return true;
+		}
+	}
+	kept_t& k = kept[next];
+	next = (next + 1) % 32;
+	k.gla = nullptr; // (not to be found while it is made)
+	memset(k.mode, SLICE_KEEP, sizeof(k.mode));
 	sliceCut_t setup;
 	R_SliceCutSetup(gla, info, b, setup);
 	R_SliceResolve(gla, setup, [&](const int i)
 		{
-			const int k = setup.rank[i];
-			return k >= 0 && k < most && (owned >> k & 1) != 0;
-		}, mode);
+			const int r = setup.rank[i];
+			return r >= 0 && r < most && (owned >> r & 1) != 0;
+		}, k.mode);
+	k.slot = b;
+	k.most = most;
+	k.numBones = gla->numBones;
+	k.owned = owned;
+	memcpy(k.name, gla->name, sizeof(k.name));
+	k.name[sizeof(k.name) - 1] = 0;
+	k.gla = gla;
+	memcpy(mode, k.mode, SLICE_MAX_BONES);
 	return true;
 }
 

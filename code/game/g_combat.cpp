@@ -3558,10 +3558,45 @@ qboolean G_SaberSliceBoneModes(gentity_t* ent, const int cut, const char* const*
 	{
 		return qfalse;
 	}
+	// (the numbers of the bones asked for, kept per skeleton and list of names - this is asked every game frame for every
+	// cut body in ragdoll. LimbBody_Gla's skeletons stay where they are for good.)
+	constexpr int MOST_NAMES = 24;
+	static struct
+	{
+		const mdxaHeader_t* gla;
+		const char* const* bones;
+		int count;
+		short index[MOST_NAMES];
+	} s_sliceBoneIndex[4];
+	static int s_sliceBoneIndexNext = 0;
+	const short* index = nullptr;
+	for (const auto& known : s_sliceBoneIndex)
+	{
+		if (known.gla == gla && known.bones == bones && known.count == count)
+		{
+			index = known.index;
+		}
+	}
+	if (!index)
+	{
+		if (count > MOST_NAMES)
+		{
+			return qfalse;
+		}
+		auto& fresh = s_sliceBoneIndex[s_sliceBoneIndexNext];
+		s_sliceBoneIndexNext = (s_sliceBoneIndexNext + 1) % 4;
+		fresh.gla = gla;
+		fresh.bones = bones;
+		fresh.count = count;
+		for (int k = 0; k < count; k++)
+		{
+			fresh.index[k] = static_cast<short>(R_SliceFindBone(gla, bones[k]));
+		}
+		index = fresh.index;
+	}
 	for (int k = 0; k < count; k++)
 	{
-		const int i = R_SliceFindBone(gla, bones[k]);
-		modes[k] = i >= 0 ? static_cast<signed char>(mode[i]) : static_cast<signed char>(-1);
+		modes[k] = index[k] >= 0 ? static_cast<signed char>(mode[index[k]]) : static_cast<signed char>(-1);
 	}
 	return qtrue;
 }
