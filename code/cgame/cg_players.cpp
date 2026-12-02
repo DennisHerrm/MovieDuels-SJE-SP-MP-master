@@ -17137,8 +17137,8 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 //   STANDING (a stand / stance clip, still): the ground is looked for at spots held while he stands. A foot whose
 //     ground changes by a step (an NPC turning on a step's edge) takes a small step: an arc on top of the change.
 //     The pelvis comes down to the lower ground, but not so far that the foot on the higher ground had to be raised
-//     by more than FOOTIK_STAND_MAX_LIFT (cg_footIKStandLift) - with one foot a high step lower he sank a whole step
-//     and sat on a folded leg; the lower foot hangs the rest. The pelvis rolls towards the foot that stands higher
+//     by more than FOOTIK_STAND_MAX_LIFT (cg_footIKStandLift; a step's height: both feet stand - with less the
+//     lower foot hangs the rest in the air). The pelvis rolls towards the foot that stands higher
 //     (at most FOOTIK_MAX_HIP_ROLL degrees), the spine takes the roll back.
 //   A stand clip while he still slides (he has just stopped) counts as moving - or the IK went out and came in again
 //     within a third of a second: up he came and sank back.
@@ -17181,7 +17181,8 @@ static vmCvar_t cg_footIKLean;
 
 constexpr float FOOTIK_MAX_DROP = 18.0f;        // the pelvis comes down by at most this (a step is 18)
 constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is never raised by more than this
-constexpr float FOOTIK_STAND_MAX_LIFT = 10.0f;  // standing: an ankle is raised by at most this (thigh + shin are 29: with 16 the leg is folded)
+constexpr float FOOTIK_STAND_MAX_LIFT = 18.0f;  // standing: an ankle is raised by at most this. (10 for an hour on 2.12.: the lower leg then
+                                                // hung straight in the air over a step of 16 - DH: "streckt das rechte Bein zu sehr durch".)
 constexpr float FOOTIK_TRACE_UP = 20.0f;        // the ground is looked for from this far above the box's bottom
 constexpr float FOOTIK_RATE = 10.0f;            // standing: how fast drop and lift follow, per second
 constexpr float FOOTIK_SETTLE_RATE = 20.0f;     // ... in the first moment after he has stopped ...
@@ -17392,7 +17393,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Register(&cg_footIKDebug, "cg_footIKDebug", "0", 0);
 		cgi_Cvar_Register(&cg_footIKRunDrop, "cg_footIKRunDrop", "1", 0);
 		cgi_Cvar_Register(&cg_footIKMoveLift, "cg_footIKMoveLift", "9", 0);
-		cgi_Cvar_Register(&cg_footIKStandLift, "cg_footIKStandLift", "10", 0);
+		cgi_Cvar_Register(&cg_footIKStandLift, "cg_footIKStandLift", "18", 0);
 		cgi_Cvar_Register(&cg_footIKLean, "cg_footIKLean", "1", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
