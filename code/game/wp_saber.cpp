@@ -13279,7 +13279,7 @@ constexpr int SABER_BODY_DAMAGE_INTERVAL = 500; // Yoda's throw stuck in a livin
 static int s_saberBodyDamage[MAX_GENTITIES]; // by saber entity: the damage that repeats (0 = none, a corpse)
 static int s_saberBodyNextDamage[MAX_GENTITIES]; // by saber entity: when it next repeats
 static int s_saberBodyNextPrint[MAX_GENTITIES]; // by saber entity: next g_DebugSaberCombat placement print (2026-11-01)
-static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut, no ragdoll)
+static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut)
 static int s_saberNoCutEnt = ENTITYNUM_NONE; // this hit's victim, when the throw sticks in it if the hit kills
 static int s_saberNoCutTime = -1;
 
@@ -13289,8 +13289,8 @@ static void WP_SaberBodyNoCutThisHit(const gentity_t* victim)
 	s_saberNoCutTime = level.time;
 }
 
-// DH 2026-11-01: a body a thrown saber sticks in (or is stuck in) dies a normal death: no saber cut, no dismemberment
-// (g_combat.cpp G_DoDismemberment) and no ragdoll (g_main.cpp G_RagDoll)
+// DH 2026-11-01: a body a thrown saber sticks in (or is stuck in): no saber cut, no dismemberment (g_combat.cpp
+// G_DoDismemberment). (It was no ragdoll either until 2026-12-02: g_main.cpp G_RagDoll, g_saberStuckRag.)
 qboolean WP_SaberBodyNoCut(const gentity_t* body)
 {
 	if (!body)
@@ -13368,6 +13368,10 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 	{//the ragdoll is placed with ps.origin and the entity's render angles (cgame calls G_RagDoll with lerpAngles every frame)
 		VectorCopy(cg_entities[victim->s.number].lerpAngles, angles);
 		VectorCopy(victim->client->ps.origin, model_org);
+		// DH 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
+		// not at the entity's origin
+		extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+		G_RagGripSwingPlace(victim, model_org);
 	}
 	else
 	{
@@ -13416,10 +13420,10 @@ static qboolean WP_SaberBodyCanStick(gentity_t* owner, gentity_t* victim)
 	return WP_SaberBodyBoneFrame(victim, org, axis);
 }
 
-// puts the saber where it sits in the body now (the body moves, falls, ragdolls)
-static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
+// where a saber that is stuck in a body sits now: the hilt's place and the saber's angles ('org': the chest bone's place)
+static qboolean WP_SaberBodyStuckAt(gentity_t* saber, vec3_t hilt, vec3_t angles, vec3_t org)
 {
-	vec3_t org = {}, axis[3] = {}, hilt = {}, blade_dir = {}, angles{};
+	vec3_t axis[3] = {}, blade_dir = {};
 
 	if (!WP_SaberBodyBoneFrame(saber->activator, org, axis))
 	{
@@ -13439,6 +13443,40 @@ static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
 	angles[PITCH] = atan2(horiz, blade_dir[2]) * (180.0f / M_PI);
 	angles[YAW] = atan2(blade_dir[1], blade_dir[0]) * (180.0f / M_PI);
 	angles[ROLL] = 0;
+	return qtrue;
+}
+
+// DH 2026-12-02, cg_ents.cpp (CG_General): where a saber that is stuck in a RAGDOLL is drawn - by the body's bones of
+// this frame. The game puts the saber's entity there ten times a second (WP_SaberBallisticsThink): on a body that hangs
+// in a grip and swings, the saber trailed behind its wound. qfalse: 'origin' and 'angles' are left as they are
+qboolean WP_SaberBodyStuckDrawn(gentity_t* saber, vec3_t origin, vec3_t angles)
+{
+	if (!saber || !saber->inuse || !saber->activator || !saber->owner || !saber->owner->client
+		|| saber->owner->client->ps.saberEntityNum != saber->s.number
+		|| saber->owner->client->ps.saberEntityState != SES_STUCK_BODY
+		|| !saber->activator->inuse || !saber->activator->client || !saber->activator->client->isRagging)
+	{
+		return qfalse;
+	}
+	vec3_t hilt = {}, turned = {}, bone_org = {};
+	if (!WP_SaberBodyStuckAt(saber, hilt, turned, bone_org))
+	{
+		return qfalse;
+	}
+	VectorCopy(hilt, origin);
+	VectorCopy(turned, angles);
+	return qtrue;
+}
+
+// puts the saber where it sits in the body now (the body moves, falls, ragdolls)
+static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
+{
+	vec3_t org = {}, hilt = {}, angles{};
+
+	if (!WP_SaberBodyStuckAt(saber, hilt, angles, org))
+	{
+		return qfalse;
+	}
 
 	G_SetOrigin(saber, hilt);
 	G_SetAngles(saber, angles);
@@ -13531,7 +13569,7 @@ static void WP_SaberTryStickInBody(gentity_t* owner, gentity_t* victim, const ve
 	}
 
 	saber->activator = victim;
-	s_saberInBody[victim->s.number] = saber->s.number + 1; // no cut, no ragdoll for this body (WP_SaberBodyNoCut)
+	s_saberInBody[victim->s.number] = saber->s.number + 1; // no cut for this body (WP_SaberBodyNoCut)
 	saber->attackDebounceTime = level.time + Q_irand(2000, 5000);
 	saber->painDebounceTime = 0;
 	// still alive (Yoda's throw): the hit repeats while it is stuck

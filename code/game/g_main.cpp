@@ -2689,10 +2689,22 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 		return qfalse;
 	}
 
-	if (!ent->client->isRagging && WP_SaberBodyNoCut(ent))
-	{// a thrown saber is stuck in this body: a normal death, never a ragdoll, also after it falls out (DH 2026-11-01)
-		ent->client->noRagTime = -1;
-		return qfalse;
+	{
+		// DH 2026-12-02 (his word: "wenn er stirbt waehrend das lichtschwert in ihm ist muss es dennoch ragdollen, trotz
+		// lichtschwert"): a body a thrown saber is stuck in becomes a ragdoll as any other body does. Since 2026-11-01
+		// it died a normal death and never was one, also after the saber had fallen out: lifted with the grip and killed
+		// by the throw, it was carried stiff in its death animation - a plank lying in the air. The saber goes with the
+		// ragdoll's chest (wp_saber.cpp WP_SaberBodyBoneFrame). g_saberStuckRag 0 = as before.
+		static cvar_t* stuck_rag = nullptr;
+		if (!stuck_rag)
+		{
+			stuck_rag = gi.cvar("g_saberStuckRag", "1", 0);
+		}
+		if (!stuck_rag->integer && !ent->client->isRagging && WP_SaberBodyNoCut(ent))
+		{
+			ent->client->noRagTime = -1;
+			return qfalse;
+		}
 	}
 
 	VectorCopy(forcedAngles, G2Angles);

@@ -416,6 +416,14 @@ static void CG_General(centity_t* cent)
 		return;
 	}
 
+	if (cent->gent && cent->gent->activator)
+	{
+		// DH 2026-12-02: a thrown saber that is stuck in a body which has become a ragdoll is drawn by the body's bones
+		// of this frame (the game moves the saber's entity ten times a second only)
+		extern qboolean WP_SaberBodyStuckDrawn(gentity_t* saber, vec3_t origin, vec3_t angles); // wp_saber.cpp
+		WP_SaberBodyStuckDrawn(cent->gent, cent->lerpOrigin, cent->lerpAngles);
+	}
+
 	memset(&ent, 0, sizeof ent);
 
 	// set frame
