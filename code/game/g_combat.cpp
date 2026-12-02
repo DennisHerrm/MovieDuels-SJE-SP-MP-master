@@ -3507,6 +3507,17 @@ static cvar_t* G_SaberSliceCvar()
 	return cv;
 }
 
+// DH 2026-12-03: g_saberSliceGone 1 - a part of the body an earlier cut took away is not cut again (0 = as before)
+static cvar_t* G_SaberSliceGoneCvar()
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_saberSliceGone", "1", CVAR_ARCHIVE);
+	}
+	return cv;
+}
+
 // bone position and matrix the way the game sees the body
 static qboolean G_SaberSliceBoltMatrix(gentity_t* ent, const int bolt, mdxaBone_t* matrix)
 {
@@ -3767,6 +3778,15 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		return qfalse;
 	}
 
+	// DH 2026-12-03 (his video 23:16: "ein Bein aufgehoben und ein Stueck vom Koerper ist mit aufgehoben worden"): a
+	// segment an earlier cut took away is not cut again. The saber's trace hits the body's whole model, the cut-away side
+	// too: a thrown saber that went on through where the leg or the upper body had been cut the stump a second time, and
+	// the new piece was the thin slab between the two cuts - a loose dark shard beside the body that the grip could take.
+	// Who has what is the cuts' own decision (their owners - what the body is drawn with).
+	static limbOwned_t s_bodyHas;
+	const qboolean body_has_known = ent->saberSliceCount > 0 && G_SaberSliceGoneCvar()->integer && LimbBody_Owned(ent, &s_bodyHas)
+		? qtrue : qfalse;
+
 	// pick the bone segment nearest the contact point (this skeleton's segments from the cut table)
 	const float scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
 	int best_bone = -1;
@@ -3792,6 +3812,10 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		if (already)
 		{
 			continue;
+		}
+		if (body_has_known && !LimbBody_OwnedJoint(ent, &s_bodyHas, seg->bone))
+		{
+			continue; // (it went with an earlier cut's piece)
 		}
 		const float score = G_SaberSliceSegmentDist(s_saberSliceHit.point, joint, child, nullptr) - seg->radius * scale;
 		if (score < best_score)

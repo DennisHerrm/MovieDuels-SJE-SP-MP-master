@@ -6541,6 +6541,30 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 		return qfalse; // the piece gets the body's cuts plus its own
 	}
 
+	// DH 2026-12-03 (as SP): a segment an earlier cut took away is not cut again - the saber's trace hits the body's whole
+	// model, the cut-away side too, and a second cut through a stump made a piece of the thin slab between the two cuts.
+	// MP keeps no owners: an earlier cut's plane decides for its own limb's next segment, and for everything after a trunk
+	// or neck cut.
+	float gone_plane[4][4] = { { 0 } };
+	const saberSliceSeg_t* gone_seg[4] = { NULL };
+	int gone_slot[4] = { 0 };
+	int gone_count = 0;
+	if (g_saberSliceGone.integer)
+	{
+		for (int k = 0; k < ent->saberSliceCount && k < 4; k++)
+		{
+			const saberSliceSeg_t* seg_k = SaberSlice_FindSeg(ent->saberSliceGoneSlot[k], G_SaberSliceHasBone, ent);
+			mdxaBone_t m_k = { 0 };
+			if (seg_k && G_SaberSliceBoltMatrix(ent, trap->G2API_AddBolt(ent->ghoul2, 0, seg_k->bone), &m_k)
+				&& SaberSlice_PlaneFromBone((const float(*)[4])m_k.matrix, ent->saberSliceGonePlane[k], gone_plane[gone_count]))
+			{
+				gone_seg[gone_count] = seg_k;
+				gone_slot[gone_count] = ent->saberSliceGoneSlot[k];
+				gone_count++;
+			}
+		}
+	}
+
 	// pick the bone segment nearest the contact point (this skeleton's segments from the cut table)
 	const float scale = ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f;
 	int best_bone = -1;
@@ -6556,6 +6580,19 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 		}
 		const saberSliceSeg_t* seg = SaberSlice_FindSeg(b, G_SaberSliceHasBone, ent);
 		if (!seg || !G_SaberSliceBonePos(ent, seg->bone, joint) || !G_SaberSliceBonePos(ent, seg->child, child))
+		{
+			continue;
+		}
+		qboolean gone = qfalse;
+		for (int k = 0; k < gone_count && !gone; k++)
+		{
+			if ((SaberSlice_IsTorso(gone_slot[k]) || SaberSlice_IsNeck(gone_slot[k]) || !Q_stricmp(seg->bone, gone_seg[k]->child))
+				&& DotProduct(gone_plane[k], joint) - gone_plane[k][3] > 1.0f)
+			{
+				gone = qtrue; // (it went with that cut's piece)
+			}
+		}
+		if (gone)
 		{
 			continue;
 		}
@@ -6722,6 +6759,11 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	}
 	trap->LinkEntity((sharedEntity_t*)piece);
 
+	if (ent->saberSliceCount >= 0 && ent->saberSliceCount < 4)
+	{
+		ent->saberSliceGoneSlot[ent->saberSliceCount] = best_bone;
+		memcpy(ent->saberSliceGonePlane[ent->saberSliceCount], bone_plane, sizeof(bone_plane));
+	}
 	ent->saberSliceCount++;
 	ent->saberSliceBones |= 1 << best_bone;
 

@@ -575,6 +575,10 @@ struct gentity_s
 	int saberSliceCount;
 	int saberSliceBones; // bit per SABERSLICE_BONE_* already cut
 	int saberSliceSpawn; // ps.persistant[PERS_SPAWN_COUNT] when the cuts were made
+	// DH 2026-12-03: each cut's slot and plane (in its anchor bone's space), so that a part an earlier cut took away is
+	// not cut again (G_SaberSlice, g_saberSliceGone). 4 = MAX_SABER_SLICES
+	int saberSliceGoneSlot[4];
+	float saberSliceGonePlane[4][4];
 };
 
 #define DAMAGEREDIRECT_HEAD		1
