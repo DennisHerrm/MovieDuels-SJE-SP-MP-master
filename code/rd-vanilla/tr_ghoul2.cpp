@@ -473,8 +473,33 @@ class CBoneCache
 		// Menschen"). So the more the leg is shortened against the animation, and the less the animation bends it by
 		// itself, the more the knee goes where the figure faces (model +x, square to hip -> target): forward and up,
 		// as a man lifts his knee onto a step.
-		const float along = hk[0] * u[0] + hk[1] * u[1] + hk[2] * u[2];
-		float v[3] = { hk[0] - along * u[0], hk[1] - along * u[1], hk[2] - along * u[2] };
+		// (The animation's side is measured on the animation's own leg - hip -> ankle as animated - and turned back with
+		// the pelvis' lean; only then it is made square to hip -> target. Measured against hip -> target a leg that
+		// merely hangs on a pelvis rolled by 8 degrees had its knee 2 units "out to the side", under a pelvis leaning
+		// forward 1.8 units "behind": the straight leg he stands on bowed sideways, up a slope a knee went backwards -
+		// DH: "eventuell geht das Knie auch in die falsche Richtung".)
+		float side[3] = { hk[0], hk[1], hk[2] };
+		const float leg_line[3] = { a[0] - h[0], a[1] - h[1], a[2] - h[2] };
+		const float lline_sq = leg_line[0] * leg_line[0] + leg_line[1] * leg_line[1] + leg_line[2] * leg_line[2];
+		if (lline_sq >= 0.0001f)
+		{
+			const float on_line = (hk[0] * leg_line[0] + hk[1] * leg_line[1] + hk[2] * leg_line[2]) / lline_sq;
+			for (int i = 0; i < 3; i++)
+			{
+				side[i] = hk[i] - on_line * leg_line[i];
+			}
+		}
+		const float bend = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]); // the knee off its own leg's line
+		if (lean)
+		{
+			const float tilted[3] = { side[0], side[1], side[2] };
+			for (int i = 0; i < 3; i++)
+			{
+				side[i] = mFootIkLean[0][i] * tilted[0] + mFootIkLean[1][i] * tilted[1] + mFootIkLean[2][i] * tilted[2];
+			}
+		}
+		const float along = side[0] * u[0] + side[1] * u[1] + side[2] * u[2];
+		float v[3] = { side[0] - along * u[0], side[1] - along * u[1], side[2] - along * u[2] };
 		const float lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 		const float front[3] = { 1.0f - u[0] * u[0], -u[0] * u[1], -u[0] * u[2] };
 		const float lfront = sqrtf(front[0] * front[0] + front[1] * front[1] + front[2] * front[2]);
@@ -486,7 +511,7 @@ class CBoneCache
 		const float animated = sqrtf((a[0] - h[0]) * (a[0] - h[0]) + (a[1] - h[1]) * (a[1] - h[1]) + (a[2] - h[2]) * (a[2] - h[2]));
 		float to_front = (animated - dc - 1.0f) / 5.0f; // shortened by 1 unit: the animation's side still; by 6: all forward
 		to_front = to_front < 0.0f ? 0.0f : to_front > 1.0f ? 1.0f : to_front;
-		float own = lv / 1.5f; // how clear the animation's own bend is
+		float own = bend / 1.5f; // how clear the animation's own bend is
 		own = (own > 1.0f ? 1.0f : own) * (1.0f - to_front);
 		if (!has_front)
 		{
