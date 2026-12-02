@@ -3029,6 +3029,13 @@ static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
 	st->forFirstFrame = mine[anim].firstFrame;
 	st->left = st->right = -1;
 
+	// DH 2026-12-02 (his video 23:18, "beim schiessen im stand bewegen sich die beine nicht mit wenn ich mich drehe"): a
+	// gun stance's shot, reload and recharge clips begin and end in the stance and stand as it stands - they take the
+	// stance's turn clips. (They were no stances here: while he fired, his legs slid round with the view.)
+	extern int PM_GunStanceOfClip(int anim); // bg_pmove.cpp
+	const int gun_stance = PM_GunStanceOfClip(anim);
+	const int stands_as = gun_stance >= 0 && gun_stance < MAX_ANIMATIONS && mine[gun_stance].numFrames > 0 ? gun_stance : anim;
+
 	// The table names the stances of the Master set. A character with a style plays that style's copy of the set
 	// ("_humanoid@ANI"), in which the base stance has the style's frames: the row is found by the frames.
 	const char* name = level.knownAnimFileSets[set].filename;
@@ -3052,13 +3059,13 @@ static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
 	const turnStance_t* found = nullptr;
 	for (const turnStance_t& row : cg_turnStances)
 	{
-		if (row.stance == anim && on_master)
+		if (row.stance == stands_as && on_master)
 		{
 			found = &row;
 			break;
 		}
-		if (!on_master && !found && master[row.stance].numFrames > 0 && master[row.stance].firstFrame == mine[anim].firstFrame
-			&& master[row.stance].numFrames == mine[anim].numFrames)
+		if (!on_master && !found && master[row.stance].numFrames > 0 && master[row.stance].firstFrame == mine[stands_as].firstFrame
+			&& master[row.stance].numFrames == mine[stands_as].numFrames)
 		{
 			found = &row;
 		}

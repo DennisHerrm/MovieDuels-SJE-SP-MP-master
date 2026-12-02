@@ -13168,6 +13168,28 @@ qboolean PM_GunStanceTimedAnim(const int anim)
 	}
 }
 
+// DH 2026-12-02: the ready stance a clip of the set that plays once belongs to (the shot, the reload ... of its class), or
+// -1. They begin and end in that stance and stand as it stands: turn in place gives them its turn clips (cg_players.cpp
+// CG_TurnClips).
+int PM_GunStanceOfClip(const int anim)
+{
+	if (!PM_GunStanceTimedAnim(anim))
+	{
+		return -1;
+	}
+	for (int cls = 0; cls < GUNSTANCE_COUNT; cls++)
+	{
+		for (int clip = GUNCLIP_ATTACK; clip < GUNCLIP_COUNT; clip++)
+		{
+			if (s_gunStanceClips[cls][clip] == anim)
+			{
+				return s_gunStanceClips[cls][GUNCLIP_READY];
+			}
+		}
+	}
+	return -1;
+}
+
 // Which class of the set this figure's gun is; GUNSTANCE_NONE: the stances are not for him / it.
 int PM_GunStanceClass(const gentity_t* ent)
 {
