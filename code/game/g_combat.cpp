@@ -3152,6 +3152,58 @@ static void G_HeldBodyToDrawn(const gentity_t* ent, vec3_t point)
 	}
 }
 
+// DH 2026-12-02 (his word, to "at a cut through the trunk the legs stay in the grip - should the upper half stay
+// instead?": "oben im Griff und unten fallen"): a held body that is cut through the trunk - the one who holds it (Force
+// Grip, Force Grasp) holds the cut-off upper half from then on, and the body - pelvis and legs - is let go and falls.
+// (The pelvis side of a cut is the body's entity and the grip holds the entity: it stayed with the legs.) The part is
+// held as any part in the grip is: at the point of its trunk nearest to his aim, the rest hangs on it and swings
+// (wp_saber.cpp WP_GripHoldLimb). g_gripKeepsTop 1 (0 = the legs stay).
+static void G_HeldBodyGripToPiece(gentity_t* ent, gentity_t* piece)
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_gripKeepsTop", "1", CVAR_ARCHIVE);
+	}
+	if (!cv->integer || !ent || !ent->client || !piece)
+	{
+		return;
+	}
+	qboolean handed = qfalse;
+	for (int i = 0; i < globals.num_entities; i++)
+	{
+		gentity_t* holder = &g_entities[i];
+		if (!holder->inuse || !holder->client || holder == ent || holder->client->ps.forceGripEntityNum != ent->s.number
+			|| !(holder->client->ps.forcePowersActive & (1 << FP_GRIP | 1 << FP_GRASP)))
+		{
+			continue;
+		}
+		holder->client->ps.forceGripEntityNum = piece->s.number; // (held from his next frame on, as a part he took up)
+		handed = qtrue;
+	}
+	if (!handed)
+	{
+		return;
+	}
+	// the body is let go, as the grip lets a body go (WP_ForcePowerStop)
+	ent->client->ps.eFlags &= ~(EF_FORCE_GRIPPED | EF_FORCE_GRASPED);
+	ent->s.eFlags &= ~(EF_FORCE_GRIPPED | EF_FORCE_GRASPED);
+	ent->s.loopSound = 0;
+	float vel = VectorNormalize(ent->client->ps.velocity);
+	if (vel > 500.0f)
+	{
+		vel = 500.0f;
+	}
+	VectorScale(ent->client->ps.velocity, vel, ent->client->ps.velocity);
+	// ... and falls limp. One who was alive in the grip until this cut has no ragdoll yet, and one begins only for a body
+	// that is held, thrown or fast (g_main.cpp G_RagDoll): let go like this, the legs fell in the pose of the grip, came
+	// down standing and played the death animation.
+	{
+		extern int g_deathImpulseRagTime[MAX_GENTITIES]; // g_main.cpp
+		g_deathImpulseRagTime[ent->s.number] = level.time + 500;
+	}
+}
+
 static qboolean G_Dismember(gentity_t* ent, vec3_t point,
 	const char* limb_bone, const char* rotate_bone, const char* limb_name,
 	const char* limb_cap_name, const char* stub_cap_name, const char* limb_tag_name,
@@ -3298,6 +3350,10 @@ static qboolean G_Dismember(gentity_t* ent, vec3_t point,
 		//gi.G2API_SetSurfaceOnOff( &ent->ghoul2[ent->playerModel], stubCapName, 0 );
 	}
 	limb->count = limb_anim;
+	if (limb_anim == BOTH_DISMEMBER_TORSO1)
+	{
+		G_HeldBodyGripToPiece(ent, limb); // (DH 2026-12-02: the upper half stays in the grip)
+	}
 	//
 	limb->s.radius = 60;
 	//4) toss the limb away
@@ -3964,6 +4020,10 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 	piece->s.apos.trDelta[2] = Q_flrand(-spin, spin) * 0.5f;
 	gi.linkentity(piece);
 	g_saberSliceNewTime = level.time;
+	if (SaberSlice_IsTorso(best_bone))
+	{
+		G_HeldBodyGripToPiece(ent, piece); // (DH 2026-12-02: the upper half stays in the grip)
+	}
 
 	// the body: hide the cut away side
 	{
