@@ -629,17 +629,55 @@ class CBoneCache
 		{
 			t[i] = h[i] + u[i] * dc; // out of reach: as far as the leg goes towards it
 		}
-		// the knee's side: the part of hip -> knee square to hip -> target
+		// the knee's side. As animated: the part of hip -> knee square to hip -> target. A leg that is all but straight
+		// has next to none of it, and what a wide stance leaves of it points out to the side: a foot raised onto a high
+		// step folded the knee out sideways (DH: "das Knie knickt nach links weg, statt nach oben wie bei einem normalen
+		// Menschen"). So the more the leg is shortened against the animation, and the less the animation bends it by
+		// itself, the more the knee goes where the figure faces (model +x, square to hip -> target): forward and up,
+		// as a man lifts his knee onto a step.
 		const float along = hk[0] * u[0] + hk[1] * u[1] + hk[2] * u[2];
 		float v[3] = { hk[0] - along * u[0], hk[1] - along * u[1], hk[2] - along * u[2] };
 		const float lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-		if (!(lv >= 0.01f))
+		const float front[3] = { 1.0f - u[0] * u[0], -u[0] * u[1], -u[0] * u[2] };
+		const float lfront = sqrtf(front[0] * front[0] + front[1] * front[1] + front[2] * front[2]);
+		const bool has_own = lv >= 0.01f, has_front = lfront >= 0.05f;
+		if (!has_own && !has_front)
 		{
-			return; // a straight leg along the line: no side to bend to
+			return; // no side to bend to
 		}
-		v[0] /= lv;
-		v[1] /= lv;
-		v[2] /= lv;
+		const float animated = sqrtf((a[0] - h[0]) * (a[0] - h[0]) + (a[1] - h[1]) * (a[1] - h[1]) + (a[2] - h[2]) * (a[2] - h[2]));
+		float to_front = (animated - dc - 1.0f) / 5.0f; // shortened by 1 unit: the animation's side still; by 6: all forward
+		to_front = to_front < 0.0f ? 0.0f : to_front > 1.0f ? 1.0f : to_front;
+		float own = lv / 1.5f; // how clear the animation's own bend is
+		own = (own > 1.0f ? 1.0f : own) * (1.0f - to_front);
+		if (!has_front)
+		{
+			own = 1.0f; // the leg points straight ahead (a kick): nothing "forward" square to it
+		}
+		else if (!has_own)
+		{
+			own = 0.0f;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			v[i] = (has_own ? v[i] / lv : 0.0f) * own + (has_front ? front[i] / lfront : 0.0f) * (1.0f - own);
+		}
+		float lside = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		if (!(lside >= 0.05f))
+		{
+			// (the two cancel each other: the animation's knee points backwards)
+			if (!has_front)
+			{
+				return;
+			}
+			v[0] = front[0];
+			v[1] = front[1];
+			v[2] = front[2];
+			lside = lfront;
+		}
+		v[0] /= lside;
+		v[1] /= lside;
+		v[2] /= lside;
 		float ca = (la * la + dc * dc - lb * lb) / (2.0f * la * dc);
 		ca = ca > 1.0f ? 1.0f : ca < -1.0f ? -1.0f : ca;
 		const float sa = sqrtf(1.0f - ca * ca);

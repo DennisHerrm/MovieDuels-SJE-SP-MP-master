@@ -17136,6 +17136,9 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 // body, a saved game or a cut-off limb.
 //   STANDING (a stand / stance clip, still): the ground is looked for at spots held while he stands. A foot whose
 //     ground changes by a step (an NPC turning on a step's edge) takes a small step: an arc on top of the change.
+//     The pelvis comes down to the lower ground, but not so far that the foot on the higher ground had to be raised
+//     by more than FOOTIK_STAND_MAX_LIFT (cg_footIKStandLift) - with one foot a high step lower he sank a whole step
+//     and sat on a folded leg; the lower foot hangs the rest.
 //   WALKING / RUNNING (cg_footIKMove): every frame. The pelvis goes to the ground under his MIDDLE - the foot that
 //     passes under him carries him; taken as the mean of five places along his way, a flight of steps is the ramp
 //     he climbs then and not a saw - lower when the ground falls away ahead of him (down a flight of stairs), and
@@ -17168,9 +17171,11 @@ static vmCvar_t cg_footIKRange;
 static vmCvar_t cg_footIKDebug;
 static vmCvar_t cg_footIKRunDrop;
 static vmCvar_t cg_footIKMoveLift;
+static vmCvar_t cg_footIKStandLift;
 
 constexpr float FOOTIK_MAX_DROP = 18.0f;        // the pelvis comes down by at most this (a step is 18)
-constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is raised by at most this
+constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is never raised by more than this
+constexpr float FOOTIK_STAND_MAX_LIFT = 10.0f;  // standing: an ankle is raised by at most this (thigh + shin are 29: with 16 the leg is folded)
 constexpr float FOOTIK_TRACE_UP = 20.0f;        // the ground is looked for from this far above the box's bottom
 constexpr float FOOTIK_RATE = 10.0f;            // standing: how fast drop and lift follow, per second
 constexpr float FOOTIK_MOVE_DROP_RATE = 9.0f;   // walking / running: the pelvis coming up again
@@ -17359,6 +17364,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Register(&cg_footIKDebug, "cg_footIKDebug", "0", 0);
 		cgi_Cvar_Register(&cg_footIKRunDrop, "cg_footIKRunDrop", "1", 0);
 		cgi_Cvar_Register(&cg_footIKMoveLift, "cg_footIKMoveLift", "9", 0);
+		cgi_Cvar_Register(&cg_footIKStandLift, "cg_footIKStandLift", "10", 0);
 		registered = qtrue;
 	}
 	if (!cent || !cent->gent || !cent->gent->client || !cent->gent->ghoul2.IsValid())
@@ -17380,6 +17386,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Update(&cg_footIKDebug);
 		cgi_Cvar_Update(&cg_footIKRunDrop);
 		cgi_Cvar_Update(&cg_footIKMoveLift);
+		cgi_Cvar_Update(&cg_footIKStandLift);
 	}
 	const vec3_t up = { 0.0f, 0.0f, 1.0f };
 	cgFootIK_t& st = cg_footIkState[num];
@@ -17606,8 +17613,9 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	float centre_ground = 0.0f, floor_drop = -FOOTIK_MAX_DROP;
 	qboolean both_folded = qfalse;
 	int swing = -1;
-	const float max_lift = mode != 2 ? FOOTIK_MAX_LIFT
-		: (cg_footIKMoveLift.value >= 1.0f && cg_footIKMoveLift.value <= FOOTIK_MAX_LIFT ? cg_footIKMoveLift.value : FOOTIK_MOVE_MAX_LIFT);
+	const float max_lift = mode == 2
+		? (cg_footIKMoveLift.value >= 1.0f && cg_footIKMoveLift.value <= FOOTIK_MAX_LIFT ? cg_footIKMoveLift.value : FOOTIK_MOVE_MAX_LIFT)
+		: (cg_footIKStandLift.value >= 1.0f && cg_footIKStandLift.value <= FOOTIK_MAX_LIFT ? cg_footIKStandLift.value : FOOTIK_STAND_MAX_LIFT);
 	const float speed = sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]);
 	if (mode == 2)
 	{
@@ -17692,12 +17700,35 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	}
 	else
 	{
+		// standing: down to the lower ground ...
+		qboolean any = qfalse;
+		float highest = 0.0f;
 		for (int leg = 0; leg < 2; leg++)
 		{
-			if (st.groundOk[leg] && st.ground[leg] < want_drop)
+			if (!st.groundOk[leg])
+			{
+				continue;
+			}
+			if (st.ground[leg] < want_drop)
 			{
 				want_drop = st.ground[leg];
 			}
+			if (!any || st.ground[leg] > highest)
+			{
+				highest = st.ground[leg];
+			}
+			any = qtrue;
+		}
+		// ... but not so far that the foot on the higher ground had to be raised by more than max_lift: with one foot a
+		// high step lower he sank a whole step and sat on a folded leg (DH: "sinkt der Character ein"). The lower
+		// foot hangs the rest.
+		if (any && want_drop < highest - max_lift)
+		{
+			want_drop = highest - max_lift;
+		}
+		if (want_drop > 0.0f)
+		{
+			want_drop = 0.0f;
 		}
 		if (want_drop < -FOOTIK_MAX_DROP)
 		{
