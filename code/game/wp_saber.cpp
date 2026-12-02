@@ -36029,56 +36029,24 @@ static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
 // DH 2026-12-02 ("ich habe gerade einen vollen ragdoll body genommen und rum geschleudert und nachdem er auf dem boden
 // aufprallte. Konnte ich ihn nicht mehr anheben"): a WHOLE dead body was only taken as his enemy of the moment or when
 // the straight trace from his hand hit its box - 16 high on the floor, and the hand's ray comes down in front of what he
-// looks at. Every dead body is looked for near his aim now. Not the bodies ForceGrip / ForceGrasp send away anyway (the
-// lists below in those functions - for the living; kept the same here): such a body near his aim would only stand in
-// the way of something that can be taken.
+// looks at. Every dead body is looked for near his aim now. Not the bodies ForceGrip / ForceGrasp send away anyway:
+// such a body near his aim would only stand in the way of something that can be taken.
 static qboolean WP_GripTakesBody(const gentity_t* self, const gentity_t* ent)
 {
-	if (char_is_force_user_attacker(ent) || jedi_jedi_master_high(ent))
+	// (Later that day, his word: "wenn sie tot sind darf man sie greifen" - ForceGrip / ForceGrasp no longer ask their
+	// lists for a dead body. What they still send away dead or alive: what is much too big, and vehicles.)
+	if (ent->m_pVehicle)
 	{
 		return qfalse;
 	}
 	switch (ent->client->NPC_class)
 	{
-	case CLASS_GALAKMECH:
-	case CLASS_HAZARD_TROOPER:
 	case CLASS_ATST:
 	case CLASS_RANCOR:
 	case CLASS_WAMPA:
 	case CLASS_SAND_CREATURE:
-	case CLASS_GONK:
-	case CLASS_R2D2:
-	case CLASS_R5D2:
-	case CLASS_MARK1:
-	case CLASS_MARK2:
-	case CLASS_MOUSE:
-	case CLASS_PROTOCOL:
-	case CLASS_SABER_DROID:
-	case CLASS_ASSASSIN_DROID:
-	case CLASS_DROIDEKA:
-	case CLASS_PROBE:
-	case CLASS_SEEKER:
-	case CLASS_REMOTE:
-	case CLASS_SENTRY:
-	case CLASS_INTERROGATOR:
-	case CLASS_SITHLORD:
-	case CLASS_DESANN:
-	case CLASS_VADER:
-	case CLASS_KYLE:
-	case CLASS_GALEN:
-	case CLASS_TAVION:
-	case CLASS_YODA:
-	case CLASS_LUKE:
+	case CLASS_VEHICLE:
 		return qfalse;
-	case CLASS_REBORN:
-	case CLASS_BOC:
-	case CLASS_SHADOWTROOPER:
-	case CLASS_ALORA:
-	case CLASS_JEDI:
-	case CLASS_AHSOKA:
-	case CLASS_PROJECTION:
-	case CLASS_GROGU:
-		return ent->NPC && ent->NPC->rank > RANK_CIVILIAN && self->client->ps.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2 ? qfalse : qtrue;
 	default:
 		return qtrue;
 	}
@@ -36522,7 +36490,16 @@ void ForceGrip(gentity_t* self)
 
 	if (traceEnt->client)
 	{
-		if (traceEnt->client->ps.forceJumpZStart)
+		// DH 2026-12-02 ("wenn sie tot sind darf man sie greifen"): a DEAD body may be taken whoever it was. The lists
+		// below - those who push a grip back, droids, armour, absorb - are for the living; none of them looked at
+		// the figure's health, so a dead Jedi or a dead droid could never be lifted. What is much too big stays down.
+		const qboolean grip_dead = traceEnt->health <= 0 ? qtrue : qfalse;
+		if (grip_dead && (traceEnt->client->NPC_class == CLASS_ATST || traceEnt->client->NPC_class == CLASS_RANCOR
+			|| traceEnt->client->NPC_class == CLASS_WAMPA || traceEnt->client->NPC_class == CLASS_SAND_CREATURE))
+		{
+			return;
+		}
+		if (traceEnt->client->ps.forceJumpZStart && !grip_dead)
 		{
 			//can't catch them in mid force jump - FIXME: maybe base it on velocity?
 			return;
@@ -36533,7 +36510,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!grip_dead && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
@@ -36545,7 +36522,7 @@ void ForceGrip(gentity_t* self)
 			|| !Q_stricmp("md_sidious", traceEnt->NPC_type)
 			|| !Q_stricmp("md_sidious_ep3_red", traceEnt->NPC_type)
 			|| !Q_stricmp("md_pal_mof", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| char_is_force_user_attacker(traceEnt)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -36569,7 +36546,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if (!grip_dead && jedi_jedi_master_high(traceEnt))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -36604,7 +36581,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		switch (traceEnt->client->NPC_class)
+		switch (grip_dead ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -36714,7 +36691,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 		//=CHECKABSORB===
-		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
+		if (!grip_dead && -1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
 			self->client->ps.forcePowerLevel[FP_GRIP],
 			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRIP]]))
 		{
@@ -45243,7 +45220,16 @@ void ForceGrasp(gentity_t* self)
 	}
 	if (traceEnt->client)
 	{
-		if (traceEnt->client->ps.forceJumpZStart)
+		// DH 2026-12-02 ("wenn sie tot sind darf man sie greifen"): a DEAD body may be taken whoever it was. The lists
+		// below - those who push a grip back, droids, armour, absorb - are for the living; none of them looked at
+		// the figure's health, so a dead Jedi or a dead droid could never be lifted. What is much too big stays down.
+		const qboolean grip_dead = traceEnt->health <= 0 ? qtrue : qfalse;
+		if (grip_dead && (traceEnt->client->NPC_class == CLASS_ATST || traceEnt->client->NPC_class == CLASS_RANCOR
+			|| traceEnt->client->NPC_class == CLASS_WAMPA || traceEnt->client->NPC_class == CLASS_SAND_CREATURE))
+		{
+			return;
+		}
+		if (traceEnt->client->ps.forceJumpZStart && !grip_dead)
 		{
 			//can't catch them in mid force jump - FIXME: maybe base it on velocity?
 			return;
@@ -45253,13 +45239,13 @@ void ForceGrasp(gentity_t* self)
 			//can't grip someone who is being pull-attacked or is pull-attacking
 			return;
 		}
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!grip_dead && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ot", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_hr", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| char_is_force_user_attacker(traceEnt)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -45283,7 +45269,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if (!grip_dead && jedi_jedi_master_high(traceEnt))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -45318,7 +45304,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		switch (traceEnt->client->NPC_class)
+		switch (grip_dead ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -45428,7 +45414,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 		//=CHECKABSORB===
-		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRASP,
+		if (!grip_dead && -1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRASP,
 			self->client->ps.forcePowerLevel[FP_GRASP],
 			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRASP]]))
 		{
