@@ -3134,6 +3134,24 @@ static void G_RemoveWeaponsWithLimbs(gentity_t* ent, gentity_t* limb, const int 
 	}
 }
 
+// DH 2026-12-02: a held body that swings is drawn where its ragdoll was put, not where its entity is (g_main.cpp,
+// G_RagGripSwing) - in a swing up to a trunk's length or two from it -, and the game hits and cuts it where the entity
+// is. What is cut off it begins as far from there as the body is drawn from its entity (it was drawn beside the body
+// it came from).
+static void G_HeldBodyToDrawn(const gentity_t* ent, vec3_t point)
+{
+	extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place); // g_main.cpp
+	vec3_t place = {};
+	VectorCopy(ent->currentOrigin, place);
+	if (ent->client && G_RagGripSwingPlace(ent, place))
+	{
+		for (int k = 0; k < 3; k++)
+		{
+			point[k] += place[k] - ent->currentOrigin[k];
+		}
+	}
+}
+
 static qboolean G_Dismember(gentity_t* ent, vec3_t point,
 	const char* limb_bone, const char* rotate_bone, const char* limb_name,
 	const char* limb_cap_name, const char* stub_cap_name, const char* limb_tag_name,
@@ -3164,6 +3182,7 @@ static qboolean G_Dismember(gentity_t* ent, vec3_t point,
 	//0) create a limb ent
 	VectorCopy(point, new_point);
 	new_point[2] += 6;
+	G_HeldBodyToDrawn(ent, new_point);
 	gentity_t* limb = G_Spawn();
 	G_SetOrigin(limb, new_point);
 	VectorCopy(new_point, limb->s.pos.trBase);
@@ -3845,6 +3864,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		vec3_t pivot = {};
 		G_SaberSliceBoltMatrix(ent, bolt, &m);
 		gi.G2API_GiveMeVectorFromMatrix(m, ORIGIN, pivot);
+		G_HeldBodyToDrawn(ent, pivot);
 		G_SetOrigin(piece, pivot);
 	}
 
