@@ -10673,6 +10673,7 @@ static void PM_CrashLand(void)
 	float    t = 0.0f;
 	float    a = 0.0f, b = 0.0f, c = 0.0f, den = 0.0f;
 	qboolean didRoll = qfalse;
+	const qboolean wasInAirAnim = pm->ps->inAirAnim; // (he got into an in-air animation: this landing plays a landing animation)
 	// The long leap / jump dash pose always lands in its landing anim (BOTH_FORCELONGLEAP_LAND / BOTH_FORCEJUMPDASH_LAND)
 	// and its slide, crouched or not - no roll (as SP)
 	const qboolean isJumpDashLanding = (pm->ps->legsAnim == BOTH_FORCEJUMPDASH_START ||
@@ -11159,7 +11160,24 @@ static void PM_CrashLand(void)
 		return;
 	}
 
-	VectorClear(pm->ps->velocity);
+	// MovieDuels (Bug 73), as SP: every landing ended here in a dead stop - also the "landing" after one step of a
+	// staircase; down a flight of stairs he stopped and started again at every landing. A landing after walking or
+	// running off an edge - no jump before it - that plays no landing animation keeps the speed over the ground. Only
+	// the fall is taken out (left in, PM_WalkMove would turn it into speed forward).
+	if (wasInAirAnim == qfalse && didRoll == qfalse && isLeapLanding == qfalse && delta <= 10.0f
+		&& !pm->ps->fd.forceJumpZStart
+		&& !(pm->ps->pm_flags & (PMF_BACKWARDS_JUMP | PMF_TIME_KNOCKBACK | PMF_DUCKED))
+		&& pm->ps->pm_type == PM_NORMAL && pm->ps->stats[STAT_HEALTH] > 0
+		&& pm->ps->m_iVehicleNum == 0
+		&& (pm->cmd.forwardmove || pm->cmd.rightmove)
+		&& !PM_InKnockDown(pm->ps) && !PM_InSlapDown(pm->ps) && !PM_InRoll(pm->ps))
+	{
+		pm->ps->velocity[2] = 0.0f;
+	}
+	else
+	{
+		VectorClear(pm->ps->velocity);
+	}
 	pm->ps->bobCycle = 0;
 }
 
