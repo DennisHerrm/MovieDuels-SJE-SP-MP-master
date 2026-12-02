@@ -17147,8 +17147,8 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 //   WALKING / RUNNING (cg_footIKMove): every frame. The pelvis goes to the ground under his MIDDLE - the foot that
 //     passes under him carries him; taken as the mean of five places along his way, a flight of steps is the ramp
 //     he climbs then and not a saw - lower when the ground falls away ahead of him (down a flight of stairs), and
-//     never so low that a foot that stands had to be raised by more than FOOTIK_MOVE_MAX_LIFT: no leg folds. A step
-//     up is taken out of the pelvis and given back at least as fast as he climbs. An ankle is raised by what its
+//     never so low that a foot that stands had to be raised by more than FOOTIK_MOVE_MAX_LIFT: no leg folds. The
+//     pelvis' height is kept in the WORLD - a step up of the box does not reach it. An ankle is raised by what its
 //     ground - under it and a little ahead of it - is higher. Up and down only - no foot is held in its place.
 //     cg_footIKRunDrop 0 .. 1: how much of the pelvis' way down he takes while he RUNS; cg_footIKMoveLift: the most
 //     an ankle is raised while he walks / runs.
@@ -17197,6 +17197,8 @@ constexpr float FOOTIK_LEAN_SPEED = 220.0f;     // ... in full from this speed o
 constexpr float FOOTIK_LEAN_RATE = 6.0f;        // how fast roll and lean follow, per second
 constexpr float FOOTIK_MOVE_DROP_RATE = 9.0f;   // walking / running: the pelvis coming up again
 constexpr float FOOTIK_MOVE_DOWN_RATE = 12.0f;  // walking / running: the pelvis going down to lower ground
+constexpr float FOOTIK_MOVE_UP_RATE = 28.0f;    // walking / running: the pelvis coming up (in world height) ...
+constexpr float FOOTIK_MOVE_UP_FAST = 40.0f;    // ... when it is lower than the feet allow
 constexpr float FOOTIK_MOVE_LIFT_RATE = 45.0f;  // walking / running: an ankle going up
 constexpr float FOOTIK_MOVE_SINK_RATE = 14.0f;  // walking / running: an ankle coming down again
 constexpr float FOOTIK_LEAD_TIME = 0.07f;       // walking / running: a foot's ground is also looked for this far ahead of it (seconds)
@@ -17240,6 +17242,9 @@ struct cgFootIK_t
 	float hipRoll;		// degrees in use: the pelvis' roll (the left hip up) ...
 	float leanPitch;	// ... his lean forward ...
 	float leanSide;		// ... and to his right
+	float pelvisWorld;	// walking / running: the pelvis' height in the WORLD (the box's bottom + drop)
+	float pelvisAim;	// ... and the first step of its smoothing
+	qboolean worldKnown;
 	qboolean sent;		// the renderer holds numbers of ours
 	// the ground under each foot as accepted
 	qboolean groundKnown;
@@ -17783,50 +17788,49 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	{
 		want_drop = 0.0f;
 	}
-	// walking / running: a step up moves the box at once (no speed upwards goes with it) - the pelvis stays where it
-	// was and comes up after it
-	if (mode == 2 && dt > 0 && st.lastOriginTime > 0 && cg.time - st.lastOriginTime < 100 && ps->groundEntityNum != ENTITYNUM_NONE)
+	// The pelvis follows. Walking / running: in WORLD height - the ground under his way is where it is, whatever the
+	// box does. (Step 4 kept the pelvis' shift against the box, took a step up of the box off it and gave it back at
+	// a speed: up a flight of 16-unit steps the pelvis rose in a stutter, +3 a frame, 0, +3 ... - "das Model laggt so
+	// beim Hochlaufen", DH. Engines keep the drawn figure apart from the collision capsule the same way.)
+	if (mode == 2)
 	{
-		const float rise = cent->lerpOrigin[2] - st.lastOriginZ - ps->velocity[2] * seconds;
-		if (rise > 0.5f && rise < 24.0f)
+		if (!st.worldKnown || dt <= 0)
 		{
-			st.drop -= rise;
-			if (st.drop < floor_drop - FOOTIK_MOVE_SAG)
-			{
-				st.drop = floor_drop - FOOTIK_MOVE_SAG;
-			}
-			if (st.drop < -FOOTIK_MAX_DROP)
-			{
-				st.drop = -FOOTIK_MAX_DROP;
-			}
+			st.pelvisWorld = st.pelvisAim = feet_plane + st.drop; // from where the pelvis is
+			st.worldKnown = qtrue;
+		}
+		// (two steps of smoothing, each twice as fast: the same delay as one, but the mean of five places moves in
+		// jumps of a fifth of a step and one step of smoothing lets more of them through)
+		const float target = feet_plane + want_drop;
+		const float rate = 2.0f * (target > st.pelvisWorld ? (both_folded ? FOOTIK_MOVE_UP_FAST : FOOTIK_MOVE_UP_RATE) : FOOTIK_MOVE_DOWN_RATE);
+		const float follow = dt > 0 ? 1.0f - expf(-rate * seconds) : 0.0f;
+		st.pelvisAim += (target - st.pelvisAim) * follow;
+		st.pelvisWorld += (st.pelvisAim - st.pelvisWorld) * follow;
+		st.drop = st.pelvisWorld - feet_plane;
+		if (st.drop > 0.0f)
+		{
+			st.drop = 0.0f;
+		}
+		else if (st.drop < -FOOTIK_MAX_DROP)
+		{
+			st.drop = -FOOTIK_MAX_DROP;
+		}
+		st.pelvisWorld = feet_plane + st.drop;
+		if (st.pelvisAim > feet_plane)
+		{
+			st.pelvisAim = feet_plane;
+		}
+	}
+	else
+	{
+		st.worldKnown = qfalse;
+		if (dt > 0)
+		{
+			st.drop += (want_drop - st.drop) * (1.0f - expf(-stand_rate * seconds));
 		}
 	}
 	st.lastOriginZ = cent->lerpOrigin[2];
 	st.lastOriginTime = cg.time;
-	if (dt > 0)
-	{
-		const float diff = want_drop - st.drop;
-		if (mode == 2 && diff > 0.0f)
-		{
-			// coming up: at least as fast as a flight of stairs takes him up - or the jolts of its steps add up (running
-			// up small steps: 14 of them a second) and he sits in a squat all the way
-			float step = diff * (1.0f - expf(-(both_folded ? FOOTIK_MOVE_RISE_RATE : FOOTIK_MOVE_DROP_RATE) * seconds));
-			float least = speed * FOOTIK_MOVE_RISE_SPEED;
-			if (least < FOOTIK_MOVE_RISE_MIN)
-			{
-				least = FOOTIK_MOVE_RISE_MIN;
-			}
-			if (step < least * seconds)
-			{
-				step = least * seconds;
-			}
-			st.drop += step < diff ? step : diff;
-		}
-		else
-		{
-			st.drop += diff * (1.0f - expf(-(mode == 2 ? FOOTIK_MOVE_DOWN_RATE : stand_rate) * seconds));
-		}
-	}
 	// each ankle up by what its ground is higher than the pelvis has come down. (Walking: against where the pelvis IS,
 	// not where it is going - or a foot is in the step while the pelvis is still on its way.)
 	for (int leg = 0; leg < 2; leg++)

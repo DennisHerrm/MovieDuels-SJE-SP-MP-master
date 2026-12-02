@@ -277,7 +277,7 @@ class CBoneCache
 	float mFootIkLean[3][3] = {};
 	float mFootIkLeanPivot[3] = {};
 	float mFootIkHipRoll = 0.0f;
-	float mFootIkToeBase[2][3] = {}; // base pose: from the ankle joint to the toe bone's joint (where the foot points)
+	float mFootIkToeBase[2][3] = {}; // base pose: the ankle bone's own long axis (where the foot points)
 
 	void FootIkInit()
 	{
@@ -328,18 +328,21 @@ class CBoneCache
 					}
 				}
 			}
-			// where the foot points: the toe bone's joint (l/rtarsal), seen from the ankle's
+			// where the foot points: the ankle bone's own long axis in the base pose. (The skeleton has no toe bone. Raven's
+			// bones run along their own x to their child - the shin's first base column is the way to the ankle - and the
+			// ankle's first base column runs forward and down along the foot.)
 			mFootIkToeBase[leg][0] = mFootIkToeBase[leg][1] = mFootIkToeBase[leg][2] = 0.0f;
-			for (int i = 0; i < header->numBones && mFootIkBone[leg][2] >= 0; i++)
+			if (mFootIkBone[leg][2] >= 0)
 			{
-				const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[i]);
-				if (!Q_stricmp(sk->name, leg == 0 ? "ltarsal" : "rtarsal"))
+				const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[mFootIkBone[leg][2]]);
+				const float along[3] = { sk->BasePoseMat.matrix[0][0], sk->BasePoseMat.matrix[1][0], sk->BasePoseMat.matrix[2][0] };
+				const float lalong = sqrtf(along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
+				if (lalong >= 0.001f)
 				{
 					for (int k = 0; k < 3; k++)
 					{
-						mFootIkToeBase[leg][k] = sk->BasePoseMat.matrix[k][3] - mFootIkBase[leg][2][k];
+						mFootIkToeBase[leg][k] = along[k] / lalong;
 					}
-					break;
 				}
 			}
 			// only a plain chain hip -> knee -> ankle
@@ -518,9 +521,8 @@ class CBoneCache
 		const float lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 		// "Forward" is where the FOOT points (DH: "das Knie muss dem Fuss folgen ... es muss immer in Richtung des Fusses
 		// zeigen") - in a stand the feet are turned out by up to 40 degrees, and a knee straight ahead over such a foot
-		// is a twisted leg. The way from the ankle to the toe bone as the animation has it (the base pose's way between
-		// the two joints turned with the ankle bone), the pelvis' lean turned back, laid flat; never more than about
-		// 60 degrees off the model's forward.
+		// is a twisted leg. The ankle bone's long axis as the animation has it (the base pose's axis turned with the
+		// bone), the pelvis' lean turned back, laid flat; never more than about 60 degrees off the model's forward.
 		float toe[3] = { 0.0f, 0.0f, 0.0f };
 		for (int i = 0; i < 3; i++)
 		{
