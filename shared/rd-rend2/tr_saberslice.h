@@ -23,8 +23,10 @@ is on, so a diagonal chest cut takes the arm whose shoulder is above the
 cut and leaves the other arm on the legs. For a limb or neck cut such a
 bone also has to be near the cut limb (skeletons where every bone hangs
 off the pelvis or chest, like _humanoid: a right thigh cut must not take
-the left foot). A trunk cut that cuts a limb's first bone cuts that
-bone's twist bone with it. Everything else follows its parent.
+the left foot), and it is never another part of the body that the cut
+table knows (another limb, the spine, the head). A trunk cut that cuts a
+limb's first bone cuts that bone's twist bone with it. Everything else
+follows its parent.
 
 Who goes with the cut-away side is decided once, by the game, when it
 cuts (SP: refEntity_t::sliceOwned, tr_types.h "A cut's OWNERS"). A cut
@@ -568,6 +570,57 @@ static inline void R_SliceCutSetup(const mdxaHeader_t* gla, const sliceSkelInfo_
 		ancestor[p] = 1;
 	}
 
+	// DH 2026-12-02: a cut through a limb or the neck never takes ANOTHER part of the body - a bone that has a place of
+	// its own in the cut table (another limb's bones and their twist bones, the spine, the head) or one on the way from
+	// the root to the cut. Such a bone is not asked. Asked by its joint ("on the cut-away side and near the cut limb")
+	// a cut through an upper arm that hung beside the body took the belly with it (a hole in the body, its flesh on
+	// the arm's piece), a cut through a forearm the twist bone of a bent upper arm, and a slanted cut through a thigh
+	// could take the other leg or the whole upper body. What is still asked: what the table does not know - the feet
+	// and toes of a rancor that hang on its root, and the cut limb's own bones further down.
+	unsigned char fixed[SLICE_MAX_BONES] = {};
+	if (!c.torso)
+	{
+		for (int other = 0; other < SABERSLICE_SLOT_COUNT; other++)
+		{
+			if (info->extra[other] >= 0 && info->extra[other] < numBones)
+			{
+				fixed[info->extra[other]] = 1;
+			}
+			for (const int link : info->chain[other])
+			{
+				if (link >= 0 && link < numBones)
+				{
+					fixed[link] = 1;
+				}
+			}
+		}
+		for (const int sp : info->spine)
+		{
+			if (sp >= 0 && sp < numBones)
+			{
+				fixed[sp] = 1;
+			}
+		}
+		for (const int link : info->chain[b])
+		{
+			if (link >= 0 && link < numBones)
+			{
+				fixed[link] = 0;
+			}
+		}
+		if (info->extra[b] >= 0 && info->extra[b] < numBones)
+		{
+			fixed[info->extra[b]] = 0;
+		}
+		for (int i = 0; i < numBones; i++)
+		{
+			if (ancestor[i])
+			{
+				fixed[i] = 1;
+			}
+		}
+	}
+
 	for (int i = 0; i < numBones; i++)
 	{
 		const int parent = R_SliceSkel(gla, i)->parent;
@@ -584,13 +637,17 @@ static inline void R_SliceCutSetup(const mdxaHeader_t* gla, const sliceSkelInfo_
 		{
 			c.kind[i] = SLICE_KIND_BEYOND;
 		}
+		else if (inPlane[parent] && fixed[i])
+		{
+			c.kind[i] = SLICE_KIND_KEEP;
+		}
 		else if (inPlane[parent])
 		{
 			// (another limb hanging off the same parent stays: flat skeletons, R2-D2's legs on a dome cut)
 			c.kind[i] = SLICE_KIND_ASK;
 			c.rank[i] = static_cast<short>(c.decisions++);
 		}
-		else if (!c.torso && ancestor[parent])
+		else if (!c.torso && ancestor[parent] && !fixed[i])
 		{
 			// (rancor and wampa feet and toes)
 			c.kind[i] = SLICE_KIND_FOLLOW_ASK;
