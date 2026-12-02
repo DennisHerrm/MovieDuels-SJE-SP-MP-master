@@ -266,20 +266,47 @@ class CBoneCache
 	float mFootIkKneePivot[2][3] = {};
 	float mFootIkAnkleTurn[2][3][3] = {};
 	float mFootIkAnklePivot[2][3] = {};
+	// the lean (DH 2026-12-02): with the pelvis' number matrix[0][2] = degrees the pelvis rolls (the left hip up; the
+	// spine - lower_lumbar - takes it back), matrix[1][2] = degrees he leans forward, matrix[2][2] = degrees he leans
+	// to his right. The pelvis is turned round its joint; a leg's ankle target and the foot's angle are those of the
+	// pose without the lean.
+	int mFootIkLumbar = -1;
+	float mFootIkPelvisBase[3] = {};
+	float mFootIkLumbarBase[3] = {};
+	int mFootIkLeanTouch = -1;
+	float mFootIkLean[3][3] = {};
+	float mFootIkLeanPivot[3] = {};
+	float mFootIkHipRoll = 0.0f;
 
 	void FootIkInit()
 	{
 		static const char* const names[2][3] = { { "lfemurYZ", "ltibia", "ltalus" }, { "rfemurYZ", "rtibia", "rtalus" } };
 		const mdxaSkelOffsets_t* offs = reinterpret_cast<const mdxaSkelOffsets_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t));
 		mFootIkPelvis = -1;
+		mFootIkLumbar = -1;
 		for (int i = 0; i < header->numBones; i++)
 		{
 			const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[i]);
-			if (!Q_stricmp(sk->name, "pelvis"))
+			if (mFootIkPelvis < 0 && !Q_stricmp(sk->name, "pelvis"))
 			{
 				mFootIkPelvis = i;
-				break;
+				for (int k = 0; k < 3; k++)
+				{
+					mFootIkPelvisBase[k] = sk->BasePoseMat.matrix[k][3];
+				}
 			}
+			else if (mFootIkLumbar < 0 && !Q_stricmp(sk->name, "lower_lumbar"))
+			{
+				mFootIkLumbar = i;
+				for (int k = 0; k < 3; k++)
+				{
+					mFootIkLumbarBase[k] = sk->BasePoseMat.matrix[k][3];
+				}
+			}
+		}
+		if (mFootIkLumbar >= 0 && (mFootIkPelvis < 0 || mFinalBones[mFootIkLumbar].parent != mFootIkPelvis))
+		{
+			mFootIkLumbar = -1; // only a spine that hangs on the pelvis
 		}
 		for (int leg = 0; leg < 2; leg++)
 		{
@@ -407,10 +434,21 @@ class CBoneCache
 		FootIkPoint(mFinalBones[ankle].boneMatrix, mFootIkBase[leg][2], a);
 		mFinalBones[knee].touch = 0; // evaluated again on the turned hip
 		mFinalBones[ankle].touch = 0;
+		// the animation's ankle before the pelvis' lean: the lean does not carry a foot away
+		float a0[3] = { a[0], a[1], a[2] };
+		const bool lean = mFootIkLeanTouch == mCurrentTouch;
+		if (lean)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				a0[i] = mFootIkLeanPivot[i] + mFootIkLean[0][i] * (a[0] - mFootIkLeanPivot[0]) + mFootIkLean[1][i] * (a[1] - mFootIkLeanPivot[1])
+					+ mFootIkLean[2][i] * (a[2] - mFootIkLeanPivot[2]);
+			}
+		}
 		float t[3], hk[3], ka[3], d[3];
 		for (int i = 0; i < 3; i++)
 		{
-			t[i] = from_animation ? a[i] + weight * target[i] : a[i] + weight * (target[i] - a[i]);
+			t[i] = from_animation ? a0[i] + weight * target[i] : a[i] + weight * (target[i] - a[i]);
 			hk[i] = k[i] - h[i];
 			ka[i] = a[i] - k[i];
 			d[i] = t[i] - h[i];
@@ -529,6 +567,19 @@ class CBoneCache
 			mFootIkKneePivot[leg][i] = k2[i];
 			mFootIkAnklePivot[leg][i] = t[i];
 		}
+		if (lean)
+		{
+			// ... and the lean's turn back too: the foot's angle is the animation's
+			float both[3][3];
+			for (int i = 0; i < 3; i++)
+			{
+				for (int j = 0; j < 3; j++)
+				{
+					both[i][j] = mFootIkLean[0][i] * mFootIkAnkleTurn[leg][0][j] + mFootIkLean[1][i] * mFootIkAnkleTurn[leg][1][j] + mFootIkLean[2][i] * mFootIkAnkleTurn[leg][2][j];
+				}
+			}
+			memcpy(mFootIkAnkleTurn[leg], both, sizeof(both));
+		}
 		// the foot along its ground: matrix[0..2][1] is the ground's normal in model space ((0, 0, 1) or nothing:
 		// flat) - the foot is turned from "up" to it, round the ankle, after it got its own angle back
 		const float nrm[3] = { given->matrix.matrix[0][1], given->matrix.matrix[1][1], given->matrix.matrix[2][1] };
@@ -556,11 +607,47 @@ class CBoneCache
 	{
 		if (index == mFootIkPelvis)
 		{
+			mFootIkLeanTouch = -1;
 			float weight = 0.0f;
 			const boneInfo_t* given = FootIkGiven(mFootIkPelvis, &weight);
 			if (given && fabsf(given->matrix.matrix[2][3]) < 64.0f)
 			{
 				mFinalBones[index].boneMatrix.matrix[2][3] += weight * given->matrix.matrix[2][3];
+				// the lean: the pelvis round its joint - round "forward" (model x: the left side up, the top to the right)
+				// by the hip roll and the lean to his right, round "left" (model y: the top forward) by the lean forward
+				const float hip_roll = weight * given->matrix.matrix[0][2], forward = weight * given->matrix.matrix[1][2], side = weight * given->matrix.matrix[2][2];
+				if ((fabsf(hip_roll) > 0.01f || fabsf(forward) > 0.01f || fabsf(side) > 0.01f)
+					&& fabsf(hip_roll) < 30.0f && fabsf(forward) < 30.0f && fabsf(side) < 30.0f)
+				{
+					const float rx = (hip_roll + side) * 0.01745329f, ry = forward * 0.01745329f;
+					const float cx = cosf(rx), sx = sinf(rx), cy = cosf(ry), sy = sinf(ry);
+					const float round_x[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, cx, -sx }, { 0.0f, sx, cx } };
+					const float round_y[3][3] = { { cy, 0.0f, sy }, { 0.0f, 1.0f, 0.0f }, { -sy, 0.0f, cy } };
+					for (int i = 0; i < 3; i++)
+					{
+						for (int j = 0; j < 3; j++)
+						{
+							mFootIkLean[i][j] = round_x[i][0] * round_y[0][j] + round_x[i][1] * round_y[1][j] + round_x[i][2] * round_y[2][j];
+						}
+					}
+					FootIkPoint(mFinalBones[index].boneMatrix, mFootIkPelvisBase, mFootIkLeanPivot);
+					FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkLean, mFootIkLeanPivot);
+					mFootIkHipRoll = hip_roll * 0.01745329f;
+					mFootIkLeanTouch = mCurrentTouch;
+				}
+			}
+			return;
+		}
+		if (index == mFootIkLumbar && mFootIkLumbar >= 0)
+		{
+			// the spine takes the pelvis' roll back: he stays upright over a tilted pelvis
+			if (mFootIkLeanTouch == mCurrentTouch && fabsf(mFootIkHipRoll) > 0.0001f)
+			{
+				const float c = cosf(-mFootIkHipRoll), sn = sinf(-mFootIkHipRoll);
+				const float back[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, c, -sn }, { 0.0f, sn, c } };
+				float joint[3];
+				FootIkPoint(mFinalBones[index].boneMatrix, mFootIkLumbarBase, joint);
+				FootIkTurnBone(mFinalBones[index].boneMatrix, back, joint);
 			}
 			return;
 		}

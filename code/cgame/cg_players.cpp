@@ -17138,7 +17138,12 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 //     ground changes by a step (an NPC turning on a step's edge) takes a small step: an arc on top of the change.
 //     The pelvis comes down to the lower ground, but not so far that the foot on the higher ground had to be raised
 //     by more than FOOTIK_STAND_MAX_LIFT (cg_footIKStandLift) - with one foot a high step lower he sank a whole step
-//     and sat on a folded leg; the lower foot hangs the rest.
+//     and sat on a folded leg; the lower foot hangs the rest. The pelvis rolls towards the foot that stands higher
+//     (at most FOOTIK_MAX_HIP_ROLL degrees), the spine takes the roll back.
+//   A stand clip while he still slides (he has just stopped) counts as moving - or the IK went out and came in again
+//     within a third of a second: up he came and sank back.
+//   LEAN (walking / running, cg_footIKLean): he leans into the slope under his way, forward up a flight of stairs or
+//     a slope, back down it.
 //   WALKING / RUNNING (cg_footIKMove): every frame. The pelvis goes to the ground under his MIDDLE - the foot that
 //     passes under him carries him; taken as the mean of five places along his way, a flight of steps is the ramp
 //     he climbs then and not a saw - lower when the ground falls away ahead of him (down a flight of stairs), and
@@ -17172,12 +17177,22 @@ static vmCvar_t cg_footIKDebug;
 static vmCvar_t cg_footIKRunDrop;
 static vmCvar_t cg_footIKMoveLift;
 static vmCvar_t cg_footIKStandLift;
+static vmCvar_t cg_footIKLean;
 
 constexpr float FOOTIK_MAX_DROP = 18.0f;        // the pelvis comes down by at most this (a step is 18)
 constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is never raised by more than this
 constexpr float FOOTIK_STAND_MAX_LIFT = 10.0f;  // standing: an ankle is raised by at most this (thigh + shin are 29: with 16 the leg is folded)
 constexpr float FOOTIK_TRACE_UP = 20.0f;        // the ground is looked for from this far above the box's bottom
 constexpr float FOOTIK_RATE = 10.0f;            // standing: how fast drop and lift follow, per second
+constexpr float FOOTIK_SETTLE_RATE = 20.0f;     // ... in the first moment after he has stopped ...
+constexpr int FOOTIK_SETTLE_MS = 300;           // ... this long: he settles while he stops, not after it
+constexpr float FOOTIK_HIP_ROLL = 0.8f;         // standing: degrees the pelvis rolls per unit one ankle is raised more than the other
+constexpr float FOOTIK_MAX_HIP_ROLL = 8.0f;     // ... at most
+constexpr float FOOTIK_LEAN_PER_SLOPE = 14.0f;  // walking / running: degrees he leans into a slope of 1 (45 degrees)
+constexpr float FOOTIK_MAX_LEAN = 8.0f;         // ... forward (up the slope) at most
+constexpr float FOOTIK_MAX_LEAN_BACK = 6.0f;    // ... back (down it) at most
+constexpr float FOOTIK_LEAN_SPEED = 80.0f;      // ... in full from this speed over the ground
+constexpr float FOOTIK_LEAN_RATE = 6.0f;        // how fast roll and lean follow, per second
 constexpr float FOOTIK_MOVE_DROP_RATE = 9.0f;   // walking / running: the pelvis coming up again
 constexpr float FOOTIK_MOVE_DOWN_RATE = 12.0f;  // walking / running: the pelvis going down to lower ground
 constexpr float FOOTIK_MOVE_LIFT_RATE = 45.0f;  // walking / running: an ankle going up
@@ -17218,6 +17233,11 @@ struct cgFootIK_t
 	int prevFootTime;
 	float lastOriginZ;	// walking: his height a frame ago (a step up moves the box at once)
 	int lastOriginTime;
+	int lastMode;		// what the IK was for him a frame ago
+	int standTime;		// cg.time he came to stand (from walking / running)
+	float hipRoll;		// degrees in use: the pelvis' roll (the left hip up) ...
+	float leanPitch;	// ... his lean forward ...
+	float leanSide;		// ... and to his right
 	qboolean sent;		// the renderer holds numbers of ours
 	// the ground under each foot as accepted
 	qboolean groundKnown;
@@ -17249,14 +17269,18 @@ qboolean CG_FootIKActive(const int ent_num)
 
 // the numbers for the renderer (z and the normals in model space; weight 0 = nothing from now on)
 static void CG_FootIKSend(gentity_t* gent, const float weight, const float drop, const float lift_l, const float lift_r,
-	const vec3_t normal_l, const vec3_t normal_r)
+	const vec3_t normal_l, const vec3_t normal_r, const float hip_roll = 0.0f, const float lean_forward = 0.0f, const float lean_side = 0.0f)
 {
 	CGhoul2Info* info = &gent->ghoul2[gent->playerModel];
 	mdxaBone_t m = {};
 	m.matrix[0][0] = weight;
 	m.matrix[1][0] = static_cast<float>(cg.time);
 	m.matrix[2][3] = drop;
+	m.matrix[0][2] = hip_roll; // degrees: the pelvis rolls (the left hip up), the spine takes it back
+	m.matrix[1][2] = lean_forward;
+	m.matrix[2][2] = lean_side; // to his right
 	gi.G2API_SetBoneAnglesMatrix(info, cg_footIkPelvis, m, BONE_FOOT_IK, cgs.model_draw, 0, cg.time);
+	m.matrix[0][2] = m.matrix[1][2] = m.matrix[2][2] = 0.0f;
 	m.matrix[2][0] = 1.0f; // an offset from the animation's ankle
 	m.matrix[2][3] = lift_l;
 	m.matrix[0][1] = normal_l[0];
@@ -17334,13 +17358,17 @@ static int CG_FootIKMode(const centity_t* cent, const cgFootIK_t& st)
 	}
 	const int legs = ps->legsAnim;
 	const float speed_sq = ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1];
+	const qboolean stand_clip = PM_StandingAnim(legs) || PM_StandingidleAnim(legs) || PM_StandingAtReadyAnim(legs) || PM_SaberStanceAnim(legs)
+		|| PM_GunStancePoseAnim(legs) || PM_GunStanceTimedAnim(legs) || PM_InSlopeAnim(legs) ? qtrue : qfalse;
 	if (ground != ENTITYNUM_NONE && speed_sq <= FOOTIK_STILL_SPEED * FOOTIK_STILL_SPEED && fabsf(ps->velocity[2]) <= FOOTIK_STILL_SPEED
-		&& (PM_StandingAnim(legs) || PM_StandingidleAnim(legs) || PM_StandingAtReadyAnim(legs) || PM_SaberStanceAnim(legs)
-			|| PM_GunStancePoseAnim(legs) || PM_GunStanceTimedAnim(legs) || PM_InSlopeAnim(legs)))
+		&& stand_clip)
 	{
 		return 1;
 	}
-	if (cg_footIKMove.integer && (PM_WalkingAnim(legs) || PM_RunningAnim(legs)))
+	// (a stand clip while he still slides: he has just stopped. With nothing for it the IK went out and came in again
+	// within a third of a second - up he came to the box's height and sank back: "Wenn man auf Treppen laeuft und
+	// stehen bleibt, sackt er ab", DH.)
+	if (cg_footIKMove.integer && (PM_WalkingAnim(legs) || PM_RunningAnim(legs) || stand_clip))
 	{
 		// (down a flight of stairs he is in the air for a moment at every step)
 		if (ground != ENTITYNUM_NONE
@@ -17365,6 +17393,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Register(&cg_footIKRunDrop, "cg_footIKRunDrop", "1", 0);
 		cgi_Cvar_Register(&cg_footIKMoveLift, "cg_footIKMoveLift", "9", 0);
 		cgi_Cvar_Register(&cg_footIKStandLift, "cg_footIKStandLift", "10", 0);
+		cgi_Cvar_Register(&cg_footIKLean, "cg_footIKLean", "1", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
 	if (!cent || !cent->gent || !cent->gent->client || !cent->gent->ghoul2.IsValid())
@@ -17387,6 +17416,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Update(&cg_footIKRunDrop);
 		cgi_Cvar_Update(&cg_footIKMoveLift);
 		cgi_Cvar_Update(&cg_footIKStandLift);
+		cgi_Cvar_Update(&cg_footIKLean);
 	}
 	const vec3_t up = { 0.0f, 0.0f, 1.0f };
 	cgFootIK_t& st = cg_footIkState[num];
@@ -17403,7 +17433,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 			CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up); // dead: at once
 			st.sent = qfalse;
 		}
-		st.weight = st.drop = st.lift[0] = st.lift[1] = 0.0f;
+		st.weight = st.drop = st.lift[0] = st.lift[1] = st.hipRoll = st.leanPitch = st.leanSide = 0.0f;
 		st.groundKnown = qfalse;
 		st.lastTime = cg.time;
 		return;
@@ -17412,7 +17442,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	if (st.lastTime == 0 || dt < 0 || dt > 250)
 	{
 		dt = 0;
-		st.weight = st.drop = st.lift[0] = st.lift[1] = 0.0f; // not updated for a while: start over
+		st.weight = st.drop = st.lift[0] = st.lift[1] = st.hipRoll = st.leanPitch = st.leanSide = 0.0f; // not updated for a while: start over
 		st.groundKnown = qfalse;
 		st.stepTime[0] = st.stepTime[1] = 0;
 		st.groundTime = 0;
@@ -17433,10 +17463,16 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 
 	const int mode = CG_FootIKMode(cent, st);
 	const qboolean want = mode != 0 ? qtrue : qfalse;
-	if (mode == 1)
+	if (mode == 1 || mode == 2 && !PM_WalkingAnim(ps->legsAnim) && !PM_RunningAnim(ps->legsAnim))
 	{
-		st.wantTime = cg.time; // (Raven's slope poses are standing poses: they stand back for the standing IK only)
+		st.wantTime = cg.time; // (Raven's slope poses are standing poses: they stand back for the IK of a stand clip only)
 	}
+	if (mode == 1 && st.lastMode == 2)
+	{
+		st.standTime = cg.time; // he has just stopped
+	}
+	st.lastMode = mode;
+	const float stand_rate = st.standTime > 0 && cg.time >= st.standTime && cg.time - st.standTime < FOOTIK_SETTLE_MS ? FOOTIK_SETTLE_RATE : FOOTIK_RATE;
 	st.weight += (want ? 1.0f : -1.0f) * static_cast<float>(dt) / FOOTIK_BLEND_MS;
 	if (st.weight > 1.0f)
 	{
@@ -17455,7 +17491,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 			CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up);
 			st.sent = qfalse;
 		}
-		st.drop = st.lift[0] = st.lift[1] = 0.0f;
+		st.drop = st.lift[0] = st.lift[1] = st.hipRoll = st.leanPitch = st.leanSide = 0.0f;
 		st.groundKnown = qfalse;
 		return;
 	}
@@ -17611,6 +17647,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	// the pelvis comes down to the lower ground; a foot with no ground in reach (over an edge) is left as animated
 	float want_drop = 0.0f;
 	float centre_ground = 0.0f, floor_drop = -FOOTIK_MAX_DROP;
+	float line_slope = 0.0f, move_dir[2] = { 0.0f, 0.0f };
 	qboolean both_folded = qfalse;
 	int swing = -1;
 	const float max_lift = mode == 2
@@ -17661,6 +17698,9 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 				{
 					want_drop += slope * FOOTIK_LINE_AHEAD;
 				}
+				line_slope = slope;
+				move_dir[0] = dir[0];
+				move_dir[1] = dir[1];
 			}
 			if (want_drop > 0.0f)
 			{
@@ -17780,7 +17820,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		}
 		else
 		{
-			st.drop += diff * (1.0f - expf(-(mode == 2 ? FOOTIK_MOVE_DOWN_RATE : FOOTIK_RATE) * seconds));
+			st.drop += diff * (1.0f - expf(-(mode == 2 ? FOOTIK_MOVE_DOWN_RATE : stand_rate) * seconds));
 		}
 	}
 	// each ankle up by what its ground is higher than the pelvis has come down. (Walking: against where the pelvis IS,
@@ -17796,7 +17836,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		{
 			want_lift = max_lift;
 		}
-		const float lift_rate = mode == 2 ? (want_lift > st.lift[leg] ? FOOTIK_MOVE_LIFT_RATE : FOOTIK_MOVE_SINK_RATE) : FOOTIK_RATE;
+		const float lift_rate = mode == 2 ? (want_lift > st.lift[leg] ? FOOTIK_MOVE_LIFT_RATE : FOOTIK_MOVE_SINK_RATE) : stand_rate;
 		st.lift[leg] += (want_lift - st.lift[leg]) * (dt > 0 ? 1.0f - expf(-lift_rate * seconds) : 0.0f);
 	}
 	const float follow_tilt = dt > 0 ? 1.0f - expf(-FOOTIK_TILT_RATE * seconds) : 0.0f;
@@ -17849,11 +17889,37 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 			tilted = qtrue;
 		}
 	}
+	// the lean. Standing: the pelvis rolls towards the foot that stands higher (the spine takes the roll back - he
+	// stays upright). Walking / running: he leans into the slope under his way - forward up a flight of stairs or a
+	// slope, back down it; along his way, so to the side when he strafes up a slope.
+	float want_roll = 0.0f, want_pitch = 0.0f, want_side = 0.0f;
+	if (want && cg_footIKLean.integer)
+	{
+		if (mode == 1)
+		{
+			want_roll = FOOTIK_HIP_ROLL * (st.lift[0] - st.lift[1]);
+			want_roll = want_roll > FOOTIK_MAX_HIP_ROLL ? FOOTIK_MAX_HIP_ROLL : (want_roll < -FOOTIK_MAX_HIP_ROLL ? -FOOTIK_MAX_HIP_ROLL : want_roll);
+		}
+		else
+		{
+			float lean = line_slope * FOOTIK_LEAN_PER_SLOPE * (speed >= FOOTIK_LEAN_SPEED ? 1.0f : speed / FOOTIK_LEAN_SPEED);
+			lean = lean > FOOTIK_MAX_LEAN ? FOOTIK_MAX_LEAN : (lean < -FOOTIK_MAX_LEAN_BACK ? -FOOTIK_MAX_LEAN_BACK : lean);
+			want_pitch = lean * (move_dir[0] * fwd[0] + move_dir[1] * fwd[1]);
+			want_side = lean * (move_dir[0] * right[0] + move_dir[1] * right[1]);
+		}
+	}
+	const float follow_lean = dt > 0 ? 1.0f - expf(-FOOTIK_LEAN_RATE * seconds) : 0.0f;
+	st.hipRoll += (want_roll - st.hipRoll) * follow_lean;
+	st.leanPitch += (want_pitch - st.leanPitch) * follow_lean;
+	st.leanSide += (want_side - st.leanSide) * follow_lean;
+	const float use_roll = st.hipRoll * on, use_pitch = st.leanPitch * on, use_side = st.leanSide * on;
 	// given to the renderer
 	const float model_scale = cent->currentState.modelScale[2] > 0.0f ? cent->currentState.modelScale[2] : 1.0f;
-	if (use_drop < -0.02f || use_lift[0] > 0.02f || use_lift[1] > 0.02f || tilted)
+	if (use_drop < -0.02f || use_lift[0] > 0.02f || use_lift[1] > 0.02f || tilted || fabsf(use_roll) > 0.05f || fabsf(use_pitch) > 0.05f
+		|| fabsf(use_side) > 0.05f)
 	{
-		CG_FootIKSend(gent, 1.0f, use_drop / model_scale, use_lift[0] / model_scale, use_lift[1] / model_scale, model_normal[0], model_normal[1]);
+		CG_FootIKSend(gent, 1.0f, use_drop / model_scale, use_lift[0] / model_scale, use_lift[1] / model_scale, model_normal[0], model_normal[1],
+			use_roll, use_pitch, use_side);
 		st.sent = qtrue;
 	}
 	else if (st.sent)
@@ -17880,13 +17946,13 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 			}
 		}
 		// (the feet as they were last drawn: how high each foot tag is over its own ground - on flat ground under 1)
-		Com_Printf("FUSSIK t %d ent %d %s want %d w %.2f legs %s | ground L %.1f%s R %.1f%s | drop %.1f lift %.1f %.1f | drawn foot over its ground L %.1f R %.1f | tilt z %.2f %.2f | under foot L %.1f R %.1f | org %.0f %.0f %.0f yaw %.0f feet %.0f %.0f / %.0f %.0f | mid %.1f floor %.1f swing %d\n",
+		Com_Printf("FUSSIK t %d ent %d %s want %d w %.2f legs %s | ground L %.1f%s R %.1f%s | drop %.1f lift %.1f %.1f | drawn foot over its ground L %.1f R %.1f | tilt z %.2f %.2f | under foot L %.1f R %.1f | org %.0f %.0f %.0f yaw %.0f feet %.0f %.0f / %.0f %.0f | mid %.1f floor %.1f swing %d | lean roll %.1f fwd %.1f side %.1f\n",
 			cg.time, num, num == 0 ? "player" : (gent->NPC_type ? gent->NPC_type : "?"), mode, st.weight,
 			animTable[ps->legsAnim].name,
 			st.ground[0], st.groundOk[0] ? "" : "(none)", st.ground[1], st.groundOk[1] ? "" : "(none)", use_drop, use_lift[0], use_lift[1],
 			foot[0][2] - feet_plane - st.ground[0], foot[1][2] - feet_plane - st.ground[1], model_normal[0][2], model_normal[1][2],
 			under[0], under[1], cent->lerpOrigin[0], cent->lerpOrigin[1], cent->lerpOrigin[2], legs_yaw, st.spot[0][0], st.spot[0][1], st.spot[1][0], st.spot[1][1],
-			centre_ground, floor_drop, swing);
+			centre_ground, floor_drop, swing, use_roll, use_pitch, use_side);
 	}
 }
 
