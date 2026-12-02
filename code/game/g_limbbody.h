@@ -1954,6 +1954,22 @@ static qboolean LimbBody_Launch(gentity_t* ent)
 			return qfalse;
 		}
 		LimbBody_Wire(ent, b, &build, qfalse);
+		// A part out of a loaded game comes with its bones turned (the turns are saved, the bodies are not). They are
+		// set back to none HERE: LimbBody_Settle did it and read the joints again in the same think - a bolt read gives
+		// a new skeleton once per time stamp only, so it read the turned pose as the part's rest pose, and the bones
+		// stood 31 units from their points for good. (A fresh cut has no turns: nothing changes for it.)
+		{
+			mdxaBone_t none = {};
+			none.matrix[0][0] = none.matrix[1][1] = none.matrix[2][2] = 1.0f;
+			for (int n = 0; n < build.count; n++)
+			{
+				if (build.bone[n])
+				{
+					gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[ent->playerModel], build.bone[n], none, BONE_ANGLES_POSTMULT, nullptr, 0,
+						cg.time ? cg.time : level.time);
+				}
+			}
+		}
 		b->wantLimp = G_LimbLimpCvar()->integer ? qtrue : qfalse;
 		b->settleNext = level.time + 100;
 		for (int n = 0; n < build.count; n++)
