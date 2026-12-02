@@ -166,6 +166,7 @@ XCVAR_DEF(cg_thirdPersonHorzOffset, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_thirdPersonPitchOffset, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_thirdPersonRange, "90", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_turnInPlace, "1", NULL, CVAR_ARCHIVE) // standing, the legs stay and step round with a turn clip: 0 as before, 1 every figure, 2 the own figure only
+XCVAR_DEF(cg_turnInPlaceBlend, "1", NULL, CVAR_NONE) // into and out of a step the pose is blended; 0: in one frame
 XCVAR_DEF(cg_turnInPlaceDebug, "0", NULL, CVAR_NONE) // prints the own figure's steps
 XCVAR_DEF(cg_turnInPlaceMax, "80", NULL, CVAR_NONE) // degrees view against legs past which the legs are dragged along
 XCVAR_DEF(cg_turnInPlaceStart, "60", NULL, CVAR_NONE) // degrees view against legs at which the legs step round

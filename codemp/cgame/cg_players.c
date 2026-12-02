@@ -5497,12 +5497,40 @@ typedef struct turnState_s
 	float fromYaw; // the legs' yaw when it began
 	float total; // how far it goes (degrees)
 	int clipFirst, clipFrames;
+	qboolean ending; // a step has just reached its clip's last frame: the pelvis still holds that pose
+	int outUntil; // the pelvis is blended back into the legs' own animation until then (0: not)
+	int outFirst; // ... which began at this frame
 	// the stance's clips, looked up when the stance or the table changes
 	const animation_t* forTable;
 	int forAnim, forFirstFrame;
 	short left, right;
 } turnState_t;
 static turnState_t cg_turnState[MAX_GENTITIES];
+// Into a step and out of it the pose is BLENDED (as in single player; DH's video 2026-12-02 19:31, "Das popt so am
+// ende"): a clip's last pose is not every stance's pose - an idle moves the legs - and taking the clip off in one frame
+// made the legs jump. cg_turnInPlaceBlend 0: in one frame, as it first was.
+#define TURN_BLEND_IN_MS 150 // the stance into the step's clip
+#define TURN_BLEND_OUT_MS 220 // the clip's last pose back into the legs' own animation
+
+// The pelvis bone takes the legs' own animation (the root bone's) as it stands right now, frame for frame. 'blend_ms' 0:
+// at once - a blend needs an animation to blend FROM; else blended from what the pelvis plays. qfalse: could not be read
+static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blend_ms, int* first_out)
+{
+	float frame = 0.0f, speed = 0.0f;
+	int first = 0, last = 0, flags = 0;
+	if (!trap->G2API_GetBoneAnim(ghoul2, "model_root", time, &frame, &first, &last, &flags, &speed, NULL, 0) || last <= first)
+	{
+		return qfalse;
+	}
+	frame = frame < (float)first ? (float)first : frame > (float)(last - 1) ? (float)(last - 1) : frame;
+	flags &= ~BONE_ANIM_BLEND;
+	trap->G2API_SetBoneAnim(ghoul2, 0, "pelvis", first, last, blend_ms > 0 ? flags | BONE_ANIM_BLEND : flags, speed, time, frame, blend_ms);
+	if (first_out)
+	{
+		*first_out = first;
+	}
+	return qtrue;
+}
 
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnState_t* st)
@@ -5581,15 +5609,33 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	{
 		// this figure was not looked at a moment ago (a new map, out of sight, another figure with this number): what is
 		// remembered is not its own
-		if (st->dir)
+		if (st->dir || st->ending || st->outUntil)
 		{
 			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
 		}
 		st->dir = 0;
 		st->lastTime = 0;
 		st->forTable = NULL;
+		st->ending = qfalse;
+		st->outUntil = 0;
 	}
 	st->callTime = time;
+	const int blend_in = cg_turnInPlaceBlend.integer ? TURN_BLEND_IN_MS : 0;
+	const int blend_out = cg_turnInPlaceBlend.integer ? TURN_BLEND_OUT_MS : 0;
+	if (st->outUntil)
+	{
+		// a blend back into the legs' animation: when it is over the pelvis plays what the legs play, and is given back.
+		// (The legs' animation has changed meanwhile: given back at once.)
+		float frame = 0.0f, speed = 0.0f;
+		int first = 0, last = 0, flags = 0;
+		const qboolean same = trap->G2API_GetBoneAnim(ghoul2, "model_root", time, &frame, &first, &last, &flags, &speed, NULL, 0)
+			&& first == st->outFirst ? qtrue : qfalse;
+		if (!same || time >= st->outUntil || time + 2000 < st->outUntil)
+		{
+			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			st->outUntil = 0;
+		}
+	}
 
 	const qboolean own = cg.snap && num == cg.snap->ps.clientNum ? qtrue : qfalse;
 	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !(es->eFlags & EF_DEAD)
@@ -5597,12 +5643,20 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 		&& !es->forceFrame && !es->heldByClient && es->weapon != WP_EMPLACED_GUN && CG_TurnClips(es, animIndex, st) ? qtrue : qfalse;
 	if (!stands)
 	{
-		if (st->dir)
+		if (st->dir || st->ending)
 		{
-			// (he walks off in the middle of a step: the pelvis goes back to the legs' animation)
-			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			// he walks off in the middle of a step: the pelvis goes back to the legs' animation - blended from the step's pose
+			if (blend_out && !(es->eFlags & EF_DEAD) && CG_TurnPelvisToLegs(ghoul2, time, blend_out, &st->outFirst))
+			{
+				st->outUntil = time + blend_out + 30;
+			}
+			else
+			{
+				trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			}
 		}
 		st->dir = 0;
+		st->ending = qfalse;
 		st->lastTime = 0;
 		return qfalse;
 	}
@@ -5610,8 +5664,13 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	if (!st->lastTime || time < st->lastTime || time - st->lastTime > 250)
 	{
 		// he has just come to stand: the legs stay as they were drawn last
+		if (st->dir || st->ending)
+		{
+			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+		}
 		st->legsYaw = *legsYaw;
 		st->dir = 0;
+		st->ending = qfalse;
 	}
 
 	if (st->dir)
@@ -5632,10 +5691,11 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 			st->legsYaw = st->fromYaw + (float)st->dir * st->total * CG_TurnCurve(st->dir, at);
 			if (at >= (float)(st->clipFrames - 1) - 0.01f)
 			{
-				// the clip's last frame: the step is done
+				// the clip's last frame: the step is done. The pelvis still holds its pose - the next step is blended from
+				// it, or (below) it is blended back into the stance
 				st->legsYaw = st->fromYaw + (float)st->dir * st->total;
 				st->dir = 0;
-				trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+				st->ending = qtrue;
 				if (cg_turnInPlaceDebug.integer && own)
 				{
 					Com_Printf("turn in place: step done, legs %.0f view %.0f\n", st->legsYaw, viewYaw);
@@ -5664,8 +5724,16 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 				st->total = fabsf(off) > 90.0f ? 90.0f : fabsf(off);
 				st->clipFirst = anim->firstFrame;
 				st->clipFrames = anim->numFrames;
+				if (blend_in && !st->ending && !st->outUntil)
+				{
+					// (the pelvis plays nothing of its own yet, and a blend needs an animation to blend FROM: it takes the
+					// legs' own animation first, as it stands right now)
+					CG_TurnPelvisToLegs(ghoul2, time, 0, NULL);
+				}
 				trap->G2API_SetBoneAnim(ghoul2, 0, "pelvis", anim->firstFrame, anim->firstFrame + anim->numFrames,
-					BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, 50.0f / fabsf((float)anim->frameLerp), time, -1, 100);
+					blend_in ? BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND : BONE_ANIM_OVERRIDE_FREEZE, 50.0f / fabsf((float)anim->frameLerp), time, -1, blend_in);
+				st->ending = qfalse;
+				st->outUntil = 0;
 				if (cg_turnInPlaceDebug.integer && own)
 				{
 					Com_Printf("turn in place: step %s, legs %.0f view %.0f, clip %d (%d frames)\n", st->dir > 0 ? "left" : "right", st->legsYaw, viewYaw,
@@ -5673,6 +5741,20 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 				}
 			}
 		}
+	}
+
+	if (st->ending)
+	{
+		// the step is done and no other follows it: the pelvis goes back into the legs' own animation, blended
+		if (blend_out && CG_TurnPelvisToLegs(ghoul2, time, blend_out, &st->outFirst))
+		{
+			st->outUntil = time + blend_out + 30;
+		}
+		else
+		{
+			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+		}
+		st->ending = qfalse;
 	}
 
 	// he turns faster than the legs step: they are dragged along
