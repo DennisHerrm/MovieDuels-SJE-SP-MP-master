@@ -3541,6 +3541,31 @@ static int G_SaberSliceHasBone(void* ghl, const char* name)
 
 #include "g_limbbody.h" // the cut-off parts as bodies (g_limbBody)
 
+// g_main.cpp (the body's ragdoll): what cut 'cut' of 'ent' did to each of 'bones', by the cut's owners (g_limbbody.h "a
+// cut's owners"): 0 it stays whole, 1 the plane itself cuts it, 2 it went with the piece, -1 the skeleton has no such
+// bone. qfalse: that cut has no owners.
+qboolean G_SaberSliceBoneModes(gentity_t* ent, const int cut, const char* const* bones, const int count, signed char* modes)
+{
+	unsigned long long bits = 0;
+	if (!ent || cut < 0 || cut >= ent->saberSliceCount || cut >= MAX_SABER_SLICES || !ent->ghoul2.size() || ent->playerModel < 0
+		|| !SaberSlice_OwnedFromFloats(&ent->saberSliceLocal[cut * 6 + 4], &bits))
+	{
+		return qfalse;
+	}
+	const mdxaHeader_t* gla = LimbBody_Gla(ent);
+	static unsigned char mode[SLICE_MAX_BONES];
+	if (!gla || !R_SliceModesOwned(gla, ent->saberSliceBone[cut], bits, SABERSLICE_OWNED_BITS, mode))
+	{
+		return qfalse;
+	}
+	for (int k = 0; k < count; k++)
+	{
+		const int i = R_SliceFindBone(gla, bones[k]);
+		modes[k] = i >= 0 ? static_cast<signed char>(mode[i]) : static_cast<signed char>(-1);
+	}
+	return qtrue;
+}
+
 // a weapon in a hand that goes with the piece is taken off the body
 static void G_SaberSliceDropHandWeapons(gentity_t* ent, const int bone, const vec3_t normal, const float dist)
 {
@@ -3733,6 +3758,10 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 	const float world_plane[4] = { normal[0], normal[1], normal[2], dist };
 	float bone_plane[4] = {};
 	SaberSlice_PlaneToBone(bone_matrix.matrix, world_plane, bone_plane);
+	// DH 2026-12-02: who goes with the cut-away side is decided now, once, and kept with the cut (g_limbbody.h "a cut's
+	// owners"): the body, this piece and every later piece of this body are drawn by it, and the pieces' bodies built
+	float cut_owners[2] = {};
+	LimbBody_CutOwners(ent, best_bone, world_plane, cut_owners);
 
 	// the piece: a copy of the body that shows only the cut away side
 	gentity_t* piece = G_Spawn();
@@ -3795,6 +3824,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		piece->saberSliceBone[n] = best_bone;
 		piece->saberSliceBolt[n] = bolt;
 		memcpy(&piece->saberSliceLocal[n * 6], bone_plane, sizeof(float) * 4);
+		memcpy(&piece->saberSliceLocal[n * 6 + 4], cut_owners, sizeof(cut_owners));
 		piece->saberSliceTime[n] = level.time;
 		piece->saberSliceInvert = 1 << n;
 	}
@@ -3881,6 +3911,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		ent->saberSliceBone[n] = best_bone;
 		ent->saberSliceBolt[n] = bolt;
 		memcpy(&ent->saberSliceLocal[n * 6], bone_plane, sizeof(float) * 4);
+		memcpy(&ent->saberSliceLocal[n * 6 + 4], cut_owners, sizeof(cut_owners));
 		ent->saberSliceTime[n] = level.time;
 	}
 	G_SaberSliceDropHandWeapons(ent, best_bone, normal, dist);

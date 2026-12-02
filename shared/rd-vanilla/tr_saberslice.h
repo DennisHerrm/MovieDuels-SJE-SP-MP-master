@@ -25,6 +25,11 @@ bone also has to be near the cut limb (skeletons where every bone hangs
 off the pelvis or chest, like _humanoid: a right thigh cut must not take
 the left foot). Everything else follows its parent.
 
+Who goes with the cut-away side is decided once, by the game, when it
+cuts (SP: refEntity_t::sliceOwned, tr_types.h "A cut's OWNERS"). A cut
+that comes without that is decided here when it is first drawn, and kept
+per entity (frozen modes, below).
+
 The positive side of a plane is cut away. A flying piece shows only the
 cut away side (sign -1).
 
@@ -478,6 +483,237 @@ static inline bool R_SliceGoesWithPiece(TBoneCache& bones, const mdxaHeader_t* g
 	return torso || R_SliceChainDistSq(bones, gla, info, slot, j) <= chainNearSq;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// What a cut does to each bone, in two steps (DH 2026-12-02; tr_types.h "A cut's OWNERS"):
+//   1. R_SliceCutSetup - from the SKELETON alone: which bones the plane itself cuts, which lie beyond the cut segment,
+//      and which have to be asked "is your joint on the cut-away side?" - the decision bones, numbered in bone order.
+//   2. R_SliceResolve - every bone's mode from that and an answer per decision bone.
+// The answers come from the game's bits (decided once at the cut, kept with the cut, inherited by its pieces) or - for
+// a cut without them - from the pose, as before (frozen per entity, see above).
+// ---------------------------------------------------------------------------------------------------------------------
+enum
+{
+	SLICE_KIND_PLANE = 0,  // the plane cuts it
+	SLICE_KIND_KEEP,       // no parent: it stays
+	SLICE_KIND_BEYOND,     // beyond the cut segment of a limb or the neck: always with the piece
+	SLICE_KIND_ASK,        // hangs on a bone the plane cuts: with the side its joint is on (a limb: and near the cut limb)
+	SLICE_KIND_FOLLOW_ASK, // follows its parent; if that stays, its own joint is asked (part of a cut limb hanging off the root)
+	SLICE_KIND_FOLLOW      // follows its parent
+};
+
+struct sliceCut_t
+{
+	bool torso;
+	int numBones;
+	int decisions; // how many decision bones this cut has on this skeleton
+	unsigned char kind[SLICE_MAX_BONES];
+	short rank[SLICE_MAX_BONES]; // a decision bone's number (bone order), -1: not one
+};
+
+static inline void R_SliceCutSetup(const mdxaHeader_t* gla, const sliceSkelInfo_t* info, const int b, sliceCut_t& c)
+{
+	const int numBones = gla->numBones < SLICE_MAX_BONES ? gla->numBones : SLICE_MAX_BONES;
+	const int a = info->anchor[b];
+	const int anchorParent = R_SliceSkel(gla, a)->parent;
+	c.torso = SaberSlice_IsTorso(b) != 0;
+	c.numBones = numBones;
+	c.decisions = 0;
+
+	// the bones whose vertices are tested against the plane
+	unsigned char inPlane[SLICE_MAX_BONES] = {};
+	inPlane[a] = 1;
+	if (info->extra[b] >= 0 && info->extra[b] < numBones)
+	{
+		inPlane[info->extra[b]] = 1;
+	}
+	if (anchorParent >= 0 && anchorParent < numBones)
+	{
+		inPlane[anchorParent] = 1;
+	}
+	for (int i = 0; i < numBones; i++)
+	{
+		if (R_SliceSkel(gla, i)->parent == a)
+		{
+			inPlane[i] = 1;
+		}
+	}
+	if (c.torso)
+	{
+		for (const int sp : info->spine)
+		{
+			if (sp >= 0 && sp < numBones)
+			{
+				inPlane[sp] = 1;
+			}
+		}
+	}
+
+	// the anchor's parent and its parents up to the root
+	unsigned char ancestor[SLICE_MAX_BONES] = {};
+	for (int p = anchorParent, guard = 0; p >= 0 && p < numBones && guard < SLICE_MAX_BONES; p = R_SliceSkel(gla, p)->parent, guard++)
+	{
+		ancestor[p] = 1;
+	}
+
+	for (int i = 0; i < numBones; i++)
+	{
+		const int parent = R_SliceSkel(gla, i)->parent;
+		c.rank[i] = -1;
+		if (inPlane[i])
+		{
+			c.kind[i] = SLICE_KIND_PLANE;
+		}
+		else if (parent < 0 || parent >= numBones)
+		{
+			c.kind[i] = SLICE_KIND_KEEP;
+		}
+		else if (inPlane[parent] && !c.torso && parent != anchorParent && R_SliceInChain(info, b, parent))
+		{
+			c.kind[i] = SLICE_KIND_BEYOND;
+		}
+		else if (inPlane[parent])
+		{
+			// (another limb hanging off the same parent stays: flat skeletons, R2-D2's legs on a dome cut)
+			c.kind[i] = SLICE_KIND_ASK;
+			c.rank[i] = static_cast<short>(c.decisions++);
+		}
+		else if (!c.torso && ancestor[parent])
+		{
+			// (rancor and wampa feet and toes)
+			c.kind[i] = SLICE_KIND_FOLLOW_ASK;
+			c.rank[i] = static_cast<short>(c.decisions++);
+		}
+		else
+		{
+			c.kind[i] = SLICE_KIND_FOLLOW;
+		}
+	}
+}
+
+// every bone's mode (parents first; the skeleton is small, so just iterate until done). answer(i): decision bone i goes
+// with the cut-away side
+template <class TAnswer>
+static inline void R_SliceResolve(const mdxaHeader_t* gla, const sliceCut_t& c, TAnswer answer, unsigned char* mode)
+{
+	unsigned char done[SLICE_MAX_BONES] = {};
+	int remaining = c.numBones;
+	for (int pass = 0; pass < 64 && remaining > 0; pass++)
+	{
+		for (int i = 0; i < c.numBones; i++)
+		{
+			if (done[i])
+			{
+				continue;
+			}
+			if (c.kind[i] == SLICE_KIND_PLANE)
+			{
+				mode[i] = SLICE_PLANE;
+			}
+			else if (c.kind[i] == SLICE_KIND_KEEP)
+			{
+				mode[i] = SLICE_KEEP;
+			}
+			else if (c.kind[i] == SLICE_KIND_BEYOND)
+			{
+				mode[i] = SLICE_GONE;
+			}
+			else if (c.kind[i] == SLICE_KIND_ASK)
+			{
+				mode[i] = answer(i) ? SLICE_GONE : SLICE_KEEP;
+			}
+			else
+			{
+				const int parent = R_SliceSkel(gla, i)->parent;
+				if (!R_SliceFlag(done, parent))
+				{
+					continue;
+				}
+				mode[i] = mode[parent];
+				if (c.kind[i] == SLICE_KIND_FOLLOW_ASK && mode[i] == SLICE_KEEP && answer(i))
+				{
+					mode[i] = SLICE_GONE;
+				}
+			}
+			done[i] = 1;
+			remaining--;
+		}
+	}
+	for (int i = 0; i < c.numBones; i++)
+	{
+		if (!done[i])
+		{
+			mode[i] = SLICE_KEEP;
+		}
+	}
+}
+
+// how near the cut limb a bone hanging off the anchor's parent has to be to go with the piece (squared; a torso cut: 0)
+template <class TBoneCache>
+static inline float R_SliceChainNear(TBoneCache& bones, const mdxaHeader_t* gla, const sliceSkelInfo_t* info, const int b, const bool torso)
+{
+	if (torso)
+	{
+		return 0.0f;
+	}
+	const int numBones = gla->numBones < SLICE_MAX_BONES ? gla->numBones : SLICE_MAX_BONES;
+	float j0[3] = { 0 }, j1[3] = { 0 };
+	R_SliceJoint(bones, gla, info->anchor[b], j0);
+	const int c1 = info->chain[b][1];
+	float len = 0.0f;
+	if (c1 >= 0 && c1 < numBones)
+	{
+		R_SliceJoint(bones, gla, c1, j1);
+		len = sqrtf((j1[0] - j0[0]) * (j1[0] - j0[0]) + (j1[1] - j0[1]) * (j1[1] - j0[1]) + (j1[2] - j0[2]) * (j1[2] - j0[2]));
+	}
+	const float nearDist = 0.5f * len + info->radius[b];
+	return nearDist * nearDist;
+}
+
+// THE GAME'S CALL AT THE CUT: the answers of the decision bones as bits (bit k = decision bone k goes with the cut-away
+// side), from the pose 'bones' gives and the plane 'pl' in the same space. 0 for a skeleton that has no such cut.
+template <class TBoneCache>
+static inline unsigned long long R_SliceDecide(TBoneCache& bones, const mdxaHeader_t* gla, const int b, const float* pl)
+{
+	const sliceSkelInfo_t* info = R_SliceSkelInfo(gla);
+	if (b < 0 || b >= SABERSLICE_SLOT_COUNT || info->anchor[b] < 0)
+	{
+		return 0;
+	}
+	sliceCut_t setup;
+	R_SliceCutSetup(gla, info, b, setup);
+	const float chainNearSq = R_SliceChainNear(bones, gla, info, b, setup.torso);
+	unsigned long long bits = 0;
+	for (int i = 0; i < setup.numBones; i++)
+	{
+		const int k = setup.rank[i];
+		if (k >= 0 && k < 64 && R_SliceGoesWithPiece(bones, gla, info, b, i, pl, setup.torso, chainNearSq))
+		{
+			bits |= 1ull << k;
+		}
+	}
+	return bits;
+}
+
+// every bone's mode for a cut whose owners are known ('owned', the bits above; 'most' of them count). false: the
+// skeleton has no such cut (everything stays)
+static inline bool R_SliceModesOwned(const mdxaHeader_t* gla, const int b, const unsigned long long owned, const int most, unsigned char* mode)
+{
+	const sliceSkelInfo_t* info = R_SliceSkelInfo(gla);
+	if (b < 0 || b >= SABERSLICE_SLOT_COUNT || info->anchor[b] < 0)
+	{
+		memset(mode, SLICE_KEEP, SLICE_MAX_BONES);
+		return false;
+	}
+	sliceCut_t setup;
+	R_SliceCutSetup(gla, info, b, setup);
+	R_SliceResolve(gla, setup, [&](const int i)
+		{
+			const int k = setup.rank[i];
+			return k >= 0 && k < most && (owned >> k & 1) != 0;
+		}, mode);
+	return true;
+}
+
 /*
 R_SliceBuildModes: per bone modes for the main model of a sliced entity.
 Cached per bone cache and frame (a model can be drawn in several passes).
@@ -521,7 +757,7 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 	sliceModes_t& m = c.m;
 	m.numCuts = 0;
 	m.numBones = numBones;
-	sliceFrozen_t* frozen = R_SliceFrozenFor(e, gla, frameNum);
+	sliceFrozen_t* frozen = nullptr; // (only for a cut the game has not decided)
 
 	for (int s = 0; s < e.sliceCount; s++)
 	{
@@ -538,9 +774,24 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 			m.numCuts++;
 			continue;
 		}
-		const int a = info->anchor[b];
 
-		// already decided when this cut was first drawn
+#ifdef SABERSLICE_OWNED
+		// the game decided at the cut who goes with the cut-away side: body and pieces draw the same decision, whatever
+		// pose they are in by now and however many cut bodies lie about
+		unsigned long long owned = 0;
+		if (SaberSlice_OwnedFromFloats(e.sliceOwned[s], &owned))
+		{
+			R_SliceModesOwned(gla, b, owned, SABERSLICE_OWNED_BITS, m.mode[cut]);
+			m.numCuts++;
+			continue;
+		}
+#endif
+
+		// not decided by the game (an older save, MP): decided here when this cut is first drawn, then kept
+		if (!frozen)
+		{
+			frozen = R_SliceFrozenFor(e, gla, frameNum);
+		}
 		const int invert = (e.sliceInvert >> s) & 1;
 		const int kept = R_SliceFrozenFind(frozen, b, invert);
 		if (kept >= 0)
@@ -550,118 +801,14 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 			continue;
 		}
 
-		const bool torso = SaberSlice_IsTorso(b) != 0;
-		const int anchorParent = R_SliceSkel(gla, a)->parent;
-
-		// the bones whose vertices are tested against the plane
-		unsigned char inPlane[SLICE_MAX_BONES] = {};
-		inPlane[a] = 1;
-		if (info->extra[b] >= 0 && info->extra[b] < numBones)
-		{
-			inPlane[info->extra[b]] = 1;
-		}
-		if (anchorParent >= 0 && anchorParent < numBones)
-		{
-			inPlane[anchorParent] = 1;
-		}
-		for (int i = 0; i < numBones; i++)
-		{
-			if (R_SliceSkel(gla, i)->parent == a)
+		sliceCut_t setup;
+		R_SliceCutSetup(gla, info, b, setup);
+		const float chainNearSq = R_SliceChainNear(bones, gla, info, b, setup.torso);
+		R_SliceResolve(gla, setup, [&](const int i)
 			{
-				inPlane[i] = 1;
-			}
-		}
-		if (torso)
-		{
-			for (const int sp : info->spine)
-			{
-				if (sp >= 0)
-				{
-					inPlane[sp] = 1;
-				}
-			}
-		}
-
-		// how near the cut limb a bone hanging off the anchor's parent has to be to go with the piece
-		float chainNearSq = 0.0f;
-		if (!torso)
-		{
-			float j0[3] = { 0 }, j1[3] = { 0 };
-			R_SliceJoint(bones, gla, a, j0);
-			const int c1 = info->chain[b][1];
-			float len = 0.0f;
-			if (c1 >= 0 && c1 < numBones)
-			{
-				R_SliceJoint(bones, gla, c1, j1);
-				len = sqrtf((j1[0] - j0[0]) * (j1[0] - j0[0]) + (j1[1] - j0[1]) * (j1[1] - j0[1]) + (j1[2] - j0[2]) * (j1[2] - j0[2]));
-			}
-			const float nearDist = 0.5f * len + info->radius[b];
-			chainNearSq = nearDist * nearDist;
-		}
-
-		// the anchor's parent and its parents up to the root
-		unsigned char ancestor[SLICE_MAX_BONES] = {};
-		for (int p = anchorParent, guard = 0; p >= 0 && p < numBones && guard < SLICE_MAX_BONES; p = R_SliceSkel(gla, p)->parent, guard++)
-		{
-			ancestor[p] = 1;
-		}
-
-		// resolve every bone (parents first, the skeleton is small so just iterate until done)
-		unsigned char* mode = m.mode[cut];
-		unsigned char done[SLICE_MAX_BONES] = {};
-		int remaining = numBones;
-		for (int pass = 0; pass < 64 && remaining > 0; pass++)
-		{
-			for (int i = 0; i < numBones; i++)
-			{
-				if (done[i])
-				{
-					continue;
-				}
-				const int parent = R_SliceSkel(gla, i)->parent;
-				if (inPlane[i])
-				{
-					mode[i] = SLICE_PLANE;
-				}
-				else if (parent < 0 || parent >= numBones || parent >= SLICE_MAX_BONES)
-				{
-					mode[i] = SLICE_KEEP;
-				}
-				else if (R_SliceFlag(inPlane, parent) && !torso && parent != anchorParent && R_SliceInChain(info, b, parent))
-				{
-					// beyond the cut segment of a limb or the neck: always goes with the piece
-					mode[i] = SLICE_GONE;
-				}
-				else if (R_SliceFlag(inPlane, parent))
-				{
-					// goes with the side its joint is on; for a limb only when it's near the cut limb
-					// (another limb hanging off the same parent stays: flat skeletons, R2-D2's legs on a dome cut)
-					mode[i] = R_SliceGoesWithPiece(bones, gla, info, b, i, pl, torso, chainNearSq) ? SLICE_GONE : SLICE_KEEP;
-				}
-				else if (R_SliceFlag(done, parent))
-				{
-					mode[i] = mode[parent];
-					if (mode[i] == SLICE_KEEP && !torso && R_SliceFlag(ancestor, parent) && R_SliceGoesWithPiece(bones, gla, info, b, i, pl, false, chainNearSq))
-					{
-						mode[i] = SLICE_GONE; // part of the cut limb hanging off the root (rancor and wampa feet and toes)
-					}
-				}
-				else
-				{
-					continue;
-				}
-				done[i] = 1;
-				remaining--;
-			}
-		}
-		for (int i = 0; i < numBones; i++)
-		{
-			if (!done[i])
-			{
-				mode[i] = SLICE_KEEP;
-			}
-		}
-		R_SliceFreeze(frozen, b, invert, mode);
+				return R_SliceGoesWithPiece(bones, gla, info, b, i, pl, setup.torso, chainNearSq);
+			}, m.mode[cut]);
+		R_SliceFreeze(frozen, b, invert, m.mode[cut]);
 		m.numCuts++;
 	}
 

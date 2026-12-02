@@ -2033,6 +2033,7 @@ extern qboolean WP_SaberBodyNoCut(const gentity_t* body);
 // DH 2026-11-30: the ragdoll's collision points (effectors) that lie beyond this body's cuts - a limb that has been cut
 // off is not drawn any more, but the body still lay on it. By the cut slot of each saber slice (the far side of the
 // cut is gone) and by the classic dismemberment's locationDamage. Named to the solver with RP_DISABLE_EFFECTORS.
+extern qboolean G_SaberSliceBoneModes(gentity_t* ent, int cut, const char* const* bones, int count, signed char* modes); // g_combat.cpp
 static int G_RagGoneEffectors(const gentity_t* ent)
 {
 	constexpr int head = CRagDollParams::RE_CRANIUM | CRagDollParams::RE_CEYEBROW;
@@ -2041,26 +2042,55 @@ static int G_RagGoneEffectors(const gentity_t* ent)
 	constexpr int leg_r = CRagDollParams::RE_RTIBIA | CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL;
 	constexpr int leg_l = CRagDollParams::RE_LTIBIA | CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL;
 	constexpr int chest = CRagDollParams::RE_THORACIC | CRagDollParams::RE_RHUMEROUS | CRagDollParams::RE_LHUMEROUS | arm_r | arm_l | head;
+	constexpr int OWNED_BONES = 18;
+	static const char* const owned_names[OWNED_BONES] = { "cranium", "ceyebrow", "thoracic", "upper_lumbar", "rhumerus", "lhumerus", "rradius",
+		"lradius", "rradiusX", "lradiusX", "rhand", "lhand", "rtibia", "ltibia", "rtalus", "ltalus", "rtarsal", "ltarsal" };
+	static const int owned_effector[OWNED_BONES] = { CRagDollParams::RE_CRANIUM, CRagDollParams::RE_CEYEBROW, CRagDollParams::RE_THORACIC,
+		CRagDollParams::RE_UPPER_LUMBAR, CRagDollParams::RE_RHUMEROUS, CRagDollParams::RE_LHUMEROUS, CRagDollParams::RE_RRADIUS,
+		CRagDollParams::RE_LRADIUS, CRagDollParams::RE_RRADIUSX, CRagDollParams::RE_LRADIUSX, CRagDollParams::RE_RHAND, CRagDollParams::RE_LHAND,
+		CRagDollParams::RE_RTIBIA, CRagDollParams::RE_LTIBIA, CRagDollParams::RE_RTALUS, CRagDollParams::RE_LTALUS, CRagDollParams::RE_RTARSAL,
+		CRagDollParams::RE_LTARSAL };
 	int gone = 0;
 	for (int i = 0; i < ent->saberSliceCount && i < MAX_SABER_SLICES; i++)
 	{
+		int by_slot = 0;
 		switch (ent->saberSliceBone[i])
 		{
-		case SABERSLICE_BONE_RHUMERUS: gone |= arm_r; break; // through the upper arm: the elbow and what hangs on it
-		case SABERSLICE_BONE_LHUMERUS: gone |= arm_l; break;
-		case SABERSLICE_BONE_RRADIUS: gone |= CRagDollParams::RE_RHAND; break; // through the forearm: the hand
-		case SABERSLICE_BONE_LRADIUS: gone |= CRagDollParams::RE_LHAND; break;
-		case SABERSLICE_BONE_RFEMUR: gone |= leg_r; break; // through the thigh: the knee and what hangs on it
-		case SABERSLICE_BONE_LFEMUR: gone |= leg_l; break;
-		case SABERSLICE_BONE_RTIBIA: gone |= CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL; break;
-		case SABERSLICE_BONE_LTIBIA: gone |= CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL; break;
+		case SABERSLICE_BONE_RHUMERUS: by_slot |= arm_r; break; // through the upper arm: the elbow and what hangs on it
+		case SABERSLICE_BONE_LHUMERUS: by_slot |= arm_l; break;
+		case SABERSLICE_BONE_RRADIUS: by_slot |= CRagDollParams::RE_RHAND; break; // through the forearm: the hand
+		case SABERSLICE_BONE_LRADIUS: by_slot |= CRagDollParams::RE_LHAND; break;
+		case SABERSLICE_BONE_RFEMUR: by_slot |= leg_r; break; // through the thigh: the knee and what hangs on it
+		case SABERSLICE_BONE_LFEMUR: by_slot |= leg_l; break;
+		case SABERSLICE_BONE_RTIBIA: by_slot |= CRagDollParams::RE_RTALUS | CRagDollParams::RE_RTARSAL; break;
+		case SABERSLICE_BONE_LTIBIA: by_slot |= CRagDollParams::RE_LTALUS | CRagDollParams::RE_LTARSAL; break;
 		case SABERSLICE_BONE_CERVICAL:
 		case SABERSLICE_BONE_NECK2:
-		case SABERSLICE_BONE_THORACIC: gone |= head; break; // through the neck, or between chest and neck
-		case SABERSLICE_BONE_UPPER_LUMBAR: gone |= chest; break; // through the trunk: the chest with arms and head
-		case SABERSLICE_BONE_LOWER_LUMBAR: gone |= chest | CRagDollParams::RE_UPPER_LUMBAR; break;
+		case SABERSLICE_BONE_THORACIC: by_slot |= head; break; // through the neck, or between chest and neck
+		case SABERSLICE_BONE_UPPER_LUMBAR: by_slot |= chest; break; // through the trunk: the chest with arms and head
+		case SABERSLICE_BONE_LOWER_LUMBAR: by_slot |= chest | CRagDollParams::RE_UPPER_LUMBAR; break;
 		default: break;
 		}
+		// DH 2026-12-02: a cut whose owners the game decided as it cut (g_combat.cpp G_SaberSliceBoneModes): a bone that
+		// went with the piece is gone and one that stayed is there, whatever the slot says in general - the arm below a
+		// slanted cut through the chest stays on the body and lies on the floor with it, a forearm that went with the
+		// head is not lain on any more. (A bone the plane itself cuts: as the slot says.)
+		signed char modes[OWNED_BONES] = {};
+		if (G_SaberSliceBoneModes(const_cast<gentity_t*>(ent), i, owned_names, OWNED_BONES, modes))
+		{
+			for (int k = 0; k < OWNED_BONES; k++)
+			{
+				if (modes[k] == 2)
+				{
+					by_slot |= owned_effector[k];
+				}
+				else if (modes[k] == 0)
+				{
+					by_slot &= ~owned_effector[k];
+				}
+			}
+		}
+		gone |= by_slot;
 	}
 	if (ent->saberSliceCount > 0)
 	{

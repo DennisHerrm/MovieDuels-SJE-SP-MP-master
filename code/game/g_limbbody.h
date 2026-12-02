@@ -35,6 +35,8 @@ Included by g_combat.cpp only, after the saber slice helpers.
 ===========================================================================
 */
 #pragma once
+#include <vector>
+#include "rd-vanilla/tr_saberslice.h" // the cut rules themselves: who goes with the cut-away side of a cut ("a cut's owners", below)
 
 constexpr int LIMB_BODY_POINTS = 16; // (a trunk with both arms, neck, head and the two joints of its spine: 14)
 constexpr int LIMB_BODY_COUNT = 64;
@@ -97,6 +99,9 @@ struct limbBody_t
 	// a trunk piece: which arms / legs go with it - found when it is first built (LimbBody_ChainSide), kept after
 	qboolean chainKnown;
 	signed char chainWith[4];
+	// ... or, for a part whose cuts have their owners (LimbBody_Owned): each chain's joints that are the part's, as bits
+	qboolean maskKnown;
+	int chainMask[6];
 	// the trunk below the chest (LimbBody_Spine): these points hang "down" - the bones that follow them are ABOVE the
 	// chest in the skeleton. spineT: the chest's joint they hang on; spineA: the first of them; spineB: the second (-1)
 	qboolean down[LIMB_BODY_POINTS];
@@ -508,6 +513,8 @@ struct limbBuild_t
 	const char* self[LIMB_BODY_POINTS];
 	float tip[LIMB_BODY_POINTS];
 	signed char chain_with[4]; // a trunk piece, per arm / leg: 1 its first joint goes with it, 2 the rest does (-1: not asked)
+	qboolean mask_known; // the part's cuts have their owners: 'chain_mask' says which joints of each chain are the part's
+	int chain_mask[LIMB_CHAIN_COUNT]; // bit i: the chain's joint i (-1: not asked)
 	qboolean down[LIMB_BODY_POINTS]; // it hangs on its parent the other way round (the trunk below the chest)
 	int root_joints; // how many joints of the next chain are rigid with the root (99: all of it)
 	int chain_before; // the point the next chain's first joint comes after (a piece's cut point), -1 none
@@ -533,9 +540,10 @@ static int LimbBody_Add(limbBuild_t* build, const vec3_t pos, const float radius
 }
 
 // the joints of chain 'c' from index 'from' up to (not with) 'to', and the tip past the last one if the chain is whole. 'planes' / 'signs': a joint has to be on
-// the kept side of each (sign +1: the positive side is kept).
+// the kept side of each (sign +1: the positive side is kept). 'keep_mask': only these joints (bit i: joint i) - a part
+// whose cuts have their owners (LimbBody_OwnedMask).
 static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, const int from, const int to, float (*planes)[4], const float* signs,
-	const int plane_count, const float scale)
+	const int plane_count, const float scale, const int keep_mask = -1)
 {
 	const limbChain_t& chain = s_limbChains[c];
 	vec3_t last = {}, before = {};
@@ -555,7 +563,7 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 			have_before = qtrue;
 			continue;
 		}
-		qboolean kept = qtrue;
+		qboolean kept = keep_mask >> i & 1 ? qtrue : qfalse; // (no mask: every joint)
 		for (int k = 0; k < plane_count; k++)
 		{
 			if ((DotProduct(planes[k], p) - planes[k][3]) * signs[k] < -1.0f)
@@ -565,6 +573,12 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 		}
 		if (!kept)
 		{
+			if (keep_mask != -1 && !have_last)
+			{
+				// (a joint that is not the part's still says where the limb comes from: the tip's direction)
+				VectorCopy(p, before);
+				have_before = qtrue;
+			}
 			continue;
 		}
 		if (have_last)
@@ -591,7 +605,7 @@ static void LimbBody_AddChain(gentity_t* ent, limbBuild_t* build, const int c, c
 			kept_joints++;
 		}
 	}
-	if (have_last && have_before && chain.tip > 0.0f && to >= chain.count)
+	if (have_last && have_before && chain.tip > 0.0f && to >= chain.count && (keep_mask >> (chain.count - 1) & 1))
 	{
 		vec3_t dir = {}, tip = {};
 		VectorSubtract(last, before, dir);
@@ -686,6 +700,236 @@ static void LimbBody_SpineDown(gentity_t* ent, limbBuild_t* build, const qboolea
 	}
 }
 
+// ---------------------------------------------------------------- a cut's owners
+// DH 2026-12-02 ("Das model wurde dupliziert ... die Teile sind nicht wirklich alle beweglich"; his word "Weg A ...
+// dann lets go"): WHO goes with the cut-away side of a cut - the arm above a slanted cut through the chest, a forearm
+// raised over a cut at the neck's foot - is decided by the GAME, once, as it cuts, from the pose of that moment. The
+// decision is kept with the cut (two floats: tr_types.h "A cut's OWNERS") and every piece inherits its body's cuts
+// with it. The renderer draws by it, and the bodies of the pieces are built by it (LimbBody_Owned): what is drawn with
+// a piece is the piece's, and nothing is drawn twice.
+// Before, the renderer decided when it first DREW a cut - every entity for itself, and a piece once more for each
+// earlier cut of its body, in the pose it had by then (a ragdoll that had fallen meanwhile): an arm could be drawn on
+// the body and again on a later piece, or on neither of them; and a piece's body had to guess what would be drawn
+// (LimbBody_ChainSide - still the way for a cut without owners: an older save, g_saberSliceOwned 0).
+// The rules themselves are the renderer's (tr_saberslice.h), used here as they are.
+constexpr int LIMB_GLA_FILES = 48;
+struct limbGla_t
+{
+	char name[MAX_QPATH];
+	std::vector<byte> data; // the GLA's header and its skeleton block as the file has them; empty: not readable
+};
+static limbGla_t s_limbGla[LIMB_GLA_FILES];
+static int s_limbGlaCount = 0;
+
+// the skeleton of a body as the cut rules read it. Once read it is kept for good: the rules' own tables go by its address.
+static const mdxaHeader_t* LimbBody_Gla(gentity_t* ent)
+{
+	const char* gla = gi.G2API_GetGLAName(&ent->ghoul2[ent->playerModel]);
+	if (!gla || !gla[0])
+	{
+		return nullptr;
+	}
+	for (int i = 0; i < s_limbGlaCount; i++)
+	{
+		if (Q_stricmp(s_limbGla[i].name, gla) == 0)
+		{
+			return s_limbGla[i].data.empty() ? nullptr : reinterpret_cast<const mdxaHeader_t*>(s_limbGla[i].data.data());
+		}
+	}
+	if (s_limbGlaCount >= LIMB_GLA_FILES)
+	{
+		return nullptr; // (more skeletons than a game has: such a cut is decided by the renderer, as before)
+	}
+	limbGla_t& g = s_limbGla[s_limbGlaCount++];
+	Q_strncpyz(g.name, gla, sizeof(g.name));
+	char path[MAX_QPATH] = {};
+	Com_sprintf(path, sizeof(path), "%s%s", gla, strstr(gla, ".gla") ? "" : ".gla");
+	fileHandle_t file = 0;
+	const int len = gi.FS_FOpenFile(path, &file, FS_READ);
+	if (!file)
+	{
+		return nullptr;
+	}
+	mdxaHeader_t head = {};
+	const int head_size = static_cast<int>(sizeof(head));
+	if (len > head_size && gi.FS_Read(&head, head_size, file) == head_size && head.ident == MDXA_IDENT && head.numBones > 0
+		&& head.numBones <= SLICE_MAX_BONES)
+	{
+		// the skeleton block stands right behind the header: the table of offsets, then the bones. (Read with what comes
+		// after it: the last bone's entry is shorter than the struct if it has no children.)
+		static byte block[512 * 1024];
+		int size = len - head_size;
+		size = size > static_cast<int>(sizeof(block)) ? static_cast<int>(sizeof(block)) : size;
+		qboolean good = gi.FS_Read(block, size, file) == size ? qtrue : qfalse;
+		const int* offsets = reinterpret_cast<const int*>(block);
+		int used = head.numBones * 4;
+		for (int i = 0; good && i < head.numBones; i++)
+		{
+			if ((i + 1) * 4 > size || offsets[i] < 0 || offsets[i] + static_cast<int>(sizeof(mdxaSkel_t)) > size
+				|| reinterpret_cast<const mdxaSkel_t*>(block + offsets[i])->parent >= head.numBones)
+			{
+				good = qfalse;
+			}
+			else if (offsets[i] + static_cast<int>(sizeof(mdxaSkel_t)) > used)
+			{
+				used = offsets[i] + static_cast<int>(sizeof(mdxaSkel_t));
+			}
+		}
+		if (good)
+		{
+			g.data.resize(static_cast<size_t>(head_size) + static_cast<size_t>(used));
+			memcpy(g.data.data(), &head, sizeof(head));
+			memcpy(g.data.data() + head_size, block, static_cast<size_t>(used));
+		}
+	}
+	gi.FS_FCloseFile(file);
+	return g.data.empty() ? nullptr : reinterpret_cast<const mdxaHeader_t*>(g.data.data());
+}
+
+// a body's pose for the cut rules: bone i's joint as the game sees it right now - about the body's origin and without
+// the model's scale (the rules' own lengths are the skeleton's)
+struct limbCutPose_t
+{
+	gentity_t* ent;
+	const mdxaHeader_t* gla;
+	float scale;
+	mdxaBone_t m; // (R_SliceJoint: this matrix times the bone's base place. There is no turn in it: the joint's place itself)
+	const mdxaBone_t& EvalRender(const int i)
+	{
+		memset(&m, 0, sizeof(m));
+		vec3_t at = {};
+		if (G_SaberSliceBonePos(ent, R_SliceSkel(gla, i)->name, at))
+		{
+			for (int k = 0; k < 3; k++)
+			{
+				m.matrix[k][3] = (at[k] - ent->currentOrigin[k]) / scale;
+			}
+		}
+		return m;
+	}
+};
+
+static cvar_t* G_SliceOwnedCvar()
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_saberSliceOwned", "1", CVAR_ARCHIVE);
+	}
+	return cv;
+}
+
+// THE GAME'S CALL AT THE CUT: who goes with the cut-away side of a cut of 'ent' through 'slot' along 'world_plane', as
+// the two floats kept with the cut. 0 0: not decided (g_saberSliceOwned 0, a skeleton this cannot read) - the renderer
+// decides then when it first draws the cut, as before.
+static void LimbBody_CutOwners(gentity_t* ent, const int slot, const float* world_plane, float* two)
+{
+	two[0] = two[1] = 0.0f;
+	const mdxaHeader_t* gla = G_SliceOwnedCvar()->integer ? LimbBody_Gla(ent) : nullptr;
+	if (!gla || slot < 0 || slot >= SABERSLICE_SLOT_COUNT)
+	{
+		return;
+	}
+	const sliceSkelInfo_t* info = R_SliceSkelInfo(gla);
+	if (info->anchor[slot] < 0)
+	{
+		return;
+	}
+	static sliceCut_t setup;
+	R_SliceCutSetup(gla, info, slot, setup);
+	if (setup.decisions > SABERSLICE_OWNED_BITS)
+	{
+		return; // (more bones to ask than a cut has room for)
+	}
+	limbCutPose_t pose = {};
+	pose.ent = ent;
+	pose.gla = gla;
+	pose.scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
+	const float pl[4] = { world_plane[0], world_plane[1], world_plane[2],
+		(world_plane[3] - DotProduct(world_plane, ent->currentOrigin)) / pose.scale };
+	SaberSlice_OwnedToFloats(R_SliceDecide(pose, gla, slot, pl), two);
+}
+
+// A part's cuts with their owners: what each cut does to each bone (tr_saberslice.h SLICE_KEEP / PLANE / GONE).
+struct limbOwned_t
+{
+	const mdxaHeader_t* gla;
+	int count;
+	float sign[MAX_SABER_SLICES]; // +1 the part's own cut (the part IS its cut-away side), -1 a cut its body had before
+	float plane[MAX_SABER_SLICES][4]; // in the part's own space
+	unsigned char mode[MAX_SABER_SLICES][SLICE_MAX_BONES];
+};
+
+// qfalse: one of the part's cuts has no owners (an older save, g_saberSliceOwned 0) - the part is built the old way
+static qboolean LimbBody_Owned(gentity_t* ent, limbOwned_t* o)
+{
+	o->count = 0;
+	o->gla = LimbBody_Gla(ent);
+	if (!o->gla)
+	{
+		return qfalse;
+	}
+	for (int s = 0; s < ent->saberSliceCount && s < MAX_SABER_SLICES; s++)
+	{
+		unsigned long long bits = 0;
+		const int slot = ent->saberSliceBone[s];
+		const saberSliceSeg_t* seg = SaberSlice_FindSeg(slot, G_SaberSliceHasBone, &ent->ghoul2[ent->playerModel]);
+		mdxaBone_t m = {};
+		vec3_t joint = {};
+		if (!SaberSlice_OwnedFromFloats(&ent->saberSliceLocal[s * 6 + 4], &bits) || !seg || !LimbBody_BonePos(ent, seg->bone, joint, &m)
+			|| !SaberSlice_PlaneFromBone(m.matrix, &ent->saberSliceLocal[s * 6], o->plane[o->count])
+			|| !R_SliceModesOwned(o->gla, slot, bits, SABERSLICE_OWNED_BITS, o->mode[o->count]))
+		{
+			return qfalse;
+		}
+		o->sign[o->count] = ent->saberSliceInvert & 1 << s ? 1.0f : -1.0f;
+		o->count++;
+	}
+	return o->count > 0 ? qtrue : qfalse;
+}
+
+// is the joint of 'bone' the part's - is the flesh round it drawn with the part?
+static qboolean LimbBody_OwnedJoint(gentity_t* ent, const limbOwned_t* o, const char* bone)
+{
+	const int i = R_SliceFindBone(o->gla, bone);
+	vec3_t p = {};
+	if (i < 0 || !LimbBody_BonePos(ent, bone, p))
+	{
+		return qfalse;
+	}
+	for (int k = 0; k < o->count; k++)
+	{
+		const int mode = o->mode[k][i];
+		if (mode == SLICE_PLANE)
+		{
+			// the plane itself cuts this bone's flesh: by the side its joint is on
+			if ((DotProduct(o->plane[k], p) - o->plane[k][3]) * o->sign[k] < -1.0f)
+			{
+				return qfalse;
+			}
+		}
+		else if ((mode == SLICE_GONE) != (o->sign[k] > 0.0f))
+		{
+			return qfalse; // the cut-away side has it and the part is the other side - or the other way round
+		}
+	}
+	return qtrue;
+}
+
+// the joints of chain 'c' that are the part's, as bits (bit i: joint i)
+static int LimbBody_OwnedMask(gentity_t* ent, const limbOwned_t* o, const int c)
+{
+	int mask = 0;
+	for (int i = 0; i < s_limbChains[c].count; i++)
+	{
+		if (LimbBody_OwnedJoint(ent, o, s_limbChains[c].marks[i].bone))
+		{
+			mask |= 1 << i;
+		}
+	}
+	return mask;
+}
+
 // A cut through the trunk: what of limb 'c' (0 / 1 an arm, 2 / 3 a leg) goes with the piece? As it is DRAWN
 // (tr_saberslice.h R_SliceBuildModes): the plane cuts the spine, the cut bone and the bones that hang on the cut bone;
 // a bone that hangs on one of those goes with the side its JOINT is on, and everything after it follows. The upper
@@ -732,6 +976,8 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 {
 	build->count = 0;
 	memset(build->chain_with, -1, sizeof(build->chain_with));
+	build->mask_known = qfalse;
+	memset(build->chain_mask, -1, sizeof(build->chain_mask));
 	if (!ent->ghoul2.size() || ent->playerModel < 0)
 	{
 		return qfalse;
@@ -797,6 +1043,13 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 		t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
 		VectorMA(joint, t, along, cut);
 		LimbBody_Add(build, cut, own_seg->radius * scale * 0.8f, 1.0f);
+		// DH 2026-12-02: a part whose cuts have their owners (decided by the game at the cut) is built by them: the joints
+		// whose flesh is drawn with it are its points. (Found when it is first built and kept after - a joint the plane
+		// itself cuts goes by its side, and the pose still blends for a moment after the cut.)
+		static limbOwned_t owned; // (not small; one build at a time)
+		const limbBody_t* had_body = LimbBody_Of(ent);
+		const qboolean by_owners = LimbBody_Owned(ent, &owned);
+		build->mask_known = by_owners;
 		if (SaberSlice_IsTorso(own_slot))
 		{
 			// through the trunk: the spine's and the neck's joints on the far side, and of every arm and leg what goes
@@ -807,6 +1060,13 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 			{
 				build->root_joints = c == 5 ? 99 : 1;
 				build->chain_before = -1;
+				if (by_owners)
+				{
+					const int mask = had_body && had_body->maskKnown && had_body->chainMask[c] != -1 ? had_body->chainMask[c] : LimbBody_OwnedMask(ent, &owned, c);
+					build->chain_mask[c] = mask;
+					LimbBody_AddChain(ent, build, c, 0, 99, nullptr, nullptr, 0, scale, mask);
+					continue;
+				}
 				if (c < 4)
 				{
 					// (found once, when the piece is first built - as the renderer decides when the cut is first drawn: the
@@ -847,7 +1107,17 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 				// is one piece.
 				build->root_joints = c == 4 ? 99 : 1;
 				build->chain_before = 0;
-				LimbBody_AddChain(ent, build, c, index + 1, 99, planes, signs, plane_count, scale);
+				if (by_owners)
+				{
+					// (also: what an earlier cut further down this limb took is not the part's)
+					const int mask = had_body && had_body->maskKnown && had_body->chainMask[c] != -1 ? had_body->chainMask[c] : LimbBody_OwnedMask(ent, &owned, c);
+					build->chain_mask[c] = mask;
+					LimbBody_AddChain(ent, build, c, index + 1, 99, nullptr, nullptr, 0, scale, mask);
+				}
+				else
+				{
+					LimbBody_AddChain(ent, build, c, index + 1, 99, planes, signs, plane_count, scale);
+				}
 			}
 			if (build->count < 2)
 			{
@@ -1790,6 +2060,12 @@ static void LimbBody_Wire(gentity_t* ent, limbBody_t* b, const limbBuild_t* buil
 	{
 		memcpy(b->chainWith, build->chain_with, sizeof(b->chainWith));
 		b->chainKnown = qtrue;
+	}
+	if (build->mask_known)
+	{
+		static_assert(sizeof(b->chainMask) == sizeof(build->chain_mask), "one mask per chain");
+		memcpy(b->chainMask, build->chain_mask, sizeof(b->chainMask));
+		b->maskKnown = qtrue;
 	}
 	b->limp = qfalse;
 	b->spineT = b->spineA = b->spineB = -1;

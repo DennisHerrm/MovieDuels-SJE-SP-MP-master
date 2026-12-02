@@ -6633,6 +6633,9 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 		// the world plane above was only for the cap disc. Our bolt matrices are unsmoothed: a falling ragdoll
 		// could show a cut off head on the body again (DH video 2026-10-31)
 		memcpy(ent->slicePlane[n], &gent->saberSliceLocal[s * 6], sizeof(float) * 4);
+		// ... and who goes with the cut-away side, as the game decided when it cut (0 0: not decided; DH 2026-12-02)
+		ent->sliceOwned[n][0] = gent->saberSliceLocal[s * 6 + 4];
+		ent->sliceOwned[n][1] = gent->saberSliceLocal[s * 6 + 5];
 		ent->sliceBone[n] |= SABERSLICE_PLANE_LOCAL | (metal ? SABERSLICE_METAL : 0);
 	}
 	if (ent->sliceCount <= 0)
