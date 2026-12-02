@@ -35986,8 +35986,49 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const vec3_t dir)
 // DH 2026-11-30: a cut-off body part (a classic limb or a saber slice piece - classname "limb") can be gripped:
 // lifted at grip 1 / 2, carried with the view at grip 3, thrown where it was going when let go. The parts are small
 // and lie on the floor, so when the straight trace finds no one the grip takes the part nearest to where he looks.
+// DH 2026-12-02 ("Es ist schwer die Beine anzuheben manchmal ... wenn man ihn zerteilt"): a cut through the trunk makes
+// a part of the far side only - pelvis and legs stay the dead body, and that was only taken when the straight trace
+// hit its box (low, round its origin: not where the legs lie) and no part lay near the aim. A dead body that has been
+// cut is looked for in the same way now, at its pelvis, knees and feet (and its chest while it has one), and a part at
+// every point of its body: what lies nearest to the crosshair is taken. g_gripCutBodies 0 = parts only, by their
+// origin, as before.
+extern int G_LimbBodyPoints(const gentity_t* ent, vec3_t* out, int most); // g_combat.cpp (g_limbbody.h)
+
+// has this body been cut (a saber slice, a classic limb)? 'trunk': through the trunk - its chest is gone
+static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
+{
+	static const int places[] = { HL_HAND_RT, HL_HAND_LT, HL_ARM_RT, HL_ARM_LT, HL_FOOT_RT, HL_FOOT_LT, HL_LEG_RT, HL_LEG_LT, HL_HEAD, HL_WAIST };
+	qboolean cut = qfalse;
+	*trunk = qfalse;
+	for (int i = 0; i < ent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+	{
+		cut = qtrue;
+		if (ent->saberSliceBone[i] == SABERSLICE_BONE_UPPER_LUMBAR || ent->saberSliceBone[i] == SABERSLICE_BONE_LOWER_LUMBAR)
+		{
+			*trunk = qtrue;
+		}
+	}
+	for (const int place : places)
+	{
+		if (ent->locationDamage[place] >= Q3_INFINITE)
+		{
+			cut = qtrue;
+			if (place == HL_WAIST)
+			{
+				*trunk = qtrue;
+			}
+		}
+	}
+	return cut;
+}
+
 static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 {
+	static cvar_t* cut_bodies = nullptr;
+	if (!cut_bodies)
+	{
+		cut_bodies = gi.cvar("g_gripCutBodies", "1", CVAR_ARCHIVE);
+	}
 	gentity_t* entity_list[MAX_GENTITIES];
 	vec3_t mins = {}, maxs = {};
 	for (int i = 0; i < 3; i++)
@@ -35996,32 +36037,117 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 		maxs[i] = self->client->renderInfo.eyePoint[i] + FORCE_GRIP_DIST;
 	}
 	const int num = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
-	gentity_t* best = nullptr;
-	float best_dot = 0.94f; // within about 20 degrees of his aim
-	for (int e = 0; e < num; e++)
+	// every part / cut body within about 20 degrees of his aim, by its point nearest to the crosshair
+	constexpr int MOST = 48;
+	gentity_t* found[MOST] = {};
+	float found_dot[MOST] = {}, found_dist[MOST] = {};
+	int found_count = 0;
+	for (int e = 0; e < num && found_count < MOST; e++)
 	{
 		gentity_t* ent = entity_list[e];
-		if (!ent || !ent->inuse || ent->client || !ent->classname || Q_stricmp("limb", ent->classname) != 0
-			|| ent->s.eFlags & EF_NODRAW)
+		if (!ent || !ent->inuse || ent == self || ent->s.eFlags & EF_NODRAW)
 		{
 			continue;
 		}
-		vec3_t dir = {};
-		VectorSubtract(ent->currentOrigin, self->client->renderInfo.eyePoint, dir);
-		const float dist = VectorNormalize(dir);
-		if (dist > FORCE_GRIP_DIST || dist < 1.0f || DotProduct(dir, forward) <= best_dot)
+		vec3_t points[20] = {};
+		int count = 0;
+		if (!ent->client)
 		{
-			continue;
+			if (!ent->classname || Q_stricmp("limb", ent->classname) != 0)
+			{
+				continue;
+			}
+			VectorCopy(ent->currentOrigin, points[0]);
+			count = 1;
+			if (cut_bodies->integer)
+			{
+				count += G_LimbBodyPoints(ent, points + 1, 16);
+			}
 		}
-		trace_t tr;
-		gi.trace(&tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, ent->currentOrigin, self->s.number,
-			MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
-		if (tr.fraction < 1.0f && tr.entityNum != ent->s.number)
+		else
 		{
-			continue; // behind a wall
+			qboolean trunk = qfalse;
+			if (!cut_bodies->integer || ent->health > 0 || !WP_GripBodyIsCut(ent, &trunk)
+				|| ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE)
+			{
+				continue;
+			}
+			const renderInfo_t* at = &ent->client->renderInfo; // (where it is DRAWN - a ragdoll's legs are not where its box is)
+			VectorCopy(at->crotchPoint, points[0]);
+			VectorCopy(at->footLPoint, points[1]);
+			VectorCopy(at->footRPoint, points[2]);
+			for (int k = 0; k < 3; k++)
+			{
+				points[3][k] = 0.5f * (at->crotchPoint[k] + at->footLPoint[k]);
+				points[4][k] = 0.5f * (at->crotchPoint[k] + at->footRPoint[k]);
+			}
+			count = 5;
+			if (!trunk)
+			{
+				VectorCopy(at->torsoPoint, points[count]);
+				count++;
+			}
 		}
-		best = ent;
-		best_dot = DotProduct(dir, forward);
+		float own_dot = 0.94f, own_dist = 0.0f; // within about 20 degrees of his aim
+		qboolean own = qfalse;
+		for (int p = 0; p < count; p++)
+		{
+			vec3_t dir = {}, see = {};
+			VectorSubtract(points[p], self->client->renderInfo.eyePoint, dir);
+			const float dist = VectorNormalize(dir);
+			if (dist > FORCE_GRIP_DIST || dist < 1.0f || DotProduct(dir, forward) <= own_dot)
+			{
+				continue;
+			}
+			// seen? (A joint of something that lies is a hand's width over the floor, or in it: looked for a little above
+			// it, and a sight line that ends within a hand's width of it has not ended at a wall.)
+			VectorCopy(points[p], see);
+			see[2] += cut_bodies->integer ? 4.0f : 0.0f;
+			trace_t tr;
+			gi.trace(&tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, see, self->s.number,
+				MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
+			if (tr.fraction < 1.0f && tr.entityNum != ent->s.number && (!cut_bodies->integer || Distance(tr.endpos, see) > 8.0f))
+			{
+				continue; // behind a wall
+			}
+			own = qtrue;
+			own_dot = DotProduct(dir, forward);
+			own_dist = dist;
+		}
+		if (own)
+		{
+			found[found_count] = ent;
+			found_dot[found_count] = own_dot;
+			found_dist[found_count] = own_dist;
+			found_count++;
+		}
+	}
+	// the nearest to the crosshair - but of two that lie as good as on it together, one BEHIND the other (within 2.5
+	// degrees of the best, and well in front of it), the one in front
+	gentity_t* best = nullptr;
+	float best_dot = 0.0f, best_dist = 0.0f;
+	for (int f = 0; f < found_count; f++)
+	{
+		if (!best || found_dot[f] > best_dot)
+		{
+			best = found[f];
+			best_dot = found_dot[f];
+			best_dist = found_dist[f];
+		}
+	}
+	if (best && cut_bodies->integer)
+	{
+		const float best_angle = acosf(best_dot > 1.0f ? 1.0f : best_dot);
+		float front_dist = best_dist - 32.0f; // (bodies in a heap are not "behind one another")
+		for (int f = 0; f < found_count; f++)
+		{
+			const float angle = acosf(found_dot[f] > 1.0f ? 1.0f : found_dot[f]);
+			if (angle <= best_angle + DEG2RAD(2.5f) && found_dist[f] < front_dist)
+			{
+				best = found[f];
+				front_dist = found_dist[f];
+			}
+		}
 	}
 	return best;
 }

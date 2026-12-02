@@ -1688,3 +1688,22 @@ static qboolean LimbBody_Think(gentity_t* ent)
 	ent->nextthink = level.time + LIMB_BODY_THINK;
 	return qtrue;
 }
+
+// The places of a part's points in the world, for the grip's search (which part lies nearest to the crosshair - a long
+// part's origin is at its cut, its far end is somewhere else). Returns how many; 0: it is no body, or it has been moved
+// since its points were right - the caller takes its origin.
+int G_LimbBodyPoints(const gentity_t* ent, vec3_t* out, const int most)
+{
+	const limbBody_t* b = ent && G_LimbBodyCvar()->integer ? LimbBody_Of(ent) : nullptr;
+	if (!b || !b->known || !(b->awake && ent->s.pos.trType == TR_LINEAR_STOP || VectorCompare(ent->currentOrigin, b->drawOrg)))
+	{
+		return 0;
+	}
+	int n = 0;
+	for (int i = 0; i < b->count && n < most; i++)
+	{
+		VectorCopy(b->pos[i], out[n]);
+		n++;
+	}
+	return n;
+}
