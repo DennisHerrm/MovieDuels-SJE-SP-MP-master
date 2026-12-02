@@ -2862,6 +2862,7 @@ void G2_TransformBone(const int index, const CBoneCache& cb)
 }
 
 constexpr auto GHOUL2_RAG_STARTED = 0x0010;
+constexpr auto GHOUL2_RAG_FORCESOLVE = 0x1000; // (G2_bones.cpp)
 
 // start the recursive hirearchial bone transform and lerp process for this model
 static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& rootMatrix, CGhoul2Info& ghoul2, const int time, const bool smooth = true)
@@ -2901,7 +2902,15 @@ static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& r
 			{
 				if (bone.flags & BONE_ANGLES_RAGDOLL)
 				{
-					if (bone.firstCollisionTime &&
+					// DH 2026-12-02: a ragdoll the game leads (G2API_RagForceSolve: held up by a grip, dragged) is drawn with the light
+					// smoothing of a body in the air all the time. The solver sets its "first collision" time anew every second while
+					// such a body moves, and for the 250 ms after it the drawn bones kept 0.9 of their old place - the held body stayed
+					// behind for a quarter of a second and was let go in one frame, a jerk once a second.
+					if (ghoul2.mFlags & GHOUL2_RAG_FORCESOLVE)
+					{
+						val = 0.2f;
+					}
+					else if (bone.firstCollisionTime &&
 						bone.firstCollisionTime > time - 250 &&
 						bone.firstCollisionTime < time)
 					{
