@@ -165,6 +165,10 @@ XCVAR_DEF(cg_thirdPersonCameraDamp, "0.3", NULL, CVAR_NONE)
 XCVAR_DEF(cg_thirdPersonHorzOffset, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_thirdPersonPitchOffset, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_thirdPersonRange, "90", NULL, CVAR_ARCHIVE)
+XCVAR_DEF(cg_turnInPlace, "1", NULL, CVAR_ARCHIVE) // standing, the legs stay and step round with a turn clip: 0 as before, 1 every figure, 2 the own figure only
+XCVAR_DEF(cg_turnInPlaceDebug, "0", NULL, CVAR_NONE) // prints the own figure's steps
+XCVAR_DEF(cg_turnInPlaceMax, "80", NULL, CVAR_NONE) // degrees view against legs past which the legs are dragged along
+XCVAR_DEF(cg_turnInPlaceStart, "60", NULL, CVAR_NONE) // degrees view against legs at which the legs step round
 XCVAR_DEF(cg_thirdPersonSpecialCam, "0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_thirdPersonTargetDamp, "0.5", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_thirdPersonVertOffset, "16", NULL, CVAR_ARCHIVE)

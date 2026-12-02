@@ -21871,6 +21871,11 @@ static qboolean BG_InRoll2(const entityState_t* es)
 }
 
 extern qboolean PM_SaberLockBreakAnim(int anim); //bg_panimate.c
+#ifdef _CGAME
+// cg_players.c - turn in place (DH 2026-12-02): the client's drawing only
+extern qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, int time, float viewYaw, float* legsYaw, int animIndex);
+#endif
+
 void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, int time, vec3_t cent_lerpOrigin,
 	vec3_t cent_lerpAngles, matrix3_t legs, vec3_t legsAngles, qboolean* tYawing,
 	qboolean* tPitching, qboolean* lYawing, float* tYawAngle, float* tPitchAngle,
@@ -22116,6 +22121,16 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		BG_SwingAngles(legsAngles[YAW], /*40*/0, 130, 0.65f, lYawAngle, lYawing, frametime);
 	}
 	legsAngles[YAW] = *lYawAngle;
+
+#ifdef _CGAME
+	// DH 2026-12-02 - turn in place (cg_players.c CG_TurnInPlace): standing still, the legs stay where they stand while
+	// he looks round and step round with a turn clip. The client's drawing only - the server's pose of a figure
+	// (w_saber.c) is as before.
+	if (CG_TurnInPlace(ghoul2, cent, time, headAngles[YAW], &legsAngles[YAW], animIndex))
+	{
+		*lYawAngle = legsAngles[YAW];
+	}
+#endif
 
 	legsAngles[ROLL] = 0;
 	torsoAngles[ROLL] = 0;

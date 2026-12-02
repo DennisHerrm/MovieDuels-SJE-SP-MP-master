@@ -5450,6 +5450,250 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 	return qfalse;
 }
 
+/*
+==============================================================================
+Turn in place (DH 2026-12-02; cg_turnInPlace 1, 0 = as before, 2 = the own figure only) - as in single player
+(code/cgame/cg_players.cpp CG_TurnInPlace):
+
+Standing still, a figure's legs swung after the view at once: its feet slid round on the floor. Now the legs stay
+where they stand while he looks round - the trunk twists by view against legs, as it does when the legs lag in a run -
+and when the view is cg_turnInPlaceStart degrees (60) off the legs, the legs step round: one of the Master set's
+90-degree turn clips (game/turn_in_place.h: one per leg placement, found by the stance's frames) plays on the pelvis
+bone, and the legs' yaw follows the clip's own curve, so the foot that stands does not slide. He stops looking round
+before 90 degrees: the step ends where he looks (the curve is scaled, 60 .. 90). He turns faster than the clips: past
+cg_turnInPlaceMax degrees (80) the legs are dragged along.
+
+The client's drawing only (called from BG_G2PlayerAngles in the cgame): the animation the server sends stays the
+stance, and the server's own pose of a figure is as before. A set that does not have the clips (an older Master, a
+model with a skeleton of its own): as before.
+==============================================================================
+*/
+typedef struct turnStance_s
+{
+	short stance, left, right;
+} turnStance_t;
+static const turnStance_t cg_turnStances[] = {
+#define TURN_STANCE(stance, left, right) { stance, left, right },
+#include "game/turn_in_place.h"
+#undef TURN_STANCE
+};
+static const float cg_turnCurveLeft[] = {
+#define TURN_CURVE_LEFT(degrees) degrees,
+#include "game/turn_in_place.h"
+#undef TURN_CURVE_LEFT
+};
+static const float cg_turnCurveRight[] = {
+#define TURN_CURVE_RIGHT(degrees) degrees,
+#include "game/turn_in_place.h"
+#undef TURN_CURVE_RIGHT
+};
+
+typedef struct turnState_s
+{
+	int callTime; // the time of the last frame this figure was looked at
+	int lastTime; // the time of the last frame its legs were held (0: not in use)
+	float legsYaw; // where the legs stand
+	int dir; // a step is on: 1 to the left, -1 to the right
+	float fromYaw; // the legs' yaw when it began
+	float total; // how far it goes (degrees)
+	int clipFirst, clipFrames;
+	// the stance's clips, looked up when the stance or the table changes
+	const animation_t* forTable;
+	int forAnim, forFirstFrame;
+	short left, right;
+} turnState_t;
+static turnState_t cg_turnState[MAX_GENTITIES];
+
+// the turn clips of the stance a figure's legs are in. qfalse: it has none
+static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnState_t* st)
+{
+	const int anim = es->legsAnim;
+	if (animIndex < 0 || animIndex >= MAX_ANIM_FILES || !bgAllAnims[animIndex].anims || anim < 0 || anim >= MAX_ANIMATIONS
+		|| !BG_IsHumanoidAnims(bgAllAnims[animIndex].anims))
+	{
+		return qfalse; // a model with a skeleton of its own
+	}
+	// (a character with a style plays that style's copy of the Master set, in which the base stance has the style's
+	// frames: the table's row - a NAME in the Master set - is found by the frames)
+	const animation_t* mine = BG_StyledAnims(bgAllAnims[animIndex].anims, es->animStyle);
+	if (!mine || mine[anim].numFrames <= 0)
+	{
+		return qfalse;
+	}
+	if (st->forTable == mine && st->forAnim == anim && st->forFirstFrame == mine[anim].firstFrame)
+	{
+		return st->left >= 0 ? qtrue : qfalse;
+	}
+	st->forTable = mine;
+	st->forAnim = anim;
+	st->forFirstFrame = mine[anim].firstFrame;
+	st->left = st->right = -1;
+
+	const turnStance_t* found = NULL;
+	for (size_t i = 0; i < sizeof(cg_turnStances) / sizeof(cg_turnStances[0]); i++)
+	{
+		const turnStance_t* row = &cg_turnStances[i];
+		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[anim].firstFrame
+			&& bgHumanoidAnimations[row->stance].numFrames == mine[anim].numFrames)
+		{
+			found = row;
+			if (row->stance == anim)
+			{
+				break;
+			}
+		}
+	}
+	if (!found || mine[found->left].numFrames < 2 || mine[found->right].numFrames < 2)
+	{
+		return qfalse; // not a stance - or a set without the clips (an older Master)
+	}
+	st->left = found->left;
+	st->right = found->right;
+	return qtrue;
+}
+
+// how much of a step is done at 'frame' of its clip (0 .. 1), by the clip's own curve
+static float CG_TurnCurve(const int dir, const float frame)
+{
+	const float* curve = dir > 0 ? cg_turnCurveLeft : cg_turnCurveRight;
+	const int count = (int)(dir > 0 ? sizeof(cg_turnCurveLeft) / sizeof(cg_turnCurveLeft[0]) : sizeof(cg_turnCurveRight) / sizeof(cg_turnCurveRight[0]));
+	if (count < 2 || !curve[count - 1])
+	{
+		return 1.0f;
+	}
+	const float f = frame < 0.0f ? 0.0f : frame > count - 1 ? (float)(count - 1) : frame;
+	const int i = (int)f;
+	const int j = i + 1 < count ? i + 1 : i;
+	return (curve[i] + (curve[j] - curve[i]) * (f - (float)i)) / curve[count - 1];
+}
+
+// Called from BG_G2PlayerAngles (bg_pmove.c) in the cgame, once the legs' yaw is found. qtrue: the figure stands and
+// its legs are held - '*legsYaw' is where they stand
+qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, const float viewYaw, float* legsYaw, const int animIndex)
+{
+	const int num = es->number;
+	if (!ghoul2 || num < 0 || num >= MAX_GENTITIES)
+	{
+		return qfalse;
+	}
+	turnState_t* st = &cg_turnState[num];
+	if (!st->callTime || time < st->callTime || time - st->callTime > 250)
+	{
+		// this figure was not looked at a moment ago (a new map, out of sight, another figure with this number): what is
+		// remembered is not its own
+		if (st->dir)
+		{
+			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+		}
+		st->dir = 0;
+		st->lastTime = 0;
+		st->forTable = NULL;
+	}
+	st->callTime = time;
+
+	const qboolean own = cg.snap && num == cg.snap->ps.clientNum ? qtrue : qfalse;
+	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !(es->eFlags & EF_DEAD)
+		&& es->groundEntityNum != ENTITYNUM_NONE && fabsf(es->pos.trDelta[0]) < 1.0f && fabsf(es->pos.trDelta[1]) < 1.0f
+		&& !es->forceFrame && !es->heldByClient && es->weapon != WP_EMPLACED_GUN && CG_TurnClips(es, animIndex, st) ? qtrue : qfalse;
+	if (!stands)
+	{
+		if (st->dir)
+		{
+			// (he walks off in the middle of a step: the pelvis goes back to the legs' animation)
+			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+		}
+		st->dir = 0;
+		st->lastTime = 0;
+		return qfalse;
+	}
+
+	if (!st->lastTime || time < st->lastTime || time - st->lastTime > 250)
+	{
+		// he has just come to stand: the legs stay as they were drawn last
+		st->legsYaw = *legsYaw;
+		st->dir = 0;
+	}
+
+	if (st->dir)
+	{
+		// where the clip is: its frame, read back from the pelvis bone
+		float frame = 0.0f, speed = 0.0f;
+		int first = 0, last = 0, flags = 0;
+		if (trap->G2API_GetBoneAnim(ghoul2, "pelvis", time, &frame, &first, &last, &flags, &speed, NULL, 0) && first == st->clipFirst)
+		{
+			const float at = frame - (float)st->clipFirst;
+			// how far the step goes: as far as he has looked round since it began, at most 90 degrees - never less
+			// than it was going to be
+			const float looked = AngleSubtract(viewYaw, st->fromYaw) * (float)st->dir;
+			if (looked > st->total)
+			{
+				st->total = looked > 90.0f ? 90.0f : looked;
+			}
+			st->legsYaw = st->fromYaw + (float)st->dir * st->total * CG_TurnCurve(st->dir, at);
+			if (at >= (float)(st->clipFrames - 1) - 0.01f)
+			{
+				// the clip's last frame: the step is done
+				st->legsYaw = st->fromYaw + (float)st->dir * st->total;
+				st->dir = 0;
+				trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+				if (cg_turnInPlaceDebug.integer && own)
+				{
+					Com_Printf("turn in place: step done, legs %.0f view %.0f\n", st->legsYaw, viewYaw);
+				}
+			}
+		}
+		else
+		{
+			st->dir = 0; // (something else took the pelvis bone: the legs stay where they have come to)
+		}
+	}
+
+	float start_at = cg_turnInPlaceStart.value;
+	start_at = start_at < 20.0f ? 20.0f : start_at > 90.0f ? 90.0f : start_at;
+	if (!st->dir)
+	{
+		const float off = AngleSubtract(viewYaw, st->legsYaw);
+		if (fabsf(off) > start_at)
+		{
+			const int clip = off > 0.0f ? st->left : st->right;
+			const animation_t* anim = &st->forTable[clip];
+			if (anim->numFrames >= 2 && anim->frameLerp)
+			{
+				st->dir = off > 0.0f ? 1 : -1;
+				st->fromYaw = st->legsYaw;
+				st->total = fabsf(off) > 90.0f ? 90.0f : fabsf(off);
+				st->clipFirst = anim->firstFrame;
+				st->clipFrames = anim->numFrames;
+				trap->G2API_SetBoneAnim(ghoul2, 0, "pelvis", anim->firstFrame, anim->firstFrame + anim->numFrames,
+					BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, 50.0f / fabsf((float)anim->frameLerp), time, -1, 100);
+				if (cg_turnInPlaceDebug.integer && own)
+				{
+					Com_Printf("turn in place: step %s, legs %.0f view %.0f, clip %d (%d frames)\n", st->dir > 0 ? "left" : "right", st->legsYaw, viewYaw,
+						clip, anim->numFrames);
+				}
+			}
+		}
+	}
+
+	// he turns faster than the legs step: they are dragged along
+	{
+		float most = cg_turnInPlaceMax.value;
+		most = most < start_at + 5.0f ? start_at + 5.0f : most;
+		const float off = AngleSubtract(viewYaw, st->legsYaw);
+		if (fabsf(off) > most)
+		{
+			const float pull = off > 0.0f ? off - most : off + most;
+			st->legsYaw += pull;
+			st->fromYaw += pull;
+		}
+	}
+	st->legsYaw = AngleNormalize360(st->legsYaw);
+	st->fromYaw = AngleNormalize360(st->fromYaw);
+	*legsYaw = st->legsYaw;
+	st->lastTime = time;
+	return qtrue;
+}
+
 static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angles)
 {
 	clientInfo_t* ci = NULL;
