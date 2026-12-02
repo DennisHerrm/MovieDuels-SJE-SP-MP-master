@@ -2232,9 +2232,11 @@ static void LimbThud(gentity_t* ent, const trace_t* trace, const float into)
 	}
 	if (s_thudCount++ < 3)
 	{
+		// (a small part: the game's landing thump. It was sound/weapons/impacts/flesh_impact - the sound of a shot hitting
+		// a body: "why is the cut off bodypart giving off a blaster impact sound when dropped", 2026-12-02)
 		G_SoundOnEnt(ent, CHAN_BODY, ent->maxs[0] >= 6.0f
 			? va("sound/player/bodyfall_human%d.wav", Q_irand(1, 3))
-			: va("sound/weapons/impacts/flesh_impact%d.wav", Q_irand(1, 7)));
+			: "sound/player/land1.wav");
 	}
 	if (trace->plane.normal[2] > -0.5f && LimbBleeds(ent))
 	{
