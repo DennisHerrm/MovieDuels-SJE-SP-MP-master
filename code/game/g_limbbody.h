@@ -22,7 +22,9 @@ LIMP parts (g_limbLimp 1): only the part's ROOT is put back into shape - a
 limb's first bone, a trunk with its shoulders and the neck's foot. The joints
 below hang on sticks of their bones' length (and cannot fold shut), and the
 bones are turned to follow them (LimbBody_Pose): a cut-off arm bends at the
-elbow and the wrist, a trunk's arms and head hang.
+elbow and the wrist, a trunk's arms and head hang. Drawn, the joints go from
+the state of the last think to this one like the part itself
+(G_LimbBodyDrawPose, called by the cgame every frame).
 
 The table is not saved: a part in motion after a load is built again from
 where it is (G_LimbBodyReset from InitGame).
@@ -84,6 +86,11 @@ struct limbBody_t
 	vec3_t heldTo; // where the grip wants the held point (world)
 	qboolean heldDrawn; // 'heldPos' is the trajectory of the last think
 	trajectory_t heldPos; // (the grip's own code gives whatever it holds a trajectory every frame: put back from here)
+	// drawn (G_LimbBodyDrawPose): a limp part's joints go from 'confOld' to 'conf' over the 'poseMs' before 'poseTime' -
+	// as the entity's place and angles do (LimbBody_Out's trajectories)
+	vec3_t confOld[LIMB_BODY_POINTS];
+	int poseTime, poseMs;
+	qboolean poseDone; // the last think's pose stands: nothing new to draw until the next think
 };
 
 static limbBody_t s_limbBody[LIMB_BODY_COUNT];
@@ -1147,6 +1154,10 @@ static void LimbBody_Out(gentity_t* ent, limbBody_t* b, const int ms)
 	LimbBody_Turn(m, b->centre, turned);
 	VectorSubtract(centre, turned, origin);
 	LimbBody_MatrixAngles(m, angles);
+	memcpy(b->confOld, b->conf, sizeof(b->confOld)); // (the joints are drawn from there to here: G_LimbBodyDrawPose)
+	b->poseTime = level.time;
+	b->poseMs = ms;
+	b->poseDone = qfalse;
 	for (int i = 0; i < b->count; i++)
 	{
 		vec3_t off = {};
@@ -1183,9 +1194,10 @@ static void LimbBody_Out(gentity_t* ent, limbBody_t* b, const int ms)
 // BasePoseMat). To turn a bone by q about its joint j in model space - M: x -> q (x - j) + j - the override is
 // final^-1 x M x final, with final = (the bone's frame before its own turn) x BasePoseMatInv. The frame before its own
 // turn: the frozen pose's frame, turned by what the bones above it have been turned ('above'), at the joint where the
-// skeleton has it now ('now').
-constexpr int LIMB_POSE_BLEND = 100; // ms: Ghoul2 blends from the last override to the new one
-static void LimbBody_Pose(gentity_t* ent, limbBody_t* b)
+// skeleton has it now ('now'). 'conf': the points' places the bones are turned to (the body's own, or - drawn - a state
+// between its last two: G_LimbBodyDrawPose). The renderer takes such an override at once: a blend time means nothing
+// for an override that is multiplied on (tr_ghoul2.cpp blends BONE_ANGLES_REPLACE only).
+static void LimbBody_Pose(gentity_t* ent, limbBody_t* b, const vec3_t* conf)
 {
 	float above[LIMB_BODY_POINTS][3][3] = {};
 	vec3_t now[LIMB_BODY_POINTS] = {};
@@ -1203,7 +1215,7 @@ static void LimbBody_Pose(gentity_t* ent, limbBody_t* b)
 		float q[3][3] = {};
 		VectorSubtract(b->rest[i], b->rest[p], frozen);
 		LimbBody_Turn(above[p], frozen, was); // the stick as the bones above have it
-		VectorSubtract(b->conf[i], b->conf[p], is); // the stick as the points have it
+		VectorSubtract(conf[i], conf[p], is); // the stick as the points have it
 		LimbBody_Between(was, is, q);
 		LimbBody_Mul3(q, above[p], above[i]);
 		LimbBody_Turn(q, was, turned);
@@ -1236,9 +1248,37 @@ static void LimbBody_Pose(gentity_t* ent, limbBody_t* b)
 		}
 		LimbBody_Mul34(turn, final_m, &part);
 		LimbBody_Mul34(final_inv, part, &over);
-		gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[ent->playerModel], b->bone[i], over, BONE_ANGLES_POSTMULT, nullptr, LIMB_POSE_BLEND,
+		gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[ent->playerModel], b->bone[i], over, BONE_ANGLES_POSTMULT, nullptr, 0,
 			cg.time ? cg.time : level.time);
 	}
+}
+
+// Drawn (cg_ents.cpp, every frame a part is drawn): a limp part's joints at a state between the body's last two - at the
+// moment its place and angles are drawn at (LimbBody_Out's trajectories run from the think before to the last one).
+// DH 2026-12-02 ("wenn ich ein oberkoerper zerschneide und ihn hoch nehme. Laggt der arm und der Kopf ... als wuerde
+// jeder 2. frame nur abgespielt werden statt sauber"): the bones were turned once per think - 20 times a second, in
+// steps, and to the state of the think itself, 50 ms ahead of where the part was drawn. A part that falls shows little
+// of that; one that is swung about in the grip shows it at every joint.
+void G_LimbBodyDrawPose(gentity_t* ent, const int draw_time)
+{
+	limbBody_t* b = ent && ent->inuse && G_LimbBodyCvar()->integer ? LimbBody_Of(ent) : nullptr;
+	if (!b || !b->limp || !b->poseTime || b->poseDone || !ent->ghoul2.size())
+	{
+		return;
+	}
+	const int ms = b->poseMs > 0 ? b->poseMs : LIMB_BODY_THINK;
+	float part = static_cast<float>(draw_time - (b->poseTime - ms)) / static_cast<float>(ms);
+	part = part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part;
+	vec3_t conf[LIMB_BODY_POINTS] = {};
+	for (int i = 0; i < b->count; i++)
+	{
+		for (int k = 0; k < 3; k++)
+		{
+			conf[i][k] = b->confOld[i][k] + part * (b->conf[i][k] - b->confOld[i][k]);
+		}
+	}
+	LimbBody_Pose(ent, b, conf);
+	b->poseDone = part >= 1.0f ? qtrue : qfalse; // (the last think's pose stands until the next think)
 }
 
 // it lies: the entity stands still where the body is
@@ -1722,7 +1762,9 @@ static qboolean LimbBody_Think(gentity_t* ent)
 	LimbBody_Out(ent, b, LIMB_BODY_THINK);
 	if (b->limp)
 	{
-		LimbBody_Pose(ent, b);
+		// (for whoever reads its bones in the game, and for a part that is not drawn; drawn, its joints are led from the
+		// last state to this one - G_LimbBodyDrawPose)
+		LimbBody_Pose(ent, b, b->conf);
 	}
 	if (hardest >= 150.0f)
 	{
