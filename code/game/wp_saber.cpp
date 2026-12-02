@@ -35993,6 +35993,8 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const vec3_t dir)
 // every point of its body: what lies nearest to the crosshair is taken. g_gripCutBodies 0 = parts only, by their
 // origin, as before.
 extern int G_LimbBodyPoints(const gentity_t* ent, vec3_t* out, int most); // g_combat.cpp (g_limbbody.h)
+extern qboolean G_LimbHoldTo(gentity_t* ent, const vec3_t eye, const vec3_t aim, const vec3_t to);
+extern qboolean G_LimbHoldEnd(gentity_t* ent);
 
 // has this body been cut (a saber slice, a classic limb)? 'trunk': through the trunk - its chest is gone
 static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
@@ -36195,6 +36197,12 @@ static void WP_GripHoldLimb(const gentity_t* self, gentity_t* grip_ent, const ve
 	{
 		limb_to[2] = self->client->renderInfo.handLPoint[2];
 	}
+	// DH 2026-12-02: a part that is a body hangs on the point it was taken by and swings (g_limbHoldSwing, g_limbbody.h):
+	// only that point is led, by the body itself - here the grip just says where it wants the part.
+	if (G_LimbHoldTo(grip_ent, self->client->renderInfo.eyePoint, dir, limb_to))
+	{
+		return;
+	}
 	VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
 	VectorScale(limb_vel, 8.0f, limb_vel);
 	const float limb_speed = VectorLength(limb_vel);
@@ -36233,9 +36241,14 @@ static void WP_GripHoldLimb(const gentity_t* self, gentity_t* grip_ent, const ve
 	grip_ent->nextthink = level.time + FRAMETIME;
 }
 
-// ... and let go by either power
-static void WP_GripDropLimb(gentity_t* grip_ent)
+// ... and let go by either power. qtrue: it hung in the grip as a body and flies on by itself, as it went and
+// swinging as it swung (DH 2026-12-02) - the caller gives it no trajectory of its own.
+static qboolean WP_GripDropLimb(gentity_t* grip_ent)
 {
+	if (G_LimbHoldEnd(grip_ent))
+	{
+		return qtrue;
+	}
 	// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
 	grip_ent->e_ThinkFunc = thinkF_LimbThink;
 	EvaluateTrajectory(&grip_ent->s.apos, level.time, grip_ent->currentAngles); // the pose it has now
@@ -36245,6 +36258,7 @@ static void WP_GripDropLimb(gentity_t* grip_ent)
 	VectorClear(grip_ent->s.apos.trDelta);
 	grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
 	G_LimbTumble(grip_ent, nullptr); // about all three axes (g_limbPhysics)
+	return qfalse;
 }
 
 void ForceGrip(gentity_t* self)
@@ -46769,18 +46783,22 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
+						qboolean limb_goes_on = qfalse; // (a part that hung in the grip as a body flies on by itself, DH 2026-12-02)
 						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
 						{
-							WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
+							limb_goes_on = WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
 						}
 						else
 						{
 							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
 						}
-						grip_ent->nextthink = level.time + FRAMETIME;
-						grip_ent->s.pos.trType = TR_GRAVITY;
-						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
-						grip_ent->s.pos.trTime = level.time;
+						if (!limb_goes_on)
+						{
+							grip_ent->nextthink = level.time + FRAMETIME;
+							grip_ent->s.pos.trType = TR_GRAVITY;
+							VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+							grip_ent->s.pos.trTime = level.time;
+						}
 					}
 				}
 			}
@@ -47154,18 +47172,22 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
+						qboolean limb_goes_on = qfalse; // (a part that hung in the grip as a body flies on by itself, DH 2026-12-02)
 						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
 						{
-							WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
+							limb_goes_on = WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
 						}
 						else
 						{
 							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
 						}
-						grip_ent->nextthink = level.time + FRAMETIME;
-						grip_ent->s.pos.trType = TR_GRAVITY;
-						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
-						grip_ent->s.pos.trTime = level.time;
+						if (!limb_goes_on)
+						{
+							grip_ent->nextthink = level.time + FRAMETIME;
+							grip_ent->s.pos.trType = TR_GRAVITY;
+							VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+							grip_ent->s.pos.trTime = level.time;
+						}
 					}
 				}
 			}

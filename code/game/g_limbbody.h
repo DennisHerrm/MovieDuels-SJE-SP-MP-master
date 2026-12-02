@@ -76,6 +76,14 @@ struct limbBody_t
 	vec3_t old[LIMB_BODY_POINTS]; // world, one step ago: pos - old is the point's way per step
 	float quat[4]; // w x y z: the part's own space -> world
 	vec3_t drawOrg, drawAng; // the entity's origin and angles at the last think
+	// in the grip (G_LimbHoldTo, g_limbHoldSwing): ONE point of the root is led to where the grip wants the part; the
+	// part turns about that point, hangs on it and swings
+	qboolean held;
+	int heldPoint;
+	int heldTime; // the grip's last word (a grip that ends without one lets go by itself)
+	vec3_t heldTo; // where the grip wants the held point (world)
+	qboolean heldDrawn; // 'heldPos' is the trajectory of the last think
+	trajectory_t heldPos; // (the grip's own code gives whatever it holds a trajectory every frame: put back from here)
 };
 
 static limbBody_t s_limbBody[LIMB_BODY_COUNT];
@@ -87,6 +95,22 @@ static cvar_t* G_LimbBodyCvar()
 	if (!cv)
 	{
 		cv = gi.cvar("g_limbBody", "1", CVAR_ARCHIVE);
+	}
+	return cv;
+}
+
+// g_limbHoldSwing 1: a part in the grip hangs on the point it was taken by and swings (0 = carried stiff, as before)
+constexpr float LIMB_HOLD_RATE = 8.0f; // the held point goes this many times the way that is left per second ...
+constexpr float LIMB_HOLD_SPEED = 500.0f; // ... at most this fast (both: as the grip moved a part before)
+constexpr float LIMB_HOLD_DRAG = 1.6f; // per second: what the swing loses (the points' way against the held point)
+constexpr int LIMB_HOLD_LOST_MS = 300; // no word from the grip for this long: let go
+
+static cvar_t* G_LimbHoldCvar()
+{
+	static cvar_t* cv = nullptr;
+	if (!cv)
+	{
+		cv = gi.cvar("g_limbHoldSwing", "1", CVAR_ARCHIVE);
 	}
 	return cv;
 }
@@ -747,20 +771,29 @@ static qboolean LimbBody_Build(gentity_t* ent, limbBuild_t* build)
 
 // ---------------------------------------------------------------- the step
 // the points back into the part's shape: the turn that fits their places best (taken out step by step from the turn
-// it had), about their centre
-static void LimbBody_Match(limbBody_t* b)
+// it had), about their centre. In the grip ('pin_at': where the held point 'pin' is): about the held point - it stays
+// where it is led, and the part turns about it as its other points go (a pendulum).
+static void LimbBody_Match(limbBody_t* b, const float* pin_at = nullptr, const int pin = -1)
 {
-	vec3_t centre = {};
-	float total = 0.0f;
-	for (int i = 0; i < b->count; i++)
+	vec3_t centre = {}, rest_centre = {};
+	if (pin_at)
 	{
-		if (b->parent[i] < 0)
-		{
-			VectorMA(centre, b->mass[i], b->pos[i], centre);
-			total += b->mass[i];
-		}
+		VectorCopy(pin_at, centre);
+		VectorCopy(b->rest[pin], rest_centre);
 	}
-	VectorScale(centre, 1.0f / total, centre);
+	else
+	{
+		float total = 0.0f;
+		for (int i = 0; i < b->count; i++)
+		{
+			if (b->parent[i] < 0)
+			{
+				VectorMA(centre, b->mass[i], b->pos[i], centre);
+				total += b->mass[i];
+			}
+		}
+		VectorScale(centre, 1.0f / total, centre);
+	}
 	float a[3][3] = {};
 	for (int i = 0; i < b->count; i++)
 	{
@@ -768,13 +801,14 @@ static void LimbBody_Match(limbBody_t* b)
 		{
 			continue; // it hangs (LimbBody_Sticks)
 		}
-		vec3_t d = {};
+		vec3_t d = {}, at_rest = {};
 		VectorSubtract(b->pos[i], centre, d);
+		VectorSubtract(b->rest[i], rest_centre, at_rest);
 		for (int r = 0; r < 3; r++)
 		{
 			for (int c = 0; c < 3; c++)
 			{
-				a[r][c] += b->mass[i] * d[r] * b->rest[i][c];
+				a[r][c] += b->mass[i] * d[r] * at_rest[c];
 			}
 		}
 	}
@@ -818,8 +852,9 @@ static void LimbBody_Match(limbBody_t* b)
 	{
 		if (b->parent[i] < 0)
 		{
-			vec3_t turned = {};
-			LimbBody_Turn(m, b->rest[i], turned);
+			vec3_t turned = {}, at_rest = {};
+			VectorSubtract(b->rest[i], rest_centre, at_rest);
+			LimbBody_Turn(m, at_rest, turned);
 			VectorAdd(centre, turned, b->pos[i]);
 		}
 	}
@@ -897,10 +932,58 @@ static float LimbBody_Substep(const gentity_t* ent, limbBody_t* b, const float h
 	const float gravity = g_gravity->value;
 	const int pass = ent->owner ? ent->owner->s.number : ENTITYNUM_NONE;
 	float hardest = 0.0f;
+	// in the grip: the held point goes towards where the grip wants it, stopped by the world; the part turns about it
+	int pin = b->held && b->heldPoint >= 0 && b->heldPoint < b->count ? b->heldPoint : -1;
+	for (int up = 0; pin >= 0 && b->parent[pin] >= 0 && up < LIMB_BODY_POINTS; up++)
+	{
+		pin = b->parent[pin]; // (its joints were let go while it was held, and the held point hangs now: the root it hangs on)
+	}
+	vec3_t pin_at = {}, pin_step = {};
+	if (pin >= 0)
+	{
+		const float r = b->radius[pin];
+		const vec3_t mins = { -r, -r, -r }, maxs = { r, r, r };
+		vec3_t v = {}, to = {};
+		trace_t tr;
+		VectorSubtract(b->heldTo, b->pos[pin], v);
+		VectorScale(v, LIMB_HOLD_RATE, v);
+		const float speed = VectorLength(v);
+		if (speed > LIMB_HOLD_SPEED)
+		{
+			VectorScale(v, LIMB_HOLD_SPEED / speed, v);
+		}
+		VectorMA(b->pos[pin], h, v, to);
+		gi.trace(&tr, b->pos[pin], mins, maxs, to, pass, ent->clipmask, static_cast<EG2_Collision>(0), 0);
+		if (tr.startsolid || tr.allsolid)
+		{
+			// (it lies with this point in the floor: from where it is free, as the grip always lifted a part)
+			VectorCopy(b->pos[pin], pin_at);
+			if (LimbBody_Unstick(ent, pin_at, r))
+			{
+				gi.trace(&tr, pin_at, mins, maxs, to, pass, ent->clipmask, static_cast<EG2_Collision>(0), 0);
+				if (!tr.startsolid && !tr.allsolid)
+				{
+					VectorCopy(tr.endpos, pin_at);
+				}
+			}
+		}
+		else
+		{
+			VectorCopy(tr.endpos, pin_at);
+		}
+		VectorSubtract(pin_at, b->pos[pin], pin_step);
+	}
 	for (int i = 0; i < b->count; i++)
 	{
 		VectorCopy(b->pos[i], prev[i]);
 		VectorSubtract(b->pos[i], b->old[i], want[i]);
+		if (pin >= 0)
+		{
+			// the swing dies down: what a point goes AGAINST the held one loses a part of itself (carried along, it loses nothing)
+			vec3_t against = {};
+			VectorSubtract(want[i], pin_step, against);
+			VectorMA(pin_step, 1.0f - LIMB_HOLD_DRAG * h, against, want[i]);
+		}
 		if (b->wet)
 		{
 			VectorScale(want[i], 1.0f - LIMB_WATER_DRAG * h, want[i]);
@@ -914,10 +997,14 @@ static float LimbBody_Substep(const gentity_t* ent, limbBody_t* b, const float h
 	}
 	for (int round = 0; round < 2; round++)
 	{
-		LimbBody_Match(b);
+		LimbBody_Match(b, pin >= 0 ? pin_at : nullptr, pin);
 		if (b->limp)
 		{
 			LimbBody_Sticks(b);
+		}
+		if (pin >= 0)
+		{
+			VectorCopy(pin_at, b->pos[pin]); // (a stick that hangs on the held point has pulled at it)
 		}
 		for (int i = 0; i < b->count; i++)
 		{
@@ -1086,6 +1173,8 @@ static void LimbBody_Out(gentity_t* ent, limbBody_t* b, const int ms)
 	VectorCopy(angles, b->drawAng);
 	VectorCopy(origin, ent->currentOrigin);
 	VectorCopy(angles, ent->currentAngles);
+	b->heldPos = ent->s.pos;
+	b->heldDrawn = qtrue;
 	gi.linkentity(ent);
 }
 
@@ -1509,9 +1598,20 @@ static qboolean LimbBody_Think(gentity_t* ent)
 		}
 		return qfalse;
 	}
+	if (b && b->held)
+	{
+		if (level.time - b->heldTime > LIMB_HOLD_LOST_MS || !G_LimbHoldCvar()->integer)
+		{
+			b->held = qfalse; // the grip ended without a word (its holder died), or it was switched off: it falls
+		}
+		else if (ent->s.pos.trType != TR_LINEAR_STOP && b->awake)
+		{
+			ent->s.pos = b->heldPos; // (the grip's own code has given it a trajectory since its last think)
+		}
+	}
 	if (ent->s.pos.trType == TR_LINEAR && !ent->bounceCount)
 	{
-		return qfalse; // held in the grip
+		return qfalse; // held in the grip, carried stiff (g_limbHoldSwing 0, or it is no body)
 	}
 	if (ent->s.pos.trType == TR_STATIONARY)
 	{
@@ -1632,6 +1732,15 @@ static qboolean LimbBody_Think(gentity_t* ent)
 		LimbThud(ent, &thud, hardest);
 	}
 
+	if (b->held)
+	{
+		// in the grip: it neither comes to rest nor falls out of the world
+		b->restSince = 0;
+		b->wakeTime = b->airTime = level.time;
+		ent->nextthink = level.time + LIMB_BODY_THINK;
+		return qtrue;
+	}
+
 	// does it lie?
 	float fastest = 0.0f;
 	for (int i = 0; i < b->count; i++)
@@ -1686,6 +1795,118 @@ static qboolean LimbBody_Think(gentity_t* ent)
 		ent->e_ThinkFunc = thinkF_G_FreeEntity; // ten seconds of fall: out of the world
 	}
 	ent->nextthink = level.time + LIMB_BODY_THINK;
+	return qtrue;
+}
+
+// ---------------------------------------------------------------- in the grip (wp_saber.cpp: WP_GripHoldLimb)
+// DH 2026-12-02 ("gerade wenn ich ein abgehacktes teil aufnehme und da der arm oder die beine dran haengen, das es
+// ragdollt und sich bewegt wenn ich es nach links und rechts bewege in grasp oder grip"): a part in the grip was carried
+// stiff - its origin was moved, its physics rested. Now the grip only says where it wants the part ('to'), every frame;
+// the body goes on running: the point of its root nearest to where he aimed when he took it ('eye', 'aim') is led
+// there, the part turns about that point - its heavy side comes down, it swings when it is moved - and what hangs on
+// it hangs on. qfalse: the part is no body (g_limbBody 0, another skeleton, no slot) or g_limbHoldSwing is 0 - the
+// caller carries it the old way.
+qboolean G_LimbHoldTo(gentity_t* ent, const vec3_t eye, const vec3_t aim, const vec3_t to)
+{
+	if (!ent || !G_LimbHoldCvar()->integer || !G_LimbBodyCvar()->integer || !G_LimbPhysicsCvar()->integer)
+	{
+		return qfalse;
+	}
+	limbBody_t* b = LimbBody_Of(ent);
+	if (!b || !b->held)
+	{
+		// taken up. A body in motion: as it is. One that lies where it came to rest: its points are right, they stand
+		// still. Anything else (a part that never was a body, that flies by an old trajectory, that was moved since):
+		// set going from where it is.
+		if (b && b->awake && ent->s.pos.trType == TR_LINEAR_STOP)
+		{
+		}
+		else if (b && b->known && ent->s.pos.trType == TR_STATIONARY && VectorCompare(ent->currentOrigin, b->drawOrg))
+		{
+			for (int i = 0; i < b->count; i++)
+			{
+				VectorCopy(b->pos[i], b->old[i]);
+			}
+			b->awake = qtrue;
+			b->heldDrawn = qfalse;
+			ent->bounceCount = 0;
+		}
+		else
+		{
+			if (!LimbBody_Launch(ent) || !(b = LimbBody_Of(ent)))
+			{
+				return qfalse;
+			}
+			b->heldDrawn = qfalse;
+		}
+		float nearest = 0.0f;
+		int point = -1;
+		for (int i = 0; i < b->count; i++)
+		{
+			if (b->parent[i] >= 0)
+			{
+				continue; // it hangs: the part is taken by its root
+			}
+			vec3_t d = {}, off = {};
+			VectorSubtract(b->pos[i], eye, d);
+			VectorMA(d, -DotProduct(d, aim), aim, off);
+			const float beside = VectorLength(off);
+			if (point < 0 || beside < nearest)
+			{
+				nearest = beside;
+				point = i;
+			}
+		}
+		if (point < 0)
+		{
+			return qfalse;
+		}
+		b->held = qtrue;
+		b->heldPoint = point;
+	}
+	VectorCopy(to, b->heldTo);
+	b->heldTime = level.time;
+	b->restSince = 0;
+	b->wakeTime = b->airTime = level.time;
+	// drawn by the body's own trajectory (the grip's code gives whatever it holds one of its own, every frame)
+	if (b->heldDrawn)
+	{
+		ent->s.pos = b->heldPos;
+	}
+	else
+	{
+		VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+		VectorClear(ent->s.pos.trDelta);
+		ent->s.pos.trTime = level.time;
+		ent->s.pos.trDuration = 0;
+		ent->s.pos.trType = TR_LINEAR_STOP;
+		b->heldPos = ent->s.pos;
+		b->heldDrawn = qtrue;
+	}
+	if (ent->e_ThinkFunc != thinkF_LimbThink || ent->nextthink > level.time + LIMB_BODY_THINK)
+	{
+		ent->e_ThinkFunc = thinkF_LimbThink;
+		ent->nextthink = level.time + LIMB_BODY_THINK;
+	}
+	return qtrue;
+}
+
+// ... and lets it go: it flies on as it went and swings as it swung. qfalse: it did not hang in the grip as a body
+// (the caller throws it the old way).
+qboolean G_LimbHoldEnd(gentity_t* ent)
+{
+	limbBody_t* b = ent ? LimbBody_Of(ent) : nullptr;
+	if (!b || !b->held)
+	{
+		return qfalse;
+	}
+	b->held = qfalse;
+	b->restSince = 0;
+	b->wakeTime = b->airTime = level.time;
+	if (b->heldDrawn)
+	{
+		ent->s.pos = b->heldPos;
+	}
 	return qtrue;
 }
 
