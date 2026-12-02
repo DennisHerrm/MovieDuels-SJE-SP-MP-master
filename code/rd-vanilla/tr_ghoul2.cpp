@@ -277,6 +277,7 @@ class CBoneCache
 	float mFootIkLean[3][3] = {};
 	float mFootIkLeanPivot[3] = {};
 	float mFootIkHipRoll = 0.0f;
+	float mFootIkToeBase[2][3] = {}; // base pose: from the ankle joint to the toe bone's joint (where the foot points)
 
 	void FootIkInit()
 	{
@@ -325,6 +326,20 @@ class CBoneCache
 						}
 						break;
 					}
+				}
+			}
+			// where the foot points: the toe bone's joint (l/rtarsal), seen from the ankle's
+			mFootIkToeBase[leg][0] = mFootIkToeBase[leg][1] = mFootIkToeBase[leg][2] = 0.0f;
+			for (int i = 0; i < header->numBones && mFootIkBone[leg][2] >= 0; i++)
+			{
+				const mdxaSkel_t* sk = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t) + offs->offsets[i]);
+				if (!Q_stricmp(sk->name, leg == 0 ? "ltarsal" : "rtarsal"))
+				{
+					for (int k = 0; k < 3; k++)
+					{
+						mFootIkToeBase[leg][k] = sk->BasePoseMat.matrix[k][3] - mFootIkBase[leg][2][k];
+					}
+					break;
 				}
 			}
 			// only a plain chain hip -> knee -> ankle
@@ -501,7 +516,44 @@ class CBoneCache
 		const float along = side[0] * u[0] + side[1] * u[1] + side[2] * u[2];
 		float v[3] = { side[0] - along * u[0], side[1] - along * u[1], side[2] - along * u[2] };
 		const float lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-		const float front[3] = { 1.0f - u[0] * u[0], -u[0] * u[1], -u[0] * u[2] };
+		// "Forward" is where the FOOT points (DH: "das Knie muss dem Fuss folgen ... es muss immer in Richtung des Fusses
+		// zeigen") - in a stand the feet are turned out by up to 40 degrees, and a knee straight ahead over such a foot
+		// is a twisted leg. The way from the ankle to the toe bone as the animation has it (the base pose's way between
+		// the two joints turned with the ankle bone), the pelvis' lean turned back, laid flat; never more than about
+		// 60 degrees off the model's forward.
+		float toe[3] = { 0.0f, 0.0f, 0.0f };
+		for (int i = 0; i < 3; i++)
+		{
+			toe[i] = mFinalBones[ankle].boneMatrix.matrix[i][0] * mFootIkToeBase[leg][0] + mFinalBones[ankle].boneMatrix.matrix[i][1] * mFootIkToeBase[leg][1]
+				+ mFinalBones[ankle].boneMatrix.matrix[i][2] * mFootIkToeBase[leg][2];
+		}
+		if (lean)
+		{
+			const float tilted[3] = { toe[0], toe[1], toe[2] };
+			for (int i = 0; i < 3; i++)
+			{
+				toe[i] = mFootIkLean[0][i] * tilted[0] + mFootIkLean[1][i] * tilted[1] + mFootIkLean[2][i] * tilted[2];
+			}
+		}
+		toe[2] = 0.0f;
+		float ltoe = sqrtf(toe[0] * toe[0] + toe[1] * toe[1]);
+		if (!(ltoe >= 0.3f))
+		{
+			toe[0] = 1.0f; // the foot points up or down: the model's forward
+			toe[1] = 0.0f;
+		}
+		else
+		{
+			toe[0] /= ltoe;
+			toe[1] /= ltoe;
+			if (toe[0] < 0.5f)
+			{
+				toe[0] = 0.5f;
+				toe[1] = toe[1] < 0.0f ? -0.866f : 0.866f;
+			}
+		}
+		const float toe_along = toe[0] * u[0] + toe[1] * u[1];
+		const float front[3] = { toe[0] - toe_along * u[0], toe[1] - toe_along * u[1], -toe_along * u[2] };
 		const float lfront = sqrtf(front[0] * front[0] + front[1] * front[1] + front[2] * front[2]);
 		const bool has_own = lv >= 0.01f, has_front = lfront >= 0.05f;
 		if (!has_own && !has_front)

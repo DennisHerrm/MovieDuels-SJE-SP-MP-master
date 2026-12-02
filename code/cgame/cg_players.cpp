@@ -17143,7 +17143,7 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 //   A stand clip while he still slides (he has just stopped) counts as moving - or the IK went out and came in again
 //     within a third of a second: up he came and sank back.
 //   LEAN (walking / running, cg_footIKLean): he leans into the slope under his way, forward up a flight of stairs or
-//     a slope, back down it.
+//     a slope, back down it - running more than walking (cg_footIKLeanScale for trying).
 //   WALKING / RUNNING (cg_footIKMove): every frame. The pelvis goes to the ground under his MIDDLE - the foot that
 //     passes under him carries him; taken as the mean of five places along his way, a flight of steps is the ramp
 //     he climbs then and not a saw - lower when the ground falls away ahead of him (down a flight of stairs), and
@@ -17178,6 +17178,7 @@ static vmCvar_t cg_footIKRunDrop;
 static vmCvar_t cg_footIKMoveLift;
 static vmCvar_t cg_footIKStandLift;
 static vmCvar_t cg_footIKLean;
+static vmCvar_t cg_footIKLeanScale;
 
 constexpr float FOOTIK_MAX_DROP = 18.0f;        // the pelvis comes down by at most this (a step is 18)
 constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is never raised by more than this
@@ -17189,10 +17190,10 @@ constexpr float FOOTIK_SETTLE_RATE = 20.0f;     // ... in the first moment after
 constexpr int FOOTIK_SETTLE_MS = 300;           // ... this long: he settles while he stops, not after it
 constexpr float FOOTIK_HIP_ROLL = 0.8f;         // standing: degrees the pelvis rolls per unit one ankle is raised more than the other
 constexpr float FOOTIK_MAX_HIP_ROLL = 8.0f;     // ... at most
-constexpr float FOOTIK_LEAN_PER_SLOPE = 14.0f;  // walking / running: degrees he leans into a slope of 1 (45 degrees)
-constexpr float FOOTIK_MAX_LEAN = 8.0f;         // ... forward (up the slope) at most
-constexpr float FOOTIK_MAX_LEAN_BACK = 6.0f;    // ... back (down it) at most
-constexpr float FOOTIK_LEAN_SPEED = 80.0f;      // ... in full from this speed over the ground
+constexpr float FOOTIK_LEAN_PER_SLOPE = 28.0f;  // walking / running: degrees he leans into a slope of 1 (45 degrees)
+constexpr float FOOTIK_MAX_LEAN = 15.0f;        // ... forward (up the slope) at most
+constexpr float FOOTIK_MAX_LEAN_BACK = 8.0f;    // ... back (down it) at most
+constexpr float FOOTIK_LEAN_SPEED = 220.0f;     // ... in full from this speed over the ground (running; walking has about 40 %)
 constexpr float FOOTIK_LEAN_RATE = 6.0f;        // how fast roll and lean follow, per second
 constexpr float FOOTIK_MOVE_DROP_RATE = 9.0f;   // walking / running: the pelvis coming up again
 constexpr float FOOTIK_MOVE_DOWN_RATE = 12.0f;  // walking / running: the pelvis going down to lower ground
@@ -17395,6 +17396,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Register(&cg_footIKMoveLift, "cg_footIKMoveLift", "9", 0);
 		cgi_Cvar_Register(&cg_footIKStandLift, "cg_footIKStandLift", "18", 0);
 		cgi_Cvar_Register(&cg_footIKLean, "cg_footIKLean", "1", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_footIKLeanScale, "cg_footIKLeanScale", "1", 0);
 		registered = qtrue;
 	}
 	if (!cent || !cent->gent || !cent->gent->client || !cent->gent->ghoul2.IsValid())
@@ -17418,6 +17420,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		cgi_Cvar_Update(&cg_footIKMoveLift);
 		cgi_Cvar_Update(&cg_footIKStandLift);
 		cgi_Cvar_Update(&cg_footIKLean);
+		cgi_Cvar_Update(&cg_footIKLeanScale);
 	}
 	const vec3_t up = { 0.0f, 0.0f, 1.0f };
 	cgFootIK_t& st = cg_footIkState[num];
@@ -17905,6 +17908,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		{
 			float lean = line_slope * FOOTIK_LEAN_PER_SLOPE * (speed >= FOOTIK_LEAN_SPEED ? 1.0f : speed / FOOTIK_LEAN_SPEED);
 			lean = lean > FOOTIK_MAX_LEAN ? FOOTIK_MAX_LEAN : (lean < -FOOTIK_MAX_LEAN_BACK ? -FOOTIK_MAX_LEAN_BACK : lean);
+			lean *= cg_footIKLeanScale.value < 0.0f ? 0.0f : (cg_footIKLeanScale.value > 2.0f ? 2.0f : cg_footIKLeanScale.value);
 			want_pitch = lean * (move_dir[0] * fwd[0] + move_dir[1] * fwd[1]);
 			want_side = lean * (move_dir[0] * right[0] + move_dir[1] * right[1]);
 		}
