@@ -2991,15 +2991,24 @@ struct turnState_t
 	float fromYaw; // the legs' yaw when it began
 	float total; // how far it goes (degrees)
 	int clipFirst, clipFrames;
+	qboolean ending; // a step has just reached its clip's last frame: the hips still hold that pose
+	int outUntil; // the hips are blended back into the legs' own animation until then (0: not)
+	int outFirst; // ... which began at this frame
 	// the stance's clips, looked up when the stance or the set changes
 	int forSet, forAnim, forFirstFrame;
 	short left, right;
 };
 static turnState_t cg_turnState[MAX_GENTITIES];
+// DH 2026-12-02 (his video 19:31, "Das popt so am ende"): into a step and out of it the pose is BLENDED. A clip's last
+// pose is not every stance's pose (Kyle with the saber on: the clip ends with the legs apart, he stands with them
+// together), and taking the clip off the hips in one frame made the legs jump.
+constexpr int TURN_BLEND_IN_MS = 150; // the stance into the step's clip
+constexpr int TURN_BLEND_OUT_MS = 220; // the clip's last pose back into the legs' own animation
 static vmCvar_t cg_turnInPlace;
 static vmCvar_t cg_turnInPlaceStart;
 static vmCvar_t cg_turnInPlaceMax;
 static vmCvar_t cg_turnInPlaceDebug;
+static vmCvar_t cg_turnInPlaceBlend; // 1: into and out of a step the pose is blended; 0: switched in one frame (as it first was)
 
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
@@ -3079,6 +3088,27 @@ static float CG_TurnCurve(const int dir, const float frame)
 	return (curve[i] + (curve[j] - curve[i]) * (f - static_cast<float>(i))) / curve[count - 1];
 }
 
+// The hips bone takes the legs' own animation (the root bone's) as it stands right now, frame for frame. 'blend_ms' 0:
+// at once - a blend needs an animation to blend FROM; else blended from what the hips play. qfalse: could not be read
+static qboolean CG_TurnHipsToLegs(const gentity_t* gent, CGhoul2Info* ghl, const int blend_ms, int* first_out)
+{
+	float frame = 0.0f, speed = 0.0f;
+	int first = 0, last = 0, flags = 0;
+	if (gent->rootBone < 0 || !gi.G2API_GetBoneAnimIndex(ghl, gent->rootBone, cg.time, &frame, &first, &last, &flags, &speed, cgs.model_draw)
+		|| last <= first)
+	{
+		return qfalse;
+	}
+	frame = frame < static_cast<float>(first) ? static_cast<float>(first) : frame > static_cast<float>(last - 1) ? static_cast<float>(last - 1) : frame;
+	flags &= ~BONE_ANIM_BLEND;
+	gi.G2API_SetBoneAnimIndex(ghl, gent->hipsBone, first, last, blend_ms > 0 ? flags | BONE_ANIM_BLEND : flags, speed, cg.time, frame, blend_ms);
+	if (first_out)
+	{
+		*first_out = first;
+	}
+	return qtrue;
+}
+
 // qtrue: the figure stands and its legs are held - '*yaw' is where they stand
 static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 {
@@ -3089,6 +3119,7 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 		cgi_Cvar_Register(&cg_turnInPlaceStart, "cg_turnInPlaceStart", "60", 0);
 		cgi_Cvar_Register(&cg_turnInPlaceMax, "cg_turnInPlaceMax", "80", 0);
 		cgi_Cvar_Register(&cg_turnInPlaceDebug, "cg_turnInPlaceDebug", "0", 0);
+		cgi_Cvar_Register(&cg_turnInPlaceBlend, "cg_turnInPlaceBlend", "1", 0);
 		registered = qtrue;
 	}
 	gentity_t* gent = cent->gent;
@@ -3104,7 +3135,10 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 		cgi_Cvar_Update(&cg_turnInPlaceStart);
 		cgi_Cvar_Update(&cg_turnInPlaceMax);
 		cgi_Cvar_Update(&cg_turnInPlaceDebug);
+		cgi_Cvar_Update(&cg_turnInPlaceBlend);
 	}
+	const int blend_in = cg_turnInPlaceBlend.integer ? TURN_BLEND_IN_MS : 0;
+	const int blend_out = cg_turnInPlaceBlend.integer ? TURN_BLEND_OUT_MS : 0;
 	turnState_t& st = cg_turnState[num];
 	CGhoul2Info* ghl = &gent->ghoul2[gent->playerModel];
 	const playerState_t& ps = gent->client->ps;
@@ -3126,19 +3160,42 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 		st.dir = 0;
 		st.lastTime = 0;
 		st.forSet = -1;
+		st.ending = qfalse;
+		st.outUntil = 0;
 	}
 	st.callTime = cg.time;
+	if (st.outUntil)
+	{
+		// a blend back into the legs' animation: when it is over the hips play what the legs play, and are given back.
+		// (The legs' animation has changed meanwhile: given back at once.)
+		int first = 0, last = 0;
+		const qboolean same = gent->rootBone >= 0 && gi.G2API_GetAnimRangeIndex(ghl, gent->rootBone, &first, &last) && first == st.outFirst
+			? qtrue : qfalse;
+		if (!same || cg.time >= st.outUntil || cg.time + 2000 < st.outUntil)
+		{
+			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+			st.outUntil = 0;
+		}
+	}
 	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || num == 0) && !in_camera && gent->health > 0
 		&& gent->hipsBone >= 0 && ps.groundEntityNum != ENTITYNUM_NONE && fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f
 		&& CG_TurnClips(gent, &st) ? qtrue : qfalse;
 	if (!stands)
 	{
-		if (st.dir)
+		if (st.dir || st.ending)
 		{
-			// (he walks off in the middle of a step: the hips go back to the legs' animation)
-			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+			// he walks off in the middle of a step: the hips go back to the legs' animation - blended from the step's pose
+			if (blend_out && gent->hipsBone >= 0 && gent->health > 0 && CG_TurnHipsToLegs(gent, ghl, blend_out, &st.outFirst))
+			{
+				st.outUntil = cg.time + blend_out + 30;
+			}
+			else if (gent->hipsBone >= 0)
+			{
+				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+			}
 		}
 		st.dir = 0;
+		st.ending = qfalse;
 		st.lastTime = 0;
 		return qfalse;
 	}
@@ -3147,12 +3204,13 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 	if (!st.lastTime || cg.time < st.lastTime || cg.time - st.lastTime > 250)
 	{
 		// he has just come to stand: the legs stay as they were drawn last
-		if (st.dir)
+		if (st.dir || st.ending)
 		{
 			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
 		}
 		st.legsYaw = cent->pe.legs.yawAngle;
 		st.dir = 0;
+		st.ending = qfalse;
 	}
 
 	if (st.dir)
@@ -3174,10 +3232,11 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 			st.legsYaw = st.fromYaw + static_cast<float>(st.dir) * st.total * CG_TurnCurve(st.dir, at);
 			if (at >= static_cast<float>(st.clipFrames - 1) - 0.01f)
 			{
-				// the clip's last frame: the step is done
+				// the clip's last frame: the step is done. The hips still hold its pose - the next step is blended from
+				// it, or (below) it is blended back into the stance
 				st.legsYaw = st.fromYaw + static_cast<float>(st.dir) * st.total;
 				st.dir = 0;
-				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+				st.ending = qtrue;
 				if (cg_turnInPlaceDebug.integer && num == 0)
 				{
 					Com_Printf("turn in place: step done, legs %.0f view %.0f\n", st.legsYaw, view);
@@ -3206,9 +3265,17 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 				st.total = fabsf(off) > 90.0f ? 90.0f : fabsf(off);
 				st.clipFirst = anim.firstFrame;
 				st.clipFrames = anim.numFrames;
+				if (blend_in && !st.ending && !st.outUntil)
+				{
+					// (the hips play nothing of their own yet, and a blend needs an animation to blend FROM: they take the
+					// legs' own animation first, as it stands right now)
+					CG_TurnHipsToLegs(gent, ghl, 0, nullptr);
+				}
 				gi.G2API_SetBoneAnimIndex(ghl, gent->hipsBone, anim.firstFrame, anim.firstFrame + anim.numFrames,
-					BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, 50.0f / fabsf(static_cast<float>(anim.frameLerp)) * pm_get_time_scale_mod(gent),
-					cg.time, -1, 100);
+					blend_in ? BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND : BONE_ANIM_OVERRIDE_FREEZE,
+					50.0f / fabsf(static_cast<float>(anim.frameLerp)) * pm_get_time_scale_mod(gent), cg.time, -1, blend_in);
+				st.ending = qfalse;
+				st.outUntil = 0;
 				if (cg_turnInPlaceDebug.integer && num == 0)
 				{
 					Com_Printf("turn in place: step %s, legs %.0f view %.0f, clip %d (%d frames)\n", st.dir > 0 ? "left" : "right", st.legsYaw, view,
@@ -3216,6 +3283,20 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 				}
 			}
 		}
+	}
+
+	if (st.ending)
+	{
+		// the step is done and no other follows it: the hips go back into the legs' own animation, blended
+		if (blend_out && CG_TurnHipsToLegs(gent, ghl, blend_out, &st.outFirst))
+		{
+			st.outUntil = cg.time + blend_out + 30;
+		}
+		else
+		{
+			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+		}
+		st.ending = qfalse;
 	}
 
 	// he turns faster than the legs step: they are dragged along
