@@ -17197,6 +17197,8 @@ constexpr float FOOTIK_LEAN_SPEED = 220.0f;     // ... in full from this speed o
 constexpr float FOOTIK_LEAN_RATE = 6.0f;        // how fast roll and lean follow, per second
 constexpr float FOOTIK_MOVE_DROP_RATE = 9.0f;   // walking / running: the pelvis coming up again
 constexpr float FOOTIK_MOVE_DOWN_RATE = 12.0f;  // walking / running: the pelvis going down to lower ground
+constexpr float FOOTIK_DOWN_SPEED = 90.0f;       // ... times his speed over the ground / this (at least 1: walking as it was) ...
+constexpr float FOOTIK_DOWN_SPEED_MOST = 3.0f;   // ... at most this many times as fast (running down a flight of stairs)
 constexpr float FOOTIK_MOVE_UP_RATE = 28.0f;    // walking / running: the pelvis coming up (in world height) ...
 constexpr float FOOTIK_MOVE_UP_FAST = 40.0f;    // ... when it is lower than the feet allow
 constexpr float FOOTIK_MOVE_LIFT_RATE = 45.0f;  // walking / running: an ankle going up
@@ -17384,6 +17386,25 @@ static int CG_FootIKMode(const centity_t* cent, const cgFootIK_t& st)
 			|| st.groundTime > 0 && cg.time >= st.groundTime && cg.time - st.groundTime < FOOTIK_AIR_GRACE_MS && ps->velocity[2] > -300.0f)
 		{
 			return 2;
+		}
+		// DH 2026-12-02 ("Rueckwaerts die Treppe runterrennen: ... beide Fuesse in der Luft" - "mach das alles"): RUNNING
+		// down a flight the box flies from step to step and is in the air longer than that. The IK went out and the
+		// figure hung over the steps in its run clip (forward down the Mustafar stairs: both feet in the air in 40 % of
+		// the frames, up to a quarter of a second at a time). In a walk / run clip, not rising and not falling fast, he
+		// is still led down for as long as there is ground within the pelvis' reach under the box. (Off a real edge
+		// there is none; a jump has its own clip.)
+		if (ground == ENTITYNUM_NONE && ps->velocity[2] > -300.0f && ps->velocity[2] <= 20.0f && (PM_WalkingAnim(legs) || PM_RunningAnim(legs)))
+		{
+			const float bottom = cent->lerpOrigin[2] + gent->mins[2];
+			const vec3_t start = { cent->lerpOrigin[0], cent->lerpOrigin[1], bottom + 2.0f };
+			const vec3_t end = { cent->lerpOrigin[0], cent->lerpOrigin[1], bottom - FOOTIK_MAX_DROP - 6.0f };
+			const vec3_t mins = { -4.0f, -4.0f, 0.0f }, maxs = { 4.0f, 4.0f, 1.0f };
+			trace_t tr;
+			CG_Trace(&tr, start, mins, maxs, end, cent->currentState.number, MASK_SOLID);
+			if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
+			{
+				return 2;
+			}
 		}
 	}
 	return 0;
@@ -17804,7 +17825,11 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		// (two steps of smoothing, each twice as fast: the same delay as one, but the mean of five places moves in
 		// jumps of a fifth of a step and one step of smoothing lets more of them through)
 		const float target = feet_plane + want_drop;
-		const float rate = 2.0f * (target > st.pelvisWorld ? (both_folded ? FOOTIK_MOVE_UP_FAST : FOOTIK_MOVE_UP_RATE) : FOOTIK_MOVE_DOWN_RATE);
+		// (down: faster the faster he goes - at 12 per second the pelvis is about 80 ms behind, and a flight of stairs he
+		// RUNS down falls away under him at about 100 units a second: it had come down 3 - 5 units with the steps 14
+		// lower. Walking as it was. DH 2026-12-02)
+		const float down_by_speed = speed / FOOTIK_DOWN_SPEED < 1.0f ? 1.0f : (speed / FOOTIK_DOWN_SPEED > FOOTIK_DOWN_SPEED_MOST ? FOOTIK_DOWN_SPEED_MOST : speed / FOOTIK_DOWN_SPEED);
+		const float rate = 2.0f * (target > st.pelvisWorld ? (both_folded ? FOOTIK_MOVE_UP_FAST : FOOTIK_MOVE_UP_RATE) : FOOTIK_MOVE_DOWN_RATE * down_by_speed);
 		const float follow = dt > 0 ? 1.0f - expf(-rate * seconds) : 0.0f;
 		st.pelvisAim += (target - st.pelvisAim) * follow;
 		st.pelvisWorld += (st.pelvisAim - st.pelvisWorld) * follow;
