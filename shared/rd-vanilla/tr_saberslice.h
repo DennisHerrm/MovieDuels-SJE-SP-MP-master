@@ -23,7 +23,8 @@ is on, so a diagonal chest cut takes the arm whose shoulder is above the
 cut and leaves the other arm on the legs. For a limb or neck cut such a
 bone also has to be near the cut limb (skeletons where every bone hangs
 off the pelvis or chest, like _humanoid: a right thigh cut must not take
-the left foot). Everything else follows its parent.
+the left foot). A trunk cut that cuts a limb's first bone cuts that
+bone's twist bone with it. Everything else follows its parent.
 
 Who goes with the cut-away side is decided once, by the game, when it
 cuts (SP: refEntity_t::sliceOwned, tr_types.h "A cut's OWNERS"). A cut
@@ -544,6 +545,18 @@ static inline void R_SliceCutSetup(const mdxaHeader_t* gla, const sliceSkelInfo_
 			if (sp >= 0 && sp < numBones)
 			{
 				inPlane[sp] = 1;
+			}
+		}
+		// ... and a limb's first bone that the plane cuts takes its twist bone with it, as a cut limb bone itself does
+		// (DH 2026-12-02: a slanted cut at the neck's foot cuts the upper arms. Asked by its own joint - the middle of
+		// the upper arm - the twist bone's flesh went whole to one side: the upper arm was torn out down to the elbow
+		// and the forearm on the other side hung in the air.)
+		for (int other = 0; other < SABERSLICE_SLOT_COUNT; other++)
+		{
+			const int bone = info->anchor[other], twist = info->extra[other];
+			if (bone >= 0 && bone < numBones && twist >= 0 && twist < numBones && inPlane[bone])
+			{
+				inPlane[twist] = 1;
 			}
 		}
 	}
