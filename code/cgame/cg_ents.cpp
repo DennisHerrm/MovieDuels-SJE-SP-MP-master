@@ -3086,6 +3086,47 @@ static void CG_AddCEntity(centity_t* cent)
 }
 
 /*
+DH 2026-12-02: the piece of a saber cut is drawn from the first frame on.
+A body's cuts are read from the game as they are in this frame (CG_SaberSliceApply), its piece is an entity of its own
+and comes with a snapshot: the one the game makes after its next frame when the player's saber cut (his moves run
+between two frames), and the cgame draws up to one frame behind the game. For 50 - 100 ms the cut-away half was drawn
+by no one (a picture series: the legs of a held body hang, its upper body is gone for two pictures, then there again).
+Until a snapshot has it, a new piece is drawn by the game's state of it - drawn only: its effects, its sounds and its
+client think begin with the snapshot as before.
+*/
+constexpr int SABERSLICE_PIECE_NEW_MS = 250; // so long after its cut at most (a piece out of sight is in no snapshot either)
+
+static void CG_AddNewSlicePieces()
+{
+	extern int g_saberSliceNewTime; // g_combat.cpp
+	if (cg.time >= g_saberSliceNewTime + SABERSLICE_PIECE_NEW_MS || cg.time < g_saberSliceNewTime - SABERSLICE_PIECE_NEW_MS)
+	{
+		return; // no new piece
+	}
+	for (int i = MAX_CLIENTS; i < ENTITYNUM_WORLD; i++)
+	{
+		gentity_t* piece = &g_entities[i];
+		if (!piece->inuse || !piece->saberSliceInvert || piece->saberSliceCount <= 0 || piece->saberSliceCount > MAX_SABER_SLICES
+			|| piece->s.eType != ET_THINKER || !piece->ghoul2.IsValid())
+		{
+			continue;
+		}
+		const int cut_time = piece->saberSliceTime[piece->saberSliceCount - 1]; // (a piece's own cut is its last one: G_SaberSlice)
+		centity_t* cent = &cg_entities[i];
+		if (cg.time >= cut_time + SABERSLICE_PIECE_NEW_MS || cg.time < cut_time - SABERSLICE_PIECE_NEW_MS
+			|| cent->snapShotTime == cg.time || cent->currentValid || !cent->gent)
+		{
+			continue; // an old one, or the snapshot has it (CG_AddCEntity has drawn it)
+		}
+		cent->currentState = piece->s;
+		cent->interpolate = qfalse;
+		CG_CalcEntityLerpPositions(cent);
+		trap_G2_SetGhoul2ModelIndexes(piece->ghoul2, cgs.model_draw, cgs.skins);
+		CG_General(cent);
+	}
+}
+
+/*
 ===============
 CG_AddPacketEntities
 
@@ -3159,6 +3200,7 @@ void CG_AddPacketEntities(const qboolean isPortal)
 
 		CG_AddCEntity(cent);
 	}
+	CG_AddNewSlicePieces(); // (DH 2026-12-02: the pieces of saber cuts no snapshot has yet)
 
 	for (num = 0; num < cg_numpermanents; num++)
 	{

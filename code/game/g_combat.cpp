@@ -3669,6 +3669,10 @@ static qboolean G_SaberSliceNoHitSurfaces(const gentity_t* ent)
 	}
 }
 
+// DH 2026-12-02: when the newest piece of a saber cut was made (cg_ents.cpp draws a new piece by the game's state of it
+// until a snapshot has it: CG_AddNewSlicePieces)
+int g_saberSliceNewTime = 0;
+
 /*
 G_SaberSlice: cut ent at the last saber hit on it. Returns qfalse when it can't
 (then the caller may use the old limb dismemberment).
@@ -3939,6 +3943,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 	piece->s.apos.trDelta[1] = Q_flrand(-spin, spin);
 	piece->s.apos.trDelta[2] = Q_flrand(-spin, spin) * 0.5f;
 	gi.linkentity(piece);
+	g_saberSliceNewTime = level.time;
 
 	// the body: hide the cut away side
 	{
