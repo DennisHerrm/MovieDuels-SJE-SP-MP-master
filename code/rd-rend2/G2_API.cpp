@@ -1301,7 +1301,9 @@ qboolean G2API_GetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int
 		{
 			*endFrame = 1;
 		}
-		if (*endFrame > 100000)
+		// (MovieDuels 2026-12-02: the frame limits in this file were 10000000 - Raven's sanity check for a GLA of some 30000
+		// frames. The Master _humanoid has more than 189000: an animation beyond frame 10000000 was played as frames 0 - 1.)
+		if (*endFrame > 10000000)
 		{
 			*endFrame = 1;
 		}
@@ -1309,7 +1311,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int
 		{
 			*startFrame = 0;
 		}
-		if (*startFrame > 100000)
+		if (*startFrame > 10000000)
 		{
 			*startFrame = 1;
 		}
@@ -1317,7 +1319,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int
 		{
 			*currentFrame = 0.0f;
 		}
-		if (*currentFrame > 100000)
+		if (*currentFrame > 10000000)
 		{
 			*currentFrame = 1;
 		}
@@ -1400,9 +1402,9 @@ qboolean G2API_GetAnimRange(CGhoul2Info* ghlInfo, const char* boneName, int* sta
 		G2ANIM(ghlInfo, "G2API_GetAnimRange");
 #ifdef _DEBUG
 		assert(*endFrame > 0);
-		assert(*endFrame < 100000);
+		assert(*endFrame < 10000000);
 		assert(*startFrame >= 0);
-		assert(*startFrame < 100000);
+		assert(*startFrame < 10000000);
 #endif
 		return ret;
 	}
