@@ -42,6 +42,7 @@ constexpr int LIMB_BODY_THINK = 50; // ms
 struct limbBody_t
 {
 	int entNum; // 0 = free (entity 0 is the player)
+	int lifeStamp; // the entity's 'freetime' when the body was made: the same through one life of the entity number
 	int count;
 	qboolean awake;
 	qboolean touching; // a point touched the world in the last think
@@ -132,7 +133,9 @@ void G_LimbBodyReset()
 static limbBody_t* LimbBody_Of(const gentity_t* ent)
 {
 	const int slot = s_limbBodyOf[ent->s.number];
-	if (slot > 0 && s_limbBody[slot - 1].entNum == ent->s.number)
+	// (of THIS life of the entity number: a part that was freed leaves its slot as it is, and a new part with the same
+	// number was handed the old one's body - its points, joints and bones. DH 2026-12-02)
+	if (slot > 0 && s_limbBody[slot - 1].entNum == ent->s.number && s_limbBody[slot - 1].lifeStamp == ent->freetime)
 	{
 		return &s_limbBody[slot - 1];
 	}
@@ -165,6 +168,7 @@ static limbBody_t* LimbBody_Alloc(const gentity_t* ent)
 	}
 	memset(b, 0, sizeof(*b));
 	b->entNum = ent->s.number;
+	b->lifeStamp = ent->freetime;
 	s_limbBodyOf[ent->s.number] = static_cast<short>(b - s_limbBody + 1);
 	return b;
 }
