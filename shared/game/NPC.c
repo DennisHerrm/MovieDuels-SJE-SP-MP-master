@@ -490,6 +490,18 @@ Determines when it's ok to ditch the corpse
 ----------------------------------------
 */
 
+// DH 2026-12-02: a droid that was cut apart by a saber stays lying like any cut body (g_droidCutStays 1; 0 = it
+// disintegrates / goes at once, as before). A droid that died whole is not meant.
+static qboolean G_DroidCutStays(const gentity_t* ent)
+{
+	static cvar_t* droid_cut_stays = nullptr;
+	if (!droid_cut_stays)
+	{
+		droid_cut_stays = gi.cvar("g_droidCutStays", "1", CVAR_ARCHIVE);
+	}
+	return static_cast<qboolean>(ent && droid_cut_stays->integer && ent->saberSliceCount > 0);
+}
+
 static int BodyRemovalPadTime(const gentity_t* ent)
 {
 	const char* info = CG_ConfigString(CS_SERVERINFO);
@@ -498,6 +510,12 @@ static int BodyRemovalPadTime(const gentity_t* ent)
 
 	if (!ent || !ent->client)
 		return 0;
+
+	if (G_DroidCutStays(ent))
+	{
+		// (a mouse, a gonk, an astromech: their body's time is 0 below - cut apart they lie as long as any other body)
+		return g_corpseRemovalTime->integer <= 0 ? Q3_INFINITE : g_corpseRemovalTime->integer * 1000;
+	}
 
 	// team no longer indicates species/race, so in this case we'd use NPC_class, but
 	switch (ent->client->NPC_class)
@@ -1213,6 +1231,10 @@ static qboolean G_DroidCorpseDisintegrate(gentity_t* ent)
 	if (!ent->client || !ent->NPC || !G_IsDroidClass(ent->client->NPC_class) || ent->client->ps.eFlags & EF_NODRAW)
 	{
 		return qfalse;
+	}
+	if (G_DroidCutStays(ent) && !(ent->flags & FL_DISINTEGRATED))
+	{
+		return qfalse; // cut apart by a saber: its halves lie, it is removed like any other body (DH 2026-12-02)
 	}
 	if (ent->flags & FL_DISINTEGRATED)
 	{

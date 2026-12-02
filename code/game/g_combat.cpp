@@ -7509,7 +7509,24 @@ void player_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker,
 		break;
 	}
 
-	DeathFX(self);
+	// DH 2026-12-02 ("wenn man Droiden auseinander schneidet, dann verpuffen sie sofort"): a protocol droid, an
+	// astromech, a gonk or a mouse droid that dies by a saber CUT does not explode on top of it - the explosion went
+	// off right on the droid and hid the cut, and the two halves lie there (the slice has its own sparks and hot cut
+	// faces). NPC.c leaves the cut body lying, too. g_droidCutStays 0 = as before.
+	{
+		static cvar_t* droid_cut_stays = nullptr;
+		if (!droid_cut_stays)
+		{
+			droid_cut_stays = gi.cvar("g_droidCutStays", "1", CVAR_ARCHIVE);
+		}
+		const class_t droid_class = self->client->NPC_class;
+		if (!(droid_cut_stays->integer && self->saberSliceCount > 0
+			&& (droid_class == CLASS_PROTOCOL || droid_class == CLASS_R2D2 || droid_class == CLASS_R5D2 || droid_class == CLASS_GONK
+				|| droid_class == CLASS_MOUSE)))
+		{
+			DeathFX(self);
+		}
+	}
 
 	// probe wreck (SJE port, DH 2026-11-16): the probe's own body goes behind its explosion, its burnt wreck model
 	// (G_SpawnProbeWreck in DeathFX) lies on the floor. Hidden and not solid now; DeadThink frees a hidden body once
