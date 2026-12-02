@@ -2939,6 +2939,302 @@ Handles seperate torso motion
 extern int PM_TurnAnimForLegsAnim(const gentity_t* gent, int anim);
 extern float pm_get_time_scale_mod(const gentity_t* gent);
 
+/*
+==============================================================================
+Turn in place (DH 2026-12-02; cg_turnInPlace 1, 0 = as before, 2 = the player only)
+
+Standing still, a figure's whole model turned with the view: its feet slid
+round on the floor. Now the legs stay where they stand while he looks round -
+the spine twists by view against legs, as it does when the legs lag in a run
+(CG_G2ClientSpineAngles) - and when the view is cg_turnInPlaceStart degrees
+(60) off the legs, the legs step round: one of the Master set's 90-degree turn
+clips (game/turn_in_place.h: one per leg placement, found by the stance's
+frames) plays on the hips bone, and the legs' yaw follows the clip's own
+curve, so the foot that stands does not slide. He stops looking round before
+90 degrees: the step ends where he looks (the curve is scaled, 60 .. 90). He
+turns faster than the clips: past cg_turnInPlaceMax degrees (80) the legs are
+dragged along.
+
+Drawing only: ps.legsAnim stays the stance - foot IK, the stance tests and the
+game's rules see no change. Nothing of it is saved. A set that does not have
+the clips (an older Master, a model with a skeleton of its own): as before.
+==============================================================================
+*/
+#include <qcommon/md_animsets.h> // MD_MASTER_HUMANOID_DIR
+
+struct turnStance_t
+{
+	short stance, left, right;
+};
+static const turnStance_t cg_turnStances[] = {
+#define TURN_STANCE(stance, left, right) { stance, left, right },
+#include "game/turn_in_place.h"
+#undef TURN_STANCE
+};
+static const float cg_turnCurveLeft[] = {
+#define TURN_CURVE_LEFT(degrees) degrees,
+#include "game/turn_in_place.h"
+#undef TURN_CURVE_LEFT
+};
+static const float cg_turnCurveRight[] = {
+#define TURN_CURVE_RIGHT(degrees) degrees,
+#include "game/turn_in_place.h"
+#undef TURN_CURVE_RIGHT
+};
+
+struct turnState_t
+{
+	int callTime; // cg.time of the last frame this figure was looked at
+	int lastTime; // cg.time of the last frame the legs were held (0: not in use)
+	float legsYaw; // where the legs stand
+	int dir; // a step is on: 1 to the left, -1 to the right
+	float fromYaw; // the legs' yaw when it began
+	float total; // how far it goes (degrees)
+	int clipFirst, clipFrames;
+	// the stance's clips, looked up when the stance or the set changes
+	int forSet, forAnim, forFirstFrame;
+	short left, right;
+};
+static turnState_t cg_turnState[MAX_GENTITIES];
+static vmCvar_t cg_turnInPlace;
+static vmCvar_t cg_turnInPlaceStart;
+static vmCvar_t cg_turnInPlaceMax;
+static vmCvar_t cg_turnInPlaceDebug;
+
+// the turn clips of the stance a figure's legs are in. qfalse: it has none
+static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
+{
+	const int set = gent->client->clientInfo.animFileIndex;
+	const int anim = gent->client->ps.legsAnim;
+	if (set < 0 || set >= level.numKnownAnimFileSets || anim < 0 || anim >= MAX_ANIMATIONS)
+	{
+		return qfalse;
+	}
+	const animation_t* mine = level.knownAnimFileSets[set].animations;
+	if (st->forSet == set && st->forAnim == anim && st->forFirstFrame == mine[anim].firstFrame)
+	{
+		return st->left >= 0 ? qtrue : qfalse;
+	}
+	st->forSet = set;
+	st->forAnim = anim;
+	st->forFirstFrame = mine[anim].firstFrame;
+	st->left = st->right = -1;
+
+	// The table names the stances of the Master set. A character with a style plays that style's copy of the set
+	// ("_humanoid@ANI"), in which the base stance has the style's frames: the row is found by the frames.
+	const char* name = level.knownAnimFileSets[set].filename;
+	const qboolean on_master = Q_stricmp(name, MD_MASTER_HUMANOID_DIR) ? qfalse : qtrue;
+	if (!on_master && Q_stricmpn(name, "_humanoid@", 10))
+	{
+		return qfalse; // a model with a skeleton of its own
+	}
+	const animation_t* master = on_master ? mine : nullptr;
+	for (int i = 0; !master && i < level.numKnownAnimFileSets; i++)
+	{
+		if (!Q_stricmp(level.knownAnimFileSets[i].filename, MD_MASTER_HUMANOID_DIR))
+		{
+			master = level.knownAnimFileSets[i].animations;
+		}
+	}
+	if (!master || mine[anim].numFrames <= 0)
+	{
+		return qfalse;
+	}
+	const turnStance_t* found = nullptr;
+	for (const turnStance_t& row : cg_turnStances)
+	{
+		if (row.stance == anim && on_master)
+		{
+			found = &row;
+			break;
+		}
+		if (!on_master && !found && master[row.stance].numFrames > 0 && master[row.stance].firstFrame == mine[anim].firstFrame
+			&& master[row.stance].numFrames == mine[anim].numFrames)
+		{
+			found = &row;
+		}
+	}
+	if (!found || mine[found->left].numFrames < 2 || mine[found->right].numFrames < 2)
+	{
+		return qfalse; // not a stance - or a set without the clips (an older Master)
+	}
+	st->left = found->left;
+	st->right = found->right;
+	return qtrue;
+}
+
+// how much of a step is done at 'frame' of its clip (0 .. 1), by the clip's own curve
+static float CG_TurnCurve(const int dir, const float frame)
+{
+	const float* curve = dir > 0 ? cg_turnCurveLeft : cg_turnCurveRight;
+	const int count = static_cast<int>(dir > 0 ? sizeof(cg_turnCurveLeft) / sizeof(cg_turnCurveLeft[0])
+		: sizeof(cg_turnCurveRight) / sizeof(cg_turnCurveRight[0]));
+	if (count < 2 || !curve[count - 1])
+	{
+		return 1.0f;
+	}
+	const float f = frame < 0.0f ? 0.0f : frame > count - 1 ? static_cast<float>(count - 1) : frame;
+	const int i = static_cast<int>(f);
+	const int j = i + 1 < count ? i + 1 : i;
+	return (curve[i] + (curve[j] - curve[i]) * (f - static_cast<float>(i))) / curve[count - 1];
+}
+
+// qtrue: the figure stands and its legs are held - '*yaw' is where they stand
+static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
+{
+	static qboolean registered = qfalse;
+	if (!registered)
+	{
+		cgi_Cvar_Register(&cg_turnInPlace, "cg_turnInPlace", "1", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_turnInPlaceStart, "cg_turnInPlaceStart", "60", 0);
+		cgi_Cvar_Register(&cg_turnInPlaceMax, "cg_turnInPlaceMax", "80", 0);
+		cgi_Cvar_Register(&cg_turnInPlaceDebug, "cg_turnInPlaceDebug", "0", 0);
+		registered = qtrue;
+	}
+	gentity_t* gent = cent->gent;
+	const int num = cent->currentState.number;
+	if (!gent || !gent->client || num < 0 || num >= MAX_GENTITIES || gent->playerModel < 0
+		|| gent->playerModel >= static_cast<int>(gent->ghoul2.size()))
+	{
+		return qfalse;
+	}
+	if (num == 0)
+	{
+		cgi_Cvar_Update(&cg_turnInPlace);
+		cgi_Cvar_Update(&cg_turnInPlaceStart);
+		cgi_Cvar_Update(&cg_turnInPlaceMax);
+		cgi_Cvar_Update(&cg_turnInPlaceDebug);
+	}
+	turnState_t& st = cg_turnState[num];
+	CGhoul2Info* ghl = &gent->ghoul2[gent->playerModel];
+	const playerState_t& ps = gent->client->ps;
+	if (!st.callTime || cg.time < st.callTime || cg.time - st.callTime > 250)
+	{
+		// This figure was not looked at a moment ago: a new map, a loaded game (the time goes back), another figure
+		// with this number, or it was out of sight. What is remembered is not its own - and a game saved in the
+		// middle of a step comes back with the step's clip still on its hips bone (bone animations are saved, this
+		// state is not): its legs would stay in the clip's pose for good.
+		int first = 0, last = 0;
+		if (gent->hipsBone >= 0 && !cg_turnAnims.integer && gi.G2API_GetAnimRangeIndex(ghl, gent->hipsBone, &first, &last))
+		{
+			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+			if (cg_turnInPlaceDebug.integer)
+			{
+				Com_Printf("turn in place: entity %d came with a clip on its hips bone (frames %d - %d), taken off\n", num, first, last);
+			}
+		}
+		st.dir = 0;
+		st.lastTime = 0;
+		st.forSet = -1;
+	}
+	st.callTime = cg.time;
+	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || num == 0) && !in_camera && gent->health > 0
+		&& gent->hipsBone >= 0 && ps.groundEntityNum != ENTITYNUM_NONE && fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f
+		&& CG_TurnClips(gent, &st) ? qtrue : qfalse;
+	if (!stands)
+	{
+		if (st.dir)
+		{
+			// (he walks off in the middle of a step: the hips go back to the legs' animation)
+			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+		}
+		st.dir = 0;
+		st.lastTime = 0;
+		return qfalse;
+	}
+
+	const float view = cent->lerpAngles[YAW];
+	if (!st.lastTime || cg.time < st.lastTime || cg.time - st.lastTime > 250)
+	{
+		// he has just come to stand: the legs stay as they were drawn last
+		if (st.dir)
+		{
+			gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+		}
+		st.legsYaw = cent->pe.legs.yawAngle;
+		st.dir = 0;
+	}
+
+	if (st.dir)
+	{
+		// where the clip is: its frame, read back from the hips bone
+		float frame = 0.0f, speed = 0.0f;
+		int first = 0, last = 0, flags = 0;
+		if (gi.G2API_GetBoneAnimIndex(ghl, gent->hipsBone, cg.time, &frame, &first, &last, &flags, &speed, cgs.model_draw)
+			&& first == st.clipFirst)
+		{
+			const float at = frame - static_cast<float>(st.clipFirst);
+			// how far the step goes: as far as he has looked round since it began, at most 90 degrees - never less than
+			// it was going to be
+			const float looked = AngleSubtract(view, st.fromYaw) * static_cast<float>(st.dir);
+			if (looked > st.total)
+			{
+				st.total = looked > 90.0f ? 90.0f : looked;
+			}
+			st.legsYaw = st.fromYaw + static_cast<float>(st.dir) * st.total * CG_TurnCurve(st.dir, at);
+			if (at >= static_cast<float>(st.clipFrames - 1) - 0.01f)
+			{
+				// the clip's last frame: the step is done
+				st.legsYaw = st.fromYaw + static_cast<float>(st.dir) * st.total;
+				st.dir = 0;
+				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
+				if (cg_turnInPlaceDebug.integer && num == 0)
+				{
+					Com_Printf("turn in place: step done, legs %.0f view %.0f\n", st.legsYaw, view);
+				}
+			}
+		}
+		else
+		{
+			st.dir = 0; // (something else took the hips bone: the legs stay where they have come to)
+		}
+	}
+
+	float start_at = cg_turnInPlaceStart.value;
+	start_at = start_at < 20.0f ? 20.0f : start_at > 90.0f ? 90.0f : start_at;
+	if (!st.dir)
+	{
+		const float off = AngleSubtract(view, st.legsYaw);
+		if (fabsf(off) > start_at)
+		{
+			const int clip = off > 0.0f ? st.left : st.right;
+			const animation_t& anim = level.knownAnimFileSets[gent->client->clientInfo.animFileIndex].animations[clip];
+			if (anim.numFrames >= 2 && anim.frameLerp)
+			{
+				st.dir = off > 0.0f ? 1 : -1;
+				st.fromYaw = st.legsYaw;
+				st.total = fabsf(off) > 90.0f ? 90.0f : fabsf(off);
+				st.clipFirst = anim.firstFrame;
+				st.clipFrames = anim.numFrames;
+				gi.G2API_SetBoneAnimIndex(ghl, gent->hipsBone, anim.firstFrame, anim.firstFrame + anim.numFrames,
+					BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, 50.0f / fabsf(static_cast<float>(anim.frameLerp)) * pm_get_time_scale_mod(gent),
+					cg.time, -1, 100);
+				if (cg_turnInPlaceDebug.integer && num == 0)
+				{
+					Com_Printf("turn in place: step %s, legs %.0f view %.0f, clip %d (%d frames)\n", st.dir > 0 ? "left" : "right", st.legsYaw, view,
+						clip, anim.numFrames);
+				}
+			}
+		}
+	}
+
+	// he turns faster than the legs step: they are dragged along
+	float most = cg_turnInPlaceMax.value;
+	most = most < start_at + 5.0f ? start_at + 5.0f : most;
+	const float off = AngleSubtract(view, st.legsYaw);
+	if (fabsf(off) > most)
+	{
+		const float pull = off > 0.0f ? off - most : off + most;
+		st.legsYaw += pull;
+		st.fromYaw += pull;
+	}
+	st.legsYaw = AngleNormalize360(st.legsYaw);
+	st.fromYaw = AngleNormalize360(st.fromYaw);
+	*yaw = st.legsYaw;
+	st.lastTime = cg.time;
+	return qtrue;
+}
+
 static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 {
 	vec3_t thoracic_angles = { 0, 0, 0 };
@@ -3100,6 +3396,10 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 			}
 		}
 
+		// DH 2026-12-02 - turn in place: standing still the legs stay where they stand while he looks round, and step
+		// round with a turn clip when the view is far enough off them (CG_TurnInPlace)
+		const qboolean turn_in_place = cent->gent->client->NPC_class != CLASS_ATST ? CG_TurnInPlace(cent, &angles[YAW]) : qfalse;
+
 		//VectorClear( viewAngles );
 		VectorCopy(cent->lerpAngles, view_angles);
 		view_angles[YAW] = view_angles[ROLL] = 0;
@@ -3183,7 +3483,7 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 		{
 			vec3_t ll_angles = {};
 			vec3_t ul_angles = {};
-			if (cg_turnAnims.integer && !in_camera && cent->gent->hipsBone >= 0)
+			if (cg_turnAnims.integer && !turn_in_place && !in_camera && cent->gent->hipsBone >= 0)
 			{
 				//override the hips bone with a turn anim when turning
 				//and clear it when we're not... does blend from and to parent actually work?
