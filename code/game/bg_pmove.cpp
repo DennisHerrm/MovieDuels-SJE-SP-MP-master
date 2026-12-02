@@ -5880,6 +5880,8 @@ Check for hard landings that generate sound events
 constexpr float MD_JUMP_SAME_HEIGHT = 1.0f;
 qboolean PM_LandingAnim(int anim);
 
+extern cvar_t* g_landKeepSpeed;
+
 static void PM_CrashLand()
 {
 	float delta = 0;
@@ -6397,7 +6399,28 @@ static void PM_CrashLand()
 		return;
 	}
 
-	VectorClear(pm->ps->velocity);
+	// MovieDuels (Bug 73, DH 2026-12-02): every landing ended here in a dead stop - also the "landing" after one step
+	// of a staircase (a step of 8 units is delta 1.3). Down a flight of stairs he stopped and started again at every
+	// landing (126 -> 0, then +15 a move; running 250 -> 0 at the bottom) and walked a fifth slower than on the flat.
+	// A landing after walking or running off an edge - no jump of any kind before it - that is too small for a landing
+	// animation now keeps the speed over the ground. Only the fall is taken out: left in, PM_WalkMove would turn it
+	// into speed forward ("don't decrease velocity when going up or down a slope").
+	if (g_landKeepSpeed && g_landKeepSpeed->integer
+		&& !force_landing && delta <= 10.0f
+		&& !(pm->ps->pm_flags & (PMF_JUMPING | PMF_BACKWARDS_JUMP | PMF_SLOW_MO_FALL | PMF_TRIGGER_PUSHED | PMF_TIME_KNOCKBACK | PMF_DUCKED
+			| PMF_DOUBLE_JUMPED | PMF_AIR_DASHED))
+		&& !pm->ps->forceJumpZStart // (jumpZStart says nothing: PM_GroundTraceMissed sets it whenever he leaves the ground)
+		&& !(pm->ps->forcePowersActive & 1 << FP_LEVITATION)
+		&& pm->ps->pm_type == PM_NORMAL && pm->ps->stats[STAT_HEALTH] > 0
+		&& (pm->cmd.forwardmove || pm->cmd.rightmove)
+		&& !PM_InKnockDown(pm->ps) && !PM_InRoll(pm->ps) && !PM_InDeathAnim())
+	{
+		pm->ps->velocity[2] = 0.0f;
+	}
+	else
+	{
+		VectorClear(pm->ps->velocity);
+	}
 
 	// start footstep cycle over
 	pm->ps->bobCycle = 0;
