@@ -3699,6 +3699,16 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		VectorNormalize(normal);
 	}
 
+	// DH 2026-12-02: a droid on legs or wheels keeps the side it STANDS on. The child bone of an astromech's body is its
+	// leg: the legs were cut away and its dome stood in the air where it had been (it has no death animation that
+	// lays it down - nobody saw that while a dead droid exploded and was gone). The upper side is the piece now.
+	if (normal[2] < -0.3f
+		&& (ent->client->NPC_class == CLASS_R2D2 || ent->client->NPC_class == CLASS_R5D2 || ent->client->NPC_class == CLASS_GONK
+			|| ent->client->NPC_class == CLASS_MOUSE))
+	{
+		VectorScale(normal, -1.0f, normal);
+	}
+
 	// through the contact point, but crossing the bone inside its segment
 	float dist = DotProduct(normal, s_saberSliceHit.point);
 	{
