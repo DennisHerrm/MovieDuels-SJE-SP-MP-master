@@ -109,6 +109,7 @@ XCVAR_DEF(cg_dismember, "2", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_saberSliceCaps, "0", NULL, CVAR_ARCHIVE) // old saber slice cut face discs: 0 off (the renderers draw the inside of the model), 1 vanilla renderer only, 2 always
 XCVAR_DEF(cg_saberSliceCoolTime, "6000", NULL, CVAR_ARCHIVE) // ms for a saber cut face to cool from orange to dark red
 XCVAR_DEF(cg_saberSliceGone, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a cut's glowing face and embers only where the body or piece has that face (0 = as before)
+XCVAR_DEF(cg_saberStuckRag, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a body with a thrown saber stuck in it becomes a ragdoll all the same (0 = never a ragdoll, as before)
 XCVAR_DEF(cg_deferPlayers, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_errorDecay, "100", NULL, CVAR_NONE)
 XCVAR_DEF(cg_fallingBob, "1", NULL, CVAR_ARCHIVE)

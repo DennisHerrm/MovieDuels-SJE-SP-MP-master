@@ -4772,8 +4772,12 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		return qfalse;
 	}
 
-	// DH 2026-11-01: a thrown saber sticks in this body: a normal death, never a ragdoll (also after it falls out)
-	if (cent->saberStuckNoRag || CG_SaberStuckInBody(cent->currentState.number))
+	// DH 2026-11-01: a thrown saber sticks in this body: a normal death, never a ragdoll (also after it falls out).
+	// DH 2026-12-03 (as single player 02b2c22, cg_saberStuckRag 1): a ragdoll all the same - lifted with Force Grip or
+	// Grasp and killed by the throw it was carried stiff in its death animation, a plank in the air, fell stiff and
+	// stayed stiff. The stuck saber is drawn on the body's chest bone every frame (CG_SaberBodyStickPlace): it follows
+	// the ragdoll.
+	if (!cg_saberStuckRag.integer && (cent->saberStuckNoRag || CG_SaberStuckInBody(cent->currentState.number)))
 	{
 		cent->saberStuckNoRag = qtrue;
 		if (cent->isRagging)
