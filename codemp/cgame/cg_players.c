@@ -3062,12 +3062,25 @@ static void CG_PlayerFootsteps(centity_t* cent, const footstepType_t foot_step_t
 			break;
 		}
 
-		//FIXME: get yaw orientation of the foot and use on decal
 		trap->G2API_GetBoltMatrix(cent->ghoul2, 0, foot_bolt, &boltMatrix, temp_angles, cent->lerpOrigin,
 			cg.time, cgs.game_models, cent->modelScale);
 		BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, side_origin);
 		side_origin[2] += 15; //fudge up a bit for coplanar
-		player_foot_step(side_origin, cent->pe.legs.yawAngle, 6, cent, foot_step_type);
+		// SP 29d630c: the print points where the foot points: the foot tag's +Z axis runs along the foot (heel -> toes) -
+		// in a side step the feet point to the side while the legs face the front. The legs' yaw if that axis stands up
+		// or down, or lies more than 120 degrees off the legs (a model whose tag lies otherwise).
+		vec3_t foot_dir = { 0 };
+		BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_Z, foot_dir);
+		float print_yaw = cent->pe.legs.yawAngle;
+		if (foot_dir[0] * foot_dir[0] + foot_dir[1] * foot_dir[1] > 0.04f)
+		{
+			const float foot_yaw = vectoyaw(foot_dir);
+			if (fabsf(AngleDelta(foot_yaw, print_yaw)) <= 120.0f)
+			{
+				print_yaw = foot_yaw;
+			}
+		}
+		player_foot_step(side_origin, print_yaw, 6, cent, foot_step_type);
 	}
 }
 
