@@ -20,6 +20,8 @@ here the held point goes there and the part turns about it - its heavy side come
 and back, and its joints hang on. The swing loses 1.6 of itself per second against the held point. Let go, it is
 drawn back to the server's pose (which flies on as before) within 0.3 s - all but how far it turned about the
 upright, which it keeps (turned so it still lies flat where the server lays it). cg_limbHoldSwing 0 = carried stiff.
+What is cut off a held body that swings (single player 0933b69) begins where that body is drawn, not where the server
+made it: as far off as the body's swing had put it, going to nothing (in the grip: led from there).
 ===========================================================================
 */
 #include "cg_local.h"
@@ -144,6 +146,9 @@ typedef struct
 	vec3_t blendMove; // the held point against where the server has that point, when let go
 	qboolean yawKept;
 	float yawQuat[4]; // the turn about the upright it kept from the swing (world): drawn turned so about its root's centre
+	// cut off a held body that swings: it begins where the body was drawn - so far off where the server has it at first
+	int bornTime; // 0: not
+	vec3_t bornOff;
 } lbBody_t;
 
 static lbBody_t lb_bodies[LB_COUNT];
@@ -1533,7 +1538,8 @@ static qboolean LB_HolderAim(const int holder, vec3_t eye, vec3_t fwd)
 
 // The root's turn and centre as it is drawn at a moment when the server has it at 'q_srv' / 'c_srv': where the server
 // has it, turned about the upright as much as it was when it was let go - and, let go a moment ago, on its way there
-// from how it swung (the rest of the swing's turn and the held point's place against the server's, going to nothing).
+// from how it swung (the rest of the swing's turn and the held point's place against the server's, going to nothing);
+// just cut off a held body that swings, on its way from where that body was drawn.
 static void LB_RootDrawn(const lbBody_t* b, const int t, const float* q_srv, const vec3_t c_srv, float* q_out, vec3_t c_out)
 {
 	static const float none[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
@@ -1552,17 +1558,23 @@ static void LB_RootDrawn(const lbBody_t* b, const int t, const float* q_srv, con
 	{
 		memcpy(q_out, base, sizeof base);
 		VectorCopy(c_srv, c_out);
-		return;
 	}
-	LB_QuatBlend(none, b->blendQuat, f > 1.0f ? 1.0f : f, off);
-	LB_QuatMul(off, base, q_out);
-	LB_QuatMatrix(base, m);
-	LB_Turn(m, b->rest[b->heldPoint], turned);
-	VectorAdd(c_srv, turned, pin_at);
-	VectorMA(pin_at, f > 1.0f ? 1.0f : f, b->blendMove, pin_at);
-	LB_QuatMatrix(q_out, m);
-	LB_Turn(m, b->rest[b->heldPoint], turned);
-	VectorSubtract(pin_at, turned, c_out);
+	else
+	{
+		LB_QuatBlend(none, b->blendQuat, f > 1.0f ? 1.0f : f, off);
+		LB_QuatMul(off, base, q_out);
+		LB_QuatMatrix(base, m);
+		LB_Turn(m, b->rest[b->heldPoint], turned);
+		VectorAdd(c_srv, turned, pin_at);
+		VectorMA(pin_at, f > 1.0f ? 1.0f : f, b->blendMove, pin_at);
+		LB_QuatMatrix(q_out, m);
+		LB_Turn(m, b->rest[b->heldPoint], turned);
+		VectorSubtract(pin_at, turned, c_out);
+	}
+	if (b->bornTime && t >= b->bornTime && t - b->bornTime < LB_HOLD_BLEND_MS)
+	{
+		VectorMA(c_out, 1.0f - (float)(t - b->bornTime) / (float)LB_HOLD_BLEND_MS, b->bornOff, c_out);
+	}
 }
 
 // Taken up (or by another): it hangs on the point of its root nearest to his aim (single player's G_LimbHoldTo), from
@@ -1622,7 +1634,8 @@ static void LB_Take(const centity_t* cent, lbBody_t* b, const int holder, const 
 		}
 	}
 	VectorCopy(b->pos[point], b->drawPin);
-	VectorSubtract(b->pos[point], cent->lerpOrigin, b->heldOff);
+	VectorSubtract(b->pos[point], cent->lerpOrigin, b->heldOff); // (and where the body it was cut off was drawn: led from there)
+	b->bornTime = 0;
 	b->asleep = qfalse;
 	b->restSince = 0;
 }
@@ -1663,6 +1676,7 @@ static void LB_LetGo(lbBody_t* b, const float* q_srv, const vec3_t c_srv)
 	b->blendStart = cg.time;
 	b->heldBy = 0;
 }
+
 
 
 
@@ -1741,20 +1755,41 @@ void CG_LimbBodyFrame(centity_t* cent)
 		{
 			VectorCopy(build.pos[i], b->settleAt[i]);
 		}
+		{
+			// cut off a held body that swings (single player 0933b69): the server made it where that body's entity is;
+			// the body is drawn where its swing has put it. It begins there, as far off as the body is drawn.
+			const centity_t* owner = LB_Owner(cent);
+			vec3_t place;
+			if (owner && owner != cent && cg_limbHoldSwing.integer)
+			{
+				VectorCopy(owner->lerpOrigin, place);
+				if (CG_RagGripSwingPlace(owner, place))
+				{
+					VectorSubtract(place, owner->lerpOrigin, b->bornOff);
+					b->bornTime = VectorLength(b->bornOff) > 0.5f ? cg.time : 0;
+				}
+			}
+		}
 	}
 	b->lastSeen = cg.time;
 	if (b->wantLimp && cg.time >= b->settleNext)
 	{
 		LB_Settle(cent, b);
 	}
-	// (in the grip a part swings even if nothing of it hangs - a head: once its pose is known)
+	// (in the grip a part swings from the first frame - while it is still one rigid piece, and if nothing of it ever
+	// hangs, a head)
 	holder = cent->currentState.heldByClient;
-	can_swing = cg_limbHoldSwing.integer && b->count >= 2 && !b->wantLimp ? qtrue : qfalse;
+	can_swing = cg_limbHoldSwing.integer && b->count >= 2 ? qtrue : qfalse;
 	if (!cg_limbHoldSwing.integer)
 	{
 		b->yawKept = qfalse; // (switched off: drawn where the server has it)
+		b->bornTime = 0;
 	}
-	if (!b->limp && !(can_swing && (holder || b->heldBy || b->blendStart)) && !b->yawKept)
+	if (b->bornTime && (cg.time - b->bornTime >= LB_HOLD_BLEND_MS || cg.time < b->bornTime))
+	{
+		b->bornTime = 0;
+	}
+	if (!b->limp && !(can_swing && (holder || b->heldBy || b->blendStart)) && !b->yawKept && !b->bornTime)
 	{
 		return;
 	}
@@ -1767,13 +1802,41 @@ void CG_LimbBodyFrame(centity_t* cent)
 	held = holder ? qtrue : qfalse;
 	if (!b->running || cg.time - b->stepTime > 250 || cg.time < b->stepTime)
 	{
-		// (set going, or not drawn for a while: from the pose it had)
+		// (set going, or not drawn for a while: from the pose it had, where it is drawn. Its joints let go while it swings
+		// in the grip: from where its points are - it hangs on, by the root its held point hangs on now, as single player's
+		// held point goes up to its root)
+		const qboolean keep_hold = b->heldBy && !b->running && cg.time >= b->stepTime && cg.time - b->stepTime <= 250 ? qtrue : qfalse;
+		float sq[4], sm[3][3];
+		vec3_t sc;
+		if (keep_hold)
+		{
+			int pin = b->heldPoint;
+			for (int up = 0; pin >= 0 && b->parent[pin] >= 0 && up < LB_POINTS; up++)
+			{
+				pin = b->parent[pin];
+			}
+			b->heldPoint = pin;
+			LB_QuatMatrix(b->quat, sm);
+			LB_Turn(sm, b->rest[pin], turned);
+			VectorSubtract(b->pos[pin], turned, sc);
+			memcpy(b->quatPrev, b->quat, sizeof b->quatPrev);
+		}
+		else
+		{
+			b->heldBy = 0;
+			LB_RootDrawn(b, cg.time, quat_now, centre_now, sq, sc);
+			LB_QuatMatrix(sq, sm);
+		}
 		for (int i = 0; i < b->count; i++)
 		{
-			LB_Turn(m, b->conf[i], turned);
-			VectorAdd(centre_now, turned, b->pos[i]);
+			LB_Turn(sm, b->conf[i], turned);
+			VectorAdd(sc, turned, b->pos[i]);
 			VectorCopy(b->pos[i], b->old[i]);
 			VectorCopy(b->conf[i], b->confPrev[i]);
+		}
+		if (keep_hold)
+		{
+			VectorSubtract(b->pos[b->heldPoint], cent->lerpOrigin, b->heldOff);
 		}
 		b->running = qtrue;
 		b->asleep = qfalse;
@@ -1783,8 +1846,6 @@ void CG_LimbBodyFrame(centity_t* cent)
 		b->poseWasTime = cg.time;
 		memcpy(b->quatWas, quat_now, sizeof b->quatWas);
 		VectorCopy(centre_now, b->centreWas);
-		b->heldBy = 0;
-		b->blendStart = 0;
 	}
 	// in the grip: taken up (or by another) - it hangs on the point nearest to his aim; let go - drawn back to the server's pose
 	if (can_swing && holder && b->heldBy != holder)
@@ -1799,7 +1860,7 @@ void CG_LimbBodyFrame(centity_t* cent)
 	{
 		b->blendStart = 0;
 	}
-	moved = Distance(centre_now, b->centreWas) > 0.05f || b->blendStart
+	moved = Distance(centre_now, b->centreWas) > 0.05f || b->blendStart || b->bornTime
 		|| fabsf(quat_now[0] * b->quatWas[0] + quat_now[1] * b->quatWas[1] + quat_now[2] * b->quatWas[2] + quat_now[3] * b->quatWas[3]) < 0.99999f;
 	if (moved || held)
 	{
@@ -1909,7 +1970,7 @@ void CG_LimbBodyFrame(centity_t* cent)
 		VectorSubtract(b->drawPin, turned, draw_centre);
 		own_pose = qtrue;
 	}
-	else if (b->blendStart || b->yawKept)
+	else if (b->blendStart || b->yawKept || b->bornTime)
 	{
 		float q[4];
 		LB_RootDrawn(b, cg.time, quat_now, centre_now, q, draw_centre);
