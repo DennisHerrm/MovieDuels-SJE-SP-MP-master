@@ -18567,6 +18567,12 @@ void CG_Player(centity_t* cent)
 		}
 		ent.shadowPlane = shadow_plane;
 		ent.renderfx |= RF_LIGHTING_ORIGIN; // use the same origin for all
+		if (cent->gent->health <= 0)
+		{
+			// DH 2026-12-03: a dead body lies or falls - no standing column that pushes the cloth of others
+			// (r_meshClothOthers; a body in its ragdoll or cut was left out already, one in its death animation was not)
+			ent.renderfx |= RF_DEADBODY;
+		}
 
 		if (cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT)
 		{

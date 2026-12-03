@@ -4846,15 +4846,16 @@ static int MC_CarriedShapes(const trRefdef_t* rd, const trRefEntity_t* ent, mcCa
 }
 
 // DH 2026-12-03: only a character that stands is a column for the cloth of the others (r_meshClothOthers). A body cut by
-// the saber, every piece cut off one, and a body in its ragdoll lie on the floor or hang in a grip - each stood there as
-// a column 40 high and pushed the cape of whoever walked past or stood beside it. r_meshClothOthers 2 = every model, as before.
+// the saber, every piece cut off one, a body in its ragdoll and a dead body in its death animation (RF_DEADBODY, set by
+// the cgame) lie on the floor or hang in a grip - each stood there as a column 40 high and pushed the cape of whoever
+// walked past or stood beside it. r_meshClothOthers 2 = every model, as before.
 static bool MC_StandsThere(const trRefEntity_t* e, const int othersMode)
 {
 	if (othersMode == 2)
 	{
 		return true;
 	}
-	if (e->e.renderfx & RF_SABERSLICE)
+	if (e->e.renderfx & (RF_SABERSLICE | RF_DEADBODY))
 	{
 		return false;
 	}

@@ -22821,6 +22821,12 @@ void CG_Player(centity_t* cent)
 	VectorCopy(cent->lerpOrigin, legs.lightingOrigin);
 	legs.shadowPlane = shadowPlane;
 	legs.renderfx = renderfx;
+	if (cent->currentState.eFlags & EF_DEAD)
+	{
+		// DH 2026-12-03: a dead body lies or falls - no standing column that pushes the cloth of others
+		// (r_meshClothOthers; a body in its ragdoll or cut was left out already, one in its death animation was not)
+		legs.renderfx |= RF_DEADBODY;
+	}
 	cent->bodyShadowPlane = shadowPlane;
 	cent->bodyShadowRenderfx = renderfx;
 	if (cg_shadows.integer == 2 && renderfx & RF_THIRD_PERSON)
