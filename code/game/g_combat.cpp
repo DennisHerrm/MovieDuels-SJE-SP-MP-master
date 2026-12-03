@@ -3687,6 +3687,213 @@ qboolean G_SaberSliceBoneModes(gentity_t* ent, const int cut, const char* const*
 	return qtrue;
 }
 
+// ---------------------------------------------------------------- what a cut body or piece still has
+// DH 2026-12-03 (his report: "ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl
+// da nichts mehr ist", and the thin dark strokes round the body he held up): a body and each of its pieces are the
+// WHOLE model, and the renderer leaves out what the cuts took (tr_saberslice.h). What it leaves out is still there,
+// unseen, where the skeleton holds it: the saber's trace hit it (the cut effect in the air, damage to the body), and a
+// cut's glowing face was drawn on every entity that has the cut in its list - also on the body whose stump a later cut
+// gave to a piece, and on a piece for its body's earlier cuts: a dark disc at an unseen bone, beside the body. Here:
+// what an entity really has, by its cuts' owners (what it is drawn with, g_limbbody.h "a cut's owners"). Cuts without
+// owners (an older save, g_saberSliceOwned 0) are not judged: all as before. g_saberSliceGone 0: all as before.
+
+qboolean G_SaberSliceGoneOn()
+{
+	return G_SaberSliceGoneCvar()->integer ? qtrue : qfalse;
+}
+
+// is the flesh of skeleton bone 'bone' at 'p' (the part's own space) the part's - by every cut but 'skip_cut'?
+static qboolean G_SaberSliceHasAt(const limbOwned_t* o, const int bone, const vec3_t p, const int skip_cut, const float tolerance)
+{
+	for (int k = 0; k < o->count; k++)
+	{
+		if (k == skip_cut)
+		{
+			continue;
+		}
+		const int mode = R_SliceFlag(o->mode[k], bone);
+		if (mode == SLICE_PLANE)
+		{
+			// the plane itself cuts this bone's flesh: by the side the point is on
+			if ((DotProduct(o->plane[k], p) - o->plane[k][3]) * o->sign[k] < -tolerance)
+			{
+				return qfalse;
+			}
+		}
+		else if ((mode == SLICE_GONE) != (o->sign[k] > 0.0f))
+		{
+			return qfalse; // the cut-away side has it and the part is the other side - or the other way round
+		}
+	}
+	return qtrue;
+}
+
+// an entity's cuts and the segments of its skeleton as they stand this game frame (the saber traces several times a frame)
+struct sliceHas_t
+{
+	int ent;
+	int time;
+	int count;
+	int newest; // the time of its newest cut (a new piece in the same entity slot is another entity)
+	qboolean known;
+	limbOwned_t owned;
+	int segs;
+	int bone[SABERSLICE_SLOT_COUNT]; // the segment's anchor bone in the skeleton
+	vec3_t joint[SABERSLICE_SLOT_COUNT]; // (the part's own space)
+	vec3_t child[SABERSLICE_SLOT_COUNT];
+	float radius[SABERSLICE_SLOT_COUNT];
+};
+
+static const sliceHas_t* G_SaberSliceHas(gentity_t* ent)
+{
+	static sliceHas_t s_has[4];
+	static int s_hasNext = 0;
+	const int count = ent->saberSliceCount < MAX_SABER_SLICES ? ent->saberSliceCount : MAX_SABER_SLICES;
+	const int newest = ent->saberSliceTime[count - 1];
+	for (const auto& known : s_has)
+	{
+		if (known.ent == ent->s.number && known.time == level.time && known.count == ent->saberSliceCount && known.newest == newest)
+		{
+			return &known;
+		}
+	}
+	sliceHas_t& h = s_has[s_hasNext];
+	s_hasNext = (s_hasNext + 1) % 4;
+	h.ent = ent->s.number;
+	h.time = level.time;
+	h.count = ent->saberSliceCount;
+	h.newest = newest;
+	h.segs = 0;
+	h.known = LimbBody_Owned(ent, &h.owned);
+	if (!h.known)
+	{
+		return &h;
+	}
+	const float scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
+	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
+	{
+		const saberSliceSeg_t* seg = SaberSlice_FindSeg(b, G_SaberSliceHasBone, &ent->ghoul2[ent->playerModel]);
+		const int bone = seg ? R_SliceFindBone(h.owned.gla, seg->bone) : -1;
+		if (bone < 0 || !LimbBody_BonePos(ent, seg->bone, h.joint[h.segs]) || !LimbBody_BonePos(ent, seg->child, h.child[h.segs]))
+		{
+			continue;
+		}
+		h.bone[h.segs] = bone;
+		h.radius[h.segs] = seg->radius * scale;
+		h.segs++;
+	}
+	return &h;
+}
+
+// wp_saber.cpp: is there flesh of 'ent' where the saber's trace hit its model 'model_index' (a world point)? The bone a
+// point's flesh follows is taken to be the cut table's segment nearest to it (its flesh radius off); the point is refused
+// only when it lies clearly nearer a segment the body (or piece) no longer has than any it has - a hit on drawn flesh is
+// not lost where the two are hard to tell apart.
+qboolean G_SaberSliceFleshAt(gentity_t* ent, const int model_index, const vec3_t point)
+{
+	if (!ent || ent->saberSliceCount <= 0 || !G_SaberSliceGoneCvar()->integer || ent->playerModel < 0
+		|| ent->playerModel >= ent->ghoul2.size() || model_index != ent->playerModel)
+	{
+		return qtrue;
+	}
+	const sliceHas_t* h = G_SaberSliceHas(ent);
+	if (!h->known || h->segs <= 0)
+	{
+		return qtrue;
+	}
+	// into the part's own space, the model placed as the trace placed it (sv_world.cpp: a client by its legs' yaw at its
+	// origin, anything else by its angles at its origin)
+	vec3_t angles = {}, axis[3] = {}, d = {}, p = {};
+	if (ent->client)
+	{
+		angles[YAW] = ent->client->ps.legsYaw;
+		VectorSubtract(point, ent->client->ps.origin, d);
+	}
+	else
+	{
+		VectorCopy(ent->currentAngles, angles);
+		VectorSubtract(point, ent->currentOrigin, d);
+	}
+	AnglesToAxis(angles, axis);
+	for (int k = 0; k < 3; k++)
+	{
+		p[k] = DotProduct(d, axis[k]);
+	}
+	const float scale = ent->s.modelScale[2] > 0.0f ? ent->s.modelScale[2] : 1.0f;
+	float best_has = 99999.0f, best_gone = 99999.0f;
+	for (int i = 0; i < h->segs; i++)
+	{
+		const float score = G_SaberSliceSegmentDist(p, h->joint[i], h->child[i], nullptr) - h->radius[i];
+		float& best = G_SaberSliceHasAt(&h->owned, h->bone[i], p, -1, 1.5f * scale) ? best_has : best_gone;
+		best = score < best ? score : best;
+	}
+	// refused: clearly nearer flesh it no longer has - or near no flesh of it at all (the radius trace's far points: on the
+	// line through a triangle's plane, tens of units beside the body - the effect of such a hit hung in the air)
+	return best_gone + 2.0f * scale < best_has || best_has > 12.0f * scale ? qfalse : qtrue;
+}
+
+// cg_players.cpp: which of the entity's cuts have their face on it (bit s: cut s), asked where the bone line crosses
+// the cut - the middle of the face, where CG_SaberSliceDrawCap lays it. All bits when its cuts cannot be judged.
+int G_SaberSliceFaces(gentity_t* ent)
+{
+	const int count = ent && ent->saberSliceCount > 0 ? (ent->saberSliceCount < MAX_SABER_SLICES ? ent->saberSliceCount : MAX_SABER_SLICES) : 0;
+	const int all = (1 << count) - 1;
+	if (count <= 0 || !G_SaberSliceGoneCvar()->integer || ent->playerModel < 0 || ent->playerModel >= ent->ghoul2.size())
+	{
+		return all;
+	}
+	// asked every frame the entity is drawn: kept a while (a face comes or goes with a new cut, hardly with the pose)
+	static struct
+	{
+		int count;
+		int newest;
+		int time;
+		int faces;
+	} s_faces[MAX_GENTITIES];
+	auto& known = s_faces[ent->s.number];
+	const int newest = ent->saberSliceTime[count - 1];
+	if (known.count == ent->saberSliceCount && known.newest == newest && level.time >= known.time && level.time < known.time + 500)
+	{
+		return known.faces;
+	}
+	known.count = ent->saberSliceCount;
+	known.newest = newest;
+	known.time = level.time;
+	known.faces = all;
+	static limbOwned_t s_owned;
+	if (!LimbBody_Owned(ent, &s_owned) || s_owned.count != count)
+	{
+		return all;
+	}
+	int faces = 0;
+	for (int s = 0; s < count; s++)
+	{
+		const saberSliceSeg_t* seg = SaberSlice_FindSeg(ent->saberSliceBone[s], G_SaberSliceHasBone, &ent->ghoul2[ent->playerModel]);
+		const int bone = seg ? R_SliceFindBone(s_owned.gla, seg->bone) : -1;
+		vec3_t joint = {}, child = {}, u = {}, center = {};
+		if (bone < 0 || !LimbBody_BonePos(ent, seg->bone, joint) || !LimbBody_BonePos(ent, seg->child, child))
+		{
+			faces |= 1 << s;
+			continue;
+		}
+		VectorSubtract(child, joint, u);
+		const float len = VectorNormalize(u);
+		const float* n = s_owned.plane[s];
+		float nu = DotProduct(n, u);
+		if (fabsf(nu) < 0.3f)
+		{
+			nu = nu < 0.0f ? -0.3f : 0.3f;
+		}
+		VectorMA(joint, Com_Clamp(-len, len * 2.0f, (n[3] - DotProduct(n, joint)) / nu), u, center);
+		if (G_SaberSliceHasAt(&s_owned, bone, center, s, 1.0f))
+		{
+			faces |= 1 << s;
+		}
+	}
+	known.faces = faces;
+	return faces;
+}
+
 // a weapon in a hand that goes with the piece is taken off the body
 static void G_SaberSliceDropHandWeapons(gentity_t* ent, const int bone, const vec3_t normal, const float dist)
 {
@@ -4072,8 +4279,20 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 		// a droid's cut faces spark (hot metal), everyone else's smoke
 		const bool metal = G_SaberSliceIsMetal(ent) != qfalse;
 		const int cut_fx = G_EffectIndex(metal ? "sparks/spark_nosnd" : "saber/limb_bolton");
-		G_PlayEffect(cut_fx, ent->playerModel, bolt, ent->s.number, cut_center);
-		G_PlayEffect(cut_fx, piece->playerModel, bolt, piece->s.number, cut_center);
+		if (G_SaberSliceGoneCvar()->integer)
+		{
+			// from the faces themselves (DH 2026-12-03): the bolt is the anchor joint, and on the piece that joint is in
+			// its unseen rest - the smoke hung beside the flying piece. Each face looks out of its own side.
+			vec3_t piece_face = {};
+			VectorScale(normal, -1.0f, piece_face);
+			G_PlayEffect(cut_fx, cut_center, normal);
+			G_PlayEffect(cut_fx, cut_center, piece_face);
+		}
+		else
+		{
+			G_PlayEffect(cut_fx, ent->playerModel, bolt, ent->s.number, cut_center);
+			G_PlayEffect(cut_fx, piece->playerModel, bolt, piece->s.number, cut_center);
+		}
 	}
 
 	// only one cut per hit

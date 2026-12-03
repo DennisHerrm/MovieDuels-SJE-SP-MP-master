@@ -4637,6 +4637,8 @@ const char* hit_saber_cut_AMD = "saber/saber_cut_AMD";
 const char* hit_saber_cut_droid = "saber/saber_cut_droid";
 const char* hit_saber_touch_droid = "saber/saber_touch_droid";
 
+extern qboolean G_SaberSliceFleshAt(gentity_t* ent, int model_index, const vec3_t point); // g_combat.cpp
+
 static qboolean WP_SaberDamageEffects(trace_t* tr, const float length, const float dmg, vec3_t dmg_dir, vec3_t blade_vec,
 	const int enemy_team, const saberType_t saber_type, const saberInfo_t* saber,
 	const int bladeNum)
@@ -4672,6 +4674,14 @@ static qboolean WP_SaberDamageEffects(trace_t* tr, const float length, const flo
 		}
 
 		CCollisionRecord& coll = z;
+		// DH 2026-12-03 ("ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl da
+		// nichts mehr ist"): a hit on flesh the cuts of this body (or piece) have taken away is no hit - it is only
+		// there unseen (g_combat.cpp G_SaberSliceFleshAt; g_saberSliceGone 0 = as before)
+		if (coll.mEntityNum >= 0 && coll.mEntityNum < ENTITYNUM_WORLD && g_entities[coll.mEntityNum].saberSliceCount > 0
+			&& !G_SaberSliceFleshAt(&g_entities[coll.mEntityNum], coll.mModelIndex, coll.mCollisionPosition))
+		{
+			continue;
+		}
 		const float dist_from_start = coll.mDistance;
 
 		for (i = 0; i < num_hit_ents; i++)

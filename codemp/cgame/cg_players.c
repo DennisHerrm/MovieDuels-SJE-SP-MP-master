@@ -7276,51 +7276,244 @@ static const saberSliceSeg_t* CG_SaberSliceSeg(void* ghoul2, const int slot)
 	return ghoul2 ? SaberSlice_FindSeg(slot, CG_SaberSliceHasBone, ghoul2) : NULL;
 }
 
-// the glowing cut face: the bone's cross section (ellipse) laid on the cut plane
-static void CG_SaberSliceDrawCap(const centity_t* cent, const refEntity_t* ent, const int b, const float* world_plane, const float heat, const float side)
+// DH 2026-12-03 (as SP): the middle of a cut's face on the drawn model - where the bone line of slot b crosses the cut's
+// plane (world) - with the bone's direction u and how straight the plane stands on it (nu, at least 0.3). qfalse: no
+// such segment on this skeleton.
+static qboolean CG_SaberSliceFaceCenter(const centity_t* cent, const refEntity_t* ent, const int b, const float* world_plane, vec3_t center,
+	vec3_t u, float* nu_out)
 {
 	mdxaBone_t m_joint = { 0 }, m_child = { 0 };
-	vec3_t joint = { 0 }, child = { 0 }, j = { 0 }, c = { 0 }, u = { 0 }, n = { 0 }, center = { 0 }, a = { 0 }, c2 = { 0 };
-	polyVert_t verts[16] = { 0 };
-	byte col[4] = { 0 };
-	float nu = 0, r = 0, rx = 0, ry = 0, scale = 1.0f, h = 0;
+	vec3_t joint = { 0 }, child = { 0 }, j = { 0 }, c = { 0 };
+	float nu = 0, t = 0, seg = 0;
 	const saberSliceSeg_t* slice_seg = CG_SaberSliceSeg(cent->ghoul2, b);
 	if (!slice_seg || !CG_SaberSliceBoneModel(cent->ghoul2, slice_seg->bone, &m_joint, NULL)
 		|| !CG_SaberSliceBoneModel(cent->ghoul2, slice_seg->child, &m_child, NULL))
 	{
-		return;
+		return qfalse;
 	}
 	VectorSet(j, m_joint.matrix[0][3], m_joint.matrix[1][3], m_joint.matrix[2][3]);
 	VectorSet(c, m_child.matrix[0][3], m_child.matrix[1][3], m_child.matrix[2][3]);
 	CG_SaberSliceModelToWorld(ent, j, joint);
 	CG_SaberSliceModelToWorld(ent, c, child);
 	VectorSubtract(child, joint, u);
+	seg = VectorNormalize(u);
+	if (seg < 0.5f)
 	{
-		const float seg = VectorNormalize(u);
-		if (seg < 0.5f)
+		return qfalse;
+	}
+	nu = DotProduct(world_plane, u);
+	if (fabs(nu) < 0.3f)
+	{
+		nu = nu < 0.0f ? -0.3f : 0.3f;
+	}
+	// where the bone line crosses the plane
+	t = (world_plane[3] - DotProduct(world_plane, joint)) / nu;
+	if (t < -seg)
+	{
+		t = -seg;
+	}
+	else if (t > seg * 2.0f)
+	{
+		t = seg * 2.0f;
+	}
+	VectorMA(joint, t, u, center);
+	*nu_out = nu;
+	return qtrue;
+}
+
+/*
+Which of the entity's cuts have their face on it (DH 2026-12-03, as SP g_combat.cpp G_SaberSliceFaces). A body and each
+piece are the WHOLE model and the renderer leaves out what the cuts took; a cut's glowing face was drawn on every entity
+that has the cut in its list - also on the body whose stump a later cut gave to a piece (a disc at the unseen bone beside
+the body). MP keeps no owners: each cut's slot decides, as for the saber's hits in the game (g_combat.c
+G_SaberSliceFleshAt): the cut's own segment, and the spine after a trunk cut, by the plane; a limb's later segments go
+with the cut's piece; after a trunk cut every other limb with the side its first joint is on. Asked where the bone line
+crosses the cut - the middle of the face, where CG_SaberSliceDrawCap lays it. Bit s: cut s. All bits when the cuts
+cannot be judged; cg_saberSliceGone 0: all bits.
+*/
+#define CG_SLICEHAS_KEEP	0
+#define CG_SLICEHAS_PLANE	1
+#define CG_SLICEHAS_GONE	2
+
+// is 'later' on the same limb as 'slot', further out (a forearm after its upper arm)? One segment's child bone is the
+// next one's anchor bone.
+static qboolean CG_SaberSliceLater(const saberSliceSeg_t* const* seg, const int slot, const int later)
+{
+	const saberSliceSeg_t* at = slot >= 0 && slot < SABERSLICE_SLOT_COUNT ? seg[slot] : NULL;
+	for (int guard = 0; at && guard < 4; guard++)
+	{
+		const saberSliceSeg_t* next = NULL;
+		for (int b = 0; b < SABERSLICE_SLOT_COUNT && !next; b++)
 		{
-			return;
+			if (seg[b] && seg[b] != at && !SaberSlice_IsTorso(b) && !Q_stricmp(seg[b]->bone, at->child))
+			{
+				if (b == later)
+				{
+					return qtrue;
+				}
+				next = seg[b];
+			}
 		}
-		VectorCopy(world_plane, n);
-		nu = DotProduct(n, u);
+		at = next;
+	}
+	return qfalse;
+}
+
+// the first segment of the limb 'slot' is on (the upper arm for a forearm)
+static int CG_SaberSliceFirst(const saberSliceSeg_t* const* seg, int slot)
+{
+	for (int guard = 0; guard < 4; guard++)
+	{
+		int before = -1;
+		for (int b = 0; b < SABERSLICE_SLOT_COUNT && before < 0; b++)
+		{
+			if (seg[b] && b != slot && !SaberSlice_IsTorso(b) && !SaberSlice_IsNeck(b) && !Q_stricmp(seg[b]->child, seg[slot]->bone))
+			{
+				before = b;
+			}
+		}
+		if (before < 0)
+		{
+			break;
+		}
+		slot = before;
+	}
+	return slot;
+}
+
+// what the cut at 'cut_slot' (its plane in model space) leaves of the segment 'slot' to the side the body keeps
+static int CG_SaberSliceRel(void* ghoul2, const saberSliceSeg_t* const* seg, const int cut_slot, const int slot, const float* plane)
+{
+	if (slot == cut_slot)
+	{
+		return CG_SLICEHAS_PLANE;
+	}
+	if (SaberSlice_IsTorso(cut_slot))
+	{
+		mdxaBone_t m = { 0 };
+		if (SaberSlice_IsTorso(slot) || SaberSlice_IsNeck(slot))
+		{
+			return CG_SLICEHAS_PLANE; // the whole spine is cut by the plane
+		}
+		// a limb goes with the side its first joint is on
+		return CG_SaberSliceBoneModel(ghoul2, seg[CG_SaberSliceFirst(seg, slot)]->bone, &m, NULL)
+			&& m.matrix[0][3] * plane[0] + m.matrix[1][3] * plane[1] + m.matrix[2][3] * plane[2] - plane[3] > 0.0f
+			? CG_SLICEHAS_GONE : CG_SLICEHAS_KEEP;
+	}
+	return CG_SaberSliceLater(seg, cut_slot, slot) ? CG_SLICEHAS_GONE : CG_SLICEHAS_KEEP;
+}
+
+static int CG_SaberSliceFaces(const centity_t* cent, const int count)
+{
+	// asked every frame the entity is drawn: kept a while (a face comes or goes with a new cut, hardly with the pose)
+	static struct
+	{
+		void* ghoul2;
+		int count;
+		int newest;
+		int invert;
+		int time;
+		int faces;
+	} s_faces[MAX_GENTITIES];
+	const saberSliceSeg_t* seg[SABERSLICE_SLOT_COUNT] = { NULL };
+	float plane[MAX_SABER_SLICES][4] = { { 0 } };
+	const int all = (1 << count) - 1;
+	const int num = cent->currentState.number;
+	int faces = 0;
+	if (!cg_saberSliceGone.integer || count <= 1 || num < 0 || num >= MAX_GENTITIES)
+	{
+		return all; // (one cut: its face is always the entity's)
+	}
+	if (s_faces[num].ghoul2 == cent->ghoul2 && s_faces[num].count == count && s_faces[num].newest == cent->saberSliceTime[count - 1]
+		&& s_faces[num].invert == cent->saberSliceInvert && cg.time >= s_faces[num].time && cg.time < s_faces[num].time + 500)
+	{
+		return s_faces[num].faces;
+	}
+	s_faces[num].ghoul2 = cent->ghoul2;
+	s_faces[num].count = count;
+	s_faces[num].newest = cent->saberSliceTime[count - 1];
+	s_faces[num].invert = cent->saberSliceInvert;
+	s_faces[num].time = cg.time;
+	s_faces[num].faces = all;
+	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
+	{
+		seg[b] = CG_SaberSliceSeg(cent->ghoul2, b);
+	}
+	// the cuts' planes in model space
+	for (int k = 0; k < count; k++)
+	{
+		mdxaBone_t m = { 0 };
+		const int slot = cent->saberSliceBone[k];
+		if (slot < 0 || slot >= SABERSLICE_SLOT_COUNT || !seg[slot] || !CG_SaberSliceBoneModel(cent->ghoul2, seg[slot]->bone, &m, NULL)
+			|| !SaberSlice_PlaneFromBone((const float(*)[4])m.matrix, cent->saberSlicePlane[k], plane[k]))
+		{
+			return all;
+		}
+	}
+	for (int s = 0; s < count; s++)
+	{
+		const int slot = cent->saberSliceBone[s];
+		mdxaBone_t m_joint = { 0 }, m_child = { 0 };
+		vec3_t joint = { 0 }, child = { 0 }, u = { 0 }, center = { 0 };
+		qboolean owned = qtrue;
+		float len = 0, nu = 0, t = 0;
+		if (!CG_SaberSliceBoneModel(cent->ghoul2, seg[slot]->bone, &m_joint, NULL) || !CG_SaberSliceBoneModel(cent->ghoul2, seg[slot]->child, &m_child, NULL))
+		{
+			faces |= 1 << s;
+			continue;
+		}
+		VectorSet(joint, m_joint.matrix[0][3], m_joint.matrix[1][3], m_joint.matrix[2][3]);
+		VectorSet(child, m_child.matrix[0][3], m_child.matrix[1][3], m_child.matrix[2][3]);
+		VectorSubtract(child, joint, u);
+		len = VectorNormalize(u);
+		nu = DotProduct(plane[s], u);
 		if (fabs(nu) < 0.3f)
 		{
 			nu = nu < 0.0f ? -0.3f : 0.3f;
 		}
-		// where the bone line crosses the plane
+		t = (plane[s][3] - DotProduct(plane[s], joint)) / nu;
+		t = t < -len ? -len : t > len * 2.0f ? len * 2.0f : t;
+		VectorMA(joint, t, u, center);
+		for (int k = 0; k < count && owned; k++)
 		{
-			float t = (world_plane[3] - DotProduct(n, joint)) / nu;
-			if (t < -seg)
+			const float sign = (cent->saberSliceInvert & 1 << k) ? 1.0f : -1.0f; // a piece has its own cut's far side
+			int rel = 0;
+			if (k == s)
 			{
-				t = -seg;
+				continue;
 			}
-			else if (t > seg * 2.0f)
+			rel = CG_SaberSliceRel(cent->ghoul2, seg, cent->saberSliceBone[k], slot, plane[k]);
+			if (rel == CG_SLICEHAS_PLANE)
 			{
-				t = seg * 2.0f;
+				owned = (DotProduct(plane[k], center) - plane[k][3]) * sign >= -1.0f ? qtrue : qfalse;
 			}
-			VectorMA(joint, t, u, center);
+			else
+			{
+				owned = (rel == CG_SLICEHAS_GONE) == (sign > 0.0f) ? qtrue : qfalse;
+			}
+		}
+		if (owned)
+		{
+			faces |= 1 << s;
 		}
 	}
+	s_faces[num].faces = faces;
+	return faces;
+}
+
+// the glowing cut face: the bone's cross section (ellipse) laid on the cut plane
+static void CG_SaberSliceDrawCap(const centity_t* cent, const refEntity_t* ent, const int b, const float* world_plane, const float heat, const float side)
+{
+	vec3_t u = { 0 }, n = { 0 }, center = { 0 }, a = { 0 }, c2 = { 0 };
+	polyVert_t verts[16] = { 0 };
+	byte col[4] = { 0 };
+	float nu = 0, r = 0, rx = 0, ry = 0, scale = 1.0f, h = 0;
+	const saberSliceSeg_t* slice_seg = CG_SaberSliceSeg(cent->ghoul2, b);
+	if (!slice_seg || !CG_SaberSliceFaceCenter(cent, ent, b, world_plane, center, u, &nu))
+	{
+		return;
+	}
+	VectorCopy(world_plane, n);
 	if (cent->modelScale[2] > 0.0f)
 	{
 		scale = cent->modelScale[2];
@@ -7418,6 +7611,10 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 	float hottest = 0.0f;
 	qboolean metal = qfalse;
 	static fxHandle_t sparks_fx = 0;
+	// which cuts have their face on this entity, and where the newest cut's face is for its embers (DH 2026-12-03)
+	qboolean gone_on = qfalse, ember_at_face = qfalse;
+	int faces = -1;
+	vec3_t ember_at = { 0 }, ember_dir = { 0 };
 
 	if (!cent || cent->saberSliceCount <= 0 || !ent || !ent->ghoul2 || !cent->ghoul2)
 	{
@@ -7439,6 +7636,8 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 	caps = CG_SaberSliceUseCaps();
 	cool_time = cg_saberSliceCoolTime.integer > 100 ? cg_saberSliceCoolTime.integer : 100;
 	metal = CG_SaberSliceIsMetal(cent);
+	gone_on = cg_saberSliceGone.integer ? qtrue : qfalse;
+	faces = gone_on ? CG_SaberSliceFaces(cent, count) : -1;
 
 	ent->sliceCount = 0;
 	ent->sliceInvert = 0;
@@ -7472,10 +7671,21 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 			{
 				hottest = heat;
 			}
-			if (caps)
+			// only a face the entity has: a cut whose stump went with another piece has none here (its disc hung at the
+			// unseen bone beside the body, DH 2026-12-03)
+			if (caps && (faces & 1 << s) != 0)
 			{
 				// the body keeps the negative side, the piece the positive side
 				CG_SaberSliceDrawCap(cent, ent, cent->saberSliceBone[s], ent->slicePlane[n], heat, piece ? 1.0f : -1.0f);
+			}
+			if (gone_on && s == count - 1 && heat > (metal ? 0.6f : 0.25f) && cent->saberSliceFxTime <= cg.time)
+			{
+				// the embers come from the newest cut's face itself, not from its anchor joint: on a piece that joint is
+				// in its unseen rest - they hung beside the piece (DH 2026-12-03). Out of the face, away from the entity.
+				vec3_t u = { 0 };
+				float nu = 0.0f;
+				ember_at_face = CG_SaberSliceFaceCenter(cent, ent, cent->saberSliceBone[s], ent->slicePlane[n], ember_at, u, &nu);
+				VectorScale(ent->slicePlane[n], piece ? -1.0f : 1.0f, ember_dir);
 			}
 			// the renderer places the cut on the skeleton it draws (smoothed, ragdoll), so it gets the bone space
 			// plane; the world plane above was only for the cap disc. Our bolt matrices are unsmoothed: a falling
@@ -7499,12 +7709,16 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 		mdxaBone_t m = { 0 };
 		const saberSliceSeg_t* seg = CG_SaberSliceSeg(cent->ghoul2, cent->saberSliceBone[count - 1]);
 		cent->saberSliceFxTime = cg.time + 700;
-		if (seg && CG_SaberSliceBoneModel(cent->ghoul2, seg->bone, &m, &bolt) && bolt >= 0)
+		if (metal && !sparks_fx)
 		{
-			if (metal && !sparks_fx)
-			{
-				sparks_fx = trap->FX_RegisterEffect("sparks/spark_nosnd");
-			}
+			sparks_fx = trap->FX_RegisterEffect("sparks/spark_nosnd");
+		}
+		if (ember_at_face)
+		{
+			trap->FX_PlayEffectID(metal && sparks_fx ? sparks_fx : cgs.effects.mSaberlimb_Bolton, ember_at, ember_dir, -1, -1, qfalse);
+		}
+		else if (seg && CG_SaberSliceBoneModel(cent->ghoul2, seg->bone, &m, &bolt) && bolt >= 0)
+		{
 			trap->FX_PlayBoltedEffectID(metal && sparks_fx ? sparks_fx : cgs.effects.mSaberlimb_Bolton, ent->origin, cent->ghoul2, bolt,
 				cent->currentState.number, 0, 0, qtrue);
 		}

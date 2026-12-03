@@ -6852,20 +6852,21 @@ static const saberSliceSeg_t* CG_SaberSliceSeg(gentity_t* gent, const int slot)
 		}, &gent->ghoul2[gent->playerModel]);
 }
 
-// the glowing cut face: the bone's cross section (ellipse) laid on the cut plane
-static void CG_SaberSliceDrawCap(gentity_t* gent, const refEntity_t* ent, const int s, const float* world_plane, const float heat, const float side)
+// the middle of cut s's face on the drawn body - where the bone line crosses the cut's plane (world) - with the bone's
+// direction u and how straight the plane stands on it (nu, at least 0.3). qfalse: no such segment on this skeleton.
+static qboolean CG_SaberSliceFaceCenter(gentity_t* gent, const refEntity_t* ent, const int s, const float* world_plane, vec3_t center, vec3_t u,
+	float* nu_out)
 {
-	const int b = gent->saberSliceBone[s];
-	const saberSliceSeg_t* slice_seg = CG_SaberSliceSeg(gent, b);
+	const saberSliceSeg_t* slice_seg = CG_SaberSliceSeg(gent, gent->saberSliceBone[s]);
 	if (!slice_seg)
 	{
-		return;
+		return qfalse;
 	}
 	const int child_bolt = gi.G2API_AddBolt(&gent->ghoul2[gent->playerModel], slice_seg->child);
 	mdxaBone_t m_joint = {}, m_child = {};
 	if (!CG_SaberSliceBoltModel(gent, gent->saberSliceBolt[s], &m_joint) || !CG_SaberSliceBoltModel(gent, child_bolt, &m_child))
 	{
-		return;
+		return qfalse;
 	}
 	vec3_t joint = {}, child = {};
 	{
@@ -6874,26 +6875,39 @@ static void CG_SaberSliceDrawCap(gentity_t* gent, const refEntity_t* ent, const 
 		CG_SaberSliceModelToWorld(ent, j, joint);
 		CG_SaberSliceModelToWorld(ent, c, child);
 	}
-	vec3_t u = {}, n = {};
 	VectorSubtract(child, joint, u);
 	const float seg = VectorNormalize(u);
 	if (seg < 0.5f)
 	{
-		return;
+		return qfalse;
 	}
-	VectorCopy(world_plane, n);
-	float nu = DotProduct(n, u);
+	float nu = DotProduct(world_plane, u);
 	if (fabsf(nu) < 0.3f)
 	{
 		nu = nu < 0.0f ? -0.3f : 0.3f;
 	}
 	// where the bone line crosses the plane
-	vec3_t center = {};
 	{
-		float t = (world_plane[3] - DotProduct(n, joint)) / nu;
+		float t = (world_plane[3] - DotProduct(world_plane, joint)) / nu;
 		t = Com_Clamp(-seg, seg * 2.0f, t);
 		VectorMA(joint, t, u, center);
 	}
+	*nu_out = nu;
+	return qtrue;
+}
+
+// the glowing cut face: the bone's cross section (ellipse) laid on the cut plane
+static void CG_SaberSliceDrawCap(gentity_t* gent, const refEntity_t* ent, const int s, const float* world_plane, const float heat, const float side)
+{
+	const int b = gent->saberSliceBone[s];
+	const saberSliceSeg_t* slice_seg = CG_SaberSliceSeg(gent, b);
+	vec3_t u = {}, n = {}, center = {};
+	float nu = 0.0f;
+	if (!slice_seg || !CG_SaberSliceFaceCenter(gent, ent, s, world_plane, center, u, &nu))
+	{
+		return;
+	}
+	VectorCopy(world_plane, n);
 	// cross section axes, perpendicular to the bone
 	float scale = 1.0f;
 	if (gent->s.modelScale[2] > 0.0f)
@@ -6964,6 +6978,13 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 	const qboolean caps = CG_SaberSliceUseCaps();
 	const int cool_time = cg_saberSliceCoolTime.integer > 100 ? cg_saberSliceCoolTime.integer : 100;
 	float hottest = 0.0f;
+	// which cuts have their face on this entity, and where the newest cut's face is for its embers (DH 2026-12-03)
+	extern qboolean G_SaberSliceGoneOn(); // g_combat.cpp
+	extern int G_SaberSliceFaces(gentity_t* ent);
+	const qboolean gone_on = G_SaberSliceGoneOn();
+	const int faces = gone_on ? G_SaberSliceFaces(gent) : -1;
+	qboolean ember_at_face = qfalse;
+	vec3_t ember_at = {}, ember_dir = {};
 	// a droid (or a piece of one) is cut metal: hot metal cut face and sparks, no flesh (DH 2026-10-31)
 	const gentity_t* body = gent->client ? gent : gent->owner;
 	qboolean metal = qfalse;
@@ -7012,10 +7033,21 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 		{
 			hottest = heat;
 		}
-		if (caps)
+		// only a face the entity has: a cut whose stump went with another piece has none here (its disc hung at the
+		// unseen bone beside the body, DH 2026-12-03)
+		if (caps && (faces & 1 << s) != 0)
 		{
 			// the body keeps the negative side, the piece the positive side
 			CG_SaberSliceDrawCap(gent, ent, s, ent->slicePlane[n], heat, piece ? 1.0f : -1.0f);
+		}
+		if (gone_on && s == count - 1 && heat > (metal ? 0.6f : 0.25f) && gent->saberSliceFxTime <= cg.time)
+		{
+			// the embers come from the newest cut's face itself, not from its anchor joint: on a piece that joint is in
+			// its unseen rest - they hung beside the piece (DH 2026-12-03). Out of the face, away from the entity.
+			vec3_t u = {};
+			float nu = 0.0f;
+			ember_at_face = CG_SaberSliceFaceCenter(gent, ent, s, ent->slicePlane[n], ember_at, u, &nu);
+			VectorScale(ent->slicePlane[n], piece ? -1.0f : 1.0f, ember_dir);
 		}
 		// the renderer places the cut on the skeleton it draws (smoothed, ragdoll), so it gets the bone space plane;
 		// the world plane above was only for the cap disc. Our bolt matrices are unsmoothed: a falling ragdoll
@@ -7039,7 +7071,11 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 	{
 		gent->saberSliceFxTime = cg.time + 700;
 		const int s = count - 1;
-		if (gent->saberSliceBolt[s] >= 0)
+		if (ember_at_face)
+		{
+			CG_PlayEffect(metal ? "sparks/spark_nosnd" : "saber/limb_bolton", ember_at, ember_dir);
+		}
+		else if (gent->saberSliceBolt[s] >= 0)
 		{
 			CG_PlayEffectBolted(metal ? "sparks/spark_nosnd" : "saber/limb_bolton", gent->playerModel, gent->saberSliceBolt[s], gent->s.number,
 				ent->origin);

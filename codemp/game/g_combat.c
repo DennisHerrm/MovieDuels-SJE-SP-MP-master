@@ -6510,6 +6510,214 @@ static int G_SaberSliceHasBone(void* ctx, const char* name)
 }
 
 /*
+==============================================================================
+What a cut body still has (DH 2026-12-03, as SP g_combat.cpp G_SaberSliceFleshAt)
+
+His report: "ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl da nichts mehr
+ist". The body is its WHOLE model and the clients leave out what its cuts took; what they leave out was still there for
+the saber's trace (w_saber.c G_G2TraceCollide): the cut effect in the air, damage to the body. MP keeps no owners, so
+each cut's slot and plane decide (saberSliceGoneSlot / saberSliceGonePlane, as for the next cut in G_SaberSlice), close
+to the way the renderers cut (tr_saberslice.h): the cut's own segment by the side of its plane, a limb's (or the neck's)
+later segments went with its piece, and after a trunk cut the spine goes by the plane and every limb with the side its
+first joint is on. The cgame judges a cut's face the same way (cg_players.c CG_SaberSliceFaces). g_saberSliceGone 0:
+as before.
+==============================================================================
+*/
+#define SLICEHAS_KEEP	0	// the cut leaves the segment to the body
+#define SLICEHAS_PLANE	1	// the cut's plane decides, point by point
+#define SLICEHAS_GONE	2	// the segment went with the cut's piece
+
+// is 'later' on the same limb as 'slot', further out (a forearm after its upper arm)? By this skeleton's segments: one's
+// child bone is the next one's anchor bone.
+static qboolean G_SaberSliceLater(const saberSliceSeg_t* const* seg, const int slot, const int later)
+{
+	const saberSliceSeg_t* at = slot >= 0 && slot < SABERSLICE_SLOT_COUNT ? seg[slot] : NULL;
+	for (int guard = 0; at && guard < 4; guard++)
+	{
+		const saberSliceSeg_t* next = NULL;
+		for (int b = 0; b < SABERSLICE_SLOT_COUNT && !next; b++)
+		{
+			if (seg[b] && seg[b] != at && !SaberSlice_IsTorso(b) && !Q_stricmp(seg[b]->bone, at->child))
+			{
+				if (b == later)
+				{
+					return qtrue;
+				}
+				next = seg[b];
+			}
+		}
+		at = next;
+	}
+	return qfalse;
+}
+
+// the first segment of the limb 'slot' is on (the upper arm for a forearm)
+static int G_SaberSliceFirst(const saberSliceSeg_t* const* seg, int slot)
+{
+	for (int guard = 0; guard < 4; guard++)
+	{
+		int before = -1;
+		for (int b = 0; b < SABERSLICE_SLOT_COUNT && before < 0; b++)
+		{
+			if (seg[b] && b != slot && !SaberSlice_IsTorso(b) && !SaberSlice_IsNeck(b) && !Q_stricmp(seg[b]->child, seg[slot]->bone))
+			{
+				before = b;
+			}
+		}
+		if (before < 0)
+		{
+			break;
+		}
+		slot = before;
+	}
+	return slot;
+}
+
+// what the cut at 'cut_slot' (its plane in world space) leaves of the segment 'slot' (SLICEHAS_*)
+static int G_SaberSliceRel(const gentity_t* ent, const saberSliceSeg_t* const* seg, const int cut_slot, const int slot, const float* plane)
+{
+	if (slot == cut_slot)
+	{
+		return SLICEHAS_PLANE;
+	}
+	if (SaberSlice_IsTorso(cut_slot))
+	{
+		vec3_t at = { 0 };
+		if (SaberSlice_IsTorso(slot) || SaberSlice_IsNeck(slot))
+		{
+			return SLICEHAS_PLANE; // the whole spine is cut by the plane
+		}
+		// a limb goes with the side its first joint is on
+		return G_SaberSliceBonePos(ent, seg[G_SaberSliceFirst(seg, slot)]->bone, at) && DotProduct(plane, at) - plane[3] > 0.0f
+			? SLICEHAS_GONE : SLICEHAS_KEEP;
+	}
+	return G_SaberSliceLater(seg, cut_slot, slot) ? SLICEHAS_GONE : SLICEHAS_KEEP;
+}
+
+// the body's cuts and segments as they stand this server frame (the saber traces several times a frame)
+typedef struct
+{
+	int ent;
+	int time;
+	int count;
+	int spawn;
+	int segs;
+	int cuts; // 0: the cuts cannot be judged (as before)
+	vec3_t joint[SABERSLICE_SLOT_COUNT]; // world, as the saber's trace places the body
+	vec3_t child[SABERSLICE_SLOT_COUNT];
+	float radius[SABERSLICE_SLOT_COUNT];
+	unsigned char rel[SABERSLICE_SLOT_COUNT][4]; // SLICEHAS_* of each cut for the segment
+	float plane[4][4]; // each cut's plane (world)
+} sliceHas_t;
+
+static const sliceHas_t* G_SaberSliceHas(gentity_t* ent)
+{
+	static sliceHas_t s_has[4];
+	static int s_has_next = 0;
+	const saberSliceSeg_t* seg[SABERSLICE_SLOT_COUNT] = { NULL };
+	int cut_slot[4] = { 0 };
+	sliceHas_t* h = NULL;
+	const float scale = ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f;
+
+	for (int i = 0; i < 4; i++)
+	{
+		if (s_has[i].ent == ent->s.number && s_has[i].time == level.time && s_has[i].count == ent->saberSliceCount
+			&& s_has[i].spawn == ent->saberSliceSpawn)
+		{
+			return &s_has[i];
+		}
+	}
+	h = &s_has[s_has_next];
+	s_has_next = (s_has_next + 1) % 4;
+	h->ent = ent->s.number;
+	h->time = level.time;
+	h->count = ent->saberSliceCount;
+	h->spawn = ent->saberSliceSpawn;
+	h->segs = 0;
+	h->cuts = 0;
+	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
+	{
+		seg[b] = SaberSlice_FindSeg(b, G_SaberSliceHasBone, ent);
+	}
+	// each cut's plane; one that cannot be placed leaves the body unjudged
+	for (int k = 0; k < ent->saberSliceCount && k < 4; k++)
+	{
+		const int slot = ent->saberSliceGoneSlot[k];
+		mdxaBone_t m = { 0 };
+		if (slot < 0 || slot >= SABERSLICE_SLOT_COUNT || !seg[slot]
+			|| !G_SaberSliceBoltMatrix(ent, trap->G2API_AddBolt(ent->ghoul2, 0, seg[slot]->bone), &m)
+			|| !SaberSlice_PlaneFromBone((const float(*)[4])m.matrix, ent->saberSliceGonePlane[k], h->plane[k]))
+		{
+			h->cuts = 0;
+			return h;
+		}
+		cut_slot[k] = slot;
+		h->cuts = k + 1;
+	}
+	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
+	{
+		const int i = h->segs;
+		if (!seg[b] || !G_SaberSliceBonePos(ent, seg[b]->bone, h->joint[i]) || !G_SaberSliceBonePos(ent, seg[b]->child, h->child[i]))
+		{
+			continue;
+		}
+		h->radius[i] = seg[b]->radius * scale;
+		for (int k = 0; k < h->cuts; k++)
+		{
+			h->rel[i][k] = (unsigned char)G_SaberSliceRel(ent, seg, cut_slot[k], b, h->plane[k]);
+		}
+		h->segs++;
+	}
+	return h;
+}
+
+// w_saber.c: is there flesh of the cut body 'ent' where the saber's trace hit its model 'model_index' (a world point)?
+// The point's flesh follows the segment of the cut table nearest to it (its flesh radius off); the point is refused only
+// when it lies clearly nearer a segment the body no longer has than any it has - a hit on drawn flesh is not lost where
+// the two are hard to tell apart.
+qboolean G_SaberSliceFleshAt(gentity_t* ent, const int model_index, const vec3_t point)
+{
+	const sliceHas_t* h = NULL;
+	float best_has = 99999.0f, best_gone = 99999.0f, scale = 1.0f;
+	if (!g_saberSliceGone.integer || !ent || !ent->client || !ent->ghoul2 || ent->saberSliceCount <= 0 || model_index != 0
+		|| ent->health > 0 || ent->saberSliceSpawn != ent->client->ps.persistant[PERS_SPAWN_COUNT])
+	{
+		return qtrue;
+	}
+	h = G_SaberSliceHas(ent);
+	if (h->cuts <= 0 || h->segs <= 0)
+	{
+		return qtrue;
+	}
+	scale = ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f;
+	for (int i = 0; i < h->segs; i++)
+	{
+		const float score = G_SaberSliceSegmentDist(point, h->joint[i], h->child[i]) - h->radius[i];
+		qboolean has = qtrue;
+		for (int k = 0; k < h->cuts && has; k++)
+		{
+			// (the body keeps the negative side of each of its cuts)
+			if (h->rel[i][k] == SLICEHAS_GONE
+				|| (h->rel[i][k] == SLICEHAS_PLANE && DotProduct(h->plane[k], point) - h->plane[k][3] > 1.5f * scale))
+			{
+				has = qfalse;
+			}
+		}
+		if (has)
+		{
+			best_has = score < best_has ? score : best_has;
+		}
+		else
+		{
+			best_gone = score < best_gone ? score : best_gone;
+		}
+	}
+	// refused: clearly nearer flesh it no longer has - or near no flesh of it at all (the radius trace's far points: on the
+	// line through a triangle's plane, tens of units beside the body - the effect of such a hit hung in the air)
+	return best_gone + 2.0f * scale < best_has || best_has > 12.0f * scale ? qfalse : qtrue;
+}
+
+/*
 G_SaberSlice: cut ent at the last saber hit on it. Returns qfalse when it can't
 (then the caller may use the old limb dismemberment).
 */
