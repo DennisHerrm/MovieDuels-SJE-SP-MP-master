@@ -15175,6 +15175,49 @@ static void PM_DroidekaShieldOff(void)
 #endif
 }
 
+// SP PM_AimedWeaponGaitAnim: the weapon gaits of 26.11.2026 hold the gun aimed forward (the old jog / grenade clips
+// hold it at rest)
+static qboolean PM_AimedWeaponGaitAnim(const int anim)
+{
+	switch (BG_UnstyleAnim(anim))
+	{
+	case BOTH_RUN_BLASTER:
+	case BOTH_RUN_DOUBLE_PISTOL:
+	case BOTH_RUN_HEAVY:
+	case BOTH_RUN_MINIGUN:
+	case BOTH_RUN_PISTOL:
+	case BOTH_RUNBACK_BLASTER:
+	case BOTH_RUNBACK_DUALPISTOL:
+	case BOTH_RUNBACK_HEAVY:
+	case BOTH_RUNBACK_PISTOL:
+	case BOTH_WALK_BLASTER:
+	case BOTH_WALK_DOUBLE_PISTOL:
+	case BOTH_WALK_HEAVY:
+	case BOTH_WALK_MINIGUN:
+	case BOTH_WALK_PISTOL:
+	case BOTH_WALKBACK_BLASTER:
+	case BOTH_WALKBACK_DUALPISTOL:
+	case BOTH_WALKBACK_HEAVY:
+	case BOTH_WALKBACK_PISTOL:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
+// SP PM_TorsoAnimation (DH 2026-11-29): a player (not a bot, they keep their gun up between shots) with a gun whose
+// legs play one of the aimed weapon gaits shoots out of it at once and his upper body plays the whole clip in every
+// weapon state - no aim / rest pose, no fixed walking pose, no fire anim over it. Aim mode (walk + block) and Force
+// Grip / Lightning / Grasp as before
+static qboolean PM_PlayerInAimedGait(const int legsAnim)
+{
+	return pm->ps->clientNum < MAX_CLIENTS && !PM_BotHoldsGunAim()
+		&& pm->ps->weapon != WP_NONE && pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE
+		&& PM_AimedWeaponGaitAnim(legsAnim)
+		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
+		&& !(pm->ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_GRASP)) ? qtrue : qfalse;
+}
+
 static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qboolean torsoFollows)
 {
 	const int ires = PM_LegsSlopeBackTransition(anim);
@@ -15188,7 +15231,15 @@ static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qbool
 		PM_ContinueLegsAnim(ires);
 	}
 
-	if (torsoFollows && !pm->ps->weaponTime && !PM_BotHoldsGunAim()) // a bot keeps his gun up between shots, even moving
+	if (PM_PlayerInAimedGait(anim))
+	{// SP: the upper body plays the aimed weapon gait whole, also while and after shooting
+		PM_SetAnim(SETANIM_TORSO, anim, SETANIM_FLAG_NORMAL);
+		if (pm->ps->communicatingflags & (1 << CF_AIMINGGUN))
+		{
+			PM_RemoveGunnerAimFlag(qtrue);
+		}
+	}
+	else if (torsoFollows && !pm->ps->weaponTime && !PM_BotHoldsGunAim()) // a bot keeps his gun up between shots, even moving
 	{
 		PM_SetAnim(SETANIM_TORSO, anim, SETANIM_FLAG_NORMAL);
 	}
@@ -18607,6 +18658,13 @@ static void PM_Weapon(void)
 			PM_StartTorsoAnim(PM_GetWeaponAimAnim());
 		}
 	}
+	else if (PM_CanSetWeaponAnims() && PM_PlayerInAimedGait(pm->ps->legsAnim))
+	{// SP: the player's upper body plays his aimed weapon gait whole (PM_SetSPMoveAnim), no weapon pose over it
+		if (pm->ps->torsoAnim != pm->ps->legsAnim)
+		{
+			PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		}
+	}
 	else if (PM_CanSetWeaponAnims() &&
 		!PM_IsRocketTrooper() &&
 		pm->ps->clientNum < MAX_CLIENTS &&
@@ -19141,6 +19199,10 @@ static void PM_Weapon(void)
 				pm->ps->weaponTime = pm->ps->torsoTimer;
 			}
 		}
+	}
+	else if (PM_PlayerInAimedGait(pm->ps->legsAnim) && pm->ps->torsoAnim == pm->ps->legsAnim)
+	{// SP PM_Weapon: the player shoots out of his aimed weapon gait - it holds the gun on target, the whole clip stays
+	 // on his upper body (no fire anim)
 	}
 	else
 	{// set the weapon anims
