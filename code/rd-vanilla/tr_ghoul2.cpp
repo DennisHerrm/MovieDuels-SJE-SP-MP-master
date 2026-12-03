@@ -4323,6 +4323,8 @@ static const char* const mcColliderBones[][2] = {
 };
 static const float mcColliderRadius[] = { 6.0f, 4.5f, 3.8f, 5.0f, 3.8f, 5.0f, 3.8f, 2.5f, 2.2f, 2.5f, 2.2f, 4.2f, 4.2f };
 static const int MC_NUM_COLLIDERS = sizeof(mcColliderRadius) / sizeof(mcColliderRadius[0]);
+static const int MC_MAX_LYING_BODIES = 2;	// DH r_meshClothLying: dead bodies whose shapes one character's cloth feels
+static const int MC_MAX_LYING = MC_MAX_LYING_BODIES * MC_NUM_COLLIDERS;
 
 struct mcBoneLookup_t
 {
@@ -5169,6 +5171,109 @@ static int MC_OthersNear(const trRefEntity_t* ent, mcCapsule_t* out)
 	return MC_NearCharacters(ent->e.origin, out, MC_MAX_OTHERS);
 }
 
+// DH 2026-12-03 r_meshClothLying (1 on, 0 off): a dead body near a character is a shape its cloth lies on. Since only a
+// standing character is a column for the cloth of the others (MC_StandsThere), a cape went through a body on the floor:
+// a character standing in a dead body (bodies are no obstacle for walking, as in the original game) had its cape hang
+// through it. The body is now its bones as the cloth's own body is (mcColliderBones), a little thicker (a body's mesh
+// lies round its bones; the wearer's own capsules are only the core under its fitted shape), posed where and as it is
+// drawn: lying, in its ragdoll, falling, carried in a grip. Hanging cloth is pushed fully out of it (hard 3, as the
+// wearer's fitted body). Only the MC_MAX_LYING_BODIES nearest within MC_LYING_REACH; they come last in the list (the
+// wearer's own shapes keep their room). Left out: bodies cut by the saber and their pieces - their skeleton still has
+// the bones of the part that was cut away. Main thread (the bone matrices of the body are read here).
+static const float MC_LYING_REACH = 110.0f;	// a body reaches about 40 from its origin, a cape about 40 from its wearer's
+static const float mcLyingRadius[] = { 8.0f, 7.0f, 5.0f, 5.5f, 4.5f, 5.5f, 4.5f, 3.5f, 3.0f, 3.5f, 3.0f, 4.5f, 4.5f };
+static int MC_LyingBodies(const trRefdef_t* rd, const trRefEntity_t* ent, mcCapsule_t* out)
+{
+	static cvar_t* lc = nullptr;
+	if (!lc)
+	{
+		lc = ri.Cvar_Get("r_meshClothLying", "1", CVAR_ARCHIVE_ND);
+	}
+	if (!lc->integer || !rd || (rd->rdflags & RDF_NOWORLDMODEL) || !ent->e.ghoul2)
+	{
+		return 0;
+	}
+	const trRefEntity_t* best[MC_MAX_LYING_BODIES] = {};
+	float bestD[MC_MAX_LYING_BODIES] = {};
+	int nb = 0;
+	for (int i = 0; i < rd->num_entities; i++)
+	{
+		const trRefEntity_t* e = &rd->entities[i];
+		if (e == ent || e->e.reType != RT_MODEL || !e->e.ghoul2 || e->e.ghoul2 == ent->e.ghoul2 || (e->e.renderfx & RF_SABERSLICE))
+		{
+			continue;
+		}
+		const float dx = e->e.origin[0] - ent->e.origin[0], dy = e->e.origin[1] - ent->e.origin[1], dz = e->e.origin[2] - ent->e.origin[2];
+		const float d2 = dx * dx + dy * dy;
+		if (d2 > MC_LYING_REACH * MC_LYING_REACH || fabsf(dz) > 96.0f || MC_StandsThere(e, 1) || MC_IsCarried(rd, e))
+		{
+			continue;	// too far, standing, or a thing carried by a character
+		}
+		int at = nb;
+		while (at > 0 && bestD[at - 1] > d2)
+		{
+			at--;
+		}
+		if (at >= MC_MAX_LYING_BODIES)
+		{
+			continue;
+		}
+		for (int k = nb < MC_MAX_LYING_BODIES ? nb : MC_MAX_LYING_BODIES - 1; k > at; k--)
+		{
+			best[k] = best[k - 1];
+			bestD[k] = bestD[k - 1];
+		}
+		best[at] = e;
+		bestD[at] = d2;
+		if (nb < MC_MAX_LYING_BODIES)
+		{
+			nb++;
+		}
+	}
+	int n = 0;
+	for (int j = 0; j < nb; j++)
+	{
+		const trRefEntity_t* e = best[j];
+		CGhoul2Info_v& g2 = *((CGhoul2Info_v*)e->e.ghoul2);
+		if (!g2.IsValid() || !g2.size() || !g2[0].mBoneCache || !g2[0].mBoneCache->header)
+		{
+			continue;	// (the bone matrices are there once the body has been drawn)
+		}
+		CBoneCache* bc = g2[0].mBoneCache;
+		const mcBoneLookup_t* lk = MC_Lookup(bc->header);
+		const float s = !s_mcShapeScaleCv || s_mcShapeScaleCv->value > 0.0f ? MC_ShapeScaleOf(e) : 1.0f;
+		for (int k = 0; k < MC_NUM_COLLIDERS && n < MC_MAX_LYING; k++)
+		{
+			if (lk->idx[k][0] < 0 || lk->idx[k][1] < 0)
+			{
+				continue;
+			}
+			mcCapsule_t& c = out[n];
+			for (int en = 0; en < 2; en++)
+			{
+				const int bi = lk->idx[k][en];
+				const float (*m)[4] = MC_BoneFn(bc, bi);
+				const mdxaBone_t& bp = MC_Skel(bc->header, bi)->BasePoseMat;
+				const vec3_t b = { bp.matrix[0][3], bp.matrix[1][3], bp.matrix[2][3] };
+				vec3_t local;
+				for (int r = 0; r < 3; r++)
+				{
+					local[r] = m[r][0] * b[0] + m[r][1] * b[1] + m[r][2] * b[2] + m[r][3];
+				}
+				float* p = en ? c.b : c.a;
+				for (int r = 0; r < 3; r++)
+				{
+					p[r] = e->e.origin[r] + e->e.axis[0][r] * local[0] + e->e.axis[1][r] * local[1] + e->e.axis[2][r] * local[2];
+				}
+			}
+			c.r = mcLyingRadius[k] * s;
+			c.hard = 3;
+			n++;
+		}
+	}
+	return n;
+}
+
 // SJE: r_meshClothHeld (1 on, 0 off): the things bolted to this character - a saber hilt in the hand or on the
 // belt, a blaster, a jet pack - push its cloth, with shapes fitted from their own mesh (MC_HeldFit) and posed by
 // their own bones. Main thread (the bone matrices of a bolted model are looked up here).
@@ -5504,6 +5609,8 @@ struct g2ClothPrep_t
 	int numHeld = 0;
 	mcCapsule_t carried[MC_MAX_CARRIED]{};	// SJE: things the character carries drawn as models of their own (r_meshClothCarried)
 	int numCarried = 0;
+	mcCapsule_t lying[MC_MAX_LYING]{};	// DH: dead bodies nearby (r_meshClothLying)
+	int numLying = 0;
 	const void* bodyFit = nullptr;	// r_meshClothBodyFit (MC_BodyFit, fitted on the main thread)
 	bool fistAlong = false;			// SJE r_meshClothFist: this character wears cloth hanging from shoulder height (MC_ClothHangsHigh)
 	const void* ownerBones = nullptr;	// SJE: whose this was prepared for (a character's other cloth surfaces take it over)
@@ -5643,6 +5750,7 @@ static bool RB_MeshClothPrepare(CBoneCache* bones, const mdxmSurface_t* surface,
 	MC_AirAround(ent, bones, timeMs, prm, cp.blades, cp.numBlades);	// SJE r_meshClothTurbulence / BladeAir / Lee
 	cp.numHeld = MC_HeldShapes(ent, cp.axis, cp.held);
 	cp.numCarried = MC_CarriedShapes(s_mcRefdef, ent, cp.carried);	// SJE r_meshClothCarried
+	cp.numLying = MC_LyingBodies(s_mcRefdef, ent, cp.lying);	// DH r_meshClothLying
 	// r_meshClothBodyFit (KatarnEngine): only for characters at full cloth detail (inside r_meshClothLodNear)
 	// SJE r_meshClothShown: the surfaces this character has switched on (main thread; kept for the fit below)
 	static std::vector<unsigned char> mcDrawn;
@@ -5665,7 +5773,7 @@ static void RB_MeshClothRun(CBoneCache* bones, const mdxmSurface_t* surface, con
 	const vec3_t* axis = cp.axis;
 
 	// capsules: posed bone origin = skin matrix * bind position, then to world
-	mcCapsule_t caps[MC_NUM_COLLIDERS + 4 + MC_MAX_OTHERS + MC_MAX_BLADES + MC_MAX_HELD + MC_MAX_CARRIED + 96]{};	// + fitted body shapes (r_meshClothBodyFit)
+	mcCapsule_t caps[MC_NUM_COLLIDERS + 4 + MC_MAX_OTHERS + MC_MAX_BLADES + MC_MAX_HELD + MC_MAX_CARRIED + 96 + MC_MAX_LYING]{};	// + fitted body shapes (r_meshClothBodyFit)
 	int ncaps = 0;
 	const mcBoneLookup_t* lk = &cp.lk;	// copied on the main thread (MC_Lookup is a shared cache)
 	for (int k = 0; k < MC_NUM_COLLIDERS; k++)
@@ -5781,8 +5889,13 @@ static void RB_MeshClothRun(CBoneCache* bones, const mdxmSurface_t* surface, con
 	{
 		const int nBody = ncaps;
 		ncaps += MC_BodyShapesPose(cp.bodyFit, MC_BoneFn, bones, ent->e.origin, axis, caps + ncaps,
-			static_cast<int>(sizeof(caps) / sizeof(caps[0])) - ncaps);
+			static_cast<int>(sizeof(caps) / sizeof(caps[0])) - MC_MAX_LYING - ncaps);	// (the room of the dead bodies kept)
 		MC_ShapeScale(ent, caps + nBody, ncaps - nBody);	// SJE r_meshClothShapeScale
+	}
+	// dead bodies nearby (r_meshClothLying), last: the wearer's own shapes keep their room
+	for (int i = 0; i < cp.numLying; i++)
+	{
+		caps[ncaps++] = cp.lying[i];
 	}
 
 	MC_Run(&cp.run, surface, cp.time, ent->e.origin, axis, caps, ncaps, &cp.prm, MC_BoneFn, bones, xyz, normal);
