@@ -7312,15 +7312,6 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 		}
 	}
 
-	// NOTE: This is required because a ghoul model might need to be rendered twice a frame (don't cringe,
-	// it's not THAT bad), so we only delete it when doing the glow pass. Warning though, this assumes that
-	// the glow is rendered _second_!!! If that changes, change this!
-	extern bool g_bRenderGlowingObjects;
-	extern bool g_bDynamicGlowSupported;
-	if (!tess.shader->hasGlow || g_bRenderGlowingObjects || !g_bDynamicGlowSupported || !RB_SMP(dynamicGlow, r_DynamicGlow->integer))	// r_smp: the frame's value, as the glow pass sees it
-	{
-		delete storeSurf;
-	}
 #endif
 
 	// saber slice: clip the surface against the cut planes (adds the new edge vertices)
@@ -7361,6 +7352,21 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 	}
 
 	RB_SliceGlowKeep(sliceSurf, baseVertex, baseIndex, isCloth); // SJE r_saberSliceFast 4
+
+#ifdef _G2_GORE
+	// SJE: deleted last of all - the saber slice clipper above still reads the surface (its bone cache). The delete
+	// came before the clipper, which then read freed memory (mostly still the old values; a wrong cut or a crash
+	// once the heap had handed the block out again).
+	// NOTE: This is required because a ghoul model might need to be rendered twice a frame (don't cringe,
+	// it's not THAT bad), so we only delete it when doing the glow pass. Warning though, this assumes that
+	// the glow is rendered _second_!!! If that changes, change this!
+	extern bool g_bRenderGlowingObjects;
+	extern bool g_bDynamicGlowSupported;
+	if (!tess.shader->hasGlow || g_bRenderGlowingObjects || !g_bDynamicGlowSupported || !RB_SMP(dynamicGlow, r_DynamicGlow->integer))	// r_smp: the frame's value, as the glow pass sees it
+	{
+		delete storeSurf;
+	}
+#endif
 
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2Time_RB_SurfaceGhoul += G2PerformanceTimer_RB_SurfaceGhoul.End();
