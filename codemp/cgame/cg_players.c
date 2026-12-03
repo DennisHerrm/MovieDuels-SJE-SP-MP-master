@@ -5690,15 +5690,21 @@ static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnS
 	st->forFirstFrame = mine[anim].firstFrame;
 	st->left = st->right = -1;
 
+	// SP 1a9d7ed: a gun stance's shot, reload and recharge clips (bg_gunStance) begin and end in the stance and stand as
+	// it stands - they take the stance's turn clips (they were no stances here: while he fired, his legs slid round with
+	// the view)
+	const int gun_stance = BG_GunStanceOfClip(anim);
+	const int stands_as = gun_stance >= 0 && gun_stance < MAX_ANIMATIONS && mine[gun_stance].numFrames > 0 ? gun_stance : anim;
+
 	const turnStance_t* found = NULL;
 	for (size_t i = 0; i < sizeof(cg_turnStances) / sizeof(cg_turnStances[0]); i++)
 	{
 		const turnStance_t* row = &cg_turnStances[i];
-		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[anim].firstFrame
-			&& bgHumanoidAnimations[row->stance].numFrames == mine[anim].numFrames)
+		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[stands_as].firstFrame
+			&& bgHumanoidAnimations[row->stance].numFrames == mine[stands_as].numFrames)
 		{
 			found = row;
-			if (row->stance == anim)
+			if (row->stance == stands_as)
 			{
 				break;
 			}
