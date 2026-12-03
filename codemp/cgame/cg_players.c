@@ -4743,6 +4743,63 @@ static qboolean CG_SaberStuckInBody(const int ent)
 	return qfalse;
 }
 
+// DH 2026-12-03 (as single player 47db5c2 + d0a5572, G_RagGoneEffectors): the ragdoll's collision points (effectors)
+// that lie beyond this body's cuts - a limb that has been cut off is not drawn any more, but the body still lay on it.
+// By the cut slot of each saber slice (the far side of the cut is gone) and by the classic limbs this client has made
+// (torsoBolt). Named to the solver with RP_DISABLE_EFFECTORS. cg_ragCutLimbs 0 = as before.
+static int CG_RagGoneEffectors(const centity_t* cent)
+{
+	const int head = RE_CRANIUM | RE_CEYEBROW;
+	const int arm_r = RE_RRADIUS | RE_RHAND | RE_RRADIUSX;
+	const int arm_l = RE_LRADIUS | RE_LHAND | RE_LRADIUSX;
+	const int leg_r = RE_RTIBIA | RE_RTALUS | RE_RTARSAL;
+	const int leg_l = RE_LTIBIA | RE_LTALUS | RE_LTARSAL;
+	const int chest = RE_THORACIC | RE_RHUMEROUS | RE_LHUMEROUS | arm_r | arm_l | head;
+	int gone = 0;
+
+	if (!cg_ragCutLimbs.integer)
+	{
+		return 0;
+	}
+	if (cent->saberSliceGhoul2 == cent->ghoul2)
+	{
+		for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+		{
+			if (cent->saberSliceInvert & 1 << i)
+			{
+				continue; // (a piece's own cut: the body is on the far side)
+			}
+			switch (cent->saberSliceBone[i])
+			{
+			case SABERSLICE_BONE_RHUMERUS: gone |= arm_r; break; // through the upper arm: the elbow and what hangs on it
+			case SABERSLICE_BONE_LHUMERUS: gone |= arm_l; break;
+			case SABERSLICE_BONE_RRADIUS: gone |= RE_RHAND; break; // through the forearm: the hand
+			case SABERSLICE_BONE_LRADIUS: gone |= RE_LHAND; break;
+			case SABERSLICE_BONE_RFEMUR: gone |= leg_r; break; // through the thigh: the knee and what hangs on it
+			case SABERSLICE_BONE_LFEMUR: gone |= leg_l; break;
+			case SABERSLICE_BONE_RTIBIA: gone |= RE_RTALUS | RE_RTARSAL; break;
+			case SABERSLICE_BONE_LTIBIA: gone |= RE_LTALUS | RE_LTARSAL; break;
+			case SABERSLICE_BONE_CERVICAL:
+			case SABERSLICE_BONE_NECK2:
+			case SABERSLICE_BONE_THORACIC: gone |= head; break; // through the neck, or between chest and neck
+			case SABERSLICE_BONE_UPPER_LUMBAR: gone |= chest; break; // through the trunk: the chest with arms and head
+			case SABERSLICE_BONE_LOWER_LUMBAR: gone |= chest | RE_UPPER_LUMBAR; break;
+			default: break;
+			}
+		}
+	}
+	// The classic limbs: a bit is set only when this client made the limb (cg_ents.c), not for the place a blow
+	// was booked on - single player has to ignore its hit locations on a sliced body (d0a5572), MP needs not.
+	if (cent->torsoBolt & 1 << (G2_MODELPART_HEAD - 10)) gone |= head;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_WAIST - 10)) gone |= chest | RE_UPPER_LUMBAR;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_RARM - 10)) gone |= arm_r | RE_RHUMEROUS;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_LARM - 10)) gone |= arm_l | RE_LHUMEROUS;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_RHAND - 10)) gone |= RE_RHAND;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_RLEG - 10)) gone |= leg_r | RE_RFEMURX | RE_RFEMURYZ;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_LLEG - 10)) gone |= leg_l | RE_LFEMURX | RE_LFEMURYZ;
+	return gone;
+}
+
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 {
 	vec3_t   used_org = { 0 };
@@ -5071,6 +5128,19 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		t_parms.fShotStrength = 4.0f;
 
 		trap->G2API_SetRagDoll(cent->ghoul2, &t_parms);
+		{
+			// DH 2026-12-03 (as single player 47db5c2): the collision points of limbs that have been cut off are switched
+			// off (every frame: the solver sets its bones up when the ragdoll begins, and a cut can come later)
+			const int gone_effectors = CG_RagGoneEffectors(cent);
+			if (gone_effectors)
+			{
+				sharedRagDollParams_t off_parms = { 0 };
+				off_parms.me = cent->currentState.number;
+				off_parms.RagPhase = RP_DISABLE_EFFECTORS;
+				off_parms.effectorsToTurnOff = gone_effectors;
+				trap->G2API_SetRagDoll(cent->ghoul2, &off_parms);
+			}
+		}
 
 		// Fill ragdoll update params
 		VectorCopy(forced_angles, tu_parms.angles);
