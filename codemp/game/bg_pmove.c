@@ -23948,7 +23948,7 @@ static void PM_RepulseHover(void)
 // facing into it, braces against it with the torso. The wind comes from the renderer through the engine
 // (WE_GetWindGust, g_windAnim 0 = off); a dedicated server has no wind, so there it never happens. Runs after
 // PM_Weapon, so it wins over the idle weapon pose, and puts that pose back when the gust is over.
-static void PM_TorsoAgainstWind(void)
+static qboolean PM_WindBraceTest(void)
 {
 	vec3_t windDir = { 0 }, fwd = { 0 }, angs = { 0 };
 	qboolean brace = qfalse;
@@ -23966,6 +23966,10 @@ static void PM_TorsoAgainstWind(void)
 		&& !(pm->ps->communicatingflags & 1 << CF_AIMINGGUN)
 		&& !(pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK)
 		&& (pm->ps->weapon != WP_SABER || pm->ps->saberMove == LS_READY || pm->ps->saberMove == LS_NONE)
+		// SP 8e267d8: not with the blade lit (SP MD / MDA mode, which MP always plays): the brace pose took the place of
+		// the saber stance for as long as he faced the wind - the upper body stood still with the saber held up in one
+		// hand. Saber off and other weapons brace as before
+		&& (pm->ps->weapon != WP_SABER || BG_SabersOff(pm->ps))
 		&& pm->animations && pm->animations[BOTH_WIND].numFrames > 0
 		&& trap->WE_GetWindGust(pm->ps->origin, windDir))
 	{
@@ -23973,6 +23977,12 @@ static void PM_TorsoAgainstWind(void)
 		AngleVectors(angs, fwd, NULL, NULL);
 		brace = -DotProduct(fwd, windDir) > 0.65f ? qtrue : qfalse;	// facing into the wind
 	}
+	return brace;
+}
+
+static void PM_TorsoAgainstWind(void)
+{
+	const qboolean brace = PM_WindBraceTest();
 
 	if (brace)
 	{
@@ -25605,8 +25615,20 @@ static void PmoveSingle(pmove_t* pmove)
 		// weapons
 		PM_GunStanceUpdate(); // is he in a gun stance this move? (bg_gunStance)
 		pm_gunStanceLock = PM_GunStanceOn(); // the stance holds both halves: no weapon poses / fire anims over it
+		// a brace against the wind that goes on holds the torso too: PM_Weapon put the idle pose back on it every move and
+		// PM_TorsoAgainstWind BOTH_WIND again - a change there and back within one move restarts the clip (the torso flip),
+		// so the brace stood on its first frames
+		const qboolean windHold = !pm_gunStanceLock && pm->ps->torsoAnim == BOTH_WIND && PM_WindBraceTest() ? qtrue : qfalse;
+		if (windHold)
+		{
+			pm_gunStanceLock = qtrue;
+		}
 		PM_Weapon();
 		WP_SaberBlasterThink(); // SS_BLASTER
+		if (windHold)
+		{
+			pm_gunStanceLock = qfalse;
+		}
 		PM_TorsoAgainstWind();	// BOTH_WIND against strong gusts, as in SP
 		pm_gunStanceLock = qfalse;
 	}
