@@ -7061,6 +7061,28 @@ static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
 }
 
 /*
+RB_SliceOwnBatch (DH 2026-12-03): in the inside and the seam band pass each surface of a cut model is drawn in a batch
+of its own. Those shaders add light in their later stages (the cut face's blood and glow, the band's glow), and the
+stage iterator draws one stage for the whole batch before the next: where two cut faces lie on each other (armour over
+the body, cut by the same plane) a shared batch added the covered face's light as well - twice as bright there, and
+only where the two had happened to share a batch, which depended on how full it was. Alone, each surface is drawn
+whole before the next, as surfaces of two different shaders always were. Not in the glow pass: only the adding stages
+are drawn there, and their sum is the same in any order.
+*/
+static void RB_SliceOwnBatch()
+{
+	extern bool g_bRenderGlowingObjects;
+	const trRefEntity_t* const ent = backEnd.currentEntity;
+	if (g_bRenderGlowingObjects || !ent || !(ent->e.renderfx & RF_SABERSLICE) || ent->e.sliceCount <= 0 || !tess.shader
+		|| tess.numVertexes <= 0 || !(R_SliceIsInsideShader(tess.shader) || tess.shader == tr.saberSliceSeamShader))
+	{
+		return;
+	}
+	RB_EndSurface();
+	RB_BeginSurface(tess.shader, tess.fogNum);
+}
+
+/*
 RB_SliceRoom (DH 2026-12-03): the room a surface of the current entity asks for in tess. A cut model's clipper adds
 the vertices where triangles cross a cut and the cap's (RB_SaberSliceSurface): with room for the surface's own
 vertices only, a batch already well filled had none left for them - triangles along the cut were dropped and the cut
@@ -7075,6 +7097,7 @@ static void RB_SliceRoom(const int numVerts, const int numTriangles)
 		RB_CheckOverflow(numVerts, numTriangles);
 		return;
 	}
+	RB_SliceOwnBatch();
 	const int verts = numVerts * 2 < SHADER_MAX_VERTEXES - 1 ? numVerts * 2 : SHADER_MAX_VERTEXES - 1;
 	const int indexes = numTriangles * 6 < SHADER_MAX_INDEXES - 1 ? numTriangles * 6 : SHADER_MAX_INDEXES - 1;
 	RB_CheckOverflow(verts > numVerts ? verts : numVerts, indexes > numTriangles ? indexes : numTriangles);
@@ -7239,6 +7262,7 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 			needVerts += 3 * needTris;
 			needTris *= 4;
 		}
+		RB_SliceOwnBatch(); // a cut model's cloth too
 		RB_CheckOverflow(needVerts, needTris * 3);
 	}
 	else
