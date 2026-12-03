@@ -27,6 +27,10 @@ cg_limbLimp 0 = every part one rigid piece, as before.
 #define LB_WATER_DRAG 3.0f
 #define LB_WATER_LIFT 0.8f
 #define LB_HOLD_DRAG 1.6f // per second: what a swing loses against the held part (single player's LIMB_HOLD_DRAG)
+// the trunk's joints below the chest: no nearer to the point before than this part of the two sticks' length - a bend of
+// about 33 degrees at each (an arm's joint: 0.5, it folds to 60 degrees)
+#define LB_SPINE_FOLD 0.96f
+#define LB_CHEST_TOP 5.4f // a trunk piece: the thickness of the flesh at the neck's foot (the chest's upper end)
 
 typedef struct
 {
@@ -478,6 +482,58 @@ static int LB_ChainSide(centity_t* cent, const int c, float (*planes)[4], const 
 	return with;
 }
 
+// A piece cut through the trunk gives at the spine (single player 66cc0e4). Its root is the CHEST - the chest's joint,
+// the shoulders, the neck's foot. What is left of the trunk below hangs on the chest's joint: the cut end (point 0), and
+// for a cut of the lowest slot ('two') the joint between them. They hang "down": the bones that follow them are above
+// the chest in the skeleton (LB_Spine).
+static void LB_SpineDown(centity_t* cent, lbBuild_t* build, const qboolean two, const float scale)
+{
+	int chest = -1, neck = -1, mid = -1;
+	vec3_t at;
+	for (int i = 1; i < build->count; i++)
+	{
+		if (build->self[i] && !Q_stricmp(build->self[i], "thoracic"))
+		{
+			chest = i;
+		}
+		else if (build->self[i] && !Q_stricmp(build->self[i], "cervical"))
+		{
+			neck = i;
+		}
+	}
+	if (chest < 0)
+	{
+		return; // (another skeleton: it stays one rigid piece)
+	}
+	if (neck >= 0 && build->radius[neck] < LB_CHEST_TOP * scale)
+	{
+		build->radius[neck] = LB_CHEST_TOP * scale; // (the chest's upper end: as thick as a chest is between the shoulders)
+	}
+	if (two && LB_BonePos(cent, "upper_lumbar", at, NULL) && Distance(at, build->pos[chest]) > 1.0f && Distance(at, build->pos[0]) > 1.0f)
+	{
+		mid = LB_Add(build, at, 6.0f * scale, 2.0f);
+	}
+	if (mid >= 0)
+	{
+		build->self[mid] = "upper_lumbar";
+		build->parent[mid] = (signed char)chest;
+		build->grand[mid] = (signed char)neck;
+		build->bone[mid] = "thoracic"; // (the bone at the chest's joint)
+		build->down[mid] = qtrue;
+		build->parent[0] = (signed char)mid;
+		build->grand[0] = (signed char)chest;
+		build->bone[0] = "upper_lumbar";
+		build->down[0] = qtrue;
+	}
+	else
+	{
+		build->parent[0] = (signed char)chest;
+		build->grand[0] = (signed char)neck;
+		build->bone[0] = "thoracic";
+		build->down[0] = qtrue;
+	}
+}
+
 // pause every animating bone of the model where it is now (a classic limb went on with its body's animation)
 static void LB_Freeze(void* ghoul2, const char* bone)
 {
@@ -598,6 +654,12 @@ static qboolean LB_Build(centity_t* cent, const lbBody_t* had, lbBuild_t* build)
 					continue;
 				}
 				LB_AddChain(cent, build, c, 0, chain_end[c], planes, signs, plane_count, scale);
+			}
+			// ... and the trunk itself gives at the spine: the chest is the root, the rest below it hangs (a cut at the neck's
+			// foot has no chest: one piece)
+			if (own_slot == SABERSLICE_BONE_LOWER_LUMBAR || own_slot == SABERSLICE_BONE_UPPER_LUMBAR)
+			{
+				LB_SpineDown(cent, build, own_slot == SABERSLICE_BONE_LOWER_LUMBAR ? qtrue : qfalse, scale);
 			}
 		}
 		else
@@ -729,7 +791,23 @@ static void LB_Wire(centity_t* cent, lbBody_t* b, const lbBuild_t* build, const 
 		if (p >= 0)
 		{
 			b->length[i] = Distance(b->rest[i], b->rest[p]);
-			b->fold[i] = g >= 0 ? 0.5f * (Distance(b->rest[p], b->rest[g]) + b->length[i]) : 0.0f;
+			b->fold[i] = g >= 0 ? (b->down[i] ? LB_SPINE_FOLD : 0.5f) * (Distance(b->rest[p], b->rest[g]) + b->length[i]) : 0.0f;
+		}
+	}
+	// the trunk below the chest: the point that hangs "down" on a point of the root, and the one that hangs on it
+	for (int i = 0; i < build->count; i++)
+	{
+		if (b->down[i] && b->parent[i] >= 0 && b->parent[b->parent[i]] < 0)
+		{
+			b->spineA = i;
+			b->spineT = b->parent[i];
+		}
+	}
+	for (int i = 0; i < build->count && b->spineA >= 0; i++)
+	{
+		if (b->down[i] && b->parent[i] == b->spineA)
+		{
+			b->spineB = i;
 		}
 	}
 }
@@ -799,9 +877,50 @@ static void LB_Settle(centity_t* cent, lbBody_t* b)
 }
 
 // ---------------------------------------------------------------- the run
+// A joint of the trunk gives only so far (single player 66cc0e4): point 'i' at its stick's length from its parent, and no
+// further off the line from the point before through the parent than the fold span allows. qtrue: it is further off -
+// 'to' is where it belongs, turned back about the parent. (Pushed straight away from the point before, as an elbow is,
+// its stick only got longer and the trunk stood folded.)
+static qboolean LB_SpineLimit(const lbBody_t* b, const int i, vec3_t to)
+{
+	const int p = b->parent[i], g = b->grand[i];
+	vec3_t along, d, across, dir;
+	float stick, before, cos_in, most, cos_now;
+	if (p < 0 || g < 0)
+	{
+		return qfalse;
+	}
+	VectorSubtract(b->pos[p], b->pos[g], along);
+	VectorSubtract(b->pos[i], b->pos[p], d);
+	stick = b->length[i];
+	before = Distance(b->rest[p], b->rest[g]);
+	if (VectorNormalize(along) < 0.01f || VectorNormalize(d) < 0.01f || stick < 0.01f || before < 0.01f)
+	{
+		return qfalse;
+	}
+	// (the angle at the parent between the two sticks when the point is at the fold span: cosine rule)
+	cos_in = (before * before + stick * stick - b->fold[i] * b->fold[i]) / (2.0f * before * stick);
+	cos_in = cos_in < -1.0f ? -1.0f : cos_in > 1.0f ? 1.0f : cos_in;
+	most = (float)M_PI - acosf(cos_in); // off the straight line, radians
+	cos_now = DotProduct(d, along);
+	if (cos_now >= cosf(most))
+	{
+		return qfalse;
+	}
+	VectorMA(d, -cos_now, along, across);
+	if (VectorNormalize(across) < 0.001f)
+	{
+		PerpendicularVector(across, along);
+	}
+	VectorScale(along, cosf(most), dir);
+	VectorMA(dir, sinf(most), across, dir);
+	VectorMA(b->pos[p], stick, dir, to);
+	return qtrue;
+}
+
 // the points that hang: each at its stick's length from its parent - a parent that hangs gives way too, the lighter one
 // more; the root is where the server has the part and does not give - and no nearer to the point before the parent
-// than a joint can fold
+// than a joint can fold (a joint of the trunk: LB_SpineLimit)
 static void LB_Sticks(lbBody_t* b)
 {
 	for (int i = 0; i < b->count; i++)
@@ -824,7 +943,15 @@ static void LB_Sticks(lbBody_t* b)
 		off = (len - b->length[i]) / len;
 		VectorMA(b->pos[i], -off * mine, d, b->pos[i]);
 		VectorMA(b->pos[p], off * (1.0f - mine), d, b->pos[p]);
-		if (g >= 0)
+		if (g >= 0 && b->down[i])
+		{
+			vec3_t to;
+			if (LB_SpineLimit(b, i, to))
+			{
+				VectorCopy(to, b->pos[i]);
+			}
+		}
+		else if (g >= 0)
 		{
 			vec3_t e;
 			float span;
@@ -971,6 +1098,23 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 			}
 		}
 	}
+	// the trunk's joints once more: no further bent than a spine gives (a hard swing goes through the rounds above)
+	for (int k = 0; b->spineA >= 0 && k < 2; k++)
+	{
+		const int i = k == 0 ? b->spineA : b->spineB;
+		vec3_t to;
+		if (i >= 0 && b->grand[i] >= 0 && LB_SpineLimit(b, i, to))
+		{
+			const float r = b->radius[i];
+			const vec3_t mins = { -r, -r, -r }, maxs = { r, r, r };
+			trace_t tr;
+			CG_Trace(&tr, b->pos[i], mins, maxs, to, cent->currentState.number, MASK_SOLID);
+			if (!tr.startsolid && !tr.allsolid)
+			{
+				VectorCopy(tr.endpos, b->pos[i]);
+			}
+		}
+	}
 	// what each point takes into the next step: the points that touch carry the joints, each presses as much harder as
 	// they are few
 	for (int i = 0; i < b->count; i++)
@@ -1038,10 +1182,89 @@ static void LB_SetTurn(centity_t* cent, const lbBody_t* b, const int i, const fl
 		cgs.game_models, 0, cg.time);
 }
 
+// The trunk below the chest (LB_SpineDown, single player 66cc0e4). Its bones are ABOVE the chest in the skeleton: the
+// model hangs on its cut end, and a bend of the spine turns the chest against that. From the points' places in the
+// chest's own frame ('conf'): 'low' - how the cut end's part of the model stands against the chest (the drawn model's
+// turn is the chest's times this); and in the MODEL's space, where the cut end's part is as it was: 'mid' - the turn of
+// the part between the two joints, 'chest' - the chest's turn, 'joint' - where the chest's joint is now (against the
+// root's centre, like 'rest'). Sticks have no twist: each part is turned the shortest way. qfalse: no such points.
+typedef struct
+{
+	float low[3][3], mid[3][3], chest[3][3];
+	vec3_t joint;
+} lbSpine_t;
+
+static qboolean LB_Spine(const lbBody_t* b, const vec3_t* conf, lbSpine_t* sp)
+{
+	const int t = b->spineT, a = b->spineA, c = b->spineB;
+	float q1[3][3];
+	vec3_t was, is;
+	memset(sp, 0, sizeof *sp);
+	for (int k = 0; k < 3; k++)
+	{
+		sp->low[k][k] = sp->mid[k][k] = sp->chest[k][k] = 1.0f;
+	}
+	if (!b->limp || t < 0 || a < 0)
+	{
+		return qfalse;
+	}
+	VectorSubtract(b->rest[a], b->rest[t], was);
+	VectorSubtract(conf[a], conf[t], is);
+	LB_Between(was, is, q1);
+	if (c >= 0)
+	{
+		float q2[3][3];
+		vec3_t frozen, arm, turned;
+		VectorSubtract(b->rest[c], b->rest[a], frozen);
+		LB_Turn(q1, frozen, was);
+		VectorSubtract(conf[c], conf[a], is);
+		LB_Between(was, is, q2);
+		LB_Mul3(q2, q1, sp->low);
+		LB_Transpose(sp->low, sp->chest);
+		LB_Mul3(sp->chest, q1, sp->mid);
+		// (the lower joint is the cut end's part's own end: it stays; the chest's joint goes round it with the part between)
+		VectorSubtract(b->rest[t], b->rest[a], arm);
+		LB_Turn(sp->mid, arm, turned);
+		VectorAdd(b->rest[a], turned, sp->joint);
+	}
+	else
+	{
+		memcpy(sp->low, q1, sizeof q1);
+		LB_Transpose(sp->low, sp->chest);
+		VectorCopy(b->rest[t], sp->joint); // (the chest's joint is the cut bone's own end: it stays)
+	}
+	return qtrue;
+}
+
+// A trunk whose spine is bent is drawn as single player's entity is placed: the model hangs on its cut end - the
+// chest's turn ('mc', the part's turn as the server has it) times how that end's part stands against the chest - and its
+// origin lies where the chest's joint is in the model now. qfalse: not bent, drawn where the part is.
+static qboolean LB_SpineDrawn(const lbBody_t* b, const vec3_t* conf, const float mc[3][3], const vec3_t centre, vec3_t origin, vec3_t angles)
+{
+	lbSpine_t sp;
+	float me[3][3];
+	vec3_t arm, joint_world, model_joint, turned;
+	if (!LB_Spine(b, conf, &sp))
+	{
+		return qfalse;
+	}
+	LB_Mul3(mc, sp.low, me);
+	LB_Turn(mc, b->rest[b->spineT], arm);
+	VectorAdd(centre, arm, joint_world);
+	VectorAdd(sp.joint, b->centre, model_joint);
+	LB_Turn(me, model_joint, turned);
+	VectorSubtract(joint_world, turned, origin);
+	LB_MatrixAngles(me, angles);
+	return qtrue;
+}
+
 static void LB_Pose(centity_t* cent, lbBody_t* b, const vec3_t* conf)
 {
+	static const float same[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
 	float above[LB_POINTS][3][3];
 	vec3_t now[LB_POINTS];
+	lbSpine_t sp;
+	const qboolean bent = LB_Spine(b, conf, &sp);
 	for (int i = 0; i < b->count; i++)
 	{
 		const int p = b->parent[i];
@@ -1049,19 +1272,53 @@ static void LB_Pose(centity_t* cent, lbBody_t* b, const vec3_t* conf)
 		float q[3][3];
 		if (p < 0 || b->down[i])
 		{
-			memset(above[i], 0, sizeof above[i]);
-			above[i][0][0] = above[i][1][1] = above[i][2][2] = 1.0f;
-			VectorCopy(b->rest[i], now[i]);
+			// the root: as the model has it - for a trunk the chest, turned and moved by the spine below it; and the
+			// trunk's points below the chest (nothing hangs on them; their bones are turned at the end)
+			if (bent && p < 0)
+			{
+				vec3_t arm;
+				memcpy(above[i], sp.chest, sizeof above[i]);
+				VectorSubtract(b->rest[i], b->rest[b->spineT], arm);
+				LB_Turn(sp.chest, arm, turned);
+				VectorAdd(sp.joint, turned, now[i]);
+			}
+			else
+			{
+				memcpy(above[i], same, sizeof above[i]);
+				VectorCopy(b->rest[i], now[i]);
+			}
 			continue;
 		}
 		VectorSubtract(b->rest[i], b->rest[p], frozen);
 		LB_Turn(above[p], frozen, was); // the stick as the bones above have it
 		VectorSubtract(conf[i], conf[p], is); // the stick as the points have it
+		if (bent)
+		{
+			LB_Turn(sp.chest, is, is); // ('conf' is in the chest's frame, the bones are turned in the model's)
+		}
 		LB_Between(was, is, q);
 		LB_Mul3(q, above[p], above[i]);
 		LB_Turn(q, was, turned);
 		VectorAdd(now[p], turned, now[i]);
 		LB_SetTurn(cent, b, i, above[p], q);
+	}
+	if (bent)
+	{
+		// the trunk's own joints, the other way round: the bone at the lower joint turns the part between the two (and
+		// with it everything above), the chest's bone turns the chest against that part
+		const int a = b->spineA, c = b->spineB;
+		if (c >= 0)
+		{
+			float back[3][3], own[3][3];
+			LB_SetTurn(cent, b, c, same, sp.mid);
+			LB_Transpose(sp.mid, back);
+			LB_Mul3(sp.chest, back, own);
+			LB_SetTurn(cent, b, a, sp.mid, own);
+		}
+		else
+		{
+			LB_SetTurn(cent, b, a, same, sp.chest);
+		}
 	}
 	b->posed = qtrue;
 }
@@ -1105,6 +1362,7 @@ static lbBody_t* LB_Alloc(const centity_t* cent)
 	lb_of[cent->currentState.number] = (short)(b - lb_bodies + 1);
 	return b;
 }
+
 
 
 // a new model for this entity number (a new part, or this one made again): its body is not the old one's
@@ -1296,4 +1554,13 @@ void CG_LimbBodyFrame(centity_t* cent)
 		LB_Lerp(b->confPrev[i], frac, b->conf[i], conf[i]);
 	}
 	LB_Pose(cent, b, (const vec3_t*)conf);
+	{
+		// a trunk whose spine is bent: the model is drawn so that its chest is where the part is
+		vec3_t origin, angles;
+		if (LB_SpineDrawn(b, (const vec3_t*)conf, m, centre_now, origin, angles))
+		{
+			VectorCopy(origin, cent->lerpOrigin);
+			VectorCopy(angles, cent->lerpAngles);
+		}
+	}
 }
