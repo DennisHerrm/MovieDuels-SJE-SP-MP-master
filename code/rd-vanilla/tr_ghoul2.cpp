@@ -3291,23 +3291,25 @@ void G2API_SetSurfaceOnOffFromSkin(CGhoul2Info* ghlInfo, const qhandle_t render_
 constexpr float R_SLICE_SEAM_WIDTH = 1.6f;
 constexpr int R_SLICE_MAX_CAP_SEGS = 2048;
 
-// SJE saber slice options (vanilla): 0 r_saberSliceInsideCull, 1 r_saberSliceCap, 2 r_saberSliceSeam
+// SJE saber slice options (vanilla): 0 r_saberSliceInsideCull, 1 r_saberSliceCap, 2 r_saberSliceSeam, 3 r_saberSliceFast (bits)
 static int R_SliceOption(const int which)
 {
-	static cvar_t* cv[3] = { nullptr, nullptr, nullptr };
+	static cvar_t* cv[4] = { nullptr, nullptr, nullptr, nullptr };
 	if (!cv[0])
 	{
 #ifdef R_SLICE_CVAR_DESC
 		cv[0] = ri.Cvar_Get("r_saberSliceInsideCull", "1", CVAR_ARCHIVE_ND, "Saber cuts: draw the inside of a cut body only where a cut crosses it (1 on, 0 every surface)");
 		cv[1] = ri.Cvar_Get("r_saberSliceCap", "1", CVAR_ARCHIVE_ND, "Saber cuts: close the cut with an exact flat cap (1 on, 0 off)");
 		cv[2] = ri.Cvar_Get("r_saberSliceSeam", "1", CVAR_ARCHIVE_ND, "Saber cuts: glowing band along the cut edge that cools with the cut (1 on, 0 off)");
+		cv[3] = ri.Cvar_Get("r_saberSliceFast", "15", CVAR_ARCHIVE_ND, "Saber cuts: the same picture with less work (bits) - 1 surfaces a cut took away whole are left out, 2 vertices no drawn triangle uses are left out, 4 the glow pass reuses the main pass, 8 bones decide for whole surfaces; 15 all, 0 as before");
 #else
 		cv[0] = ri.Cvar_Get("r_saberSliceInsideCull", "1", CVAR_ARCHIVE_ND);
 		cv[1] = ri.Cvar_Get("r_saberSliceCap", "1", CVAR_ARCHIVE_ND);
 		cv[2] = ri.Cvar_Get("r_saberSliceSeam", "1", CVAR_ARCHIVE_ND);
+		cv[3] = ri.Cvar_Get("r_saberSliceFast", "15", CVAR_ARCHIVE_ND);
 #endif
 	}
-	return which >= 0 && which < 3 && cv[which] ? cv[which]->integer : 0;
+	return which >= 0 && which < 4 && cv[which] ? cv[which]->integer : 0;
 }
 
 static bool R_SliceIsInsideShader(const shader_t* sh)
@@ -3357,6 +3359,37 @@ static bool R_SliceSurfaceShowsCut(const mdxmSurface_t* surface, const CBoneCach
 	return R_SliceSurfaceCrossed(*m, refs, surface->numBoneReferences);
 }
 
+/*
+R_SliceSurfaceHidden (front end, SJE r_saberSliceFast 1, DH 2026-12-03 "die fps sinken ein bei vielen
+koerperteilen"): true when the clipper (RB_SaberSliceSurface) would leave nothing of this surface - every bone it is
+skinned to went with another part of the cut body (R_SliceBonesHidden). Such a surface is not added at all: it was
+skinned, copied, lit and uploaded for nothing (a cut-off hand drew every surface of the body, each clipped away).
+Not with r_smp (the slice caches belong to the render thread then), not for bolt-ons (they go whole with one side),
+not for a surface the clipper leaves whole (more vertices than it takes).
+*/
+static bool R_SliceSurfaceHidden(const mdxmSurface_t* surface, const CBoneCache* surfBones)
+{
+	const trRefEntity_t* ent = tr.currentEntity;
+	if (!ent || !surface || !R_SliceActive(ent->e) || !ent->e.ghoul2 || R_SmpActive() || surface->numVerts > SHADER_MAX_VERTEXES
+		|| !(R_SliceOption(3) & 1))
+	{
+		return false;
+	}
+	CGhoul2Info_v& ghoul2 = *static_cast<CGhoul2Info_v*>(ent->e.ghoul2);
+	if (!ghoul2.IsValid() || ghoul2.size() < 1 || !ghoul2[0].mValid || !ghoul2[0].mBoneCache || !ghoul2[0].aHeader
+		|| surfBones != ghoul2[0].mBoneCache)
+	{
+		return false;
+	}
+	const sliceModes_t* m = R_SliceBuildModes(ent->e, *ghoul2[0].mBoneCache, ghoul2[0].aHeader, tr.frameCount);
+	if (!m)
+	{
+		return false;
+	}
+	const int* refs = reinterpret_cast<const int*>(reinterpret_cast<const byte*>(surface) + surface->ofsBoneReferences);
+	return R_SliceBonesHidden(*m, refs, surface->numBoneReferences);
+}
+
 static void RenderSurfaces(CRenderSurface& RS)
 {
 	assert(RS.currentModel);
@@ -3379,7 +3412,8 @@ static void RenderSurfaces(CRenderSurface& RS)
 	}
 
 	// if this surface is not off, add it to the shader render list
-	if (!offFlags)
+	// (SJE: nor when a saber cut took all of it away - R_SliceSurfaceHidden; its children are still looked at)
+	if (!offFlags && !R_SliceSurfaceHidden(surface, RS.boneCache))
 	{
 		const shader_t* shader = nullptr;
 		if (RS.cust_shader)
@@ -6042,6 +6076,39 @@ static int G2_SliceDominantBone(const mdxmVertex_t* v, const int* piBoneReferenc
 }
 
 /*
+R_SliceDominantBones (SJE r_saberSliceFast 8, DH 2026-12-03 "die fps sinken ein bei vielen koerperteilen"): the
+dominant bone of every vertex of a surface - mesh data, the same for every entity of the model and every pass - worked
+out once a frame. The clipper worked it out for every vertex of every surface of a cut entity in every pass: a cut body
+of a high-poly model and its parts each frame many times the model's vertex count.
+*/
+static const int* R_SliceDominantBones(const mdxmSurface_t* surface, const int* piBoneReferences)
+{
+	static std::unordered_map<const mdxmSurface_t*, size_t> index;
+	static std::vector<int> bones;
+	static int frame = -1;
+	if (frame != tr.frameCount)
+	{
+		frame = tr.frameCount;
+		index.clear();
+		bones.clear();
+	}
+	const auto it = index.find(surface);
+	if (it != index.end())
+	{
+		return &bones[it->second];
+	}
+	const size_t ofs = bones.size();
+	bones.resize(ofs + static_cast<size_t>(surface->numVerts > 0 ? surface->numVerts : 1));
+	const auto verts = reinterpret_cast<const mdxmVertex_t*>(reinterpret_cast<const byte*>(surface) + surface->ofsVerts);
+	for (int v = 0; v < surface->numVerts; v++)
+	{
+		bones[ofs + v] = G2_SliceDominantBone(&verts[v], piBoneReferences);
+	}
+	index.emplace(surface, ofs);
+	return &bones[ofs];
+}
+
+/*
 RB_SaberSliceSurface: clips the surface just written to tess (numVerts vertices from
 baseVertex, numIndexes indexes from baseIndex) against the entity's cut planes.
 origVert maps each tess vertex to its vertex in the mdxm surface (gore), or nullptr.
@@ -6058,7 +6125,7 @@ SJE 2026-11-01, by the shader being drawn:
 	fading away from the edge.
 */
 static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurface_t* surface, const int baseVertex,
-	const int numVerts, const int baseIndex, const int numIndexes, const int* origVert, int* outNumIndexes)
+	const int numVerts, const int baseIndex, const int numIndexes, const int* origVert, int* outNumIndexes, const bool mayCompact)
 {
 	const bool seamPass = tess.shader && tess.shader == tr.saberSliceSeamShader;
 	const bool insidePass = R_SliceIsInsideShader(tess.shader);
@@ -6095,10 +6162,40 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 
 	// per vertex value for each cut, > 0 = cut away
 	static float vd[SHADER_MAX_VERTEXES][MAX_SABER_SLICES];
+	// SJE r_saberSliceFast 8: per vertex of the surface, bit c = on the kept side of cut c (vd <= 0)
+	static unsigned char inCut[SHADER_MAX_VERTEXES];
 	static glIndex_t outIdx[SHADER_MAX_INDEXES];
 
 	const int* piBoneReferences = reinterpret_cast<const int*>(reinterpret_cast<const byte*>(surface) + surface->ofsBoneReferences);
 	const auto verts = reinterpret_cast<const mdxmVertex_t*>(reinterpret_cast<const byte*>(surface) + surface->ofsVerts);
+	// SJE r_saberSliceFast 2: only the vertices a drawn triangle uses stay in tess (see the end) - a pass that draws
+	// nothing of the surface leaves none
+	const bool dropUnused = mayCompact && (R_SliceOption(3) & 2);
+	// SJE r_saberSliceFast 8 (DH 2026-12-03 "die fps sinken ein bei vielen koerperteilen"): where the bones decide every
+	// vertex (a surface no cut reaches, a bolt-on), the vertex loop below is skipped with the answer it would give;
+	// otherwise the dominant bones come from the frame's list (R_SliceDominantBones)
+	const bool fastBones = (R_SliceOption(3) & 8) != 0;
+	if (fastBones && numVerts > 0)
+	{
+		const int whole = boltOn ? R_SliceModesWhole(*m, boltModes)
+			: !origVert && R_SliceBonesAllKept(*m, piBoneReferences, surface->numBoneReferences) ? 1 : -1;
+		if (whole == 1)
+		{
+			// as for !anyCut below
+			if (insidePass && R_SliceOption(0))
+			{
+				*outNumIndexes = 0;
+			}
+			return dropUnused && *outNumIndexes == 0 ? 0 : numVerts;
+		}
+		if (whole == 0)
+		{
+			// as for !anyKept below
+			*outNumIndexes = 0;
+			return dropUnused ? 0 : numVerts;
+		}
+	}
+	const int* domBones = fastBones && !boltOn ? R_SliceDominantBones(surface, piBoneReferences) : nullptr;
 	bool anyCut = false;
 	bool anyKept = false;
 	for (int j = 0; j < numVerts; j++)
@@ -6107,13 +6204,14 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 		if (!boltOn)
 		{
 			const int ov = origVert ? origVert[j] : j;
-			bone = ov >= 0 && ov < surface->numVerts ? G2_SliceDominantBone(&verts[ov], piBoneReferences) : 0;
+			bone = ov >= 0 && ov < surface->numVerts ? (domBones ? domBones[ov] : G2_SliceDominantBone(&verts[ov], piBoneReferences)) : 0;
 			if (bone < 0 || bone >= m->numBones)
 			{
 				bone = 0;
 			}
 		}
 		bool kept = true;
+		unsigned char in = 0;
 		for (int c = 0; c < m->numCuts; c++)
 		{
 			const unsigned char mode = boltOn ? boltModes[c] : m->mode[c][bone];
@@ -6122,7 +6220,12 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 			{
 				kept = false;
 			}
+			if (vd[j][c] <= 0.0f)
+			{
+				in = static_cast<unsigned char>(in | 1 << c);
+			}
 		}
+		inCut[j] = in;
 		if (kept)
 		{
 			anyKept = true;
@@ -6139,12 +6242,12 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 		{
 			*outNumIndexes = 0;
 		}
-		return numVerts;
+		return dropUnused && *outNumIndexes == 0 ? 0 : numVerts;
 	}
 	if (!anyKept)
 	{
 		*outNumIndexes = 0;
-		return numVerts;
+		return dropUnused ? 0 : numVerts;
 	}
 
 	int nextVert = numVerts; // local index of the next new vertex
@@ -6226,24 +6329,36 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 	static int capSeg[R_SLICE_MAX_CAP_SEGS][3]; // local vertex a, b, cut
 	int numCapSegs = 0;
 	float windSign = 0.0f; // > 0: a triangle's (b - a) x (c - a) points along its outward normal
-	if (wantCap)
-	{
-		for (int t = 0; t + 2 < numIndexes; t += 3)
+	// (SJE r_saberSliceFast 8: summed only when there is a cap to wind - after the triangle loop, which adds its new
+	// vertices after the surface's own and leaves the surface's indexes in tess as they are - and without calls per
+	// triangle; the same sums in the same order)
+	auto sumWind = [&]()
 		{
-			const int i0 = static_cast<int>(tess.indexes[baseIndex + t]);
-			const int i1 = static_cast<int>(tess.indexes[baseIndex + t + 1]);
-			const int i2 = static_cast<int>(tess.indexes[baseIndex + t + 2]);
-			vec3_t e1, e2, cr, ns;
-			VectorSubtract(tess.xyz[i1], tess.xyz[i0], e1);
-			VectorSubtract(tess.xyz[i2], tess.xyz[i0], e2);
-			CrossProduct(e1, e2, cr);
-			VectorAdd(tess.normal[i0], tess.normal[i1], ns);
-			VectorAdd(ns, tess.normal[i2], ns);
-			windSign += DotProduct(cr, ns);
-		}
+			for (int t = 0; t + 2 < numIndexes; t += 3)
+			{
+				const int i0 = static_cast<int>(tess.indexes[baseIndex + t]);
+				const int i1 = static_cast<int>(tess.indexes[baseIndex + t + 1]);
+				const int i2 = static_cast<int>(tess.indexes[baseIndex + t + 2]);
+				const float* p0 = tess.xyz[i0];
+				const float* p1 = tess.xyz[i1];
+				const float* p2 = tess.xyz[i2];
+				const float* n0 = tess.normal[i0];
+				const float* n1 = tess.normal[i1];
+				const float* n2 = tess.normal[i2];
+				const float e1[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
+				const float e2[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
+				const float cr[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+				const float ns[3] = { n0[0] + n1[0] + n2[0], n0[1] + n1[1] + n2[1], n0[2] + n1[2] + n2[2] };
+				windSign += cr[0] * ns[0] + cr[1] * ns[1] + cr[2] * ns[2];
+			}
+		};
+	if (wantCap && !fastBones)
+	{
+		sumWind();
 	}
 
 	const int seamCuts = m->numCuts;
+	const unsigned char allCuts = static_cast<unsigned char>((1 << m->numCuts) - 1);
 	int outCount = 0;
 	for (int t = 0; t + 2 < numIndexes; t += 3)
 	{
@@ -6255,7 +6370,9 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 		}
 
 		bool dropped = false;
-		for (int c = 0; c < m->numCuts && !dropped; c++)
+		// (SJE r_saberSliceFast 8: all three on the kept side of every cut - the clipping would leave it as it is)
+		const bool wholeIn = fastBones && (inCut[poly[0]] & inCut[poly[1]] & inCut[poly[2]]) == allCuts;
+		for (int c = 0; c < m->numCuts && !dropped && !wholeIn; c++)
 		{
 			if (!clipPoly(poly, polyCount, c, 1.0f, 0.0f))
 			{
@@ -6327,6 +6444,11 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 				}
 			}
 		}
+	}
+
+	if (wantCap && fastBones && numCapSegs > 0)
+	{
+		sumWind();
 	}
 
 	if (seamPass && outCount > 0)
@@ -6515,6 +6637,53 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 			outIdx[outCount++] = static_cast<glIndex_t>(baseVertex + centreVert[r]);
 			outIdx[outCount++] = static_cast<glIndex_t>(baseVertex + a);
 			outIdx[outCount++] = static_cast<glIndex_t>(baseVertex + b);
+		}
+	}
+
+	// SJE r_saberSliceFast 2 (DH 2026-12-03 "die fps sinken ein bei vielen koerperteilen"): only the vertices the kept
+	// triangles use stay in tess. Every vertex of the surface was written to it, and the stage iterator lights (and the
+	// driver sends) every vertex in tess - on a cut body most of a surface a cut runs through is gone, and the seam band
+	// and the inside use a sliver of it. The used ones move down in their order (each to a place at or before its own),
+	// the indexes follow. Not for cloth (its folds and subdivision after the clip go by the surface's own numbers).
+	if (dropUnused)
+	{
+		static int remap[SHADER_MAX_VERTEXES];
+		for (int j = 0; j < nextVert; j++)
+		{
+			remap[j] = -1;
+		}
+		for (int t = 0; t < outCount; t++)
+		{
+			remap[static_cast<int>(outIdx[t]) - baseVertex] = 0;
+		}
+		int used = 0;
+		for (int j = 0; j < nextVert; j++)
+		{
+			if (remap[j] < 0)
+			{
+				continue;
+			}
+			remap[j] = used;
+			if (used != j)
+			{
+				const int from = baseVertex + j, to = baseVertex + used;
+				memcpy(tess.xyz[to], tess.xyz[from], sizeof(tess.xyz[0]));
+				memcpy(tess.normal[to], tess.normal[from], sizeof(tess.normal[0]));
+				memcpy(tess.texCoords[to], tess.texCoords[from], sizeof(tess.texCoords[0]));
+				memcpy(tess.vertexColors[to], tess.vertexColors[from], sizeof(tess.vertexColors[0]));
+				memcpy(tess.vertexAlphas[to], tess.vertexAlphas[from], sizeof(tess.vertexAlphas[0]));
+				tess.vertexDlightBits[to] = tess.vertexDlightBits[from];
+				memcpy(tess.svars.colors[to], tess.svars.colors[from], sizeof(tess.svars.colors[0]));
+			}
+			used++;
+		}
+		if (used < nextVert)
+		{
+			for (int t = 0; t < outCount; t++)
+			{
+				outIdx[t] = static_cast<glIndex_t>(baseVertex + remap[static_cast<int>(outIdx[t]) - baseVertex]);
+			}
+			nextVert = used;
 		}
 	}
 
@@ -6808,10 +6977,121 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 	}
 }
 
+/*
+RB_SliceGlowKeep / RB_SliceGlowReuse (SJE r_saberSliceFast 4, DH 2026-12-03 "die fps sinken ein bei vielen
+koerperteilen"): with dynamic glow the back end draws the list a second time, only the shaders with a glow stage - a
+hot cut's inside and its seam band. Each of those cut surfaces was copied and clipped again for it, to exactly the
+same vertices and triangles. The main pass keeps what it wrote to tess for such a surface, the glow pass copies it
+back. One view at a time (RB_SliceGlowReset at the start of RB_DrawSurfs); not for cloth.
+*/
+struct sliceGlowKeep_t
+{
+	int vertOfs, numVerts, idxOfs, numIdx;
+};
+static std::unordered_map<const CRenderableSurface*, sliceGlowKeep_t> s_sgKeep;
+static std::vector<float> s_sgXyz, s_sgNormal, s_sgTex;
+static std::vector<byte> s_sgVertColor, s_sgVertAlpha, s_sgColor;
+static std::vector<int> s_sgDlight;
+static std::vector<glIndex_t> s_sgIdx;
+
+void RB_SliceGlowReset()
+{
+	if (s_sgKeep.empty())
+	{
+		return;
+	}
+	s_sgKeep.clear();
+	s_sgXyz.clear();
+	s_sgNormal.clear();
+	s_sgTex.clear();
+	s_sgVertColor.clear();
+	s_sgVertAlpha.clear();
+	s_sgColor.clear();
+	s_sgDlight.clear();
+	s_sgIdx.clear();
+}
+
+static void RB_SliceGlowKeep(const CRenderableSurface* surf, const int baseVertex, const int baseIndex, const bool isCloth)
+{
+	extern bool g_bRenderGlowingObjects;
+	extern bool g_bDynamicGlowSupported;
+	if (g_bRenderGlowingObjects || isCloth || !(R_SliceOption(3) & 4) || !g_bDynamicGlowSupported || !(r_DynamicGlow->integer)
+		|| !tess.shader || !tess.shader->hasGlow || !backEnd.currentEntity || !(backEnd.currentEntity->e.renderfx & RF_SABERSLICE)
+		|| backEnd.currentEntity->e.sliceCount <= 0)
+	{
+		return;
+	}
+	const int nv = tess.numVertexes - baseVertex, ni = tess.numIndexes - baseIndex;
+	if (nv < 0 || ni < 0)
+	{
+		return;
+	}
+	const sliceGlowKeep_t k = { static_cast<int>(s_sgXyz.size() / 4), nv, static_cast<int>(s_sgIdx.size()), ni };
+	s_sgXyz.insert(s_sgXyz.end(), &tess.xyz[baseVertex][0], &tess.xyz[baseVertex][0] + 4 * nv);
+	s_sgNormal.insert(s_sgNormal.end(), &tess.normal[baseVertex][0], &tess.normal[baseVertex][0] + 4 * nv);
+	s_sgTex.insert(s_sgTex.end(), &tess.texCoords[baseVertex][0][0], &tess.texCoords[baseVertex][0][0] + 2 * NUM_TEX_COORDS * nv);
+	s_sgVertColor.insert(s_sgVertColor.end(), &tess.vertexColors[baseVertex][0], &tess.vertexColors[baseVertex][0] + 4 * nv);
+	s_sgVertAlpha.insert(s_sgVertAlpha.end(), &tess.vertexAlphas[baseVertex][0], &tess.vertexAlphas[baseVertex][0] + 4 * nv);
+	s_sgColor.insert(s_sgColor.end(), &tess.svars.colors[baseVertex][0], &tess.svars.colors[baseVertex][0] + 4 * nv);
+	s_sgDlight.insert(s_sgDlight.end(), &tess.vertexDlightBits[baseVertex], &tess.vertexDlightBits[baseVertex] + nv);
+	for (int t = 0; t < ni; t++)
+	{
+		s_sgIdx.push_back(static_cast<glIndex_t>(tess.indexes[baseIndex + t] - baseVertex));
+	}
+	s_sgKeep[surf] = k;
+}
+
+static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
+{
+	extern bool g_bRenderGlowingObjects;
+	if (!g_bRenderGlowingObjects || s_sgKeep.empty())
+	{
+		return false;
+	}
+	const auto it = s_sgKeep.find(surf);
+	if (it == s_sgKeep.end())
+	{
+		return false;
+	}
+	const sliceGlowKeep_t& k = it->second;
+	RB_CheckOverflow(k.numVerts, k.numIdx);
+	const int baseVertex = tess.numVertexes, baseIndex = tess.numIndexes;
+	if (k.numVerts > 0)
+	{
+		const size_t v = static_cast<size_t>(k.vertOfs);
+		memcpy(&tess.xyz[baseVertex][0], &s_sgXyz[v * 4], sizeof(float) * 4 * k.numVerts);
+		memcpy(&tess.normal[baseVertex][0], &s_sgNormal[v * 4], sizeof(float) * 4 * k.numVerts);
+		memcpy(&tess.texCoords[baseVertex][0][0], &s_sgTex[v * 2 * NUM_TEX_COORDS], sizeof(float) * 2 * NUM_TEX_COORDS * k.numVerts);
+		memcpy(&tess.vertexColors[baseVertex][0], &s_sgVertColor[v * 4], 4 * k.numVerts);
+		memcpy(&tess.vertexAlphas[baseVertex][0], &s_sgVertAlpha[v * 4], 4 * k.numVerts);
+		memcpy(&tess.svars.colors[baseVertex][0], &s_sgColor[v * 4], 4 * k.numVerts);
+		memcpy(&tess.vertexDlightBits[baseVertex], &s_sgDlight[v], sizeof(int) * k.numVerts);
+	}
+	for (int t = 0; t < k.numIdx; t++)
+	{
+		tess.indexes[baseIndex + t] = static_cast<glIndex_t>(baseVertex + s_sgIdx[static_cast<size_t>(k.idxOfs) + t]);
+	}
+	tess.numVertexes += k.numVerts;
+	tess.numIndexes += k.numIdx;
+	if (tess.clothShadeNum > 0) // as the surface's own path does for a surface that is not cloth (r_meshClothFolds)
+	{
+		for (int g = tess.clothShadeNum; g < tess.numVertexes; g++)
+		{
+			tess.clothShade[g] = 255;
+		}
+		tess.clothShadeNum = tess.numVertexes;
+	}
+	return true;
+}
+
 void RB_SurfaceGhoul(CRenderableSurface* surf)
 {
 	PROFILE_ZONE("Ghoul2 surface (skin + cloth)");
 	CRenderableSurface* const sliceSurf = surf; // surf is reused by the gore loop below
+	if (RB_SliceGlowReuse(sliceSurf)) // SJE r_saberSliceFast 4: the main pass kept it for the glow pass
+	{
+		return;
+	}
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2PerformanceTimer_RB_SurfaceGhoul.Start();
 #endif
@@ -6934,7 +7214,7 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 		}
 		// saber slice: clip the gore marks with the body
 		int sliceNumIndexes = indexes;
-		const int sliceNumVerts = RB_SaberSliceSurface(sliceSurf, sliceSurf->surfaceData, baseVertex, numVerts, baseIndex, indexes, goreMap, &sliceNumIndexes);
+		const int sliceNumVerts = RB_SaberSliceSurface(sliceSurf, sliceSurf->surfaceData, baseVertex, numVerts, baseIndex, indexes, goreMap, &sliceNumIndexes, true);
 		tess.numIndexes += sliceNumIndexes;
 		tess.numVertexes += sliceNumVerts;
 		return;
@@ -7087,7 +7367,7 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 	// saber slice: clip the surface against the cut planes (adds the new edge vertices)
 	{
 		int sliceNumIndexes = tess.numIndexes - baseIndex;
-		const int sliceNumVerts = RB_SaberSliceSurface(sliceSurf, surface, baseVertex, surface->numVerts, baseIndex, tess.numIndexes - baseIndex, nullptr, &sliceNumIndexes);
+		const int sliceNumVerts = RB_SaberSliceSurface(sliceSurf, surface, baseVertex, surface->numVerts, baseIndex, tess.numIndexes - baseIndex, nullptr, &sliceNumIndexes, !isCloth);
 		tess.numIndexes = baseIndex + sliceNumIndexes;
 		tess.numVertexes += sliceNumVerts;
 	}
@@ -7142,6 +7422,8 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 	{
 		tess.clothShadeNum = tess.numVertexes;
 	}
+
+	RB_SliceGlowKeep(sliceSurf, baseVertex, baseIndex, isCloth); // SJE r_saberSliceFast 4
 
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2Time_RB_SurfaceGhoul += G2PerformanceTimer_RB_SurfaceGhoul.End();

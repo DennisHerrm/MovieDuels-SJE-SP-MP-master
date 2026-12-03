@@ -833,26 +833,52 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 		bool valid;
 		sliceModes_t m;
 	};
-	static entry_t cache[16];
-	static int next = 0;
+	// SJE (DH 2026-12-03 "die fps sinken ein bei vielen koerperteilen"): room for every cut entity of a frame. There
+	// were 16 places, the 17th entity took the oldest - and the back end draws by shader, each shader's surfaces of all
+	// entities in turn: with more cut entities than places (a few cut bodies and their parts) every place was taken
+	// again before its entity came round again, and the modes were made anew for every surface of every pass. Found by
+	// the bone cache's address (open addressing; a place of another frame is free: places this frame are only ever
+	// taken, so an entity made this frame is found before the first free place on its way).
+	enum { CACHE_BITS = 8, CACHE_SIZE = 1 << CACHE_BITS };
+	static entry_t cache[CACHE_SIZE];
+	static int newest = 0;
 
 	if (!gla || !R_SliceActive(e))
 	{
 		return nullptr;
 	}
+	if (frameNum < newest)
+	{
+		// the frame count started over (a renderer restart): nothing kept from before is this frame's
+		for (entry_t& p : cache)
+		{
+			p.key = nullptr;
+		}
+	}
+	newest = frameNum;
 	// a cut still in bone space (its main model's bones weren't set up through the usual path): place it now
 	R_SliceResolvePlanes(const_cast<refEntity_t&>(e), bones, gla);
-	for (auto& c : cache)
+	const void* key = &bones;
+	const unsigned long long hash = (static_cast<unsigned long long>(reinterpret_cast<size_t>(key)) >> 4) * 0x9E3779B97F4A7C15ull;
+	const int home = static_cast<int>(hash >> (64 - CACHE_BITS));
+	int place = home; // all places taken this frame (more than CACHE_SIZE cut entities): the home place is made anew
+	for (int probe = 0; probe < CACHE_SIZE; probe++)
 	{
-		if (c.key == &bones && c.frame == frameNum)
+		const int i = (home + probe) & (CACHE_SIZE - 1);
+		const entry_t& p = cache[i];
+		if (p.key == key && p.frame == frameNum)
 		{
-			return c.valid ? &c.m : nullptr;
+			return p.valid ? &p.m : nullptr;
+		}
+		if (!p.key || p.frame != frameNum)
+		{
+			place = i;
+			break;
 		}
 	}
 
-	entry_t& c = cache[next];
-	next = (next + 1) % 16;
-	c.key = &bones;
+	entry_t& c = cache[place];
+	c.key = key;
 	c.frame = frameNum;
 	c.valid = false;
 
@@ -993,6 +1019,89 @@ static inline bool R_SliceSurfaceCrossed(const sliceModes_t& m, const int* boneR
 		}
 	}
 	return false;
+}
+
+/*
+R_SliceBonesHidden: is every one of these bones (a surface's bone references) cut away whole by some cut? Then the
+clipper leaves nothing of a surface skinned to them: a vertex is hidden when R_SliceValue of its dominant bone (always
+one of the references) is > 0 for any cut, and for a bone a cut does not cut through (not SLICE_PLANE) that value is
+the same everywhere. Bones outside the skeleton count as bone 0, as in the clipper.
+*/
+static inline bool R_SliceBonesHidden(const sliceModes_t& m, const int* boneRefs, const int numRefs)
+{
+	if (numRefs <= 0)
+	{
+		return false;
+	}
+	for (int r = 0; r < numRefs; r++)
+	{
+		int b = boneRefs[r];
+		if (b < 0 || b >= m.numBones || b >= SLICE_MAX_BONES)
+		{
+			b = 0;
+		}
+		bool hidden = false;
+		for (int c = 0; c < m.numCuts && !hidden; c++)
+		{
+			const unsigned char mode = m.mode[c][b];
+			hidden = mode != SLICE_PLANE && (mode == SLICE_GONE) == (m.sign[c] > 0.0f);
+		}
+		if (!hidden)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+R_SliceBonesAllKept / R_SliceModesWhole (SJE r_saberSliceFast 8): what the clipper's vertex loop would find, from the
+bones alone where it is the same for every vertex. All kept: no cut runs through any of these bones (a surface's bone
+references - the dominant bone of each of its vertices is one of them) and none hides one of them, so no vertex of the
+surface is cut away. R_SliceModesWhole, for a bolt-on (one mode per cut for all of it): 1 every vertex kept, 0 every
+vertex cut away, -1 a cut runs through it (look at the vertices). Bones outside the skeleton count as bone 0, as in the
+clipper.
+*/
+static inline bool R_SliceBonesAllKept(const sliceModes_t& m, const int* boneRefs, const int numRefs)
+{
+	if (numRefs <= 0)
+	{
+		return false;
+	}
+	for (int r = 0; r < numRefs; r++)
+	{
+		int b = boneRefs[r];
+		if (b < 0 || b >= m.numBones || b >= SLICE_MAX_BONES)
+		{
+			b = 0;
+		}
+		for (int c = 0; c < m.numCuts; c++)
+		{
+			const unsigned char mode = m.mode[c][b];
+			if (mode == SLICE_PLANE || (mode == SLICE_GONE) == (m.sign[c] > 0.0f))
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static inline int R_SliceModesWhole(const sliceModes_t& m, const unsigned char* modes)
+{
+	int whole = 1;
+	for (int c = 0; c < m.numCuts; c++)
+	{
+		if (modes[c] == SLICE_PLANE)
+		{
+			return -1;
+		}
+		if ((modes[c] == SLICE_GONE) == (m.sign[c] > 0.0f))
+		{
+			whole = 0;
+		}
+	}
+	return whole;
 }
 
 // signed value for one vertex and one cut: > 0 means this vertex is hidden
