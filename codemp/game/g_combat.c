@@ -5785,6 +5785,7 @@ void G_LimbDropMP(gentity_t* limb)
 		return;
 	}
 	limb->genericValue2 = 0;
+	limb->s.heldByClient = 0;
 	G_LimbSetGoingMP(limb);
 }
 
@@ -6081,6 +6082,10 @@ static void LimbThink(gentity_t* ent)
 		ent->attackDebounceTime = level.time + 100;
 	}
 
+	if (ent->s.heldByClient && ent->genericValue2 <= level.time)
+	{
+		ent->s.heldByClient = 0; // the grip has ended (its holder let go or died): the clients see it free again
+	}
 	if (ent->genericValue5 <= level.time && ent->genericValue2 <= level.time) // (not while it is held in a grip: G_LimbHoldMP)
 	{
 		const float gravity = 3.0f;

@@ -1349,6 +1349,7 @@ static void CG_General(centity_t* cent)
 						POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, cgs.game_models, 100, cg.time);
 				}
 
+				CG_LimbBodyForget(cent); // (a new model: not the old part's body)
 				trap->G2API_DuplicateGhoul2Instance(cl_ent->ghoul2, &cent->ghoul2);
 			}
 
@@ -1451,6 +1452,10 @@ static void CG_General(centity_t* cent)
 
 		ent.radius = cent->currentState.g2radius;
 		ent.hModel = 0;
+	}
+	if (do_not_set_model && cent->ghoul2 && cent->currentState.weapon == G2_MODEL_PART)
+	{
+		CG_LimbBodyFrame(cent); // its joints give way (cg_limbbody.c, DH 2026-12-03)
 	}
 
 	if (cent->currentState.number >= MAX_CLIENTS &&

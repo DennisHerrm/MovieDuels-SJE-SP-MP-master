@@ -111,6 +111,7 @@ XCVAR_DEF(cg_saberSliceCoolTime, "6000", NULL, CVAR_ARCHIVE) // ms for a saber c
 XCVAR_DEF(cg_saberSliceGone, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a cut's glowing face and embers only where the body or piece has that face (0 = as before)
 XCVAR_DEF(cg_ragGripSwing, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a dead body held by Force Grip / Grasp hangs by the head and swings (0 = as before)
 XCVAR_DEF(cg_ragGripSwingPace, "2.5", NULL, CVAR_NONE) // ... how fast its joints follow while it is held (the solver's own pace: 0.4)
+XCVAR_DEF(cg_limbLimp, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a cut-off part's joints give way - an arm bends at the elbow, a trunk's arms and head hang (cg_limbbody.c; 0 = every part one rigid piece)
 XCVAR_DEF(cg_ragCutLimbs, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a body's ragdoll has no collision points on limbs that have been cut off (0 = as before)
 XCVAR_DEF(cg_saberStuckRag, "1", NULL, CVAR_ARCHIVE) // DH 2026-12-03: a body with a thrown saber stuck in it becomes a ragdoll all the same (0 = never a ragdoll, as before)
 XCVAR_DEF(cg_deferPlayers, "1", NULL, CVAR_ARCHIVE)

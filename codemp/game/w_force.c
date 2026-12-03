@@ -3012,6 +3012,7 @@ static void DoGripLimbMP(gentity_t* self, gentity_t* limb, const forcePowers_t f
 		to[2] = hand[2]; // lifted first: never under his hand while it is held
 	}
 	G_LimbHoldMP(limb, to);
+	limb->s.heldByClient = self->s.number + 1; // (the clients' limp joints: a held part's swing dies down, cg_limbbody.c)
 }
 
 // Force Grip takes the part or dead body near his aim (WP_GripFindNearMP)

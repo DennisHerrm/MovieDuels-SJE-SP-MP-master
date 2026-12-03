@@ -8671,6 +8671,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		{
 			trap->G2API_CleanGhoul2Models(&cent->ghoul2);
 		}
+		CG_LimbBodyForget(cent); // (a new model: not the old piece's body)
 		trap->G2API_DuplicateGhoul2Instance(body->ghoul2, &cent->ghoul2);
 		if (!cent->ghoul2)
 		{
