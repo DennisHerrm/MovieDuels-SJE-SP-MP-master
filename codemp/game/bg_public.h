@@ -467,6 +467,8 @@ void BG_ResetStyledAnims(void);
 void BG_KeepStyleAnim(int anim); // an anim chosen by ported SP style code: BG_StyleAnim leaves it alone this pmove (-1 clears)
 int BG_StyleSaberAnimToBase(int anim, int saberAnimLevel); // a character's own anim -> the base anim it replaces (SP PM_StyleSaberAnimToBase + BG_StyleAnim's)
 int BG_UnstyleAnim(int anim); // the same, for checks that don't care about Dooku's style
+qboolean BG_StrafeAnim(int anim); // a side step (bg_pmove.c PM_SPStrafeLegsAnim)
+qboolean BG_StrafeLeftAnim(int anim); // ... to the left
 #pragma pack(pop)
 
 extern qboolean			bgpa_ftext_loaded;

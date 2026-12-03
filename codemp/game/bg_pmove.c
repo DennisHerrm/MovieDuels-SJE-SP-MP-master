@@ -12413,6 +12413,19 @@ qboolean PM_WalkingAnim(const int anim)
 	case SBD_WALKBACK_WEAPON:
 	case SBD_WALK_NORMAL:
 	case SBD_WALK_WEAPON:
+		// SP: the walked side steps (PM_SPStrafeLegsAnim)
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_STRAFE_RIGHT2:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
 		return qtrue;
 	default:;
 	}
@@ -12512,6 +12525,17 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_RUN1STOP: //# Stop from full run1
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
+		// SP: the run side steps (PM_SPStrafeLegsAnim)
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_RIGHT2:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
 		//
 	case BOTH_RUNBACK_PISTOL:
 	case BOTH_RUNBACK_BLASTER:
@@ -15175,6 +15199,193 @@ static void PM_DroidekaShieldOff(void)
 #endif
 }
 
+// SP PM_StrafeAnim: a side step (PM_SPStrafeLegsAnim) - the legs face the front for it (BG_G2PlayerAngles), the move is
+// in the animation
+qboolean BG_StrafeAnim(const int anim)
+{
+	switch (BG_UnstyleAnim(anim))
+	{
+	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_RUNSTRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_STRAFE_RIGHT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_STRAFE_RIGHT2:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_RIGHT2:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
+// SP PM_StrafeLeftAnim: ... a side step to the left
+qboolean BG_StrafeLeftAnim(const int anim)
+{
+	switch (BG_UnstyleAnim(anim))
+	{
+	case BOTH_STRAFE_LEFT1:
+	case BOTH_RUNSTRAFE_LEFT1:
+	case BOTH_STRAFE_LEFT2:
+	case BOTH_RUNSTRAFE_LEFT2:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
+static qboolean PM_SPHasAnim(const int anim)
+{
+	return pm->animations && anim >= 0 && anim < MAX_ANIMATIONS && pm->animations[anim].numFrames > 0 ? qtrue : qfalse;
+}
+
+// SP G_AnimSetHasOwnVersion: the character's style has its own version of this anim (BG_SetAnim plays it for the base)
+static qboolean PM_SPStyleHasOwnVersion(const int anim)
+{
+	return pm->animations && BG_StyleAnim(pm->ps->animStyle, pm->animations, anim) != anim ? qtrue : qfalse;
+}
+
+// SP PM_StrafeLegsAnim: moving only sideways - A or D alone, or a move nearly square to the facing - plays a side step:
+// the animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style gives each
+// character its own version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward run takes
+// BOTH_RUN2), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with the legs turned towards
+// the move. -1: none here, the run / walk as before - sprinting, walking on block, two sabers or a staff, grenades, the
+// classes the run code handles itself, battle droids, riders.
+static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
+{
+	if (!pm_entSelf || pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
+	{
+		return -1;
+	}
+	// sideways by the keys OR by the way he really moves (his velocity against his facing): within 22.5 degrees of the
+	// side to start, 35 to stay. The side step starts with the keys and stays while the move is still sideways
+	vec3_t moveFwd, moveRight;
+	const vec3_t yawOnly = { 0.0f, pm->ps->viewangles[YAW], 0.0f };
+	AngleVectors(yawOnly, moveFwd, moveRight, NULL);
+	const float velFwd = DotProduct(pm->ps->velocity, moveFwd), velSide = DotProduct(pm->ps->velocity, moveRight);
+	const qboolean moving = velFwd * velFwd + velSide * velSide >= 60.0f * 60.0f ? qtrue : qfalse;
+	const float need = BG_StrafeAnim(pm->ps->legsAnim) ? 1.43f : 2.41f;
+	const qboolean keysSide = pm->cmd.rightmove && abs(pm->cmd.rightmove) >= need * abs(pm->cmd.forwardmove) ? qtrue : qfalse;
+	// with forward or a back diagonal held (W + D, S + A) the keys decide at once
+	const qboolean keysFront = !keysSide && (pm->cmd.forwardmove > 0 || pm->cmd.forwardmove < 0 && pm->cmd.rightmove) ? qtrue : qfalse;
+	const qboolean moveSide = !keysFront && moving && velSide != 0.0f && fabsf(velSide) >= need * fabsf(velFwd) ? qtrue : qfalse;
+	if (!keysSide && !moveSide)
+	{
+		return -1;
+	}
+	// which side: the move's while it goes sideways at all (a reversal: the old side until he has turned), else the keys'
+	const float side = moving && fabsf(velSide) >= 60.0f ? velSide : (pm->cmd.rightmove ? (float)pm->cmd.rightmove : velSide);
+	if (PM_MoveClass(CLASS_ATST, -1) || PM_MoveClass(CLASS_RANCOR, BCLASS_RANCOR) || PM_MoveClass(CLASS_WAMPA, BCLASS_WAMPA)
+		|| PM_MoveClass(CLASS_DROIDEKA, BCLASS_DROIDEKA) || PM_MoveClass(CLASS_GALAKMECH, -1) || PM_MoveClass(CLASS_SBD, BCLASS_SBD)
+		|| PM_MoveClass(CLASS_JAWA, BCLASS_JAWA) || PM_MoveClass(CLASS_HAZARD_TROOPER, -1) || PM_MoveClass(CLASS_SAND_CREATURE, -1)
+		|| PM_MoveClass(CLASS_VEHICLE, -1) || PM_MoveClass(CLASS_GONK, -1)
+		|| PM_IsCreatureOf(CLASS_WAMPA, BCLASS_WAMPA) || PM_IsCreatureOf(CLASS_RANCOR, BCLASS_RANCOR))
+	{
+		return -1; // (the gonk: the one creature set with side steps of its own - it moves as before, as every creature)
+	}
+	if (pm->ps->m_iVehicleNum || pm->ps->weapon == WP_BRYAR_OLD)
+	{
+		return -1;
+	}
+	if (PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isBattleDroid)
+	{
+		return -1;
+	}
+	const qboolean walk = pm->cmd.buttons & BUTTON_WALKING ? qtrue : qfalse;
+	const qboolean left = side < 0.0f ? qtrue : qfalse;
+	const int weapon = pm->ps->weapon;
+	int anim;
+	if (weapon == WP_SABER)
+	{
+		const qboolean lit = PM_MoveSaberActive();
+		if (lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
+		{
+			return -1;
+		}
+		if (!walk && (is_holding_block_button || pm->cmd.buttons & BUTTON_BLOCK) && pm->ps->sprintFuel > 15)
+		{
+			return -1; // sprint
+		}
+		if (walk && is_holding_block_button && lit)
+		{
+			return -1; // walking on block
+		}
+		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
+		anim = lit && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
+	}
+	else
+	{
+		if (!walk && pm->cmd.buttons & BUTTON_BLOCK && pm->ps->sprintFuel > 15)
+		{
+			return -1; // sprint
+		}
+		if (PM_MovePistol(weapon))
+		{
+			if (PM_MoveDualPistols())
+			{
+				anim = walk ? (left ? BOTH_STRAFE_LEFT_DOUBLE_PISTOL : BOTH_STRAFE_RIGHT_DOUBLE_PISTOL)
+					: (left ? BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL : BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL);
+			}
+			else
+			{
+				anim = walk ? (left ? BOTH_STRAFE_LEFT_PISTOL : BOTH_STRAFE_RIGHT_PISTOL)
+					: (left ? BOTH_RUNSTRAFE_LEFT_PISTOL : BOTH_RUNSTRAFE_RIGHT_PISTOL);
+			}
+		}
+		else if (PM_MoveRifle(weapon) || weapon == WP_REPEATER)
+		{
+			anim = walk ? (left ? BOTH_STRAFE_LEFT_BLASTER : BOTH_STRAFE_RIGHT_BLASTER)
+				: (left ? BOTH_RUNSTRAFE_LEFT_BLASTER : BOTH_RUNSTRAFE_RIGHT_BLASTER);
+		}
+		else if (PM_MoveHeavy(weapon))
+		{
+			anim = walk ? (left ? BOTH_STRAFE_LEFT_HEAVY : BOTH_STRAFE_RIGHT_HEAVY)
+				: (left ? BOTH_RUNSTRAFE_LEFT_HEAVY : BOTH_RUNSTRAFE_RIGHT_HEAVY);
+		}
+		else if (PM_MoveGrenade(weapon))
+		{
+			return -1;
+		}
+		else
+		{
+			anim = -2;
+		}
+	}
+	if (anim == -2 || anim == -3)
+	{
+		const int plain = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
+		const int saber = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
+		// the saber side step - unless the character's set has its own side step and no own saber one: each figure
+		// keeps its own
+		anim = anim == -3 && PM_SPHasAnim(saber) && (PM_SPStyleHasOwnVersion(saber) || !PM_SPStyleHasOwnVersion(plain)) ? saber : plain;
+	}
+	return PM_SPHasAnim(anim) ? anim : -1;
+}
+
 // SP PM_AimedWeaponGaitAnim: the weapon gaits of 26.11.2026 hold the gun aimed forward (the old jog / grenade clips
 // hold it at rest)
 static qboolean PM_AimedWeaponGaitAnim(const int anim)
@@ -15199,6 +15410,22 @@ static qboolean PM_AimedWeaponGaitAnim(const int anim)
 	case BOTH_WALKBACK_DUALPISTOL:
 	case BOTH_WALKBACK_HEAVY:
 	case BOTH_WALKBACK_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_BLASTER:
+	case BOTH_STRAFE_LEFT_BLASTER:
+	case BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_LEFT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_LEFT_HEAVY:
+	case BOTH_STRAFE_LEFT_HEAVY:
+	case BOTH_RUNSTRAFE_LEFT_PISTOL:
+	case BOTH_STRAFE_LEFT_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_BLASTER:
+	case BOTH_STRAFE_RIGHT_BLASTER:
+	case BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_STRAFE_RIGHT_DOUBLE_PISTOL:
+	case BOTH_RUNSTRAFE_RIGHT_HEAVY:
+	case BOTH_STRAFE_RIGHT_HEAVY:
+	case BOTH_RUNSTRAFE_RIGHT_PISTOL:
+	case BOTH_STRAFE_RIGHT_PISTOL:
 		return qtrue;
 	default:;
 	}
@@ -15673,6 +15900,7 @@ static void PM_Footsteps(void)
 			const qboolean backwards = pm->ps->pm_flags & PMF_BACKWARDS_RUN ? qtrue : qfalse;
 			qboolean torsoFollows = qtrue;
 			int anim = 0;
+			int strafeAnim = -1;
 
 			bobmove = running ? 0.4f : 0.3f; // faster speeds bob faster
 
@@ -15738,6 +15966,11 @@ static void PM_Footsteps(void)
 					}
 				}
 				torsoFollows = qfalse; // PM_DekaSyncTorso keeps the torso on the ball anims; walking keeps the weapon pose
+			}
+			else if ((strafeAnim = PM_SPStrafeLegsAnim(is_holding_block_button)) != -1)
+			{// SP: moving only sideways - a side step (PM_SPStrafeLegsAnim), not a run / walk with the legs turned
+				anim = strafeAnim;
+				PM_RemoveSprintFlag(qtrue);
 			}
 			else if (backwards)
 			{
@@ -22180,6 +22413,41 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		else
 		{
 			legsAngles[YAW] += dif;
+		}
+	}
+
+	// SP CG_StrafeLegsYaw: a side step - the animation steps to the side, the legs face the front and turn only by how far
+	// the move is off his exact side (at most 35 degrees); only for a real move to that side (60 units/s, within 45
+	// degrees of the side), and not over to that side while they are still turned the other way (a run's, after a change
+	// of keys). Stopping out of one (half a second) the legs stay to the front
+	if (cent->groundEntityNum != ENTITYNUM_NONE && !cent->forceFrame && !cent->m_iVehicleNum && cent->number >= 0
+		&& cent->number < MAX_GENTITIES)
+	{
+		static int strafeLegsTime[MAX_GENTITIES];
+		if (BG_StrafeAnim(cent->legsAnim))
+		{
+			float off = 0.0f;
+			if (cent->pos.trDelta[0] * cent->pos.trDelta[0] + cent->pos.trDelta[1] * cent->pos.trDelta[1] >= 60.0f * 60.0f)
+			{
+				const float sideYaw = headAngles[YAW] + (BG_StrafeLeftAnim(cent->legsAnim) ? 90.0f : -90.0f);
+				const float delta = AngleDelta(vectoyaw(cent->pos.trDelta), sideYaw);
+				if (fabsf(delta) <= 45.0f)
+				{
+					off = delta > 35.0f ? 35.0f : delta < -35.0f ? -35.0f : delta;
+				}
+				const float legsNow = AngleDelta(*lYawAngle, headAngles[YAW]);
+				if (legsNow * off < 0.0f && fabsf(legsNow) > 5.0f)
+				{
+					off = 0.0f;
+				}
+			}
+			legsAngles[YAW] = headAngles[YAW] + off;
+			strafeLegsTime[cent->number] = time;
+		}
+		else if (strafeLegsTime[cent->number] && time >= strafeLegsTime[cent->number] && time - strafeLegsTime[cent->number] < 500
+			&& !PM_WalkingAnim(cent->legsAnim) && !PM_RunningAnim(cent->legsAnim))
+		{
+			legsAngles[YAW] = headAngles[YAW];
 		}
 	}
 
