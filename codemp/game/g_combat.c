@@ -5254,29 +5254,224 @@ static void LimbTouch(gentity_t* self, gentity_t* other, trace_t* trace)
 #define LIMB_MP_RESTITUTION 0.3f
 #define LIMB_MP_FRICTION 0.55f
 #define LIMB_MP_STEP 0.05f
+// DH 2026-12-03 (as single player g_combat.cpp LimbSpin / LimbFlop / LimbWater / LimbStuck / LimbGround): a part tumbles
+// about all three axes as it flies, flops flat as it slides, turns flat where it comes to lie, is slowed and carried by
+// water, rides lifts, does not hop for ever between two steep faces and goes when it falls out of the world.
+// (genericValue9 = when it is looked at for "gets nowhere" next, pos3 = where it was then; genericValue10 = when it last
+// touched something or was set going; waterlevel = in water; attackDebounceTime = its next sight event)
+#define LIMB_MP_SPIN_MAX 720.0f
+#define LIMB_MP_FLOP_RATE 7.0f
+#define LIMB_MP_WATER_DRAG 3.0f
+#define LIMB_MP_WATER_LIFT 0.8f
+
+// a trunk piece is heavy: a classic waist cut or a saber slice piece of the trunk (its box is 6)
+static qboolean G_LimbHeavyMP(const gentity_t* ent)
+{
+	return ent->s.modelGhoul2 == G2_MODELPART_WAIST || (ent->s.modelGhoul2 == G2_MODELPART_SLICE && ent->r.maxs[0] >= 6.0f)
+		? qtrue : qfalse;
+}
+
+// the spin from here on: 'keep' of what it has, and a new part that goes with 'speed' (pitch most: end over end)
+static void G_LimbSpinMP(gentity_t* ent, const float keep, const float speed)
+{
+	static const float part[3] = { 0.9f, 0.35f, 0.6f };
+	int i;
+	BG_EvaluateTrajectory(&ent->s.apos, level.time, ent->r.currentAngles);
+	for (i = 0; i < 3; i++)
+	{
+		float rate = (ent->s.apos.trType == TR_LINEAR ? ent->s.apos.trDelta[i] * keep : 0.0f) + Q_flrand(-1.0f, 1.0f) * speed * part[i];
+		if (rate > LIMB_MP_SPIN_MAX)
+		{
+			rate = LIMB_MP_SPIN_MAX;
+		}
+		else if (rate < -LIMB_MP_SPIN_MAX)
+		{
+			rate = -LIMB_MP_SPIN_MAX;
+		}
+		ent->s.apos.trDelta[i] = rate;
+	}
+	VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
+	ent->s.apos.trTime = level.time;
+	ent->s.apos.trType = TR_LINEAR;
+}
+
+// the pose a part comes to lie in. A saber slice piece is the body's own model, pitch 0 and roll 0 is UPRIGHT: it lies
+// when its pitch or its roll is 90 either way (the nearer of the two goes there). A head lies at any pitch and roll
+// (single player: limb_pitch_base / limb_roll_base -1); any other limb flat: pitch and roll 0 or 180.
+static void G_LimbFlatAnglesMP(const gentity_t* ent, const vec3_t ang, vec3_t flat)
+{
+	VectorCopy(ang, flat);
+	if (ent->s.modelGhoul2 == G2_MODELPART_SLICE)
+	{
+		const float pitch = AngleNormalize180(ang[0]), roll = AngleNormalize180(ang[2]);
+		if (fabsf(90.0f - fabsf(pitch)) <= fabsf(90.0f - fabsf(roll)))
+		{
+			flat[0] = pitch < 0.0f ? -90.0f : 90.0f;
+		}
+		else
+		{
+			flat[2] = roll < 0.0f ? -90.0f : 90.0f;
+		}
+		return;
+	}
+	if (ent->s.modelGhoul2 == G2_MODELPART_HEAD)
+	{
+		return;
+	}
+	flat[0] = ang[0] > 90.0f || ang[0] < -90.0f ? 180.0f : 0.0f;
+	flat[2] = ang[2] > 90.0f || ang[2] < -90.0f ? 180.0f : 0.0f;
+}
+
+// on the floor it flops: pitch and roll go to the pose it will lie in; 'yaw_keep' of its turn about the upright axis stays
+static void G_LimbFlopMP(gentity_t* ent, const float yaw_keep)
+{
+	const float yaw_rate = ent->s.apos.trType == TR_LINEAR ? ent->s.apos.trDelta[1] * yaw_keep : 0.0f;
+	vec3_t flat = { 0 };
+	int i;
+	BG_EvaluateTrajectory(&ent->s.apos, level.time, ent->r.currentAngles);
+	for (i = 0; i < 3; i++)
+	{
+		ent->r.currentAngles[i] = AngleNormalize180(ent->r.currentAngles[i]);
+	}
+	G_LimbFlatAnglesMP(ent, ent->r.currentAngles, flat);
+	ent->s.apos.trDelta[0] = AngleNormalize180(flat[0] - ent->r.currentAngles[0]) * LIMB_MP_FLOP_RATE;
+	ent->s.apos.trDelta[1] = yaw_rate;
+	ent->s.apos.trDelta[2] = AngleNormalize180(flat[2] - ent->r.currentAngles[2]) * LIMB_MP_FLOP_RATE;
+	VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
+	ent->s.apos.trTime = level.time;
+	ent->s.apos.trType = TR_LINEAR;
+}
+
+// it has come to lie: it turns flat, as fast as far it has to turn (90 degrees in half a second, a second at most)
+static void G_LimbLayFlatMP(gentity_t* ent)
+{
+	vec3_t flat = { 0 };
+	float most = 0.0f;
+	int i, flat_ms = 0;
+	BG_EvaluateTrajectory(&ent->s.apos, level.time, ent->r.currentAngles);
+	for (i = 0; i < 3; i++)
+	{
+		ent->r.currentAngles[i] = AngleNormalize180(ent->r.currentAngles[i]);
+	}
+	G_LimbFlatAnglesMP(ent, ent->r.currentAngles, flat);
+	VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
+	for (i = 0; i < 3; i++)
+	{
+		ent->s.apos.trDelta[i] = AngleNormalize180(flat[i] - ent->r.currentAngles[i]);
+	}
+	ent->s.apos.trDelta[1] = 0.0f;
+	ent->s.apos.trTime = level.time;
+	ent->s.apos.trDuration = 1000;
+	ent->s.apos.trType = TR_LINEAR_STOP;
+	most = fabsf(ent->s.apos.trDelta[0]) > fabsf(ent->s.apos.trDelta[2]) ? fabsf(ent->s.apos.trDelta[0]) : fabsf(ent->s.apos.trDelta[2]);
+	flat_ms = 120 + (int)(most * 4.0f);
+	if (flat_ms < 1000)
+	{
+		VectorScale(ent->s.apos.trDelta, 1000.0f / flat_ms, ent->s.apos.trDelta);
+		ent->s.apos.trDuration = flat_ms;
+	}
+}
 
 static void G_LimbRestMP(gentity_t* ent, const int ground)
 {
 	VectorClear(ent->epVelocity);
 	ent->epGravFactor = 0;
 	ent->genericValue8 = 0;
-	ent->genericValue7 = level.time + 500;
+	ent->genericValue7 = level.time + 100;
+	ent->genericValue9 = 0;
 	ent->s.groundEntityNum = ground;
+	G_LimbLayFlatMP(ent);
+}
+
+// a part has been set going (pushed, pulled, kicked, let go): its tumble starts over, "gets nowhere" is looked at anew
+static void G_LimbSetGoingMP(gentity_t* ent)
+{
+	const float speed = VectorLength(ent->epVelocity);
+	ent->genericValue6 = 1; // its speed is in units/s
+	ent->genericValue7 = 0;
+	ent->genericValue8 = 0;
+	ent->genericValue9 = 0;
+	ent->genericValue10 = level.time;
+	ent->s.groundEntityNum = ENTITYNUM_NONE;
+	G_LimbSpinMP(ent, 0.0f, speed > 120.0f ? speed : 120.0f);
+}
+
+// water (lava, slime): a splash where a fast part goes in; 'was' = where it was a step ago
+static void G_LimbWaterMP(gentity_t* ent, const vec3_t was)
+{
+	const qboolean in_water = trap->PointContents(ent->r.currentOrigin, ent->s.number) & MASK_WATER ? qtrue : qfalse;
+	if (in_water && !ent->waterlevel && VectorLength(ent->epVelocity) > 100.0f)
+	{
+		trace_t surface = { 0 };
+		trap->Trace(&surface, was, NULL, NULL, ent->r.currentOrigin, ent->s.number, MASK_WATER, qfalse, 0, 0);
+		if (surface.fraction < 1.0f && !surface.startsolid)
+		{
+			vec3_t up = { -90.0f, 0.0f, 0.0f };
+			G_PlayEffectID(G_EffectIndex(surface.contents & CONTENTS_LAVA ? "env/lava_splash"
+				: surface.contents & CONTENTS_SLIME ? "env/acid_splash" : "env/water_impact"), surface.endpos, up);
+		}
+	}
+	ent->waterlevel = in_water ? 1 : 0;
+}
+
+// a part that lies: is what it lies on still there? qtrue = this think is done (it was lifted onto what moved into it,
+// or rides something that moves); a part whose floor has gone falls (genericValue7 0)
+static qboolean G_LimbGroundMP(gentity_t* ent)
+{
+	trace_t down = { 0 };
+	vec3_t below = { 0 };
+	VectorCopy(ent->r.currentOrigin, below);
+	below[2] -= 4.0f;
+	trap->Trace(&down, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, below, ent->s.number, ent->clipmask, qfalse, 0, 0);
+	if (down.startsolid || down.allsolid)
+	{
+		// something has moved into it: onto its top, if that is within 48 units (else it is in the world for good)
+		trace_t top = { 0 };
+		vec3_t above = { 0 };
+		VectorCopy(ent->r.currentOrigin, above);
+		above[2] += 48.0f;
+		trap->Trace(&top, above, ent->r.mins, ent->r.maxs, ent->r.currentOrigin, ent->s.number, ent->clipmask, qfalse, 0, 0);
+		if (!top.startsolid && !top.allsolid && top.fraction < 1.0f)
+		{
+			top.endpos[2] += 1.0f;
+			G_SetOrigin(ent, top.endpos);
+			trap->LinkEntity((sharedEntity_t*)ent);
+		}
+		return qtrue;
+	}
+	if (down.fraction == 1.0f)
+	{
+		// nothing under it any more: it falls
+		VectorClear(ent->epVelocity);
+		ent->genericValue6 = 1;
+		ent->genericValue7 = 0;
+		ent->genericValue9 = 0;
+		ent->genericValue10 = level.time;
+		ent->s.groundEntityNum = ENTITYNUM_NONE;
+		return qfalse;
+	}
+	if (down.entityNum < ENTITYNUM_WORLD && g_entities[down.entityNum].inuse && g_entities[down.entityNum].s.pos.trType != TR_STATIONARY)
+	{
+		// on something that moves (a lift going down): it stays on it
+		down.endpos[2] += 1.0f;
+		G_SetOrigin(ent, down.endpos);
+		trap->LinkEntity((sharedEntity_t*)ent);
+	}
+	ent->s.groundEntityNum = down.entityNum;
+	return qtrue;
 }
 
 static void G_LimbPhysMP(gentity_t* ent)
 {
 	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
 	trace_t tr = { 0 };
-	vec3_t to = { 0 }, below = { 0 };
+	vec3_t to = { 0 }, below = { 0 }, was = { 0 };
 
 	if (!ent->genericValue6)
 	{
 		VectorScale(ent->epVelocity, 2.0f, ent->epVelocity);
-		ent->genericValue6 = 1;
+		G_LimbSetGoingMP(ent); // (the cut's own speed, taken over from ExPhys' units: its first tumble)
 	}
-	VectorCopy(ent->r.currentOrigin, below);
-	below[2] -= 2.0f;
 	if (ent->genericValue7)
 	{
 		// it lies: is what it lies on still there?
@@ -5284,15 +5479,33 @@ static void G_LimbPhysMP(gentity_t* ent)
 		{
 			return;
 		}
-		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, below, ent->s.number, ent->clipmask, qfalse, 0, 0);
-		if (tr.fraction < 1.0f || tr.startsolid)
+		ent->genericValue7 = level.time + 100;
+		if (G_LimbGroundMP(ent))
 		{
-			ent->genericValue7 = level.time + 500;
 			return;
 		}
-		ent->genericValue7 = 0; // gone: it falls
-		ent->s.groundEntityNum = ENTITYNUM_NONE;
 	}
+	if (ent->s.groundEntityNum == ENTITYNUM_NONE && !ent->waterlevel && ent->genericValue10 && level.time - ent->genericValue10 > 10000)
+	{
+		// it has fallen for ten seconds without touching anything: out of the world
+		ent->think = G_FreeEntity;
+		ent->nextthink = level.time;
+		return;
+	}
+	if (level.time >= ent->genericValue9)
+	{
+		// it gets nowhere (wedged between two steep faces, hopping on the spot): it stops where it is
+		const qboolean stuck = ent->genericValue9 && DistanceSquared(ent->r.currentOrigin, ent->pos3) < 16.0f ? qtrue : qfalse;
+		VectorCopy(ent->r.currentOrigin, ent->pos3);
+		ent->genericValue9 = level.time + 500;
+		if (stuck)
+		{
+			G_LimbRestMP(ent, ENTITYNUM_WORLD);
+			return;
+		}
+	}
+	VectorCopy(ent->r.currentOrigin, below);
+	below[2] -= 2.0f;
 	if (ent->genericValue8)
 	{
 		// it slides on the floor
@@ -5300,6 +5513,8 @@ static void G_LimbPhysMP(gentity_t* ent)
 		if (tr.fraction == 1.0f && !tr.startsolid)
 		{
 			ent->genericValue8 = 0; // the floor has ended under it
+			ent->genericValue10 = level.time;
+			ent->s.groundEntityNum = ENTITYNUM_NONE;
 		}
 		else
 		{
@@ -5307,18 +5522,37 @@ static void G_LimbPhysMP(gentity_t* ent)
 			ent->epVelocity[2] = 0.0f;
 			speed = VectorLength(ent->epVelocity);
 			slower = speed - LIMB_MP_FRICTION * gravity * LIMB_MP_STEP;
+			if (ent->waterlevel)
+			{
+				slower -= LIMB_MP_WATER_DRAG * speed * LIMB_MP_STEP; // under water
+			}
 			if (slower < 25.0f || speed < 1.0f)
 			{
 				G_LimbRestMP(ent, tr.entityNum);
 				return;
 			}
 			VectorScale(ent->epVelocity, slower / speed, ent->epVelocity);
+			if (!tr.startsolid && tr.plane.normal[2] > 0.7f)
+			{
+				// along the floor it lies on (a slope)
+				VectorMA(ent->epVelocity, -DotProduct(ent->epVelocity, tr.plane.normal), tr.plane.normal, ent->epVelocity);
+			}
+			// it flops flat as it goes, its turn about the upright axis dies down with its speed
+			G_LimbFlopMP(ent, slower / speed);
+			ent->genericValue10 = level.time;
 		}
 	}
 	if (!ent->genericValue8)
 	{
 		ent->epVelocity[2] -= gravity * LIMB_MP_STEP;
+		if (ent->waterlevel)
+		{
+			// water takes its speed and carries most of its weight: it sinks slowly
+			VectorScale(ent->epVelocity, 1.0f - LIMB_MP_WATER_DRAG * LIMB_MP_STEP, ent->epVelocity);
+			ent->epVelocity[2] += LIMB_MP_WATER_LIFT * gravity * LIMB_MP_STEP;
+		}
 	}
+	VectorCopy(ent->r.currentOrigin, was);
 	VectorMA(ent->r.currentOrigin, LIMB_MP_STEP, ent->epVelocity, to);
 	trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, ent->clipmask, qfalse, 0, 0);
 	if (tr.startsolid || tr.allsolid)
@@ -5340,6 +5574,7 @@ static void G_LimbPhysMP(gentity_t* ent)
 	}
 	G_SetOrigin(ent, tr.endpos);
 	trap->LinkEntity((sharedEntity_t*)ent);
+	G_LimbWaterMP(ent, was);
 	if (tr.fraction < 1.0f)
 	{
 		vec3_t along = { 0 };
@@ -5357,6 +5592,7 @@ static void G_LimbPhysMP(gentity_t* ent)
 			VectorScale(along, left > 0.0f ? left / along_len : 0.0f, along);
 		}
 		bounce = into * LIMB_MP_RESTITUTION;
+		ent->genericValue10 = level.time;
 		if (ent->touch && tr.entityNum != ENTITYNUM_NONE)
 		{
 			ent->touch(ent, &g_entities[tr.entityNum], &tr);
@@ -5365,8 +5601,16 @@ static void G_LimbPhysMP(gentity_t* ent)
 		{
 			if (left > 40.0f)
 			{
-				VectorCopy(along, ent->epVelocity); // it slides on
+				// it slides on, and flops flat as it goes (a slide that only meets the next face of an uneven floor
+				// keeps its turn: a new chance spin at every seam made it twitch)
+				const qboolean bump = ent->genericValue8 && into < 40.0f ? qtrue : qfalse;
+				VectorCopy(along, ent->epVelocity);
 				ent->genericValue8 = 1;
+				if (!bump)
+				{
+					G_LimbSpinMP(ent, 0.5f, left);
+				}
+				G_LimbFlopMP(ent, 1.0f);
 			}
 			else
 			{
@@ -5377,18 +5621,21 @@ static void G_LimbPhysMP(gentity_t* ent)
 		{
 			VectorMA(along, bounce, tr.plane.normal, ent->epVelocity);
 			ent->genericValue8 = 0;
+			G_LimbSpinMP(ent, 0.5f, VectorLength(ent->epVelocity) * 0.6f);
 		}
 	}
 }
 
 // Force push / pull on a cut-off part (w_force.c ForceThrow): thrown up and away, each part its own speed and arc; a
-// pull so that its arc and its slide end 40 units before the puller.
+// pull so that its arc and its slide end 40 units before the puller. A trunk piece is heavy (single player G_LimbTumble:
+// 0.65 of the speed, thrown flatter); a slice piece goes over the way it is thrown, its top first.
 void G_LimbForceMP(const gentity_t* self, gentity_t* limb, const qboolean pull)
 {
 	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
-	const float lift = Q_flrand(0.3f, 0.55f);
+	const qboolean heavy = G_LimbHeavyMP(limb);
+	const float lift = heavy ? Q_flrand(0.2f, 0.35f) : Q_flrand(0.3f, 0.55f);
 	vec3_t dir = { 0 };
-	float dist = 0.0f, speed = Q_flrand(380.0f, 520.0f);
+	float dist = 0.0f, speed = Q_flrand(380.0f, 520.0f) * (heavy ? 0.65f : 1.0f);
 
 	if (!self || !self->client || !limb || !g_limbPhysics.integer)
 	{
@@ -5420,14 +5667,45 @@ void G_LimbForceMP(const gentity_t* self, gentity_t* limb, const qboolean pull)
 	VectorScale(dir, speed, limb->epVelocity);
 	limb->epVelocity[2] = speed * lift;
 	limb->epGravFactor = 0;
-	limb->genericValue6 = 1; // its speed is in units/s from here on
-	limb->genericValue7 = 0;
-	limb->genericValue8 = 0;
-	limb->s.groundEntityNum = ENTITYNUM_NONE;
+	G_LimbSetGoingMP(limb);
+	if (limb->s.modelGhoul2 == G2_MODELPART_SLICE)
+	{
+		// over the way it is thrown (a piece that stands: pitch is its turn about its own left, roll about its front)
+		const float turn = DEG2RAD(vectoyaw(dir) - limb->r.currentAngles[1]);
+		const float over = speed * 0.6f;
+		int i;
+		limb->s.apos.trDelta[0] += over * cosf(turn);
+		limb->s.apos.trDelta[2] -= over * sinf(turn);
+		for (i = 0; i < 3; i += 2)
+		{
+			if (limb->s.apos.trDelta[i] > LIMB_MP_SPIN_MAX)
+			{
+				limb->s.apos.trDelta[i] = LIMB_MP_SPIN_MAX;
+			}
+			else if (limb->s.apos.trDelta[i] < -LIMB_MP_SPIN_MAX)
+			{
+				limb->s.apos.trDelta[i] = -LIMB_MP_SPIN_MAX;
+			}
+		}
+	}
 	if (limb->speed < level.time + 6000)
 	{
 		limb->speed = level.time + 6000; // it does not vanish in flight
 	}
+}
+
+// a saber slice piece stays as long as its body lies there (single player: "goes with it", corpse removal) - the body
+// it was cut from (modelIndex), dead, with the cuts of that life (genericValue1 = its saberSliceSpawn at the cut)
+static qboolean G_LimbBodyStaysMP(const gentity_t* ent)
+{
+	const gentity_t* body = NULL;
+	if (ent->s.modelGhoul2 != G2_MODELPART_SLICE || !g_limbPhysics.integer || ent->s.modelIndex < 0 || ent->s.modelIndex >= ENTITYNUM_WORLD)
+	{
+		return qfalse;
+	}
+	body = &g_entities[ent->s.modelIndex];
+	return body->inuse && body->client && body->health <= 0 && body->saberSliceCount > 0 && body->saberSliceSpawn == ent->genericValue1
+		? qtrue : qfalse;
 }
 
 static void LimbThink(gentity_t* ent)
@@ -5456,9 +5734,23 @@ static void LimbThink(gentity_t* ent)
 
 	if (ent->speed < level.time)
 	{
-		ent->think = G_FreeEntity;
-		ent->nextthink = level.time;
-		return;
+		if (G_LimbBodyStaysMP(ent))
+		{
+			ent->speed = level.time + 500;
+		}
+		else
+		{
+			ent->think = G_FreeEntity;
+			ent->nextthink = level.time;
+			return;
+		}
+	}
+
+	if (g_limbPhysics.integer && ent->enemy && ent->enemy->inuse && level.time >= ent->attackDebounceTime)
+	{
+		// alert people that I am a piece of one of their friends (as single player: once per 100 ms)
+		AddSightEvent(ent->enemy, ent->r.currentOrigin, 384, AEL_DISCOVERED, 0.0f);
+		ent->attackDebounceTime = level.time + 100;
 	}
 
 	if (ent->genericValue5 <= level.time)
@@ -5609,6 +5901,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->s.weapon = G2_MODEL_PART;
 	limb->s.modelGhoul2 = limb_type;
 	limb->s.modelIndex = ent->s.number;
+	limb->enemy = ent->enemy; // its sight event (LimbThink): whoever killed one of theirs
 
 	if (ent->client == NULL)
 	{
@@ -6932,6 +7225,8 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->s.weapon = G2_MODEL_PART;
 	piece->s.modelGhoul2 = G2_MODELPART_SLICE;
 	piece->s.modelIndex = ent->s.number;
+	piece->enemy = ent->enemy; // its sight event (LimbThink)
+	piece->genericValue1 = ent->saberSliceSpawn; // the life of the body it was cut from (G_LimbBodyStaysMP)
 	piece->s.generic1 = best_bone;
 	VectorCopy(bone_plane, piece->s.origin2);
 	piece->s.angles2[0] = bone_plane[3];
