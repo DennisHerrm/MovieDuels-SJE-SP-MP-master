@@ -1478,6 +1478,13 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 		return qtrue;
 	}
 
+	// DH 2026-12-03 (as single player): a shot that lands next to cut-off body parts makes them jump (an explosive one does
+	// it with its splash, g_radius_damage)
+	if (ent->damage > 0 && !ent->splashDamage)
+	{
+		extern void G_LimbBlast(const vec3_t origin, float radius, float strength); // g_combat.c (g_limbPhysics)
+		G_LimbBlast(trace->endpos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
+	}
 	//
 	// Impact damage (direct hit)
 	//

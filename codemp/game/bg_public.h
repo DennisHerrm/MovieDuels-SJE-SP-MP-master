@@ -1274,6 +1274,7 @@ typedef enum {
 	EV_FFASPAWN,
 	EV_SABERBLASTER, // SS_BLASTER: left hand pistol fire / empty / reload / lock shot (parm saberBlasterEvent_t)
 	EV_CLOTH_BLAST,	// a map explosion blows mesh cloth (cg_clothMapExplosion): origin2[0] damage, origin2[1] radius
+	EV_LIMB_MARK, // a cut-off body part landed hard: a blood mark (origin2 = the surface's normal, parm = its radius)
 } entity_event_t;			// There is a maximum of 256 events (8 bits transmission, 2 high bits for uniqueness)
 
 // EV_SABER_BLOCK eventParm for a saber-vs-saber block (0 = projectile deflect). Old cgames only test

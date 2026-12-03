@@ -1758,6 +1758,11 @@ static void ClientEvents(gentity_t* ent, int old_event_sequence)
 	}
 
 	gclient_t* Client = ent->client; // now guaranteed non-null
+	{
+		// DH 2026-12-03 (as single player): someone who runs kicks the cut-off body parts at his feet along (g_limbPhysics)
+		extern void G_LimbFeet(const gentity_t* ent); // g_combat.c
+		G_LimbFeet(ent);
+	}
 	int damage = 0;
 
 	// Clamp old_event_sequence

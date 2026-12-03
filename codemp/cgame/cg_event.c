@@ -2323,6 +2323,16 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 			}
 		}
 		break;
+	case EV_LIMB_MARK:
+		DEBUGNAME("EV_LIMB_MARK");
+		// DH 2026-12-03 (as single player LimbThud): a cut-off body part landed hard - a blood mark where it hit (the
+		// game's own mark shader gfx/effects/bloodsplat)
+		if (cg_marks.integer)
+		{
+			CG_ImpactMark(trap->R_RegisterShader("gfx/effects/bloodsplat"), position, es->origin2, Q_flrand(0.0f, 360.0f),
+				1.0f, 1.0f, 1.0f, 1.0f, qfalse, (float)es->eventParm, qfalse);
+		}
+		break;
 	case EV_FLASHGRENADE:
 		DEBUGNAME("EV_FLASHGRENADE");
 		{

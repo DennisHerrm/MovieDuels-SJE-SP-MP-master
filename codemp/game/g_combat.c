@@ -5461,6 +5461,257 @@ static qboolean G_LimbGroundMP(gentity_t* ent)
 	return qtrue;
 }
 
+// --- DH 2026-12-03, as single player stage A (g_combat.cpp LimbThud, G_LimbKick, G_LimbBlast, G_LimbSaberSweep,
+// G_LimbFeet): what an impact sounds and looks like (g_limbEffects), and what else moves the parts (g_limbPhysics) ---
+static void LimbThink(gentity_t* ent);
+
+// only the living bleed (not droids, not things)
+static qboolean G_LimbBleedsMP(const gentity_t* limb)
+{
+	const int num = limb->s.modelIndex >= 0 ? limb->s.modelIndex : limb->s.otherentityNum2;
+	const gentity_t* owner = num >= 0 && num < ENTITYNUM_WORLD ? &g_entities[num] : NULL;
+	if (!owner || !owner->inuse || !owner->client)
+	{
+		return qfalse;
+	}
+	switch (owner->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_GONK:
+	case CLASS_INTERROGATOR:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROBE:
+	case CLASS_PROTOCOL:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_REMOTE:
+	case CLASS_SEEKER:
+	case CLASS_SENTRY:
+	case CLASS_SBD:
+	case CLASS_BATTLEDROID:
+	case CLASS_DROIDEKA:
+	case CLASS_OBJECT:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_SABER_DROID:
+		return qfalse;
+	default:
+		return qtrue;
+	}
+}
+
+// a part comes down hard ('into' = its speed into the surface): a thud (a trunk piece: a body's fall; a small part: the
+// light body_slam - "why is the cut off bodypart giving off a blaster impact sound when dropped"), and a blood mark
+// where it hit (the client draws it: EV_LIMB_MARK). useDebounceTime = when this part may thud again.
+static void G_LimbThudMP(gentity_t* ent, const trace_t* trace, const float into)
+{
+	static int s_thudTime = 0, s_thudCount = 0; // three at most in 100 ms: a heap of parts is one noise
+	const qboolean big = G_LimbHeavyMP(ent);
+	if (into < 150.0f || level.time < ent->useDebounceTime || !g_limbEffects.integer)
+	{
+		return;
+	}
+	ent->useDebounceTime = level.time + 400;
+	if (level.time - s_thudTime > 100 || level.time < s_thudTime)
+	{
+		s_thudTime = level.time;
+		s_thudCount = 0;
+	}
+	if (s_thudCount++ < 3)
+	{
+		G_Sound(ent, CHAN_BODY, G_SoundIndex(big ? va("sound/player/bodyfall_human%d.wav", Q_irand(1, 3))
+			: va("sound/effects/body_slam%d.wav", Q_irand(1, 2))));
+	}
+	if (trace->plane.normal[2] > -0.5f && G_LimbBleedsMP(ent))
+	{
+		gentity_t* te = G_TempEntity(trace->endpos, EV_LIMB_MARK);
+		VectorCopy(trace->plane.normal, te->s.origin2);
+		te->s.eventParm = big || into > 300.0f ? 9 : 5;
+	}
+}
+
+// a part gets a speed from outside (a blast, a blade, a foot): 'add' goes on top of the speed it has, it wakes if it lay
+void G_LimbKickMP(gentity_t* limb, const vec3_t add)
+{
+	if (!limb || !limb->inuse || limb->client || limb->think != LimbThink || !g_limbPhysics.integer)
+	{
+		return;
+	}
+	if (limb->genericValue2 > level.time)
+	{
+		return; // held in the grip
+	}
+	if (!limb->genericValue6)
+	{
+		VectorScale(limb->epVelocity, 2.0f, limb->epVelocity); // (still in ExPhys' units)
+	}
+	VectorAdd(limb->epVelocity, add, limb->epVelocity);
+	G_LimbSetGoingMP(limb);
+	if (limb->speed < level.time + 6000)
+	{
+		limb->speed = level.time + 6000; // it does not vanish in flight
+	}
+}
+
+// an explosion - or a shot that lands next to them - throws the parts within 'radius': away from it and up, less the
+// further they are, not through a wall. 'strength' = units/s right at its centre.
+void G_LimbBlast(const vec3_t origin, const float radius, const float strength)
+{
+	static int blast_list[MAX_GENTITIES]; // (static: too big for the stack; nothing in here comes back in)
+	vec3_t mins = { 0 }, maxs = { 0 };
+	int i, count;
+	if (radius < 8.0f || strength < 40.0f || !g_limbPhysics.integer)
+	{
+		return;
+	}
+	for (i = 0; i < 3; i++)
+	{
+		mins[i] = origin[i] - radius;
+		maxs[i] = origin[i] + radius;
+	}
+	count = trap->EntitiesInBox(mins, maxs, blast_list, MAX_GENTITIES);
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* limb = &g_entities[blast_list[i]];
+		trace_t tr = { 0 };
+		vec3_t dir = { 0 }, add = { 0 };
+		float dist = 0.0f, push = 0.0f;
+		if (!limb->inuse || limb->client || limb->think != LimbThink)
+		{
+			continue;
+		}
+		VectorSubtract(limb->r.currentOrigin, origin, dir);
+		dist = VectorNormalize(dir);
+		if (dist >= radius)
+		{
+			continue;
+		}
+		trap->Trace(&tr, origin, NULL, NULL, limb->r.currentOrigin, ENTITYNUM_NONE, MASK_SOLID, qfalse, 0, 0);
+		if (tr.fraction < 1.0f && !tr.startsolid)
+		{
+			continue; // a wall between
+		}
+		push = strength * (1.0f - dist / radius) * (G_LimbHeavyMP(limb) ? 0.65f : 1.0f) * Q_flrand(0.85f, 1.15f);
+		if (push < 40.0f)
+		{
+			continue;
+		}
+		if (dist < 1.0f)
+		{
+			VectorSet(dir, 0.0f, 0.0f, 1.0f);
+		}
+		dir[2] += 0.5f; // up and away
+		VectorNormalize(dir);
+		VectorScale(dir, push, add);
+		G_LimbKickMP(limb, add);
+	}
+}
+
+// a SWUNG blade throws the parts that lie or slide where it goes through, the way its tip moves ('tip_old' = where the
+// tip was 'dt' seconds ago). Not a part in flight: the one just cut off has its own way.
+// (fly_sound_debounce_time = when a blade or a foot may move this part again)
+void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, const float dt)
+{
+	static int sweep_list[MAX_GENTITIES];
+	vec3_t move = { 0 }, mins = { 0 }, maxs = { 0 }, blade = { 0 };
+	float way = 0.0f, blade_sq = 0.0f;
+	int i, count;
+	if (!g_limbPhysics.integer || dt <= 0.0f)
+	{
+		return;
+	}
+	VectorSubtract(tip, tip_old, move);
+	if (owner && owner->client)
+	{
+		VectorMA(move, -dt, owner->client->ps.velocity, move); // against its owner: carried along is not swung
+	}
+	way = VectorLength(move);
+	if (way < 240.0f * dt || way > 8000.0f * dt)
+	{
+		return; // slower than 240 units/s; or no old place yet
+	}
+	for (i = 0; i < 3; i++)
+	{
+		mins[i] = (base[i] < tip[i] ? base[i] : tip[i]) - 12.0f;
+		maxs[i] = (base[i] > tip[i] ? base[i] : tip[i]) + 12.0f;
+	}
+	VectorSubtract(tip, base, blade);
+	blade_sq = DotProduct(blade, blade);
+	count = trap->EntitiesInBox(mins, maxs, sweep_list, MAX_GENTITIES);
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* limb = &g_entities[sweep_list[i]];
+		vec3_t to = { 0 }, near_pt = { 0 }, add = { 0 };
+		float t = 0.0f, speed = 0.0f;
+		if (!limb->inuse || limb->client || limb->think != LimbThink || (!limb->genericValue7 && !limb->genericValue8)
+			|| level.time < limb->fly_sound_debounce_time)
+		{
+			continue;
+		}
+		// how near the blade it is
+		VectorSubtract(limb->r.currentOrigin, base, to);
+		t = blade_sq > 0.0f ? DotProduct(to, blade) / blade_sq : 0.0f;
+		t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+		VectorMA(base, t, blade, near_pt);
+		if (Distance(near_pt, limb->r.currentOrigin) > 8.0f + limb->r.maxs[0])
+		{
+			continue;
+		}
+		speed = way / dt * 0.35f; // a third of the blade's speed there
+		if (speed > 380.0f)
+		{
+			speed = 380.0f;
+		}
+		VectorScale(move, speed / way, add);
+		add[2] += 80.0f;
+		limb->fly_sound_debounce_time = level.time + 300;
+		G_LimbKickMP(limb, add);
+	}
+}
+
+// someone who runs kicks the parts that lie at his feet along a little (a trunk piece is only nudged)
+void G_LimbFeet(const gentity_t* ent)
+{
+	static int s_feetTime[MAX_GENTITIES];
+	static int feet_list[MAX_GENTITIES];
+	const float* v = NULL;
+	vec3_t mins = { 0 }, maxs = { 0 };
+	int i, count, n;
+	if (!ent || !ent->client || ent->health <= 0 || ent->client->ps.groundEntityNum == ENTITYNUM_NONE || !g_limbPhysics.integer)
+	{
+		return;
+	}
+	v = ent->client->ps.velocity;
+	if (v[0] * v[0] + v[1] * v[1] < 150.0f * 150.0f)
+	{
+		return;
+	}
+	n = ent->s.number;
+	if (level.time >= s_feetTime[n] && level.time - s_feetTime[n] < 100)
+	{
+		return;
+	}
+	s_feetTime[n] = level.time;
+	VectorSet(mins, ent->r.currentOrigin[0] - 18.0f, ent->r.currentOrigin[1] - 18.0f, ent->r.currentOrigin[2] + ent->r.mins[2] - 2.0f);
+	VectorSet(maxs, ent->r.currentOrigin[0] + 18.0f, ent->r.currentOrigin[1] + 18.0f, ent->r.currentOrigin[2] + ent->r.mins[2] + 14.0f);
+	count = trap->EntitiesInBox(mins, maxs, feet_list, MAX_GENTITIES);
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* limb = &g_entities[feet_list[i]];
+		vec3_t add = { 0 };
+		float part = 0.0f;
+		if (!limb->inuse || limb->client || limb->think != LimbThink || !limb->genericValue7 || level.time < limb->fly_sound_debounce_time)
+		{
+			continue;
+		}
+		part = (G_LimbHeavyMP(limb) ? 0.3f : 0.65f) * Q_flrand(0.8f, 1.2f);
+		VectorSet(add, v[0] * part + Q_flrand(-40.0f, 40.0f), v[1] * part + Q_flrand(-40.0f, 40.0f), Q_flrand(40.0f, 90.0f));
+		limb->fly_sound_debounce_time = level.time + 500;
+		G_LimbKickMP(limb, add);
+	}
+}
+
 static void G_LimbPhysMP(gentity_t* ent)
 {
 	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
@@ -5593,6 +5844,7 @@ static void G_LimbPhysMP(gentity_t* ent)
 		}
 		bounce = into * LIMB_MP_RESTITUTION;
 		ent->genericValue10 = level.time;
+		G_LimbThudMP(ent, &tr, into);
 		if (ent->touch && tr.entityNum != ENTITYNUM_NONE)
 		{
 			ent->touch(ent, &g_entities[tr.entityNum], &tr);
@@ -10120,6 +10372,11 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 	if (mod == MOD_ROCKET)
 	{
 		Do_DustFallNear(origin, 10);
+	}
+	// DH 2026-12-03 (as single player): an explosion throws the cut-off body parts near it (g_limbPhysics)
+	if (mod != MOD_GAS && mod != MOD_BURNING && mod != MOD_LAVA && mod != MOD_DEMP2 && mod != MOD_DEMP2_ALT && damage >= 5.0f && radius >= 24.0f)
+	{
+		G_LimbBlast(origin, radius, damage * 6.0f > 900.0f ? 900.0f : damage * 6.0f);
 	}
 
 	const int num_listed_entities = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
