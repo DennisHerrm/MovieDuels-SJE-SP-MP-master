@@ -12533,6 +12533,11 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_JOG_MINIGUN_GALEN:
 	case BOTH_JOG_PISTOL:
 	case BOTH_JOG_PISTOL_GALEN:
+	case BOTH_RUN_BLASTER:
+	case BOTH_RUN_DOUBLE_PISTOL:
+	case BOTH_RUN_HEAVY:
+	case BOTH_RUN_MINIGUN:
+	case BOTH_RUN_PISTOL:
 		// ANAKIN
 	case BOTH_RUN1_ANI:
 	case BOTH_RUN2_ANI:
@@ -14906,6 +14911,13 @@ static int PM_SPWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 	return PM_KeepStyleAnim(PM_SPGetWalkWithSaberOnAnim(is_holding_block_button));
 }
 
+// SP PM_WeaponRunAnim: a run with a weapon in hand plays the animation set's own run for that weapon
+// (BOTH_RUN_<weapon>) where the set has one, else the jog
+static int PM_SPWeaponRunAnim(const int jog_anim, const int run_anim)
+{
+	return pm->animations && pm->animations[run_anim].numFrames > 0 ? run_anim : jog_anim;
+}
+
 // SP: running / sprinting forward (sets the sprint state like SP)
 static int PM_SPRunForwardAnim(const qboolean is_holding_block_button)
 {
@@ -14941,20 +14953,20 @@ static int PM_SPRunForwardAnim(const qboolean is_holding_block_button)
 	{
 		if (PM_MoveDualPistols())
 		{
-			anim = wantsSprint ? BOTH_SPRINT_DOUBLE_PISTOL : BOTH_JOG_DOUBLE_PISTOL;
+			anim = wantsSprint ? BOTH_SPRINT_DOUBLE_PISTOL : PM_SPWeaponRunAnim(BOTH_JOG_DOUBLE_PISTOL, BOTH_RUN_DOUBLE_PISTOL);
 		}
 		else
 		{
-			anim = wantsSprint ? BOTH_SPRINT_PISTOL : BOTH_JOG_PISTOL;
+			anim = wantsSprint ? BOTH_SPRINT_PISTOL : PM_SPWeaponRunAnim(BOTH_JOG_PISTOL, BOTH_RUN_PISTOL);
 		}
 	}
 	else if (PM_MoveRifle(weapon))
 	{
-		anim = wantsSprint ? BOTH_SPRINT_BLASTER : PM_MoveClass(CLASS_HAZARD_TROOPER, -1) ? BOTH_RUN1 : BOTH_JOG_BLASTER;
+		anim = wantsSprint ? BOTH_SPRINT_BLASTER : PM_MoveClass(CLASS_HAZARD_TROOPER, -1) ? BOTH_RUN1 : PM_SPWeaponRunAnim(BOTH_JOG_BLASTER, BOTH_RUN_BLASTER);
 	}
 	else if (PM_MoveHeavy(weapon))
 	{
-		anim = wantsSprint ? BOTH_SPRINT_HEAVY : PM_MoveClass(CLASS_HAZARD_TROOPER, -1) ? BOTH_RUN1 : BOTH_JOG_HEAVY;
+		anim = wantsSprint ? BOTH_SPRINT_HEAVY : PM_MoveClass(CLASS_HAZARD_TROOPER, -1) ? BOTH_RUN1 : PM_SPWeaponRunAnim(BOTH_JOG_HEAVY, BOTH_RUN_HEAVY);
 	}
 	else if (PM_MoveGrenade(weapon))
 	{
