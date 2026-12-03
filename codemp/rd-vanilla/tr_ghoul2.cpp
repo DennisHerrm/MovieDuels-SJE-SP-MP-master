@@ -7050,6 +7050,26 @@ static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
 	return true;
 }
 
+/*
+RB_SliceRoom (DH 2026-12-03): the room a surface of the current entity asks for in tess. A cut model's clipper adds
+the vertices where triangles cross a cut and the cap's (RB_SaberSliceSurface): with room for the surface's own
+vertices only, a batch already well filled had none left for them - triangles along the cut were dropped and the cut
+face left unfinished, depending on what was drawn before it in the batch. For a cut model: as many vertices again,
+and the triangles as indexes (three each) twice, at most a whole batch. Otherwise as it always was.
+*/
+static void RB_SliceRoom(const int numVerts, const int numTriangles)
+{
+	const trRefEntity_t* const ent = backEnd.currentEntity;
+	if (!ent || !(ent->e.renderfx & RF_SABERSLICE) || ent->e.sliceCount <= 0)
+	{
+		RB_CheckOverflow(numVerts, numTriangles);
+		return;
+	}
+	const int verts = numVerts * 2 < SHADER_MAX_VERTEXES - 1 ? numVerts * 2 : SHADER_MAX_VERTEXES - 1;
+	const int indexes = numTriangles * 6 < SHADER_MAX_INDEXES - 1 ? numTriangles * 6 : SHADER_MAX_INDEXES - 1;
+	RB_CheckOverflow(verts > numVerts ? verts : numVerts, indexes > numTriangles ? indexes : numTriangles);
+}
+
 void RB_SurfaceGhoul(CRenderableSurface* surf)
 {
 	PROFILE_ZONE("Ghoul2 surface (skin + cloth)");
@@ -7080,8 +7100,8 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 		auto data = (int*)surf->alternateTex;
 		numVerts = *data++;
 		indexes = *data++;
-		// first up, sanity check our numbers
-		RB_CheckOverflow(numVerts, indexes);
+		// first up, sanity check our numbers (a cut model: room for what its clipper adds)
+		RB_SliceRoom(numVerts, indexes);
 		indexes *= 3;
 
 		const int* goreMap = data; // gore vertex -> mdxm surface vertex
@@ -7213,7 +7233,7 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 	}
 	else
 	{
-		RB_CheckOverflow(surface->numVerts, surface->numTriangles);
+		RB_SliceRoom(surface->numVerts, surface->numTriangles); // a cut model: room for what its clipper adds
 	}
 
 	//
