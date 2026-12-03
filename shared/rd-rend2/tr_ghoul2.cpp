@@ -6118,11 +6118,14 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 			VectorCopy(tr.endpos, c.pt);
 			VectorCopy(tr.plane.normal, c.n);
 		}
-		if (cache.size() > 256) cache.clear();
+		// (emptied, the cache took this entry with it: it is put back, as the walls' cache does - the lines below
+		// read it, they read freed memory before)
+		if (cache.size() > 256) { const floorCache_t keep = c; cache.clear(); cache[ent] = keep; }
 	}
-	prm.floor = c.ok;
-	VectorCopy(c.pt, prm.floorPt);
-	VectorCopy(c.n, prm.floorN);
+	const floorCache_t& fc = cache[ent];
+	prm.floor = fc.ok;
+	VectorCopy(fc.pt, prm.floorPt);
+	VectorCopy(fc.n, prm.floorN);
 
 	// r_meshClothWalls (KatarnEngine): walls round the character at chest height, so a cape doesn't swing through
 	// them. 8 traces per character per frame, only for characters at full cloth detail (inside r_meshClothLodNear).
