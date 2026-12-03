@@ -6113,6 +6113,54 @@ surfaces on the source ghoul2 model.
 - Uses enemy saber motion to bias limb velocity when available
 ==========================
 */
+// DH 2026-12-03 (as single player 9782711): a held body that is cut through the trunk - whoever holds it (Force Grip,
+// Force Grasp) holds the cut-off upper half from then on, as a part in the grip (w_force.c DoGripLimbMP), and the body
+// - pelvis and legs - is let go and falls limp. (The pelvis side of a cut is the body's entity and the grip holds the
+// entity: it stayed in the air with the legs and the upper half fell.) g_gripKeepsTop 0 = the legs stay, as before.
+static void G_HeldBodyGripToPieceMP(const gentity_t* ent, const gentity_t* piece)
+{
+	qboolean handed = qfalse;
+	float speed = 0.0f;
+	int i;
+
+	if (!g_gripKeepsTop.integer || !ent || !ent->client || !piece)
+	{
+		return;
+	}
+	for (i = 0; i < level.num_entities && i < ENTITYNUM_WORLD; i++)
+	{
+		gentity_t* holder = &g_entities[i];
+		if (!holder->inuse || !holder->client || holder == ent)
+		{
+			continue;
+		}
+		if (holder->client->ps.fd.forcePowersActive & 1 << FP_GRIP && holder->client->ps.fd.forceGripentity_num == ent->s.number)
+		{
+			holder->client->ps.fd.forceGripentity_num = piece->s.number; // (held from his next frame on, as a part he took up)
+			handed = qtrue;
+		}
+		if (holder->client->ps.fd.forcePowersActive & 1 << FP_GRASP && holder->client->graspEntityNum == ent->s.number + 1)
+		{
+			holder->client->graspEntityNum = piece->s.number + 1;
+			handed = qtrue;
+		}
+	}
+	if (!handed)
+	{
+		return;
+	}
+	// the body is let go, as the grip lets a body go (WP_ForcePowerStop: its own move again), and falls limp - one who was
+	// alive in the grip until this cut has no ragdoll yet: it fell in the pose of the grip and came down standing
+	ent->client->ps.forceGripChangeMovetype = PM_NORMAL;
+	ent->client->ps.userInt3 &= ~(1 << FLAG_RAGHELD);
+	ent->client->ps.eFlags |= EF_RAG;
+	speed = VectorLength(ent->client->ps.velocity);
+	if (speed > 500.0f)
+	{
+		VectorScale(ent->client->ps.velocity, 500.0f / speed, ent->client->ps.velocity);
+	}
+}
+
 void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, const int limb_type)
 {
 	vec3_t new_point = { 0 }, dir = { 0 }, vel = { 0 };
@@ -6374,6 +6422,10 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	}
 
 	trap->LinkEntity((sharedEntity_t*)limb);
+	if (limb_type == G2_MODELPART_WAIST)
+	{
+		G_HeldBodyGripToPieceMP(ent, limb); // (DH 2026-12-03: the upper half stays in the grip)
+	}
 }
 
 void DismembermentTest(gentity_t* self)
@@ -7589,6 +7641,10 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 		}
 	}
 	trap->LinkEntity((sharedEntity_t*)piece);
+	if (SaberSlice_IsTorso(best_bone))
+	{
+		G_HeldBodyGripToPieceMP(ent, piece); // (DH 2026-12-03: the upper half stays in the grip)
+	}
 
 	if (ent->saberSliceCount >= 0 && ent->saberSliceCount < 4)
 	{
