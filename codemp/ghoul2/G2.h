@@ -40,7 +40,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define BONE_ANIM_OVERRIDE_LOOP		0x0010
 #define BONE_ANIM_OVERRIDE_FREEZE	( 0x0040 + BONE_ANIM_OVERRIDE )
 #define BONE_ANIM_BLEND				0x0080
-#define BONE_ANIM_TOTAL				( BONE_ANIM_OVERRIDE | BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND)
+// (MD team, as SP's ghoul2_shared.h) a blend whose old loop keeps running (a change between two walk / run cycles,
+// cgame CG_SetLerpFrameAnimation, cg_gaitBlendRunning); the renderer notes the old loop (tr_ghoul2.cpp)
+#define BONE_ANIM_BLEND_RUNNING		0x10000
+#define BONE_ANIM_TOTAL				( BONE_ANIM_OVERRIDE | BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING)
 
 // defines to setup the
 #define		ENTITY_WIDTH 12

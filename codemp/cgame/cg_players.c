@@ -3915,6 +3915,12 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 					gait_frame = (float)anim_start;
 				}
 			}
+			// SP addc17c / fe07e86: ... and the cycle it comes from keeps running during the blend (Ghoul2 held it on one
+			// frame: the legs mixed a frozen pose into the moving one) - cg_gaitBlendRunning
+			if (cg_gaitBlendRunning.integer)
+			{
+				flags |= BONE_ANIM_BLEND_RUNNING;
+			}
 		}
 
 		animSpeed *= anim_speed_mult;
@@ -3957,6 +3963,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				resume_frame = qtrue;
 			}
 			lf->animationSpeed = anim_speed_mult;
+		}
+
+		// SP PM_SetAnimFinal: the same anim set again at a new playback speed (resume_frame, the walk / run speed follows
+		// the move) goes on from the frame it is at without a blend - with one, every speed change started a new 100 ms
+		// blend, and a walk / run change right after it kept that blend's frozen source instead of its own
+		if (resume_frame)
+		{
+			flags &= ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
 		}
 
 		//vehicles may have torso etc but we only want to animate the root bone

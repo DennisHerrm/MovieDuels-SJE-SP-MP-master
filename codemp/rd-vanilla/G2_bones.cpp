@@ -610,6 +610,11 @@ qboolean G2_Set_Bone_Angles_Matrix(const char* fileName, boneInfo_v& blist, cons
 
 #define DEBUG_G2_TIMING (0)
 
+// (MD team) the running-blend table (tr_ghoul2.cpp): a blend whose old loop runs on (BONE_ANIM_BLEND_RUNNING)
+void G2_NoteRunningBlend(const boneInfo_t& bone, int startFrame, int endFrame, float animSpeed, int refTime, float refFrame);
+void G2_ForgetRunningBlend(const boneInfo_t& bone);
+void G2_StopRunningBlend(boneInfo_t& bone, int time);
+
 // kjk Q-0017: a new blend set while the last blend is still under half done keeps blending from
 // that older pose (still most of what is on screen) instead of popping to the barely started anim.
 static bool G2_KeepBlendSource(const boneInfo_t& bone, const int currentTime)
@@ -660,9 +665,18 @@ qboolean G2_Set_Bone_Anim_Index(boneInfo_v& blist, const int index, const int st
 			{
 				// set the amount of time it's going to take to blend this anim with the last frame of the last one
 				blist[index].blendTime = blendTime;
+				if (!(modFlags & BONE_ANIM_BLEND_RUNNING))
+				{
+					G2_StopRunningBlend(blist[index], currentTime); // (MD team) see G2_StopRunningBlend
+				}
 			}
 			else if (G2_KeepBlendSource(blist[index], currentTime))
 			{
+				// (MD team) a running source keeps running only if the new blend runs too, else it stops where it is now
+				if (!(modFlags & BONE_ANIM_BLEND_RUNNING))
+				{
+					G2_StopRunningBlend(blist[index], currentTime);
+				}
 				blist[index].blendTime = blendTime;
 				blist[index].blendStart = currentTime;
 			}
@@ -727,6 +741,15 @@ qboolean G2_Set_Bone_Anim_Index(boneInfo_v& blist, const int index, const int st
 				// set the amount of time it's going to take to blend this anim with the last frame of the last one
 				blist[index].blendTime = blendTime;
 				blist[index].blendStart = currentTime;
+				// (MD team) the old loop runs on during the blend (BONE_ANIM_BLEND_RUNNING): it is at blendFrame now
+				if (modFlags & BONE_ANIM_BLEND_RUNNING && flags1 & BONE_ANIM_OVERRIDE_LOOP && animSpeed > 0.0f && endFrame1 - startFrame > 1)
+				{
+					G2_NoteRunningBlend(blist[index], startFrame, endFrame1, animSpeed, currentTime, blist[index].blendFrame);
+				}
+				else
+				{
+					G2_ForgetRunningBlend(blist[index]);
+				}
 			}
 		}
 		// hmm, we weren't animating on this bone. In which case disable the blend
@@ -734,7 +757,8 @@ qboolean G2_Set_Bone_Anim_Index(boneInfo_v& blist, const int index, const int st
 		{
 			blist[index].blendFrame = blist[index].blendLerpFrame = 0;
 			blist[index].blendTime = 0;
-			modFlags &= ~BONE_ANIM_BLEND;
+			modFlags &= ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
+			G2_ForgetRunningBlend(blist[index]);
 		}
 	}
 	else
@@ -742,7 +766,8 @@ qboolean G2_Set_Bone_Anim_Index(boneInfo_v& blist, const int index, const int st
 		blist[index].blendFrame = blist[index].blendLerpFrame = 0;
 		blist[index].blendTime = blist[index].blendStart = 0;
 		// we aren't blending, so remove the option to do so
-		modFlags &= ~BONE_ANIM_BLEND;
+		modFlags &= ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
+		G2_ForgetRunningBlend(blist[index]);
 	}
 	// yes, so set the anim data and flags correctly
 	blist[index].endFrame = endFrame;
