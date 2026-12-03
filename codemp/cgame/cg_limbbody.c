@@ -13,6 +13,13 @@ In MP the part's motion is the server's (g_combat.c: its origin, angles, landing
 joints are each client's own: they are run here from where the part is drawn and how it is turned, and the bones of
 the model this client draws are turned. Nothing more is sent; clients may differ a little in how a joint hangs.
 cg_limbLimp 0 = every part one rigid piece, as before.
+
+In the grip (single player ffe1a78) a part hangs on the point of its root that was nearest to the holder's aim when he
+took it, and swings: the server leads the part where the grip wants it, as before (s.heldByClient says who holds it);
+here the held point goes there and the part turns about it - its heavy side comes down, it swings out when it is moved
+and back, and its joints hang on. The swing loses 1.6 of itself per second against the held point. Let go, it is
+drawn back to the server's pose (which flies on as before) within 0.3 s - all but how far it turned about the
+upright, which it keeps (turned so it still lies flat where the server lays it). cg_limbHoldSwing 0 = carried stiff.
 ===========================================================================
 */
 #include "cg_local.h"
@@ -27,6 +34,8 @@ cg_limbLimp 0 = every part one rigid piece, as before.
 #define LB_WATER_DRAG 3.0f
 #define LB_WATER_LIFT 0.8f
 #define LB_HOLD_DRAG 1.6f // per second: what a swing loses against the held part (single player's LIMB_HOLD_DRAG)
+#define LB_HOLD_RATE 8.0f // per second: the held point goes this many times the way that is left (single player's LIMB_HOLD_RATE)
+#define LB_HOLD_BLEND_MS 300 // let go: from how it swung back to where the server has it, over this long
 // the trunk's joints below the chest: no nearer to the point before than this part of the two sticks' length - a bend of
 // about 33 degrees at each (an arm's joint: 0.5, it folds to 60 degrees)
 #define LB_SPINE_FOLD 0.96f
@@ -121,6 +130,20 @@ typedef struct
 	int restSince;
 	int stillSince; // since when the root has not moved
 	qboolean posed;
+	// in the grip (cg_limbHoldSwing): ONE point of the root goes where the server has the part; the part turns about it
+	int heldBy; // the holder it hangs from (his number + 1; 0: it does not hang)
+	int heldPoint;
+	vec3_t heldOff; // the held point against the part's origin (world): what was left when it was taken, going to nothing
+	float quat[4]; // the root's turn as it swings (model space -> world): after the last step ...
+	float quatPrev[4]; // ... and the step before
+	float drawQuat[4]; // as it was drawn last, and where its held point was
+	vec3_t drawPin;
+	// let go: drawn from how it swung back to the server's pose - all but the turn about the upright, which it keeps
+	int blendStart; // 0: not
+	float blendQuat[4]; // the swing's turn against the server's (world, the turn about the upright taken out), when let go
+	vec3_t blendMove; // the held point against where the server has that point, when let go
+	qboolean yawKept;
+	float yawQuat[4]; // the turn about the upright it kept from the swing (world): drawn turned so about its root's centre
 } lbBody_t;
 
 static lbBody_t lb_bodies[LB_COUNT];
@@ -284,6 +307,17 @@ static void LB_QuatBlend(const float* a, const float* b, const float f, float* o
 	{
 		out[k] /= len;
 	}
+}
+
+// out = a x b: the matrix of 'out' is a's matrix times b's (w x y z)
+static void LB_QuatMul(const float* a, const float* b, float* out)
+{
+	const float r[4] = {
+		a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+		a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+		a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+		a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0] };
+	memcpy(out, r, sizeof r);
 }
 
 static void LB_Lerp(const vec3_t a, const float f, const vec3_t b, vec3_t out)
@@ -919,9 +953,10 @@ static qboolean LB_SpineLimit(const lbBody_t* b, const int i, vec3_t to)
 }
 
 // the points that hang: each at its stick's length from its parent - a parent that hangs gives way too, the lighter one
-// more; the root is where the server has the part and does not give - and no nearer to the point before the parent
-// than a joint can fold (a joint of the trunk: LB_SpineLimit)
-static void LB_Sticks(lbBody_t* b)
+// more; the root is where the server has the part and does not give (in the grip it swings by itself: it gives as
+// much as it is lighter, LB_Match puts it back into shape) - and no nearer to the point before the parent than a joint
+// can fold (a joint of the trunk: LB_SpineLimit)
+static void LB_Sticks(lbBody_t* b, const qboolean root_gives)
 {
 	for (int i = 0; i < b->count; i++)
 	{
@@ -939,7 +974,14 @@ static void LB_Sticks(lbBody_t* b)
 			b->pos[i][2] -= b->length[i];
 			continue;
 		}
-		mine = b->parent[p] < 0 ? 1.0f : b->mass[p] / (b->mass[p] + b->mass[i]);
+		if (b->parent[p] < 0)
+		{
+			mine = root_gives ? b->rootMass / (b->rootMass + b->mass[i]) : 1.0f;
+		}
+		else
+		{
+			mine = b->mass[p] / (b->mass[p] + b->mass[i]);
+		}
 		off = (len - b->length[i]) / len;
 		VectorMA(b->pos[i], -off * mine, d, b->pos[i]);
 		VectorMA(b->pos[p], off * (1.0f - mine), d, b->pos[p]);
@@ -990,22 +1032,99 @@ static qboolean LB_Unstick(const centity_t* cent, vec3_t point, const float radi
 	return qfalse;
 }
 
+// In the grip: the root's points back into its shape, turned about the held point 'pin' (at 'pin_at') - the turn that
+// fits their places best, taken out step by step from the turn it had (single player's LimbBody_Match in the grip: the
+// part turns about the held point as its other points go, a pendulum).
+static void LB_Match(lbBody_t* b, const vec3_t pin_at, const int pin)
+{
+	float a[3][3], m[3][3];
+	memset(a, 0, sizeof a);
+	for (int i = 0; i < b->count; i++)
+	{
+		vec3_t d, at_rest;
+		if (b->parent[i] >= 0)
+		{
+			continue; // it hangs (LB_Sticks)
+		}
+		VectorSubtract(b->pos[i], pin_at, d);
+		VectorSubtract(b->rest[i], b->rest[pin], at_rest);
+		for (int r = 0; r < 3; r++)
+		{
+			for (int c = 0; c < 3; c++)
+			{
+				a[r][c] += b->mass[i] * d[r] * at_rest[c];
+			}
+		}
+	}
+	for (int iter = 0; iter < 4; iter++)
+	{
+		vec3_t omega = { 0.0f, 0.0f, 0.0f };
+		float dots = 0.0f, angle, half, s, len;
+		float dq[4], nq[4];
+		LB_QuatMatrix(b->quat, m);
+		for (int c = 0; c < 3; c++)
+		{
+			const vec3_t rc = { m[0][c], m[1][c], m[2][c] };
+			const vec3_t ac = { a[0][c], a[1][c], a[2][c] };
+			vec3_t cross;
+			CrossProduct(rc, ac, cross);
+			VectorAdd(omega, cross, omega);
+			dots += DotProduct(rc, ac);
+		}
+		VectorScale(omega, 1.0f / (fabsf(dots) + 1.0e-9f), omega);
+		angle = VectorNormalize(omega);
+		if (angle < 1.0e-6f)
+		{
+			break;
+		}
+		half = angle * 0.5f;
+		s = sinf(half);
+		dq[0] = cosf(half);
+		dq[1] = omega[0] * s;
+		dq[2] = omega[1] * s;
+		dq[3] = omega[2] * s;
+		LB_QuatMul(dq, b->quat, nq);
+		len = sqrtf(nq[0] * nq[0] + nq[1] * nq[1] + nq[2] * nq[2] + nq[3] * nq[3]);
+		for (int k = 0; k < 4; k++)
+		{
+			b->quat[k] = nq[k] / len;
+		}
+	}
+	LB_QuatMatrix(b->quat, m);
+	for (int i = 0; i < b->count; i++)
+	{
+		if (b->parent[i] < 0)
+		{
+			vec3_t at_rest, turned;
+			VectorSubtract(b->rest[i], b->rest[pin], at_rest);
+			LB_Turn(m, at_rest, turned);
+			VectorAdd(pin_at, turned, b->pos[i]);
+		}
+	}
+}
+
 // one step of the joints: the root's points where the part is drawn at that moment ('m', 'centre'); the others fall,
 // swing out (held: losing 1.6 of their way against the root's per second), hang on their sticks and are stopped by the
-// world
+// world. In the grip as a pendulum ('pin' >= 0): the root swings too - every point falls and swings, the held point is
+// at 'pin_at', the root turns about it (its turn is b->quat) and its other points are stopped by the world as well.
 static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], const vec3_t centre, const vec3_t root_step, const qboolean held,
-	const qboolean wet, const float gravity)
+	const qboolean wet, const float gravity, const int pin, const vec3_t pin_at)
 {
 	const float h = LB_STEP;
-	vec3_t prev[LB_POINTS], want[LB_POINTS], aim[LB_POINTS], normal[LB_POINTS];
+	vec3_t prev[LB_POINTS], want[LB_POINTS], aim[LB_POINTS], normal[LB_POINTS], pin_step = { 0.0f, 0.0f, 0.0f }, root_at;
 	qboolean hit[LB_POINTS];
-	float all_mass = 0.0f, held_mass = 0.0f, share;
+	float all_mass = 0.0f, held_mass = 0.0f, share, root_m[3][3];
 	memset(hit, 0, sizeof hit);
+	memset(aim, 0, sizeof aim);
+	if (pin >= 0)
+	{
+		VectorSubtract(pin_at, b->pos[pin], pin_step);
+	}
 	for (int i = 0; i < b->count; i++)
 	{
 		VectorCopy(b->pos[i], prev[i]);
 		VectorClear(want[i]);
-		if (b->parent[i] < 0)
+		if (b->parent[i] < 0 && pin < 0)
 		{
 			vec3_t turned;
 			LB_Turn(m, b->rest[i], turned);
@@ -1013,11 +1132,13 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 			continue;
 		}
 		VectorSubtract(b->pos[i], b->old[i], want[i]);
-		if (held)
+		if (held || pin >= 0)
 		{
+			// the swing dies down: what a point goes AGAINST the held part loses a part of itself (carried along, nothing)
+			const float* along = pin >= 0 ? pin_step : root_step;
 			vec3_t against;
-			VectorSubtract(want[i], root_step, against);
-			VectorMA(root_step, 1.0f - LB_HOLD_DRAG * h, against, want[i]);
+			VectorSubtract(want[i], along, against);
+			VectorMA(along, 1.0f - LB_HOLD_DRAG * h, against, want[i]);
 		}
 		if (wet)
 		{
@@ -1032,13 +1153,21 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 	}
 	for (int round = 0; round < 2; round++)
 	{
-		LB_Sticks(b);
+		if (pin >= 0)
+		{
+			LB_Match(b, pin_at, pin);
+		}
+		LB_Sticks(b, pin >= 0 ? qtrue : qfalse);
+		if (pin >= 0)
+		{
+			VectorCopy(pin_at, b->pos[pin]); // (a stick that hangs on the held point has pulled at it)
+		}
 		for (int i = 0; i < b->count; i++)
 		{
 			const float r = b->radius[i];
 			const vec3_t mins = { -r, -r, -r }, maxs = { r, r, r };
 			trace_t tr;
-			if (b->parent[i] < 0)
+			if ((b->parent[i] < 0 && pin < 0) || i == pin)
 			{
 				continue; // (the server's)
 			}
@@ -1119,7 +1248,7 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 	// they are few
 	for (int i = 0; i < b->count; i++)
 	{
-		if (b->parent[i] >= 0)
+		if (b->parent[i] >= 0 || pin >= 0)
 		{
 			all_mass += b->mass[i];
 			held_mass += hit[i] ? b->mass[i] : 0.0f;
@@ -1127,10 +1256,23 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 	}
 	share = held_mass > 0.0f ? (all_mass / held_mass > 6.0f ? 6.0f : all_mass / held_mass) : 1.0f;
 	b->touching = qfalse;
+	// the root it is against: where the server has it - or, swinging, turned as it swings, about its held point
+	if (pin >= 0)
+	{
+		vec3_t turned;
+		LB_QuatMatrix(b->quat, root_m);
+		LB_Turn(root_m, b->rest[pin], turned);
+		VectorSubtract(pin_at, turned, root_at);
+	}
+	else
+	{
+		memcpy(root_m, m, sizeof root_m);
+		VectorCopy(centre, root_at);
+	}
 	for (int i = 0; i < b->count; i++)
 	{
 		vec3_t off;
-		if (b->parent[i] < 0 || !hit[i])
+		if ((b->parent[i] < 0 && pin < 0) || !hit[i])
 		{
 			VectorCopy(prev[i], b->old[i]);
 		}
@@ -1154,8 +1296,8 @@ static void LB_Step(const centity_t* cent, lbBody_t* b, const float m[3][3], con
 			VectorSubtract(b->pos[i], next, b->old[i]);
 		}
 		// where it is against the root, for the bones
-		VectorSubtract(b->pos[i], centre, off);
-		LB_TurnBack(m, off, b->conf[i]);
+		VectorSubtract(b->pos[i], root_at, off);
+		LB_TurnBack(root_m, off, b->conf[i]);
 	}
 }
 
@@ -1363,6 +1505,166 @@ static lbBody_t* LB_Alloc(const centity_t* cent)
 	return b;
 }
 
+// ---------------------------------------------------------------- in the grip
+// where the holder looks from and to (as the server's grip has it: his eye and his view)
+static qboolean LB_HolderAim(const int holder, vec3_t eye, vec3_t fwd)
+{
+	const int n = holder - 1;
+	if (n < 0 || n >= MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+	if (cg.snap && n == cg.snap->ps.clientNum)
+	{
+		VectorCopy(cg.predictedPlayerState.origin, eye);
+		eye[2] += cg.predictedPlayerState.viewheight;
+		AngleVectors(cg.predictedPlayerState.viewangles, fwd, NULL, NULL);
+		return qtrue;
+	}
+	if (!cg_entities[n].currentValid)
+	{
+		return qfalse;
+	}
+	VectorCopy(cg_entities[n].lerpOrigin, eye);
+	eye[2] += DEFAULT_VIEWHEIGHT;
+	AngleVectors(cg_entities[n].lerpAngles, fwd, NULL, NULL);
+	return qtrue;
+}
+
+// The root's turn and centre as it is drawn at a moment when the server has it at 'q_srv' / 'c_srv': where the server
+// has it, turned about the upright as much as it was when it was let go - and, let go a moment ago, on its way there
+// from how it swung (the rest of the swing's turn and the held point's place against the server's, going to nothing).
+static void LB_RootDrawn(const lbBody_t* b, const int t, const float* q_srv, const vec3_t c_srv, float* q_out, vec3_t c_out)
+{
+	static const float none[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+	float off[4], base[4], m[3][3];
+	vec3_t turned, pin_at;
+	const float f = b->blendStart ? 1.0f - (float)(t - b->blendStart) / (float)LB_HOLD_BLEND_MS : 0.0f;
+	if (b->yawKept)
+	{
+		LB_QuatMul(b->yawQuat, q_srv, base);
+	}
+	else
+	{
+		memcpy(base, q_srv, sizeof base);
+	}
+	if (f <= 0.0f || b->heldPoint < 0 || b->heldPoint >= b->count)
+	{
+		memcpy(q_out, base, sizeof base);
+		VectorCopy(c_srv, c_out);
+		return;
+	}
+	LB_QuatBlend(none, b->blendQuat, f > 1.0f ? 1.0f : f, off);
+	LB_QuatMul(off, base, q_out);
+	LB_QuatMatrix(base, m);
+	LB_Turn(m, b->rest[b->heldPoint], turned);
+	VectorAdd(c_srv, turned, pin_at);
+	VectorMA(pin_at, f > 1.0f ? 1.0f : f, b->blendMove, pin_at);
+	LB_QuatMatrix(q_out, m);
+	LB_Turn(m, b->rest[b->heldPoint], turned);
+	VectorSubtract(pin_at, turned, c_out);
+}
+
+// Taken up (or by another): it hangs on the point of its root nearest to his aim (single player's G_LimbHoldTo), from
+// how it is drawn now; that point goes where the server has the part's origin.
+static void LB_Take(const centity_t* cent, lbBody_t* b, const int holder, const float* q_srv, const vec3_t c_srv)
+{
+	float q[4], m[3][3], nearest = 0.0f;
+	vec3_t c, eye, fwd;
+	const qboolean aim = LB_HolderAim(holder, eye, fwd);
+	int point = -1;
+	LB_RootDrawn(b, cg.time, q_srv, c_srv, q, c);
+	LB_QuatMatrix(q, m);
+	for (int i = 0; i < b->count; i++)
+	{
+		vec3_t at, turned, d, off;
+		float beside;
+		if (b->parent[i] >= 0)
+		{
+			continue; // it hangs: the part is taken by its root
+		}
+		LB_Turn(m, b->rest[i], turned);
+		VectorAdd(c, turned, at);
+		if (aim)
+		{
+			VectorSubtract(at, eye, d);
+			VectorMA(d, -DotProduct(d, fwd), fwd, off);
+			beside = VectorLength(off);
+		}
+		else
+		{
+			beside = Distance(at, cent->lerpOrigin);
+		}
+		if (point < 0 || beside < nearest)
+		{
+			nearest = beside;
+			point = i;
+		}
+	}
+	if (point < 0)
+	{
+		return;
+	}
+	b->heldBy = holder;
+	b->heldPoint = point;
+	b->blendStart = 0;
+	memcpy(b->quat, q, sizeof q);
+	memcpy(b->quatPrev, q, sizeof q);
+	memcpy(b->drawQuat, q, sizeof q);
+	for (int i = 0; i < b->count; i++)
+	{
+		if (b->parent[i] < 0)
+		{
+			vec3_t turned;
+			LB_Turn(m, b->rest[i], turned);
+			VectorAdd(c, turned, b->pos[i]);
+			VectorCopy(b->pos[i], b->old[i]);
+		}
+	}
+	VectorCopy(b->pos[point], b->drawPin);
+	VectorSubtract(b->pos[point], cent->lerpOrigin, b->heldOff);
+	b->asleep = qfalse;
+	b->restSince = 0;
+}
+
+// Let go: drawn back from how it swung to where the server has it (which flies on as it went). The swing's turn
+// against the server's is split: what turns it about the upright it keeps from now on (a part that hangs turns freely
+// about the upright - it may have turned right round -, and turned so it still lies on the floor where the server lays
+// it); the rest of it and its held point's place against the server's go to nothing within LB_HOLD_BLEND_MS.
+static void LB_LetGo(lbBody_t* b, const float* q_srv, const vec3_t c_srv)
+{
+	const float back[4] = { q_srv[0], -q_srv[1], -q_srv[2], -q_srv[3] };
+	float whole[4], base[4], m[3][3], len;
+	vec3_t turned, pin_srv;
+	LB_QuatMul(b->drawQuat, back, whole);
+	len = sqrtf(whole[0] * whole[0] + whole[3] * whole[3]);
+	if (len > 0.001f)
+	{
+		const float yaw_back[4] = { whole[0] / len, 0.0f, 0.0f, -whole[3] / len };
+		b->yawQuat[0] = whole[0] / len;
+		b->yawQuat[1] = 0.0f;
+		b->yawQuat[2] = 0.0f;
+		b->yawQuat[3] = whole[3] / len;
+		b->yawKept = qtrue;
+		LB_QuatMul(whole, yaw_back, b->blendQuat);
+		LB_QuatMul(b->yawQuat, q_srv, base);
+	}
+	else
+	{
+		// (turned over about a level line: nothing of it turns about the upright)
+		b->yawKept = qfalse;
+		memcpy(b->blendQuat, whole, sizeof whole);
+		memcpy(base, q_srv, sizeof base);
+	}
+	LB_QuatMatrix(base, m);
+	LB_Turn(m, b->rest[b->heldPoint], turned);
+	VectorAdd(c_srv, turned, pin_srv);
+	VectorSubtract(b->drawPin, pin_srv, b->blendMove);
+	b->blendStart = cg.time;
+	b->heldBy = 0;
+}
+
+
 
 
 // a new model for this entity number (a new part, or this one made again): its body is not the old one's
@@ -1383,11 +1685,11 @@ cent->lerpAngles: its joints are run up to now and its bones turned.
 void CG_LimbBodyFrame(centity_t* cent)
 {
 	lbBody_t* b;
-	float m[3][3], quat_now[4];
-	vec3_t centre_now, turned;
-	qboolean held, moved, wet;
+	float m[3][3], quat_now[4], draw_m[3][3];
+	vec3_t centre_now, turned, draw_centre;
+	qboolean held, moved, wet, can_swing, own_pose = qfalse;
 	float gravity, fastest = 0.0f, frac;
-	int steps = 0;
+	int steps = 0, holder;
 	vec3_t conf[LB_POINTS];
 
 	if (!cent || !cent->ghoul2)
@@ -1445,7 +1747,14 @@ void CG_LimbBodyFrame(centity_t* cent)
 	{
 		LB_Settle(cent, b);
 	}
-	if (!b->limp)
+	// (in the grip a part swings even if nothing of it hangs - a head: once its pose is known)
+	holder = cent->currentState.heldByClient;
+	can_swing = cg_limbHoldSwing.integer && b->count >= 2 && !b->wantLimp ? qtrue : qfalse;
+	if (!cg_limbHoldSwing.integer)
+	{
+		b->yawKept = qfalse; // (switched off: drawn where the server has it)
+	}
+	if (!b->limp && !(can_swing && (holder || b->heldBy || b->blendStart)) && !b->yawKept)
 	{
 		return;
 	}
@@ -1455,7 +1764,7 @@ void CG_LimbBodyFrame(centity_t* cent)
 	LB_MatrixQuat(m, quat_now);
 	LB_Turn(m, b->centre, turned);
 	VectorAdd(cent->lerpOrigin, turned, centre_now);
-	held = cent->currentState.heldByClient ? qtrue : qfalse;
+	held = holder ? qtrue : qfalse;
 	if (!b->running || cg.time - b->stepTime > 250 || cg.time < b->stepTime)
 	{
 		// (set going, or not drawn for a while: from the pose it had)
@@ -1474,8 +1783,23 @@ void CG_LimbBodyFrame(centity_t* cent)
 		b->poseWasTime = cg.time;
 		memcpy(b->quatWas, quat_now, sizeof b->quatWas);
 		VectorCopy(centre_now, b->centreWas);
+		b->heldBy = 0;
+		b->blendStart = 0;
 	}
-	moved = Distance(centre_now, b->centreWas) > 0.05f
+	// in the grip: taken up (or by another) - it hangs on the point nearest to his aim; let go - drawn back to the server's pose
+	if (can_swing && holder && b->heldBy != holder)
+	{
+		LB_Take(cent, b, holder, quat_now, centre_now);
+	}
+	else if (b->heldBy && (!holder || !can_swing))
+	{
+		LB_LetGo(b, quat_now, centre_now);
+	}
+	if (b->blendStart && cg.time - b->blendStart >= LB_HOLD_BLEND_MS)
+	{
+		b->blendStart = 0;
+	}
+	moved = Distance(centre_now, b->centreWas) > 0.05f || b->blendStart
 		|| fabsf(quat_now[0] * b->quatWas[0] + quat_now[1] * b->quatWas[1] + quat_now[2] * b->quatWas[2] + quat_now[3] * b->quatWas[3]) < 0.99999f;
 	if (moved || held)
 	{
@@ -1505,7 +1829,27 @@ void CG_LimbBodyFrame(centity_t* cent)
 		VectorSubtract(centre_now, b->centreWas, step);
 		VectorScale(step, (float)LB_STEP_MS / (float)(cg.time > b->poseWasTime ? cg.time - b->poseWasTime : LB_STEP_MS), step);
 		memcpy(b->confPrev, b->conf, sizeof b->confPrev);
-		LB_Step(cent, b, mt, c, step, held, wet, gravity);
+		if (b->heldBy)
+		{
+			// swinging: its held point goes where the server has the part's origin (what was left between them when it
+			// was taken goes as fast as single player's held point goes to the grip), the root turns about it
+			const float keep = 1.0f - LB_HOLD_RATE * LB_STEP;
+			vec3_t pin_at;
+			LB_Turn(mt, b->centre, turned);
+			VectorSubtract(c, turned, pin_at);
+			VectorScale(b->heldOff, keep > 0.0f ? keep : 0.0f, b->heldOff);
+			VectorAdd(pin_at, b->heldOff, pin_at);
+			memcpy(b->quatPrev, b->quat, sizeof b->quatPrev);
+			LB_Step(cent, b, mt, c, step, qtrue, wet, gravity, b->heldPoint, pin_at);
+		}
+		else
+		{
+			float qr[4], mr[3][3];
+			vec3_t cr;
+			LB_RootDrawn(b, t, q, c, qr, cr);
+			LB_QuatMatrix(qr, mr);
+			LB_Step(cent, b, mr, cr, step, held, wet, gravity, -1, NULL);
+		}
 		b->stepTime = t;
 		if (++steps >= 10)
 		{
@@ -1553,14 +1897,44 @@ void CG_LimbBodyFrame(centity_t* cent)
 	{
 		LB_Lerp(b->confPrev[i], frac, b->conf[i], conf[i]);
 	}
+	// the root as it is drawn: where the server has the part - in the grip turned as it swings (between its last two
+	// steps) on its held point where the server has the part now; let go, on its way back (and turned about the upright
+	// as it was let go)
+	if (b->heldBy)
+	{
+		LB_QuatBlend(b->quatPrev, b->quat, frac, b->drawQuat);
+		LB_QuatMatrix(b->drawQuat, draw_m);
+		VectorAdd(cent->lerpOrigin, b->heldOff, b->drawPin);
+		LB_Turn(draw_m, b->rest[b->heldPoint], turned);
+		VectorSubtract(b->drawPin, turned, draw_centre);
+		own_pose = qtrue;
+	}
+	else if (b->blendStart || b->yawKept)
+	{
+		float q[4];
+		LB_RootDrawn(b, cg.time, quat_now, centre_now, q, draw_centre);
+		LB_QuatMatrix(q, draw_m);
+		own_pose = qtrue;
+	}
+	else
+	{
+		memcpy(draw_m, m, sizeof draw_m);
+		VectorCopy(centre_now, draw_centre);
+	}
 	LB_Pose(cent, b, (const vec3_t*)conf);
 	{
-		// a trunk whose spine is bent: the model is drawn so that its chest is where the part is
+		// a trunk whose spine is bent: the model is drawn so that its chest is where the root is
 		vec3_t origin, angles;
-		if (LB_SpineDrawn(b, (const vec3_t*)conf, m, centre_now, origin, angles))
+		if (LB_SpineDrawn(b, (const vec3_t*)conf, draw_m, draw_centre, origin, angles))
 		{
 			VectorCopy(origin, cent->lerpOrigin);
 			VectorCopy(angles, cent->lerpAngles);
+		}
+		else if (own_pose)
+		{
+			LB_Turn(draw_m, b->centre, turned);
+			VectorSubtract(draw_centre, turned, cent->lerpOrigin);
+			LB_MatrixAngles(draw_m, cent->lerpAngles);
 		}
 	}
 }
