@@ -2897,9 +2897,15 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			return;
 		}
 	}
-	// the same angles and origin the ragdoll and the player model use (CG_RagDoll)
-	trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body->lerpOrigin, cg.time,
-		cgs.game_models, body->modelScale);
+	// the same angles and origin the ragdoll and the player model use (CG_RagDoll; a held body that swings is drawn
+	// where its ragdoll was put, CG_RagGripSwingPlace - DH 2026-12-03, as single player 02b2c22)
+	{
+		vec3_t body_org = { 0 };
+		VectorCopy(body->lerpOrigin, body_org);
+		CG_RagGripSwingPlace(body, body_org);
+		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body_org, cg.time,
+			cgs.game_models, body->modelScale);
+	}
 	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, org);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_X, axis[0]);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_Y, axis[1]);

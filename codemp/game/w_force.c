@@ -2690,6 +2690,38 @@ static qboolean ForceGripCorpse(const gentity_t* self, vec3_t from, vec3_t to)
 	return qtrue;
 }
 
+// DH 2026-12-03 (as single player b811e6f + ff4e2e2): a dead body held by Force Grip or Force Grasp tells the clients
+// so (FLAG_RAGHELD in its userInt3): their ragdoll lets it hang by the head and swing (cg_players.c CG_RagGripSwing).
+// Marked every frame it is held, taken off a little after the last (WP_RagHeldExpire, every server frame).
+static int s_ragHeldUntil[MAX_GENTITIES];
+
+static void WP_RagHeldMark(gentity_t* body)
+{
+	if (g_ragGripHang.integer && body && body->client && body->s.number >= 0 && body->s.number < MAX_GENTITIES)
+	{
+		body->client->ps.userInt3 |= 1 << FLAG_RAGHELD;
+		s_ragHeldUntil[body->s.number] = level.time + 150;
+	}
+}
+
+void WP_RagHeldExpire(void)
+{
+	int i;
+	for (i = 0; i < level.num_entities && i < MAX_GENTITIES; i++)
+	{
+		gentity_t* body = &g_entities[i];
+		if (!body->inuse || !body->client || !(body->client->ps.userInt3 & 1 << FLAG_RAGHELD))
+		{
+			continue;
+		}
+		if (s_ragHeldUntil[i] <= level.time || s_ragHeldUntil[i] > level.time + 1000 || body->health > 0)
+		{
+			body->client->ps.userInt3 &= ~(1 << FLAG_RAGHELD);
+			s_ragHeldUntil[i] = 0;
+		}
+	}
+}
+
 // held: the body goes to a spot in front of the gripper (further with the grip level) and floats there
 static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t forcePower)
 {
@@ -2705,9 +2737,27 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 	}
 	VectorCopy(self->client->ps.origin, eye);
 	eye[2] += self->client->ps.viewheight;
-	AngleVectors(self->client->ps.viewangles, fwd, NULL, NULL);
-	VectorMA(eye, reach, fwd, goal);
-	goal[2] -= 16.0f; // the body's origin is about its middle: it hangs at chest height
+	if (g_ragGripHang.integer)
+	{
+		// DH 2026-12-03 (as single player's grip: the held one's HEAD goes to the hold point, aimed 10 degrees over the
+		// view from the raised hand): a held dead body hangs by its head there (the clients' ragdoll, cg_players.c
+		// CG_RagGripSwing), its origin a little under it. Its origin used to go 16 under the view: it hung low, the
+		// feet in the floor.
+		vec3_t angles = { 0 };
+		VectorCopy(self->client->ps.viewangles, angles);
+		angles[PITCH] -= 10.0f;
+		AngleVectors(angles, fwd, NULL, NULL);
+		VectorCopy(eye, goal);
+		goal[2] -= 12.0f; // (his raised hand)
+		VectorMA(goal, reach, fwd, goal);
+		goal[2] -= 8.0f;
+	}
+	else
+	{
+		AngleVectors(self->client->ps.viewangles, fwd, NULL, NULL);
+		VectorMA(eye, reach, fwd, goal);
+		goal[2] -= 16.0f; // the body's origin is about its middle: it hangs at chest height
+	}
 	if (goal[2] < eye[2] - 40.0f)
 	{
 		goal[2] = eye[2] - 40.0f; // lifted first (DH 2026-12-03): looking at a body on the floor, the spot lay in the floor
@@ -2770,6 +2820,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			}
 		}
 	}
+	WP_RagHeldMark(body);
 }
 
 // DH 2026-12-03 (as single player wp_saber.cpp WP_GripFindLimb / WP_GripHoldLimb / WP_GripDropLimb, 41fed04, 40ed9b2,

@@ -2287,6 +2287,7 @@ qhandle_t CG_StatusHandle(int task);
 // cg_player.c
 //
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles);
+qboolean CG_RagGripSwingPlace(const centity_t* cent, vec3_t place); // a held body that swings: where it is drawn (DH 2026-12-03)
 qboolean CG_G2TraceCollide(trace_t* tr, const vec3_t mins, const vec3_t maxs, const vec3_t last_valid_start, const vec3_t last_valid_end);
 void CG_AddGhoul2Mark(int shader, float size, vec3_t start, vec3_t end, int entnum,
 	vec3_t entposition, float entangle, void* ghoul2, vec3_t scale, int life_time);
