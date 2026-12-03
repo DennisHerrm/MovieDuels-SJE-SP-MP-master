@@ -6955,6 +6955,16 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 			tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
 			tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
 		}
+		// DH 2026-12-03: and the colours, the mean of the two ends. The saber cut's seam band on cut cloth is drawn in
+		// vertex colours (rgbGen / alphaGen vertex): a new point had whatever an earlier batch had left at its place in
+		// tess, so parts of the band came out grey or in another surface's colours, depending on what was drawn before
+		for (int x = 0; x < 4; x++)
+		{
+			tess.vertexColors[v][x] = static_cast<byte>((tess.vertexColors[a][x] + tess.vertexColors[b][x] + 1) >> 1);
+			tess.vertexAlphas[v][x] = static_cast<byte>((tess.vertexAlphas[a][x] + tess.vertexAlphas[b][x] + 1) >> 1);
+			tess.svars.colors[v][x] = static_cast<byte>((tess.svars.colors[a][x] + tess.svars.colors[b][x] + 1) >> 1);
+		}
+		tess.vertexDlightBits[v] = tess.vertexDlightBits[a] | tess.vertexDlightBits[b];
 		hKey[h] = key;
 		hVal[h] = v;
 		hUsed[nUsed++] = static_cast<int>(h);
