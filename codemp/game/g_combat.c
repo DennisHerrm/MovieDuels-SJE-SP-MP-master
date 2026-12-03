@@ -5712,6 +5712,82 @@ void G_LimbFeet(const gentity_t* ent)
 	}
 }
 
+// --- DH 2026-12-03, as single player (wp_saber.cpp WP_GripHoldLimb / WP_GripDropLimb): a part held by Force Grip or
+// Force Grasp (w_force.c DoGripLimbMP). It is moved HERE, every frame it is held, with its own trace, while its own
+// physics rests (genericValue2 = until when it counts as held, genericValue3 = the last frame it was moved). ---
+qboolean G_LimbIsPartMP(const gentity_t* ent)
+{
+	return ent && ent->inuse && !ent->client && ent->think == LimbThink && ent->classname && !Q_stricmp(ent->classname, "playerlimb")
+		? qtrue : qfalse;
+}
+
+// it comes to 'to' quickly (8 / s, at most 500 u/s); against a wall or the floor it is held there, not thrown on
+void G_LimbHoldMP(gentity_t* limb, const vec3_t to)
+{
+	trace_t tr = { 0 };
+	vec3_t vel = { 0 }, next = { 0 };
+	float speed = 0.0f;
+	int ms = level.time - limb->genericValue3, lift = 0;
+	if (!G_LimbIsPartMP(limb) || ms == 0)
+	{
+		return;
+	}
+	if (ms < 0 || ms > 100)
+	{
+		ms = 50; // the first frame of this hold
+	}
+	limb->genericValue3 = level.time;
+	VectorSubtract(to, limb->r.currentOrigin, vel);
+	VectorScale(vel, 8.0f, vel);
+	speed = VectorLength(vel);
+	if (speed > 500.0f)
+	{
+		VectorScale(vel, 500.0f / speed, vel);
+	}
+	VectorMA(limb->r.currentOrigin, ms * 0.001f, vel, next);
+	trap->Trace(&tr, limb->r.currentOrigin, limb->r.mins, limb->r.maxs, next, limb->s.number, limb->clipmask, qfalse, 0, 0);
+	for (lift = 4; lift <= 16 && (tr.startsolid || tr.allsolid); lift += 4)
+	{
+		// (its box can sit in the floor where it lay: from where it is free)
+		vec3_t from = { 0 };
+		VectorCopy(limb->r.currentOrigin, from);
+		from[2] += (float)lift;
+		trap->Trace(&tr, from, limb->r.mins, limb->r.maxs, next, limb->s.number, limb->clipmask, qfalse, 0, 0);
+	}
+	if (!tr.startsolid && !tr.allsolid)
+	{
+		G_SetOrigin(limb, tr.endpos);
+		trap->LinkEntity((sharedEntity_t*)limb);
+	}
+	if (tr.fraction < 1.0f)
+	{
+		VectorClear(vel);
+	}
+	VectorCopy(vel, limb->epVelocity); // what it flies on with when it is let go
+	limb->genericValue2 = level.time + 200;
+	limb->genericValue6 = 1;
+	limb->genericValue7 = 0;
+	limb->genericValue8 = 0;
+	limb->genericValue9 = 0;
+	limb->genericValue10 = level.time;
+	limb->s.groundEntityNum = ENTITYNUM_NONE;
+	if (limb->speed < level.time + 6000)
+	{
+		limb->speed = level.time + 6000; // it does not vanish in the grip
+	}
+}
+
+// let go by either power: its own physics again, thrown where it was going, tumbling
+void G_LimbDropMP(gentity_t* limb)
+{
+	if (!G_LimbIsPartMP(limb) || limb->genericValue2 <= 0)
+	{
+		return;
+	}
+	limb->genericValue2 = 0;
+	G_LimbSetGoingMP(limb);
+}
+
 static void G_LimbPhysMP(gentity_t* ent)
 {
 	const float gravity = g_gravity.value > 0.0f ? g_gravity.value : 800.0f;
@@ -6005,7 +6081,7 @@ static void LimbThink(gentity_t* ent)
 		ent->attackDebounceTime = level.time + 100;
 	}
 
-	if (ent->genericValue5 <= level.time)
+	if (ent->genericValue5 <= level.time && ent->genericValue2 <= level.time) // (not while it is held in a grip: G_LimbHoldMP)
 	{
 		const float gravity = 3.0f;
 		//this will be every frame by standard, but we want to compensate in case sv_fps is not 20.
