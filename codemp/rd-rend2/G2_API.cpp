@@ -1779,6 +1779,22 @@ qboolean G2_SetBoneIKState(CGhoul2Info_v& ghoul2, const int time, const char* bo
 
 qboolean G2API_SetBoneIKState(CGhoul2Info_v& ghoul2, const int time, const char* boneName, const int ikState, sharedSetBoneIKStateParams_t* params)
 {
+	if (ikState == IKS_FOOT_IK)
+	{
+		// (MD team) foot IK numbers from the MP cgame (cg_players.c CG_FootIK; q_shared.h IKS_FOOT_IK): the matrix of SP's
+		// G2API_SetBoneAnglesMatrix(..., BONE_FOOT_IK) call, row by row in pcjMins, pcjMaxs, origin, angles
+		if (!boneName || !params || !ghoul2.size() || !ghoul2[0].mFileName[0])
+		{
+			return qfalse;
+		}
+		const float* from[4] = { params->pcjMins, params->pcjMaxs, params->origin, params->angles };
+		mdxaBone_t matrix;
+		for (int k = 0; k < 12; k++)
+		{
+			matrix.matrix[k / 4][k % 4] = from[k / 3][k % 3];
+		}
+		return G2API_SetBoneAnglesMatrix(&ghoul2[0], boneName, matrix, BONE_FOOT_IK, nullptr, 0, time);
+	}
 	return G2_SetBoneIKState(ghoul2, time, boneName, ikState, params);
 }
 

@@ -338,4 +338,15 @@ XCVAR_DEF(cg_outcastpusheffect, "1", NULL, CVAR_ARCHIVE) // SP Push Effect: 0 JK
 XCVAR_DEF(cg_lightningFxInterval, "50", NULL, CVAR_ARCHIVE) // force lightning (DH 2026-11-02): ms between new copies of the bolt effect from the hands (fewer overlapping lines); 16 = as before
 XCVAR_DEF(cg_lightningMarks, "1", NULL, CVAR_ARCHIVE) // force lightning leaves fading scorch marks on walls and burn marks on bodies (DH 2026-11-02); 0 = off
 XCVAR_DEF(cg_lightningMarkInterval, "100", NULL, CVAR_ARCHIVE) // ms between lightning scorch marks per caster
+XCVAR_DEF(cg_footIK, "1", NULL, CVAR_ARCHIVE) // a figure's feet sit on the ground under them (cg_players.c CG_FootIK, SP cg_footIK; 0 = off; the server's bg_footIK 0 turns it off too)
+XCVAR_DEF(cg_footIKMove, "1", NULL, CVAR_ARCHIVE) // ... also while he walks / runs
+XCVAR_DEF(cg_footIKTilt, "1", NULL, CVAR_ARCHIVE) // ... the foot lies along a slope
+XCVAR_DEF(cg_footIKRange, "1500", NULL, CVAR_ARCHIVE) // ... for figures nearer than this (0 = all)
+XCVAR_DEF(cg_footIKDebug, "0", NULL, CVAR_NONE) // 1 = a FUSSIK line per figure every 200 ms, 2 = every frame + the renderer's KNIE lines for the own player
+XCVAR_DEF(cg_footIKRunDrop, "1", NULL, CVAR_NONE) // 0 .. 1: how much of the pelvis' way down he takes while he runs
+XCVAR_DEF(cg_footIKMoveLift, "9", NULL, CVAR_NONE) // the most an ankle is raised while he walks / runs
+XCVAR_DEF(cg_footIKStandLift, "18", NULL, CVAR_NONE) // the most an ankle is raised while he stands
+XCVAR_DEF(cg_footIKLean, "1", NULL, CVAR_ARCHIVE) // he leans into the slope under his way; standing, the pelvis rolls towards the higher foot
+XCVAR_DEF(cg_footIKLeanScale, "1", NULL, CVAR_NONE) // 0 .. 2 times that lean
+XCVAR_DEF(cg_thirdPersonStepSmooth, "1", NULL, CVAR_ARCHIVE) // third person: a step up comes into the picture smoothly (cg_view.c, SP; 0 = as before, +2 = a KAMSTUFE line per frame)
 #undef XCVAR_DEF

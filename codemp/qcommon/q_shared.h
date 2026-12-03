@@ -552,7 +552,11 @@ typedef struct sharedSetBoneIKStateParams_s {
 enum sharedEIKMoveState
 {
 	IKS_NONE = 0,
-	IKS_DYNAMIC
+	IKS_DYNAMIC,
+	// (MD team) not an IK state: foot IK numbers for one bone (cgame cg_players.c CG_FootIK). The MP cgame has no
+	// G2API_SetBoneAnglesMatrix, so the 3x4 matrix of SP's BONE_FOOT_IK call comes in params->pcjMins, pcjMaxs, origin
+	// and angles (12 floats, row by row); the renderer's G2API_SetBoneIKState sets it with BONE_FOOT_IK (ghoul2/G2.h)
+	IKS_FOOT_IK = 0x464B
 };
 
 //material stuff needs to be shared

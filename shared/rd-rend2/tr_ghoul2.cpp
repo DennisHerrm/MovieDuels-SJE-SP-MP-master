@@ -935,6 +935,9 @@ class CBoneCache
 			to[i] /= lt;
 		}
 		FootIkTurnBone(mFinalBones[hip].boneMatrix, r1, h);
+#ifndef REND2_SP
+		FootIkChanged(hip); // g2_fastBones: not the animation's pose any more
+#endif
 		FootIkTurn(from, to, mFootIkKneeTurn[leg]);
 		// the ankle: both turns back, round the target, so the foot keeps the animation's angle
 		float r21[3][3];
@@ -989,6 +992,18 @@ class CBoneCache
 		mFootIkTouch[leg] = mCurrentTouch;
 	}
 
+#ifndef REND2_SP
+	// (MD team) g2_fastBones: a bone the foot IK changed after its evaluation. Its stored pose is no longer the
+	// animation's - a second skeleton build with the same inputs (MP builds one several times a frame: bolts, the
+	// render) reused it and the IK went on top again (the pelvis twice as low) - and the bones under it have to see
+	// a new parent (or the knee kept the hip's pose from before the IK turned it)
+	void FootIkChanged(const int index)
+	{
+		mFinalBones[index].keyValid = false;
+		mFinalBones[index].outVer++;
+	}
+#endif
+
 	// after a bone is evaluated: the pelvis takes its shift, a leg's hip runs the IK, its knee and ankle put on their turns
 	void FootIkAfter(const int index)
 	{
@@ -1000,6 +1015,9 @@ class CBoneCache
 			if (given && fabsf(given->matrix.matrix[2][3]) < 64.0f)
 			{
 				mFinalBones[index].boneMatrix.matrix[2][3] += weight * given->matrix.matrix[2][3];
+#ifndef REND2_SP
+				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
+#endif
 				// the lean: the pelvis round its joint - round "forward" (model x: the left side up, the top to the right)
 				// by the hip roll and the lean to his right, round "left" (model y: the top forward) by the lean forward
 				const float hip_roll = weight * given->matrix.matrix[0][2], forward = weight * given->matrix.matrix[1][2], side = weight * given->matrix.matrix[2][2];
@@ -1035,6 +1053,9 @@ class CBoneCache
 				float joint[3];
 				FootIkPoint(mFinalBones[index].boneMatrix, mFootIkLumbarBase, joint);
 				FootIkTurnBone(mFinalBones[index].boneMatrix, back, joint);
+#ifndef REND2_SP
+				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
+#endif
 			}
 			return;
 		}
@@ -1051,10 +1072,16 @@ class CBoneCache
 			else if (index == mFootIkBone[leg][1] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkKneeTurn[leg], mFootIkKneePivot[leg]);
+#ifndef REND2_SP
+				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
+#endif
 			}
 			else if (index == mFootIkBone[leg][2] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkAnkleTurn[leg], mFootIkAnklePivot[leg]);
+#ifndef REND2_SP
+				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
+#endif
 			}
 		}
 	}

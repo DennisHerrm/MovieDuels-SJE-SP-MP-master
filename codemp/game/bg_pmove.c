@@ -12883,6 +12883,31 @@ typedef struct
 } slopeGuard_t;
 static slopeGuard_t slopeGuard[MAX_GENTITIES];
 
+// (MD team, SP CG_FootIKActive) the clients put this figure's feet on the ground (cgame cg_players.c CG_FootIK): no
+// slope pose then. SP asks its cgame per figure; in MP the server cannot know what a client draws, so the server's
+// bg_footIK (systeminfo, 1) decides for every client: on for a humanoid that stands (not ducking - the foot IK is off
+// for a crouch, the slope poses stay there, as SP), not for the AT-ST, Galak's mech and vehicles. bg_footIK 0: the
+// slope poses as before (and the clients' foot IK is off)
+static qboolean PM_FootIKStands(void)
+{
+	char buf[8] = { 0 };
+	trap->Cvar_VariableStringBuffer("bg_footIK", buf, sizeof buf);
+	if (buf[0] && atoi(buf) <= 0)
+	{
+		return qfalse;
+	}
+	if (pm->ps->pm_flags & PMF_DUCKED || !pm->animations || !BG_IsHumanoidAnims(pm->animations))
+	{
+		return qfalse;
+	}
+	if (pm_entSelf && (pm_entSelf->s.NPC_class == CLASS_ATST || pm_entSelf->s.NPC_class == CLASS_GALAKMECH
+		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE))
+	{
+		return qfalse;
+	}
+	return qtrue;
+}
+
 static qboolean PM_AdjustStandAnimForSlope(void)
 {
 	float diff = 0.0f;
@@ -12901,6 +12926,10 @@ static qboolean PM_AdjustStandAnimForSlope(void)
 	{
 		//need these bolts!
 		return qfalse;
+	}
+	if (PM_FootIKStands())
+	{
+		return qfalse; // the foot IK puts this figure's feet on the ground (cgame CG_FootIK, bg_footIK)
 	}
 	// (MD team) the flip guard: the plain stance while it is locked at this place (see SLOPE_FLIP_TIME)
 	slopeGuard_t* guard = &slopeGuard[pm->ps->clientNum & (MAX_GENTITIES - 1)];
