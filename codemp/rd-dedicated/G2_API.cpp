@@ -297,8 +297,8 @@ qboolean G2API_OverrideServerWithClientData(CGhoul2Info_v& ghoul2, int modelInde
 }
 
 // must be a power of two
-#define MAX_G2_MODELS (1024)
-#define G2_MODEL_BITS (10)
+#define MAX_G2_MODELS (65536) // was 1024: "Out of ghoul2 info slots" with big NPC scenes on a listen server (server + client share it; NicJK, 2026-12-01)
+#define G2_MODEL_BITS (16)
 #define G2_INDEX_MASK (MAX_G2_MODELS-1)
 
 class Ghoul2InfoArray : public IGhoul2InfoArray
@@ -2642,6 +2642,74 @@ extern timing_c G2PerformanceTimer_G2_SetupModelPointers;
 extern int G2Time_G2_SetupModelPointers;
 #endif
 
+/*
+g2_fastBones: model handle lookup cache for G2_SetupModelPointers (from NicJK Unlimited)
+
+The original looks the model up by file name on every call (the "dedicated" cvar by name, then
+RE_RegisterServerModel: a case-insensitive hash and string compare), several times for every
+Ghoul2 API call. For a name that is already registered RE_RegisterServerModel only returns the
+handle from its table, so a handle it returned for exactly the same name (byte for byte) while the
+table has not changed since (tr_modelHashGeneration) is what it would return again. Only server
+lookups are cached; client lookups (RE_RegisterModel) run as before. Entries are picked by the
+address of the name and checked by content, so a reused slot just misses.
+*/
+extern int tr_modelHashGeneration;
+extern cvar_t* g2_fastBones;
+extern cvar_t* g2_fastBonesVerify;
+#include <cstdint>
+uint64_t g2FastLookupChecks, g2FastLookupDiffs; // g2_fastBonesVerify: cached handles checked / wrong
+
+struct g2ModelLookup_t
+{
+	int generation; // tr_modelHashGeneration when stored (0 = empty)
+	qhandle_t handle;
+	char name[MAX_QPATH];
+};
+
+#define G2_MODEL_LOOKUP_SIZE 1024
+static g2ModelLookup_t g2ModelLookup[G2_MODEL_LOOKUP_SIZE];
+
+static qhandle_t G2_RegisterModelForSetup(const char* fileName)
+{
+	// "dedicated" cannot change while the renderer is loaded (it is latched), so read it once
+	static int dedicatedValue = -1;
+	if (dedicatedValue < 0)
+	{
+		dedicatedValue = ri.Cvar_VariableIntegerValue("dedicated") ? 1 : 0;
+	}
+	if (!dedicatedValue && !G2_ShouldRegisterServer())
+	{
+		return RE_RegisterModel(fileName); // client lookup: as before
+	}
+
+	g2ModelLookup_t* e = &g2ModelLookup[(reinterpret_cast<size_t>(fileName) >> 4) & (G2_MODEL_LOOKUP_SIZE - 1)];
+	if (e->generation == tr_modelHashGeneration && !strcmp(e->name, fileName))
+	{
+		if (g2_fastBonesVerify && g2_fastBonesVerify->integer)
+		{
+			// look it up the original way as well and compare
+			const qhandle_t orig = RE_RegisterServerModel(fileName);
+			g2FastLookupChecks++;
+			if (orig != e->handle)
+			{
+				g2FastLookupDiffs++;
+				Com_Printf("G2FAST verify DIFF: model lookup %s cached %d original %d\n", fileName, e->handle, orig);
+				return orig;
+			}
+		}
+		return e->handle;
+	}
+	const qhandle_t h = RE_RegisterServerModel(fileName);
+	if (h && strlen(fileName) < sizeof e->name)
+	{
+		// only names that are now in the table (a failed load is tried again next time, as before)
+		e->generation = tr_modelHashGeneration;
+		e->handle = h;
+		Q_strncpyz(e->name, fileName, sizeof e->name);
+	}
+	return h;
+}
+
 qboolean G2_SetupModelPointers(CGhoul2Info* ghlInfo) // returns true if the model is properly set up
 {
 #ifdef G2_PERFORMANCE_ANALYSIS
@@ -2663,7 +2731,12 @@ qboolean G2_SetupModelPointers(CGhoul2Info* ghlInfo) // returns true if the mode
 		G2ERROR(ghlInfo->mFileName[0], "empty ghlInfo->mFileName");
 
 		// RJ - experimental optimization!
-		if (!ghlInfo->mModel || true)
+		if (g2_fastBones && g2_fastBones->integer)
+		{
+			ghlInfo->mModel = G2_RegisterModelForSetup(ghlInfo->mFileName);
+			ghlInfo->currentModel = R_GetModelByHandle(ghlInfo->mModel);
+		}
+		else if (!ghlInfo->mModel || true)
 		{
 			if (ri.Cvar_VariableIntegerValue("dedicated") ||
 				G2_ShouldRegisterServer()) //supreme hackery!

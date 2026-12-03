@@ -1559,7 +1559,12 @@ static void R_GrassWave_f(void) {
 	R_GrassAddWave(atoi(ri.Cmd_Argv(1)), org, dir, atoi(ri.Cmd_Argv(7)), (float)atof(ri.Cmd_Argv(8)));
 }
 
+extern cvar_t* g2_fastBones; // tr_ghoul2.cpp
+extern cvar_t* g2_fastBonesVerify;
+void G2_FastBonesReport_f(void);
+
 static consoleCommand_t	commands[] = {
+	{ "g2fastreport",		G2_FastBonesReport_f },
 	{ "imagelist",			R_ImageList_f },
 	{ "shaderlist",			R_ShaderList_f },
 	{ "skinlist",			R_SkinList_f },
@@ -1852,6 +1857,9 @@ static void R_Register(void)
 	r_meshClothGust = ri.Cvar_Get("r_meshClothGust", "0.5", CVAR_ARCHIVE);
 	r_Ghoul2AnimSmooth = ri_Cvar_Get_NoComm("r_ghoul2animsmooth", "0.3", CVAR_TEMP, "");
 	r_Ghoul2UnSqashAfterSmooth = ri_Cvar_Get_NoComm("r_ghoul2unsqashaftersmooth", "1", CVAR_TEMP, "");
+	// g2_fastBones (tr_ghoul2.cpp)
+	g2_fastBones = ri_Cvar_Get_NoComm("g2_fastBones", "1", CVAR_ARCHIVE_ND, "Ghoul2 skeleton: reuse bone poses and collision transforms whose inputs are bit-identical to the last time (0 = original code)");
+	g2_fastBonesVerify = ri_Cvar_Get_NoComm("g2_fastBonesVerify", "0", 0, "With g2_fastBones: compute everything that would be reused anyway and compare it bit by bit (g2fastreport prints the counts)");
 	broadsword = ri_Cvar_Get_NoComm("broadsword", "1", CVAR_ARCHIVE, "");
 	broadsword_kickbones = ri_Cvar_Get_NoComm("broadsword_kickbones", "1", CVAR_TEMP, "");
 	broadsword_kickorigin = ri_Cvar_Get_NoComm("broadsword_kickorigin", "1", CVAR_TEMP, "");

@@ -584,6 +584,12 @@ refexport_t* GetRefAPI(const int api_version, refimport_t* rimp)
 	assert(rimp);
 	ri = *rimp;
 
+	// g2_fastBones (tr_ghoul2.cpp): registered here, the dedicated server never runs R_Register
+	extern cvar_t* g2_fastBones;
+	extern cvar_t* g2_fastBonesVerify;
+	g2_fastBones = ri.Cvar_Get("g2_fastBones", "1", CVAR_ARCHIVE_ND, "Ghoul2 skeleton: reuse bone poses, collision transforms and model handles whose inputs are bit-identical to the last time (0 = original code)");
+	g2_fastBonesVerify = ri.Cvar_Get("g2_fastBonesVerify", "0", CVAR_NONE, "With g2_fastBones: compute everything that would be reused anyway and compare it bit by bit (G2FAST lines in the console)");
+
 	memset(&re, 0, sizeof re);
 
 	if (api_version != REF_API_VERSION)

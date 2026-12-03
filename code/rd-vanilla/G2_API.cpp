@@ -330,8 +330,8 @@ int	G2API_GetTime(int argTime) // this may or may not return arg depending on gh
 }
 
 // must be a power of two
-#define MAX_G2_MODELS (1024)
-#define G2_MODEL_BITS (10)
+#define MAX_G2_MODELS (65536) // was 1024: "Out of ghoul2 info slots" with big NPC scenes on a listen server (server + client share it; NicJK, 2026-12-01)
+#define G2_MODEL_BITS (16)
 #define G2_INDEX_MASK (MAX_G2_MODELS-1)
 
 extern void RemoveBoneCache(const CBoneCache* boneCache);

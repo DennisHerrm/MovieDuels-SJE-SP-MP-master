@@ -21805,6 +21805,47 @@ static void CG_DroidWreckFx(centity_t* cent, const refEntity_t* ent)
 	}
 }
 
+/*
+Players and NPCs outside the view (cg_offscreenPlayers, default 1; NicJK Unlimited b1e7db270, 2026-12-01)
+
+One the camera can't have in frame gets none of the work that only matters for drawing: no bone angles, shadow or
+splash traces, model, saber blades, trails, lights or effects. What can be heard is kept: the animation still runs
+(footsteps and other animation sounds come from it), a lit saber still hums and a sphere shield still loops. Nothing
+is unloaded, so there's no hitch when he comes into view. The test is a sphere of 160 units (or the model's own size,
+if bigger) round him against the view, so a saber, shadow or effect reaching in from just outside is still drawn.
+Never skipped: the player being watched, riders and carried players, vehicles, the dead and ragdolls. 0 turns it off.
+*/
+extern qboolean CG_CullPointAndRadius(const vec3_t pt, float radius);
+
+static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_radius)
+{
+	static vmCvar_t cg_offscreenPlayers;
+	static qboolean registered = qfalse;
+	vec3_t mid = { 0 };
+
+	if (!registered)
+	{
+		trap->Cvar_Register(&cg_offscreenPlayers, "cg_offscreenPlayers", "1", CVAR_ARCHIVE);
+		registered = qtrue;
+	}
+	trap->Cvar_Update(&cg_offscreenPlayers);
+	if (!cg_offscreenPlayers.integer || !cg.snap)
+	{
+		return qfalse;
+	}
+	if (cent->currentState.eType != ET_PLAYER && cent->currentState.eType != ET_NPC
+		|| cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_VEHICLE
+		|| cent->currentState.number == cg.snap->ps.clientNum || cent->currentState.number == cg.predictedPlayerState.clientNum
+		|| cent->currentState.m_iVehicleNum || cent->currentState.heldByClient || cg.predictedPlayerState.m_iVehicleNum
+		|| cent->currentState.eFlags & EF_DEAD || cent->isRagging)
+	{
+		return qfalse;
+	}
+	VectorCopy(cent->lerpOrigin, mid);
+	mid[2] += 12;
+	return CG_CullPointAndRadius(mid, model_radius > 160.0f ? model_radius : 160.0f);
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = NULL;
@@ -22625,6 +22666,44 @@ void CG_Player(centity_t* cent)
 	VectorCopy(cent->modelScale, legs.modelScale);
 	legs.radius = CG_RadiusForCent(cent);
 	VectorClear(legs.angles);
+
+	if (CG_PlayerOutsideView(cent, legs.radius))
+	{
+		// out of frame: keep what can be heard, skip what could only be seen
+		CG_TriggerAnimSounds(cent);
+		CG_PlayerAnimation(cent, &legs.oldframe, &legs.frame, &legs.backlerp,
+			&torso.oldframe, &torso.frame, &torso.backlerp);
+
+		if (cent->currentState.weapon == WP_SABER && cent->currentState.saberHolstered < 2
+			&& !cent->currentState.saberInFlight)
+		{
+			// the hum of a lit saber (its blade length isn't kept up off screen, so by the ignite state)
+			if (ci->saber[0].model[0] && ci->saber[0].soundLoop)
+			{
+				trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin, ci->saber[0].soundLoop);
+			}
+			if (ci->saber[1].model[0] && ci->saber[1].soundLoop && ci->saber[0].soundLoop != ci->saber[1].soundLoop
+				&& !cent->currentState.saberHolstered)
+			{
+				trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin, ci->saber[1].soundLoop);
+			}
+		}
+		if (cent->currentState.powerups & (1 << PW_SPHERESHIELDED))
+		{
+			trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
+				trap->S_RegisterSound("sound/barrier/barrier_loop.wav"));
+		}
+		// a blade trail must not be stretched from where the blade was when it left the frame
+		for (int sb = 0; sb < MAX_SABERS; sb++)
+		{
+			for (int bl = 0; bl < MAX_BLADES; bl++)
+			{
+				ci->saber[sb].blade[bl].trail.lastTime = 0;
+				ci->saber[sb].blade[bl].trail.inAction = 0;
+			}
+		}
+		return;
+	}
 
 	if (ci->colorOverride[0] != 0.0f ||
 		ci->colorOverride[1] != 0.0f ||

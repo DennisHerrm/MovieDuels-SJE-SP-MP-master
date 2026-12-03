@@ -210,6 +210,7 @@ int Flying = FLY_NONE;
 
 pmove_t* pm;
 pml_t pml;
+int pm_pmoveDepth = 0; // >0 while Pmove is running (pm is only valid then; see PM_StyleSaberAnimToBase)
 
 // movement parameters
 constexpr float pm_stopspeed = 100.0f;
@@ -35261,22 +35262,20 @@ static void Pmove_Internal(pmove_t* pmove);
 // pm as before (pointing at the caller's pmove_t), since code after Pmove in ClientThink_real still uses it.
 void Pmove(pmove_t* pmove)
 {
-	static int depth = 0;
-
-	if (depth == 0)
+	if (pm_pmoveDepth == 0)
 	{
-		depth++;
+		pm_pmoveDepth++;
 		Pmove_Internal(pmove);
-		depth--;
+		pm_pmoveDepth--;
 		return;
 	}
 
 	pmove_t* const outerPm = pm;
 	const pml_t outerPml = pml;
 
-	depth++;
+	pm_pmoveDepth++;
 	Pmove_Internal(pmove);
-	depth--;
+	pm_pmoveDepth--;
 
 	pm = outerPm;
 	pml = outerPml;

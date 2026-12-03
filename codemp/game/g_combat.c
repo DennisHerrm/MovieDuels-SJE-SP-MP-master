@@ -8069,8 +8069,10 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		damage = (damage + 1) / 2;
 	}
 
-	if (dir && damage > 0 && G_CorpsePushable(targ))
-	{// ragdoll: hits push the body (saber, shots, explosions, kicks)
+	// Jace 2026-12-01: the saber does not push bodies (as SP, where saber damage is always DAMAGE_NO_KNOCKBACK):
+	// every frame of a swing through a corpse added at least 150 and threw it across the room
+	if (dir && damage > 0 && mod != MOD_SABER && !(dflags & DAMAGE_NO_KNOCKBACK) && G_CorpsePushable(targ))
+	{// ragdoll: hits push the body (shots, explosions, kicks)
 		vec3_t push = { 0 };
 		const float strength = damage * 6.0f < 150.0f ? 150.0f : damage * 6.0f > 450.0f ? 450.0f : damage * 6.0f;
 		VectorNormalize2(dir, push);

@@ -2534,7 +2534,7 @@ static void* CM_GetCachedMapDiskImage(void) { return gpvCachedMapDiskImage; }
 static void CM_SetCachedMapDiskImage(void* ptr) { gpvCachedMapDiskImage = ptr; }
 static void CM_SetUsingCache(const qboolean usingCache) { gbUsingCachedMapDataRightNow = usingCache; }
 
-constexpr auto G2_VERT_SPACE_SERVER_SIZE = 2048;
+constexpr auto G2_VERT_SPACE_SERVER_SIZE = 16384; // KB, was 2048 (as sv_init.cpp, 2026-12-01)
 IHeapAllocator* G2VertSpaceServer = nullptr;
 CMiniHeap IHeapAllocator_singleton(G2_VERT_SPACE_SERVER_SIZE * 1024);
 

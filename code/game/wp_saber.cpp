@@ -36558,7 +36558,13 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (!grip_dead && (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		// A scripted grip (ICARUS SET_FORCE_GRIP, or a gripper in a cutscene / BS_CINEMATIC) is choreography: the
+		// victim doesn't resist it. md_roc (2026-11-30): Dooku chokes Obi-Wan, a high Jedi master, who threw the grip
+		// off, so the choke never took hold and his saber stayed lit.
+		const qboolean scripted_grip = (self->client->ps.forcePowersForced & 1 << FP_GRIP) || in_camera
+			|| (self->NPC && self->NPC->behaviorState == BS_CINEMATIC) ? qtrue : qfalse;
+
+		if (!grip_dead && !scripted_grip && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
@@ -36594,7 +36600,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (!grip_dead && jedi_jedi_master_high(traceEnt))
+		if (!grip_dead && !scripted_grip && jedi_jedi_master_high(traceEnt))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -36788,8 +36794,8 @@ void ForceGrip(gentity_t* self)
 		}
 		G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), 2000);
 
-		if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2 || traceEnt->s.weapon == WP_SABER && !
-			jedi_jedi_master_high(traceEnt))
+		// a choked saber user's blade goes out (high masters resist the grip above, unless it is scripted)
+		if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2 || traceEnt->s.weapon == WP_SABER)
 		{
 			//if we pick up & carry, drop their weap
 			if (traceEnt->s.weapon

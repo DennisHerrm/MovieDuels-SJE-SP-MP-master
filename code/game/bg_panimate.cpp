@@ -753,6 +753,7 @@ qboolean PM_VelocityForBlockedMove(const playerState_t* ps, vec3_t throw_dir)
 
 // Character saber-move anims -> the base anim they replace (defined above PM_InAnimForSaberMove)
 int PM_StyleSaberAnimToBase(int anim);
+int PM_StyleSaberAnimToBase(int anim, int saberAnimLevel);
 
 static int PM_AnimLevelForSaberAnim(const int anim_in)
 {
@@ -805,7 +806,7 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps, const int saberNum)
 		return FORCE_LEVEL_5;
 	}
 
-	int anim = PM_StyleSaberAnimToBase(ps->torsoAnim); // character overridden anims count as the base anim
+	int anim = PM_StyleSaberAnimToBase(ps->torsoAnim, ps->saberAnimLevel); // character overridden anims count as the base anim (style from ps: called outside Pmove too)
 	// Avoid entity-table animation dereferences here: this function is hit during
 	// transitional states where client animation data may be stale.
 	int anim_time_elapsed = 0;
@@ -1388,7 +1389,21 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps, const int saberNum)
 
 // Character saber-move anims (swapped in by PM_ApplySaberAnimOverride) -> the base anim they replace,
 // so the saber move checks, which work on the base anims, still recognise them.
+// Pmove depth (bg_pmove.cpp): pm is only valid while Pmove is running. Outside it (NPC pain, ICARUS, game code)
+// pm still points at the last pmove_t, which was a stack local and is now garbage, so it must not be read.
+extern int pm_pmoveDepth;
+
+int PM_StyleSaberAnimToBase(int anim, int saberAnimLevel);
+
 int PM_StyleSaberAnimToBase(const int anim)
+{
+	// The saber style only matters for Dooku's anims (A4 or A5). Read it from pm only inside Pmove; otherwise
+	// use desann (A4), as MP does. Callers that have the playerState pass its saberAnimLevel instead.
+	const int saberAnimLevel = pm_pmoveDepth > 0 && pm && pm->ps ? pm->ps->saberAnimLevel : SS_DESANN;
+	return PM_StyleSaberAnimToBase(anim, saberAnimLevel);
+}
+
+int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 {
 	switch (anim)
 	{
@@ -1451,9 +1466,9 @@ int PM_StyleSaberAnimToBase(const int anim)
 	case BOTH_SPINATTACK6_GRIEV: return BOTH_SPINATTACK6;
 		// Dooku: his attacks stand in for the desann (A4) or tavion (A5) swing, whichever style he is in
 	case BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU:
-		return pm && pm->ps && pm->ps->saberAnimLevel == SS_TAVION ? BOTH_A5__R__L : BOTH_A4__R__L;
+		return saberAnimLevel == SS_TAVION ? BOTH_A5__R__L : BOTH_A4__R__L;
 	case BOTH_TOP_LEFT_BOTTOM_RIGHT_DOOKU:
-		return pm && pm->ps && pm->ps->saberAnimLevel == SS_TAVION ? BOTH_A5_TL_BR : BOTH_A4_TL_BR;
+		return saberAnimLevel == SS_TAVION ? BOTH_A5_TL_BR : BOTH_A4_TL_BR;
 	default: return anim;
 	}
 }
@@ -6469,7 +6484,7 @@ void PM_SaberStartTransAnim(const int saberAnimLevel,
 		*animSpeed *= WALL_RUN_ANIM_SCALE;
 		return;
 	}
-	const int anim = PM_StyleSaberAnimToBase(anim_in); // character overridden anims get the base anim's speed
+	const int anim = PM_StyleSaberAnimToBase(anim_in, saberAnimLevel); // character overridden anims get the base anim's speed
 	// SS_BLASTER (Kyle): its top-to-bottom attack is BOTH_PULL_IMPALE_STAB, which holds the stab pose a long time; it
 	// plays faster (item 318). No return: the saber speeds below still apply.
 	if (anim == BOTH_PULL_IMPALE_STAB && saberAnimLevel == SS_BLASTER)

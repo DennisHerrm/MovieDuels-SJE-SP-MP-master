@@ -8078,7 +8078,7 @@ static void G_AmbientPickAnchor(vec3_t* spots, const int numSpots, vec3_t out)
 		{
 			pick--;
 		}
-		VectorCopy(cand[best[pick]], out);
+		VectorCopy(cand[best[pick] >= 0 ? best[pick] : 0], out); // scores are >= 0, so best[0] is always set (C6385)
 	}
 }
 

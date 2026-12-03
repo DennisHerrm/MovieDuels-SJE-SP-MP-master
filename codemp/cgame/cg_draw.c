@@ -14143,6 +14143,40 @@ static void CG_DrawGonkHint(void)
 	CG_DrawPic(50, 285, 32, 32, cgs.media.useableHint);
 }
 
+// Missions (2026-11-30): the use icon on a gun the player takes with the use key (BG_ItemNeedsUse), as SP's
+// CG_DrawCrosshairItem: under the crosshair within 256 units, or touching it; only one he can take (BG_CanItemBeGrabbed)
+static void CG_DrawWeaponUseHint(void)
+{
+	if (in_camera || !cg.snap || cgs.gametype != GT_SINGLE_PLAYER || cg.snap->ps.stats[STAT_HEALTH] <= 0)
+	{
+		return;
+	}
+	for (int i = 0; i < cg.snap->numEntities; i++)
+	{
+		const centity_t* cent = &cg_entities[cg.snap->entities[i].number];
+		const entityState_t* es = &cent->currentState;
+		vec3_t dir = { 0 };
+
+		if (es->eType != ET_ITEM || es->eFlags & (EF_NODRAW | EF_ITEMPLACEHOLDER)
+			|| !BG_ItemNeedsUse(cgs.gametype, es) || !BG_CanItemBeGrabbed(cgs.gametype, es, &cg.predictedPlayerState))
+		{
+			continue;
+		}
+		VectorSubtract(cent->lerpOrigin, cg.refdef.vieworg, dir);
+		if (VectorNormalize(dir) > 256.0f)
+		{
+			continue;
+		}
+		if (DotProduct(dir, cg.refdef.viewaxis[0]) > 0.97f
+			|| BG_PlayerTouchesItem(&cg.predictedPlayerState, es, cg.time))
+		{
+			trap->R_SetColor(NULL);
+			CG_DrawPic(50, 285, 32, 32, cgs.media.useableHint);
+			return;
+		}
+	}
+}
+
 // The use icon on an NPC / bot the player can talk to now (pazaak / shop): the server decides by the pazaak rules
 // (g_pazaak.c Shop_TalkHint, FLAG_TALKHINT in ps.userInt3)
 static void CG_DrawTalkHint(void)
@@ -16883,6 +16917,8 @@ static void CG_Draw2D(void)
 			CG_DrawCrosshairItem();
 
 			CG_DrawGonkHint();
+
+			CG_DrawWeaponUseHint();
 
 			CG_DrawTalkHint();
 
