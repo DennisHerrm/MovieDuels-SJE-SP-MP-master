@@ -3684,6 +3684,46 @@ CG_SetLerpFrameAnimation
 */
 #define GUN_TORSO_BLEND_TIME	250 // msec: blend between a gun's torso poses (CG_SetLerpFrameAnimation)
 
+// SP PM_RightFootStepFrame: the frame of the first right-foot step event (AEV_FOOTSTEP, right foot) of the legs events of
+// the character's animation set within the frames first .. end - 1, or -1
+static int CG_RightFootStepFrame(const centity_t* cent, const int first, const int end)
+{
+	if (cent->eventAnimIndex < 0 || cent->eventAnimIndex >= MAX_ANIM_FILES)
+	{
+		return -1;
+	}
+	const animevent_t* events = bgAllEvents[cent->eventAnimIndex].legsAnimEvents;
+	int best = -1;
+	for (int i = 0; i < MAX_ANIM_EVENTS; i++)
+	{
+		if (events[i].eventType == AEV_FOOTSTEP && events[i].keyFrame >= first && events[i].keyFrame < end
+			&& (events[i].eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_R || events[i].eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_HEAVY_R)
+			&& (best < 0 || events[i].keyFrame < best))
+		{
+			best = events[i].keyFrame;
+		}
+	}
+	return best;
+}
+
+// SP PM_SideStepReversal: a side step into the side step to the other side (D <-> A) - the hips turn round
+static qboolean CG_SideStepReversal(const int old_anim, const int new_anim)
+{
+	return old_anim >= 0 && BG_StrafeAnim(old_anim) && BG_StrafeAnim(new_anim)
+		&& !BG_StrafeLeftAnim(old_anim) != !BG_StrafeLeftAnim(new_anim) ? qtrue : qfalse;
+}
+
+static qboolean CG_GaitCycleAnim(const int anim)
+{
+	return PM_WalkingAnim(anim) || PM_RunningAnim(anim) ? qtrue : qfalse;
+}
+
+// SP pm_legsBlendEnd / pm_torsoBlendEnd: until when a bone's blend into a new anim runs, per entity (legs = model_root,
+// torso = lower_lumbar). Ghoul2 drops a running blend whenever the anim is set again: the same anim is not set again (a
+// playback speed change, g_noFootSlide) before this time
+static int cg_legsBlendEnd[MAX_GENTITIES];
+static int cg_torsoBlendEnd[MAX_GENTITIES];
+
 static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFrame_t* lf, const int new_animation,
 	const float anim_speed_mult, const qboolean torso_only, const qboolean flip_state)
 {
@@ -3721,6 +3761,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		anim = &CG_EntAnims(cent)[resolved];
 	}
 
+	const animation_t* old_animation = lf->animation; // (the gait change below needs the old cycle's frames)
 	lf->animation = anim;
 	lf->animationTime = lf->frameTime + abs(anim->frameLerp);
 
@@ -3746,11 +3787,20 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 	}
 
+	const int blend_ent = cent->currentState.number;
+	if (cent->ghoul2 && new_animation == old_anim && flip_state == lf->lastFlip && blend_ent >= 0 && blend_ent < MAX_GENTITIES
+		&& cg.time < (torso_only ? cg_torsoBlendEnd[blend_ent] : cg_legsBlendEnd[blend_ent]))
+	{// SP PM_SetAnimFinal: the same anim (a new playback speed) is not set again while the blend into it runs - Ghoul2
+	 // would drop the blend and the pose would jump into the new anim. It is set once the blend is over
+		return;
+	}
+
 	if (cent->ghoul2)
 	{
 		int blendTime = 100;
 		qboolean resume_frame = qfalse;
 		int begin_frame = -1;
+		float gait_frame = -1.0f; // SP: the frame a new walk / run cycle starts on (the same point of the step)
 		int first_frame = 0;
 		int last_frame = 0;
 #if 0 //disabled for now
@@ -3818,6 +3868,52 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			if ((is_holding_block_button_and_attack || is_holding_block_button) && cent->currentState.saberMove == LS_READY)
 			{
 				blendTime *= 1.8f;
+			}
+		}
+
+		// SP 4cfc168 (DH 2026-11-27): from one walk / run cycle into another (forward, backward, sideways, walk, run) the legs
+		// and the upper body blend over cg_gaitBlend ms instead of 100, from a side step into the one to the other side
+		// over cg_gaitBlendSide (the hips turn round), and the legs' new cycle starts at the same point of the step: as
+		// far after its right-foot step as the old one was after its own (cg_gaitFootMatch; by share the feet jumped)
+		if (flags & BONE_ANIM_BLEND && old_anim >= 0 && old_anim < MAX_ANIMATIONS && new_animation != old_anim
+			&& CG_GaitCycleAnim(new_animation) && CG_GaitCycleAnim(old_anim) && lf->animation->loopFrames != -1)
+		{
+			if (cg_gaitBlend.integer > blendTime)
+			{
+				blendTime = cg_gaitBlend.integer;
+			}
+			if (cg_gaitBlendSide.integer > blendTime && CG_SideStepReversal(old_anim, new_animation))
+			{
+				blendTime = cg_gaitBlendSide.integer;
+			}
+			if (!torso_only && old_animation && old_animation->numFrames > 1 && anim->numFrames > 1 && animSpeed > 0.0f
+				&& old_animation->frameLerp > 0)
+			{
+				const int body_start = old_animation->firstFrame, body_end = old_animation->firstFrame + old_animation->numFrames;
+				const int anim_start = anim->firstFrame, anim_end = anim->firstFrame + anim->numFrames;
+				float body_current = 0.0f;
+				trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &body_current, NULL, 0);
+				float cycle = (body_current - (float)body_start) / (float)(body_end - body_start);
+				if (cycle < 0.0f || cycle >= 1.0f)
+				{
+					cycle = 0.0f;
+				}
+				else if (cg_gaitFootMatch.integer)
+				{
+					const int old_step = CG_RightFootStepFrame(cent, body_start, body_end);
+					const int new_step = CG_RightFootStepFrame(cent, anim_start, anim_end);
+					if (old_step >= 0 && new_step >= 0)
+					{
+						cycle = (body_current - (float)old_step) / (float)(body_end - body_start)
+							+ (float)(new_step - anim_start) / (float)(anim_end - anim_start);
+						cycle -= floorf(cycle);
+					}
+				}
+				gait_frame = (float)anim_start + cycle * (float)(anim_end - anim_start);
+				if (gait_frame >= (float)anim_end)
+				{
+					gait_frame = (float)anim_start;
+				}
 			}
 		}
 
@@ -3919,6 +4015,10 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "lower_lumbar", first_frame, last_frame, flags, animSpeed,
 				cg.time,
 				begin_frame, blendTime);
+			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+			{
+				cg_torsoBlendEnd[blend_ent] = cg.time + blendTime;
+			}
 
 			// Update the torso frame with the new animation
 			cent->pe.torso.frame = first_frame;
@@ -3960,8 +4060,16 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				}
 			}
 
+			if (gait_frame >= (float)first_frame && gait_frame < (float)last_frame)
+			{// SP: the new walk / run cycle starts at the same point of the step (above)
+				begin_frame = (int)gait_frame;
+			}
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first_frame, last_frame, flags, animSpeed, cg.time,
-				begin_frame, blendTime);
+				gait_frame >= (float)first_frame && gait_frame < (float)last_frame ? gait_frame : (float)begin_frame, blendTime);
+			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+			{
+				cg_legsBlendEnd[blend_ent] = cg.time + blendTime;
+			}
 
 			if (ci)
 			{
