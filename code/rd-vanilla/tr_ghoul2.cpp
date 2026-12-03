@@ -5472,8 +5472,43 @@ static void MC_AirAround(const trRefEntity_t* ent, const void* key, const int ti
 	}
 }
 
+// DH 2026-12-03 r_meshClothFloorBody (1 on, 0 off) - Jace: "can you look in to meshcloth physics when incamera
+// (cut scenes). Test T2_RANCOR map with a cloak on": in the intro the stand-in hangs under a pipe and its cloak
+// stood up over its head. A scripted animation can draw the body far from where the game leads it: there the
+// entity is up in the pipe (origin z 1724, the pipe's floor 1695) and the drawn hips hang at 1645, 50 units under
+// that floor. The floor is a plane, every free cloth point under it is pushed up onto it - the whole cloak went up
+// to the pipe's floor. No body stands, sits or lies with its hips under its floor, so when the drawn hips are
+// more than MC_FLOOR_BODY_UNDER under the floor found under the origin, that floor is not this body's: it is
+// looked for under the hips (as far under the feet as from the origin), and the walls round the chest of the
+// drawn body. Under a hanging body there is often none: its cloak hangs free. Everywhere else nothing changes.
+static const float MC_FLOOR_BODY_UNDER = 4.0f;
+
+// the drawn hips (pelvis bone) of a character in the world; false when its skeleton has no pelvis
+static bool MC_HipsWorld(CBoneCache* bones, const trRefEntity_t* ent, const mcBoneLookup_t& lk, vec3_t out)
+{
+	const int bi = lk.idx[0][0];
+	if (bi < 0 || !bones || !bones->header)
+	{
+		return false;
+	}
+	const float (*m)[4] = MC_BoneFn(bones, bi);
+	const mdxaBone_t& bp = MC_Skel(bones->header, bi)->BasePoseMat;
+	const vec3_t b = { bp.matrix[0][3], bp.matrix[1][3], bp.matrix[2][3] };
+	vec3_t local;
+	for (int r = 0; r < 3; r++)
+	{
+		local[r] = m[r][0] * b[0] + m[r][1] * b[1] + m[r][2] * b[2] + m[r][3];
+	}
+	for (int r = 0; r < 3; r++)
+	{
+		out[r] = ent->e.origin[r] + ent->e.axis[0][r] * local[0] + ent->e.axis[1][r] * local[1] + ent->e.axis[2][r] * local[2];
+	}
+	return true;
+}
+
 // the floor under a character, for its cloth: one trace per character per frame
-static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t& prm)
+// (hips: where the body is drawn, or nullptr - see r_meshClothFloorBody)
+static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t& prm, const float* hips)
 {
 	// no collision world (menus, character select, UI model views): no floor, never trace
 	if (!tr.world || (s_mcRefdef->rdflags & RDF_NOWORLDMODEL))
@@ -5481,7 +5516,12 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 		prm.floor = 0;
 		return;
 	}
-	struct floorCache_t { int time; int ok; float pt[3]; float n[3]; };
+	struct floorCache_t { int time; int ok; float pt[3]; float n[3]; int body; float base[3]; };	// body: traced round base
+	static cvar_t* floorBody = nullptr;
+	if (!floorBody)
+	{
+		floorBody = ri.Cvar_Get("r_meshClothFloorBody", "1", CVAR_ARCHIVE_ND);
+	}
 	static std::unordered_map<const void*, floorCache_t> cache;
 	floorCache_t& c = cache[ent];
 	if (c.time != timeMs)
@@ -5500,6 +5540,34 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 			c.ok = 1;
 			VectorCopy(tr.endpos, c.pt);
 			VectorCopy(tr.plane.normal, c.n);
+		}
+		// DH r_meshClothFloorBody: the drawn hips under that floor - it is not under this body (see MC_FLOOR_BODY_UNDER)
+		c.body = 0;
+		if (c.ok && hips && floorBody->integer)
+		{
+			vec3_t d;
+			VectorSubtract(hips, c.pt, d);
+			if (DotProduct(d, c.n) < -MC_FLOOR_BODY_UNDER)
+			{
+				c.body = 1;
+				c.ok = 0;
+				VectorCopy(hips, c.base);
+				VectorCopy(hips, start);
+				VectorCopy(hips, end);
+				end[2] -= 112.0f;	// (the hips are about 40 above the feet: as far under the feet as the trace from the origin)
+				ri.SV_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+				if (tr.startsolid || tr.allsolid)
+				{
+					c.body = 0;	// the hips are in the world (a body sunk into its floor): that floor is its own after all
+					c.ok = 1;
+				}
+				else if (tr.fraction < 1.0f && tr.plane.normal[2] > 0.5f)
+				{
+					c.ok = 1;
+					VectorCopy(tr.endpos, c.pt);
+					VectorCopy(tr.plane.normal, c.n);
+				}
+			}
 		}
 		// (emptied, the cache took this entry with it: it is put back, as the walls' cache does - the lines below
 		// read it, they read freed memory before)
@@ -5528,8 +5596,16 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 		{
 			trace_t tr;
 			vec3_t start, end;
-			VectorCopy(ent->e.origin, start);
-			start[2] += 30.0f;
+			if (fc.body)
+			{
+				VectorCopy(fc.base, start);	// DH r_meshClothFloorBody: round the chest of the drawn body
+				start[2] += 18.0f;
+			}
+			else
+			{
+				VectorCopy(ent->e.origin, start);
+				start[2] += 30.0f;
+			}
 			const float a = k * (M_PI / 4.0f);
 			VectorSet(end, start[0] + cosf(a) * 48.0f, start[1] + sinf(a) * 48.0f, start[2]);
 			ri.SV_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
@@ -5747,7 +5823,9 @@ static bool RB_MeshClothPrepare(CBoneCache* bones, const mdxmSurface_t* surface,
 	prm.timeSec = 0.0f;
 
 	MC_LodParams(ent, prm);
-	MC_FloorUnder(ent, timeMs, prm);
+	vec3_t hips;
+	const bool hipsOk = MC_HipsWorld(bones, ent, cp.lk, hips);
+	MC_FloorUnder(ent, timeMs, prm, hipsOk ? hips : nullptr);	// DH r_meshClothFloorBody: where the body is drawn
 	cp.numOthers = MC_OthersNear(ent, cp.others);
 	cp.numBlades = MC_BladesNear(ent, cp.blades);
 	MC_AirAround(ent, bones, timeMs, prm, cp.blades, cp.numBlades);	// SJE r_meshClothTurbulence / BladeAir / Lee
