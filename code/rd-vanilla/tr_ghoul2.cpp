@@ -4845,6 +4845,23 @@ static int MC_CarriedShapes(const trRefdef_t* rd, const trRefEntity_t* ent, mcCa
 	return n;
 }
 
+// DH 2026-12-03: only a character that stands is a column for the cloth of the others (r_meshClothOthers). A body cut by
+// the saber, every piece cut off one, and a body in its ragdoll lie on the floor or hang in a grip - each stood there as
+// a column 40 high and pushed the cape of whoever walked past or stood beside it. r_meshClothOthers 2 = every model, as before.
+static bool MC_StandsThere(const trRefEntity_t* e, const int othersMode)
+{
+	if (othersMode == 2)
+	{
+		return true;
+	}
+	if (e->e.renderfx & RF_SABERSLICE)
+	{
+		return false;
+	}
+	CGhoul2Info_v& g2 = *((CGhoul2Info_v*)e->e.ghoul2);
+	return !(g2.IsValid() && g2.size() > 0 && (g2[0].mFlags & GHOUL2_RAG_STARTED));
+}
+
 // r_meshClothOthers (1 = on, 0 = off): the characters of this scene, listed once a frame, so the ones close
 // to a character push its cloth (tr_meshcloth.cpp MC_NearCharacters). Main thread.
 static int MC_OthersNear(const trRefEntity_t* ent, mcCapsule_t* out)
@@ -4866,7 +4883,7 @@ static int MC_OthersNear(const trRefEntity_t* ent, mcCapsule_t* out)
 		for (int i = 0; i < s_mcRefdef->num_entities; i++)
 		{
 			const trRefEntity_t* e = &s_mcRefdef->entities[i];
-			if (e->e.reType == RT_MODEL && e->e.ghoul2 && !MC_IsCarried(s_mcRefdef, e))	// SJE r_meshClothCarried
+			if (e->e.reType == RT_MODEL && e->e.ghoul2 && !MC_IsCarried(s_mcRefdef, e) && MC_StandsThere(e, oc->integer))	// SJE r_meshClothCarried
 			{
 				origins.insert(origins.end(), e->e.origin, e->e.origin + 3);
 				scales.push_back(MC_ShapeScaleOf(e));
