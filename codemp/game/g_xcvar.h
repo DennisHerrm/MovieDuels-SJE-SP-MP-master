@@ -230,6 +230,7 @@ XCVAR_DEF(md_soloGame, "0", NULL, CVAR_SYSTEMINFO | CVAR_ROM, qfalse) // 1 while
 XCVAR_DEF(md_soloMasterStyle, "0", NULL, CVAR_SYSTEMINFO | CVAR_ROM, qfalse) // 1 while the Master style is in force (online too since 2026-11-02; the name is kept for the menus)
 XCVAR_DEF(g_animStyleRemoteHumans, "0", NULL, CVAR_ROM, qfalse) // other humans connected (kept over map loads: decides the style of the next map)
 XCVAR_DEF(bg_realisticBlocking, "1", NULL, CVAR_SYSTEMINFO, qfalse) // the value in force, set by the server at map start (G_InitGame) and sent to every client
+XCVAR_DEF(bg_gunStance, "2", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // standing with a gun plays the weapon set's whole-body stance / shot / reload clips (bg_pmove.c; 0 = Raven's split poses, 1 = players, 2 = bots and NPCs in a fight too; SP g_gunStance)
 XCVAR_DEF(bot_thinklevel, "3", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(m_nerf, "0", NULL, CVAR_INTERNAL | CVAR_SERVERINFO, qtrue)
 XCVAR_DEF(g_vehAutoAimLead, "0", NULL, CVAR_ARCHIVE, qtrue)

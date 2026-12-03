@@ -2608,6 +2608,10 @@ static void G_CheckClientIdleGuns(gentity_t* ent, usercmd_t* ucmd)
 	{
 		return;
 	}
+	if (BG_GunStanceStanding(&ent->client->ps, (bgEntity_t*)ent, ucmd, G_EntAnims(ent), NULL))
+	{
+		return; // a gun stance has its own idle clip (PM_GunStance) - Raven's rest poses are for the split
+	}
 
 	int buttons = ucmd->buttons;
 
@@ -3822,6 +3826,7 @@ typedef enum
 	G_GUNANIM_FAIL
 } gunAnimKind_t;
 
+extern void G_GunStancePlay(gentity_t* ent, int clip); // bg_pmove.c: 4 reload, 5 failed reload, 6 recharge (GUNCLIP_*)
 static int G_GunAnim(const gentity_t* ent, const gunAnimKind_t kind)
 {
 	static const int generic[3] = { BOTH_RELOAD, BOTH_RECHARGE, BOTH_RELOADFAIL };
@@ -3892,6 +3897,7 @@ void WP_ReloadGun(gentity_t* ent)
 			else
 			{
 				NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_FAIL), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				G_GunStancePlay(ent, 5); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 			}
 			G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reloadfail.mp3");
 			G_SoundOnEnt(ent, CHAN_VOICE_ATTEN, "*pain25.wav");
@@ -3913,12 +3919,14 @@ void WP_ReloadGun(gentity_t* ent)
 				{
 					ent->client->ps.ammo[AMMO_BLASTER] += MagazineSize(AMMO_BLASTER, ent);
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_RELOAD), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 4); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 					ent->reloadTime = level.time + ReloadTime(ent);
 				}
 				else
 				{
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_CHARGE), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 6); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/recharge.mp3");
 				}
 			}
@@ -3936,12 +3944,14 @@ void WP_ReloadGun(gentity_t* ent)
 				{
 					ent->client->ps.ammo[AMMO_POWERCELL] += MagazineSize(AMMO_POWERCELL, ent);
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_RELOAD), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 4); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 					ent->reloadTime = level.time + ReloadTime(ent);
 				}
 				else
 				{
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_CHARGE), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 6); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/recharge.mp3");
 				}
 			}
@@ -3958,12 +3968,14 @@ void WP_ReloadGun(gentity_t* ent)
 				{
 					ent->client->ps.ammo[AMMO_METAL_BOLTS] += MagazineSize(AMMO_METAL_BOLTS, ent);
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_RELOAD), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 4); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 					ent->reloadTime = level.time + ReloadTime(ent);
 				}
 				else
 				{
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_CHARGE), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 6); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/recharge.mp3");
 				}
 			}
@@ -3973,12 +3985,14 @@ void WP_ReloadGun(gentity_t* ent)
 				{
 					ent->client->ps.ammo[AMMO_ROCKETS] += MagazineSize(AMMO_ROCKETS, ent);
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_RELOAD), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 4); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 					ent->reloadTime = level.time + ReloadTime(ent);
 				}
 				else
 				{
 					NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_CHARGE), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					G_GunStancePlay(ent, 6); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 					G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/recharge.mp3");
 				}
 			}
@@ -4060,6 +4074,7 @@ void FireOverheatFail(gentity_t* ent)
 		else
 		{
 			NPC_SetAnim(ent, SETANIM_TORSO, G_GunAnim(ent, G_GUNANIM_FAIL), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			G_GunStancePlay(ent, 5); // standing in a gun stance: the set's whole-body clip instead (bg_gunStance)
 		}
 		G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reloadfail.mp3");
 		G_SoundOnEnt(ent, CHAN_VOICE_ATTEN, "*pain25.wav");

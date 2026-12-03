@@ -469,6 +469,9 @@ int BG_StyleSaberAnimToBase(int anim, int saberAnimLevel); // a character's own 
 int BG_UnstyleAnim(int anim); // the same, for checks that don't care about Dooku's style
 qboolean BG_StrafeAnim(int anim); // a side step (bg_pmove.c PM_SPStrafeLegsAnim)
 qboolean BG_StrafeLeftAnim(int anim); // ... to the left
+qboolean BG_GunStancePoseAnim(int anim); // a gun stance of the weapon set or its idle (bg_pmove.c, bg_gunStance)
+qboolean BG_GunStanceTimedAnim(int anim); // a shot / reload / fail / recharge clip of the weapon set
+int BG_GunStanceOfClip(int anim); // the stance such a clip belongs to, or -1
 #pragma pack(pop)
 
 extern qboolean			bgpa_ftext_loaded;
@@ -2219,6 +2222,7 @@ qboolean PM_InKataBotDashDodgeAnim(const int anim);
 qboolean PM_KickingAnim(int anim);
 qboolean PM_PunchAnim(int anim);
 qboolean BG_InRoll(const playerState_t* ps, int anim);
+qboolean BG_GunStanceStanding(const playerState_t* ps, const bgEntity_t* ent, const usercmd_t* cmd, const animation_t* animations, int* gunClass); // stands in a gun stance (bg_pmove.c, bg_gunStance)
 qboolean BG_InDeathAnim(int anim);
 qboolean BG_InSaberLockOld(int anim);
 qboolean PM_InSaberLock(int anim);

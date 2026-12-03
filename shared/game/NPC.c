@@ -5258,7 +5258,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 		}
 	}
 
-	if (!(NPCS.ucmd.buttons & BUTTON_ATTACK) && NPCS.NPC->attackDebounceTime > level.time)
+	if (!(NPCS.ucmd.buttons & BUTTON_ATTACK) && NPCS.NPC->attackDebounceTime > level.time
+		&& !BG_GunStanceStanding(&NPCS.NPC->client->ps, (bgEntity_t*)NPCS.NPC, &NPCS.ucmd, G_EntAnims(NPCS.NPC), NULL)) // (a gun stance holds both halves - bg_gunStance)
 	{
 		//We just shot but aren't still shooting, so hold the gun up for a while
 		if (NPCS.client->ps.weapon == WP_SABER)
