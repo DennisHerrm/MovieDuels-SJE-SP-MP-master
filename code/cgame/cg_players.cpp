@@ -2981,6 +2981,15 @@ static const float cg_turnCurveRight[] = {
 #include "game/turn_in_place.h"
 #undef TURN_CURVE_RIGHT
 };
+struct turnSteps_t
+{
+	short clip, frameA, footA, frameB, footB;
+};
+static const turnSteps_t cg_turnSteps[] = {
+#define TURN_STEPS(clip, frame_a, foot_a, frame_b, foot_b) { clip, frame_a, foot_a, frame_b, foot_b },
+#include "game/turn_in_place.h"
+#undef TURN_STEPS
+};
 
 struct turnState_t
 {
@@ -2991,6 +3000,8 @@ struct turnState_t
 	float fromYaw; // the legs' yaw when it began
 	float total; // how far it goes (degrees)
 	int clipFirst, clipFrames;
+	short stepFrame[2], stepFoot[2]; // DH: the clip's two footsteps (frame in the clip, FOOTSTEP_R / _L; -1: none)
+	int stepAt; // ... the last frame of the clip they were looked at for (-1: the step has just begun)
 	qboolean ending; // a step has just reached its clip's last frame: the hips still hold that pose
 	int outUntil; // the hips are blended back into the legs' own animation until then (0: not)
 	int outFirst; // ... which began at this frame
@@ -3229,6 +3240,28 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 			&& first == st.clipFirst)
 		{
 			const float at = frame - static_cast<float>(st.clipFirst);
+			// DH 2026-12-03 (Jace: "it's only missing quiet footsteps when the playermodels are turning"): the step's clip
+			// plays on the hips bone only - the legs' animation stays the stance - so a turn had no footsteps. The clip's two
+			// landings (TURN_STEPS, measured in each clip: the first frame a foot stands again after its swing) are played
+			// as its frames pass them, quiet ones (FOOTSTEP_R / _L: the walk sounds). Not through animevents.cfg: single
+			// player keeps 1000 events per block (the size is in the saved games), and the Master's LOWEREVENTS with a
+			// style's own lines are about there already - 476 lines more would have been dropped.
+			const int step_at = static_cast<int>(floorf(at));
+			if (step_at != st.stepAt)
+			{
+				for (int k = 0; k < 2; k++)
+				{
+					if (st.stepFrame[k] > st.stepAt && st.stepFrame[k] <= step_at)
+					{
+						CG_PlayerFootsteps(cent, static_cast<footstepType_t>(st.stepFoot[k]));
+						if (cg_turnInPlaceDebug.integer && num == 0)
+						{
+							Com_Printf("turn in place: footstep %s at frame %d of the clip\n", st.stepFoot[k] == FOOTSTEP_L ? "left" : "right", st.stepFrame[k]);
+						}
+					}
+				}
+				st.stepAt = step_at;
+			}
 			// how far the step goes: as far as he has looked round since it began, at most 90 degrees - never less than
 			// it was going to be
 			const float looked = AngleSubtract(view, st.fromYaw) * static_cast<float>(st.dir);
@@ -3272,6 +3305,19 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 				st.total = fabsf(off) > 90.0f ? 90.0f : fabsf(off);
 				st.clipFirst = anim.firstFrame;
 				st.clipFrames = anim.numFrames;
+				st.stepAt = -1;
+				st.stepFrame[0] = st.stepFrame[1] = -1;
+				for (const turnSteps_t& row : cg_turnSteps)
+				{
+					if (row.clip == clip)
+					{
+						st.stepFrame[0] = row.frameA;
+						st.stepFoot[0] = row.footA;
+						st.stepFrame[1] = row.frameB;
+						st.stepFoot[1] = row.footB;
+						break;
+					}
+				}
 				if (blend_in && !st.ending && !st.outUntil)
 				{
 					// (the hips play nothing of their own yet, and a blend needs an animation to blend FROM: they take the
