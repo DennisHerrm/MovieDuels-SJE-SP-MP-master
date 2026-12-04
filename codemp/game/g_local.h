@@ -1185,6 +1185,8 @@ struct gclient_s
 	// the SJE SP force powers ported to MP (w_force.c, 2026-10-12)
 	int graspEntityNum;			// FP_GRASP: who we hold + 1 (0 = nobody; the client struct is zeroed on spawn)
 	int graspStartTime;
+	int gripTargetSpawn;		// DH 2026-12-04: Force Grip's target, one with a client: its PERS_SPAWN_COUNT + 1 when he took it (0: a part)
+	int graspTargetSpawn;		// ... the same for Force Grasp
 	int repulseChargeStart;		// FP_REPULSE: when the charge began (0 = not charging)
 	int repulseBlastTime;		// FP_REPULSE: when the released charge blasts (the throw frame of the anim), 0 = none
 	int repulseBlastCharge;		// FP_REPULSE: the charge time of that blast (its strength)
