@@ -9790,6 +9790,16 @@ static void Do_DustFallNear(const vec3_t origin, const int dustcount)
 qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage, float radius, const gentity_t* ignore,
 	gentity_t* missile, const int mod)
 {
+	// SJE cg_clothMapExplosion: a map explosion blows the capes and robes near it (G_ClothMapBlast), unless it is a
+	// missile's whose impact event already does (g_clothBlastByCgame, taken back at once: a chain it sets off is the map's)
+	if (g_clothBlastByCgame)
+	{
+		g_clothBlastByCgame = qfalse;
+	}
+	else
+	{
+		G_ClothMapBlast(origin, damage, radius, mod);
+	}
 	static int entity_list[MAX_GENTITIES];
 	vec3_t mins = { 0 };
 	vec3_t maxs = { 0 };

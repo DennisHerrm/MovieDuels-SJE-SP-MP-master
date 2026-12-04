@@ -3945,6 +3945,34 @@ void BG_TouchJumpPad(playerState_t* ps, const entityState_t* jumppad)
 
 /*
 =================
+BG_ClothBlastSize
+
+The blast of a weapon's missile on mesh cloth (qfalse: it has none): the cgame sends it from the missile's impact event
+(cg_event.c CG_ClothBlast, cg_clothExplosion), and the game asks it too, so that missile's radius damage does not blow
+the cloth a second time as a map explosion (G_ClothMapBlast, cg_clothMapExplosion). As SP's CG_ClothBlastSize.
+=================
+*/
+qboolean BG_ClothBlastSize(const int weapon, const qboolean altFire, float* radius, float* strength)
+{
+	*radius = 0.0f;
+	*strength = 0.0f;
+	switch (weapon)
+	{
+	case WP_ROCKET_LAUNCHER:	*radius = 200.0f; *strength = 800.0f; break;
+	case WP_THERMAL:			*radius = 280.0f; *strength = 1000.0f; break;
+	case WP_TRIP_MINE:
+	case WP_DET_PACK:			*radius = 280.0f; *strength = 1100.0f; break;
+	case WP_CONCUSSION:			if (!altFire) { *radius = 200.0f; *strength = 800.0f; } break;
+	case WP_REPEATER:			if (altFire) { *radius = 160.0f; *strength = 600.0f; } break;
+	case WP_FLECHETTE:			if (altFire) { *radius = 160.0f; *strength = 600.0f; } break;
+	case WP_DEMP2:				if (altFire) { *radius = 200.0f; *strength = 500.0f; } break;
+	default: break;
+	}
+	return *radius > 0.0f ? qtrue : qfalse;
+}
+
+/*
+=================
 BG_EmplacedView
 
 Shared code for emplaced angle gun constriction

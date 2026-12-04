@@ -1273,6 +1273,7 @@ typedef enum {
 	EV_BLOCKLINE,
 	EV_FFASPAWN,
 	EV_SABERBLASTER, // SS_BLASTER: left hand pistol fire / empty / reload / lock shot (parm saberBlasterEvent_t)
+	EV_CLOTH_BLAST,	// a map explosion blows mesh cloth (cg_clothMapExplosion): origin2[0] damage, origin2[1] radius
 } entity_event_t;			// There is a maximum of 256 events (8 bits transmission, 2 high bits for uniqueness)
 
 // EV_SABER_BLOCK eventParm for a saber-vs-saber block (0 = projectile deflect). Old cgames only test
@@ -2241,6 +2242,7 @@ void	BG_EvaluateTrajectoryDelta(const trajectory_t* tr, int at_time, vec3_t resu
 void	BG_AddPredictableEventToPlayerstate(int new_event, int event_parm, playerState_t* ps);
 
 void	BG_TouchJumpPad(playerState_t* ps, const entityState_t* jumppad);
+qboolean BG_ClothBlastSize(int weapon, qboolean altFire, float* radius, float* strength);	// a missile's blast on mesh cloth
 
 void	BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean snap);
 void	BG_PlayerStateToEntityStateExtraPolate(playerState_t* ps, entityState_t* s, int time, qboolean snap);

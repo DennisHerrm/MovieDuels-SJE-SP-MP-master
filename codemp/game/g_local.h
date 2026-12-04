@@ -1689,6 +1689,9 @@ gentity_t* CreateMissile(vec3_t org, vec3_t dir, float vel, int life,
 	gentity_t* owner, qboolean alt_fire);
 void g_bounce_projectile(vec3_t start, vec3_t impact, vec3_t dir, vec3_t endout);
 void g_explode_missile(gentity_t* ent);
+extern qboolean g_clothBlastByCgame;	// cg_clothMapExplosion: the next radius damage is a missile's whose blast the cgame sends
+qboolean G_ClothBlastByCgame(const gentity_t* ent);
+void G_ClothMapBlast(vec3_t origin, float damage, float radius, int mod);
 
 void WP_FireBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire);
 
