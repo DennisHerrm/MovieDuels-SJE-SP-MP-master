@@ -575,8 +575,8 @@ static void CG_General(centity_t* cent)
 		//-------------------------------------------------------
 		// Start of chair
 		//-------------------------------------------------------
-		if (cent->gent->s.weapon == WP_EMPLACED_GUN || cent->gent->activator && cent->gent->activator->owner &&
-			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON)
+		if (cent->gent && (cent->gent->s.weapon == WP_EMPLACED_GUN || cent->gent->activator && cent->gent->activator->owner &&
+			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON))
 		{
 			vec3_t temp = {};
 
@@ -615,7 +615,7 @@ static void CG_General(centity_t* cent)
 			}
 		}
 
-		if (cent->gent->activator && cent->gent->activator->owner &&
+		if (cent->gent && cent->gent->activator && cent->gent->activator->owner &&
 			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON &&
 			cent->gent->activator->owner->s.number == cent->currentState.number)
 			// gun number must be same as current entities number
@@ -760,7 +760,7 @@ static void CG_General(centity_t* cent)
 	//apply modelscale, if any
 	ScaleModelAxis(&ent);
 
-	if (cent->gent->ghoul2.size())
+	if (cent->gent && cent->gent->ghoul2.size())
 	{
 		//FIXME: use a flag for this, not a strcmp
 		if (cent->gent->classname && Q_stricmp("limb", cent->gent->classname) == 0)

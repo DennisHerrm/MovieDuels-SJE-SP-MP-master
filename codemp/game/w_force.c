@@ -9661,7 +9661,7 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		}
 		return;
 	}
-	if (!target || !(cmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_GRASP
+	if (!target || !target->client || !(cmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_GRASP
 		|| !SJE_ValidEnemy(self, target, FP_GRASP) || self->client->ps.fd.forcePower < 1
 		|| lvl == FORCE_LEVEL_1 && level.time - self->client->graspStartTime > 5000)
 	{

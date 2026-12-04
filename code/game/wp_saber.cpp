@@ -36114,7 +36114,7 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 	{
 		cut_bodies = gi.cvar("g_gripCutBodies", "1", CVAR_ARCHIVE);
 	}
-	gentity_t* entity_list[MAX_GENTITIES];
+	static gentity_t* entity_list[MAX_GENTITIES]; // static: MAX_GENTITIES pointers are 32 KB of stack (C6262)
 	vec3_t mins = {}, maxs = {};
 	for (int i = 0; i < 3; i++)
 	{

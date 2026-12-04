@@ -715,7 +715,7 @@ static void LimbBody_SpineDown(gentity_t* ent, limbBuild_t* build, const qboolea
 constexpr int LIMB_GLA_FILES = 48;
 struct limbGla_t
 {
-	char name[MAX_QPATH];
+	char name[MAX_QPATH] = {};
 	std::vector<byte> data; // the GLA's header and its skeleton block as the file has them; empty: not readable
 };
 static limbGla_t s_limbGla[LIMB_GLA_FILES];

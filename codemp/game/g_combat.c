@@ -5525,7 +5525,9 @@ static void G_LimbThudMP(gentity_t* ent, const trace_t* trace, const float into)
 	}
 	if (trace->plane.normal[2] > -0.5f && G_LimbBleedsMP(ent))
 	{
-		gentity_t* te = G_TempEntity(trace->endpos, EV_LIMB_MARK);
+		vec3_t mark_pos;
+		VectorCopy(trace->endpos, mark_pos); // G_TempEntity takes a non-const vec3_t (C4090)
+		gentity_t* te = G_TempEntity(mark_pos, EV_LIMB_MARK);
 		VectorCopy(trace->plane.normal, te->s.origin2);
 		te->s.eventParm = big || into > 300.0f ? 9 : 5;
 	}

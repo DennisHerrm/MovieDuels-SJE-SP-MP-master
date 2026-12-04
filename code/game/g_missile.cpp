@@ -2075,7 +2075,7 @@ void G_MissileImpacted(gentity_t* ent, gentity_t* other, vec3_t impact_pos, vec3
 {
 	// DH 2026-11-30: a shot that lands next to cut-off body parts makes them jump (an explosive one does it with its
 	// splash, G_RadiusDamage)
-	if (ent && ent->damage > 0 && !ent->splashDamage)
+	if (ent->damage > 0 && !ent->splashDamage)
 	{
 		G_LimbBlast(impact_pos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
 	}

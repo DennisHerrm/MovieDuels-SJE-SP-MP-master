@@ -8317,7 +8317,7 @@ static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
 		const size_t v = static_cast<size_t>(k.vertOfs);
 		memcpy(&tess.xyz[baseVertex][0], &s_sgXyz[v * 4], sizeof(float) * 4 * k.numVerts);
 		memcpy(&tess.normal[baseVertex][0], &s_sgNormal[v * 4], sizeof(float) * 4 * k.numVerts);
-		memcpy(&tess.texCoords[baseVertex][0][0], &s_sgTex[v * 2 * NUM_TEX_COORDS], sizeof(float) * 2 * NUM_TEX_COORDS * k.numVerts);
+		memcpy(tess.texCoords + baseVertex, &s_sgTex[v * 2 * NUM_TEX_COORDS], sizeof(tess.texCoords[0]) * k.numVerts);
 		memcpy(&tess.vertexColors[baseVertex][0], &s_sgVertColor[v * 4], 4 * k.numVerts);
 		memcpy(&tess.vertexAlphas[baseVertex][0], &s_sgVertAlpha[v * 4], 4 * k.numVerts);
 		memcpy(&tess.svars.colors[baseVertex][0], &s_sgColor[v * 4], 4 * k.numVerts);
@@ -8602,7 +8602,7 @@ static bool RB_SliceMemoTake(const CRenderableSurface* surf, const mdxmSurface_t
 		const size_t n = static_cast<size_t>(e.numVerts);
 		memcpy(&tess.xyz[baseVertex][0], e.xyz.data(), sizeof(float) * 4 * n);
 		memcpy(&tess.normal[baseVertex][0], e.normal.data(), sizeof(float) * 4 * n);
-		memcpy(&tess.texCoords[baseVertex][0][0], e.tex.data(), sizeof(float) * 2 * NUM_TEX_COORDS * n);
+		memcpy(tess.texCoords + baseVertex, e.tex.data(), sizeof(tess.texCoords[0]) * n);
 		memcpy(&tess.vertexColors[baseVertex][0], e.vertColor.data(), 4 * n);
 		memcpy(&tess.vertexAlphas[baseVertex][0], e.vertAlpha.data(), 4 * n);
 		memcpy(&tess.svars.colors[baseVertex][0], e.color.data(), 4 * n);

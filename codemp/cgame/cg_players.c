@@ -4901,7 +4901,9 @@ static qboolean CG_RagSwingBolt(const centity_t* cent, const char* bone, const v
 	{
 		return qfalse;
 	}
-	trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &bolt_matrix, ragAngles, origin, cg.time, cgs.game_models, cent->modelScale);
+	vec3_t scale;
+	VectorCopy(cent->modelScale, scale); // cent is const here, the trap takes a non-const scale (C4090)
+	trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &bolt_matrix, ragAngles, origin, cg.time, cgs.game_models, scale);
 	BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, out);
 	return qtrue;
 }
@@ -6347,6 +6349,10 @@ static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnS
 	for (size_t i = 0; i < sizeof(cg_turnStances) / sizeof(cg_turnStances[0]); i++)
 	{
 		const turnStance_t* row = &cg_turnStances[i];
+		if (row->stance < 0 || row->stance >= MAX_ANIMATIONS)
+		{
+			continue;
+		}
 		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[stands_as].firstFrame
 			&& bgHumanoidAnimations[row->stance].numFrames == mine[stands_as].numFrames)
 		{
