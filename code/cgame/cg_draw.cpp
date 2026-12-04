@@ -7460,6 +7460,7 @@ extern float forcePushPullRadius[];
 // How far ahead of a ship the crosshair looks for what is under it (on foot: 4096).
 constexpr auto SHIP_CROSSHAIR_RANGE = 32768.0f;
 
+extern qboolean WP_PlayerAimRay(const gentity_t* ent, vec3_t start, vec3_t dir); // g_weapon.cpp
 static void CG_ScanForCrosshairEntity(const qboolean scan_all)
 {
 	trace_t trace;
@@ -7646,7 +7647,12 @@ static void CG_ScanForCrosshairEntity(const qboolean scan_all)
 			else
 			{
 				AngleVectors(cg_entities[0].lerpAngles, d_f, d_rt, d_up);
-				CalcMuzzlePoint(&g_entities[0], d_f, start, 0);
+				// g_aimConverge: the shot goes at what is in the middle of the screen - the crosshair marks that point
+				// (before: where a shot along the view angles from the muzzle of the moment would land; DH 2026-12-01)
+				if (!WP_PlayerAimRay(&g_entities[0], start, d_f))
+				{
+					CalcMuzzlePoint(&g_entities[0], d_f, start, 0);
+				}
 			}
 			//VectorCopy( g_entities[0].client->renderInfo.muzzlePoint, start );
 			//FIXME: increase this?  Increase when zoom in?

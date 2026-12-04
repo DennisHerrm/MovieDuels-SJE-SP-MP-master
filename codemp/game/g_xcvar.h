@@ -93,7 +93,13 @@ XCVAR_DEF(g_disableServerG2, "0", NULL, CVAR_NONE, qtrue)
 #endif
 XCVAR_DEF(g_dismember, "100", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_gundismemberment, "1", NULL, CVAR_ARCHIVE, qtrue) // every gun dismemberment (head and body shots, gun cuts); 0 = off
+XCVAR_DEF(g_saberSliceGone, "1", NULL, CVAR_ARCHIVE, qtrue) // DH 2026-12-03: a part an earlier saber cut took away is not cut again (0 = as before)
 XCVAR_DEF(g_saberSlice, "1", NULL, CVAR_ARCHIVE, qtrue) // saber kills cut at the blade's contact point (Jedi Survivor style); 0 = old limb dismemberment
+XCVAR_DEF(g_limbPhysics, "1", NULL, CVAR_ARCHIVE, qtrue) // cut-off body parts land, slide and lie like things, Force push / pull moves them; 0 = the old ExPhys hop
+XCVAR_DEF(g_limbEffects, "1", NULL, CVAR_ARCHIVE, qtrue) // a cut-off body part that lands hard thuds and leaves a blood mark; 0 = silent, no marks
+XCVAR_DEF(g_gripParts, "1", NULL, CVAR_ARCHIVE, qtrue) // Force Grip / Grasp take a cut-off body part or a dead body near the aim; 0 = parts not, a body only straight ahead
+XCVAR_DEF(g_gripKeepsTop, "1", NULL, CVAR_ARCHIVE, qtrue) // a held body cut through the trunk: the upper half stays in the grip, the legs fall; 0 = the legs stay
+XCVAR_DEF(g_ragGripHang, "1", NULL, CVAR_ARCHIVE, qtrue) // a dead body held by Force Grip / Grasp is held up by its head (it hangs and swings on the clients); 0 = its origin at the view's spot, as before
 XCVAR_DEF(g_saberThrowGripAim, "1", NULL, CVAR_ARCHIVE, qfalse) // holding an enemy with grip / grasp: the thrown saber flies into him (DH 2026-11-01); 0 = where the crosshair is
 XCVAR_DEF(g_doWarmup, "0", NULL, CVAR_NONE, qtrue)
 XCVAR_DEF(g_corpseRemovalTime, "10", NULL, CVAR_NONE, qtrue)
@@ -228,6 +234,8 @@ XCVAR_DEF(md_soloGame, "0", NULL, CVAR_SYSTEMINFO | CVAR_ROM, qfalse) // 1 while
 XCVAR_DEF(md_soloMasterStyle, "0", NULL, CVAR_SYSTEMINFO | CVAR_ROM, qfalse) // 1 while the Master style is in force (online too since 2026-11-02; the name is kept for the menus)
 XCVAR_DEF(g_animStyleRemoteHumans, "0", NULL, CVAR_ROM, qfalse) // other humans connected (kept over map loads: decides the style of the next map)
 XCVAR_DEF(bg_realisticBlocking, "1", NULL, CVAR_SYSTEMINFO, qfalse) // the value in force, set by the server at map start (G_InitGame) and sent to every client
+XCVAR_DEF(bg_gunStance, "2", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // standing with a gun plays the weapon set's whole-body stance / shot / reload clips (bg_pmove.c; 0 = Raven's split poses, 1 = players, 2 = bots and NPCs in a fight too; SP g_gunStance)
+XCVAR_DEF(bg_footIK, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // the clients put the feet on the ground under them (cgame cg_footIK) and Raven's five slope poses are off (bg_pmove.c PM_AdjustStandAnimForSlope; 0 = the slope poses as before, the foot IK off; SP: cg_footIK alone)
 XCVAR_DEF(bot_thinklevel, "3", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(m_nerf, "0", NULL, CVAR_INTERNAL | CVAR_SERVERINFO, qtrue)
 XCVAR_DEF(g_vehAutoAimLead, "0", NULL, CVAR_ARCHIVE, qtrue)
@@ -251,6 +259,7 @@ XCVAR_DEF(g_dodgemulti, "10.0", NULL, CVAR_LATCH, qfalse)
 XCVAR_DEF(g_ffaRespawnTimer, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_deathfx, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_droidBodyVanish, "1", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_droidCutStays, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_muzzleFromWeapon, "1", NULL, CVAR_ARCHIVE, qtrue) // shots come from the gun's "*flash" tag, not the eyes (0 = old)
 XCVAR_DEF(g_monsterGrab, "1", NULL, CVAR_ARCHIVE, qtrue) // wampa / rancor players and bots grab, hold and eat like SP (0 = off)
 XCVAR_DEF(g_rancorPit, "1", NULL, CVAR_ARCHIVE, qtrue) // a rancor always lives on g_rancorPitMap and respawns after it dies (0 = off)

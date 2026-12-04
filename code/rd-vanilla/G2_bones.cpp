@@ -535,6 +535,11 @@ qboolean G2_Set_Bone_Angles_Matrix(const CGhoul2Info* ghlInfo, boneInfo_v& blist
 
 #define DEBUG_G2_TIMING (0)
 
+// (MD team) the running-blend table (tr_ghoul2.cpp): a blend whose old loop runs on (BONE_ANIM_BLEND_RUNNING)
+void G2_NoteRunningBlend(const boneInfo_t& bone, int startFrame, int endFrame, float animSpeed, int refTime, float refFrame);
+void G2_ForgetRunningBlend(const boneInfo_t& bone);
+void G2_StopRunningBlend(boneInfo_t& bone, int time);
+
 // kjk Q-0017: a new blend set while the last blend is still under half done keeps blending from
 // that older pose (still most of what is on screen) instead of popping to the barely started anim.
 static bool G2_KeepBlendSource(const boneInfo_t& bone, const int currentTime)
@@ -610,9 +615,18 @@ qboolean G2_Set_Bone_Anim_Index(
 			if (blist[index].blendStart == currentTime)
 			{
 				blist[index].blend_time = blend_time;
+				if (!(modFlags & BONE_ANIM_BLEND_RUNNING))
+				{
+					G2_StopRunningBlend(blist[index], currentTime); // (MD team) see G2_StopRunningBlend
+				}
 			}
 			else if (G2_KeepBlendSource(blist[index], currentTime))
 			{
+				// (MD team) a running source keeps running only if the new blend runs too, else it stops where it is now
+				if (!(modFlags & BONE_ANIM_BLEND_RUNNING))
+				{
+					G2_StopRunningBlend(blist[index], currentTime);
+				}
 				blist[index].blend_time = blend_time;
 				blist[index].blendStart = currentTime;
 			}
@@ -651,6 +665,15 @@ qboolean G2_Set_Bone_Anim_Index(
 
 				blist[index].blend_time = blend_time;
 				blist[index].blendStart = currentTime;
+				// (MD team) the old loop runs on during the blend (BONE_ANIM_BLEND_RUNNING): it is at blendFrame now
+				if (modFlags & BONE_ANIM_BLEND_RUNNING && flags1 & BONE_ANIM_OVERRIDE_LOOP && frame_anim_speed > 0.0f && end_frame1 - frame > 1)
+				{
+					G2_NoteRunningBlend(blist[index], frame, end_frame1, frame_anim_speed, currentTime, blist[index].blendFrame);
+				}
+				else
+				{
+					G2_ForgetRunningBlend(blist[index]);
+				}
 			}
 		}
 		else
@@ -659,7 +682,8 @@ qboolean G2_Set_Bone_Anim_Index(
 			blist[index].blendFrame = 0;
 			blist[index].blendLerpFrame = 0;
 			blist[index].blend_time = 0;
-			modFlags &= ~BONE_ANIM_BLEND;
+			modFlags &= ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
+			G2_ForgetRunningBlend(blist[index]);
 		}
 	}
 	else
@@ -668,7 +692,8 @@ qboolean G2_Set_Bone_Anim_Index(
 		blist[index].blendLerpFrame = 0;
 		blist[index].blend_time = 0;
 		blist[index].blendStart = 0;
-		modFlags &= ~BONE_ANIM_BLEND;
+		modFlags &= ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
+		G2_ForgetRunningBlend(blist[index]);
 	}
 
 	// Set anim data
@@ -1613,8 +1638,50 @@ void G2_SetRagDoll(CGhoul2Info_v& ghoul2_v, CRagDollParams* parms)
 		}
 		return;
 	case CRagDollParams::RP_DISABLE_EFFECTORS:
-		// not doing anything with this yet
+	{
+		// DH 2026-11-30: the collision points (effectors) named in effectorsToTurnOff are effectors no more. The game names
+		// those of limbs that have been cut off: they are not drawn any more, but the body still lay on them and caught on
+		// things with them. (Raven left this case empty.) The bone stays in the ragdoll - its joint keeps its angles.
+		static const struct
+		{
+			int flag;
+			const char* bone;
+		} effector_names[] = {
+			{ CRagDollParams::RE_MODEL_ROOT, "model_root" }, { CRagDollParams::RE_PELVIS, "pelvis" },
+			{ CRagDollParams::RE_LOWER_LUMBAR, "lower_lumbar" }, { CRagDollParams::RE_UPPER_LUMBAR, "upper_lumbar" },
+			{ CRagDollParams::RE_THORACIC, "thoracic" }, { CRagDollParams::RE_CRANIUM, "cranium" },
+			{ CRagDollParams::RE_RHUMEROUS, "rhumerus" }, { CRagDollParams::RE_LHUMEROUS, "lhumerus" },
+			{ CRagDollParams::RE_RRADIUS, "rradius" }, { CRagDollParams::RE_LRADIUS, "lradius" },
+			{ CRagDollParams::RE_RFEMURYZ, "rfemurYZ" }, { CRagDollParams::RE_LFEMURYZ, "lfemurYZ" },
+			{ CRagDollParams::RE_RTIBIA, "rtibia" }, { CRagDollParams::RE_LTIBIA, "ltibia" },
+			{ CRagDollParams::RE_RHAND, "rhand" }, { CRagDollParams::RE_LHAND, "lhand" },
+			{ CRagDollParams::RE_RTARSAL, "rtarsal" }, { CRagDollParams::RE_LTARSAL, "ltarsal" },
+			{ CRagDollParams::RE_RTALUS, "rtalus" }, { CRagDollParams::RE_LTALUS, "ltalus" },
+			{ CRagDollParams::RE_RRADIUSX, "rradiusX" }, { CRagDollParams::RE_LRADIUSX, "lradiusX" },
+			{ CRagDollParams::RE_RFEMURX, "rfemurX" }, { CRagDollParams::RE_LFEMURX, "lfemurX" },
+			{ CRagDollParams::RE_CEYEBROW, "ceyebrow" }
+		};
+		const auto skel_offsets = reinterpret_cast<const mdxaSkelOffsets_t*>(reinterpret_cast<const byte*>(mod_a) + sizeof(mdxaHeader_t));
+		for (auto& rag_bone : blist)
+		{
+			if (rag_bone.boneNumber < 0 || rag_bone.boneNumber >= mod_a->numBones || !(rag_bone.flags & BONE_ANGLES_RAGDOLL)
+				|| !(rag_bone.RagFlags & RAG_EFFECTOR))
+			{
+				continue;
+			}
+			const auto skel_bone = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(mod_a) + sizeof(mdxaHeader_t)
+				+ skel_offsets->offsets[rag_bone.boneNumber]);
+			for (const auto& name : effector_names)
+			{
+				if ((static_cast<int>(parms->effectorsToTurnOff) & name.flag) && Q_stricmp(skel_bone->name, name.bone) == 0)
+				{
+					rag_bone.RagFlags &= ~RAG_EFFECTOR;
+					break;
+				}
+			}
+		}
 		return;
+	}
 	default:
 #ifdef _DEBUG
 		//Com_Printf("Debug: G2_SetRagDoll - Unknown RagPhase %d\n", parms->RagPhase);

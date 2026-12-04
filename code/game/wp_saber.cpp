@@ -207,6 +207,8 @@ int WP_AbsorbConversion(const gentity_t* attacked, int atd_abs_level, int at_pow
 	int at_force_spent);
 void WP_ForcePowerStart(gentity_t* self, forcePowers_t force_power, int override_amt);
 void WP_ForcePowerStop(gentity_t* self, forcePowers_t force_power);
+extern void G_LimbTumble(gentity_t* limb, const gentity_t* by); // g_combat.cpp (g_limbPhysics)
+extern void G_LimbAngles(gentity_t* limb); // g_combat.cpp (g_limbPhysics)
 qboolean WP_ForcePowerUsable(const gentity_t* self, forcePowers_t force_power, int override_amt);
 void WP_SaberInFlightReflectCheck(gentity_t* self);
 void WP_SaberDrop(const gentity_t* self, gentity_t* saber);
@@ -2516,6 +2518,7 @@ int WP_SaberInitBladeData(gentity_t* ent)
 	return 1;
 }
 
+extern void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old); // g_combat.cpp
 void WP_SaberUpdateOldBladeData(gentity_t* ent)
 {
 	if (ent->client)
@@ -2525,6 +2528,14 @@ void WP_SaberUpdateOldBladeData(gentity_t* ent)
 		{
 			for (int bladeNum = 0; bladeNum < saberNum.numBlades; bladeNum++)
 			{
+				if (saberNum.blade[bladeNum].length > 0 && saberNum.blade[bladeNum].lengthOld > 0)
+				{
+					// DH 2026-11-30: a swung blade throws the cut-off body parts it goes through (g_limbPhysics)
+					vec3_t limb_tip = {}, limb_tip_old = {};
+					VectorMA(saberNum.blade[bladeNum].muzzlePoint, saberNum.blade[bladeNum].length, saberNum.blade[bladeNum].muzzleDir, limb_tip);
+					VectorMA(saberNum.blade[bladeNum].muzzlePointOld, saberNum.blade[bladeNum].lengthOld, saberNum.blade[bladeNum].muzzleDirOld, limb_tip_old);
+					G_LimbSaberSweep(ent, saberNum.blade[bladeNum].muzzlePoint, limb_tip, limb_tip_old);
+				}
 				VectorCopy(saberNum.blade[bladeNum].muzzlePoint, saberNum.blade[bladeNum].muzzlePointOld);
 				VectorCopy(saberNum.blade[bladeNum].muzzleDir, saberNum.blade[bladeNum].muzzleDirOld);
 				if (!did_event)
@@ -4626,6 +4637,8 @@ const char* hit_saber_cut_AMD = "saber/saber_cut_AMD";
 const char* hit_saber_cut_droid = "saber/saber_cut_droid";
 const char* hit_saber_touch_droid = "saber/saber_touch_droid";
 
+extern qboolean G_SaberSliceFleshAt(gentity_t* ent, int model_index, const vec3_t point); // g_combat.cpp
+
 static qboolean WP_SaberDamageEffects(trace_t* tr, const float length, const float dmg, vec3_t dmg_dir, vec3_t blade_vec,
 	const int enemy_team, const saberType_t saber_type, const saberInfo_t* saber,
 	const int bladeNum)
@@ -4661,6 +4674,14 @@ static qboolean WP_SaberDamageEffects(trace_t* tr, const float length, const flo
 		}
 
 		CCollisionRecord& coll = z;
+		// DH 2026-12-03 ("ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl da
+		// nichts mehr ist"): a hit on flesh the cuts of this body (or piece) have taken away is no hit - it is only
+		// there unseen (g_combat.cpp G_SaberSliceFleshAt; g_saberSliceGone 0 = as before)
+		if (coll.mEntityNum >= 0 && coll.mEntityNum < ENTITYNUM_WORLD && g_entities[coll.mEntityNum].saberSliceCount > 0
+			&& !G_SaberSliceFleshAt(&g_entities[coll.mEntityNum], coll.mModelIndex, coll.mCollisionPosition))
+		{
+			continue;
+		}
 		const float dist_from_start = coll.mDistance;
 
 		for (i = 0; i < num_hit_ents; i++)
@@ -13268,7 +13289,7 @@ constexpr int SABER_BODY_DAMAGE_INTERVAL = 500; // Yoda's throw stuck in a livin
 static int s_saberBodyDamage[MAX_GENTITIES]; // by saber entity: the damage that repeats (0 = none, a corpse)
 static int s_saberBodyNextDamage[MAX_GENTITIES]; // by saber entity: when it next repeats
 static int s_saberBodyNextPrint[MAX_GENTITIES]; // by saber entity: next g_DebugSaberCombat placement print (2026-11-01)
-static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut, no ragdoll)
+static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut)
 static int s_saberNoCutEnt = ENTITYNUM_NONE; // this hit's victim, when the throw sticks in it if the hit kills
 static int s_saberNoCutTime = -1;
 
@@ -13278,8 +13299,8 @@ static void WP_SaberBodyNoCutThisHit(const gentity_t* victim)
 	s_saberNoCutTime = level.time;
 }
 
-// DH 2026-11-01: a body a thrown saber sticks in (or is stuck in) dies a normal death: no saber cut, no dismemberment
-// (g_combat.cpp G_DoDismemberment) and no ragdoll (g_main.cpp G_RagDoll)
+// DH 2026-11-01: a body a thrown saber sticks in (or is stuck in): no saber cut, no dismemberment (g_combat.cpp
+// G_DoDismemberment). (It was no ragdoll either until 2026-12-02: g_main.cpp G_RagDoll, g_saberStuckRag.)
 qboolean WP_SaberBodyNoCut(const gentity_t* body)
 {
 	if (!body)
@@ -13357,6 +13378,10 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 	{//the ragdoll is placed with ps.origin and the entity's render angles (cgame calls G_RagDoll with lerpAngles every frame)
 		VectorCopy(cg_entities[victim->s.number].lerpAngles, angles);
 		VectorCopy(victim->client->ps.origin, model_org);
+		// DH 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
+		// not at the entity's origin
+		extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+		G_RagGripSwingPlace(victim, model_org);
 	}
 	else
 	{
@@ -13405,10 +13430,10 @@ static qboolean WP_SaberBodyCanStick(gentity_t* owner, gentity_t* victim)
 	return WP_SaberBodyBoneFrame(victim, org, axis);
 }
 
-// puts the saber where it sits in the body now (the body moves, falls, ragdolls)
-static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
+// where a saber that is stuck in a body sits now: the hilt's place and the saber's angles ('org': the chest bone's place)
+static qboolean WP_SaberBodyStuckAt(gentity_t* saber, vec3_t hilt, vec3_t angles, vec3_t org)
 {
-	vec3_t org = {}, axis[3] = {}, hilt = {}, blade_dir = {}, angles{};
+	vec3_t axis[3] = {}, blade_dir = {};
 
 	if (!WP_SaberBodyBoneFrame(saber->activator, org, axis))
 	{
@@ -13428,6 +13453,40 @@ static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
 	angles[PITCH] = atan2(horiz, blade_dir[2]) * (180.0f / M_PI);
 	angles[YAW] = atan2(blade_dir[1], blade_dir[0]) * (180.0f / M_PI);
 	angles[ROLL] = 0;
+	return qtrue;
+}
+
+// DH 2026-12-02, cg_ents.cpp (CG_General): where a saber that is stuck in a RAGDOLL is drawn - by the body's bones of
+// this frame. The game puts the saber's entity there ten times a second (WP_SaberBallisticsThink): on a body that hangs
+// in a grip and swings, the saber trailed behind its wound. qfalse: 'origin' and 'angles' are left as they are
+qboolean WP_SaberBodyStuckDrawn(gentity_t* saber, vec3_t origin, vec3_t angles)
+{
+	if (!saber || !saber->inuse || !saber->activator || !saber->owner || !saber->owner->client
+		|| saber->owner->client->ps.saberEntityNum != saber->s.number
+		|| saber->owner->client->ps.saberEntityState != SES_STUCK_BODY
+		|| !saber->activator->inuse || !saber->activator->client || !saber->activator->client->isRagging)
+	{
+		return qfalse;
+	}
+	vec3_t hilt = {}, turned = {}, bone_org = {};
+	if (!WP_SaberBodyStuckAt(saber, hilt, turned, bone_org))
+	{
+		return qfalse;
+	}
+	VectorCopy(hilt, origin);
+	VectorCopy(turned, angles);
+	return qtrue;
+}
+
+// puts the saber where it sits in the body now (the body moves, falls, ragdolls)
+static qboolean WP_SaberBodyStuckPlace(gentity_t* saber)
+{
+	vec3_t org = {}, hilt = {}, angles{};
+
+	if (!WP_SaberBodyStuckAt(saber, hilt, angles, org))
+	{
+		return qfalse;
+	}
 
 	G_SetOrigin(saber, hilt);
 	G_SetAngles(saber, angles);
@@ -13520,7 +13579,7 @@ static void WP_SaberTryStickInBody(gentity_t* owner, gentity_t* victim, const ve
 	}
 
 	saber->activator = victim;
-	s_saberInBody[victim->s.number] = saber->s.number + 1; // no cut, no ragdoll for this body (WP_SaberBodyNoCut)
+	s_saberInBody[victim->s.number] = saber->s.number + 1; // no cut for this body (WP_SaberBodyNoCut)
 	saber->attackDebounceTime = level.time + Q_irand(2000, 5000);
 	saber->painDebounceTime = 0;
 	// still alive (Yoda's throw): the hit repeats while it is stuck
@@ -28362,6 +28421,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 					if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 					{
 						//objects spin themselves?
+						G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 						push_target[x]->s.apos.trTime = level.time;
 						push_target[x]->s.apos.trType = TR_LINEAR;
 						VectorClear(push_target[x]->s.apos.trDelta);
@@ -28373,6 +28433,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 						//make sure it runs it's physics
 						push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 						push_target[x]->nextthink = level.time + FRAMETIME;
+						G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 					}
 					push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 					push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -30089,6 +30150,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 						//objects spin themselves?
 						//spin it
 						//FIXME: messing with roll ruins the rotational center???
+						G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 						push_target[x]->s.apos.trTime = level.time;
 						push_target[x]->s.apos.trType = TR_LINEAR;
 						VectorClear(push_target[x]->s.apos.trDelta);
@@ -30100,6 +30162,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 						//make sure it runs it's physics
 						push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 						push_target[x]->nextthink = level.time + FRAMETIME;
+						G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 					}
 					push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 					push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -32159,6 +32222,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 						{
 							//objects spin themselves?
+							G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 							push_target[x]->s.apos.trTime = level.time;
 							push_target[x]->s.apos.trType = TR_LINEAR;
 							VectorClear(push_target[x]->s.apos.trDelta);
@@ -32170,6 +32234,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 							//make sure it runs it's physics
 							push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 							push_target[x]->nextthink = level.time + FRAMETIME;
+							G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 						}
 						push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 						push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -33211,6 +33276,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 						if (push_target[x]->e_ThinkFunc != thinkF_G_RunObject)
 						{
 							//objects spin themselves?
+							G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 							push_target[x]->s.apos.trTime = level.time;
 							push_target[x]->s.apos.trType = TR_LINEAR;
 							VectorClear(push_target[x]->s.apos.trDelta);
@@ -33222,6 +33288,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 							//make sure it runs it's physics
 							push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 							push_target[x]->nextthink = level.time + FRAMETIME;
+							G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 						}
 						push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 						push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -34335,6 +34402,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 					//objects spin themselves?
 					//spin it
 					//FIXME: messing with roll ruins the rotational center???
+					G_LimbAngles(push_target[x]); // a body part turns on from the pose it has now (g_limbPhysics)
 					push_target[x]->s.apos.trTime = level.time;
 					push_target[x]->s.apos.trType = TR_LINEAR;
 					VectorClear(push_target[x]->s.apos.trDelta);
@@ -34346,6 +34414,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 					//make sure it runs it's physics
 					push_target[x]->e_ThinkFunc = thinkF_LimbThink;
 					push_target[x]->nextthink = level.time + FRAMETIME;
+					G_LimbTumble(push_target[x], self); // its weight, its arc and its tumble (g_limbPhysics, DH 2026-11-30)
 				}
 				push_target[x]->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 				push_target[x]->forcePuller = self->s.number; //remember this regardless
@@ -35962,6 +36031,321 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const vec3_t dir)
 	}
 }
 
+// DH 2026-11-30: a cut-off body part (a classic limb or a saber slice piece - classname "limb") can be gripped:
+// lifted at grip 1 / 2, carried with the view at grip 3, thrown where it was going when let go. The parts are small
+// and lie on the floor, so when the straight trace finds no one the grip takes the part nearest to where he looks.
+// DH 2026-12-02 ("Es ist schwer die Beine anzuheben manchmal ... wenn man ihn zerteilt"): a cut through the trunk makes
+// a part of the far side only - pelvis and legs stay the dead body, and that was only taken when the straight trace
+// hit its box (low, round its origin: not where the legs lie) and no part lay near the aim. A dead body that has been
+// cut is looked for in the same way now, at its pelvis, knees and feet (and its chest while it has one), and a part at
+// every point of its body: what lies nearest to the crosshair is taken. g_gripCutBodies 0 = parts only, by their
+// origin, as before. (Later that day: a WHOLE dead body is looked for too - WP_GripTakesBody.)
+extern int G_LimbBodyPoints(const gentity_t* ent, vec3_t* out, int most); // g_combat.cpp (g_limbbody.h)
+extern qboolean G_LimbHoldTo(gentity_t* ent, const vec3_t eye, const vec3_t aim, const vec3_t to);
+extern qboolean G_LimbHoldEnd(gentity_t* ent);
+
+// has this body been cut (a saber slice, a classic limb)? 'trunk': through the trunk - its chest is gone
+static qboolean WP_GripBodyIsCut(const gentity_t* ent, qboolean* trunk)
+{
+	static const int places[] = { HL_HAND_RT, HL_HAND_LT, HL_ARM_RT, HL_ARM_LT, HL_FOOT_RT, HL_FOOT_LT, HL_LEG_RT, HL_LEG_LT, HL_HEAD, HL_WAIST };
+	qboolean cut = qfalse;
+	*trunk = qfalse;
+	for (int i = 0; i < ent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+	{
+		cut = qtrue;
+		if (ent->saberSliceBone[i] == SABERSLICE_BONE_UPPER_LUMBAR || ent->saberSliceBone[i] == SABERSLICE_BONE_LOWER_LUMBAR)
+		{
+			*trunk = qtrue;
+		}
+	}
+	for (const int place : places)
+	{
+		if (ent->locationDamage[place] >= Q3_INFINITE)
+		{
+			cut = qtrue;
+			// (a body with saber slices is judged by its slices alone - G_SaberSlice marks the blow's hit location here
+			// too, and that is not where the slice went: g_main.cpp G_RagGoneEffectors)
+			if (place == HL_WAIST && !ent->saberSliceCount)
+			{
+				*trunk = qtrue;
+			}
+		}
+	}
+	return cut;
+}
+
+// DH 2026-12-02 ("ich habe gerade einen vollen ragdoll body genommen und rum geschleudert und nachdem er auf dem boden
+// aufprallte. Konnte ich ihn nicht mehr anheben"): a WHOLE dead body was only taken as his enemy of the moment or when
+// the straight trace from his hand hit its box - 16 high on the floor, and the hand's ray comes down in front of what he
+// looks at. Every dead body is looked for near his aim now. Not the bodies ForceGrip / ForceGrasp send away anyway:
+// such a body near his aim would only stand in the way of something that can be taken.
+static qboolean WP_GripTakesBody(const gentity_t* self, const gentity_t* ent)
+{
+	// (Later that day, his word: "wenn sie tot sind darf man sie greifen" - ForceGrip / ForceGrasp no longer ask their
+	// lists for a dead body. What they still send away dead or alive: what is much too big, and vehicles.)
+	if (ent->m_pVehicle)
+	{
+		return qfalse;
+	}
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+	case CLASS_SAND_CREATURE:
+	case CLASS_VEHICLE:
+		return qfalse;
+	default:
+		return qtrue;
+	}
+}
+
+static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
+{
+	static cvar_t* cut_bodies = nullptr;
+	if (!cut_bodies)
+	{
+		cut_bodies = gi.cvar("g_gripCutBodies", "1", CVAR_ARCHIVE);
+	}
+	gentity_t* entity_list[MAX_GENTITIES];
+	vec3_t mins = {}, maxs = {};
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = self->client->renderInfo.eyePoint[i] - FORCE_GRIP_DIST;
+		maxs[i] = self->client->renderInfo.eyePoint[i] + FORCE_GRIP_DIST;
+	}
+	const int num = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
+	// every part / cut body within about 20 degrees of his aim, by its point nearest to the crosshair
+	constexpr int MOST = 48;
+	gentity_t* found[MOST] = {};
+	float found_dot[MOST] = {}, found_dist[MOST] = {};
+	int found_count = 0;
+	for (int e = 0; e < num && found_count < MOST; e++)
+	{
+		gentity_t* ent = entity_list[e];
+		if (!ent || !ent->inuse || ent == self || ent->s.eFlags & EF_NODRAW)
+		{
+			continue;
+		}
+		vec3_t points[20] = {};
+		int count = 0;
+		if (!ent->client)
+		{
+			if (!ent->classname || Q_stricmp("limb", ent->classname) != 0)
+			{
+				continue;
+			}
+			VectorCopy(ent->currentOrigin, points[0]);
+			count = 1;
+			if (cut_bodies->integer)
+			{
+				count += G_LimbBodyPoints(ent, points + 1, 16);
+			}
+		}
+		else
+		{
+			qboolean trunk = qfalse;
+			if (!cut_bodies->integer || ent->health > 0 || ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE || !WP_GripTakesBody(self, ent))
+			{
+				continue;
+			}
+			const qboolean cut = WP_GripBodyIsCut(ent, &trunk); // (a whole body too, DH 2026-12-02 - WP_GripTakesBody)
+			const renderInfo_t* at = &ent->client->renderInfo; // (where it is DRAWN - a ragdoll's legs are not where its box is)
+			VectorCopy(at->crotchPoint, points[0]);
+			VectorCopy(at->footLPoint, points[1]);
+			VectorCopy(at->footRPoint, points[2]);
+			for (int k = 0; k < 3; k++)
+			{
+				points[3][k] = 0.5f * (at->crotchPoint[k] + at->footLPoint[k]);
+				points[4][k] = 0.5f * (at->crotchPoint[k] + at->footRPoint[k]);
+			}
+			count = 5;
+			if (!trunk)
+			{
+				VectorCopy(at->torsoPoint, points[count]);
+				count++;
+			}
+			if (!cut)
+			{
+				VectorCopy(at->headPoint, points[count]);
+				count++;
+			}
+		}
+		float own_dot = 0.94f, own_dist = 0.0f; // within about 20 degrees of his aim
+		qboolean own = qfalse;
+		for (int p = 0; p < count; p++)
+		{
+			vec3_t dir = {}, see = {};
+			if (VectorCompare(points[p], vec3_origin))
+			{
+				continue; // (a body that has not been drawn yet has no drawn points)
+			}
+			VectorSubtract(points[p], self->client->renderInfo.eyePoint, dir);
+			const float dist = VectorNormalize(dir);
+			if (dist > FORCE_GRIP_DIST || dist < 1.0f || DotProduct(dir, forward) <= own_dot)
+			{
+				continue;
+			}
+			// seen? (A joint of something that lies is a hand's width over the floor, or in it: looked for a little above
+			// it, and a sight line that ends within a hand's width of it has not ended at a wall.)
+			VectorCopy(points[p], see);
+			see[2] += cut_bodies->integer ? 4.0f : 0.0f;
+			trace_t tr;
+			gi.trace(&tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, see, self->s.number,
+				MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
+			if (tr.fraction < 1.0f && tr.entityNum != ent->s.number && (!cut_bodies->integer || Distance(tr.endpos, see) > 8.0f))
+			{
+				continue; // behind a wall
+			}
+			own = qtrue;
+			own_dot = DotProduct(dir, forward);
+			own_dist = dist;
+		}
+		if (own)
+		{
+			found[found_count] = ent;
+			found_dot[found_count] = own_dot;
+			found_dist[found_count] = own_dist;
+			found_count++;
+		}
+	}
+	// the nearest to the crosshair - but of two that lie as good as on it together, one BEHIND the other (within 2.5
+	// degrees of the best, and well in front of it), the one in front
+	gentity_t* best = nullptr;
+	float best_dot = 0.0f, best_dist = 0.0f;
+	for (int f = 0; f < found_count; f++)
+	{
+		if (!best || found_dot[f] > best_dot)
+		{
+			best = found[f];
+			best_dot = found_dot[f];
+			best_dist = found_dist[f];
+		}
+	}
+	if (best && cut_bodies->integer)
+	{
+		const float best_angle = acosf(best_dot > 1.0f ? 1.0f : best_dot);
+		float front_dist = best_dist - 32.0f; // (bodies in a heap are not "behind one another")
+		for (int f = 0; f < found_count; f++)
+		{
+			const float angle = acosf(found_dot[f] > 1.0f ? 1.0f : found_dot[f]);
+			if (angle <= best_angle + DEG2RAD(2.5f) && found_dist[f] < front_dist)
+			{
+				best = found[f];
+				front_dist = found_dist[f];
+			}
+		}
+	}
+	return best;
+}
+
+// DH 2026-11-30: a cut-off body part held by Force Grip or Force Grasp, every frame it is held (grip_level: the level
+// of the power that holds it; dir: where he looks).
+static void WP_GripHoldLimb(const gentity_t* self, gentity_t* grip_ent, const vec3_t dir, const int grip_level)
+{
+	// DH 2026-11-30: a cut-off body part in the grip - over where it lay (grip 1 / 2) or carried with the view
+	// (grip 3); it comes to that point quickly at every level. It is moved HERE, with its own trace: LimbThink
+	// runs every 100 ms only and would start the trajectory over at each frame's new target, so it rests
+	// while the part is held (its next think is pushed on) and takes over again when the part is let go.
+	static int s_gripLimbTime[MAX_GENTITIES];
+	static float s_gripLimbDist[MAX_GENTITIES]; // how far from his hand it was when it was gripped
+	int limb_ms = level.time - s_gripLimbTime[grip_ent->s.number];
+	if (limb_ms < 0 || limb_ms > 100)
+	{
+		limb_ms = 50; // the first frame of this grip
+		float limb_dist = Distance(self->client->renderInfo.handLPoint, grip_ent->currentOrigin);
+		if (limb_dist > FORCE_GRIP_3_MAX_DIST)
+		{
+			limb_dist = FORCE_GRIP_3_MAX_DIST;
+		}
+		else if (limb_dist < FORCE_GRIP_3_MIN_DIST)
+		{
+			limb_dist = FORCE_GRIP_3_MIN_DIST;
+		}
+		s_gripLimbDist[grip_ent->s.number] = limb_dist;
+	}
+	s_gripLimbTime[grip_ent->s.number] = level.time;
+	vec3_t limb_to = {}, limb_vel = {}, limb_new = {};
+	if (grip_level > FORCE_LEVEL_2)
+	{
+		// (at the distance it had when it was gripped: its distance of the moment shrinks as it is lifted, and the
+		// part crept towards him)
+		VectorMA(self->client->renderInfo.handLPoint, s_gripLimbDist[grip_ent->s.number], dir, limb_to);
+	}
+	else
+	{
+		VectorCopy(self->client->ps.forceGripOrg, limb_to);
+	}
+	// lifted first: never under his hand while it is held (looking at a part on the floor, grip 3's point lies
+	// on the floor too - the part did not rise until he looked up)
+	if (limb_to[2] < self->client->renderInfo.handLPoint[2])
+	{
+		limb_to[2] = self->client->renderInfo.handLPoint[2];
+	}
+	// DH 2026-12-02: a part that is a body hangs on the point it was taken by and swings (g_limbHoldSwing, g_limbbody.h):
+	// only that point is led, by the body itself - here the grip just says where it wants the part.
+	if (G_LimbHoldTo(grip_ent, self->client->renderInfo.eyePoint, dir, limb_to))
+	{
+		return;
+	}
+	VectorSubtract(limb_to, grip_ent->currentOrigin, limb_vel);
+	VectorScale(limb_vel, 8.0f, limb_vel);
+	const float limb_speed = VectorLength(limb_vel);
+	if (limb_speed > 500.0f)
+	{
+		VectorScale(limb_vel, 500.0f / limb_speed, limb_vel);
+	}
+	VectorMA(grip_ent->currentOrigin, limb_ms * 0.001f, limb_vel, limb_new);
+	trace_t limb_tr;
+	gi.trace(&limb_tr, grip_ent->currentOrigin, grip_ent->mins, grip_ent->maxs, limb_new,
+		grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	for (int limb_lift = 4; limb_lift <= 16 && (limb_tr.startsolid || limb_tr.allsolid); limb_lift += 4)
+	{
+		// (a part that is a body lies as its shape says - the box round its origin can sit in the floor, and the
+		// grip did not lift it: from where it is free)
+		vec3_t limb_from = {};
+		VectorCopy(grip_ent->currentOrigin, limb_from);
+		limb_from[2] += static_cast<float>(limb_lift);
+		gi.trace(&limb_tr, limb_from, grip_ent->mins, grip_ent->maxs, limb_new,
+			grip_ent->owner ? grip_ent->owner->s.number : ENTITYNUM_NONE, grip_ent->clipmask, static_cast<EG2_Collision>(0), 0);
+	}
+	if (!limb_tr.startsolid && !limb_tr.allsolid)
+	{
+		VectorCopy(limb_tr.endpos, grip_ent->currentOrigin);
+	}
+	if (limb_tr.fraction < 1.0f)
+	{
+		VectorClear(limb_vel); // against a wall or the floor: held there, not thrown on
+	}
+	gi.linkentity(grip_ent);
+	VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+	VectorCopy(limb_vel, grip_ent->s.pos.trDelta);
+	grip_ent->s.pos.trType = TR_LINEAR;
+	grip_ent->s.pos.trTime = level.time;
+	grip_ent->e_ThinkFunc = thinkF_LimbThink;
+	grip_ent->nextthink = level.time + FRAMETIME;
+}
+
+// ... and let go by either power. qtrue: it hung in the grip as a body and flies on by itself, as it went and
+// swinging as it swung (DH 2026-12-02) - the caller gives it no trajectory of its own.
+static qboolean WP_GripDropLimb(gentity_t* grip_ent)
+{
+	if (G_LimbHoldEnd(grip_ent))
+	{
+		return qtrue;
+	}
+	// a cut-off body part: its own physics, thrown where it was going, tumbling (DH 2026-11-30)
+	grip_ent->e_ThinkFunc = thinkF_LimbThink;
+	EvaluateTrajectory(&grip_ent->s.apos, level.time, grip_ent->currentAngles); // the pose it has now
+	VectorCopy(grip_ent->currentAngles, grip_ent->s.apos.trBase);
+	grip_ent->s.apos.trTime = level.time;
+	grip_ent->s.apos.trType = TR_LINEAR;
+	VectorClear(grip_ent->s.apos.trDelta);
+	grip_ent->s.apos.trDelta[1] = Q_irand(-300, 300);
+	G_LimbTumble(grip_ent, nullptr); // about all three axes (g_limbPhysics)
+	return qfalse;
+}
+
 void ForceGrip(gentity_t* self)
 {
 	trace_t tr;
@@ -36088,10 +36472,27 @@ void ForceGrip(gentity_t* self)
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.entityNum >= ENTITYNUM_WORLD || tr.fraction == 1.0 || tr.allsolid || tr.startsolid)
 		{
-			return;
+			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			if (!traceEnt)
+			{
+				return;
+			}
 		}
-
-		traceEnt = &g_entities[tr.entityNum];
+		else
+		{
+			traceEnt = &g_entities[tr.entityNum];
+		}
+	}
+	if (traceEnt
+		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+	{
+		// straight ahead is a dead body or a thing the grip cannot take: a cut-off body part near his aim instead?
+		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
+		gentity_t* near_limb = WP_GripFindLimb(self, forward);
+		if (near_limb)
+		{
+			traceEnt = near_limb;
+		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
 	{
@@ -36137,7 +36538,16 @@ void ForceGrip(gentity_t* self)
 
 	if (traceEnt->client)
 	{
-		if (traceEnt->client->ps.forceJumpZStart)
+		// DH 2026-12-02 ("wenn sie tot sind darf man sie greifen"): a DEAD body may be taken whoever it was. The lists
+		// below - those who push a grip back, droids, armour, absorb - are for the living; none of them looked at
+		// the figure's health, so a dead Jedi or a dead droid could never be lifted. What is much too big stays down.
+		const qboolean grip_dead = traceEnt->health <= 0 ? qtrue : qfalse;
+		if (grip_dead && (traceEnt->client->NPC_class == CLASS_ATST || traceEnt->client->NPC_class == CLASS_RANCOR
+			|| traceEnt->client->NPC_class == CLASS_WAMPA || traceEnt->client->NPC_class == CLASS_SAND_CREATURE))
+		{
+			return;
+		}
+		if (traceEnt->client->ps.forceJumpZStart && !grip_dead)
 		{
 			//can't catch them in mid force jump - FIXME: maybe base it on velocity?
 			return;
@@ -36154,7 +36564,7 @@ void ForceGrip(gentity_t* self)
 		const qboolean scripted_grip = (self->client->ps.forcePowersForced & 1 << FP_GRIP) || in_camera
 			|| (self->NPC && self->NPC->behaviorState == BS_CINEMATIC) ? qtrue : qfalse;
 
-		if (!scripted_grip && (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!grip_dead && !scripted_grip && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
@@ -36190,7 +36600,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		if (!scripted_grip && jedi_jedi_master_high(traceEnt))
+		if (!grip_dead && !scripted_grip && jedi_jedi_master_high(traceEnt))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -36225,7 +36635,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 
-		switch (traceEnt->client->NPC_class)
+		switch (grip_dead ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -36335,7 +36745,7 @@ void ForceGrip(gentity_t* self)
 			return;
 		}
 		//=CHECKABSORB===
-		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
+		if (!grip_dead && -1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRIP,
 			self->client->ps.forcePowerLevel[FP_GRIP],
 			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRIP]]))
 		{
@@ -36349,6 +36759,8 @@ void ForceGrip(gentity_t* self)
 		//can't grip non-clients... right?
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
+		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
+		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
 		{
 			return;
 		}
@@ -44797,10 +45209,27 @@ void ForceGrasp(gentity_t* self)
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.entityNum >= ENTITYNUM_WORLD || tr.fraction == 1.0 || tr.allsolid || tr.startsolid)
 		{
-			return;
+			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			if (!traceEnt)
+			{
+				return;
+			}
 		}
-
-		traceEnt = &g_entities[tr.entityNum];
+		else
+		{
+			traceEnt = &g_entities[tr.entityNum];
+		}
+	}
+	if (traceEnt
+		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+	{
+		// straight ahead is a dead body or a thing the grasp cannot take: a cut-off body part near his aim instead?
+		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
+		gentity_t* near_limb = WP_GripFindLimb(self, forward);
+		if (near_limb)
+		{
+			traceEnt = near_limb;
+		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
 	{
@@ -44845,7 +45274,16 @@ void ForceGrasp(gentity_t* self)
 	}
 	if (traceEnt->client)
 	{
-		if (traceEnt->client->ps.forceJumpZStart)
+		// DH 2026-12-02 ("wenn sie tot sind darf man sie greifen"): a DEAD body may be taken whoever it was. The lists
+		// below - those who push a grip back, droids, armour, absorb - are for the living; none of them looked at
+		// the figure's health, so a dead Jedi or a dead droid could never be lifted. What is much too big stays down.
+		const qboolean grip_dead = traceEnt->health <= 0 ? qtrue : qfalse;
+		if (grip_dead && (traceEnt->client->NPC_class == CLASS_ATST || traceEnt->client->NPC_class == CLASS_RANCOR
+			|| traceEnt->client->NPC_class == CLASS_WAMPA || traceEnt->client->NPC_class == CLASS_SAND_CREATURE))
+		{
+			return;
+		}
+		if (traceEnt->client->ps.forceJumpZStart && !grip_dead)
 		{
 			//can't catch them in mid force jump - FIXME: maybe base it on velocity?
 			return;
@@ -44855,13 +45293,13 @@ void ForceGrasp(gentity_t* self)
 			//can't grip someone who is being pull-attacked or is pull-attacking
 			return;
 		}
-		if (!Q_stricmp("Yoda", traceEnt->NPC_type)
+		if (!grip_dead && (!Q_stricmp("Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("T_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_Yoda", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ep2", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_ot", traceEnt->NPC_type)
 			|| !Q_stricmp("md_yoda_hr", traceEnt->NPC_type)
-			|| char_is_force_user_attacker(traceEnt))
+			|| char_is_force_user_attacker(traceEnt)))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -44885,7 +45323,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		if (jedi_jedi_master_high(traceEnt))
+		if (!grip_dead && jedi_jedi_master_high(traceEnt))
 		{
 			jedi_play_deflect_sound(traceEnt);
 			if (g_SerenityJediEngineMode->integer)
@@ -44920,7 +45358,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		switch (traceEnt->client->NPC_class)
+		switch (grip_dead ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -45030,7 +45468,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 		//=CHECKABSORB===
-		if (-1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRASP,
+		if (!grip_dead && -1 != WP_AbsorbConversion(traceEnt, traceEnt->client->ps.forcePowerLevel[FP_ABSORB], FP_GRASP,
 			self->client->ps.forcePowerLevel[FP_GRASP],
 			forcePowerNeeded[self->client->ps.forcePowerLevel[FP_GRASP]]))
 		{
@@ -45044,6 +45482,8 @@ void ForceGrasp(gentity_t* self)
 		//can't grip non-clients... right?
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
+		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
+		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
 		{
 			return;
 		}
@@ -46452,11 +46892,22 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
-						grip_ent->e_ThinkFunc = thinkF_G_RunObject;
-						grip_ent->nextthink = level.time + FRAMETIME;
-						grip_ent->s.pos.trType = TR_GRAVITY;
-						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
-						grip_ent->s.pos.trTime = level.time;
+						qboolean limb_goes_on = qfalse; // (a part that hung in the grip as a body flies on by itself, DH 2026-12-02)
+						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+						{
+							limb_goes_on = WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
+						}
+						else
+						{
+							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						}
+						if (!limb_goes_on)
+						{
+							grip_ent->nextthink = level.time + FRAMETIME;
+							grip_ent->s.pos.trType = TR_GRAVITY;
+							VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+							grip_ent->s.pos.trTime = level.time;
+						}
 					}
 				}
 			}
@@ -46830,11 +47281,22 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 					else
 					{
 						//drop it
-						grip_ent->e_ThinkFunc = thinkF_G_RunObject;
-						grip_ent->nextthink = level.time + FRAMETIME;
-						grip_ent->s.pos.trType = TR_GRAVITY;
-						VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
-						grip_ent->s.pos.trTime = level.time;
+						qboolean limb_goes_on = qfalse; // (a part that hung in the grip as a body flies on by itself, DH 2026-12-02)
+						if (grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+						{
+							limb_goes_on = WP_GripDropLimb(grip_ent); // a cut-off body part: its own physics again (DH 2026-11-30)
+						}
+						else
+						{
+							grip_ent->e_ThinkFunc = thinkF_G_RunObject;
+						}
+						if (!limb_goes_on)
+						{
+							grip_ent->nextthink = level.time + FRAMETIME;
+							grip_ent->s.pos.trType = TR_GRAVITY;
+							VectorCopy(grip_ent->currentOrigin, grip_ent->s.pos.trBase);
+							grip_ent->s.pos.trTime = level.time;
+						}
 					}
 				}
 			}
@@ -47469,6 +47931,10 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				grip_ent->s.eFlags |= EF_FORCE_GRIPPED;
 			}
 
+			if (!grip_ent->client && grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+			{
+				WP_GripHoldLimb(self, grip_ent, dir, self->client->ps.forcePowerLevel[FP_GRIP]); // lifted, carried (DH 2026-11-30)
+			}
 			AddSightEvent(self, grip_org, 128, AEL_DISCOVERED, 20);
 			WP_ForceArcHold(self, FP_GRIP); // the level 3 arc's others
 
@@ -48332,6 +48798,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				grip_ent->s.eFlags |= EF_FORCE_GRASPED;
 			}
 
+			if (!grip_ent->client && grip_ent->classname && Q_stricmp("limb", grip_ent->classname) == 0)
+			{
+				// Force Grasp lifts and carries a cut-off body part as Force Grip does (DH 2026-11-30)
+				WP_GripHoldLimb(self, grip_ent, dir, self->client->ps.forcePowerLevel[FP_GRASP]);
+			}
 			AddSightEvent(self, grip_org, 128, AEL_DISCOVERED, 20);
 			WP_ForceArcHold(self, FP_GRASP); // the level 3 arc's others
 

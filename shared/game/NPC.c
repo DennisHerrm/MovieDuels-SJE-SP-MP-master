@@ -490,6 +490,18 @@ Determines when it's ok to ditch the corpse
 ----------------------------------------
 */
 
+// DH 2026-12-02: a droid that was cut apart by a saber stays lying like any cut body (g_droidCutStays 1; 0 = it
+// disintegrates / goes at once, as before). A droid that died whole is not meant.
+static qboolean G_DroidCutStays(const gentity_t* ent)
+{
+	static cvar_t* droid_cut_stays = nullptr;
+	if (!droid_cut_stays)
+	{
+		droid_cut_stays = gi.cvar("g_droidCutStays", "1", CVAR_ARCHIVE);
+	}
+	return static_cast<qboolean>(ent && droid_cut_stays->integer && ent->saberSliceCount > 0);
+}
+
 static int BodyRemovalPadTime(const gentity_t* ent)
 {
 	const char* info = CG_ConfigString(CS_SERVERINFO);
@@ -498,6 +510,12 @@ static int BodyRemovalPadTime(const gentity_t* ent)
 
 	if (!ent || !ent->client)
 		return 0;
+
+	if (G_DroidCutStays(ent))
+	{
+		// (a mouse, a gonk, an astromech: their body's time is 0 below - cut apart they lie as long as any other body)
+		return g_corpseRemovalTime->integer <= 0 ? Q3_INFINITE : g_corpseRemovalTime->integer * 1000;
+	}
 
 	// team no longer indicates species/race, so in this case we'd use NPC_class, but
 	switch (ent->client->NPC_class)
@@ -888,6 +906,13 @@ static int BodyRemovalPadTime(const gentity_t* ent)
 	if (!ent || !ent->client)
 		return 0;
 
+	if (g_droidCutStays.integer && ent->saberSliceCount > 0)
+	{
+		// a droid that a saber has cut apart stays lying like any cut body (a mouse, a gonk, an astromech: their body's
+		// time is 0 below) - DH 2026-12-02, as SP
+		return g_corpseRemovalTime.integer <= 0 ? Q3_INFINITE : g_corpseRemovalTime.integer * 1000;
+	}
+
 	// team no longer indicates species/race, so in this case we'd use NPC_class, but
 	switch (ent->client->NPC_class)
 	{
@@ -1214,6 +1239,10 @@ static qboolean G_DroidCorpseDisintegrate(gentity_t* ent)
 	{
 		return qfalse;
 	}
+	if (G_DroidCutStays(ent) && !(ent->flags & FL_DISINTEGRATED))
+	{
+		return qfalse; // cut apart by a saber: its halves lie, it is removed like any other body (DH 2026-12-02)
+	}
 	if (ent->flags & FL_DISINTEGRATED)
 	{
 		// the disintegration has played (2 s): remove the body even if the player still looks at that spot
@@ -1363,6 +1392,10 @@ static int G_DroidCorpseDisintegrate(gentity_t* ent)
 		|| ent->client->ps.eFlags & EF_NODRAW)
 	{
 		return DROID_CORPSE_NONE;
+	}
+	if (g_droidCutStays.integer && ent->saberSliceCount > 0 && !(ent->client->ps.eFlags & EF_DISINTEGRATION))
+	{
+		return DROID_CORPSE_NONE; // cut apart by a saber: its halves lie, it is removed like any other body (DH 2026-12-02)
 	}
 	if (!deadSince[num] || deadLast[num] < level.time - 1000 || deadSince[num] > level.time)
 	{
@@ -4530,7 +4563,9 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 		}
 	}
 
-	if (!(ucmd.buttons & BUTTON_ATTACK) && NPC->attackDebounceTime > level.time)
+	extern qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* gun_class); // bg_pmove.cpp
+	// (not in a gun stance: it holds both halves - g_gunStance)
+	if (!(ucmd.buttons & BUTTON_ATTACK) && NPC->attackDebounceTime > level.time && !PM_GunStanceStanding(NPC, &ucmd, nullptr))
 	{
 		//We just shot but aren't still shooting, so hold the gun up for a while
 		if (client->ps.weapon == WP_SABER)
@@ -5223,7 +5258,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 		}
 	}
 
-	if (!(NPCS.ucmd.buttons & BUTTON_ATTACK) && NPCS.NPC->attackDebounceTime > level.time)
+	if (!(NPCS.ucmd.buttons & BUTTON_ATTACK) && NPCS.NPC->attackDebounceTime > level.time
+		&& !BG_GunStanceStanding(&NPCS.NPC->client->ps, (bgEntity_t*)NPCS.NPC, &NPCS.ucmd, G_EntAnims(NPCS.NPC), NULL)) // (a gun stance holds both halves - bg_gunStance)
 	{
 		//We just shot but aren't still shooting, so hold the gun up for a while
 		if (NPCS.client->ps.weapon == WP_SABER)

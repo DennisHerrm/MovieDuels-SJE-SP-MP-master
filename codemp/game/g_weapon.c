@@ -3630,8 +3630,11 @@ static void thermalDetonatorExplode(gentity_t* ent)
 		G_AddEvent(ent, EV_MISSILE_MISS, DirToByte(dir));
 		ent->freeAfterEvent = qtrue;
 
-		if (g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius, ent, ent,
-			ent->splashMethodOfDeath))
+		g_clothBlastByCgame = G_ClothBlastByCgame(ent);	// not a map explosion: its EV_MISSILE_MISS blows the cloth
+		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius, ent, ent,
+			ent->splashMethodOfDeath);
+		g_clothBlastByCgame = qfalse;
+		if (splashHit)
 		{
 			g_entities[ent->r.ownerNum].client->accuracy_hits++;
 		}
@@ -4061,8 +4064,11 @@ void laserTrapExplode(gentity_t* self)
 
 	if (self->activator)
 	{
+		// not a map explosion: its EV_MISSILE_MISS below blows the cloth
+		g_clothBlastByCgame = self->s.weapon != WP_FLECHETTE ? G_ClothBlastByCgame(self) : qfalse;
 		g_radius_damage(self->r.currentOrigin, self->activator, self->splashDamage, self->splashRadius, self, self,
 			MOD_TRIP_MINE_SPLASH/*MOD_LT_SPLASH*/);
+		g_clothBlastByCgame = qfalse;
 	}
 
 	if (self->s.weapon != WP_FLECHETTE)
@@ -7082,6 +7088,10 @@ static void G_AIStartReload(gentity_t* ent)
 	if (BG_HasAnimation(ent->localAnimIndex, BOTH_RELOAD))
 	{
 		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_RELOAD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	}
+	{
+		extern void G_GunStancePlay(gentity_t* ent, int clip); // bg_pmove.c
+		G_GunStancePlay(ent, 4); // GUNCLIP_RELOAD: standing in a gun stance, the weapon set's whole-body reload (bg_gunStance)
 	}
 	G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 

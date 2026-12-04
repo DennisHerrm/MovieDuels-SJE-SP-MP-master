@@ -2280,6 +2280,8 @@ static float calc_trace_fraction(vec3_t start, vec3_t end, vec3_t endpos)
 	return 1;
 }
 
+extern qboolean G_SaberSliceFleshAt(gentity_t* ent, int model_index, const vec3_t point); // g_combat.c
+
 static QINLINE qboolean G_G2TraceCollide(trace_t* tr, vec3_t last_valid_start, vec3_t last_valid_end,
 	vec3_t trace_mins,
 	vec3_t trace_maxs)
@@ -2355,7 +2357,16 @@ static QINLINE qboolean G_G2TraceCollide(trace_t* tr, vec3_t last_valid_start, v
 				f_radius);
 		}
 
-		if (g2_trace[0].mEntityNum != g2_hit->s.number)
+		// DH 2026-12-03 (as SP: "ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl
+		// da nichts mehr ist"): a hit on flesh the cuts of this body took away is no hit - it is only there unseen
+		// (g_combat.c G_SaberSliceFleshAt; g_saberSliceGone 0 = as before). The nearest record that is flesh counts.
+		int flesh_rec = 0;
+		while (flesh_rec < MAX_G2_COLLISIONS && g2_trace[flesh_rec].mEntityNum == g2_hit->s.number && g2_hit->saberSliceCount > 0
+			&& !G_SaberSliceFleshAt(g2_hit, g2_trace[flesh_rec].mModelindex, g2_trace[flesh_rec].mCollisionPosition))
+		{
+			flesh_rec++;
+		}
+		if (flesh_rec >= MAX_G2_COLLISIONS || g2_trace[flesh_rec].mEntityNum != g2_hit->s.number)
 		{
 			tr->fraction = 1.0f;
 			tr->entityNum = ENTITYNUM_NONE;
@@ -2364,15 +2375,15 @@ static QINLINE qboolean G_G2TraceCollide(trace_t* tr, vec3_t last_valid_start, v
 			return qfalse;
 		}
 		//The ghoul2 trace result matches, so copy the collision position into the trace endpos and send it back.
-		VectorCopy(g2_trace[0].mCollisionPosition, tr->endpos);
-		VectorCopy(g2_trace[0].mCollisionNormal, tr->plane.normal);
+		VectorCopy(g2_trace[flesh_rec].mCollisionPosition, tr->endpos);
+		VectorCopy(g2_trace[flesh_rec].mCollisionNormal, tr->plane.normal);
 		tr->fraction = calc_trace_fraction(last_valid_start, last_valid_end, tr->endpos);
 
 		if (g2_hit->client)
 		{
-			g2_hit->client->g2LastSurfaceHit = g2_trace[0].mSurfaceIndex;
+			g2_hit->client->g2LastSurfaceHit = g2_trace[flesh_rec].mSurfaceIndex;
 			g2_hit->client->g2LastSurfaceTime = level.time;
-			g2_hit->client->g2LastSurfaceModel = g2_trace[0].mModelindex;
+			g2_hit->client->g2LastSurfaceModel = g2_trace[flesh_rec].mModelindex;
 		}
 		return qtrue;
 	}
@@ -13318,6 +13329,20 @@ nextStep:
 					VectorMA(boltOrigin, self->client->saber[rSaberNum].blade[rBladeNum].lengthMax, self->client->saber[rSaberNum].blade[rBladeNum].muzzleDir, end);
 				}
 
+				if (self->client->ps.saberHolstered != 2)
+				{
+					// DH 2026-12-03 (as single player): a swung blade throws the cut-off body parts it goes through (g_limbPhysics)
+					extern void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
+					const bladeInfo_t* sweep_blade = &self->client->saber[rSaberNum].blade[rBladeNum];
+					const int sweep_ms = level.time - sweep_blade->storageTime;
+					if (sweep_ms > 0 && sweep_ms <= 100 && sweep_blade->lengthMax > 0.0f)
+					{
+						vec3_t sweep_tip = { 0 }, sweep_tip_old = { 0 };
+						VectorMA(sweep_blade->muzzlePoint, sweep_blade->lengthMax, sweep_blade->muzzleDir, sweep_tip);
+						VectorMA(sweep_blade->muzzlePointOld, sweep_blade->lengthMax, sweep_blade->muzzleDirOld, sweep_tip_old);
+						G_LimbSaberSweep(self, sweep_blade->muzzlePoint, sweep_tip, sweep_tip_old, sweep_ms * 0.001f);
+					}
+				}
 				self->client->saber[rSaberNum].blade[rBladeNum].storageTime = level.time;
 
 				if (self->client->hasCurrentPosition && d_saberInterpolate.integer == 1)

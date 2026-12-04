@@ -1502,6 +1502,7 @@ constexpr float NPC_AIM_ERROR_MAX = 5.0f;       // degrees
 constexpr float NPC_AIM_CORRECT_YAW = 20.0f;    // only correct the aim when already facing the enemy this closely
 constexpr float NPC_AIM_CORRECT_PITCH = 45.0f;
 
+extern cvar_t* g_aimConverge;
 static qboolean WP_NPCAimsGun(const int weapon)
 {
 	switch (weapon)
@@ -1563,8 +1564,26 @@ static void WP_NPCAimAtEnemy(const gentity_t* ent)
 	vectoangles(forward_vec, view_angles);
 
 	//this corrects the aim of an NPC that is facing its enemy: it does not let one hit what it is not looking at
-	if (fabs(AngleDelta(aim_angles[YAW], view_angles[YAW])) > NPC_AIM_CORRECT_YAW
-		|| fabs(AngleDelta(aim_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH)
+	// (g_aimConverge: "facing" is judged from his EYES. From the muzzle, a gun held far from the eyes - another stance,
+	// a gait clip - is more than the limit off at close range, and the shot then went along the view angles past the
+	// enemy; DH 2026-12-01)
+	vec3_t face_angles = {};
+	VectorCopy(aim_angles, face_angles);
+	if (g_aimConverge && g_aimConverge->integer && ent->client)
+	{
+		vec3_t from_eyes = {};
+		VectorSubtract(target, ent->client->renderInfo.eyePoint, from_eyes);
+		if (VectorNormalize(from_eyes) >= 1.0f)
+		{
+			vectoangles(from_eyes, face_angles);
+		}
+	}
+	// (either line within the limits is "facing": the eyes' or, as before, the muzzle's - a figure without a head
+	// bolt has its origin, its feet, as the eye point)
+	if ((fabs(AngleDelta(face_angles[YAW], view_angles[YAW])) > NPC_AIM_CORRECT_YAW
+			|| fabs(AngleDelta(face_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH)
+		&& (fabs(AngleDelta(aim_angles[YAW], view_angles[YAW])) > NPC_AIM_CORRECT_YAW
+			|| fabs(AngleDelta(aim_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH))
 	{
 		return;
 	}
@@ -1589,6 +1608,119 @@ static void WP_NPCAimAtEnemy(const gentity_t* ent)
 
 	aim_angles[PITCH] += Q_flrand(-1.0f, 1.0f) * error;
 	aim_angles[YAW] += Q_flrand(-1.0f, 1.0f) * error;
+	AngleVectors(aim_angles, forward_vec, vright_vec, up);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A PLAYER'S SHOT GOES AT WHAT IS IN THE MIDDLE OF THE SCREEN (DH 2026-12-01; g_aimConverge 1, 0 = as before).
+// FireWeapon starts a shot at the gun's muzzle in the pose of the moment and used to send it along the view angles:
+// the camera's direction put on the muzzle. With the gun held lower, further to the side or in a gait clip the
+// shot flew past what he aimed at by that offset, and the crosshair wandered with the gun. Now the point he aims at
+// is found first (a ray through the middle of the screen), and the shot flies from the muzzle AT that point - so
+// any animation can hold the gun as it likes. What follows in the weapon functions (spread for running, walking,
+// the blaster mishap levels, alt fire ...) is added to this direction as it was to the view direction.
+// ---------------------------------------------------------------------------------------------------------------
+// The guns whose shots a PLAYER aims this way: the NPCs' list (WP_NPCAimsGun) and the three it leaves out because NPCs
+// have their own aiming for them - for the player they fly / trace straight like the others.
+static qboolean WP_PlayerAimsGun(const int weapon)
+{
+	switch (weapon)
+	{
+	case WP_DISRUPTOR:
+	case WP_ROCKET_LAUNCHER:
+	case WP_CONCUSSION:
+	case WP_RAPID_FIRE_CONC:
+		return qtrue;
+	default:
+		return WP_NPCAimsGun(weapon);
+	}
+}
+
+extern bool in_camera;
+constexpr float AIM_CONVERGE_RANGE = 8192.0f;
+constexpr float AIM_CONVERGE_MIN_AHEAD = 48.0f; // a target nearer than this ahead of the muzzle: the view direction as before
+constexpr float AIM_CONVERGE_MIN_DOT = 0.819f;  // the muzzle's line to the target more than 35 degrees off the view: as before
+
+// The ray a player (or a figure he controls) aims with. qfalse: no convergence for this figure / gun right now.
+// Used by FireWeapon and by the crosshair (cg_draw.cpp), so both always mean the same point.
+qboolean WP_PlayerAimRay(const gentity_t* ent, vec3_t start, vec3_t dir)
+{
+	if (!g_aimConverge || !g_aimConverge->integer || !ent || !ent->client || in_camera)
+	{
+		return qfalse;
+	}
+	if (ent->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(ent))
+	{
+		return qfalse; // NPCs: WP_NPCAimAtEnemy
+	}
+	if (!WP_PlayerAimsGun(ent->s.weapon) || G_IsRidingVehicle(ent))
+	{
+		return qfalse; // thrown / placed / locked-on things, the sniper scope, vehicles and turrets keep their own aim
+	}
+	vec3_t eye = {}, view_dir = {};
+	VectorCopy(ent->client->renderInfo.eyePoint, eye);
+	AngleVectors(ent->client->ps.viewangles, view_dir, nullptr, nullptr);
+	VectorCopy(eye, start);
+	VectorCopy(view_dir, dir);
+	// the camera, when it is his own view: within 15 degrees of where he looks and no further than 400 units from his
+	// eyes (a security camera, a remote view or a frame before the first picture is not)
+	if (VectorLengthSquared(cg.refdef.viewaxis[0]) > 0.5f && DotProduct(cg.refdef.viewaxis[0], view_dir) > 0.966f
+		&& DistanceSquared(cg.refdef.vieworg, eye) < 400.0f * 400.0f)
+	{
+		vec3_t to_eye = {};
+		VectorCopy(cg.refdef.viewaxis[0], dir);
+		VectorSubtract(eye, cg.refdef.vieworg, to_eye);
+		// level with the figure: a third person camera is behind him, and what stands between it and him is not his target
+		float level_with = DotProduct(to_eye, dir);
+		if (level_with < 0.0f)
+		{
+			level_with = 0.0f;
+		}
+		VectorMA(cg.refdef.vieworg, level_with, dir, start);
+		if (level_with > 0.0f)
+		{
+			// that point can sit in a low ceiling or a wall beside him: then from the camera itself, or from his eyes
+			trace_t tr;
+			gi.trace(&tr, start, vec3_origin, vec3_origin, start, ent->s.number, MASK_SOLID, static_cast<EG2_Collision>(0), 0);
+			if (tr.startsolid || tr.allsolid)
+			{
+				VectorCopy(eye, start);
+			}
+		}
+	}
+	return qtrue;
+}
+
+// Call after the muzzle point is known (and muzzle2, where a second gun fires from its own): replaces forward_vec
+// (and vright_vec, up) by the direction from the muzzle to what the player aims at.
+static void WP_PlayerAimAtCrosshair(const gentity_t* ent)
+{
+	vec3_t start = {}, dir = {}, end = {}, from = {}, to_target = {}, aim_angles = {};
+	if (!WP_PlayerAimRay(ent, start, dir))
+	{
+		return;
+	}
+	trace_t tr;
+	VectorMA(start, AIM_CONVERGE_RANGE, dir, end);
+	gi.trace(&tr, start, vec3_origin, vec3_origin, end, ent->s.number, MASK_SHOT, static_cast<EG2_Collision>(0), 0);
+	if (tr.startsolid || tr.allsolid)
+	{
+		return;
+	}
+	VectorCopy(muzzle, from);
+	if (!cg_trueguns.integer && !cg.renderingThirdPerson && ent->weaponModel[1] > 0 && DistanceSquared(muzzle, muzzle2) < 48.0f * 48.0f)
+	{
+		// first person with two guns: every other shot starts at muzzle2 with this same direction - aim from between them
+		VectorAdd(muzzle, muzzle2, from);
+		VectorScale(from, 0.5f, from);
+	}
+	VectorSubtract(tr.endpos, from, to_target);
+	const float ahead = DotProduct(to_target, dir);
+	if (ahead < AIM_CONVERGE_MIN_AHEAD || VectorNormalize(to_target) < 1.0f || DotProduct(to_target, dir) < AIM_CONVERGE_MIN_DOT)
+	{
+		return; // right at the muzzle or far off to the side of it: the view direction as before
+	}
+	vectoangles(to_target, aim_angles);
 	AngleVectors(aim_angles, forward_vec, vright_vec, up);
 }
 
@@ -1744,6 +1876,10 @@ static void G_AIStartReload(gentity_t* ent)
 	{
 		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_RELOAD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	}
+	{
+		extern void G_GunStancePlay(gentity_t* ent, int clip); // bg_pmove.cpp
+		G_GunStancePlay(ent, 4); // GUNCLIP_RELOAD: standing in a gun stance, the weapon set's whole-body reload (g_gunStance)
+	}
 	G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");
 
 	// get down while reloading (the gunner AI crouches while this runs and it isn't moving)
@@ -1826,6 +1962,7 @@ static void G_AIClipShot(gentity_t* ent, const qboolean alt_fire)
 	}
 }
 
+extern void G_GunStanceReloadClip(gentity_t* ent); // bg_pmove.cpp
 //---------------------------------------------------------
 void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
@@ -1883,6 +2020,7 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 				? qtrue : qfalse;
 			NPC_SetAnim(ent, SETANIM_TORSO, battle_droid ? BOTH_RIFLEFAIL_BDROID : BOTH_RIFLEFAIL, SETANIM_AFLAG_BLOCKPACE);
 		}
+		G_GunStanceReloadClip(ent); // standing in a gun stance: the set's whole-body fail clip (g_gunStance)
 		G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reloadfail.mp3");
 		G_SoundOnEnt(ent, CHAN_VOICE_ATTEN, "*pain25.wav");
 		G_Damage(ent, nullptr, nullptr, nullptr, ent->currentOrigin, 2, DAMAGE_NO_ARMOR, MOD_LAVA);
@@ -2099,6 +2237,7 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 			{
 				CalcMuzzlePoint2(ent, muzzle2, 0);
 			}
+			WP_PlayerAimAtCrosshair(ent); // the player's shot: from the muzzle at what is in the middle of the screen (g_aimConverge)
 
 			if (!doesnot_drain_mishap(ent))
 			{

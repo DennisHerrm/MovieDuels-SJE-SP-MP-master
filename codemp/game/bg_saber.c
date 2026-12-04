@@ -5917,19 +5917,8 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 			styled = BOTH_SPINATTACK6_GRIEV;
 		}
 	}
-	else if (flags.isCountDooku)
-	{
-		// his two attacks stand in for the right-to-left and top-left-to-bottom-right swings of his styles (desann and
-		// tavion). They are longer than those swings, by design.
-		if (anim == BOTH_A4__R__L || anim == BOTH_A5__R__L)
-		{
-			styled = BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU;
-		}
-		else if (anim == BOTH_A4_TL_BR || anim == BOTH_A5_TL_BR)
-		{
-			styled = BOTH_TOP_LEFT_BOTTOM_RIGHT_DOOKU;
-		}
-	}
+	// (Count Dooku: no whole-clip override any more - his whole attack clips are split into his style's own start /
+	// attack / return, which the style system plays; as the attack the whole clip played wind-up and return twice)
 
 	if (styled >= 0 && PM_SaberStyleHasAnim(styled))
 	{

@@ -2184,6 +2184,8 @@ void CG_UpdateCvars(void);
 
 void CG_ApplyWeather(void);
 void CG_WeatherCvarChanged(void);
+void CG_ClothWindZones(void);	// cg_players.c: the map's pushers blow mesh cloth (CS_CLOTH_ZONES, cg_clothFans)
+void CG_ClothWindZonesUp(void);	// ... the world is loaded: from now on (CG_Init)
 
 int CG_CrosshairPlayer(void);
 int CG_LastAttacker(void);
@@ -2285,6 +2287,10 @@ qhandle_t CG_StatusHandle(int task);
 // cg_player.c
 //
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles);
+qboolean CG_RagGripSwingPlace(const centity_t* cent, vec3_t place); // a held body that swings: where it is drawn (DH 2026-12-03)
+// cut-off parts go limp (cg_limbbody.c, DH 2026-12-03)
+void CG_LimbBodyFrame(centity_t* cent);
+void CG_LimbBodyForget(const centity_t* cent);
 qboolean CG_G2TraceCollide(trace_t* tr, const vec3_t mins, const vec3_t maxs, const vec3_t last_valid_start, const vec3_t last_valid_end);
 void CG_AddGhoul2Mark(int shader, float size, vec3_t start, vec3_t end, int entnum,
 	vec3_t entposition, float entangle, void* ghoul2, vec3_t scale, int life_time);
