@@ -8738,7 +8738,12 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		}
 	}
 
-	// tumble a little while it flies off
+	// tumble a little while it flies off - only where the server does not turn the piece itself (g_limbPhysics 0: it
+	// keeps the angles it was cut with). DH 2026-12-04: since 33d1ac5 the server tumbles the piece and lays it flat;
+	// this tilt came on top of the server's angles and never went away (up to 112 degrees on a limb piece, 28 on a
+	// trunk piece): a piece the server had laid flat was drawn on end or half in the floor, and the limp joints
+	// (cg_limbbody.c) started from the tilted pose.
+	if (cent->currentState.apos.trType == TR_STATIONARY)
 	{
 		const float t = (cg.time - cent->saberSliceSpawnTime) * 0.001f;
 		const float tumble = t < 0.7f ? t : 0.7f;
