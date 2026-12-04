@@ -8257,6 +8257,19 @@ void ClientDisconnect(const int clientNum)
 	}
 
 	G_ForgetAlertOwner(ent); // JA:R fix: drop this client's alerts before the slot is reused
+	{
+		// DH 2026-12-04: the cut-off parts that name him (their sight event, LimbThink) forget him - a new client in this
+		// slot did not make them
+		int k;
+		for (k = MAX_CLIENTS; k < level.num_entities; k++)
+		{
+			gentity_t* limb = &g_entities[k];
+			if (limb->inuse && limb->enemy == ent && limb->classname && !Q_stricmp(limb->classname, "playerlimb"))
+			{
+				limb->enemy = NULL;
+			}
+		}
+	}
 
 	int i = 0;
 
