@@ -23998,6 +23998,9 @@ static qboolean PM_WindBraceTest(void)
 		&& !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK | BUTTON_BLOCK))
 		&& pm->ps->weaponTime <= 0
 		&& pm->ps->torsoTimer <= 0
+		// not during a force hand anim (push, pull, mind trick, grip / lightning held, held by a grip, a taunt...): PM_Weapon
+		// plays it from forceHandExtend - the brace's hold ate it, and the torso stayed in BOTH_WIND
+		&& pm->ps->forceHandExtend == HANDEXTEND_NONE
 		&& !(pm->ps->PlayerEffectFlags & (1 << PEF_SPRINTING | 1 << PEF_WEAPONSPRINTING))
 		&& !(pm->ps->communicatingflags & 1 << CF_AIMINGGUN)
 		&& !(pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK)
