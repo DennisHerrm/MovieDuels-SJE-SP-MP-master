@@ -43,6 +43,19 @@ dist, the positive side is cut away), on the skeleton 'gla_name' (G2API_GetGLANa
 qboolean BG_SliceOwnersDecide(const char* gla_name, sliceReadFile_t read_file, int slot, const float* world_plane, const vec3_t origin,
 	float scale, sliceJointPos_t joint, void* ctx, float* two);
 
+/*
+BG_SliceOwnedModes (as single player g_combat.cpp G_SaberSliceBoneModes): what the cut through the cut slot 'slot' with
+the owners 'two' (SaberSlice_OwnedToFloats) does to each of the 'count' bones named in 'bones' (names that stay where
+they are: string literals, tables), as the renderers draw it: 0 the bone stays whole, 1 the plane itself cuts it, 2 it
+goes with the cut-away side (tr_saberslice.h SLICE_KEEP / PLANE / GONE), -1 the skeleton has no such bone. qfalse: the
+cut has no owners (an older server, g_saberSliceOwned 0) or the skeleton can't be read - judged as before.
+*/
+#define BG_SLICEOWNED_KEEP	0
+#define BG_SLICEOWNED_PLANE	1
+#define BG_SLICEOWNED_GONE	2
+qboolean BG_SliceOwnedModes(const char* gla_name, sliceReadFile_t read_file, int slot, const float* two, const char* const* bones, int count,
+	signed char* modes);
+
 #ifdef __cplusplus
 }
 #endif

@@ -30,12 +30,17 @@ of the cut, and the decision goes to every client with the cut (g_combat.c G_Sab
 
 The rules are the renderers' own (tr_saberslice.h), used here as they are: this file is C++ for them. The skeleton is
 read from the GLA file, as the renderer has it (the header and the skeleton block right behind it).
+
+The game and the cgame also judge by a decided cut what they do themselves - the bodies of the pieces, the ragdoll's
+points, the saber's hits, the cut faces (BG_SliceOwnedModes) - as single player does (g_limbbody.h "a cut's owners").
 ===========================================================================
 */
 #include "qcommon/q_shared.h"
 #include "rd-common/tr_types.h"
 #include "rd-vanilla/tr_saberslice.h"
 #include "bg_sliceowned.h"
+
+static_assert(BG_SLICEOWNED_KEEP == SLICE_KEEP && BG_SLICEOWNED_PLANE == SLICE_PLANE && BG_SLICEOWNED_GONE == SLICE_GONE, "the renderers' modes");
 
 // the skeletons read so far. Once read one is kept for good (until the module is unloaded): the rules' own tables
 // (R_SliceSkelInfo) go by its address. They are kept in the module's own memory - a skeleton block is about 10 KB (_humanoid)
@@ -191,5 +196,54 @@ extern "C" qboolean BG_SliceOwnersDecide(const char* gla_name, const sliceReadFi
 	const float pl[4] = { world_plane[0], world_plane[1], world_plane[2],
 		(world_plane[3] - DotProduct(world_plane, origin)) / pose.scale };
 	SaberSlice_OwnedToFloats(R_SliceDecide(pose, gla, slot, pl), two);
+	return qtrue;
+}
+
+// a bone's index in a skeleton read here, by its name (kept by the name's address: the callers' names are literals and
+// tables - asked for every cut body each frame)
+static int BG_SliceBoneIndex(const mdxaHeader_t* gla, const char* name)
+{
+	struct known_t
+	{
+		const mdxaHeader_t* gla;
+		const char* name;
+		int index;
+	};
+	static known_t known[128];
+	static int next = 0;
+	for (const known_t& k : known)
+	{
+		if (k.gla == gla && k.name == name)
+		{
+			return k.index;
+		}
+	}
+	known_t& k = known[next];
+	next = (next + 1) % 128;
+	k.gla = gla;
+	k.name = name;
+	k.index = R_SliceFindBone(gla, name);
+	return k.index;
+}
+
+extern "C" qboolean BG_SliceOwnedModes(const char* gla_name, const sliceReadFile_t read_file, const int slot, const float* two,
+	const char* const* bones, const int count, signed char* modes)
+{
+	unsigned long long bits = 0;
+	if (!two || !bones || !modes || count <= 0 || !SaberSlice_OwnedFromFloats(two, &bits))
+	{
+		return qfalse;
+	}
+	const mdxaHeader_t* gla = BG_SliceGla(gla_name, read_file);
+	static unsigned char mode[SLICE_MAX_BONES];
+	if (!gla || !R_SliceModesOwned(gla, slot, bits, SABERSLICE_OWNED_BITS, mode))
+	{
+		return qfalse;
+	}
+	for (int k = 0; k < count; k++)
+	{
+		const int i = bones[k] ? BG_SliceBoneIndex(gla, bones[k]) : -1;
+		modes[k] = i >= 0 ? static_cast<signed char>(R_SliceFlag(mode, i)) : static_cast<signed char>(-1);
+	}
 	return qtrue;
 }

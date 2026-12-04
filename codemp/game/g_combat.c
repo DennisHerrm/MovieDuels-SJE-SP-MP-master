@@ -7198,12 +7198,14 @@ What a cut body still has (DH 2026-12-03, as SP g_combat.cpp G_SaberSliceFleshAt
 
 His report: "ich kann nicht vorhandene Teile danach ein Lichtschwert schnitt verpassen visuell. Obwohl da nichts mehr
 ist". The body is its WHOLE model and the clients leave out what its cuts took; what they leave out was still there for
-the saber's trace (w_saber.c G_G2TraceCollide): the cut effect in the air, damage to the body. MP keeps no owners, so
-each cut's slot and plane decide (saberSliceGoneSlot / saberSliceGonePlane, as for the next cut in G_SaberSlice), close
-to the way the renderers cut (tr_saberslice.h): the cut's own segment by the side of its plane, a limb's (or the neck's)
-later segments went with its piece, and after a trunk cut the spine goes by the plane and every limb with the side its
-first joint is on. The cgame judges a cut's face the same way (cg_players.c CG_SaberSliceFaces). g_saberSliceGone 0:
-as before.
+the saber's trace (w_saber.c G_G2TraceCollide): the cut effect in the air, damage to the body. A body whose cuts have
+their owners (G_SaberSliceOwners, kept in saberSliceGoneOwned) is judged by them, as single player does: what each cut
+does to a segment's bone is what the clients draw (BG_SliceOwnedModes). Without owners (g_saberSliceOwned 0) each cut's
+slot and plane decide (saberSliceGoneSlot / saberSliceGonePlane, as for the next cut in G_SaberSlice), close to the way
+the renderers cut (tr_saberslice.h): the cut's own segment by the side of its plane, a limb's (or the neck's) later
+segments went with its piece, and after a trunk cut the spine goes by the plane and every limb with the side its first
+joint is on. The cgame judges a cut's face the same way (cg_players.c CG_SaberSliceFaces). g_saberSliceGone 0: as
+before.
 ==============================================================================
 */
 #define SLICEHAS_KEEP	0	// the cut leaves the segment to the body
@@ -7277,6 +7279,8 @@ static int G_SaberSliceRel(const gentity_t* ent, const saberSliceSeg_t* const* s
 	return G_SaberSliceLater(seg, cut_slot, slot) ? SLICEHAS_GONE : SLICEHAS_KEEP;
 }
 
+static qboolean G_SaberSliceOwnedModes(const gentity_t* ent, const char* const* bones, int count, signed char* modes);
+
 // the body's cuts and segments as they stand this server frame (the saber traces several times a frame)
 typedef struct
 {
@@ -7298,6 +7302,9 @@ static const sliceHas_t* G_SaberSliceHas(gentity_t* ent)
 	static sliceHas_t s_has[4];
 	static int s_has_next = 0;
 	const saberSliceSeg_t* seg[SABERSLICE_SLOT_COUNT] = { NULL };
+	const char* seg_bone[SABERSLICE_SLOT_COUNT] = { NULL };
+	signed char owned[4][SABERSLICE_SLOT_COUNT] = { { 0 } };
+	qboolean by_owners = qfalse;
 	int cut_slot[4] = { 0 };
 	sliceHas_t* h = NULL;
 	const float scale = ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f;
@@ -7321,7 +7328,10 @@ static const sliceHas_t* G_SaberSliceHas(gentity_t* ent)
 	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
 	{
 		seg[b] = SaberSlice_FindSeg(b, G_SaberSliceHasBone, ent);
+		seg_bone[b] = seg[b] ? seg[b]->bone : NULL;
 	}
+	// what each cut does to each segment's bone, by the cuts' owners (as single player LimbBody_Owned: all or none)
+	by_owners = G_SaberSliceOwnedModes(ent, seg_bone, SABERSLICE_SLOT_COUNT, owned[0]);
 	// each cut's plane; one that cannot be placed leaves the body unjudged
 	for (int k = 0; k < ent->saberSliceCount && k < 4; k++)
 	{
@@ -7347,6 +7357,11 @@ static const sliceHas_t* G_SaberSliceHas(gentity_t* ent)
 		h->radius[i] = seg[b]->radius * scale;
 		for (int k = 0; k < h->cuts; k++)
 		{
+			if (by_owners)
+			{
+				h->rel[i][k] = owned[k][b] == BG_SLICEOWNED_GONE ? SLICEHAS_GONE : owned[k][b] == BG_SLICEOWNED_PLANE ? SLICEHAS_PLANE : SLICEHAS_KEEP;
+				continue;
+			}
 			h->rel[i][k] = (unsigned char)G_SaberSliceRel(ent, seg, cut_slot[k], b, h->plane[k]);
 		}
 		h->segs++;
@@ -7442,6 +7457,28 @@ static void G_SaberSliceOwners(const gentity_t* ent, const int slot, const float
 		ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f, G_SaberSliceJointPos, (void*)ent, two);
 }
 
+// by the body's cuts' owners (as single player LimbBody_Owned + G_SaberSliceBoneModes): what each of its cuts does to
+// each of 'bones' (modes[cut * count + i], BG_SLICEOWNED_*, -1 no such bone). qfalse: a cut without owners (g_saberSliceOwned
+// 0 when it was made) - the body is judged by the cuts' slots, as before
+static qboolean G_SaberSliceOwnedModes(const gentity_t* ent, const char* const* bones, const int count, signed char* modes)
+{
+	char gla[MAX_QPATH] = { 0 };
+	const int cuts = ent->saberSliceCount < 4 ? ent->saberSliceCount : 4;
+	if (cuts <= 0 || !ent->ghoul2)
+	{
+		return qfalse;
+	}
+	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
+	for (int k = 0; k < cuts; k++)
+	{
+		if (!BG_SliceOwnedModes(gla, G_SaberSliceReadFile, ent->saberSliceGoneSlot[k], ent->saberSliceGoneOwned[k], bones, count, modes + k * count))
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 /*
 G_SaberSlice: cut ent at the last saber hit on it. Returns qfalse when it can't
 (then the caller may use the old limb dismemberment).
@@ -7476,12 +7513,15 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 
 	// DH 2026-12-03 (as SP): a segment an earlier cut took away is not cut again - the saber's trace hits the body's whole
 	// model, the cut-away side too, and a second cut through a stump made a piece of the thin slab between the two cuts.
-	// MP keeps no owners: an earlier cut's plane decides for its own limb's next segment, and for everything after a trunk
-	// or neck cut.
+	// Without owners an earlier cut's plane decides for its own limb's next segment, and for everything after a trunk or
+	// neck cut; with them (all of its cuts: as single player) the cuts' owners decide - what the clients draw the body with.
 	float gone_plane[4][4] = { { 0 } };
 	const saberSliceSeg_t* gone_seg[4] = { NULL };
 	int gone_slot[4] = { 0 };
 	int gone_count = 0;
+	const char* gone_bone[SABERSLICE_SLOT_COUNT] = { NULL };
+	signed char gone_owned[4][SABERSLICE_SLOT_COUNT] = { { 0 } };
+	qboolean gone_by_owners = qfalse;
 	if (g_saberSliceGone.integer)
 	{
 		for (int k = 0; k < ent->saberSliceCount && k < 4; k++)
@@ -7495,6 +7535,15 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 				gone_slot[gone_count] = ent->saberSliceGoneSlot[k];
 				gone_count++;
 			}
+		}
+		if (gone_count > 0 && gone_count == (ent->saberSliceCount < 4 ? ent->saberSliceCount : 4))
+		{
+			for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
+			{
+				const saberSliceSeg_t* seg_b = SaberSlice_FindSeg(b, G_SaberSliceHasBone, ent);
+				gone_bone[b] = seg_b ? seg_b->bone : NULL;
+			}
+			gone_by_owners = G_SaberSliceOwnedModes(ent, gone_bone, SABERSLICE_SLOT_COUNT, gone_owned[0]);
 		}
 	}
 
@@ -7519,6 +7568,13 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 		qboolean gone = qfalse;
 		for (int k = 0; k < gone_count && !gone; k++)
 		{
+			if (gone_by_owners)
+			{
+				// (as single player LimbBody_OwnedJoint: the body is the negative side of each of its cuts)
+				gone = gone_owned[k][b] == BG_SLICEOWNED_GONE
+					|| (gone_owned[k][b] == BG_SLICEOWNED_PLANE && DotProduct(gone_plane[k], joint) - gone_plane[k][3] > 1.0f) ? qtrue : qfalse;
+				continue;
+			}
 			if ((SaberSlice_IsTorso(gone_slot[k]) || SaberSlice_IsNeck(gone_slot[k]) || !Q_stricmp(seg->bone, gone_seg[k]->child))
 				&& DotProduct(gone_plane[k], joint) - gone_plane[k][3] > 1.0f)
 			{
@@ -7709,6 +7765,8 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	{
 		ent->saberSliceGoneSlot[ent->saberSliceCount] = best_bone;
 		memcpy(ent->saberSliceGonePlane[ent->saberSliceCount], bone_plane, sizeof(bone_plane));
+		ent->saberSliceGoneOwned[ent->saberSliceCount][0] = cut_owners[0];
+		ent->saberSliceGoneOwned[ent->saberSliceCount][1] = cut_owners[1];
 	}
 	ent->saberSliceCount++;
 	ent->saberSliceBones |= 1 << best_bone;

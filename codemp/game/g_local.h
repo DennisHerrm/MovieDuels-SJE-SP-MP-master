@@ -579,6 +579,7 @@ struct gentity_s
 	// not cut again (G_SaberSlice, g_saberSliceGone). 4 = MAX_SABER_SLICES
 	int saberSliceGoneSlot[4];
 	float saberSliceGonePlane[4][4];
+	float saberSliceGoneOwned[4][2]; // ... and who went with it (the cut's owners, G_SaberSliceOwners; 0 0: not decided)
 };
 
 #define DAMAGEREDIRECT_HEAD		1

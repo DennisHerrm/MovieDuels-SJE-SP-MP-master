@@ -2308,6 +2308,7 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent);
 qboolean CG_SaberSlicePiece(centity_t* cent);
 void CG_SaberSliceClear(centity_t* cent);
 void CG_SaberSliceTransfer(centity_t* body, centity_t* from);
+qboolean CG_SaberSliceOwnedModes(const centity_t* cent, int cut, const char* const* bones, int count, signed char* modes);
 void CG_AddRefEntityWithPowerups(const refEntity_t* ent, const entityState_t* state);
 void CG_NewClientInfo(int clientNum, qboolean entities_initialized);
 sfxHandle_t	CG_CustomSound(int clientNum, const char* sound_name);
