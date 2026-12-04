@@ -1710,6 +1710,7 @@ void Touch_DoorTrigger(gentity_t* ent, gentity_t* other, trace_t* trace);
 // g_trigger.c
 //
 void trigger_teleporter_touch(const gentity_t* self, gentity_t* other, trace_t* trace);
+void G_ClothWindZones(void);	// the map's pushers as wind for mesh cloth (CS_CLOTH_ZONES; G_RunFrame)
 
 //
 // g_misc.c

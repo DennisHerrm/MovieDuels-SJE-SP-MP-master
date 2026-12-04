@@ -6778,6 +6778,77 @@ static void CG_ClothForcePush(const centity_t* cent)
 		org[0], org[1], org[2], fwd[0], fwd[1], fwd[2], strength));
 }
 
+// SJE cg_clothFans (1 = on, other values scale how far the stream runs ahead of the push, 0 = off), as SP: the map's
+// pushers - trigger_push (jump pads, air streams, fans) and the triggers that fire a target_push - blow the capes and
+// robes of the characters in them: a stream of air in the push direction (renderer commands meshcloth_windzone /
+// meshcloth_windzones_clear; the renderer keeps it on a character for a moment after a push threw it out of the
+// trigger). The game lists the active pushers in CS_CLOTH_ZONES (G_ClothWindZones: box and push velocity, nine whole
+// numbers each). The stream moves with the push and runs ahead of it by 1.6 times its speed, at most CG_FAN_AHEAD
+// units/s, so cloth carried along by the push still streams its way: a jump pad blows the cape up, not down. Sent
+// again when the list or cg_clothFans changes and at CG_Init (a new map, a new renderer).
+#define CG_FAN_AHEAD 1800.0f
+static qboolean cg_clothZonesUp = qfalse;	// the world is loaded (cg_clothFans' update also runs when it is registered)
+
+void CG_ClothWindZonesUp(void)
+{
+	cg_clothZonesUp = qtrue;
+	CG_ClothWindZones();
+}
+
+void CG_ClothWindZones(void)
+{
+	if (!cg_clothZonesUp)
+	{
+		return;
+	}
+	trap->SendConsoleCommand("meshcloth_windzones_clear\n");
+	if (cg_clothFans.value <= 0.0f)
+	{
+		return;
+	}
+	const char* p = CG_ConfigString(CS_CLOTH_ZONES);
+	for (;;)
+	{
+		float v[9];
+		int k = 0;
+		while (k < 9)
+		{
+			while (*p == ' ')
+			{
+				p++;
+			}
+			if (!*p)
+			{
+				break;
+			}
+			v[k++] = atof(p);
+			while (*p && *p != ' ')
+			{
+				p++;
+			}
+		}
+		if (k < 9)
+		{
+			break;
+		}
+		vec3_t dir, air;
+		VectorCopy(v + 6, dir);
+		const float speed = VectorNormalize(dir);
+		if (speed < 1.0f)
+		{
+			continue;
+		}
+		float ahead = speed * 1.6f;
+		if (ahead > CG_FAN_AHEAD)
+		{
+			ahead = CG_FAN_AHEAD;
+		}
+		VectorScale(dir, speed + ahead * cg_clothFans.value, air);
+		trap->SendConsoleCommand(va("meshcloth_windzone %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f\n", v[0], v[1], v[2],
+			v[3], v[4], v[5], air[0], air[1], air[2], speed));
+	}
+}
+
 // Grass force waves (2026-10-27): when someone's force push or pull starts (PW_DISINT_4 came on, PW_PULL with it for a
 // pull; not grip) or their repulse blast goes off, tell the renderer (renderer command grass_wave), which sends a wave
 // through the grass in front of them (all round for repulse). r_grassForceWave in the renderer scales it, 0 = off.

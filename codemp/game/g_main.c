@@ -5386,6 +5386,9 @@ void G_RunFrame(const int levelTime)
 	// for tracking changes
 	CheckCvars();
 
+	// SJE cg_clothFans: the map's pushers as wind for mesh cloth (CS_CLOTH_ZONES, when they change)
+	G_ClothWindZones();
+
 #ifdef _G_FRAME_PERFANAL
 	iTimer_GameChecks = trap->PrecisionTimer_End(timer_GameChecks);
 #endif

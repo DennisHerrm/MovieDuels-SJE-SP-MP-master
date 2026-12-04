@@ -3354,6 +3354,7 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	// the world is loaded: the weather this client shows (the server's, the player's r_weather choice, or none)
 	cgWeatherReady = qtrue;
 	CG_ApplyWeather();
+	CG_ClothWindZonesUp();	// the map's pushers as wind for mesh cloth (cg_clothFans); a new renderer has none
 
 	CG_RegisterClients(); // if low on memory, some clients will be deferred
 

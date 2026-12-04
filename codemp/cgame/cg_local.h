@@ -2184,6 +2184,8 @@ void CG_UpdateCvars(void);
 
 void CG_ApplyWeather(void);
 void CG_WeatherCvarChanged(void);
+void CG_ClothWindZones(void);	// cg_players.c: the map's pushers blow mesh cloth (CS_CLOTH_ZONES, cg_clothFans)
+void CG_ClothWindZonesUp(void);	// ... the world is loaded: from now on (CG_Init)
 
 int CG_CrosshairPlayer(void);
 int CG_LastAttacker(void);

@@ -277,7 +277,8 @@ Ghoul2 Insert End
 #define CS_BSP_MODELS			(CS_TERRAINS + MAX_TERRAINS)
 
 #define CS_CAMERA				(CS_BSP_MODELS + MAX_SUB_BSP)
-#define CS_MAX					(CS_CAMERA + 1)
+#define CS_CLOTH_ZONES			(CS_CAMERA + 1)	// the map's active pushers as boxes of moving air for mesh cloth (cg_clothFans)
+#define CS_MAX					(CS_CLOTH_ZONES + 1)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
