@@ -151,6 +151,7 @@ typedef struct
 	vec3_t blendMove; // the held point against where the server has that point, when let go
 	qboolean yawKept;
 	float yawQuat[4]; // the turn about the upright it kept from the swing (world): drawn turned so about its root's centre
+	int yawFadeStart; // the server runs the part as a body (g_limbbody.c): the kept turn goes, from then (0: not)
 	// cut off a held body that swings: it begins where the body was drawn - so far off where the server has it at first
 	int bornTime; // 0: not
 	vec3_t bornOff;
@@ -1690,7 +1691,10 @@ static void LB_RootDrawn(const lbBody_t* b, const int t, const float* q_srv, con
 	const float f = b->blendStart ? 1.0f - (float)(t - b->blendStart) / (float)LB_HOLD_BLEND_MS : 0.0f;
 	if (b->yawKept)
 	{
-		LB_QuatMul(b->yawQuat, q_srv, base);
+		float yaw_q[4];
+		const float g = b->yawFadeStart ? 1.0f - (float)(t - b->yawFadeStart) / (float)LB_HOLD_BLEND_MS : 1.0f;
+		LB_QuatBlend(none, b->yawQuat, g < 0.0f ? 0.0f : g > 1.0f ? 1.0f : g, yaw_q);
+		LB_QuatMul(yaw_q, q_srv, base);
 	}
 	else
 	{
@@ -1801,6 +1805,7 @@ static void LB_LetGo(lbBody_t* b, const float* q_srv, const vec3_t c_srv)
 		b->yawQuat[2] = 0.0f;
 		b->yawQuat[3] = whole[3] / len;
 		b->yawKept = qtrue;
+		b->yawFadeStart = 0;
 		LB_QuatMul(whole, yaw_back, b->blendQuat);
 		LB_QuatMul(b->yawQuat, q_srv, base);
 	}
@@ -1926,6 +1931,18 @@ void CG_LimbBodyFrame(centity_t* cent)
 	{
 		b->yawKept = qfalse; // (switched off: drawn where the server has it)
 		b->bornTime = 0;
+	}
+	// DH 2026-12-04: a part the server runs as a body (g_limbbody.c: its way is a TR_LINEAR_STOP trajectory) lies and turns
+	// by its real shape there - drawn turned about the upright as it swung, it would stand into a wall the body keeps it
+	// out of. The kept turn goes within 0.3 s of the first think that runs it.
+	if (b->yawKept && !holder && !b->yawFadeStart && cent->currentState.pos.trType == TR_LINEAR_STOP)
+	{
+		b->yawFadeStart = cg.time;
+	}
+	if (b->yawFadeStart && (cg.time - b->yawFadeStart >= LB_HOLD_BLEND_MS || cg.time < b->yawFadeStart))
+	{
+		b->yawKept = qfalse;
+		b->yawFadeStart = 0;
 	}
 	if (b->bornTime && (cg.time - b->bornTime >= LB_HOLD_BLEND_MS || cg.time < b->bornTime))
 	{
