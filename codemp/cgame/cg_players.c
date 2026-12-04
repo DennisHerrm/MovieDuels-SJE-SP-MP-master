@@ -4857,6 +4857,24 @@ static qboolean CG_RagGripped(const centity_t* cent)
 	return cent->currentState.userInt3 & 1 << FLAG_RAGHELD ? qtrue : qfalse;
 }
 
+// DH 2026-12-04: a ragdoll begins: nothing of an earlier body with this number (its hang, its swing) is kept
+static void CG_RagSwingForget(const int num)
+{
+	int i;
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	s_ragGripHang[num] = qfalse;
+	for (i = 0; i < RAGSWING_BODIES; i++)
+	{
+		if (s_ragSwing[i].entNum == num + 1)
+		{
+			memset(&s_ragSwing[i], 0, sizeof s_ragSwing[i]);
+		}
+	}
+}
+
 static ragSwing_t* CG_RagSwingOf(const centity_t* cent, const qboolean make)
 {
 	ragSwing_t* free_one = NULL;
@@ -5082,6 +5100,14 @@ static void CG_RagGripSwing(centity_t* cent, const vec3_t ragAngles, vec3_t used
 		{
 			CG_RagGripSwingGoals(cent, sw, qfalse);
 			CG_RagGripSwingLoose(cent, qfalse);
+			if (!sw->placeTime || now < sw->placeTime || now - sw->placeTime > 100)
+			{
+				// DH 2026-12-04: the place is not where this body was drawn a moment ago (a body of an earlier life with
+				// this number - its player came back and died elsewhere -, or one that was out of sight): nothing to
+				// go back from. (It was put at the old hold point and slid back from there over RAGSWING_BACK_MS.)
+				sw->entNum = 0;
+				return;
+			}
 			sw->backTime = now;
 			VectorSubtract(sw->place, drawn_org, sw->back);
 		}
@@ -5306,7 +5332,7 @@ static void CG_RagGripSwing(centity_t* cent, const vec3_t ragAngles, vec3_t used
 // comes in as the entity's drawn origin and is left alone when the body does not swing)
 qboolean CG_RagGripSwingPlace(const centity_t* cent, vec3_t place)
 {
-	const ragSwing_t* sw = cent ? CG_RagSwingOf(cent, qfalse) : NULL;
+	const ragSwing_t* sw = cent && cent->isRagging ? CG_RagSwingOf(cent, qfalse) : NULL; // (a ragdoll's: never a living one)
 	if (!sw || !sw->placeTime || cg.time < sw->placeTime || cg.time - sw->placeTime > 100)
 	{
 		return qfalse;
@@ -5463,6 +5489,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 			if (cent->ownerRagging)
 			{
 				// Owner was ragging when this body spawned
+				CG_RagSwingForget(cent->currentState.number);
 				cent->isRagging = qtrue;
 				return qfalse;
 			}
@@ -5577,6 +5604,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		// 1.6: If we decided to enter ragdoll, flag it
 		if (in_something == qtrue)
 		{
+			CG_RagSwingForget(cent->currentState.number); // (DH 2026-12-04: a new ragdoll, a new hang)
 			cent->isRagging = qtrue;
 #if 0
 			VectorClear(cent->lerpOriginOffset);
