@@ -6296,6 +6296,16 @@ static turnState_t cg_turnState[MAX_GENTITIES];
 
 // The pelvis bone takes the legs' own animation (the root bone's) as it stands right now, frame for frame. 'blend_ms' 0:
 // at once - a blend needs an animation to blend FROM; else blended from what the pelvis plays. qfalse: could not be read
+// (2026-12-04) the pelvis bone back to the legs' animation. G2API_RemoveBone alone does nothing to a bone that still
+// plays an animation of its own (G2_Remove_Bone_Index keeps a bone with flags): the turn clip / the copy of the stance
+// stayed on the pelvis and the legs stood frozen in it when he walked off (SP stops the bone first: StopBoneAnimIndex).
+// The MP cgame has no StopBoneAnim: an animation with no flags takes the old one's flags off, then it can go.
+static void CG_TurnReleasePelvis(void* ghoul2, const int time)
+{
+	trap->G2API_SetBoneAnim(ghoul2, 0, "pelvis", 0, 1, 0, 1.0f, time, -1, 0);
+	trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+}
+
 static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blend_ms, int* first_out)
 {
 	float frame = 0.0f, speed = 0.0f;
@@ -6403,7 +6413,7 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 		// remembered is not its own
 		if (st->dir || st->ending || st->outUntil)
 		{
-			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			CG_TurnReleasePelvis(ghoul2, time);
 		}
 		st->dir = 0;
 		st->lastTime = 0;
@@ -6424,7 +6434,7 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 			&& first == st->outFirst ? qtrue : qfalse;
 		if (!same || time >= st->outUntil || time + 2000 < st->outUntil)
 		{
-			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			CG_TurnReleasePelvis(ghoul2, time);
 			st->outUntil = 0;
 		}
 	}
@@ -6444,7 +6454,7 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 			}
 			else
 			{
-				trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+				CG_TurnReleasePelvis(ghoul2, time);
 			}
 		}
 		st->dir = 0;
@@ -6458,7 +6468,7 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 		// he has just come to stand: the legs stay as they were drawn last
 		if (st->dir || st->ending)
 		{
-			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			CG_TurnReleasePelvis(ghoul2, time);
 		}
 		st->legsYaw = *legsYaw;
 		st->dir = 0;
@@ -6580,7 +6590,7 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 		}
 		else
 		{
-			trap->G2API_RemoveBone(ghoul2, "pelvis", 0);
+			CG_TurnReleasePelvis(ghoul2, time);
 		}
 		st->ending = qfalse;
 	}
@@ -19987,11 +19997,9 @@ static void CG_SaberBlasterArmPose(centity_t* cent) // not const: the Ghoul2 cal
 				cent->saberBlasterAimUntil = cg.time + SABERBLASTER_AIM_HOLD;
 			}
 			cent->saberBlasterTorsoKey = torso_key;
-			state = cg.time < cent->saberBlasterAimUntil ? 2 : 1;
-			if (state == 1 && BG_SaberBlasterTorsoAnim(es->torsoAnim, es->legsAnim, es->weapon, es->fireflag, charge_start) == BOTH_STAND1)
-			{
-				state = 0; // standing idle: plain BOTH_STAND1 like the other styles (DH)
-			}
+			// MD9 2026-12-04 (as SJE item 563): the arm only comes out to aim (a shot, a charge); the raised low pose (1)
+			// is no longer used: the body's own anims (stand, walk, run) hold the pistol like the other styles. As SP
+			state = cg.time < cent->saberBlasterAimUntil ? 2 : 0;
 			if (anims[BOTH_STAND1].numFrames > 0)
 			{
 				body_frame = anims[BOTH_STAND1].firstFrame;
@@ -23169,6 +23177,14 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			if (bolt[leg] < 0 || !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt[leg], &bolt_matrix, root_angles, cent->lerpOrigin,
 				cg.time, cgs.game_models, cent->modelScale))
 			{
+				// (2026-12-04) the feet cannot be read / are far from the body (a jump, a dash: the feet the IK held on
+				// the ground stay behind): the foot IK goes off. Left on, its last knee / ankle angles froze the lower legs
+				if (st->sent)
+				{
+					CG_FootIKOff(cent);
+					st->sent = qfalse;
+				}
+				st->weight = 0.0f;
 				return; // no foot tags
 			}
 			BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, foot[leg]);
@@ -23176,11 +23192,23 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			{
 				if (Q_isnan(foot[leg][i]))
 				{
+					if (st->sent)
+					{
+						CG_FootIKOff(cent);
+						st->sent = qfalse;
+					}
+					st->weight = 0.0f;
 					return;
 				}
 			}
 			if (DistanceSquared(foot[leg], cent->lerpOrigin) > 48.0f * 48.0f)
 			{
+				if (st->sent)
+				{
+					CG_FootIKOff(cent);
+					st->sent = qfalse;
+				}
+				st->weight = 0.0f;
 				return;
 			}
 		}

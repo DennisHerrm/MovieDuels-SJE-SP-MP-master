@@ -17925,8 +17925,19 @@ int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, const qboolean 
 	{
 		// Jedi cannot block shots from behind (the cone of a bolt that hits the blade). A bolt hitting the body was
 		// blocked from any direction.
-		vec3_t bolt_org = {};
-		VectorCopy(atk->currentOrigin, bolt_org);
+		// (2026-12-04, Jace: bolt blocking nearly gone) where the bolt COMES FROM, not where it is: hitting him it is on his
+		// body, and a bolt from straight ahead that struck his shoulder or side lay off his centre to the side - out of the
+		// cone, not blocked. The point 64 units back along its flight (from his centre)
+		vec3_t bolt_org = {}, bolt_dir = {};
+		VectorCopy(atk->s.pos.trDelta, bolt_dir);
+		if (VectorNormalize(bolt_dir) > 0.0f)
+		{
+			VectorMA(self->currentOrigin, -64.0f, bolt_dir, bolt_org);
+		}
+		else
+		{
+			VectorCopy(atk->currentOrigin, bolt_org);
+		}
 		if (!InFront(bolt_org, self->currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
 		{
 			return 0;
@@ -24118,11 +24129,9 @@ static void WP_SaberBlasterArmPose(gentity_t* ent)
 		if (arm->numFrames > 0)
 		{
 			frame = arm->firstFrame + arm->numFrames / 2;
-			state = level.time < saberBlasterAimUntil[ent_num] ? 2 : 1;
-			if (state == 1 && ps->torsoAnim == BOTH_STAND1)
-			{
-				state = 0; // standing idle: plain BOTH_STAND1 like the other styles (DH)
-			}
+			// MD9 2026-12-04 (as SJE item 563): the arm only comes out to aim (a shot, a charge); the raised low pose (1)
+			// is no longer used: the body's own anims (stand, walk, run) hold the pistol like the other styles
+			state = level.time < saberBlasterAimUntil[ent_num] ? 2 : 0;
 			if (anims[BOTH_STAND1].numFrames > 0)
 			{
 				body_frame = anims[BOTH_STAND1].firstFrame;

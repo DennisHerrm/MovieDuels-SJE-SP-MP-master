@@ -3198,6 +3198,25 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || num == 0) && !in_camera && gent->health > 0
 		&& gent->hipsBone >= 0 && ps.groundEntityNum != ENTITYNUM_NONE && fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f
 		&& CG_TurnClips(gent, &st) ? qtrue : qfalse;
+	// (2026-12-04) cg_turnInPlaceDebug 2: what the turn sees, twice a second - the legs' pose, each condition of "he stands",
+	// the turn clips found for the pose and what plays on the hips bone (the turn with block held, MD9 SP)
+	if (cg_turnInPlaceDebug.integer >= 2 && num == 0)
+	{
+		static int s_turnDebugTime = 0;
+		if (cg.time - s_turnDebugTime >= 500 || cg.time < s_turnDebugTime)
+		{
+			s_turnDebugTime = cg.time;
+			const qboolean clips = CG_TurnClips(gent, &st);
+			int hips_first = -1, hips_last = -1;
+			const qboolean hips_anim = gent->hipsBone >= 0 && gi.G2API_GetAnimRangeIndex(ghl, gent->hipsBone, &hips_first, &hips_last) ? qtrue : qfalse;
+			const int legs_anim = ps.legsAnim >= 0 && ps.legsAnim < MAX_ANIMATIONS ? ps.legsAnim : 0;
+			const int torso_anim = ps.torsoAnim >= 0 && ps.torsoAnim < MAX_ANIMATIONS ? ps.torsoAnim : 0;
+			Com_Printf("turn in place: legs %s torso %s | stands %d (ground %d vel %.1f %.1f camera %d) clips %d (L %d R %d) | hips %s %d-%d | dir %d legs %.0f view %.0f\n",
+				animTable[legs_anim].name, animTable[torso_anim].name, stands, ps.groundEntityNum != ENTITYNUM_NONE, ps.velocity[0],
+				ps.velocity[1], in_camera, clips, st.left, st.right, hips_anim ? "anim" : "none", hips_first, hips_last, st.dir, st.legsYaw,
+				cent->lerpAngles[YAW]);
+		}
+	}
 	if (!stands)
 	{
 		if (st.dir || st.ending)
@@ -18118,12 +18137,26 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		{
 			if (Q_isnan(foot[leg][i]))
 			{
+				// (2026-12-04) the feet cannot be read / are far from the body (a jump, a dash: the feet the IK held on
+				// the ground stay behind): the foot IK goes off. Left on, its last knee / ankle angles froze the lower legs
+				if (st.sent)
+				{
+					CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up);
+					st.sent = qfalse;
+				}
+				st.weight = 0.0f;
 				return;
 			}
 		}
 		// (before the tags were read the first time they hold the origin: no feet 40 units apart from it then)
 		if (DistanceSquared(foot[leg], cent->lerpOrigin) > 48.0f * 48.0f)
 		{
+			if (st.sent)
+			{
+				CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up);
+				st.sent = qfalse;
+			}
+			st.weight = 0.0f;
 			return;
 		}
 	}
