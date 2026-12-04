@@ -9644,6 +9644,8 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 	if (target && (G_LimbIsPartMP(target) || (target->client && target->health <= 0)))
 	{
 		// a cut-off body part or a dead body (DH 2026-12-03): held as Force Grip holds it, while the key is held
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the level 3 arc's others go - the one they were caught with has died or
+		// been cut; they floated stiff until he let go, and level 3 has no time limit)
 		if (!(cmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_GRASP || self->client->ps.fd.forcePower < 1
 			|| lvl == FORCE_LEVEL_1 && level.time - self->client->graspStartTime > 5000)
 		{
@@ -10235,6 +10237,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 
 	if (G_LimbIsPartMP(gripEnt))
 	{// a cut-off body part (DH 2026-12-03)
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the arc's others go - the one they were caught with was cut, see below)
 		DoGripLimbMP(self, gripEnt, forcePower);
 		return;
 	}
@@ -10251,6 +10254,8 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	if (gripEnt && gripEnt->inuse && gripEnt->client && gripEnt->health <= 0 && self->s.number < MAX_CLIENTS
 		&& !(self->r.svFlags & SVF_BOT) && G_CorpsePushable(gripEnt))
 	{// a gripped body (Jace 2026-11-04)
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the level 3 arc's others go when the one they were caught with dies -
+		// they floated stiff until he let go: the arc is held only on the living path below)
 		DoGripCorpse(self, gripEnt, forcePower);
 		return;
 	}
