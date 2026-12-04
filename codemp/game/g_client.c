@@ -1616,6 +1616,9 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 
 	body->s.eType = ET_BODY;
 	body->s.eFlags = EF_DEAD;
+	body->s.userInt3 &= ~(1 << FLAG_RAGHELD); // DH 2026-12-04: a body copy is never held (it has no client). It took the
+	// mark of a body that was held when its player respawned, and nothing takes the mark off a body without a client
+	// (WP_RagHeldExpire): its clients hung it by the head for as long as it lay there
 	body->corpsePushUntil = ent->corpsePushUntil; // ragdoll: the push window goes on with the body
 	ent->corpsePushUntil = 0;
 
