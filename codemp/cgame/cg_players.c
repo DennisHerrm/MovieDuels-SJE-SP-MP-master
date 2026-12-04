@@ -22935,25 +22935,11 @@ static void CG_FootIKOff(const centity_t* cent)
 	CG_FootIKSend(cent, 0.0f, 0.0f, 0.0f, 0.0f, up, up, 0.0f, 0.0f, 0.0f, qfalse);
 }
 
-// skeletons with bones of their own (bg_pmove.c BG_ClassHasBadBones) and the big walkers
+// skeletons with bones of their own (bg_pmove.c BG_ClassHasBadBones) and the big walkers - one list with the server's
+// slope poses (bg_pmove.c PM_FootIKStands), so these NPCs get the slope pose there when the foot IK leaves them alone
 static qboolean CG_FootIKOddClass(const int npc_class)
 {
-	switch (npc_class)
-	{
-	case CLASS_WAMPA:
-	case CLASS_ROCKETTROOPER:
-	case CLASS_SABER_DROID:
-	case CLASS_HAZARD_TROOPER:
-	case CLASS_ASSASSIN_DROID:
-	case CLASS_DROIDEKA:
-	case CLASS_RANCOR:
-	case CLASS_ATST:
-	case CLASS_GALAKMECH:
-	case CLASS_VEHICLE:
-		return qtrue;
-	default:;
-	}
-	return qfalse;
+	return BG_FootIKOddClass(npc_class);
 }
 
 // What is the foot IK for this figure now: 0 nothing, 1 he stands, 2 he walks / runs

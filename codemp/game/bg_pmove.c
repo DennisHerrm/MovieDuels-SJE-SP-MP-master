@@ -12888,6 +12888,31 @@ static slopeGuard_t slopeGuard[MAX_GENTITIES];
 // bg_footIK (systeminfo, 1) decides for every client: on for a humanoid that stands (not ducking - the foot IK is off
 // for a crouch, the slope poses stay there, as SP), not for the AT-ST, Galak's mech and vehicles. bg_footIK 0: the
 // slope poses as before (and the clients' foot IK is off)
+// BG_FootIKOddClass: the NPC classes the clients' foot IK leaves alone (cg_players.c CG_FootIKMode, as SP: skeletons
+// with bones of their own - BG_ClassHasBadBones - and the big walkers). The server asks the same list, so such an NPC
+// keeps its slope poses: an NPC of one of these classes on the plain humanoid skeleton (an NPC file can give any model
+// any class) got neither the slope pose nor the foot IK and stood on one level on a step (MP's stand slope poses are
+// only for saber holders, so it shows with a saber)
+qboolean BG_FootIKOddClass(const int npc_class)
+{
+	switch (npc_class)
+	{
+	case CLASS_WAMPA:
+	case CLASS_ROCKETTROOPER:
+	case CLASS_SABER_DROID:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_RANCOR:
+	case CLASS_ATST:
+	case CLASS_GALAKMECH:
+	case CLASS_VEHICLE:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
 static qboolean PM_FootIKStands(void)
 {
 	char buf[8] = { 0 };
@@ -12901,7 +12926,7 @@ static qboolean PM_FootIKStands(void)
 		return qfalse;
 	}
 	if (pm_entSelf && (pm_entSelf->s.NPC_class == CLASS_ATST || pm_entSelf->s.NPC_class == CLASS_GALAKMECH
-		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE))
+		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE || pm_entSelf->s.eType == ET_NPC && BG_FootIKOddClass(pm_entSelf->s.NPC_class)))
 	{
 		return qfalse;
 	}

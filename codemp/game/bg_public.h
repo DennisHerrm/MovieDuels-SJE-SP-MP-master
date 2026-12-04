@@ -2226,6 +2226,7 @@ qboolean PM_KickingAnim(int anim);
 qboolean PM_PunchAnim(int anim);
 qboolean BG_InRoll(const playerState_t* ps, int anim);
 qboolean BG_GunStanceStanding(const playerState_t* ps, const bgEntity_t* ent, const usercmd_t* cmd, const animation_t* animations, int* gunClass); // stands in a gun stance (bg_pmove.c, bg_gunStance)
+qboolean BG_FootIKOddClass(int npc_class); // NPC classes without foot IK - the server keeps their slope poses (bg_pmove.c)
 qboolean BG_InDeathAnim(int anim);
 qboolean BG_InSaberLockOld(int anim);
 qboolean PM_InSaberLock(int anim);
