@@ -2652,11 +2652,12 @@ static qboolean G_GripCorpseClassOk(const gentity_t* ent)
 	}
 }
 
+static qboolean WP_GripHeldByOtherMP(const gentity_t* self, int num);
+
 static qboolean ForceGripCorpse(const gentity_t* self, vec3_t from, vec3_t to)
 {
 	trace_t tr = { 0 };
 	gentity_t* body = NULL;
-	int i = 0;
 
 	if (self->s.number >= MAX_CLIENTS || self->r.svFlags & SVF_BOT || self->NPC)
 	{
@@ -2673,14 +2674,10 @@ static qboolean ForceGripCorpse(const gentity_t* self, vec3_t from, vec3_t to)
 	{
 		return qfalse;
 	}
-	for (i = 0; i < MAX_CLIENTS; i++)
-	{// somebody else is already holding it
-		const gentity_t* other = &g_entities[i];
-		if (other != self && other->inuse && other->client && other->client->ps.fd.forcePowersActive & 1 << FP_GRIP
-			&& other->client->ps.fd.forceGripentity_num == body->s.number)
-		{
-			return qfalse;
-		}
+	if (WP_GripHeldByOtherMP(self, body->s.number))
+	{// somebody else is already holding it - by Grip or (DH 2026-12-04) by Grasp: two held it and tugged it between
+	 // them, and a cut gave the upper half to both
+		return qfalse;
 	}
 	self->client->ps.fd.forceGripentity_num = body->s.number;
 	self->client->gripTargetSpawn = body->client->ps.persistant[PERS_SPAWN_COUNT] + 1; // (DoGripAction: not after a respawn)
