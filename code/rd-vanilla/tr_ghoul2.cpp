@@ -515,6 +515,16 @@ class CBoneCache
 		return &b;
 	}
 
+	// (2026-12-04) a bone the foot IK changed after it was evaluated: its children must not reuse a pose made on
+	// the unchanged one, and the bone itself must not reuse its changed matrix as if it were the animation's (g2_fastBones).
+	// Without this the knee and ankle - evaluated again after the hip turned - got their poses from before the turn: the
+	// shin no longer sat on the thigh and the leg's skin stretched (a foot raised on a step, standing across stairs).
+	void FootIkMoved(const int index)
+	{
+		mFinalBones[index].outVer++;
+		mFinalBones[index].keyValid = false;
+	}
+
 	void FootIk(const int leg)
 	{
 		mFootIkTouch[leg] = -1;
@@ -732,6 +742,7 @@ class CBoneCache
 			to[i] /= lt;
 		}
 		FootIkTurnBone(mFinalBones[hip].boneMatrix, r1, h);
+		FootIkMoved(hip);
 		FootIkTurn(from, to, mFootIkKneeTurn[leg]);
 		// the ankle: both turns back, round the target, so the foot keeps the animation's angle
 		float r21[3][3];
@@ -797,6 +808,7 @@ class CBoneCache
 			if (given && fabsf(given->matrix.matrix[2][3]) < 64.0f)
 			{
 				mFinalBones[index].boneMatrix.matrix[2][3] += weight * given->matrix.matrix[2][3];
+				FootIkMoved(index);
 				// the lean: the pelvis round its joint - round "forward" (model x: the left side up, the top to the right)
 				// by the hip roll and the lean to his right, round "left" (model y: the top forward) by the lean forward
 				const float hip_roll = weight * given->matrix.matrix[0][2], forward = weight * given->matrix.matrix[1][2], side = weight * given->matrix.matrix[2][2];
@@ -832,6 +844,7 @@ class CBoneCache
 				float joint[3];
 				FootIkPoint(mFinalBones[index].boneMatrix, mFootIkLumbarBase, joint);
 				FootIkTurnBone(mFinalBones[index].boneMatrix, back, joint);
+				FootIkMoved(index);
 			}
 			return;
 		}
@@ -848,10 +861,12 @@ class CBoneCache
 			else if (index == mFootIkBone[leg][1] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkKneeTurn[leg], mFootIkKneePivot[leg]);
+				FootIkMoved(index);
 			}
 			else if (index == mFootIkBone[leg][2] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkAnkleTurn[leg], mFootIkAnklePivot[leg]);
+				FootIkMoved(index);
 			}
 		}
 	}
