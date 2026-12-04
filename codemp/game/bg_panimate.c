@@ -7270,9 +7270,12 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 	}
 	char	buf[128] = { 0 };
 
-	// Read global saber animation speed multiplier
+	// Read global saber animation speed multiplier: the server's cvar, which reaches the clients as systeminfo. Where a
+	// client lacks it (it used to be server-only) the empty string read as 0 froze every medium-style swing on that
+	// client's screen - its own and everybody else's - and gave its predicted swings endless timers. Missing or not
+	// above 0: 1, the default.
 	trap->Cvar_VariableStringBuffer("g_saberAnimSpeed", buf, sizeof buf);
-	const float saberanimscale = atof(buf);
+	const float saberanimscale = buf[0] && atof(buf) > 0.0f ? atof(buf) : 1.0f;
 
 	// Only sabers use this system
 	if (weapon != WP_SABER)

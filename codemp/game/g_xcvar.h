@@ -223,7 +223,7 @@ XCVAR_DEF(timelimit, "0", NULL, CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
 XCVAR_DEF(g_dodgeRegenTime, "1000", NULL, CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_mishapRegenTime, "3000", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_debugviewlock, "0", NULL, CVAR_NONE, qfalse)
-XCVAR_DEF(g_saberAnimSpeed, "1.0", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_saberAnimSpeed, "1.0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // saber swing speed of the medium (and default) style; sent to the clients, which play and predict the swings with it (bg_panimate.c PM_SaberStartTransAnim)
 XCVAR_DEF(g_RealisticBlockingMode, "0", NULL, CVAR_ARCHIVE | CVAR_LATCH, qtrue) // as SP: the player's menu choice (used when hosting a local game)
 // Animation style (SP g_ActivateAnimationStyle, g_main.c G_LatchAnimationStyle). The host's setting: 0 = Classic (every
 // model its own dedicated animation set), 1 = Master (the master _humanoid set; each player's own style from his
