@@ -1034,15 +1034,17 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	float setFrame = asetFrame;
 	assert(endFrame > 0);
 	assert(startFrame >= 0);
-	assert(endFrame < 100000);
-	assert(startFrame < 100000);
+	// (MovieDuels 2026-12-02: the frame limits in this file were 10000000 - Raven's sanity check for a GLA of some 30000
+	// frames. The Master _humanoid has more than 189000: an animation beyond frame 10000000 was played as frames 0 - 1.)
+	assert(endFrame < 10000000);
+	assert(startFrame < 10000000);
 	assert(setFrame >= 0.0f || setFrame == -1.0f);
-	assert(setFrame <= 100000.0f);
+	assert(setFrame <= 10000000.0f);
 	if (endFrame <= 0)
 	{
 		endFrame = 1;
 	}
-	if (endFrame >= 100000)
+	if (endFrame >= 10000000)
 	{
 		endFrame = 1;
 	}
@@ -1050,7 +1052,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	{
 		startFrame = 0;
 	}
-	if (startFrame >= 100000)
+	if (startFrame >= 10000000)
 	{
 		startFrame = 0;
 	}
@@ -1058,7 +1060,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	{
 		setFrame = 0.0f;
 	}
-	if (setFrame > 100000.0f)
+	if (setFrame > 10000000.0f)
 	{
 		setFrame = 0.0f;
 	}
@@ -1087,16 +1089,16 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 #ifndef _PLEASE_SHUT_THE_HELL_UP
 	assert(endFrame > 0);
 	assert(startFrame >= 0);
-	assert(endFrame < 100000);
-	assert(startFrame < 100000);
+	assert(endFrame < 10000000);
+	assert(startFrame < 10000000);
 	assert(setFrame >= 0.0f || setFrame == -1.0f);
-	assert(setFrame <= 100000.0f);
+	assert(setFrame <= 10000000.0f);
 #endif
 	if (endFrame <= 0)
 	{
 		endFrame = 1;
 	}
-	if (endFrame >= 100000)
+	if (endFrame >= 10000000)
 	{
 		endFrame = 1;
 	}
@@ -1104,7 +1106,7 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 	{
 		startFrame = 0;
 	}
-	if (startFrame >= 100000)
+	if (startFrame >= 10000000)
 	{
 		startFrame = 0;
 	}
@@ -1112,7 +1114,7 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 	{
 		setFrame = 0.0f;
 	}
-	if (setFrame > 100000.0f)
+	if (setFrame > 10000000.0f)
 	{
 		setFrame = 0.0f;
 	}
@@ -1172,7 +1174,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*endFrame = 1;
 		}
-		if (*endFrame > 100000)
+		if (*endFrame > 10000000)
 		{
 			*endFrame = 1;
 		}
@@ -1180,7 +1182,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*startFrame = 0;
 		}
-		if (*startFrame > 100000)
+		if (*startFrame > 10000000)
 		{
 			*startFrame = 1;
 		}
@@ -1188,7 +1190,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*currentFrame = 0.0f;
 		}
-		if (*currentFrame > 100000)
+		if (*currentFrame > 10000000)
 		{
 			*currentFrame = 1;
 		}
@@ -1206,14 +1208,14 @@ qboolean G2API_GetAnimRange(CGhoul2Info* ghlInfo, const char* boneName, int* sta
 		const qboolean ret = G2_Get_Bone_Anim_Range(ghlInfo, ghlInfo->mBlist, boneName, startFrame, endFrame);
 #ifdef _DEBUG
 		assert(*endFrame > 0);
-		assert(*endFrame < 100000);
+		assert(*endFrame < 10000000);
 		assert(*startFrame >= 0);
-		assert(*startFrame < 100000);
+		assert(*startFrame < 10000000);
 		if (*endFrame < 1)
 		{
 			*endFrame = 1;
 		}
-		if (*endFrame > 100000)
+		if (*endFrame > 10000000)
 		{
 			*endFrame = 1;
 		}
@@ -1221,7 +1223,7 @@ qboolean G2API_GetAnimRange(CGhoul2Info* ghlInfo, const char* boneName, int* sta
 		{
 			*startFrame = 0;
 		}
-		if (*startFrame > 100000)
+		if (*startFrame > 10000000)
 		{
 			*startFrame = 1;
 		}

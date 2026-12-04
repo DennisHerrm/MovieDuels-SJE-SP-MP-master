@@ -2535,6 +2535,10 @@ qboolean PM_InButterfly(const int anim)
 
 qboolean PM_StandingAnim(const int anim)
 {
+	if (BG_GunStancePoseAnim(anim))
+	{
+		return qtrue; // the gun stances of the weapon set (bg_gunStance)
+	}
 	//NOTE: does not check idles or special (cinematic) stands
 	switch (BG_UnstyleAnim(anim))
 	{
@@ -7032,8 +7036,13 @@ void PM_DekaSyncTorso(void)
 	pm->ps->torsoTimer = pm->ps->legsTimer;
 }
 
+extern qboolean pm_gunStanceLock;
 void PM_ContinueLegsAnim(int anim)
 {
+	if (pm_gunStanceLock)
+	{
+		return;
+	}
 	// own skeleton: the anim it plays for this one, resolved before the early-out (else the BG_FlipPart in
 	// BG_StartLegsAnim would restart a looping anim every frame)
 	anim = BG_ResolveOwnSkelAnim(pm->animations, anim, qtrue);
@@ -7111,8 +7120,13 @@ static void BG_StartTorsoAnim(playerState_t* ps, int anim)
 	ps->torsoAnim = anim;
 }
 
+extern qboolean pm_gunStanceLock;
 void PM_StartTorsoAnim(int anim)
 {
+	if (pm_gunStanceLock)
+	{
+		return;
+	}
 	const int requested = anim;
 	anim = BG_ResolveOwnSkelAnim(pm->animations, anim, qfalse); // own skeleton: the anim it plays for this one
 
@@ -8225,8 +8239,13 @@ void BG_SetAnim(playerState_t* ps, const animation_t* animations, int setAnimPar
 	BG_SetAnimFinal(ps, animations, setAnimParts, anim, setAnimFlags);
 }
 
+extern qboolean pm_gunStanceLock; // bg_pmove.c: the gun stance holds both halves (bg_gunStance)
 void PM_SetAnim(const int setAnimParts, const int anim, const int setAnimFlags)
 {
+	if (pm_gunStanceLock)
+	{
+		return;
+	}
 	if ((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && PM_DekaRolling())
 	{// rolling droideka: the torso stays on the legs anim
 		PM_DekaSyncTorso();

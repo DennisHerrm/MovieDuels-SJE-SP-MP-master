@@ -2070,8 +2070,15 @@ extern qboolean BG_InDeathAnim(int anim);
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, const qboolean breakSaberLock);
 extern qboolean PM_CrouchAnim(const int anim);
 
+extern void G_LimbBlast(const vec3_t origin, float radius, float strength); // g_combat.cpp (g_limbPhysics)
 void G_MissileImpacted(gentity_t* ent, gentity_t* other, vec3_t impact_pos, vec3_t normal, const int hit_loc)
 {
+	// DH 2026-11-30: a shot that lands next to cut-off body parts makes them jump (an explosive one does it with its
+	// splash, G_RadiusDamage)
+	if (ent && ent->damage > 0 && !ent->splashDamage)
+	{
+		G_LimbBlast(impact_pos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
+	}
 	const qboolean otherValid = (other != NULL) ? qtrue : qfalse;
 
 	const qboolean beskar = G_IsBeskarDeflect(ent, other);

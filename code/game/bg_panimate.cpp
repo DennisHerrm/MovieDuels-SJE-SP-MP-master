@@ -77,6 +77,26 @@ extern cvar_t* d_animLogEnt;
 extern cvar_t* g_AnimWarning;
 #endif
 extern cvar_t* g_noFootSlide;
+extern cvar_t* g_gaitFootMatch;
+extern cvar_t* g_gaitBlend;
+extern cvar_t* g_gaitBlendRunning;
+
+// (MD team) the blend between two walk / run cycles keeps the old cycle running (Ghoul2 held it on one frame: the legs
+// mixed a frozen pose into the moving one) - BONE_ANIM_BLEND_RUNNING with the blend, g_gaitBlendRunning
+static int PM_BlendRunningFlags(const int flags, const bool running)
+{
+	return running && flags & BONE_ANIM_BLEND ? flags | BONE_ANIM_BLEND_RUNNING : flags;
+}
+extern cvar_t* g_gaitBlendSide;
+extern qboolean PM_StrafeAnim(int anim);
+extern qboolean PM_StrafeLeftAnim(int anim);
+
+// A side step into the side step to the other side (D <-> A): the hips turn round from one side to the other
+static qboolean PM_SideStepReversal(const int old_anim, const int new_anim)
+{
+	return old_anim >= 0 && old_anim < MAX_ANIMATIONS && PM_StrafeAnim(old_anim) && PM_StrafeAnim(new_anim)
+		&& !PM_StrafeLeftAnim(old_anim) != !PM_StrafeLeftAnim(new_anim) ? qtrue : qfalse;
+}
 extern cvar_t* g_noFootSlideRunScale;
 extern cvar_t* g_noFootSlideWalkScale;
 extern cvar_t* g_saberAnimSpeed;
@@ -108,6 +128,7 @@ extern qboolean PM_ForceAnim(int anim);
 extern qboolean PM_InKnockDownOnGround(playerState_t* ps);
 extern qboolean PM_InSpecialJump(int anim);
 extern qboolean PM_RunningAnim(int anim);
+extern qboolean PM_AimedWeaponGaitAnim(int anim);
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_SwimmingAnim(int anim);
 extern qboolean PM_SaberStanceAnim(int anim);
@@ -6862,6 +6883,36 @@ float PM_WaterDeathFrame(const gentity_t* gent)
 	}
 	return (a.numFrames - 1) - gent->client->ps.legsAnimTimer / msPerFrame;
 }
+// The frame of the first right-foot step event (AEV_FOOTSTEP, right foot) of the legs events of a character's
+// animation set within the frames first .. end - 1 of one GLA, or -1
+static int PM_RightFootStepFrame(const gentity_t* gent, const int first, const int end, const int gla_index)
+{
+	const int file_index = gent->client->clientInfo.animFileIndex;
+	if (file_index < 0 || file_index >= level.numKnownAnimFileSets)
+	{
+		return -1;
+	}
+	const animFileSet_t& set = level.knownAnimFileSets[file_index];
+	int best = -1;
+	for (int i = 0; i < set.legsAnimEventCount && i < MAX_ANIM_EVENTS; i++)
+	{
+		const animevent_t& e = set.legsAnimEvents[i];
+		if (e.eventType == AEV_FOOTSTEP && e.glaIndex == gla_index && e.keyFrame >= first && e.keyFrame < end
+			&& (e.eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_R || e.eventData[AED_FOOTSTEP_TYPE] == FOOTSTEP_HEAVY_R)
+			&& (best < 0 || e.keyFrame < best))
+		{
+			best = e.keyFrame;
+		}
+	}
+	return best;
+}
+
+// (MD team) Until when a bone's blend into a new anim runs, per entity (legs = the root bone, torso = lower_lumbar).
+// Ghoul2 drops a running blend whenever the anim is set again without BONE_ANIM_BLEND; PM_SetAnimFinal does not set
+// the same anim again (a speed change, a frame sync) before this time.
+static int pm_legsBlendEnd[MAX_GENTITIES];
+static int pm_torsoBlendEnd[MAX_GENTITIES];
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7143,6 +7194,19 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 	// If Already Doing These Exact Parameters, Then Don't Play
 	//----------------------------------------------------------
+	// (MD team) ... nor while the blend into it still runs (see PM_BlendRunning)
+	const int blend_ent = gent->s.number;
+	if (!anim_restart && !in_camera && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+	{
+		if (tors_play && tors_on_anim_now && actual_time < pm_torsoBlendEnd[blend_ent])
+		{
+			tors_play = false;
+		}
+		if (body_play && body_on_anim_now && actual_time < pm_legsBlendEnd[blend_ent])
+		{
+			body_play = false;
+		}
+	}
 	if (!anim_restart)
 	{
 		tors_play &= !(tors_on_anim_now && PM_AnimSpeedUnchanged(tors_speed, animSpeed) && !tors_match_body_frame);
@@ -7219,10 +7283,26 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	}
 #endif
 
+	bool tors_blend_running = false, legs_blend_running = false;
 	// PLAY ON THE TORSO
 	//========================
 	if (tors_play)
 	{
+		// from one walk / run cycle into another: as slowly as the legs (g_gaitBlend)
+		if (g_gaitBlend && g_gaitBlend->integer > blend_time && !in_camera && tors_animating && tors_anim != anim && !anim_restart
+			&& tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move && (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim)))
+		{
+			blend_time = g_gaitBlend->integer;
+		}
+		if (g_gaitBlendSide && g_gaitBlendSide->integer > blend_time && !in_camera && tors_animating && !anim_restart
+			&& PM_SideStepReversal(tors_anim, anim))
+		{
+			blend_time = g_gaitBlendSide->integer;
+		}
+		// ... and the cycle it comes from runs on during the blend (g_gaitBlendRunning)
+		tors_blend_running = g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera && tors_animating && tors_anim != anim
+			&& !anim_restart && tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move
+			&& (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim));
 		*torso_anim = anim;
 		const float old_anim_current = anim_current;
 		if (anim_current != body_current && tors_on_anim_now && !anim_restart && !tors_match_body_frame)
@@ -7237,10 +7317,14 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel],
 			G_AnimGLAOffset(gent->client->clientInfo.animFileIndex, cur_anim.glaIndex)); // item 355
+		if (!(tors_on_anim_now && !anim_restart) && anim_flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+		{
+			pm_torsoBlendEnd[blend_ent] = actual_time + blend_time;
+		}
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], tors_bone,
 			anim_start,
 			anim_end,
-			tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+			PM_BlendRunningFlags(tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, tors_blend_running),
 			animSpeed,
 			actual_time,
 			anim_current,
@@ -7251,7 +7335,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->motionBone,
 				anim_start,
 				anim_end,
-				tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+				PM_BlendRunningFlags(tors_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, tors_blend_running),
 				animSpeed,
 				actual_time,
 				anim_current,
@@ -7290,6 +7374,33 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			{
 				cycle = 0.0f;
 			}
+			// ... at the same point of the step: as far after the new cycle's right-foot step as the old one was after its
+			// own (g_gaitFootMatch; the cycles put their steps at different places - by share the feet jumped to another
+			// step at every change between forward, backward and sideways)
+			if (g_gaitFootMatch && g_gaitFootMatch->integer && !in_camera && animations[body_anim].glaIndex == cur_anim.glaIndex)
+			{
+				const int old_step = PM_RightFootStepFrame(gent, body_start, body_end, cur_anim.glaIndex);
+				const int new_step = PM_RightFootStepFrame(gent, anim_start, anim_end, cur_anim.glaIndex);
+				if (old_step >= 0 && new_step >= 0)
+				{
+					cycle = (body_current - static_cast<float>(old_step)) / static_cast<float>(body_end - body_start)
+						+ static_cast<float>(new_step - anim_start) / static_cast<float>(anim_end - anim_start);
+					cycle -= floorf(cycle);
+				}
+			}
+			// ... and the legs blend into it over g_gaitBlend ms (a leg animation blends in 100 ms: between two cycles that
+			// read as a cut - the legs jumped from forward to sideways while the upper body turned smoothly)
+			if (g_gaitBlend && g_gaitBlend->integer > blend_time && !in_camera)
+			{
+				blend_time = g_gaitBlend->integer;
+			}
+			// ... and from a side step into the one to the other side more slowly: the hips turn round (g_gaitBlendSide)
+			if (g_gaitBlendSide && g_gaitBlendSide->integer > blend_time && !in_camera && PM_SideStepReversal(body_anim, anim))
+			{
+				blend_time = g_gaitBlendSide->integer;
+			}
+			// ... and the cycle it comes from runs on during the blend (g_gaitBlendRunning)
+			legs_blend_running = g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera;
 			anim_current = static_cast<float>(anim_start) + cycle * static_cast<float>(anim_end - anim_start);
 		}
 
@@ -7300,10 +7411,14 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 
 		gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel],
 			G_AnimGLAOffset(gent->client->clientInfo.animFileIndex, cur_anim.glaIndex)); // item 355
+		if (!(body_on_anim_now && !anim_restart) && anim_flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
+		{
+			pm_legsBlendEnd[blend_ent] = actual_time + blend_time;
+		}
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], body_bone,
 			anim_start,
 			anim_end,
-			body_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags,
+			PM_BlendRunningFlags(body_on_anim_now && !anim_restart ? anim_flags & ~BONE_ANIM_BLEND : anim_flags, legs_blend_running),
 			animSpeed,
 			actual_time,
 			anim_current,
@@ -7347,8 +7462,13 @@ static int PM_MoveAnimFallback(const gentity_t* ent, const int anim)
 	return anim;
 }
 
+extern qboolean pm_gunStanceTorsoLock; // bg_pmove.cpp: PM_TorsoAnimation runs for its flags only (g_gunStance)
 void PM_SetAnim(const pmove_t* pm, int set_anim_parts, int anim, const int set_anim_flags, const int blend_time)
 {
+	if (pm_gunStanceTorsoLock)
+	{
+		return; // the gun stance holds both halves (PM_GunStance)
+	}
 	// FIXME : once torsoAnim and legsAnim are in the same structure for NPC and Players
 	// rename PM_SetAnimFinal to PM_SetAnim and have both NPC and Players call PM_SetAnim
 
@@ -7609,6 +7729,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	// setSaberReady = qtrue, onlyForLightsaber = qtrue
 	// -----------------------
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7674,6 +7796,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SPRINT_PISTOL_BDROID,                  BOTH_SPRINT_PISTOL_BDROID,                 qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_RUN2,                           BOTH_RUN2,                          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT2,                BOTH_RUNSTRAFE_LEFT2,               qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT2,               BOTH_RUNSTRAFE_RIGHT2,              qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_ANI,                       BOTH_RUN2_ANI,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_GALEN,                     BOTH_RUN2_GALEN,                                         qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN2_OBI3,                      BOTH_RUN2_OBI3,                                                             qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7720,8 +7844,26 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN_HEAVY,                      BOTH_RUN_HEAVY,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN_MINIGUN,                    BOTH_RUN_MINIGUN,                   qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN_PISTOL,                     BOTH_RUN_PISTOL,                    qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_BLASTER,            BOTH_STRAFE_LEFT_BLASTER,           qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_BLASTER,           BOTH_STRAFE_RIGHT_BLASTER,          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_DOUBLE_PISTOL,      BOTH_STRAFE_LEFT_DOUBLE_PISTOL,     qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,     BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,    qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_HEAVY,              BOTH_STRAFE_LEFT_HEAVY,             qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_HEAVY,             BOTH_STRAFE_RIGHT_HEAVY,            qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT_PISTOL,             BOTH_STRAFE_LEFT_PISTOL,            qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT_PISTOL,            BOTH_STRAFE_RIGHT_PISTOL,           qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_BLASTER,         BOTH_RUNSTRAFE_LEFT_BLASTER,        qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_BLASTER,        BOTH_RUNSTRAFE_RIGHT_BLASTER,       qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,   BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL,  BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL, qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_HEAVY,           BOTH_RUNSTRAFE_LEFT_HEAVY,          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_HEAVY,          BOTH_RUNSTRAFE_RIGHT_HEAVY,         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_PISTOL,          BOTH_RUNSTRAFE_LEFT_PISTOL,         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_PISTOL,         BOTH_RUNSTRAFE_RIGHT_PISTOL,        qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7873,6 +8015,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SABERSTAFFCROUCH_KOTOR,         BOTH_SABERSTAFFCROUCH_KOTOR,                     qtrue, qfalse, qfalse, qtrue, 0 },
 
 	{ BOTH_WALK2,                          BOTH_WALK2,                         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT2,                   BOTH_STRAFE_LEFT2,                  qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT2,                  BOTH_STRAFE_RIGHT2,                 qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_ANI,                      BOTH_WALK2_ANI,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_BEN,                      BOTH_WALK2_BEN,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK2_YODA,                     BOTH_WALK2_YODA,                    qtrue, qfalse, qfalse, qtrue, 0 },
@@ -7916,6 +8060,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	// requireNoWeaponBusy = qtrue, onlyForLightsaber = qfalse
 	// -----------------------
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qfalse, qfalse, qtrue, qfalse, 0 },
@@ -7981,6 +8127,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SPRINT_PISTOL_BDROID,                  BOTH_SPRINT_PISTOL_BDROID,                 qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_RUN2,                           BOTH_RUN2,                          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT2,                BOTH_RUNSTRAFE_LEFT2,               qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT2,               BOTH_RUNSTRAFE_RIGHT2,              qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_ANI,                       BOTH_RUN2_ANI,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_GALEN,                     BOTH_RUN2_GALEN,                                         qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN2_OBI3,                      BOTH_RUN2_OBI3,                                                             qfalse, qfalse, qtrue, qfalse, 0 },
@@ -8027,8 +8175,26 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN_HEAVY,                      BOTH_RUN_HEAVY,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN_MINIGUN,                    BOTH_RUN_MINIGUN,                   qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN_PISTOL,                     BOTH_RUN_PISTOL,                    qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_BLASTER,            BOTH_STRAFE_LEFT_BLASTER,           qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_BLASTER,           BOTH_STRAFE_RIGHT_BLASTER,          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_DOUBLE_PISTOL,      BOTH_STRAFE_LEFT_DOUBLE_PISTOL,     qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,     BOTH_STRAFE_RIGHT_DOUBLE_PISTOL,    qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_HEAVY,              BOTH_STRAFE_LEFT_HEAVY,             qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_HEAVY,             BOTH_STRAFE_RIGHT_HEAVY,            qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT_PISTOL,             BOTH_STRAFE_LEFT_PISTOL,            qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT_PISTOL,            BOTH_STRAFE_RIGHT_PISTOL,           qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_BLASTER,         BOTH_RUNSTRAFE_LEFT_BLASTER,        qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_BLASTER,        BOTH_RUNSTRAFE_RIGHT_BLASTER,       qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,   BOTH_RUNSTRAFE_LEFT_DOUBLE_PISTOL,  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL,  BOTH_RUNSTRAFE_RIGHT_DOUBLE_PISTOL, qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_HEAVY,           BOTH_RUNSTRAFE_LEFT_HEAVY,          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_HEAVY,          BOTH_RUNSTRAFE_RIGHT_HEAVY,         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT_PISTOL,          BOTH_RUNSTRAFE_LEFT_PISTOL,         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT_PISTOL,         BOTH_RUNSTRAFE_RIGHT_PISTOL,        qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qfalse, qfalse, qtrue, qfalse, 0 },
@@ -8162,6 +8328,8 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_SABERSTAFFCROUCH_KOTOR,         BOTH_SABERSTAFFCROUCH_KOTOR,                     qfalse, qfalse, qtrue, qfalse, 0 },
 
 	{ BOTH_WALK2,                          BOTH_WALK2,                         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT2,                   BOTH_STRAFE_LEFT2,                  qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT2,                  BOTH_STRAFE_RIGHT2,                 qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_ANI,                      BOTH_WALK2_ANI,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_BEN,                      BOTH_WALK2_BEN,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK2_YODA,                     BOTH_WALK2_YODA,                    qfalse, qfalse, qtrue, qfalse, 0 },
@@ -8209,6 +8377,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 // real shots still restart it in PM_Weapon.
 static void PM_HoldTorsoAimPose(pmove_t* pm, const int anim)
 {
+	if (pm_gunStanceTorsoLock)
+	{
+		return; // (it would keep the torso timer up)
+	}
 	if (pm->ps->torsoAnim != anim)
 	{
 		PM_SetAnim(pm, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -8634,7 +8806,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
@@ -8857,7 +9030,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
@@ -9081,7 +9255,8 @@ static void PM_TorsoAnimLightsaber()
 							|| pm->ps->legsAnim == BOTH_WALK2_BEN
 							|| pm->ps->legsAnim == BOTH_WALKBACK2
 							|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+							|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 							&& pm->ps->saberBlockingTime < cg.time
 							&& !is_holding_block_button_and_attack
 							&& !is_holding_block_button
@@ -9530,7 +9705,8 @@ static void PM_TorsoAnimLightsaber()
 							|| pm->ps->legsAnim == BOTH_WALK2_BEN
 							|| pm->ps->legsAnim == BOTH_WALKBACK2
 							|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+							|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+							|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 							&& pm->ps->saberBlockingTime < cg.time
 							&& !is_holding_block_button_and_attack
 							&& !is_holding_block_button
@@ -9969,7 +10145,8 @@ static void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK2_BEN
 								|| pm->ps->legsAnim == BOTH_WALKBACK2
 								|| pm->ps->legsAnim == BOTH_WALKBACK2_YODA
-								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV)
+								|| pm->ps->legsAnim == BOTH_WALKBACK2_GRIEV
+								|| PM_StrafeAnim(pm->ps->legsAnim)) // a walked side step keeps its own upper body (the run ones are PM_RunningAnim)
 								&& pm->ps->saberBlockingTime < cg.time
 								&& !is_holding_block_button_and_attack
 								&& !is_holding_block_button
@@ -10478,6 +10655,23 @@ void PM_TorsoAnimation()
 	{
 		//ducking is considered on alert... plus looks stupid to have arms hanging down when crouched
 		weaponBusy = qtrue;
+	}
+
+	// the player in one of his aimed weapon gaits (the gun held on target): the upper body plays the whole clip in every
+	// weapon state, also while and after shooting - no aim pose, no fixed walking pose over it (DH 2026-11-29). A held
+	// anim (reload, weapon change, pain) still runs out first (SETANIM_FLAG_NORMAL); aim mode and force powers as before
+	if ((pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer())
+		&& pm->ps->weapon != WP_NONE && pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE
+		&& PM_AimedWeaponGaitAnim(pm->ps->legsAnim)
+		&& !is_walking_and_blocking
+		&& !(pm->ps->forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_GRASP)))
+	{
+		PM_SetAnim(pm, SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		if (pm->ps->communicatingflags & (1u << CF_AIMINGGUN))
+		{
+			PM_RemoveGunnerAimFlag(qtrue);
+		}
+		return;
 	}
 
 	if (pm->ps->weapon == WP_NONE ||
@@ -14189,6 +14383,21 @@ qboolean PM_StandingAnim(const int anim)
 {
 	switch (anim)
 	{
+	// the gun stances of the weapon set (g_gunStance)
+	case BOTH_STANCE_READY_BLASTER:
+	case BOTH_STANCE_READY_BLASTER_IDLE:
+	case BOTH_STANCE_READY_PISTOL:
+	case BOTH_STANCE_READY_PISTOL_IDLE:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL:
+	case BOTH_STANCE_READY_DOUBLE_PISTOL_IDLE:
+	case BOTH_STANCE_READY_HEAVY:
+	case BOTH_STANCE_READY_HEAVY_IDLE:
+	case BOTH_STANCE_READY_MINIGUN:
+	case BOTH_STANCE_READY_MINIGUN_IDLE:
+	case BOTH_STANCE_READY_BAZOOKA:
+	case BOTH_STANCE_READY_BAZOOKA_IDLE:
+	case BOTH_STANCE_READY_GRENADE:
+	case BOTH_STANCE_READY_GRENADE_IDLE:
 	case BOTH_STAND1:
 	case BOTH_STAND1_BDROID:
 	case BOTH_STAND2:

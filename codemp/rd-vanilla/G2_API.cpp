@@ -1252,15 +1252,17 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	float setFrame = asetFrame;
 	assert(endFrame > 0);
 	assert(startFrame >= 0);
-	assert(endFrame < 100000);
-	assert(startFrame < 100000);
+	// (MovieDuels 2026-12-02: the frame limits in this file were 10000000 - Raven's sanity check for a GLA of some 30000
+	// frames. The Master _humanoid has more than 189000: an animation beyond frame 10000000 was played as frames 0 - 1.)
+	assert(endFrame < 10000000);
+	assert(startFrame < 10000000);
 	assert(setFrame >= 0.0f || setFrame == -1.0f);
-	assert(setFrame <= 100000.0f);
+	assert(setFrame <= 10000000.0f);
 	if (endFrame <= 0)
 	{
 		endFrame = 1;
 	}
-	if (endFrame >= 100000)
+	if (endFrame >= 10000000)
 	{
 		endFrame = 1;
 	}
@@ -1268,7 +1270,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	{
 		startFrame = 0;
 	}
-	if (startFrame >= 100000)
+	if (startFrame >= 10000000)
 	{
 		startFrame = 0;
 	}
@@ -1276,7 +1278,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	{
 		setFrame = 0.0f;
 	}
-	if (setFrame > 100000.0f)
+	if (setFrame > 10000000.0f)
 	{
 		setFrame = 0.0f;
 	}
@@ -1305,16 +1307,16 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 #ifndef _PLEASE_SHUT_THE_HELL_UP
 	assert(endFrame > 0);
 	assert(startFrame >= 0);
-	assert(endFrame < 100000);
-	assert(startFrame < 100000);
+	assert(endFrame < 10000000);
+	assert(startFrame < 10000000);
 	assert(setFrame >= 0.0f || setFrame == -1.0f);
-	assert(setFrame <= 100000.0f);
+	assert(setFrame <= 10000000.0f);
 #endif
 	if (endFrame <= 0)
 	{
 		endFrame = 1;
 	}
-	if (endFrame >= 100000)
+	if (endFrame >= 10000000)
 	{
 		endFrame = 1;
 	}
@@ -1322,7 +1324,7 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 	{
 		startFrame = 0;
 	}
-	if (startFrame >= 100000)
+	if (startFrame >= 10000000)
 	{
 		startFrame = 0;
 	}
@@ -1330,7 +1332,7 @@ qboolean G2API_SetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 	{
 		setFrame = 0.0f;
 	}
-	if (setFrame > 100000.0f)
+	if (setFrame > 10000000.0f)
 	{
 		setFrame = 0.0f;
 	}
@@ -1390,7 +1392,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*endFrame = 1;
 		}
-		if (*endFrame > 100000)
+		if (*endFrame > 10000000)
 		{
 			*endFrame = 1;
 		}
@@ -1398,7 +1400,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*startFrame = 0;
 		}
-		if (*startFrame > 100000)
+		if (*startFrame > 10000000)
 		{
 			*startFrame = 1;
 		}
@@ -1406,7 +1408,7 @@ qboolean G2API_GetBoneAnim(CGhoul2Info_v& ghoul2, const int modelIndex, const ch
 		{
 			*currentFrame = 0.0f;
 		}
-		if (*currentFrame > 100000)
+		if (*currentFrame > 10000000)
 		{
 			*currentFrame = 1;
 		}
@@ -1424,14 +1426,14 @@ qboolean G2API_GetAnimRange(CGhoul2Info* ghlInfo, const char* boneName, int* sta
 		const qboolean ret = G2_Get_Bone_Anim_Range(ghlInfo, ghlInfo->mBlist, boneName, startFrame, endFrame);
 #ifdef _DEBUG
 		assert(*endFrame > 0);
-		assert(*endFrame < 100000);
+		assert(*endFrame < 10000000);
 		assert(*startFrame >= 0);
-		assert(*startFrame < 100000);
+		assert(*startFrame < 10000000);
 		if (*endFrame < 1)
 		{
 			*endFrame = 1;
 		}
-		if (*endFrame > 100000)
+		if (*endFrame > 10000000)
 		{
 			*endFrame = 1;
 		}
@@ -1439,7 +1441,7 @@ qboolean G2API_GetAnimRange(CGhoul2Info* ghlInfo, const char* boneName, int* sta
 		{
 			*startFrame = 0;
 		}
-		if (*startFrame > 100000)
+		if (*startFrame > 10000000)
 		{
 			*startFrame = 1;
 		}
@@ -1822,6 +1824,22 @@ qboolean G2_SetBoneIKState(CGhoul2Info_v& ghoul2, const int time, const char* bo
 
 qboolean G2API_SetBoneIKState(CGhoul2Info_v& ghoul2, const int time, const char* boneName, const int ikState, sharedSetBoneIKStateParams_t* params)
 {
+	if (ikState == IKS_FOOT_IK)
+	{
+		// (MD team) foot IK numbers from the MP cgame (cg_players.c CG_FootIK; q_shared.h IKS_FOOT_IK): the matrix of SP's
+		// G2API_SetBoneAnglesMatrix(..., BONE_FOOT_IK) call, row by row in pcjMins, pcjMaxs, origin, angles
+		if (!boneName || !params || !ghoul2.size() || !ghoul2[0].mFileName[0])
+		{
+			return qfalse;
+		}
+		const float* from[4] = { params->pcjMins, params->pcjMaxs, params->origin, params->angles };
+		mdxaBone_t matrix;
+		for (int k = 0; k < 12; k++)
+		{
+			matrix.matrix[k / 4][k % 4] = from[k / 3][k % 3];
+		}
+		return G2API_SetBoneAnglesMatrix(&ghoul2[0], boneName, matrix, BONE_FOOT_IK, nullptr, 0, time);
+	}
 	return G2_SetBoneIKState(ghoul2, time, boneName, ikState, params);
 }
 

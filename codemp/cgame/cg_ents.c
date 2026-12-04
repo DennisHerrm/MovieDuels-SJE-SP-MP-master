@@ -1348,6 +1348,7 @@ static void CG_General(centity_t* cent)
 						POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, cgs.game_models, 100, cg.time);
 				}
 
+				CG_LimbBodyForget(cent); // (a new model: not the old part's body)
 				trap->G2API_DuplicateGhoul2Instance(cl_ent->ghoul2, &cent->ghoul2);
 			}
 
@@ -1450,6 +1451,10 @@ static void CG_General(centity_t* cent)
 
 		ent.radius = cent->currentState.g2radius;
 		ent.hModel = 0;
+	}
+	if (do_not_set_model && cent->ghoul2 && cent->currentState.weapon == G2_MODEL_PART)
+	{
+		CG_LimbBodyFrame(cent); // its joints give way (cg_limbbody.c, DH 2026-12-03)
 	}
 
 	if (cent->currentState.number >= MAX_CLIENTS &&
@@ -2896,9 +2901,15 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			return;
 		}
 	}
-	// the same angles and origin the ragdoll and the player model use (CG_RagDoll)
-	trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body->lerpOrigin, cg.time,
-		cgs.game_models, body->modelScale);
+	// the same angles and origin the ragdoll and the player model use (CG_RagDoll; a held body that swings is drawn
+	// where its ragdoll was put, CG_RagGripSwingPlace - DH 2026-12-03, as single player 02b2c22)
+	{
+		vec3_t body_org = { 0 };
+		VectorCopy(body->lerpOrigin, body_org);
+		CG_RagGripSwingPlace(body, body_org);
+		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body_org, cg.time,
+			cgs.game_models, body->modelScale);
+	}
 	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, org);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_X, axis[0]);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_Y, axis[1]);
