@@ -13950,7 +13950,10 @@ static void PM_GunStance(void)
 	}
 	const int quietSince = s_gunStanceLastShot[num] > s_gunStanceSince[num] ? s_gunStanceLastShot[num] : s_gunStanceSince[num];
 	int pose = s_gunStanceClips[cls][GUNCLIP_READY];
-	if (now - quietSince > GUNSTANCE_IDLE_AFTER && !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
+	// (the idle clip that already plays stays: the time above is this module's own - after a cgame restart its prediction
+	// started the 4 s again and showed the ready stance while the server's playerstate had the idle one)
+	if ((now - quietSince > GUNSTANCE_IDLE_AFTER || BG_UnstyleAnim(pm->ps->legsAnim) == s_gunStanceClips[cls][GUNCLIP_IDLE])
+		&& !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
 		&& pm->animations[s_gunStanceClips[cls][GUNCLIP_IDLE]].numFrames > 0)
 	{
 		pose = s_gunStanceClips[cls][GUNCLIP_IDLE];
