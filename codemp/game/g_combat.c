@@ -3268,6 +3268,8 @@ static void G_AwardStreaks(gentity_t* self, gentity_t* attacker)
 extern void G_Shop_Died(gentity_t* victim, gentity_t* attacker);
 
 extern void G_DynDiffDeath(const gentity_t* self, const gentity_t* attacker); // w_saberblocking.c
+qboolean G_SaberSliceHitPending(const gentity_t* victim);
+
 void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker, const int damage, const int means_of_death)
 {
 	G_DynDiffDeath(self, attacker); // g_dynamicDifficulty (2026-11-22)
@@ -4264,7 +4266,12 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 				|| means_of_death == MOD_MELEE && G_HeavyMelee(attacker)) //saber or heavy melee (claws)
 			{
 				//update the anim on the actual skeleton (so bolt point will reflect the correct position) and then check for dismem
-				G_UpdateClientAnims(self, 1.0f);
+				// - but not for a saber cut (g_saberSlice): it is kept in its bone's frame, so it is taken in the pose the
+				// players still see (the cgame starts the death animation later, with its own blend), as SP takes it
+				if (!G_SaberSliceHitPending(self))
+				{
+					G_UpdateClientAnims(self, 1.0f);
+				}
 				G_CheckForDismemberment(self, attacker, self->pos1, damage);
 			}
 			else if (means_of_death == MOD_ROCKET
@@ -7094,6 +7101,14 @@ void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_
 	VectorCopy(point, s_saberSliceHit.point);
 	VectorCopy(swing_dir, s_saberSliceHit.swing);
 	VectorCopy(blade_dir, s_saberSliceHit.blade);
+}
+
+// player_die: this victim was just hit by a saber that will cut it (G_SaberSlice), so its skeleton is not moved into
+// the death animation before the cut is taken
+qboolean G_SaberSliceHitPending(const gentity_t* victim)
+{
+	return g_saberSlice.integer && victim && s_saberSliceHit.victim == victim->s.number
+		&& level.time - s_saberSliceHit.time <= 150 ? qtrue : qfalse;
 }
 
 // bone matrix the way the server traces the body (G_GetDismemberBolt, saber collision)
