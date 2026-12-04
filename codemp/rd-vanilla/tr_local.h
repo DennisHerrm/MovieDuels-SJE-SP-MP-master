@@ -572,6 +572,7 @@ using viewParms_t = struct viewParms_s {
 	vec3_t		pvsOrigin;			// may be different than or.origin for portals
 	qboolean	isPortal;			// true if this view is through a portal
 	qboolean	isMirror;			// the portal is a mirror, invert the face culling
+	qboolean	hadPortal;			// a mirror / portal view was drawn for this view: its picture has to stay (r_voidFog)
 	int			frameSceneNum;		// copied from tr.frameSceneNum
 	int			frameCount;			// copied from tr.frameCount
 	cplane_t	portalPlane;		// clip anything behind this if mirroring
@@ -1148,6 +1149,7 @@ extern cvar_t* r_primitives;			// "0" = based on compiled vertex array existance
 extern cvar_t* r_inGameVideo;				// controls whether in game video should be draw
 extern cvar_t* r_fastsky;				// controls whether sky should be cleared or drawn
 extern cvar_t* r_distanceCull;
+extern cvar_t* r_voidFog;
 extern cvar_t* r_drawSun;				// controls drawing of sun quad
 extern cvar_t* r_dynamiclight;		// dynamic lights enabled/disabled
 extern cvar_t* r_Turn_Off_dynamiclight; // dynamic lights enabled/disabled
