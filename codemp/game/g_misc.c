@@ -3796,6 +3796,29 @@ void SP_CreateWind(gentity_t* ent)
 	}
 }
 
+/*QUAKED fx_wind_zone (0 .5 .8) ?  Creates a constant wind in a local area
+Generates local wind forces (as SP: the clients' weather gets "windzone ( mins ) ( maxs ) ( velocity )", a wind in the
+brush's box only - cloth, weather particles and the wind brace feel it where they are)
+
+"angles" the direction for constant wind
+"speed"  the speed for constant wind
+*/
+void SP_CreateWindZone(gentity_t* ent)
+{
+	trap->SetBrushModel((sharedEntity_t*)ent, ent->model);
+
+	vec3_t windDir = { 0 };
+	AngleVectors(ent->s.angles, windDir, NULL, NULL);
+	G_SpawnFloat("speed", "500", &ent->speed);
+	VectorScale(windDir, ent->speed, windDir);
+
+	char temp[256] = { 0 };
+	Com_sprintf(temp, sizeof temp, "*windzone ( %.0f %.0f %.0f ) ( %.0f %.0f %.0f ) ( %.1f %.1f %.1f )",
+		ent->r.mins[0], ent->r.mins[1], ent->r.mins[2], ent->r.maxs[0], ent->r.maxs[1], ent->r.maxs[2],
+		windDir[0], windDir[1], windDir[2]);
+	G_EffectIndex(temp);
+}
+
 /*QUAKED fx_spacedust (1 0 0) (-16 -16 -16) (16 16 16)
 This world effect will spawn space dust globally into the level.
 

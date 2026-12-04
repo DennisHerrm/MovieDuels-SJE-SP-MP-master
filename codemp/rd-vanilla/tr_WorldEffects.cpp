@@ -392,31 +392,58 @@ public:
 };
 
 ratl::vector_vs<CWindZone, MAX_WIND_ZONES> mWindZones;
+// the local wind zones ("windzone ( mins ) ( maxs ) ( velocity )", the map's fx_wind_zone): wind in their box only, on top of
+// the global wind (as SP; they point into mWindZones, cleared with it)
+ratl::vector_vs<CWindZone*, MAX_WIND_ZONES> mLocalWindZones;
 
-bool R_GetWindVector(vec3_t windVector)
+// the wind at a point: the global wind and the local zones the point is in (as SP); atpoint nullptr: the global wind
+bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 {
 	WE_LOCK();
 	VectorCopy(mGlobalWindDirection.v, windVector);
+	if (atpoint && mLocalWindZones.size())
+	{
+		for (int curLocalWindZone = 0; curLocalWindZone < mLocalWindZones.size(); curLocalWindZone++)
+		{
+			if (mLocalWindZones[curLocalWindZone]->mRBounds.In(atpoint))
+			{
+				VectorAdd(windVector, mLocalWindZones[curLocalWindZone]->mCurrentVelocity.v, windVector);
+			}
+		}
+		VectorNormalize(windVector);
+	}
 	return true;
 }
 
-bool R_GetWindSpeed(float& windSpeed)
+bool R_GetWindSpeed(float& windSpeed, vec3_t atpoint)
 {
 	WE_LOCK();
 	windSpeed = mGlobalWindSpeed;
+	if (atpoint && mLocalWindZones.size())
+	{
+		for (int curLocalWindZone = 0; curLocalWindZone < mLocalWindZones.size(); curLocalWindZone++)
+		{
+			if (mLocalWindZones[curLocalWindZone]->mRBounds.In(atpoint))
+			{
+				windSpeed += VectorLength(mLocalWindZones[curLocalWindZone]->mCurrentVelocity.v);
+			}
+		}
+	}
 	return true;
 }
 
-// refexport GetWindVector / GetWindGusting (the MP game and cgame ask through the engine for BOTH_WIND, as SP does)
+// refexport GetWindVector / GetWindGusting (the MP game and cgame ask through the engine for BOTH_WIND at the figure's
+// origin, as SP does)
 bool R_GetWindVectorAt(vec3_t windVector, vec3_t atpoint)
 {
-	return R_GetWindVector(windVector);
+	return R_GetWindVector(windVector, atpoint);
 }
 
 bool R_GetWindGusting(vec3_t atpoint)
 {
-	WE_LOCK();
-	return mGlobalWindSpeed > 1000.0f;
+	float windSpeed = 0.0f;
+	R_GetWindSpeed(windSpeed, atpoint);
+	return windSpeed > 1000.0f;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -988,12 +1015,7 @@ public:
 	void Update()
 	{
 		const float particleFade = mFade * mSecondsElapsed;
-
-		/* TODO: Non Global Wind Zones
-				CWindZone*	wind=0;
-				int			windNum;
-				int			windCount = mWindZones.size();
-		*/
+		const int numLocalWindZones = mLocalWindZones.size();
 
 		// Compute Camera
 		//----------------
@@ -1121,6 +1143,15 @@ public:
 			// Grab The Force And Apply Non Global Wind
 			//------------------------------------------
 			CVec3 partForce = force;
+
+			for (int curLocalWindZone = 0; curLocalWindZone < numLocalWindZones; curLocalWindZone++)
+			{
+				if (mLocalWindZones[curLocalWindZone]->mRBounds.In(part->mPosition))
+				{
+					partForce += mLocalWindZones[curLocalWindZone]->mCurrentVelocity;
+				}
+			}
+
 			partForce /= part->mMass;
 
 			// Apply The Force
@@ -1359,6 +1390,7 @@ void R_InitWorldEffects()
 	}
 	mParticleClouds.clear();
 	mWindZones.clear();
+	mLocalWindZones.clear();
 	mOutside.Reset();
 }
 
@@ -1530,6 +1562,7 @@ void RE_WorldEffectCommand(const char* command)
 		}
 		mParticleClouds.clear();
 		mWindZones.clear();
+		mLocalWindZones.clear();
 	}
 
 	// Freeze / UnFreeze - Stops All Particle Motion Updates
@@ -1627,6 +1660,44 @@ void RE_WorldEffectCommand(const char* command)
 			nWind.mCurrentVelocity[1] = sinf(nWind.mSwirlAngle) * CWindZone::SWIRL_SPEED;
 			nWind.mCurrentVelocity[2] = 0.0f;
 		}
+	}
+
+	// Local Wind Zone (as SP): a constant wind in a box only - the map's fx_wind_zone, or typed
+	//-----------------
+	else if (Q_stricmp(token, "windzone") == 0)
+	{
+		if (mWindZones.full())
+		{
+			return;
+		}
+		CWindZone& nWind = mWindZones.push_back();
+		nWind.Initialize();
+
+		nWind.mGlobal = false;
+
+		// Read Mins
+		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMins.v))
+		{
+			mWindZones.pop_back();
+			return;
+		}
+
+		// Read Maxs
+		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMaxs.v))
+		{
+			mWindZones.pop_back();
+			return;
+		}
+
+		// Read Velocity
+		if (!WE_ParseVector(&command, 3, nWind.mCurrentVelocity.v))
+		{
+			nWind.mCurrentVelocity.Clear();
+			nWind.mCurrentVelocity[1] = 800.0f;
+		}
+		nWind.mTargetVelocityTimeRemaining = -1;
+
+		mLocalWindZones.push_back(&nWind);
 	}
 
 	// Create A Rain Storm
@@ -1931,6 +2002,7 @@ void RE_WorldEffectCommand(const char* command)
 		ri.Printf(PRINT_ALL, "	wind\n");
 		ri.Printf(PRINT_ALL, "	constantwind (velocity)\n");
 		ri.Printf(PRINT_ALL, "	gustingwind\n");
+		ri.Printf(PRINT_ALL, "	windzone (mins) (maxs) (velocity)\n");
 		ri.Printf(PRINT_ALL, "	lightrain\n");
 		ri.Printf(PRINT_ALL, "	rain\n");
 		ri.Printf(PRINT_ALL, "	acidrain\n");

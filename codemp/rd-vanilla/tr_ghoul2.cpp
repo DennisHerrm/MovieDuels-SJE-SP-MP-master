@@ -5408,8 +5408,8 @@ bool R_MeshClothVisible(const float from[3], const float to[3])
 
 // r_meshClothWeatherWind: the map's weather wind (wind zones, constant wind - weather commands, r_we)
 // blows the cloth too, outside only. 1 = as the weather says, other values scale it, 0 = off.
-bool R_GetWindVector(vec3_t windVector);
-bool R_GetWindSpeed(float& windSpeed);
+bool R_GetWindVector(vec3_t windVector, vec3_t atpoint);
+bool R_GetWindSpeed(float& windSpeed, vec3_t atpoint);
 bool R_IsOutside(vec3_t pos);
 bool R_IsInsideMarked(vec3_t pos);
 
@@ -5889,14 +5889,13 @@ static void MC_WeatherWind(const trRefEntity_t* ent, const void* key, const int 
 	{
 		vec3_t org;
 		VectorCopy(ent->e.origin, org);
-		// MP: the map's wind is global only (no local wind zones here), as R_GetWindGusting has it
-		if (R_GetWindSpeed(speed) && speed > MC_STRONG_WIND)
+		if (R_GetWindSpeed(speed, org) && speed > MC_STRONG_WIND)
 		{
 			// outside at the origin (the game's test) or at the shoulders, 32 units up: a map's inside volume can reach a
 			// little above the roof it ends under - t1_rail's car interiors end at the height of the car roofs, so on a
 			// roof the origin was inside and the cape hung still a few steps off the crates)
 			const float outG = MC_StrongWindOutside(key, timeMs, R_IsOutside(org) || outside);
-			if (outG > 0.0f && R_GetWindVector(dir))
+			if (outG > 0.0f && R_GetWindVector(dir, org))
 			{
 				VectorMA(prm.wind, MC_StrongWindSpeed(speed, prm.wet) * cv->value * outG, dir, prm.wind);
 			}
@@ -5907,7 +5906,7 @@ static void MC_WeatherWind(const trRefEntity_t* ent, const void* key, const int 
 	{
 		return;
 	}
-	if (!R_GetWindVector(dir) || !R_GetWindSpeed(speed) || speed <= 0.0f)
+	if (!R_GetWindVector(dir, pos) || !R_GetWindSpeed(speed, pos) || speed <= 0.0f)
 	{
 		return;
 	}
