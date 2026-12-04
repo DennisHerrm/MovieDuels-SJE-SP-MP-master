@@ -12913,11 +12913,32 @@ qboolean BG_FootIKOddClass(const int npc_class)
 	return qfalse;
 }
 
+// bg_gunStance / bg_footIK (systeminfo cvars the bg code asks on every move of every client and NPC, on both sides):
+// read through the engine once per frame of this module (level.time / cg.time), not on every call; def: the value
+// when it is not set. A change still counts from the next frame on.
+static int BG_FrameCvarInt(const char* name, int* cacheTime, int* cacheValue, const int def)
+{
+#ifdef _GAME
+	const int now = level.time;
+#elif defined(_CGAME)
+	const int now = cg.time;
+#else
+	const int now = *cacheTime + 1; // (no frame clock here: every call reads)
+#endif
+	if (*cacheTime != now)
+	{
+		char buf[8] = { 0 };
+		trap->Cvar_VariableStringBuffer(name, buf, sizeof buf);
+		*cacheValue = buf[0] ? atoi(buf) : def;
+		*cacheTime = now;
+	}
+	return *cacheValue;
+}
+
 static qboolean PM_FootIKStands(void)
 {
-	char buf[8] = { 0 };
-	trap->Cvar_VariableStringBuffer("bg_footIK", buf, sizeof buf);
-	if (buf[0] && atoi(buf) <= 0)
+	static int cacheTime = -1, cacheValue = 1;
+	if (BG_FrameCvarInt("bg_footIK", &cacheTime, &cacheValue, 1) <= 0)
 	{
 		return qfalse;
 	}
@@ -13641,9 +13662,8 @@ static int pm_gunShotNum = -1, pm_gunShotTime = -1; // a shot left the gun in th
 
 static int BG_GunStanceLevel(void)
 {
-	char buf[8] = { 0 };
-	trap->Cvar_VariableStringBuffer("bg_gunStance", buf, sizeof buf);
-	return buf[0] ? atoi(buf) : 2;
+	static int cacheTime = -1, cacheValue = 2;
+	return BG_FrameCvarInt("bg_gunStance", &cacheTime, &cacheValue, 2);
 }
 
 // a stance or its idle version
