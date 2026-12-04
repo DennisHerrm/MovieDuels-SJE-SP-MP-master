@@ -292,7 +292,7 @@ typedef enum {
 	G2_MODELPART_RHAND,
 	G2_MODELPART_LLEG,
 	G2_MODELPART_RLEG,
-	G2_MODELPART_SLICE = 20 // saber slice piece (g_combat.c G_SaberSlice): generic1 = bone, origin2 + angles2[0] = cut plane in that bone's space
+	G2_MODELPART_SLICE = 20 // saber slice piece (g_combat.c G_SaberSlice): generic1 = bone, origin2 + angles2[0] = cut plane in that bone's space, angles2[1] + [2] = who goes with its cut-away side, frame = which of the body's cuts it is (+1)
 } g2ModelParts_t;
 
 #define G2_MODEL_PART	50

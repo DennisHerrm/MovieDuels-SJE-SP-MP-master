@@ -8084,7 +8084,9 @@ static void CG_ForceGripEffect(vec3_t org)
 ===============
 Saber slice (Jedi Survivor style cuts, see g_combat.c G_SaberSlice)
 
-The server sends each cut on the flying piece (G2_MODELPART_SLICE). The first
+The server sends each cut on the flying piece (G2_MODELPART_SLICE), with who
+goes with its cut-away side (the cut's owners, decided by the server at the
+cut: rd-common/tr_types.h "A cut's OWNERS"). The first
 time we see a piece we copy the body for it and add the cut to both. The cuts
 are kept per centity in bone space; CG_SaberSliceApply turns them into the
 world space planes the renderer wants (RF_SABERSLICE), draws the glowing cut
@@ -8107,6 +8109,8 @@ void CG_SaberSliceTransfer(centity_t* body, centity_t* from)
 		body->saberSliceInvert = 0;
 		memcpy(body->saberSliceBone, from->saberSliceBone, sizeof body->saberSliceBone);
 		memcpy(body->saberSlicePlane, from->saberSlicePlane, sizeof body->saberSlicePlane);
+		memcpy(body->saberSliceOwned, from->saberSliceOwned, sizeof body->saberSliceOwned);
+		memcpy(body->saberSliceOrder, from->saberSliceOrder, sizeof body->saberSliceOrder);
 		memcpy(body->saberSliceTime, from->saberSliceTime, sizeof body->saberSliceTime);
 		body->saberSliceGhoul2 = body->ghoul2;
 		body->saberSliceFxTime = 0;
@@ -8612,6 +8616,10 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 			// plane; the world plane above was only for the cap disc. Our bolt matrices are unsmoothed: a falling
 			// ragdoll could show a cut off head on the body again (DH video 2026-10-31)
 			memcpy(ent->slicePlane[n], cent->saberSlicePlane[s], sizeof(float) * 4);
+			// ... and who goes with the cut-away side, as the server decided when it cut (0 0: not decided - the renderer
+			// decides then when it first draws the cut, as before)
+			ent->sliceOwned[n][0] = cent->saberSliceOwned[s][0];
+			ent->sliceOwned[n][1] = cent->saberSliceOwned[s][1];
 			ent->sliceBone[n] |= SABERSLICE_PLANE_LOCAL | (metal ? SABERSLICE_METAL : 0);
 		}
 	}
@@ -8658,6 +8666,97 @@ static void CG_SaberSliceFreeze(void* ghoul2, const char* bone)
 }
 
 /*
+The order of a body's cuts (DH 2026-12-04). A piece inherits the cuts its body had before it. A client that sees a cut
+body's pieces only later - it joined later, or the body was out of its sight when it was cut - gets them all at once,
+in the order of their entity numbers, not of the cuts: a later piece took no earlier cut (an arm or head that had gone
+with another piece was drawn on it too), an earlier piece took a later cut as one of its own. The server says which of
+the body's cuts a piece is (s.frame: the cuts before it + 1, g_combat.c G_SaberSlice); the cuts of a body and of a piece
+are kept in that order. An older server does not say (0): in the order this client sees them, as before.
+*/
+static int CG_SaberSliceOrderOf(const centity_t* piece)
+{
+	return piece->currentState.frame > 0 && piece->currentState.frame <= MAX_SABER_SLICES ? piece->currentState.frame - 1 : -1;
+}
+
+static qboolean CG_SaberSliceHasOrder(const centity_t* cent, const int order)
+{
+	for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+	{
+		if (cent->saberSliceOrder[i] == order)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the piece of the body's cut 'order' is in this snapshot but not taken yet: it is taken first
+static qboolean CG_SaberSliceWaitFor(const centity_t* body, const int order)
+{
+	for (int i = 0; cg.snap && i < cg.snap->numEntities; i++)
+	{
+		const entityState_t* es = &cg.snap->entities[i];
+		const centity_t* other = &cg_entities[es->number];
+		if (es->eType == ET_GENERAL && es->weapon == G2_MODEL_PART && es->modelGhoul2 == G2_MODELPART_SLICE
+			&& es->modelIndex == body->currentState.number && es->frame == order + 1 && (!other->ghoul2 || other->saberSliceGhoul2 != other->ghoul2))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void CG_SaberSliceCopyCut(centity_t* to, const int n, const centity_t* from, const int i)
+{
+	to->saberSliceBone[n] = from->saberSliceBone[i];
+	memcpy(to->saberSlicePlane[n], from->saberSlicePlane[i], sizeof to->saberSlicePlane[n]);
+	to->saberSliceOwned[n][0] = from->saberSliceOwned[i][0];
+	to->saberSliceOwned[n][1] = from->saberSliceOwned[i][1];
+	to->saberSliceTime[n] = from->saberSliceTime[i];
+	to->saberSliceOrder[n] = from->saberSliceOrder[i];
+}
+
+// room for a cut at its place by order: the later ones move up one. Returns the place (the count has gone up)
+static int CG_SaberSliceMakeRoom(centity_t* cent, const int order)
+{
+	int n = cent->saberSliceCount++;
+	for (; n > 0 && cent->saberSliceOrder[n - 1] > order; n--)
+	{
+		CG_SaberSliceCopyCut(cent, n, cent, n - 1);
+	}
+	return n;
+}
+
+// a cut of the body that came before the piece's own, but that this client learnt only after it took the piece (that
+// cut's piece was out of its sight): the piece gets it too
+static void CG_SaberSliceCatchUp(centity_t* cent, const centity_t* body)
+{
+	int own = -1;
+	if (CG_SaberSliceOrderOf(cent) < 0 || body->saberSliceGhoul2 != body->ghoul2)
+	{
+		return;
+	}
+	for (int s = 0; s < cent->saberSliceCount && s < MAX_SABER_SLICES; s++)
+	{
+		if (cent->saberSliceInvert & 1 << s)
+		{
+			own = s;
+		}
+	}
+	for (int i = 0; own >= 0 && i < body->saberSliceCount && i < MAX_SABER_SLICES && cent->saberSliceCount < MAX_SABER_SLICES; i++)
+	{
+		const int order = body->saberSliceOrder[i];
+		if (order < cent->saberSliceOrder[own] && !CG_SaberSliceHasOrder(cent, order))
+		{
+			const int n = CG_SaberSliceMakeRoom(cent, order);
+			CG_SaberSliceCopyCut(cent, n, body, i);
+			own += n <= own ? 1 : 0;
+			cent->saberSliceInvert = 1 << own;
+		}
+	}
+}
+
+/*
 CG_SaberSlicePiece: CG_General for a G2_MODELPART_SLICE piece, before the
 model is set up. Returns qfalse when it must not be drawn (yet).
 */
@@ -8677,6 +8776,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 	{
 		int anchor_bolt = 0;
 		mdxaBone_t m = { 0 };
+		const int order = CG_SaberSliceOrderOf(cent); // which of the body's cuts this is (-1: an older server)
 		if (!body->ghoul2 || !trap->G2_HaveWeGhoul2Models(body->ghoul2))
 		{
 			return qfalse;
@@ -8692,6 +8792,15 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		if (body->saberSliceCount >= MAX_SABER_SLICES)
 		{
 			return qfalse;
+		}
+		// the pieces of the body's earlier cuts that this client gets in the same snapshot are taken first (the order of a
+		// body's cuts, above): this one waits a frame for them
+		for (int k = 0; k < order; k++)
+		{
+			if (!CG_SaberSliceHasOrder(body, k) && CG_SaberSliceWaitFor(body, k))
+			{
+				return qfalse;
+			}
 		}
 
 		// the piece: a copy of the body, frozen in the pose it was cut in, turning around the cut bone
@@ -8721,33 +8830,46 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		cent->saberSliceCount = 0;
 		for (int i = 0; i < body->saberSliceCount && cent->saberSliceCount < MAX_SABER_SLICES - 1; i++)
 		{
-			const int n = cent->saberSliceCount++;
-			cent->saberSliceBone[n] = body->saberSliceBone[i];
-			memcpy(cent->saberSlicePlane[n], body->saberSlicePlane[i], sizeof cent->saberSlicePlane[n]);
-			cent->saberSliceTime[n] = body->saberSliceTime[i];
+			if (order < 0 || body->saberSliceOrder[i] < order) // (not a later cut whose piece this client saw first)
+			{
+				CG_SaberSliceCopyCut(cent, cent->saberSliceCount++, body, i);
+			}
 		}
 		{
 			const int n = cent->saberSliceCount++;
+			cent->saberSliceOrder[n] = order >= 0 ? order : body->saberSliceCount;
 			cent->saberSliceBone[n] = bone;
 			VectorCopy(cent->currentState.origin2, cent->saberSlicePlane[n]);
 			cent->saberSlicePlane[n][3] = cent->currentState.angles2[0];
+			// who goes with the cut-away side, as the server decided at the cut (g_combat.c G_SaberSliceOwners; 0 0 from an
+			// older server: not decided)
+			cent->saberSliceOwned[n][0] = cent->currentState.angles2[1];
+			cent->saberSliceOwned[n][1] = cent->currentState.angles2[2];
 			cent->saberSliceTime[n] = cg.time;
 			cent->saberSliceInvert = 1 << n;
 		}
 		cent->saberSliceGhoul2 = cent->ghoul2;
 		cent->saberSliceFxTime = 0;
 
-		// the body: hide the cut away side
+		// the body: hide the cut away side (once: a piece taken again - a new model - finds its cut there)
+		if (order < 0 || !CG_SaberSliceHasOrder(body, order))
 		{
-			const int n = body->saberSliceCount++;
+			const int n = CG_SaberSliceMakeRoom(body, order >= 0 ? order : body->saberSliceCount);
+			body->saberSliceOrder[n] = order >= 0 ? order : n;
 			body->saberSliceBone[n] = bone;
 			VectorCopy(cent->currentState.origin2, body->saberSlicePlane[n]);
 			body->saberSlicePlane[n][3] = cent->currentState.angles2[0];
+			body->saberSliceOwned[n][0] = cent->currentState.angles2[1];
+			body->saberSliceOwned[n][1] = cent->currentState.angles2[2];
 			body->saberSliceTime[n] = cg.time;
 			body->saberSliceGhoul2 = body->ghoul2;
 		}
 		cent->saberSliceSpawnTime = cg.time;
 		VectorCopy(cent->lerpOrigin, cent->turAngles);
+	}
+	else
+	{
+		CG_SaberSliceCatchUp(cent, body);
 	}
 
 	// ExPhys moves the piece in steps: smooth it like the old limbs

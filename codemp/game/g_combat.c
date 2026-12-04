@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_dynmusic.h"
 #include "bg_public.h"
 #include "rd-common/tr_types.h" // saber slice helpers (SaberSlice_*)
+#include "bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnersDecide)
 #include "g_public.h"
 #include "bg_weapons.h"
 #include "teams.h"
@@ -7064,8 +7065,10 @@ A killing saber hit cuts the body along the plane the blade swept through,
 exactly where it touched. The cut is tied to the nearest bone (anchor) and
 sent to the clients on the flying piece: an ET_GENERAL G2_MODEL_PART entity
 with modelGhoul2 G2_MODELPART_SLICE, modelIndex = the body, generic1 = the
-anchor bone and origin2 + angles2[0] = the plane in that bone's space. The
-cgame copies the body for the piece and cuts both (cg_ents.c, cg_players.c).
+anchor bone, origin2 + angles2[0] = the plane in that bone's space,
+angles2[1] + [2] = who goes with the cut-away side (G_SaberSliceOwners) and
+frame = which of the body's cuts it is (+1). The cgame copies the body for
+the piece and cuts both (cg_ents.c, cg_players.c).
 
 g_saberSlice 0 brings back the old limb dismemberment. Guns never use this.
 ==============================================================================
@@ -7398,6 +7401,48 @@ qboolean G_SaberSliceFleshAt(gentity_t* ent, const int model_index, const vec3_t
 }
 
 /*
+A cut's owners (as single player 689b78e, g_limbbody.h LimbBody_CutOwners; rd-common/tr_types.h "A cut's OWNERS"): who
+goes with the cut-away side of a cut is decided here, once, as it cuts, from the pose the server traces the body in -
+with the renderers' own rules (bg_sliceowned.cpp). The two floats go to the clients on the cut's piece (angles2[1] and
+[2]); the body and every piece draw by them, whatever pose they are in when a client first draws the cut.
+g_saberSliceOwned 0: 0 0 (not decided) - each client's renderer decides as before.
+*/
+static int G_SaberSliceReadFile(const char* path, void* buffer, const int max_len)
+{
+	fileHandle_t file = 0;
+	int len = trap->FS_Open(path, &file, FS_READ);
+	if (!file)
+	{
+		return -1;
+	}
+	len = len > max_len ? max_len : len;
+	if (len > 0)
+	{
+		trap->FS_Read(buffer, len, file);
+	}
+	trap->FS_Close(file);
+	return len;
+}
+
+static qboolean G_SaberSliceJointPos(void* ctx, const char* bone, vec3_t out)
+{
+	return G_SaberSliceBonePos((const gentity_t*)ctx, bone, out);
+}
+
+static void G_SaberSliceOwners(const gentity_t* ent, const int slot, const float* world_plane, float* two)
+{
+	char gla[MAX_QPATH] = { 0 };
+	two[0] = two[1] = 0.0f;
+	if (!g_saberSliceOwned.integer)
+	{
+		return;
+	}
+	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
+	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, ent->client->ps.origin,
+		ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f, G_SaberSliceJointPos, (void*)ent, two);
+}
+
+/*
 G_SaberSlice: cut ent at the last saber hit on it. Returns qfalse when it can't
 (then the caller may use the old limb dismemberment).
 */
@@ -7585,6 +7630,9 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	const float world_plane[4] = { normal[0], normal[1], normal[2], dist };
 	float bone_plane[4] = { 0 };
 	SaberSlice_PlaneToBone((const float(*)[4])bone_matrix.matrix, world_plane, bone_plane);
+	// who goes with the cut-away side: decided now, once, and sent with the cut (G_SaberSliceOwners)
+	float cut_owners[2] = { 0 };
+	G_SaberSliceOwners(ent, best_bone, world_plane, cut_owners);
 
 	// the piece: the clients copy the body and cut both
 	gentity_t* piece = G_Spawn();
@@ -7615,8 +7663,12 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->enemy = ent->enemy; // its sight event (LimbThink)
 	piece->genericValue1 = ent->saberSliceSpawn; // the life of the body it was cut from (G_LimbBodyStaysMP)
 	piece->s.generic1 = best_bone;
+	piece->s.frame = ent->saberSliceCount + 1; // which of the body's cuts this is (+1; a client that sees the pieces only later takes them in this order)
+	piece->startFrame = piece->endFrame = piece->s.frame; // (so G_Animate keeps it)
 	VectorCopy(bone_plane, piece->s.origin2);
 	piece->s.angles2[0] = bone_plane[3];
+	piece->s.angles2[1] = cut_owners[0];
+	piece->s.angles2[2] = cut_owners[1];
 	piece->s.iModelScale = ent->s.iModelScale;
 	piece->s.customRGBA[0] = ent->s.customRGBA[0];
 	piece->s.customRGBA[1] = ent->s.customRGBA[1];

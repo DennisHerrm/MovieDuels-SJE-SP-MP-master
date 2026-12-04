@@ -29,7 +29,8 @@ limb's first bone cuts that bone's twist bone with it. Everything else
 follows its parent.
 
 Who goes with the cut-away side is decided once, by the game, when it
-cuts (SP: refEntity_t::sliceOwned, tr_types.h "A cut's OWNERS"). A cut
+cuts (refEntity_t::sliceOwned, tr_types.h "A cut's OWNERS"; in MP the
+server decides and sends it with the cut). A cut
 that comes without that is decided here when it is first drawn, and kept
 per entity (frozen modes, below).
 
@@ -891,7 +892,7 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 		}
 #endif
 
-		// not decided by the game (an older save, MP): decided here when this cut is first drawn, then kept
+		// not decided by the game (an older save, an older MP server, g_saberSliceOwned 0): decided here when this cut is first drawn, then kept
 		if (!frozen)
 		{
 			frozen = R_SliceFrozenFor(e, gla, frameNum);
