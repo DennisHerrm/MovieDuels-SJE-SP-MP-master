@@ -5145,6 +5145,92 @@ static bool MC_HiltCapsule(const mdxmSurface_t* clothSurf, CBoneCache* bones, co
 	return true;
 }
 
+#ifndef REND2_SP
+// The cloth's line traces (floor, walls, lee, blast). SP's renderer traces the server's world with its solid entities;
+// MP's has the collision world only, so a cape on a lift, a bridge, a door or a func_static floor fell through it (and
+// walls of brush entities did not hold it). Here: the world, then the brush models of this view - doors, lifts, movers,
+// drawn where the game put them - each traced in its own frame and combined as the server combines entities.
+static void MC_SceneTrace(trace_t* tr, const vec3_t start, const vec3_t end)
+{
+	ri.CM_BoxTrace(tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);
+	const trRefdef_t& fd = backEnd.refdef;
+	if (tr->allsolid || !fd.entities)
+	{
+		return;
+	}
+	vec3_t lo, hi;
+	for (int k = 0; k < 3; k++)
+	{
+		lo[k] = start[k] < end[k] ? start[k] : end[k];
+		hi[k] = start[k] < end[k] ? end[k] : start[k];
+	}
+	for (int i = 0; i < fd.num_entities; i++)
+	{
+		const trRefEntity_t* e = &fd.entities[i];
+		if (e->e.reType != RT_MODEL || e->e.ghoul2)
+		{
+			continue;
+		}
+		const model_t* m = R_GetModelByHandle(e->e.hModel);
+		if (!m || m->type != MOD_BRUSH || !m->data.bmodel || m->name[0] != '*' || strchr(m->name, '-'))
+		{
+			continue;	// (a misc_bsp instance's models are not in the collision map)
+		}
+		const int clip = atoi(m->name + 1);
+		if (clip <= 0)
+		{
+			continue;
+		}
+		const float* b0 = m->data.bmodel->bounds[0];
+		const float* b1 = m->data.bmodel->bounds[1];
+		const bool turned = e->e.axis[0][0] < 0.999f || e->e.axis[1][1] < 0.999f || e->e.axis[2][2] < 0.999f;
+		const float r = turned ? RadiusFromBounds(b0, b1) : 0.0f;
+		bool apart = false;
+		for (int k = 0; k < 3 && !apart; k++)
+		{
+			const float mn = turned ? e->e.origin[k] - r : e->e.origin[k] + b0[k];
+			const float mx = turned ? e->e.origin[k] + r : e->e.origin[k] + b1[k];
+			apart = hi[k] < mn - 1.0f || lo[k] > mx + 1.0f;
+		}
+		if (apart)
+		{
+			continue;
+		}
+		vec3_t d, ls, le;
+		VectorSubtract(start, e->e.origin, d);
+		VectorSet(ls, DotProduct(d, e->e.axis[0]), DotProduct(d, e->e.axis[1]), DotProduct(d, e->e.axis[2]));
+		VectorSubtract(end, e->e.origin, d);
+		VectorSet(le, DotProduct(d, e->e.axis[0]), DotProduct(d, e->e.axis[1]), DotProduct(d, e->e.axis[2]));
+		trace_t t;
+		ri.CM_BoxTrace(&t, ls, le, vec3_origin, vec3_origin, clip, CONTENTS_SOLID, qfalse);
+		if (t.allsolid)
+		{
+			tr->allsolid = qtrue;
+			tr->startsolid = qtrue;
+			tr->fraction = 0.0f;
+			VectorCopy(start, tr->endpos);
+			return;
+		}
+		if (t.startsolid)
+		{
+			tr->startsolid = qtrue;
+		}
+		if (t.fraction < tr->fraction)
+		{
+			tr->fraction = t.fraction;
+			for (int k = 0; k < 3; k++)
+			{
+				tr->endpos[k] = start[k] + t.fraction * (end[k] - start[k]);
+				tr->plane.normal[k] = t.plane.normal[0] * e->e.axis[0][k] + t.plane.normal[1] * e->e.axis[1][k] + t.plane.normal[2] * e->e.axis[2][k];
+			}
+			tr->plane.dist = DotProduct(tr->plane.normal, tr->endpos);
+			tr->contents = t.contents;
+			tr->surfaceFlags = t.surfaceFlags;
+		}
+	}
+}
+#endif // !REND2_SP
+
 // MC_Blast (meshcloth_blast): is the line between an explosion and a character's cloth clear of walls?
 // A blast centre inside a wall (impact points sit on surfaces) counts as clear.
 bool R_MeshClothVisible(const float from[3], const float to[3])
@@ -5157,7 +5243,7 @@ bool R_MeshClothVisible(const float from[3], const float to[3])
 #ifdef REND2_SP
 	ri.SV_Trace(&trc, from, nullptr, nullptr, to, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
 #else
-	ri.CM_BoxTrace(&trc, from, to, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);	// MP: world only
+	MC_SceneTrace(&trc, from, to);
 #endif
 	return trc.startsolid || trc.fraction >= 0.99f;
 }
@@ -6016,7 +6102,7 @@ static float MC_LeeTrace(const float from[3], const float to[3])
 #ifdef REND2_SP
 	ri.SV_Trace(&trc, from, nullptr, nullptr, to, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
 #else
-	ri.CM_BoxTrace(&trc, from, to, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);	// MP: world only
+	MC_SceneTrace(&trc, from, to);
 #endif
 	return (trc.startsolid || trc.allsolid) ? 1.0f : trc.fraction;
 }
@@ -6177,7 +6263,7 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 #ifdef REND2_SP
 		ri.SV_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
 #else
-		ri.CM_BoxTrace(&tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);	// MP: world only
+		MC_SceneTrace(&tr, start, end);
 #endif
 		if (tr.fraction < 1.0f && !tr.startsolid && !tr.allsolid && tr.plane.normal[2] > 0.5f)
 		{
@@ -6202,7 +6288,7 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 #ifdef REND2_SP
 				ri.SV_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
 #else
-				ri.CM_BoxTrace(&tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);	// MP: world only
+				MC_SceneTrace(&tr, start, end);
 #endif
 				if (tr.startsolid || tr.allsolid)
 				{
@@ -6259,7 +6345,7 @@ static void MC_FloorUnder(const trRefEntity_t* ent, const int timeMs, mcParams_t
 #ifdef REND2_SP
 			ri.SV_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
 #else
-			ri.CM_BoxTrace(&tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);	// MP: world only
+			MC_SceneTrace(&tr, start, end);
 #endif
 			if (tr.fraction >= 1.0f || tr.startsolid || tr.allsolid || fabsf(tr.plane.normal[2]) > 0.7f)
 			{
