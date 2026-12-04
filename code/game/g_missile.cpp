@@ -3336,7 +3336,7 @@ static void G_RollMissile(gentity_t* ent)
 
 	G_GroundTrace(ent, &objPML);
 
-	objPML.frametime = (level.time - level.previousTime) * 0.001;
+	objPML.frametime = (static_cast<double>(level.time) - level.previousTime) * 0.001;
 
 	constexpr int numbumps = 4;
 
@@ -3668,7 +3668,7 @@ void G_RunMissile(gentity_t* ent)
 	}
 
 	// get current angles
-	VectorMA(ent->s.apos.trBase, (level.time - ent->s.apos.trTime) * 0.001, ent->s.apos.trDelta, ent->s.apos.trBase);
+	VectorMA(ent->s.apos.trBase, (static_cast<double>(level.time) - ent->s.apos.trTime) * 0.001, ent->s.apos.trDelta, ent->s.apos.trBase);
 
 	//FIXME: Rolling things hitting G2 polys is weird
 	///////////////////////////////////////////////////////

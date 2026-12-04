@@ -1403,7 +1403,8 @@ extern qboolean EjectAll(Vehicle_t* p_veh);
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
 void G_FreeEntity(gentity_t* ed)
-{	if (ed->isSaberEntity)
+{
+	if (ed->isSaberEntity)
 	{
 #ifdef _DEBUG
 		Com_Printf("Tried to remove JM saber!\n");

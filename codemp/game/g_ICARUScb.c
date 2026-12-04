@@ -1443,7 +1443,7 @@ static int G_SoundFileMp3Ms(const unsigned char* b, const int n, const int file_
 					}
 				}
 				// bits / kbit per second = ms
-				return (int)((double)(file_len - p) * 8.0 / kbps[mpeg1 ? 0 : 1][rate]);
+				return (int)((double)((double)file_len - p) * 8.0 / kbps[mpeg1 ? 0 : 1][rate]);
 			}
 		}
 	}
@@ -7953,7 +7953,6 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 		Cmd_ToggleSaber_f(ent);
 	}
 }
-
 
 // SP's SET_SABER1BLADEON / OFF and SET_SABER2BLADEON / OFF (not in MP's set list, 2026-11-19: the JA scripts turn NPC
 // sabers on and off with them, yavin1, taspir2, t2_rogue, kor2). MP has no per-blade state, only ps.saberHolstered (0

@@ -363,7 +363,6 @@ extern qboolean G_ExpandPointToBBox(vec3_t point, const vec3_t mins, const vec3_
 #include <rd-common/mdx_format.h>
 #endif
 
-
 extern void G_AddVoiceEvent(const gentity_t* self, int event, int speak_debounce_time);
 extern void AI_GroupUpdateSquadstates(AIGroupInfo_t* group, const gentity_t* member, int new_squad_state);
 extern qboolean AI_GroupContainsEntNum(const AIGroupInfo_t* group, int entNum);

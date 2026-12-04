@@ -1652,7 +1652,6 @@ enum
 
 // OC_PROBE_* results: g_local.h
 
-
 typedef struct
 {
 	int lastSeen;

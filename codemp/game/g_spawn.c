@@ -469,6 +469,17 @@ void SP_NPC_Droid_Assassin(gentity_t* self);
 
 void SP_NPC_Reborn_New(gentity_t* self);
 void SP_NPC_Cultist(gentity_t* self);
+// 2026-12-03: from the SP game, MP maps use them (NPC_spawn.c)
+void SP_NPC_md_lightside_jedi1_random(gentity_t* self);
+void SP_NPC_md_lightside_jedi2_random(gentity_t* self);
+void SP_NPC_md_lightside_gunners_random(gentity_t* self);
+void SP_NPC_md_darkside_sith1_random(gentity_t* self);
+void SP_NPC_md_darkside_sith2_random(gentity_t* self);
+void SP_NPC_md_darkside_gunners_random(gentity_t* self);
+void SP_NPC_Projection_far(gentity_t* self);
+void SP_NPC_Projection_near(gentity_t* self);
+void SP_NPC_Projection_close(gentity_t* self);
+void SP_NPC_Ragnos(gentity_t* self);
 void SP_NPC_Cultist_Saber(gentity_t* self);
 void SP_NPC_Cultist_Saber_Powers(gentity_t* self);
 void SP_NPC_Cultist_Destroyer(gentity_t* self);
@@ -680,6 +691,16 @@ spawn_t spawns[] = {
 	{ "npc_colombian_rebel", SP_NPC_Reborn },
 	{ "npc_colombian_soldier", SP_NPC_Reborn },
 	{ "npc_cultist", SP_NPC_Cultist },
+	{ "npc_md_lightside_jedi1_random", SP_NPC_md_lightside_jedi1_random },
+	{ "npc_md_lightside_jedi2_random", SP_NPC_md_lightside_jedi2_random },
+	{ "npc_md_lightside_gunners_random", SP_NPC_md_lightside_gunners_random },
+	{ "npc_md_darkside_sith1_random", SP_NPC_md_darkside_sith1_random },
+	{ "npc_md_darkside_sith2_random", SP_NPC_md_darkside_sith2_random },
+	{ "npc_md_darkside_gunners_random", SP_NPC_md_darkside_gunners_random },
+	{ "npc_projection_far", SP_NPC_Projection_far },
+	{ "npc_projection_near", SP_NPC_Projection_near },
+	{ "npc_projection_close", SP_NPC_Projection_close },
+	{ "npc_ragnos", SP_NPC_Ragnos },
 	{ "npc_cultist_commando", SP_NPC_Cultist_Commando },
 	{ "npc_cultist_destroyer", SP_NPC_Cultist_Destroyer },
 	{ "npc_cultist_saber", SP_NPC_Cultist_Saber },
@@ -1388,7 +1409,7 @@ char* G_AddSpawnVarToken(const char* string)
 	}
 
 	char* dest = level.spawnVarChars + level.numSpawnVarChars;
-	memcpy(dest, string, l + 1);
+	memcpy(dest, string, (size_t)l + 1);
 
 	level.numSpawnVarChars += l + 1;
 

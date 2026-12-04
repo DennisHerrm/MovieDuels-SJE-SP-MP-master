@@ -12382,21 +12382,21 @@ static void JediExecuteCombo(gentity_t* self, const saberCombo_t& combo)
 		JediPressAttack();
 	}
 	else
-	for (int i = 0; i < combo.length; i++)
-	{
-		saberMoveName_t move = combo.moves[i];
-		if (move == LS_NONE)
+		for (int i = 0; i < combo.length; i++)
 		{
-			break;
-		}
+			saberMoveName_t move = combo.moves[i];
+			if (move == LS_NONE)
+			{
+				break;
+			}
 
-		if (Jedi_SmartDFAOn() && (move == LS_A_FLIP_STAB || move == LS_A_FLIP_SLASH || move == LS_A_JUMP_T__B_))
-		{//item 369: no DFA out of a canned combo (no jump, no opening check), Jedi_TryDFA picks them
-			move = LS_A_T2B;
+			if (Jedi_SmartDFAOn() && (move == LS_A_FLIP_STAB || move == LS_A_FLIP_SLASH || move == LS_A_JUMP_T__B_))
+			{//item 369: no DFA out of a canned combo (no jump, no opening check), Jedi_TryDFA picks them
+				move = LS_A_T2B;
+			}
+			self->client->ps.saberMove = move;
+			JediPressAttack();
 		}
-		self->client->ps.saberMove = move;
-		JediPressAttack();
-	}
 
 	// Optional Force Push finisher
 	if (combo.useForcePushFinisher)
@@ -26498,21 +26498,21 @@ static void JediExecuteCombo(gentity_t* self, const saberCombo_t* combo)
 		JediPressAttack();
 	}
 	else
-	for (int i = 0; i < combo->length; i++)
-	{
-		saberMoveName_t move = combo->moves[i];
-		if (move == LS_NONE)
+		for (int i = 0; i < combo->length; i++)
 		{
-			break;
-		}
+			saberMoveName_t move = combo->moves[i];
+			if (move == LS_NONE)
+			{
+				break;
+			}
 
-		if (Jedi_SmartDFAOn() && (move == LS_A_FLIP_STAB || move == LS_A_FLIP_SLASH || move == LS_A_JUMP_T__B_))
-		{//item 369: no DFA out of a canned combo (no jump, no opening check), Jedi_TryDFA picks them
-			move = LS_A_T2B;
+			if (Jedi_SmartDFAOn() && (move == LS_A_FLIP_STAB || move == LS_A_FLIP_SLASH || move == LS_A_JUMP_T__B_))
+			{//item 369: no DFA out of a canned combo (no jump, no opening check), Jedi_TryDFA picks them
+				move = LS_A_T2B;
+			}
+			self->client->ps.saberMove = move;
+			JediPressAttack();
 		}
-		self->client->ps.saberMove = move;
-		JediPressAttack();
-	}
 
 	// Optional Force Push finisher
 	if (combo->useForcePushFinisher)

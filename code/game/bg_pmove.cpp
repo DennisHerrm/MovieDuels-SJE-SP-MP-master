@@ -25571,7 +25571,7 @@ static int G_SaberLockStrength(const gentity_t* gent)
 					{
 						// 2026-11-25: was "buttons & BUTTON_ATTACK + Q_irand(...)", i.e. buttons & (1 + rand): + binds before &, so a
 					// player tapping attack without pushing forward / right pushed with about 1 (and won with 1: no super break)
-					strength += (pm->cmd.buttons & BUTTON_ATTACK) + Q_irand(0, g_spskill->integer);
+						strength += (pm->cmd.buttons & BUTTON_ATTACK) + Q_irand(0, g_spskill->integer);
 					}
 				}
 				else

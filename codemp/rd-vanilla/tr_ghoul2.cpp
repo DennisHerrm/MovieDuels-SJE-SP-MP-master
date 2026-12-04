@@ -285,7 +285,6 @@ static struct
 	std::atomic<uint64_t> surfDiffs{};		// ... of which differed (must stay 0)
 } g2Fast;
 
-
 class CBoneCache;
 // kjk Q-0080: mixing two bone matrices value by value shrinks a bone turned far between them (to nothing at
 // half a turn), so the hand tag and the blade swing wide of where the bone really points. Mix the turn as a
@@ -4271,7 +4270,7 @@ static bool R_StencilShadowAllowed(const trRefEntity_t* ent)
 		else
 		{
 			std::nth_element(d.begin(), d.begin() + (maxN - 1), d.end());
-			limitSq = d[maxN - 1];
+			limitSq = d[static_cast<size_t>(maxN) - 1];
 		}
 	}
 	return DistanceSquared(ent->e.origin, tr.viewParms.ori.origin) <= limitSq;
@@ -6078,7 +6077,7 @@ static void RB_G2PreSkinGroups(const int begin, const int end)
 {
 	for (int gi = begin; gi < end; gi++)
 	{
-		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[gi + 1]; i++)
+		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[static_cast<size_t>(gi) + 1]; i++)
 		{
 			g2PreSurf_t& ps = s_g2PreSurfs[i];
 			const mdxmSurface_t* surface = ps.surf->surfaceData;
@@ -6173,7 +6172,7 @@ void RB_G2PrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		s_g2PreIndex[ps.surf] = i;
 		ps.vertOfs = totalVerts;
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -6300,7 +6299,7 @@ void R_G2SmpPrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		g2PreSurf_t& ps = s_g2PreSurfs[i];
 		ps.vertOfs = static_cast<int>(totalVerts);
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -7003,32 +7002,32 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 	static int hKey[HS], hVal[HS], hUsed[HS];
 	int nUsed = 0;
 	auto edgePoint = [&](const int a, const int b) -> glIndex_t
-	{
-		const int la = a - firstVert, lb = b - firstVert;
-		const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
-		unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
-		while (hKey[h])
 		{
-			if (hKey[h] == key)
+			const int la = a - firstVert, lb = b - firstVert;
+			const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
+			unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
+			while (hKey[h])
 			{
-				return static_cast<glIndex_t>(hVal[h]);
+				if (hKey[h] == key)
+				{
+					return static_cast<glIndex_t>(hVal[h]);
+				}
+				h = (h + 1) & (HS - 1);
 			}
-			h = (h + 1) & (HS - 1);
-		}
-		const int v = tess.numVertexes++;
-		MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
-		tess.xyz[v][3] = tess.xyz[a][3];
-		tess.normal[v][3] = tess.normal[a][3];
-		for (int s = 0; s < NUM_TEX_COORDS; s++)
-		{
-			tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
-			tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
-		}
-		hKey[h] = key;
-		hVal[h] = v;
-		hUsed[nUsed++] = static_cast<int>(h);
-		return static_cast<glIndex_t>(v);
-	};
+			const int v = tess.numVertexes++;
+			MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
+			tess.xyz[v][3] = tess.xyz[a][3];
+			tess.normal[v][3] = tess.normal[a][3];
+			for (int s = 0; s < NUM_TEX_COORDS; s++)
+			{
+				tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
+				tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
+			}
+			hKey[h] = key;
+			hVal[h] = v;
+			hUsed[nUsed++] = static_cast<int>(h);
+			return static_cast<glIndex_t>(v);
+		};
 	glIndex_t* out = &tess.indexes[firstIndex];
 	for (int i = 0; i + 2 < n3; i += 3)
 	{

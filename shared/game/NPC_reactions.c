@@ -117,9 +117,7 @@ qboolean INV_GoodieKeyGive(const gentity_t* target);
 #include "game/g_pazaak.h"
 #endif
 
-
 //NPC_reactions.cpp
-
 
 extern qboolean G_CheckForStrongAttackMomentum(const gentity_t* self);
 extern void G_AddVoiceEvent(const gentity_t* self, int event, int speak_debounce_time);
@@ -145,7 +143,6 @@ extern qboolean PM_CrouchAnim(const int anim);
 extern qboolean PM_FlippingAnim(const int anim);
 extern qboolean PM_RollingAnim(const int anim);
 extern qboolean PM_InCartwheel(const int anim);
-
 
 #ifdef SP_GAME // MP: vmCvar_t of the same name
 extern cvar_t* g_spskill;

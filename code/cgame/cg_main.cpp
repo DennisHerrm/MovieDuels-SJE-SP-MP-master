@@ -2775,6 +2775,14 @@ static void CG_RegisterGraphics()
 		}
 	}
 
+	// the MP portable shield (item_shield, 2026-12-03) has no items.dat entry
+	inv_icons[INV_SHIELDWALL] = cgi_R_RegisterShaderNoMip("gfx/hud/i_icon_shieldwall");
+	// the MP powerup shells (MP map powerups in SP, 2026-12-03)
+	cgs.media.ysalimariShader = cgi_R_RegisterShader("powerups/ysalimarishell");
+	cgs.media.boonShader = cgi_R_RegisterShader("powerups/boonshell");
+	cgs.media.endarkenmentShader = cgi_R_RegisterShader("powerups/endarkenmentshell");
+	cgs.media.enlightenmentShader = cgi_R_RegisterShader("powerups/enlightenmentshell");
+
 	cgs.media.rageRecShader = cgi_R_RegisterShaderNoMip("gfx/mp/f_icon_ragerec");
 	//etc.
 	cgi_R_RegisterShader("gfx/misc/test_crackle"); //CG_DoGlassQuad

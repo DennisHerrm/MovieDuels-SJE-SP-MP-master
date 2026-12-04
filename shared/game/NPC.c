@@ -66,6 +66,139 @@ static void NPC_BurnRoll(gentity_t* self, usercmd_t* cmd)
 	cmd->buttons |= BUTTON_DASH;
 }
 
+// NPCs and bots keep out of a laid det pack's blast (2026-12-03). Any det pack but their own (a teammate's blows
+// up just the same): inside its splash radius plus a margin the move is turned straight away from it, unless a wall
+// is between them. Called for NPCs (NPC_ExecuteBState, both games) and MP bots (ai_main.c BotUpdateInput).
+#define DETPACK_AVOID_MARGIN	64.0f
+#define DETPACK_CACHE_MAX		32
+static int detpack_cache_time = -1;
+static int detpack_cache_num;
+static int detpack_cache[DETPACK_CACHE_MAX];
+
+static void G_DetPackCacheUpdate(void)
+{
+	int i, num;
+
+	if (detpack_cache_time == level.time)
+	{
+		return;
+	}
+	detpack_cache_time = level.time;
+	detpack_cache_num = 0;
+#ifdef SP_GAME
+	num = globals.num_entities;
+#else
+	num = level.num_entities;
+#endif
+	for (i = 0; i < num && detpack_cache_num < DETPACK_CACHE_MAX; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+
+		if (ent->inuse && !ent->client && ent->s.weapon == WP_DET_PACK && ent->classname
+			&& !Q_stricmp(ent->classname, "detpack"))
+		{
+			detpack_cache[detpack_cache_num++] = i;
+		}
+	}
+}
+
+void G_DetPackAvoidMove(gentity_t* self, usercmd_t* cmd)
+{
+	const gentity_t* best = NULL;
+	float best_dist = 0.0f;
+	int i;
+	vec3_t away, ang, fwd, right;
+	trace_t tr;
+
+	if (!self || !self->client || self->health <= 0 || !cmd)
+	{
+		return;
+	}
+	if (self->client->ps.groundEntityNum == ENTITYNUM_NONE)
+	{
+		// in the air: nothing to steer
+		return;
+	}
+
+	G_DetPackCacheUpdate();
+	for (i = 0; i < detpack_cache_num; i++)
+	{
+		const gentity_t* det = &g_entities[detpack_cache[i]];
+		const gentity_t* owner;
+		vec3_t d;
+		float dist, radius;
+
+		if (!det->inuse || det->s.weapon != WP_DET_PACK)
+		{
+			continue;
+		}
+#ifdef SP_GAME
+		owner = det->activator ? det->activator : det->owner; // a stuck charge keeps its owner in activator
+#else
+		owner = det->parent;
+#endif
+		if (owner == self)
+		{
+			continue;
+		}
+		radius = (det->splashRadius > 0 ? det->splashRadius : 200) + DETPACK_AVOID_MARGIN;
+		VectorSubtract(SHR_ORG(self), SHR_ORG(det), d);
+		if (fabs(d[2]) > radius)
+		{
+			continue;
+		}
+		d[2] = 0;
+		dist = VectorLength(d);
+		if (dist >= radius || best && dist >= best_dist)
+		{
+			continue;
+		}
+		best = det;
+		best_dist = dist;
+	}
+	if (!best)
+	{
+		return;
+	}
+
+	SHR_Trace(&tr, SHR_ORG(self), NULL, NULL, SHR_ORG(best), self->s.number, MASK_SOLID);
+	if (tr.fraction < 1.0f && tr.entityNum != best->s.number)
+	{
+		// a wall shields him from it
+		return;
+	}
+
+	VectorSubtract(SHR_ORG(self), SHR_ORG(best), away);
+	away[2] = 0;
+	if (VectorNormalize(away) < 1.0f)
+	{
+		// right on top of it: any way out
+		VectorSet(away, 1, 0, 0);
+	}
+	VectorSet(ang, 0, self->client->ps.viewangles[YAW], 0);
+	AngleVectors(ang, fwd, right, NULL);
+	{
+		const float f = DotProduct(away, fwd);
+		const float r = DotProduct(away, right);
+		const float big = fabs(f) > fabs(r) ? fabs(f) : fabs(r);
+		const float scale = big > 0.01f ? 127.0f / big : 127.0f;
+
+		cmd->forwardmove = (signed char)(f * scale);
+		cmd->rightmove = (signed char)(r * scale);
+		cmd->buttons &= ~BUTTON_WALKING; // run
+	}
+}
+
+static void NPC_AvoidDetPacks(void)
+{
+	if (!NPCS.NPC || !NPCS.NPCInfo || NPCS.NPCInfo->behaviorState == BS_CINEMATIC
+		|| NPCS.NPC->client && NPCS.NPC->client->NPC_class == CLASS_VEHICLE)
+	{
+		return;
+	}
+	G_DetPackAvoidMove(NPCS.NPC, &NPCS.ucmd);
+}
+
 #ifdef SP_GAME
 
 //
@@ -4420,7 +4553,6 @@ void NPC_ChatterThink(gentity_t* ent)
 
 extern void G_CivilianReset(void);
 
-
 // Bots (ai_main.c bot_social_think, 2026-11-16): a random line of the voice set this bot / NPC has, qfalse = none
 qboolean NPC_ChatterRandomLine(gentity_t* ent, char* out, const int out_size)
 {
@@ -4557,6 +4689,9 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
+
+	// keep out of a laid det pack's blast (2026-12-03)
+	NPC_AvoidDetPacks();
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();
@@ -5257,6 +5392,9 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
+
+	// keep out of a laid det pack's blast (2026-12-03)
+	NPC_AvoidDetPacks();
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();

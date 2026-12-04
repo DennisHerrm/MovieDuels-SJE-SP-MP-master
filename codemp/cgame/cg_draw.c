@@ -12388,7 +12388,6 @@ static void CG_DrawSaberTargetLock(const float cx, const float cy, const float c
 	trap->R_SetColor(NULL);
 }
 
-
 // SS_BLASTER (Jace 2026-10-31): the adaptive crosshair shows while the left hand pistol is aimed - walk + dash held
 // (a shot about to go, or charging) or a shot's arm still out
 static qboolean CG_SaberBlasterAiming(void)
@@ -16912,7 +16911,6 @@ static void CG_Draw2D(void)
 			CG_DrawAmmoWarning();
 
 			CG_DrawCrosshairNames();
-
 
 			CG_DrawCrosshairItem();
 

@@ -8938,7 +8938,7 @@ qboolean BG_SaberInPartialDamageMove(const playerState_t* ps, const int animSetI
 		}
 		else
 		{
-			attack_anim_length = (anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / anim_speed_factor);
+			attack_anim_length = ((double)anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / anim_speed_factor);
 		}
 
 		if (attack_anim_length > 1.0f)

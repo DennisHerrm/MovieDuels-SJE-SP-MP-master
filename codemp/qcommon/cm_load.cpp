@@ -145,7 +145,7 @@ static void CMod_LoadShaders(const lump_t* l, clipMap_t& cm)
 	{
 		Com_Error(ERR_DROP, "Map with no shaders");
 	}
-	cm.shaders = static_cast<CCMShader*>(Hunk_Alloc((1 + count) * sizeof * cm.shaders, h_high));
+	cm.shaders = static_cast<CCMShader*>(Hunk_Alloc((static_cast<size_t>(1) + count) * sizeof * cm.shaders, h_high));
 	cm.numShaders = count;
 
 	CCMShader* out = cm.shaders;
@@ -354,7 +354,7 @@ static void CMod_LoadLeafs(const lump_t* l, clipMap_t& cm)
 	}
 
 	cm.areas = static_cast<cArea_t*>(Hunk_Alloc(cm.numAreas * sizeof * cm.areas, h_high));
-	cm.areaPortals = static_cast<int*>(Hunk_Alloc(cm.numAreas * cm.numAreas * sizeof * cm.areaPortals, h_high));
+	cm.areaPortals = static_cast<int*>(Hunk_Alloc(static_cast<size_t>(cm.numAreas) * cm.numAreas * sizeof * cm.areaPortals, h_high));
 }
 
 /*
@@ -404,7 +404,7 @@ static void CMod_LoadLeafBrushes(const lump_t* l, clipMap_t& cm)
 		Com_Error(ERR_DROP, "CMod_LoadLeafBrushes: funny lump size");
 	const int count = l->filelen / sizeof * in;
 
-	cm.leafbrushes = static_cast<int*>(Hunk_Alloc((count + BOX_BRUSHES) * sizeof * cm.leafbrushes, h_high));
+	cm.leafbrushes = static_cast<int*>(Hunk_Alloc((static_cast<size_t>(count) + BOX_BRUSHES) * sizeof * cm.leafbrushes, h_high));
 	cm.numLeafBrushes = count;
 
 	int* out = cm.leafbrushes;
@@ -525,7 +525,7 @@ static void CMod_LoadVisibility(const lump_t* l, clipMap_t& cm)
 	cm.visibility = static_cast<unsigned char*>(Hunk_Alloc(len, h_high));
 	cm.numClusters = LittleLong reinterpret_cast<int*>(buf)[0];
 	cm.clusterBytes = LittleLong reinterpret_cast<int*>(buf)[1];
-	Com_Memcpy(cm.visibility, buf + VIS_HEADER, len - VIS_HEADER);
+	Com_Memcpy(cm.visibility, buf + VIS_HEADER, static_cast<size_t>(len) - VIS_HEADER);
 }
 
 //==================================================================
@@ -1174,7 +1174,7 @@ using accelBuildItem_t = struct accelBuildItem_s
 // container for the brush when those sides really are the six axial planes.
 static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
 {
-	static constexpr float expected[6][3] = { {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1} };
+	static constexpr float expected[6][3] = { { -1, 0, 0 },{ 1, 0, 0 },{ 0, -1, 0 },{ 0, 1, 0 },{ 0, 0, -1 },{ 0, 0, 1 } };
 
 	if (b->numsides < 6)
 	{
@@ -1331,7 +1331,7 @@ void CM_BuildLeafAccel(clipMap_t& cm)
 	cm.numAccelNodes = static_cast<int>(nodes.size());
 	cm.numAccelItems = static_cast<int>(items.size());
 	cm.accelNodes = static_cast<cmAccelNode_t*>(Hunk_Alloc(cm.numAccelNodes * sizeof(cmAccelNode_t), h_high));
-	cm.accelItems = static_cast<int*>(Hunk_Alloc((cm.numAccelItems + 1) * sizeof(int), h_high));
+	cm.accelItems = static_cast<int*>(Hunk_Alloc((static_cast<size_t>(cm.numAccelItems) + 1) * sizeof(int), h_high));
 	memcpy(cm.accelNodes, nodes.data(), cm.numAccelNodes * sizeof(cmAccelNode_t));
 	if (cm.numAccelItems)
 	{

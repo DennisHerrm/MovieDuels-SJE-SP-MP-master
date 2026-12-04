@@ -2921,6 +2921,55 @@ void CG_StasisEffectLong(const centity_t* cent)
 	}
 }
 
+/*
+==================
+CG_MPShieldWallThink
+
+The MP portable shield wall (g_items.cpp G_MPPlaceShieldWall, 2026-12-03), MP FX_DrawPortableShield:
+a quad of the shield's size, red for an enemy's, flickering when hit.
+==================
+*/
+void CG_MPShieldWallThink(const centity_t* cent)
+{
+	if (cent->currentState.eFlags & EF_NODRAW || !cent->currentState.time2)
+	{
+		return;
+	}
+
+	const int xaxis = cent->currentState.time2 >> 24 & 1;
+	const float halfHeight = (cent->currentState.time2 >> 16 & 255) * 0.5f;
+	const float halfWidth = static_cast<float>(cent->currentState.time2 & 0xffff);
+	const qboolean red = cent->currentState.otherentityNum2 ? qtrue : qfalse;
+	const qboolean hit = cent->currentState.frame ? qtrue : qfalse;
+
+	const qhandle_t shader = cgi_R_RegisterShader(red
+		? hit ? "gfx/misc/red_dmgshield" : "gfx/misc/red_portashield"
+		: hit ? "gfx/misc/blue_dmgshield" : "gfx/misc/blue_portashield");
+
+	vec3_t side = { 0, 0, 0 };
+	side[xaxis ? 0 : 1] = halfWidth;
+
+	polyVert_t verts[4] = {};
+	const float corner[4][3] = { { -1, -1, 0 },{ 1, -1, 1 },{ 1, 1, 1 },{ -1, 1, 0 } };
+	for (int i = 0; i < 4; i++)
+	{
+		VectorMA(cent->lerpOrigin, corner[i][0], side, verts[i].xyz);
+		verts[i].xyz[2] += corner[i][1] * halfHeight;
+		verts[i].st[0] = corner[i][0] > 0 ? 1.0f : 0.0f;
+		verts[i].st[1] = corner[i][1] > 0 ? 0.0f : 1.0f;
+		verts[i].modulate[0] = verts[i].modulate[1] = verts[i].modulate[2] = verts[i].modulate[3] = 255;
+	}
+	cgi_R_AddPolyToScene(shader, 4, verts);
+
+	// and the back face
+	polyVert_t back[4];
+	for (int i = 0; i < 4; i++)
+	{
+		back[i] = verts[3 - i];
+	}
+	cgi_R_AddPolyToScene(shader, 4, back);
+}
+
 static void CG_Think(const centity_t* cent)
 {
 	if (!cent->gent)

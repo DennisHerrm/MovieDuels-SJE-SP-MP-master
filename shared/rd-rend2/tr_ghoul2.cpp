@@ -2598,8 +2598,6 @@ static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& r
 		bc.mFastMode = fast;
 	}
 
-	
-
 	if (HackadelicOnClient)
 	{
 		ghoul2.mBoneCache->mLastLastTouch = ghoul2.mBoneCache->mCurrentTouch;
@@ -5474,7 +5472,7 @@ static mcR2Surf_t* MC_R2Surface(const mdxmSurface_t* surface)
 	}
 
 	const mdxmTriangle_t* t = reinterpret_cast<const mdxmTriangle_t*>(reinterpret_cast<const byte*>(surface) + surface->ofsTriangles);
-	std::vector<glIndex_t> idx(surface->numTriangles * 3);
+	std::vector<glIndex_t> idx(static_cast<size_t>(surface->numTriangles) * 3);
 	for (int k = 0; k < surface->numTriangles; k++)
 	{
 		for (int e = 0; e < 3; e++)
@@ -5506,24 +5504,24 @@ static mcR2Surf_t* MC_R2Surface(const mdxmSurface_t* surface)
 		std::unordered_map<unsigned long long, int> edges;
 		edges.reserve(static_cast<size_t>(nt) * 2);
 		auto edgePoint = [&](const int a, const int b) -> glIndex_t
-		{
-			const unsigned long long key = a < b ? (static_cast<unsigned long long>(a) << 32) | static_cast<unsigned>(b)
-				: (static_cast<unsigned long long>(b) << 32) | static_cast<unsigned>(a);
-			const auto e = edges.find(key);
-			if (e != edges.end())
 			{
-				return static_cast<glIndex_t>(e->second);
-			}
-			s.edgeA.push_back(a);
-			s.edgeB.push_back(b);
-			edges.emplace(key, s.drawVerts);
-			return static_cast<glIndex_t>(s.drawVerts++);
-		};
+				const unsigned long long key = a < b ? (static_cast<unsigned long long>(a) << 32) | static_cast<unsigned>(b)
+					: (static_cast<unsigned long long>(b) << 32) | static_cast<unsigned>(a);
+				const auto e = edges.find(key);
+				if (e != edges.end())
+				{
+					return static_cast<glIndex_t>(e->second);
+				}
+				s.edgeA.push_back(a);
+				s.edgeB.push_back(b);
+				edges.emplace(key, s.drawVerts);
+				return static_cast<glIndex_t>(s.drawVerts++);
+			};
 		std::vector<glIndex_t> next;
 		next.reserve(idx.size() * 4);
 		for (int k = 0; k < nt; k++)
 		{
-			const glIndex_t a = idx[k * 3], b = idx[k * 3 + 1], c = idx[k * 3 + 2];
+			const glIndex_t a = idx[static_cast<size_t>(k) * 3], b = idx[static_cast<size_t>(k) * 3 + 1], c = idx[static_cast<size_t>(k) * 3 + 2];
 			const glIndex_t ab = edgePoint(a, b), bc = edgePoint(b, c), ca = edgePoint(c, a);
 			const glIndex_t quad[12] = { a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca };
 			next.insert(next.end(), quad, quad + 12);
@@ -5571,7 +5569,7 @@ static mcR2Inst_t* MC_R2Instance(const void* key, const mdxmSurface_t* surface, 
 		// cloth positions: dark, see-through capes in rend2's main menu character views (DH 2026-10-25).
 		const int vertBytes = static_cast<int>(sizeof(g2GoreVert_t)) * drawVerts;
 		const int constBytes = static_cast<int>(sizeof(vec4_t) + sizeof(vec2_t) + sizeof(uint32_t));
-		in.vbo = R_CreateVBO(nullptr, vertBytes + constBytes, VBO_USAGE_DYNAMIC,
+		in.vbo = R_CreateVBO(nullptr, static_cast<size_t>(vertBytes) + constBytes, VBO_USAGE_DYNAMIC,
 			va("meshcloth_vbo_%d", (int)mcR2Insts.size()));
 		{
 			byte constData[sizeof(vec4_t) + sizeof(vec2_t) + sizeof(uint32_t)] = {};
@@ -6046,13 +6044,13 @@ static bool RB_MeshClothBuild(CBoneCache* bones, const mdxmSurface_t* surface, c
 	uvBuf.resize(static_cast<std::vector<float, std::allocator<float>>::size_type>(nd) * 3);
 	for (int i = 0; i < n; i++)
 	{
-		uvBuf[i * 3] = tc[i].texCoords[0];
-		uvBuf[i * 3 + 1] = tc[i].texCoords[1];
-		uvBuf[i * 3 + 2] = rs->bindTangent[i * 4 + 3];
+		uvBuf[static_cast<size_t>(i) * 3] = tc[i].texCoords[0];
+		uvBuf[static_cast<size_t>(i) * 3 + 1] = tc[i].texCoords[1];
+		uvBuf[static_cast<size_t>(i) * 3 + 2] = rs->bindTangent[static_cast<size_t>(i) * 4 + 3];
 	}
 	for (int i = n; i < nd; i++)
 	{
-		const int a = rs->edgeA[i - n], b = rs->edgeB[i - n];
+		const int a = rs->edgeA[static_cast<size_t>(i) - n], b = rs->edgeB[static_cast<size_t>(i) - n];
 		vec3_t na = { nrm[a][0], nrm[a][1], nrm[a][2] }, nb = { nrm[b][0], nrm[b][1], nrm[b][2] };
 		MC_Normalize(na);
 		MC_Normalize(nb);
@@ -6062,9 +6060,9 @@ static bool RB_MeshClothBuild(CBoneCache* bones, const mdxmSurface_t* surface, c
 			tan[i][r] = tan[a][r] + tan[b][r];
 		}
 		mainBone[i] = mainBone[a];
-		uvBuf[i * 3] = 0.5f * (uvBuf[a * 3] + uvBuf[b * 3]);
-		uvBuf[i * 3 + 1] = 0.5f * (uvBuf[a * 3 + 1] + uvBuf[b * 3 + 1]);
-		uvBuf[i * 3 + 2] = uvBuf[a * 3 + 2];
+		uvBuf[static_cast<size_t>(i) * 3] = 0.5f * (uvBuf[static_cast<size_t>(a) * 3] + uvBuf[static_cast<size_t>(b) * 3]);
+		uvBuf[static_cast<size_t>(i) * 3 + 1] = 0.5f * (uvBuf[static_cast<size_t>(a) * 3 + 1] + uvBuf[static_cast<size_t>(b) * 3 + 1]);
+		uvBuf[static_cast<size_t>(i) * 3 + 2] = uvBuf[static_cast<size_t>(a) * 3 + 2];
 	}
 
 	// express every vertex in its main bone's space, weight 1
@@ -6095,11 +6093,11 @@ static bool RB_MeshClothBuild(CBoneCache* bones, const mdxmSurface_t* surface, c
 		MC_Mul3(inv, tt, lt);
 		MC_Normalize(lt);
 		o.normal = R_VboPackNormal(ln);
-		vec4_t lt4 = { lt[0], lt[1], lt[2], uvBuf[i * 3 + 2] < 0.0f ? -1.0f : 1.0f };
+		vec4_t lt4 = { lt[0], lt[1], lt[2], uvBuf[static_cast<size_t>(i) * 3 + 2] < 0.0f ? -1.0f : 1.0f };
 		o.tangents = R_VboPackTangent(lt4);
 
-		o.texCoords[0] = uvBuf[i * 3];
-		o.texCoords[1] = uvBuf[i * 3 + 1];
+		o.texCoords[0] = uvBuf[static_cast<size_t>(i) * 3];
+		o.texCoords[1] = uvBuf[static_cast<size_t>(i) * 3 + 1];
 		o.bonerefs[0] = (byte)bi;
 		o.bonerefs[1] = o.bonerefs[2] = o.bonerefs[3] = 0;
 		o.weights[0] = 255;
@@ -6335,7 +6333,7 @@ static void RB_G2R2ClothGroups(const int begin, const int end)
 {
 	for (int gi = begin; gi < end; gi++)
 	{
-		for (int i = s_r2ClothGroups[gi]; i < s_r2ClothGroups[gi + 1]; i++)
+		for (int i = s_r2ClothGroups[gi]; i < s_r2ClothGroups[static_cast<size_t>(gi) + 1]; i++)
 		{
 			const g2R2ClothJob_t& j = s_r2ClothJobs[i];
 			j.in->pendingOk = RB_MeshClothBuild(j.bones, j.surface, j.rs, j.ent, s_r2ClothPrep[j.prep], j.in->pending);

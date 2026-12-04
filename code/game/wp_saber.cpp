@@ -309,6 +309,11 @@ extern cvar_t* g_SaberMustReturn;
 extern cvar_t* g_jkoeffects;
 extern int g_crosshairEntNum;
 
+// MP map powerups in SP (2026-12-03, g_items.cpp)
+extern void G_MPPowerupsUpdate(gentity_t* ent);
+extern qboolean G_MPHasYsalamiri(const gentity_t* ent);
+extern qboolean G_MPHasBoon(const gentity_t* ent);
+
 qboolean g_saberNoEffects = qfalse;
 qboolean g_noClashFlare = qfalse;
 int g_saberFlashTime = 0;
@@ -26399,6 +26404,8 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 		return qfalse;
 	if (ent->owner == self && ent->s.weapon != WP_THERMAL) //can push your own thermals
 		return qfalse;
+	if (G_MPHasYsalamiri(ent))
+		return qfalse; // MP ysalamiri: force can't touch him
 	if (!ent->inuse)
 		return qfalse;
 	if (WP_IsScriptInvisible(ent))
@@ -36110,7 +36117,8 @@ void ForceGrip(gentity_t* self)
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		|| G_MPHasYsalamiri(traceEnt)) // MP ysalamiri: force can't touch him
 	{
 		return;
 	}
@@ -38242,6 +38250,10 @@ constexpr float LIGHTNING_KNOCKOVER_PLAYER = 300.0f;
 static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, const float dist, const float dot,
 	vec3_t impact_point)
 {
+	if (G_MPHasYsalamiri(traceEnt))
+	{
+		return; // MP ysalamiri: force can't touch him
+	}
 	qboolean lightning_blocked = qfalse;
 	qboolean is_class_guard = qfalse;
 
@@ -41727,6 +41739,10 @@ qboolean Jedi_DrainReaction(gentity_t* self);
 
 static void ForceDrainDamage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, vec3_t impact_point)
 {
+	if (G_MPHasYsalamiri(traceEnt))
+	{
+		return; // MP ysalamiri: force can't touch him
+	}
 	if (traceEnt->flags & FL_NOTARGET || traceEnt->noclip)
 	{
 		return;
@@ -44819,7 +44835,8 @@ void ForceGrasp(gentity_t* self)
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		|| G_MPHasYsalamiri(traceEnt)) // MP ysalamiri: force can't touch him
 	{
 		return;
 	}
@@ -45665,14 +45682,13 @@ void WP_ForcePowerRegenerate(const gentity_t* self, const int override_amt)
 		}
 		else
 		{
-			if (override_amt)
+			int amount = override_amt ? override_amt : 1;
+			if (G_MPHasBoon(self))
 			{
-				self->client->ps.forcePower += override_amt;
+				// MP force boon: faster regeneration
+				amount *= 3;
 			}
-			else
-			{
-				self->client->ps.forcePower++;
-			}
+			self->client->ps.forcePower += amount;
 		}
 		if (self->client->ps.forcePower > self->client->ps.forcePowerMax)
 		{
@@ -45737,6 +45753,11 @@ void WP_ForcePowerDrain(const gentity_t* self, const forcePowers_t force_power, 
 	if (!drain)
 	{
 		return;
+	}
+	if (G_MPHasBoon(self))
+	{
+		// MP force boon: half the drain
+		drain = drain / 2 > 0 ? drain / 2 : 1;
 	}
 	self->client->ps.forcePower -= drain;
 	if (self->client->ps.forcePower < 0)
@@ -46091,6 +46112,12 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t force_po
 				return qfalse;
 			}
 		}
+	}
+
+	if (force_power != FP_LEVITATION && G_MPHasYsalamiri(self))
+	{
+		// MP ysalamiri: no force but jumping
+		return qfalse;
 	}
 
 	if (self->client->ps.forcePowerLevel[force_power] <= 0)
@@ -48858,6 +48885,9 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	if (!self || !self->client)
 		return;
+
+	// MP map powerups: holocrons, enlightenment, boon, ysalamiri (g_items.cpp)
+	G_MPPowerupsUpdate(self);
 
 	// a Repulse blast due at its throw frame, the saber back on after the throw
 	WP_RepulsePending(self);

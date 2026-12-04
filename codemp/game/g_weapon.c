@@ -7658,7 +7658,7 @@ static void G_EmplacedChairDetach(gentity_t* gun)
 	if (user->inuse)
 	{
 		static const float around[8][2] = {
-			{ -56, 0 }, { 56, 0 }, { 0, 56 }, { 0, -56 }, { -48, 48 }, { -48, -48 }, { 48, 48 }, { 48, -48 }
+			{ -56, 0 },{ 56, 0 },{ 0, 56 },{ 0, -56 },{ -48, 48 },{ -48, -48 },{ 48, 48 },{ 48, -48 }
 		};
 		vec3_t spot = { 0 }, fwd = { 0 }, right = { 0 };
 		trace_t tr = { 0 };

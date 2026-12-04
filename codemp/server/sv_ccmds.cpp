@@ -768,7 +768,7 @@ static qboolean SV_DelBanEntryFromList(const int index)
 		serverBansCount--;
 	else if (index < static_cast<int>(std::size(serverBans)) - 1)
 	{
-		memmove(serverBans + index, serverBans + index + 1, (serverBansCount - index - 1) * sizeof * serverBans);
+		memmove(serverBans + index, serverBans + index + 1, (static_cast<size_t>(serverBansCount) - index - 1) * sizeof * serverBans);
 		serverBansCount--;
 	}
 	else

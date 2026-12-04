@@ -753,7 +753,7 @@ byte* RB_ReadPixels(
 	padwidth = PAD(linelen, packAlign);
 
 	// Allocate a few more bytes so that we can choose an alignment we like
-	buffer = (byte*)Hunk_AllocateTempMemory(padwidth * height + *offset + packAlign - 1);
+	buffer = (byte*)Hunk_AllocateTempMemory(static_cast<size_t>(padwidth) * height + *offset + packAlign - 1);
 
 	bufstart = (byte*)(PADP((intptr_t)buffer + *offset, packAlign));
 	qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, bufstart);
@@ -794,7 +794,7 @@ static void R_SaveTGA(
 	int stride)
 {
 	const size_t headerSize = 18;
-	const size_t pixelBufferSize = stride * height;
+	const size_t pixelBufferSize = static_cast<size_t>(stride) * height;
 	const size_t bufferSize = headerSize + pixelBufferSize;
 
 	byte* buffer = (byte*)Hunk_AllocateTempMemory(bufferSize);
@@ -880,7 +880,7 @@ void R_SaveScreenshot(screenshotReadback_t* screenshotReadback)
 	{
 		const int height = screenshotReadback->height;
 		const int stride = screenshotReadback->strideInBytes;
-		const size_t pixelBufferSize = stride * height;
+		const size_t pixelBufferSize = static_cast<size_t>(stride) * height;
 
 		byte* pixels = (byte*)Hunk_AllocateTempMemory(pixelBufferSize);
 		Com_Memcpy(pixels, pixelBuffer, pixelBufferSize);
@@ -1233,7 +1233,7 @@ const void* RB_TakeVideoFrameCmd(const void* data)
 
 	qglGetIntegerv(GL_PACK_ALIGNMENT, &packAlign);
 
-	linelen = cmd->width * 3;
+	linelen = static_cast<size_t>(cmd->width) * 3;
 
 	// Alignment stuff for glReadPixels
 	padwidth = PAD(linelen, packAlign);
@@ -1628,7 +1628,7 @@ static void R_Register(void)
 	r_dynamicGlowSoft = ri_Cvar_Get_NoComm("r_dynamicGlowSoft", "1", CVAR_ARCHIVE, "");
 	r_dynamicGlowWidth = ri_Cvar_Get_NoComm("r_dynamicGlowWidth", "320", CVAR_ARCHIVE | CVAR_LATCH, "");
 	r_dynamicGlowHeight = ri_Cvar_Get_NoComm("r_dynamicGlowHeight", "240", CVAR_ARCHIVE | CVAR_LATCH, "");
-	r_dynamicGlowBloom = ri_Cvar_Get_NoComm("r_dynamicGlowBloom", "0.0", CVAR_ARCHIVE, "");
+	r_dynamicGlowBloom = ri_Cvar_Get_NoComm("r_dynamicGlowBloom", "0.2", CVAR_ARCHIVE, "");
 	ri.Cvar_CheckRange(r_dynamicGlowBloom, 0.f, 2.f, qfalse);
 
 	r_debugContext = ri_Cvar_Get_NoComm("r_debugContext", "0", CVAR_LATCH, "");

@@ -3353,6 +3353,98 @@ void SP_NPC_Cultist_Saber_Powers(gentity_t* self)
 	SP_NPC_spawner(self);
 }
 
+// MD random spawners and the projection / Ragnos NPCs from the SP game (2026-12-03): MP maps use them too
+// NPC spawn names for random spawner
+static const char* const md_random_lightside_jedi1[] = {
+	"md_mundi", "md_depa", "md_aayla", "md_luminara", "md_shaak_ti", "md_adi_gallia", "md_yarael", "md_yaddle",
+	"md_coleman", "md_yoda", "md_windu", "md_quigon", "md_fisto", "md_drallig", "md_plo_koon", "md_saesee",
+	"md_jocasta", "md_barriss", "md_ongree", "md_sora", "md_tarados", "md_obi_ep3", "md_ani_ep3", "md_foul_moudama",
+	"md_youngling", "md_jed1", "md_jed6", "md_jed10", "md_jbrute", "md_ezra", "md_kanan", "md_caleb",
+	"md_gungan_warrior", "md_bultar", "md_agen", "cal_kestis", "md_sabine", "md_joopi", "md_tsuichoi", "md_stass_allie",
+	"md_sarissa_jeng", "md_redath", "md_micah", "md_bolla_ropal", "md_koffi", "md_corran", "md_jolee", "md_atris",
+	"md_meetra", "md_indara", "md_kelnacca_clothes"
+};
+static const char* const md_random_lightside_jedi2[] = {
+	"md_ahsoka_rebels", "md_plo_tcw", "md_fisto_tcw", "md_adi_tcw", "md_eeth_koth", "md_even_piell", "md_quinlan",
+	"md_drallig_tcw", "md_tiplee", "md_tiplar", "md_serra", "jedimaster", "md_obi_tcw", "md_ani_tcw", "md_ahsoka_s7",
+	"md_windu_tcw", "md_templeguard", "md_depa_tcw_robed", "jaro_tapal", "md_obi_jabiim", "md_ben_robed",
+	"md_luke_rotj", "md_luke_crait", "md_rey_skywalker", "md_rahn", "md_kyle", "md_mara", "rosh_penin",
+	"md_shaakti_tfu", "militiatrooper", "md_ahsoka_tm", "md_luke_hooded_tm", "md_kento_marek", "md_kota", "md_galen",
+	"md_bastila", "md_jed_nikto", "md_halsey", "md_ima_gundi", "md_knox", "md_tera_sinube", "md_nahdar",
+	"md_oppo_rancisis", "md_thongla_jur", "md_falon_grey", "jedi_vrook", "md_revan_jedi", "md_cere", "md_ahmar", "md_sol",
+	"md_vernestra", "md_deak_starkiller"
+};
+static const char* const md_random_lightside_gunners[] = {
+	"md_pad_ga", "md_clo_cody", "md_clo_rex", "md_clo_ep2", "md_duchess_satine", "md_nien_nunb",
+	"md_bail_organa_tfu", "md_ackbar", "bespincop", "md_dindjarin", "md_grogu", "md_greef", "md_cara_dune", "md_kuiil",
+	"md_new_rep_sec_droid", "rebel2", "militiasaboteur", "md_poe", "jan", "md_hera", "md_rex_old", "md_leia_anh",
+	"md_han_esb", "md_chewie", "md_lando_bespin", "md_mon_mothma", "md_cassian", "md_bodhi", "md_chirrut", "md_jarjar",
+	"md_baze_malbus", "md_jyn_erso", "md_finn", "md_rose_tico", "md_k2so", "md_rebel_pilot", "md_mando_dw", "md_luthen",
+	"bespinelite", "bespinlobot", "Rebel_HumanH"
+};
+static const char* const md_random_darkside_sith1[] = {
+	"md_dooku", "md_magnaguard", "md_clone_assassin", "md_kylo_shirtless", "md_sidious_ep3_robed", "md_ani_sith",
+	"md_maul", "md_grievous", "md_gua_am", "md_kyle_emp", "md_sidious_tcw", "md_savage", "md_dooku_tcw",
+	"md_maul_cyber_tcw", "md_maul_tcw_staff", "md_ventress", "darthdesolous", "darthphobos", "shadowtrooper", "reborn",
+	"md_vader", "md_emperor2", "md_royalguard", "md_shadowguard", "md_royalcombat", "purge_trooper", "md_mando_vizsla",
+	"md_malak", "md_nihilus", "md_traya", "md_thexan", "md_visas", "md_sion", "jhd", "md_10thbrother", "md_11thbrother"
+};
+static const char* const md_random_darkside_sith2[] = {
+	"stormie_tfa_riot", "md_emperor_ros_blind", "md_kylo_ros_helmet", "md_pguard", "md_maw", "md_yun", "md_boc",
+	"md_pic", "md_gorc", "md_jerec", "md_sariss", "tavion", "alora_dual", "md_desann", "gamorrean", "vizam_tgpoc",
+	"md_mau_luke", "md_plagueis", "md_starkiller", "md_revan", "md_7thsister", "md_5thbrother", "md_templeguard_inquisitor",
+	"md_8thbrother", "md_maul_rebels6", "md_2ndsister", "md_shin", "md_baylan", "md_dagan", "md_arcann", "md_bandon",
+	"md_bane_armor", "md_malgus_hooded", "md_13thsister", "md_tualon", "md_qimir", "md_vader_mcquarrie"
+};
+static const char* const md_random_darkside_gunners[] = {
+	"md_sbd_am", "md_tus2_tc", "battledroid", "md_sithtrooper", "md_hondo", "swamptrooper", "md_embo", "md_phasma",
+	"md_tarkin", "saboteur", "md_bossk", "md_hux", "md_fennec", "md_greedo", "md_krennic", "md_thrawn", "weequay",
+	"stormtrooper", "md_deathtrooper", "md_shoretrooper", "md_darktrooper", "md_gideon", "stormie_tfa", "impworker",
+	"md_mother_talzin", "md_cadbane", "md_durge", "md_jango", "boba_fett_esb", "md_mando_maul3", "md_mandalore_ultimate",
+	"md_neocrusader_red", "md_hk47", "bxdroid", "human_merc", "Daine",
+};
+
+#define MD_RANDOM_NPC(fn, table) \
+void fn(gentity_t* self) \
+{ \
+	self->NPC_type = (char*)table[Q_irand(0, ARRAY_LEN(table) - 1)]; \
+	SP_NPC_spawner(self); \
+}
+MD_RANDOM_NPC(SP_NPC_md_lightside_jedi1_random, md_random_lightside_jedi1)
+MD_RANDOM_NPC(SP_NPC_md_lightside_jedi2_random, md_random_lightside_jedi2)
+MD_RANDOM_NPC(SP_NPC_md_lightside_gunners_random, md_random_lightside_gunners)
+MD_RANDOM_NPC(SP_NPC_md_darkside_sith1_random, md_random_darkside_sith1)
+MD_RANDOM_NPC(SP_NPC_md_darkside_sith2_random, md_random_darkside_sith2)
+MD_RANDOM_NPC(SP_NPC_md_darkside_gunners_random, md_random_darkside_gunners)
+
+void SP_NPC_Projection_far(gentity_t* self)
+{
+	self->NPC_type = "projection_far";
+
+	SP_NPC_spawner(self);
+}
+
+void SP_NPC_Projection_near(gentity_t* self)
+{
+	self->NPC_type = "projection_near";
+
+	SP_NPC_spawner(self);
+}
+
+void SP_NPC_Projection_close(gentity_t* self)
+{
+	self->NPC_type = "projection_close";
+
+	SP_NPC_spawner(self);
+}
+
+void SP_NPC_Ragnos(gentity_t* self)
+{
+	self->NPC_type = "Ragnos";
+
+	SP_NPC_spawner(self);
+}
+
 /*QUAKED NPC_Cultist(1 0 0) (-16 -16 -24) (16 16 40) SABER GRIP LIGHTNING DRAIN CEILING CINEMATIC NOTSOLID STARTINSOLID SHY
 
 Cultist uses a blaster and force powers.  40 health.
@@ -3841,10 +3933,10 @@ SHY - Spawner is shy
 static char* NPC_OutcastType(char* type)
 {
 	static const char* jk2[][2] = {
-		{ "rockettrooper", "rockettrooper_jk2" }, { "stofficeralt", "stofficeralt_jk2" },
-		{ "stcommander", "stcommander_jk2" }, { "stofficer", "stofficer_jk2" }, { "StormTrooper", "StormTrooper_jk2" },
-		{ "StormTrooper2", "StormTrooper2_jk2" }, { "stormpilot", "stormpilot_jk2" }, { "stormpilot2", "stormpilot_jk2" },
-		{ "ImpOfficer", "ImpOfficer_jk2" }, { "ImpCommander", "ImpCommander_jk2" }, { "Imperial", "Imperial_jk2" }
+		{ "rockettrooper", "rockettrooper_jk2" },{ "stofficeralt", "stofficeralt_jk2" },
+		{ "stcommander", "stcommander_jk2" },{ "stofficer", "stofficer_jk2" },{ "StormTrooper", "StormTrooper_jk2" },
+		{ "StormTrooper2", "StormTrooper2_jk2" },{ "stormpilot", "stormpilot_jk2" },{ "stormpilot2", "stormpilot_jk2" },
+		{ "ImpOfficer", "ImpOfficer_jk2" },{ "ImpCommander", "ImpCommander_jk2" },{ "Imperial", "Imperial_jk2" }
 	};
 	char mapname[MAX_QPATH] = { 0 };
 	int i = 0;
@@ -5659,10 +5751,10 @@ static qboolean G_AmbientReadFile(void);
 static void G_AmbientSize(ambientSlot_t* slot)
 {
 	static const struct { const char* type; float half, height; } sizes[] = {
-		{ "rancor", 72.0f, 150.0f }, { "mutant_rancor", 72.0f, 150.0f }, { "wampa", 40.0f, 110.0f },
-		{ "howler", 24.0f, 56.0f }, { "minemonster", 24.0f, 48.0f }, { "mouse", 16.0f, 32.0f },
-		{ "gonk", 16.0f, 40.0f }, { "r2d2", 16.0f, 48.0f }, { "r5d2", 16.0f, 48.0f },
-		{ "probe", 24.0f, 48.0f }, { "interrogator", 16.0f, 32.0f }, { "sentry", 24.0f, 48.0f },
+		{ "rancor", 72.0f, 150.0f },{ "mutant_rancor", 72.0f, 150.0f },{ "wampa", 40.0f, 110.0f },
+		{ "howler", 24.0f, 56.0f },{ "minemonster", 24.0f, 48.0f },{ "mouse", 16.0f, 32.0f },
+		{ "gonk", 16.0f, 40.0f },{ "r2d2", 16.0f, 48.0f },{ "r5d2", 16.0f, 48.0f },
+		{ "probe", 24.0f, 48.0f },{ "interrogator", 16.0f, 32.0f },{ "sentry", 24.0f, 48.0f },
 	};
 	int i = 0;
 
@@ -5703,7 +5795,7 @@ static void G_AmbientAddSlot(const char* line)
 		return;
 	}
 	slot = &ambientSlots[numAmbientSlots];
-	memset(slot, 0, sizeof *slot);
+	memset(slot, 0, sizeof * slot);
 	Q_strncpyz(slot->npcType, words[0], sizeof slot->npcType);
 	slot->count = 1;
 	for (i = 1; i < n; i++)
@@ -5810,7 +5902,7 @@ static void G_AmbientAddSound(const char* line)
 		return;
 	}
 	snd = &ambientSounds[numAmbientSounds];
-	memset(snd, 0, sizeof *snd);
+	memset(snd, 0, sizeof * snd);
 	snd->minMs = (n > 1 ? atoi(words[1]) : 30) * 1000;
 	snd->maxMs = (n > 2 ? atoi(words[2]) : 90) * 1000;
 	snd->minMs = snd->minMs < 2000 ? 2000 : snd->minMs;
@@ -5837,7 +5929,7 @@ static void G_AmbientAddEffect(const char* line)
 		return;
 	}
 	fx = &ambientEffects[numAmbientEffects];
-	memset(fx, 0, sizeof *fx);
+	memset(fx, 0, sizeof * fx);
 	fx->count = n > 1 ? atoi(words[1]) : 3;
 	fx->count = fx->count < 1 ? 1 : fx->count > MAX_AMBIENT_EFFECT_SPOTS ? MAX_AMBIENT_EFFECT_SPOTS : fx->count;
 	fx->minMs = (n > 2 ? atoi(words[2]) : 4) * 1000;
@@ -5926,7 +6018,7 @@ static void G_AmbientAddFlyby(const char* line)
 		timeWord = 2;
 	}
 	fb = &ambientFlybys[numAmbientFlybys];
-	memset(fb, 0, sizeof *fb);
+	memset(fb, 0, sizeof * fb);
 	fb->model = AMB_MODEL_INDEX(model);
 	fb->loopSound = G_SoundIndex(va("%s/loop.wav", sounds));
 	fb->passSound = G_SoundIndex(va("%s/flyby.mp3", sounds));
@@ -6037,7 +6129,7 @@ static void G_AmbientFromCvars(void)
 		{
 			continue;
 		}
-		memset(slot, 0, sizeof *slot);
+		memset(slot, 0, sizeof * slot);
 		Q_strncpyz(slot->npcType, pitCreatures[t].npcType, sizeof slot->npcType);
 		slot->count = 1;
 		if (pitCreatures[t].countCvar)

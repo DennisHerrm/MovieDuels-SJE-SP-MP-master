@@ -1574,7 +1574,7 @@ static void R_Register(void)
 	r_dynamicGlowSoft = ri.Cvar_Get("r_dynamicGlowSoft", "1", CVAR_ARCHIVE, "");
 	r_dynamicGlowWidth = ri.Cvar_Get("r_dynamicGlowWidth", "320", CVAR_ARCHIVE | CVAR_LATCH, "");
 	r_dynamicGlowHeight = ri.Cvar_Get("r_dynamicGlowHeight", "240", CVAR_ARCHIVE | CVAR_LATCH, "");
-	r_dynamicGlowBloom = ri.Cvar_Get("r_dynamicGlowBloom", "0.0", CVAR_ARCHIVE, "");
+	r_dynamicGlowBloom = ri.Cvar_Get("r_dynamicGlowBloom", "0.2", CVAR_ARCHIVE, "");
 	ri.Cvar_CheckRange(r_dynamicGlowBloom, 0.f, 2.f, qfalse);
 
 	r_debugContext = ri.Cvar_Get("r_debugContext", "0", CVAR_LATCH, "");

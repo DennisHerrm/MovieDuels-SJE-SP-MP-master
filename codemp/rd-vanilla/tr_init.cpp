@@ -966,7 +966,7 @@ byte* RB_ReadPixels(const int x, const int y, const int width, const int height,
 	const int padwidth = PAD(linelen, packAlign);
 
 	// Allocate a few more bytes so that we can choose an alignment we like
-	auto buffer = static_cast<byte*>(Hunk_AllocateTempMemory(padwidth * height + *offset + packAlign - 1));
+	auto buffer = static_cast<byte*>(Hunk_AllocateTempMemory(static_cast<size_t>(padwidth) * height + *offset + packAlign - 1));
 
 	const auto bufstart = static_cast<byte*>(PADP(reinterpret_cast<intptr_t>(buffer) + *offset, packAlign));
 	qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, bufstart);
@@ -1023,7 +1023,7 @@ static void R_TakeScreenshot(const int x, const int y, const int width, const in
 		srcptr += padlen;
 	}
 
-	const size_t memcount = linelen * height;
+	const size_t memcount = static_cast<size_t>(linelen) * height;
 
 	// gamma correct
 	if (glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
@@ -1058,7 +1058,7 @@ static void R_TakeScreenshotJPEG(const int x, const int y, const int width, cons
 	int padlen = 0;
 
 	byte* buffer = RB_ReadPixels(x, y, width, height, &offset, &padlen);
-	const size_t memcount = (width * 3 + padlen) * height;
+	const size_t memcount = (static_cast<size_t>(width) * 3 + padlen) * height;
 
 	// gamma correct
 	if (glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
@@ -1278,7 +1278,7 @@ const void* RB_TakeVideoFrameCmd(const void* data)
 
 	qglGetIntegerv(GL_PACK_ALIGNMENT, &pack_align);
 
-	const size_t linelen = cmd->width * 3;
+	const size_t linelen = static_cast<size_t>(cmd->width) * 3;
 
 	// Alignment stuff for glReadPixels
 	const int padwidth = PAD(linelen, pack_align);
@@ -1292,7 +1292,7 @@ const void* RB_TakeVideoFrameCmd(const void* data)
 	qglReadPixels(0, 0, cmd->width, cmd->height, GL_RGB,
 		GL_UNSIGNED_BYTE, c_buf);
 
-	size_t memcount = padwidth * cmd->height;
+	size_t memcount = static_cast<size_t>(padwidth) * cmd->height;
 
 	// gamma correct
 	if (glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
@@ -1676,7 +1676,7 @@ static void R_Register()
 	r_DynamicGlowSoft = ri.Cvar_Get("r_DynamicGlowSoft", "1", CVAR_ARCHIVE_ND, "");
 	r_DynamicGlowWidth = ri.Cvar_Get("r_DynamicGlowWidth", "320", CVAR_ARCHIVE_ND | CVAR_LATCH, "");
 	r_DynamicGlowHeight = ri.Cvar_Get("r_DynamicGlowHeight", "240", CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	r_dynamicGlowBloom = ri.Cvar_Get("r_dynamicGlowBloom", "0.0", CVAR_ARCHIVE, "Bloom: bright parts of the scene glow (0 = off, up to 2)");
+	r_dynamicGlowBloom = ri.Cvar_Get("r_dynamicGlowBloom", "0.2", CVAR_ARCHIVE, "Bloom: bright parts of the scene glow (0 = off, up to 2)");
 	ri.Cvar_CheckRange(r_dynamicGlowBloom, 0.f, 2.f, qfalse);
 	r_dynamicGlowBloomThreshold = ri.Cvar_Get("r_dynamicGlowBloomThreshold", "0.65", CVAR_ARCHIVE_ND, "Bloom: brightness (0-0.95) above which the scene blooms");
 	ri.Cvar_CheckRange(r_dynamicGlowBloomThreshold, 0.f, 0.95f, qfalse);
@@ -1993,50 +1993,49 @@ void RE_Shutdown(qboolean destroyWindow, qboolean restarting)
 	for (size_t i = 0; i < numCommands; i++)
 		ri.Cmd_RemoveCommand(commands[i].cmd);
 
-	if (r_DynamicGlow && r_DynamicGlow->integer)
+	// The glow / scene / blur shaders and textures are made on every init whatever r_dynamicglow is,
+	// so they are released whatever it is now too (OpenJK PR #1373, Defiant88: they leaked otherwise)
+	// Release the Glow Vertex Shader.
+	if (tr.glowVShader)
 	{
-		// Release the Glow Vertex Shader.
-		if (tr.glowVShader)
-		{
-			qglDeleteProgramsARB(1, &tr.glowVShader);
-		}
-
-		// Release Pixel Shader.
-		if (tr.glowPShader)
-		{
-			if (qglCombinerParameteriNV)
-			{
-				// Release the Glow Regcom call list.
-				qglDeleteLists(tr.glowPShader, 1);
-			}
-			else if (qglGenProgramsARB)
-			{
-				// Release the Glow Fragment Shader.
-				qglDeleteProgramsARB(1, &tr.glowPShader);
-			}
-		}
-
-		if (tr.gammaCorrectVtxShader)
-		{
-			qglDeleteProgramsARB(1, &tr.gammaCorrectVtxShader);
-		}
-
-		if (tr.gammaCorrectPxShader)
-		{
-			qglDeleteProgramsARB(1, &tr.gammaCorrectPxShader);
-		}
-
-		// Release the scene glow texture.
-		qglDeleteTextures(1, &tr.screenGlow);
-
-		// Release the scene texture.
-		qglDeleteTextures(1, &tr.sceneImage);
-
-		qglDeleteTextures(1, &tr.gammaCorrectLUTImage);
-
-		// Release the blur texture.
-		qglDeleteTextures(1, &tr.blurImage);
+		qglDeleteProgramsARB(1, &tr.glowVShader);
 	}
+
+	// Release Pixel Shader.
+	if (tr.glowPShader)
+	{
+		if (qglCombinerParameteriNV)
+		{
+			// Release the Glow Regcom call list.
+			qglDeleteLists(tr.glowPShader, 1);
+		}
+		else if (qglGenProgramsARB)
+		{
+			// Release the Glow Fragment Shader.
+			qglDeleteProgramsARB(1, &tr.glowPShader);
+		}
+	}
+
+	if (tr.gammaCorrectVtxShader)
+	{
+		qglDeleteProgramsARB(1, &tr.gammaCorrectVtxShader);
+	}
+
+	if (tr.gammaCorrectPxShader)
+	{
+		qglDeleteProgramsARB(1, &tr.gammaCorrectPxShader);
+	}
+
+	// Release the scene glow texture.
+	qglDeleteTextures(1, &tr.screenGlow);
+
+	// Release the scene texture.
+	qglDeleteTextures(1, &tr.sceneImage);
+
+	qglDeleteTextures(1, &tr.gammaCorrectLUTImage);
+
+	// Release the blur texture.
+	qglDeleteTextures(1, &tr.blurImage);
 
 	// SJE: release the bloom program (created whatever r_dynamicglow is set to)
 	if (tr.bloomPShader && qglDeleteProgramsARB)

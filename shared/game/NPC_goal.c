@@ -31,7 +31,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_navigator.h"
 #endif
 
-
 //b_goal.cpp
 
 extern qboolean FlyingCreature(const gentity_t* ent);

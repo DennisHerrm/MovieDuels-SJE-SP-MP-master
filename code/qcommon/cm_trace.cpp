@@ -830,7 +830,7 @@ void CM_CalcExtents(const vec3_t start, const vec3_t end, const traceWork_t * tw
 CM_BoxTrace
 ==================
 */
-static void CM_BoxTraceActual(trace_t* results, const vec3_t start, const vec3_t end,
+static void CM_BoxTraceActual(trace_t * results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	clipHandle_t model, int brushmask);
 
@@ -875,7 +875,7 @@ void CM_BoxTrace(trace_t * results, const vec3_t start, const vec3_t end,
 	CM_BoxTraceActual(results, start, end, mins, maxs, model, brushmask);
 }
 
-static void CM_BoxTraceActual(trace_t* results, const vec3_t start, const vec3_t end,
+static void CM_BoxTraceActual(trace_t * results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	const clipHandle_t model, const int brushmask)
 {

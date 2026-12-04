@@ -134,6 +134,7 @@ enum //# item_e
 	INV_CLOAK,
 	INV_BARRIER,
 	INV_GRAPPLEHOOK,
+	INV_SHIELDWALL, // the MP portable shield (item_shield, 2026-12-03)
 
 	INV_MAX // Be sure to update MAX_INVENTORY
 };

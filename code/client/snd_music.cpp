@@ -735,7 +735,7 @@ const char* Music_GetFileNameForState(MusicState_e eMusicState)
 		p_music_file = Music_GetBaseMusicFile(eBGRNDTRACK_ACTION);
 		if (p_music_file)
 		{
-			const size_t iTransNum = eMusicState - eBGRNDTRACK_ACTIONTRANS0;
+			const size_t iTransNum = static_cast<size_t>(eMusicState) - eBGRNDTRACK_ACTIONTRANS0;
 			if (iTransNum < p_music_file->MusicExitPoints.size())
 			{
 				return Music_BuildFileName(p_music_file->MusicExitPoints[iTransNum].sNextFile.c_str(), eMusicState);
@@ -751,7 +751,7 @@ const char* Music_GetFileNameForState(MusicState_e eMusicState)
 		p_music_file = Music_GetBaseMusicFile(eBGRNDTRACK_EXPLORE);
 		if (p_music_file)
 		{
-			const size_t iTransNum = eMusicState - eBGRNDTRACK_EXPLORETRANS0;
+			const size_t iTransNum = static_cast<size_t>(eMusicState) - eBGRNDTRACK_EXPLORETRANS0;
 			if (iTransNum < p_music_file->MusicExitPoints.size())
 			{
 				return Music_BuildFileName(p_music_file->MusicExitPoints[iTransNum].sNextFile.c_str(), eMusicState);

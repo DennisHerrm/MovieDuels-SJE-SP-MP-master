@@ -7391,7 +7391,7 @@ static void CG_DrawPlayerShield(const centity_t* cent, vec3_t origin)
 	ent.origin[2] += 10.0;
 	AnglesToAxis(cent->damageAngles, ent.axis);
 
-	int alpha = 255.0f * ((cent->damageTime - cg.time) / MIN_SHIELD_TIME) + Q_flrand(0.1f, 1.0f) * 16;
+	int alpha = 255.0f * (((double)cent->damageTime - cg.time) / MIN_SHIELD_TIME) + Q_flrand(0.1f, 1.0f) * 16;
 	if (alpha > 255)
 		alpha = 255;
 

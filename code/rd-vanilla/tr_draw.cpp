@@ -173,7 +173,7 @@ void RE_GetScreenShot(byte* buffer, const int w, const int h)
 
 	R_SyncRenderThread();	// r_smp: GL here on the main thread
 	byte* source = RB_ReadPixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, &offset, &padlen);
-	const size_t memcount = (glConfig.vidWidth * 3 + padlen) * glConfig.vidHeight;
+	const size_t memcount = (static_cast<size_t>(glConfig.vidWidth) * 3 + padlen) * glConfig.vidHeight;
 
 	// gamma correct
 	if (glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
@@ -629,7 +629,7 @@ qboolean RE_ProcessDissolve(void)
 
 			case eDISSOLVE_CIRCULAR_IN:
 			{
-				float f_diag_zoom = static_cast<float>(Dissolve.iWidth) * 0.8 * (100 - i_dissolve_percentage) / 100.0f;
+				float f_diag_zoom = static_cast<float>(Dissolve.iWidth) * 0.8 * (static_cast<double>(100) - i_dissolve_percentage) / 100.0f;
 
 				//
 				// blit circular graphic...

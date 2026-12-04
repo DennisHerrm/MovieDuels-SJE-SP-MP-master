@@ -272,7 +272,6 @@ static struct
 	uint64_t surfDiffs;		// ... of which differed (must stay 0)
 } g2Fast;
 
-
 class CBoneCache;
 // kjk Q-0080: mixing two bone matrices value by value shrinks a bone turned far between them (to nothing at
 // half a turn), so the hand tag and the blade swing wide of where the bone really points. Mix the turn as a

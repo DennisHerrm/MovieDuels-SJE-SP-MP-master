@@ -94,7 +94,7 @@ using cbrush_t = struct cbrush_s
 	unsigned short numsides;
 	unsigned short boundsUsable; // cm_accel: bounds[] really contain the brush (first six sides are the axial planes)
 	int checkcount; // to avoid repeated testings (int: clipMap_t::checkcount is an int and passes 65535 within
-					// seconds; the 16-bit copy never matched after that, so shared brushes were tested again)
+	// seconds; the 16-bit copy never matched after that, so shared brushes were tested again)
 };
 
 class CCMShader

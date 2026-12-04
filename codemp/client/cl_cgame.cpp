@@ -273,7 +273,7 @@ void CL_ConfigstringModified(void)
 
 		// append it to the gameState string buffer
 		cl.gameState.stringOffsets[i] = cl.gameState.dataCount;
-		Com_Memcpy(cl.gameState.stringData + cl.gameState.dataCount, dup, len + 1);
+		Com_Memcpy(cl.gameState.stringData + cl.gameState.dataCount, dup, static_cast<size_t>(len) + 1);
 		cl.gameState.dataCount += len + 1;
 	}
 
@@ -591,7 +591,7 @@ void CL_InitCGame(void)
 
 	const int t2 = Sys_Milliseconds();
 
-	Com_Printf("CL_InitCGame: %5.2f seconds\n", (t2 - t1) / 1000.0);
+	Com_Printf("CL_InitCGame: %5.2f seconds\n", (static_cast<double>(t2) - t1) / 1000.0);
 
 	// have the renderer touch all its images, so they are present
 	// on the card even if the driver does deferred loading

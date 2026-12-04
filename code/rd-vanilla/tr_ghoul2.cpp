@@ -2545,8 +2545,6 @@ static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& r
 		bc.mFastMode = fast;
 	}
 
-	
-
 	//rww - RAGDOLL_BEGIN
 	if (HackadelicOnClient)
 	{
@@ -3363,7 +3361,7 @@ static bool R_StencilShadowAllowed(const trRefEntity_t* ent)
 		else
 		{
 			std::nth_element(d.begin(), d.begin() + (maxN - 1), d.end());
-			limitSq = d[maxN - 1];
+			limitSq = d[static_cast<size_t>(maxN) - 1];
 		}
 	}
 	return DistanceSquared(ent->e.origin, tr.viewParms.ori.origin) <= limitSq;
@@ -5251,7 +5249,7 @@ static void RB_G2PreSkinGroups(const int begin, const int end)
 {
 	for (int gi = begin; gi < end; gi++)
 	{
-		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[gi + 1]; i++)
+		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[static_cast<size_t>(gi) + 1]; i++)
 		{
 			g2PreSurf_t& ps = s_g2PreSurfs[i];
 			const mdxmSurface_t* surface = ps.surf->surfaceData;
@@ -5346,7 +5344,7 @@ void RB_G2PrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		s_g2PreIndex[ps.surf] = i;
 		ps.vertOfs = totalVerts;
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -5473,7 +5471,7 @@ void R_G2SmpPrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		g2PreSurf_t& ps = s_g2PreSurfs[i];
 		ps.vertOfs = static_cast<int>(totalVerts);
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -6149,13 +6147,13 @@ static void RB_MeshClothFoldsClear()
 }
 static const float MC_FOLD_LO = 0.02f;	// valley measure (beyond the bind shape's) from which a point is darkened ...
 static const float MC_FOLD_HI = 0.22f;	// ... and at which it is darkened in full (running capes: a tenth of the points are over 0.15,
-										// one in a hundred over 0.3 - measured on Dooku, Vader and the Mandalorian)
+// one in a hundred over 0.3 - measured on Dooku, Vader and the Mandalorian)
 
 static float MC_FoldValley(const mcFold_t& f, const int g, const float* gp, const float* gn)
 {
 	const float* p = &gp[static_cast<size_t>(g) * 3], * n = &gn[static_cast<size_t>(g) * 3];
 	float h = 0.0f, len = 0.0f;
-	for (int k = f.start[g]; k < f.start[g + 1]; k++)
+	for (int k = f.start[g]; k < f.start[static_cast<size_t>(g) + 1]; k++)
 	{
 		const float* q = &gp[static_cast<size_t>(f.nb[k]) * 3];
 		const float d[3] = { q[0] - p[0], q[1] - p[1], q[2] - p[2] };
@@ -6366,36 +6364,36 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 	static int hKey[HS], hVal[HS], hUsed[HS];
 	int nUsed = 0;
 	auto edgePoint = [&](const int a, const int b) -> glIndex_t
-	{
-		const int la = a - firstVert, lb = b - firstVert;
-		const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
-		unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
-		while (hKey[h])
 		{
-			if (hKey[h] == key)
+			const int la = a - firstVert, lb = b - firstVert;
+			const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
+			unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
+			while (hKey[h])
 			{
-				return static_cast<glIndex_t>(hVal[h]);
+				if (hKey[h] == key)
+				{
+					return static_cast<glIndex_t>(hVal[h]);
+				}
+				h = (h + 1) & (HS - 1);
 			}
-			h = (h + 1) & (HS - 1);
-		}
-		const int v = tess.numVertexes++;
-		MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
-		tess.xyz[v][3] = tess.xyz[a][3];
-		tess.normal[v][3] = tess.normal[a][3];
-		if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds
-		{
-			tess.clothShade[v] = static_cast<byte>((tess.clothShade[a] + tess.clothShade[b] + 1) >> 1);
-		}
-		for (int s = 0; s < NUM_TEX_COORDS; s++)
-		{
-			tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
-			tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
-		}
-		hKey[h] = key;
-		hVal[h] = v;
-		hUsed[nUsed++] = static_cast<int>(h);
-		return static_cast<glIndex_t>(v);
-	};
+			const int v = tess.numVertexes++;
+			MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
+			tess.xyz[v][3] = tess.xyz[a][3];
+			tess.normal[v][3] = tess.normal[a][3];
+			if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds
+			{
+				tess.clothShade[v] = static_cast<byte>((tess.clothShade[a] + tess.clothShade[b] + 1) >> 1);
+			}
+			for (int s = 0; s < NUM_TEX_COORDS; s++)
+			{
+				tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
+				tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
+			}
+			hKey[h] = key;
+			hVal[h] = v;
+			hUsed[nUsed++] = static_cast<int>(h);
+			return static_cast<glIndex_t>(v);
+		};
 	glIndex_t* out = &tess.indexes[firstIndex];
 	for (int i = 0; i + 2 < n3; i += 3)
 	{

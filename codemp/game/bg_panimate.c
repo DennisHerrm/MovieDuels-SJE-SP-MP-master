@@ -7520,7 +7520,7 @@ static void BG_SetAnimFinal(playerState_t* ps, const animation_t* animations, co
 					}
 					else
 					{
-						ps->torsoTimer = (int)((animations[anim].numFrames - 1) * fabs((float)animations[anim].frameLerp) * (1.0f / editAnimSpeed));
+						ps->torsoTimer = (int)(((double)animations[anim].numFrames - 1) * fabs((float)animations[anim].frameLerp) * (1.0f / editAnimSpeed));
 					}
 
 					if (ps->torsoTimer > 1)
@@ -7577,7 +7577,7 @@ setAnimLegs:
 					}
 					else
 					{
-						ps->legsTimer = (int)((animations[anim].numFrames - 1) * fabs((float)animations[anim].frameLerp) * (1.0f / editAnimSpeed));
+						ps->legsTimer = (int)(((double)animations[anim].numFrames - 1) * fabs((float)animations[anim].frameLerp) * (1.0f / editAnimSpeed));
 					}
 
 					if (ps->legsTimer > 1)
@@ -8288,7 +8288,7 @@ float BG_GetSelfTorsoAnimPoint(const playerState_t* ps, const int animSetIndex)
 		}
 		else
 		{
-			attackAnimLength = (anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / animSpeedFactor);
+			attackAnimLength = ((double)anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / animSpeedFactor);
 		}
 
 		if (attackAnimLength > 1.0f)
@@ -8375,7 +8375,7 @@ float BG_GetLegsAnimPoint(const playerState_t* ps, const int animSetIndex)
 		}
 		else
 		{
-			attackAnimLength = (anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / animSpeedFactor);
+			attackAnimLength = ((double)anim->numFrames - 1) * fabs(anim->frameLerp) * (1.0f / animSpeedFactor);
 		}
 
 		if (attackAnimLength > 1.0f)
