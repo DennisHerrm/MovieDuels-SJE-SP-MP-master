@@ -6706,6 +6706,15 @@ qboolean BG_AnimSetIsHumanoidLike(const int animIndex)
 	return animIndex <= 1 || BG_AnimSetIsHumanoid(animIndex) ? qtrue : qfalse; // as the old "<= 1" checks
 }
 
+// The gonk's own set (models/players/gonk/animation.cfg). In SP every gonk has CLASS_GONK, also the player (the gonk's NPC
+// file); in MP a player or bot drawn as the gonk has no NPC class and the class of the class menu, so its set tells it
+qboolean BG_AnimSetIsGonk(const int animIndex)
+{
+	static const char gonkSet[] = "models/players/gonk/";
+	return animIndex > 0 && animIndex < MAX_ANIM_FILES && !Q_stricmpn(bgAllAnims[animIndex].filename, gonkSet,
+		(int)strlen(gonkSet)) ? qtrue : qfalse;
+}
+
 // The NPC class whose (odd) bone layout this skeleton has, for the class-keyed bone code (BG_ClassHasBadBones and
 // BG_BoneOrientationsForClass). NPCs: their class, as before. Players and bots have no NPC class: the skeleton they
 // were given decides (rockettrooper, droideka...).

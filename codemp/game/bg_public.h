@@ -2270,6 +2270,7 @@ qboolean BG_ModelUsesHumanoidGLA(const char* model);		// bg_skeleton.c: the mode
 // MovieDuels: per anim set skeleton info (bg_panimate.c, game + cgame)
 qboolean BG_AnimSetIsHumanoid(int animIndex);		// slot 0, or a set whose skeleton has the humanoid bones (was: index == 0)
 qboolean BG_AnimSetIsHumanoidLike(int animIndex);	// the above, or the rockettrooper slot 1 (was: index <= 1)
+qboolean BG_AnimSetIsGonk(int animIndex);			// the gonk's own set (a player / bot drawn as the gonk)
 int		BG_SkeletonClass(int NPC_class, int animIndex);	// the NPC class whose bone layout the skeleton has (players: from the anim set)
 int		BG_ResolveOwnSkelAnim(const animation_t* animations, int anim, qboolean legs); // own-skeleton sets: the anim it plays for anim
 int		BG_AnimSetSkelClass(const animation_t* animations); // skelClass of the set these anims belong to (CLASS_NONE if unknown)

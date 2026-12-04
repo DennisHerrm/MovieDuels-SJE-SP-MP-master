@@ -15742,10 +15742,12 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 	if (PM_MoveClass(CLASS_ATST, -1) || PM_MoveClass(CLASS_RANCOR, BCLASS_RANCOR) || PM_MoveClass(CLASS_WAMPA, BCLASS_WAMPA)
 		|| PM_MoveClass(CLASS_DROIDEKA, BCLASS_DROIDEKA) || PM_MoveClass(CLASS_GALAKMECH, -1) || PM_MoveClass(CLASS_SBD, BCLASS_SBD)
 		|| PM_MoveClass(CLASS_JAWA, BCLASS_JAWA) || PM_MoveClass(CLASS_HAZARD_TROOPER, -1) || PM_MoveClass(CLASS_SAND_CREATURE, -1)
-		|| PM_MoveClass(CLASS_VEHICLE, -1) || PM_MoveClass(CLASS_GONK, -1)
+		|| PM_MoveClass(CLASS_VEHICLE, -1) || PM_MoveClass(CLASS_GONK, -1) || BG_AnimSetIsGonk(pm_entSelf->localAnimIndex)
 		|| PM_IsCreatureOf(CLASS_WAMPA, BCLASS_WAMPA) || PM_IsCreatureOf(CLASS_RANCOR, BCLASS_RANCOR))
 	{
-		return -1; // (the gonk: the one creature set with side steps of its own - it moves as before, as every creature)
+		// (the gonk: the one creature set with side steps of its own - it moves as before, as every creature; a player
+		// or bot drawn as the gonk too, as SP's player gonk, which has CLASS_GONK from its NPC file)
+		return -1;
 	}
 	if (pm->ps->m_iVehicleNum || pm->ps->weapon == WP_BRYAR_OLD)
 	{
