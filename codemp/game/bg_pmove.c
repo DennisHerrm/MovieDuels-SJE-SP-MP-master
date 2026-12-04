@@ -13809,6 +13809,13 @@ qboolean BG_GunStanceStanding(const playerState_t* ps, const bgEntity_t* ent, co
 	{
 		return qfalse;
 	}
+	// a force hand anim (push, pull, mind trick, a taunt, held by a grip, a knockdown...): MP plays these in PM_Weapon
+	// from forceHandExtend, inside the stance's lock - the lock ate them and the stance stood on (SP sets them from the
+	// game code, outside the lock). HANDEXTEND_WEAPONREADY too: Raven's raise clip after it, as before
+	if (ps->forceHandExtend != HANDEXTEND_NONE)
+	{
+		return qfalse;
+	}
 	if (!PM_StandingAnim(ps->legsAnim) && !BG_GunStancePoseAnim(ps->legsAnim) && !BG_GunStanceTimedAnim(ps->legsAnim))
 	{
 		return qfalse; // a landing, a kick, a special move: as before, until the legs stand
