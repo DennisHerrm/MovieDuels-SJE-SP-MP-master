@@ -3013,7 +3013,8 @@ static void DoGripLimbMP(gentity_t* self, gentity_t* limb, const forcePowers_t f
 		to[2] = hand[2]; // lifted first: never under his hand while it is held
 	}
 	G_LimbHoldMP(limb, to);
-	limb->s.heldByClient = self->s.number + 1; // (the clients' limp joints: a held part's swing dies down, cg_limbbody.c)
+	limb->s.heldByClient = self->s.number < MAX_CLIENTS ? self->s.number + 1 : 0; // (the clients' limp joints: a held part's
+	// swing dies down, cg_limbbody.c; a client number only: the field has 6 bits, DH 2026-12-04)
 }
 
 // Force Grip takes the part or dead body near his aim (WP_GripFindNearMP)
@@ -9644,6 +9645,13 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 	if (target && (G_LimbIsPartMP(target) || (target->client && target->health <= 0)))
 	{
 		// a cut-off body part or a dead body (DH 2026-12-03): held as Force Grip holds it, while the key is held
+		if (self->s.number >= MAX_CLIENTS || self->r.svFlags & SVF_BOT)
+		{
+			// DH 2026-12-04: players only (as Force Grip's corpse branch, DoGripAction): an NPC or bot whose living
+			// target died in his Grasp lets it go
+			WP_ForcePowerStop(self, FP_GRASP);
+			return;
+		}
 		WP_ForceArcRelease(self); // (DH 2026-12-04: the level 3 arc's others go - the one they were caught with has died or
 		// been cut; they floated stiff until he let go, and level 3 has no time limit)
 		if (!(cmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_GRASP || self->client->ps.fd.forcePower < 1

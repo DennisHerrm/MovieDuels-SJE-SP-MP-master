@@ -6135,9 +6135,11 @@ static void G_HeldBodyGripToPieceMP(const gentity_t* ent, const gentity_t* piece
 	for (i = 0; i < level.num_entities && i < ENTITYNUM_WORLD; i++)
 	{
 		gentity_t* holder = &g_entities[i];
-		if (!holder->inuse || !holder->client || holder == ent)
+		if (!holder->inuse || !holder->client || holder == ent
+			|| holder->s.number >= MAX_CLIENTS || holder->r.svFlags & SVF_BOT)
 		{
-			continue;
+			continue; // (DH 2026-12-04: players only, as 8e07421 takes parts and bodies: an NPC or bot that holds him keeps
+			// the body - dead now, its grip ends -; s.heldByClient has room for client numbers only)
 		}
 		if (holder->client->ps.fd.forcePowersActive & 1 << FP_GRIP && holder->client->ps.fd.forceGripentity_num == ent->s.number)
 		{
