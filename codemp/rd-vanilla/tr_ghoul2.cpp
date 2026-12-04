@@ -5192,9 +5192,12 @@ void R_MeshClothLoadConfig()
 	}
 }
 
+static void RB_MeshClothFoldsClear();	// SJE r_meshClothFolds
+
 void R_MeshClothShutdown()
 {
 	MC_Clear();
+	RB_MeshClothFoldsClear();	// SJE r_meshClothFolds: its per-surface data go with the models
 	MC_WindZonesClear();	// SJE r_meshClothFans: the zones belong to a map (the cgame sends them again)
 }
 
@@ -8130,6 +8133,193 @@ static int RB_SaberSliceSurface(const CRenderableSurface* surf, const mdxmSurfac
 	return nextVert;
 }
 
+// SJE r_meshClothFolds (0.5; 0 = off; as the SP renderer): mesh cloth darkens the valleys of its folds. A coarse cape has too few points for
+// its folds to shade themselves: lit by the vertex normals alone, a fold between two points is a soft gradient at best,
+// and in ambient light nothing at all. Each point is shaded by how deep it lies in a valley of the cloth as it is drawn -
+// the mean height of its neighbours over its tangent plane, as a part of their distance (a curvature measure, as in
+// cavity shading) - beyond what the model's own bind shape has there (painted folds are not darkened twice): from
+// MC_FOLD_LO on, up to this much darker at MC_FOLD_HI. Points with the same place in the model (texture seams) count
+// as one. Drawing only; the shade is one byte per vertex in tess (ComputeColors multiplies the stage colours by it).
+struct mcFold_t
+{
+	std::vector<int> group;		// per vertex: its group (vertices at the same bind place)
+	std::vector<int> start, nb;	// per group: where its neighbour groups start in nb (+ 1 entry)
+	std::vector<float> bind;	// per group: the bind shape's valley measure
+};
+static std::unordered_map<const mdxmSurface_t*, mcFold_t> s_mcFold;
+static cvar_t* mc_folds = nullptr;
+static void RB_MeshClothFoldsClear()
+{
+	s_mcFold.clear();
+}
+static const float MC_FOLD_LO = 0.02f;	// valley measure (beyond the bind shape's) from which a point is darkened ...
+static const float MC_FOLD_HI = 0.22f;	// ... and at which it is darkened in full (running capes: a tenth of the points are over 0.15,
+										// one in a hundred over 0.3 - measured on Dooku, Vader and the Mandalorian)
+
+static float MC_FoldValley(const mcFold_t& f, const int g, const float* gp, const float* gn)
+{
+	const float* p = &gp[static_cast<size_t>(g) * 3], * n = &gn[static_cast<size_t>(g) * 3];
+	float h = 0.0f, len = 0.0f;
+	for (int k = f.start[g]; k < f.start[g + 1]; k++)
+	{
+		const float* q = &gp[static_cast<size_t>(f.nb[k]) * 3];
+		const float d[3] = { q[0] - p[0], q[1] - p[1], q[2] - p[2] };
+		h += n[0] * d[0] + n[1] * d[1] + n[2] * d[2];
+		len += sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+	}
+	return len > 1e-4f ? h / len : 0.0f;
+}
+
+// group positions and unit normals from per-vertex data (stride floats apart)
+static void MC_FoldGather(const mcFold_t& f, const int numGroups, const float* xyz, const float* nrm, const int stride, std::vector<float>& gp, std::vector<float>& gn)
+{
+	gp.assign(static_cast<size_t>(numGroups) * 3, 0.0f);
+	gn.assign(static_cast<size_t>(numGroups) * 3, 0.0f);
+	static std::vector<int> cnt;
+	cnt.assign(numGroups, 0);
+	for (size_t i = 0; i < f.group.size(); i++)
+	{
+		const int g = f.group[i];
+		for (int c = 0; c < 3; c++)
+		{
+			gp[static_cast<size_t>(g) * 3 + c] += xyz[i * stride + c];
+			gn[static_cast<size_t>(g) * 3 + c] += nrm[i * stride + c];
+		}
+		cnt[g]++;
+	}
+	for (int g = 0; g < numGroups; g++)
+	{
+		float* p = &gp[static_cast<size_t>(g) * 3], * n = &gn[static_cast<size_t>(g) * 3];
+		const float ic = cnt[g] > 0 ? 1.0f / cnt[g] : 0.0f;
+		p[0] *= ic; p[1] *= ic; p[2] *= ic;
+		const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+		if (l > 1e-6f) { n[0] /= l; n[1] /= l; n[2] /= l; }
+	}
+}
+
+static void RB_MeshClothFolds(const mdxmSurface_t* surface, const int baseVertex, const int numVerts)
+{
+	if (!mc_folds)
+	{
+		mc_folds = ri.Cvar_Get("r_meshClothFolds", "0.5", CVAR_ARCHIVE_ND, "Mesh cloth darkens the valleys of its folds, up to this much (0 = off, 1 = most)");
+	}
+	const float strength = mc_folds->value > 1.0f ? 1.0f : mc_folds->value;
+	if (!(strength > 0.0f) || numVerts < 3 || baseVertex < 0 || baseVertex + numVerts > SHADER_MAX_VERTEXES)
+	{
+		return;
+	}
+	static std::vector<float> gp, gn;
+	auto it = s_mcFold.find(surface);
+	if (it == s_mcFold.end())
+	{
+		if (s_mcFold.size() > 512)
+		{
+			s_mcFold.clear();
+		}
+		mcFold_t f;
+		const mdxmVertex_t* v = reinterpret_cast<const mdxmVertex_t*>(reinterpret_cast<const byte*>(surface) + surface->ofsVerts);
+		// vertices at the same bind place are one group
+		std::unordered_map<unsigned long long, int> at;
+		f.group.resize(numVerts);
+		int numGroups = 0;
+		for (int i = 0; i < numVerts; i++)
+		{
+			unsigned long long key = 0;
+			for (int c = 0; c < 3; c++)
+			{
+				key = key * 2097169ULL + static_cast<unsigned long long>(static_cast<long long>(floorf(v[i].vertCoords[c] * 64.0f + 0.5f)) + 1048576LL);
+			}
+			const auto found = at.find(key);
+			if (found == at.end())
+			{
+				at.emplace(key, numGroups);
+				f.group[i] = numGroups++;
+			}
+			else
+			{
+				f.group[i] = found->second;
+			}
+		}
+		// each group's neighbour groups, from the triangles
+		std::vector<std::vector<int>> nbs(numGroups);
+		const int* tri = reinterpret_cast<const int*>(reinterpret_cast<const byte*>(surface) + surface->ofsTriangles);
+		for (int k = 0; k < surface->numTriangles; k++)
+		{
+			for (int e = 0; e < 3; e++)
+			{
+				const int ia = tri[k * 3 + e], ib = tri[k * 3 + (e + 1) % 3];
+				if (ia < 0 || ia >= numVerts || ib < 0 || ib >= numVerts)
+				{
+					continue;
+				}
+				const int a = f.group[ia], b = f.group[ib];
+				if (a == b)
+				{
+					continue;
+				}
+				if (std::find(nbs[a].begin(), nbs[a].end(), b) == nbs[a].end()) nbs[a].push_back(b);
+				if (std::find(nbs[b].begin(), nbs[b].end(), a) == nbs[b].end()) nbs[b].push_back(a);
+			}
+		}
+		f.start.resize(static_cast<size_t>(numGroups) + 1);
+		for (int g = 0; g < numGroups; g++)
+		{
+			f.start[g] = static_cast<int>(f.nb.size());
+			f.nb.insert(f.nb.end(), nbs[g].begin(), nbs[g].end());
+		}
+		f.start[numGroups] = static_cast<int>(f.nb.size());
+		// the bind shape's own valleys
+		std::vector<float> bp(static_cast<size_t>(numVerts) * 3), bn(static_cast<size_t>(numVerts) * 3);
+		for (int i = 0; i < numVerts; i++)
+		{
+			for (int c = 0; c < 3; c++)
+			{
+				bp[static_cast<size_t>(i) * 3 + c] = v[i].vertCoords[c];
+				bn[static_cast<size_t>(i) * 3 + c] = v[i].normal[c];
+			}
+		}
+		MC_FoldGather(f, numGroups, bp.data(), bn.data(), 3, gp, gn);
+		f.bind.resize(numGroups);
+		for (int g = 0; g < numGroups; g++)
+		{
+			f.bind[g] = MC_FoldValley(f, g, gp.data(), gn.data());
+		}
+		it = s_mcFold.emplace(surface, std::move(f)).first;
+	}
+	const mcFold_t& f = it->second;
+	if (static_cast<int>(f.group.size()) != numVerts)
+	{
+		return;
+	}
+	const int numGroups = static_cast<int>(f.bind.size());
+	MC_FoldGather(f, numGroups, &tess.xyz[baseVertex][0], &tess.normal[baseVertex][0], 4, gp, gn);
+	static std::vector<unsigned char> gs;
+	gs.resize(numGroups);
+	bool any = false;
+	for (int g = 0; g < numGroups; g++)
+	{
+		float x = (MC_FoldValley(f, g, gp.data(), gn.data()) - f.bind[g] - MC_FOLD_LO) * (1.0f / (MC_FOLD_HI - MC_FOLD_LO));
+		x = x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
+		x = x * x * (3.0f - 2.0f * x);
+		gs[g] = static_cast<unsigned char>(255.0f * (1.0f - strength * x) + 0.5f);
+		any = any || gs[g] < 255;
+	}
+	if (!any && tess.clothShadeNum == 0)
+	{
+		return;	// nothing to darken in this batch so far
+	}
+	// vertices of the batch before this surface are lit as they are
+	for (int i = tess.clothShadeNum; i < baseVertex; i++)
+	{
+		tess.clothShade[i] = 255;
+	}
+	for (int i = 0; i < numVerts; i++)
+	{
+		tess.clothShade[baseVertex + i] = gs[f.group[i]];
+	}
+	tess.clothShadeNum = baseVertex + numVerts;
+}
+
 // SJE: r_meshClothSubdiv (0 = off, 1 = on, 2 = twice). A coarse cape (Vader's: 10-15 units between points) is drawn
 // with flat facets and straight edges, most visibly along its outline and in its folds. Mesh cloth surfaces are
 // drawn with each triangle split in four, the new points on the smooth curved patch through the corners and their
@@ -8197,6 +8387,10 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 		MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
 		tess.xyz[v][3] = tess.xyz[a][3];
 		tess.normal[v][3] = tess.normal[a][3];
+		if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds
+		{
+			tess.clothShade[v] = static_cast<byte>((tess.clothShade[a] + tess.clothShade[b] + 1) >> 1);
+		}
 		for (int s = 0; s < NUM_TEX_COORDS; s++)
 		{
 			tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
@@ -8330,6 +8524,14 @@ static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
 	}
 	tess.numVertexes += k.numVerts;
 	tess.numIndexes += k.numIdx;
+	if (tess.clothShadeNum > 0) // as the surface's own path does for a surface that is not cloth (r_meshClothFolds)
+	{
+		for (int g = tess.clothShadeNum; g < tess.numVertexes; g++)
+		{
+			tess.clothShade[g] = 255;
+		}
+		tess.clothShadeNum = tess.numVertexes;
+	}
 	return true;
 }
 
@@ -8883,6 +9085,14 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 		int memoBaseVertex = 0, memoBaseIndex = 0;
 		if (RB_SliceMemoTake(sliceSurf, surface, isCloth, &memoBaseVertex, &memoBaseIndex))
 		{
+			if (tess.clothShadeNum > 0) // as below for a surface that is not cloth (r_meshClothFolds)
+			{
+				for (int g = tess.clothShadeNum; g < tess.numVertexes; g++)
+				{
+					tess.clothShade[g] = 255;
+				}
+				tess.clothShadeNum = tess.numVertexes;
+			}
 			RB_SliceGlowKeep(sliceSurf, memoBaseVertex, memoBaseIndex, isCloth); // SJE r_saberSliceFast 4
 #ifdef _G2_GORE
 			// as at the end below: the surface is let go after its last pass
@@ -9006,6 +9216,20 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 		tess.numVertexes += sliceNumVerts;
 		RB_SliceMemoKeep(sliceSurf, surface, baseVertex, baseIndex); // SJE r_saberSliceFast 16
 	}
+	// SJE r_meshClothFolds: the valleys of the cloth's folds a little darker (per vertex; the slice's and the subdivision's
+	// new vertices follow)
+	if (isCloth)
+	{
+		RB_MeshClothFolds(surface, baseVertex, surface->numVerts);
+	}
+	if (tess.clothShadeNum > 0)
+	{
+		for (int g = tess.clothShadeNum; g < tess.numVertexes; g++)
+		{
+			tess.clothShade[g] = 255;
+		}
+		tess.clothShadeNum = tess.numVertexes;
+	}
 	// SJE: r_meshClothSubdiv: the cloth's triangles drawn split, on the curved patch through its points
 	for (int lv = 0; lv < mcLevels; lv++)
 	{
@@ -9033,7 +9257,15 @@ void RB_SurfaceGhoul(CRenderableSurface* surf)
 			const float a = 1.0f - 2.0f * t, b = 1.0f - fabsf(a);
 			for (int x = 0; x < 3; x++) n[x] = a * n[x] + b * toView[x];
 			VectorNormalize(n);
+			if (g < tess.clothShadeNum)	// SJE r_meshClothFolds: seen from its inner side a valley is a ridge - not darkened
+			{
+				tess.clothShade[g] = static_cast<byte>(tess.clothShade[g] + t * (255 - tess.clothShade[g]));
+			}
 		}
+	}
+	if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds: the subdivision's new vertices have theirs
+	{
+		tess.clothShadeNum = tess.numVertexes;
 	}
 
 	RB_SliceGlowKeep(sliceSurf, baseVertex, baseIndex, isCloth); // SJE r_saberSliceFast 4
