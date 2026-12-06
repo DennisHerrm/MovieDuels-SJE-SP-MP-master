@@ -15920,7 +15920,15 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 		const qboolean lit = PM_MoveSaberActive();
 		if (lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
 		{
-			return -1;
+			// (DH 2026-12-06, as SP) ONE blade in a staff / dual style whose style has its own saber side steps takes them
+			// (Starkiller: style 7 with one blade, BOTH_STRAFE_LEFT2_GALEN ...); two sabers or a staff as before
+			const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
+			const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+			const int saberStep = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
+			if (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] || !PM_SPStyleHasOwnVersion(saberStep))
+			{
+				return -1;
+			}
 		}
 		if (!walk && (is_holding_block_button || pm->cmd.buttons & BUTTON_BLOCK) && pm->ps->sprintFuel > 15)
 		{

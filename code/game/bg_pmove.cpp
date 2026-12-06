@@ -15151,7 +15151,14 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	{
 		if (pm->ps->SaberActive() && (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
 		{
-			return -1;
+			// (DH 2026-12-06) ONE blade in a staff / dual style whose set has its own saber side steps takes them: Starkiller
+			// (md_galen: style 7 = SS_STAFF with the one-bladed starkiller_m, BOTH_STRAFE_LEFT2_GALEN ...) ran with the legs
+			// turned. Two sabers or a staff as before
+			const int saber_step = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
+			if (pm->ps->dualSabers || pm->ps->saber[0].numBlades != 1 || !G_AnimSetHasOwnVersion(pm->gent, saber_step))
+			{
+				return -1;
+			}
 		}
 		if (!walk && (is_holding_block_button || pm->cmd.buttons & BUTTON_BLOCK) && pm->ps->sprintFuel > 15)
 		{
