@@ -15984,8 +15984,10 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 		const int plain = walk ? (left ? BOTH_STRAFE_LEFT1 : BOTH_STRAFE_RIGHT1) : (left ? BOTH_RUNSTRAFE_LEFT1 : BOTH_RUNSTRAFE_RIGHT1);
 		const int saber = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
 		// the saber side step - unless the character's set has its own side step and no own saber one: each figure
-		// keeps its own
-		anim = anim == -3 && PM_SPHasAnim(saber) && (PM_SPStyleHasOwnVersion(saber) || !PM_SPStyleHasOwnVersion(plain)) ? saber : plain;
+		// keeps its own. Palpatine's own side steps are Battlefront's without a saber (DH 2026-12-06, as SP): with the
+		// saber lit he takes the saber side step
+		anim = anim == -3 && PM_SPHasAnim(saber) && (PM_SPStyleHasOwnVersion(saber) || !PM_SPStyleHasOwnVersion(plain)
+			|| PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isPalpatine) ? saber : plain;
 	}
 	return PM_SPHasAnim(anim) ? anim : -1;
 }
