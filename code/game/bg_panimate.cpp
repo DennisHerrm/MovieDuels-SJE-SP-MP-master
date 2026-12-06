@@ -88,6 +88,8 @@ static int PM_BlendRunningFlags(const int flags, const bool running)
 	return running && flags & BONE_ANIM_BLEND ? flags | BONE_ANIM_BLEND_RUNNING : flags;
 }
 extern cvar_t* g_gaitBlendSide;
+extern cvar_t* g_jetpackBlend;
+extern cvar_t* g_jetpackBlendTurn;
 extern qboolean PM_StrafeAnim(int anim);
 extern qboolean PM_StrafeLeftAnim(int anim);
 
@@ -6344,6 +6346,20 @@ qboolean PM_HasAnimation(const gentity_t* ent, const int animation)
 	return qtrue;
 }
 
+// (DH 2026-12-06) Boba's own flamethrower from Battlefront 2 (ClipTransfer chat), the stretched arm: his class and the
+// Mandalorian class (most Boba NPCs, boba_fett_rotj / _esb ...) play it where they played BOTH_FLAMETHROWER; a model
+// without the clip keeps BOTH_FLAMETHROWER
+int PM_BobaFlameAnim(const gentity_t* ent)
+{
+	if (ent && ent->client
+		&& (ent->client->NPC_class == CLASS_BOBAFETT || ent->client->NPC_class == CLASS_MANDALORIAN)
+		&& PM_HasAnimation(ent, BOTH_FLAMETHROWER_BOBA))
+	{
+		return BOTH_FLAMETHROWER_BOBA;
+	}
+	return BOTH_FLAMETHROWER;
+}
+
 int PM_PickAnim(const gentity_t* self, const int min_anim, const int max_anim)
 {
 	int anim = 0;
@@ -6913,6 +6929,65 @@ static int PM_RightFootStepFrame(const gentity_t* gent, const int first, const i
 static int pm_legsBlendEnd[MAX_GENTITIES];
 static int pm_torsoBlendEnd[MAX_GENTITIES];
 
+// (DH 2026-12-06) whether the blend into the legs' anim still runs: PM_JetPackAnim waits for it before the next
+// direction (a new blend dropped the running one - the body jumped back to the full old pose and blended again). A time
+// from an earlier level (the array outlives it) is ignored: no blend is longer than 2 s.
+qboolean PM_LegsBlendRunning(const gentity_t* ent)
+{
+	if (!ent || ent->s.number < 0 || ent->s.number >= MAX_GENTITIES)
+	{
+		return qfalse;
+	}
+	const int actual_time = cg.time ? cg.time : level.time;
+	const int left = pm_legsBlendEnd[ent->s.number] - actual_time;
+	return left > 0 && left <= 2000 ? qtrue : qfalse;
+}
+
+// (DH 2026-12-06) The Battlefront 2 jetpack flight loops (ClipTransfer chat), per set IDLE FWD BACK LEFT RIGHT. They
+// are 80 frames = two leg beats of 40 that start together at frame 0; only the rifle BACK is 46 frames = one beat,
+// its frame 43 in step with their frame 0 / 40 (measured beat against beat in the ClipTransfer chat).
+qboolean PM_JetpackLoopAnim(const int anim)
+{
+	return anim >= BOTH_JETPACK_IDLE && anim <= BOTH_JETPACK_PISTOL_RIGHT ? qtrue : qfalse;
+}
+
+static float PM_JetpackBeat(const int frames)
+{
+	return frames >= 60 ? static_cast<float>(frames) * 0.5f : static_cast<float>(frames);
+}
+
+static float PM_JetpackBeatOffset(const int anim, const int frames)
+{
+	return anim == BOTH_JETPACK_BACK && frames < 60 ? -3.0f : 0.0f;
+}
+
+// the frame of the new loop at the same point of the leg beat as the old loop's frame
+static float PM_JetpackLoopFrame(const int old_anim, const float old_current, const int old_start, const int old_end,
+	const int new_anim, const int new_start, const int new_end)
+{
+	const int old_frames = old_end - old_start;
+	const int new_frames = new_end - new_start;
+	float pos = old_current - static_cast<float>(old_start);
+	pos -= floorf(pos / static_cast<float>(old_frames)) * static_cast<float>(old_frames);
+	if (old_frames == new_frames)
+	{
+		return static_cast<float>(new_start) + pos; // same length: the same frame
+	}
+	float beat = (pos - PM_JetpackBeatOffset(old_anim, old_frames)) / PM_JetpackBeat(old_frames);
+	beat -= floorf(beat);
+	float frame = PM_JetpackBeatOffset(new_anim, new_frames) + beat * PM_JetpackBeat(new_frames);
+	frame -= floorf(frame / static_cast<float>(new_frames)) * static_cast<float>(new_frames);
+	return static_cast<float>(new_start) + frame;
+}
+
+// forward <-> back or left <-> right: the body leans over to the other side
+static qboolean PM_JetpackTurnAround(const int old_anim, const int new_anim)
+{
+	const int a = (old_anim - BOTH_JETPACK_IDLE) % 5;
+	const int b = (new_anim - BOTH_JETPACK_IDLE) % 5;
+	return (a == 1 && b == 2) || (a == 2 && b == 1) || (a == 3 && b == 4) || (a == 4 && b == 3) ? qtrue : qfalse;
+}
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7284,6 +7359,49 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 #endif
 
 	bool tors_blend_running = false, legs_blend_running = false;
+
+	// (DH 2026-12-06) from one jetpack flight loop into another (a new direction, the other weapon set): at the same point
+	// of the leg beat, over g_jetpackBlend ms (g_jetpackBlendTurn into the opposite direction) with the loop it comes from
+	// running on, on the legs and the torso alike (the whole body stays on one frame). It went in 100 ms from the new
+	// loop's first frame: the legs jumped and the body snapped into the other lean.
+	bool jet_blend_running = false;
+	if (!anim_restart && !in_camera && !tors_match_body_frame && !body_match_tors_frame && PM_JetpackLoopAnim(anim)
+		&& cur_anim.loopFrames != -1 && anim_end - anim_start > 1 && animSpeed > 0.0f)
+	{
+		int from_anim = -1;
+		float from_current = 0.0f;
+		int from_start = 0;
+		int from_end = 0;
+		if (body_play && body_animating && body_anim != anim && PM_JetpackLoopAnim(body_anim) && body_end - body_start > 1)
+		{
+			from_anim = body_anim;
+			from_current = body_current;
+			from_start = body_start;
+			from_end = body_end;
+		}
+		else if (tors_play && tors_animating && tors_anim != anim && PM_JetpackLoopAnim(tors_anim) && tors_end - tors_start > 1)
+		{
+			from_anim = tors_anim;
+			from_current = tors_current;
+			from_start = tors_start;
+			from_end = tors_end;
+		}
+		if (from_anim != -1)
+		{
+			anim_current = PM_JetpackLoopFrame(from_anim, from_current, from_start, from_end, anim, anim_start, anim_end);
+			const cvar_t* blend_cvar = PM_JetpackTurnAround(from_anim, anim) ? g_jetpackBlendTurn : g_jetpackBlend;
+			if (blend_cvar && blend_cvar->integer > blend_time)
+			{
+				blend_time = blend_cvar->integer;
+			}
+			if (blend_time > 0)
+			{
+				anim_flags |= BONE_ANIM_BLEND;
+				jet_blend_running = true;
+			}
+		}
+	}
+
 	// PLAY ON THE TORSO
 	//========================
 	if (tors_play)
@@ -7300,9 +7418,9 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 			blend_time = g_gaitBlendSide->integer;
 		}
 		// ... and the cycle it comes from runs on during the blend (g_gaitBlendRunning)
-		tors_blend_running = g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera && tors_animating && tors_anim != anim
-			&& !anim_restart && tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move
-			&& (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim));
+		tors_blend_running = jet_blend_running || (g_gaitBlendRunning && g_gaitBlendRunning->integer && !in_camera && tors_animating
+			&& tors_anim != anim && !anim_restart && tors_anim >= 0 && tors_anim < MAX_ANIMATIONS && anim_foot_move
+			&& (PM_WalkingAnim(tors_anim) || PM_RunningAnim(tors_anim)));
 		*torso_anim = anim;
 		const float old_anim_current = anim_current;
 		if (anim_current != body_current && tors_on_anim_now && !anim_restart && !tors_match_body_frame)
@@ -7361,6 +7479,10 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		if (body_on_anim_now && !anim_restart && !body_match_tors_frame)
 		{
 			anim_current = body_current;
+		}
+		else if (jet_blend_running)
+		{
+			legs_blend_running = true; // the jetpack loop change above set the frame and the blend time
 		}
 		// 2026-11-15 (DH): going from one walk / run cycle to another keeps the step it was at. A new cycle always
 		// started on its first frame, so when walk and run swapped every few frames (holding walk on a controller)
@@ -15791,6 +15913,7 @@ qboolean PM_Bobaspecialanim(const int anim)
 	case BOTH_FLAMETHROWER:
 	case BOTH_FLAMETHROWER_GALEN:
 	case BOTH_FLAMETHROWER_JANGO:
+	case BOTH_FLAMETHROWER_BOBA:
 	case BOTH_PULL_IMPALE_STAB:
 	case BOTH_FORCELIGHTNING_HOLD:
 	case BOTH_FORCELIGHTNING_HOLD_GALEN:

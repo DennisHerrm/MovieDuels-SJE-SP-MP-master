@@ -3388,6 +3388,145 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 	return qtrue;
 }
 
+// (DH 2026-12-06) Flying with the jetpack the upper body turns first and the legs come after: the hips follow the view
+// like a damped spring without overshoot (they start slowly, catch up and settle; about cg_jetpackLegsLag ms), at most
+// cg_jetpackLegsMax degrees behind; the spine takes the difference (CG_G2ClientSpineAngles turns the upper body to the
+// view). Before, the legs turned with the view at up to 10 degrees a frame - the whole model turned at once.
+// cg_jetpackLegsLag 0 = as before.
+extern qboolean JET_Flying(const gentity_t* self);
+static vmCvar_t cg_jetpackLegsLag;
+static vmCvar_t cg_jetpackLegsMax;
+static vmCvar_t cg_jetpackLeanTime;
+static vmCvar_t cg_jetpackLeanDebug;
+static float cg_jetLegsYawSpeed[MAX_GENTITIES];
+static int cg_jetLegsTime[MAX_GENTITIES];
+
+// the jetpack drawing's cvars: registered at first use, read once a frame
+static void CG_JetpackCvars()
+{
+	static qboolean registered = qfalse;
+	static int updated = -1;
+	if (!registered)
+	{
+		cgi_Cvar_Register(&cg_jetpackLegsLag, "cg_jetpackLegsLag", "350", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_jetpackLegsMax, "cg_jetpackLegsMax", "60", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_jetpackLeanTime, "cg_jetpackLeanTime", "1000", CVAR_ARCHIVE);
+		cgi_Cvar_Register(&cg_jetpackLeanDebug, "cg_jetpackLeanDebug", "0", 0);
+		registered = qtrue;
+	}
+	if (updated != cg.time)
+	{
+		cgi_Cvar_Update(&cg_jetpackLegsLag);
+		cgi_Cvar_Update(&cg_jetpackLegsMax);
+		cgi_Cvar_Update(&cg_jetpackLeanTime);
+		cgi_Cvar_Update(&cg_jetpackLeanDebug);
+		updated = cg.time;
+	}
+}
+
+// (DH 2026-12-06, as in Battlefront II) Flying off with the jetpack the body lowers into the lean and comes up again
+// slowly: the lean from the flight speed (Raven's, below) follows like a damped spring without overshoot, about
+// cg_jetpackLeanTime ms to nine tenths. The speed itself is there in a sixth of a second, so the lean was too.
+// cg_jetpackLeanTime 0 = at once, as before. Not for a figure in a cut scene (BS_CINEMATIC) or one held by the Force:
+// as before. Off the flight the spring rests on the angles the figure has, so it takes over without a jump.
+static float cg_jetLean[MAX_GENTITIES][2];
+static float cg_jetLeanSpeed[MAX_GENTITIES][2];
+static int cg_jetLeanTime[MAX_GENTITIES];
+
+static void CG_JetpackLean(const centity_t* cent, vec3_t angles, const qboolean flying)
+{
+	const int num = cent->currentState.number;
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	CG_JetpackCvars();
+	const int last = cg_jetLeanTime[num];
+	cg_jetLeanTime[num] = cg.time;
+	const qboolean on = flying && cg_jetpackLeanTime.value > 0.0f
+		&& !(cent->gent && cent->gent->NPC && cent->gent->NPC->behaviorState == BS_CINEMATIC) ? qtrue : qfalse;
+	const float target[2] = { angles[PITCH], angles[ROLL] };
+	if (!on || !last || cg.time < last || cg.time - last > 250)
+	{
+		// not flying, or out of sight a while: the spring rests where the figure is
+		cg_jetLean[num][0] = angles[PITCH];
+		cg_jetLean[num][1] = angles[ROLL];
+		cg_jetLeanSpeed[num][0] = cg_jetLeanSpeed[num][1] = 0.0f;
+	}
+	else
+	{
+		const float dt = static_cast<float>(cg.time - last) / 1000.0f;
+		const float omega = 3890.0f / cg_jetpackLeanTime.value; // critically damped: nine tenths at omega * t = 3.89
+		const float x = omega * dt;
+		const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+		for (int i = 0; i < 2; i++)
+		{
+			const float off = cg_jetLean[num][i] - target[i];
+			const float step = (cg_jetLeanSpeed[num][i] + omega * off) * dt;
+			cg_jetLeanSpeed[num][i] = (cg_jetLeanSpeed[num][i] - omega * step) * decay;
+			cg_jetLean[num][i] = target[i] + (off + step) * decay;
+		}
+	}
+	if (cg_jetpackLeanDebug.integer && flying)
+	{
+		Com_Printf("JETLEAN t %d ent %d target %.1f %.1f lean %.1f %.1f legs %s\n", cg.time, num, target[0], target[1],
+			cg_jetLean[num][0], cg_jetLean[num][1], cent->gent && cent->gent->client ? animTable[cent->gent->client->ps.legsAnim].name : "?");
+	}
+	angles[PITCH] = cg_jetLean[num][0];
+	angles[ROLL] = cg_jetLean[num][1];
+}
+
+static qboolean CG_JetpackLegsLagOn(const centity_t* cent)
+{
+	CG_JetpackCvars();
+	return cg_jetpackLegsLag.value > 0.0f && cent->gent && cent->gent->client && cent->gent->health > 0
+		&& cent->currentState.number >= 0 && cent->currentState.number < MAX_GENTITIES && JET_Flying(cent->gent)
+		? qtrue : qfalse;
+}
+
+static void CG_JetpackLegsYaw(const centity_t* cent, float* yaw)
+{
+	const int num = cent->currentState.number;
+	const float target = cent->lerpAngles[YAW];
+	const int last = cg_jetLegsTime[num];
+	cg_jetLegsTime[num] = cg.time;
+	float dt = 0.0f;
+	if (!last || cg.time < last || cg.time - last > 250)
+	{
+		cg_jetLegsYawSpeed[num] = 0.0f; // the flight starts (or the figure was out of sight): from where the legs are
+	}
+	else
+	{
+		dt = static_cast<float>(cg.time - last) / 1000.0f;
+	}
+	// how far the legs are off the view, and the spring that brings them round (critically damped)
+	float off = AngleDelta(cent->pe.legs.yawAngle, target);
+	const float omega = 2000.0f / cg_jetpackLegsLag.value;
+	const float x = omega * dt;
+	const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+	const float step = (cg_jetLegsYawSpeed[num] + omega * off) * dt;
+	cg_jetLegsYawSpeed[num] = (cg_jetLegsYawSpeed[num] - omega * step) * decay;
+	off = (off + step) * decay;
+	const float max_off = cg_jetpackLegsMax.value > 0.0f ? cg_jetpackLegsMax.value : 0.0f;
+	if (off > max_off)
+	{
+		off = max_off;
+		if (cg_jetLegsYawSpeed[num] > 0.0f)
+		{
+			cg_jetLegsYawSpeed[num] = 0.0f;
+		}
+	}
+	else if (off < -max_off)
+	{
+		off = -max_off;
+		if (cg_jetLegsYawSpeed[num] < 0.0f)
+		{
+			cg_jetLegsYawSpeed[num] = 0.0f;
+		}
+	}
+	*yaw = AngleNormalize360(target + off);
+}
+
 static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 {
 	vec3_t thoracic_angles = { 0, 0, 0 };
@@ -3538,6 +3677,11 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 						//on the ground
 						CG_PlayerLegsYawFromMovement(cent, cent->gent->client->ps.velocity, &angles[YAW],
 							cent->lerpAngles[YAW], -60, 60, qtrue);
+					}
+					else if (CG_JetpackLegsLagOn(cent))
+					{
+						// flying with the jetpack: the legs come after the upper body (CG_JetpackLegsYaw)
+						CG_JetpackLegsYaw(cent, &angles[YAW]);
 					}
 					else
 					{
@@ -3796,6 +3940,13 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 					angles[ROLL] = -90;
 				}
 			}
+			// the lean of a jetpack flight lowers in and comes up slowly (CG_JetpackLean)
+			CG_JetpackLean(cent, angles, !(cent->gent->client->ps.eFlags & (EF_FORCE_GRIPPED | EF_FORCE_GRASPED))
+				&& (cent->gent->client->NPC_class == CLASS_BOBAFETT || cent->gent->client->NPC_class == CLASS_MANDALORIAN
+					|| cent->gent->client->NPC_class == CLASS_JANGO || cent->gent->client->NPC_class == CLASS_JANGODUAL
+					|| cent->gent->client->NPC_class == CLASS_ROCKETTROOPER)
+				&& cent->gent->client->moveType == MT_FLYSWIM && cent->gent->client->ps.groundEntityNum == ENTITYNUM_NONE
+				? qtrue : qfalse);
 			AnglesToAxis(angles, legs);
 		}
 
@@ -19131,8 +19282,10 @@ void CG_Player(centity_t* cent)
 		mdxaBone_t bolt_matrix = {};
 		vec3_t g2_angles = { 0, tempAngles[YAW], 0 };
 
-		// the guns he carries but is not holding, on his body (holster_mp.cfg)
-		CG_HolsteredWeapons(cent, g2_angles, ent.origin, ent.renderfx, ent.shadowPlane);
+		// the guns he carries but is not holding, on his body (holster_mp.cfg) - on the body as it is drawn, its lean too
+		// (DH 2026-12-06: flying with the jetpack the body leans up to some 40 degrees; with the upright angles the guns
+		// stood off the hips, most when he changed direction, from leaning forward to leaning back)
+		CG_HolsteredWeapons(cent, tempAngles, ent.origin, ent.renderfx, ent.shadowPlane);
 
 		// the barrel of the Z6 rotary cannon in his hand spins
 		CG_Z6SpinBarrel(cent);

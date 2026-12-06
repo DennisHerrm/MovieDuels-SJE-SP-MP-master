@@ -556,6 +556,7 @@ static qboolean Boba_CanSeeEnemy(const gentity_t* self)
 //
 ////////////////////////////////////////////////////////////////////////////////////////
 #ifdef SP_GAME
+extern int PM_BobaFlameAnim(const gentity_t* ent); // (DH 2026-12-06) Boba's own flamethrower, bg_panimate.cpp
 void Boba_Pain(gentity_t* self, gentity_t* inflictor, int damage, const int mod)
 {
 	if (mod == MOD_SABER && !(NPCS.NPCInfo->aiFlags & NPCAI_FLAMETHROW))
@@ -571,7 +572,7 @@ void Boba_Pain(gentity_t* self, gentity_t* inflictor, int damage, const int mod)
 		}
 		else
 		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			NPC_SetAnim(self, SETANIM_TORSO, PM_BobaFlameAnim(self), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			self->client->ps.SHR_torsoAnimTimer = level.time - TIMER_Get(self, "flameTime");
 		}
 	}
@@ -925,7 +926,7 @@ void Boba_StartFlameThrower(gentity_t* self)
 {
 	if (!(NPCS.NPCInfo->aiFlags & NPCAI_FLAMETHROW))
 	{
-		NPC_SetAnim(self, SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		NPC_SetAnim(self, SETANIM_TORSO, PM_BobaFlameAnim(self), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 
 		self->NPC->aiFlags |= NPCAI_FLAMETHROW;
 		self->client->ps.SHR_torsoAnimTimer = BOBA_FLAMEDURATION + 500; //Give it a little extra time to make sure the animation doesn't end before the effect does
@@ -962,7 +963,7 @@ void Boba_DoFlameThrower(gentity_t* self)
 		{
 			if (!self->client->ps.forcePowerDuration[FP_LIGHTNING])
 			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				NPC_SetAnim(self, SETANIM_TORSO, PM_BobaFlameAnim(self), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				self->client->ps.SHR_torsoAnimTimer = BOBA_FLAMEDURATION + 500; //Give it a little extra time to make sure the animation doesn't end before the effect does
 				SHR_SoundOnEnt(self, CHAN_WEAPON, "sound/weapons/boba/bf_flame.mp3");
 				G_PlayEffect(G_EffectIndex("boba/fthrw"), self->playerModel, self->genericBolt3, self->s.number,
@@ -1005,7 +1006,7 @@ void Mando_DoFlameThrower(gentity_t* self)
 		{
 			if (!self->client->ps.forcePowerDuration[FP_LIGHTNING])
 			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+				NPC_SetAnim(self, SETANIM_TORSO, PM_BobaFlameAnim(self), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 				self->client->ps.SHR_torsoAnimTimer = BOBA_FLAMEDURATION + 500; //Give it a little extra time to make sure the animation doesn't end before the effect does
 				self->client->flamethrowerOn = qtrue;
 

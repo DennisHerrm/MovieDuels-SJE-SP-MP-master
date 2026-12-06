@@ -270,6 +270,7 @@ extern void player_Decloak(gentity_t* self);
 extern qboolean PM_DeathCinAnim(int anim);
 extern qboolean PM_InWallHoldMove(int anim);
 extern qboolean PM_HasAnimation(const gentity_t* ent, int animation);
+extern int PM_BobaFlameAnim(const gentity_t* ent);
 extern qboolean jedi_is_kick_resistant(gentity_t* self);
 extern qboolean jedi_jedi_master_low(const gentity_t* self);
 extern qboolean jedi_jedi_master_high(const gentity_t* self);
@@ -36938,7 +36939,7 @@ static void ForceLightningAnim(gentity_t* self)
 	//one-handed lightning 2 and above
 	int start_anim = BOTH_FORCELIGHTNING_START;
 	int hold_anim = (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isGalenMarek == qtrue) ? (BOTH_FORCELIGHTNING_HOLD_GALEN) : (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isCountDooku == qtrue) ? (BOTH_FORCELIGHTNING_HOLD_DOOKU) : (BOTH_FORCELIGHTNING_HOLD);
-	const int bobahold_anim = (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isGalenMarek == qtrue) ? (BOTH_FLAMETHROWER_GALEN) : (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isJango == qtrue) ? (BOTH_FLAMETHROWER_JANGO) : (BOTH_FLAMETHROWER);
+	const int bobahold_anim = (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isGalenMarek == qtrue) ? (BOTH_FLAMETHROWER_GALEN) : (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && W_Animationstyletable(self).isJango == qtrue) ? (BOTH_FLAMETHROWER_JANGO) : (PM_BobaFlameAnim(self));
 
 	if (self->client->ps.forcePowerLevel[FP_LIGHTNING] >= FORCE_LEVEL_3
 		&& ForceLightningCheck2Handed(self))
