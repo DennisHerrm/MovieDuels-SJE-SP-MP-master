@@ -9733,6 +9733,133 @@ static qboolean PM_JetpackGunPose(void)
 	return WeaponReadyAnim[pm->ps->weapon] == TORSO_WEAPONREADY3 ? qtrue : qfalse;
 }
 
+// (DH 2026-12-06, as SP) Battlefront 2 jetpack clips (ClipTransfer chat): flight loops, take-off, landing and the fall
+// after the jetpack went off in the air. Two-handed guns play the rifle set, everyone else the pistol set, on the whole
+// body (a shot takes the torso while it runs). A model without the clips keeps the old anims.
+static qboolean PM_JetpackHasAnim(const int anim)
+{
+	return pm->animations && anim >= 0 && anim < MAX_ANIMATIONS && pm->animations[anim].numFrames > 0 ? qtrue : qfalse;
+}
+
+// the new clips are not for an NPC in a cutscene: the scripted scenes were made with the old anims
+static qboolean PM_JetpackClipsAllowed(void)
+{
+#ifdef _GAME
+	const gentity_t* ent = &g_entities[pm->ps->clientNum];
+	if (ent->NPC && ent->NPC->behaviorState == BS_CINEMATIC)
+	{
+		return qfalse;
+	}
+#endif
+	return qtrue;
+}
+
+// Boba's own flamethrower (the stretched arm) for Boba and the Mandalorians; a model without the clip keeps BOTH_FLAMETHROWER
+static int PM_BobaFlameAnim(void)
+{
+	if (pm_entSelf && (pm_entSelf->s.botclass == BCLASS_BOBAFETT || pm_entSelf->s.botclass == BCLASS_MANDOLORIAN
+		|| pm_entSelf->s.botclass == BCLASS_MANDOLORIAN1 || pm_entSelf->s.botclass == BCLASS_MANDOLORIAN2
+		|| pm_entSelf->s.NPC_class == CLASS_BOBAFETT || pm_entSelf->s.NPC_class == CLASS_MANDO)
+		&& PM_JetpackHasAnim(BOTH_FLAMETHROWER_BOBA))
+	{
+		return BOTH_FLAMETHROWER_BOBA;
+	}
+	return BOTH_FLAMETHROWER;
+}
+
+// The direction of the flight loop (0 IDLE 1 FWD 2 BACK 3 LEFT 4 RIGHT): the keys he steers with. With two keys (a
+// diagonal) the direction he flies already stays, so the loops don't switch to and fro. Without keys the way he still
+// glides, as in Raven's SP original: faster than 150 sideways (and half as much again as forward / back) or forward /
+// back, else hovering; sideways he flies already stays while it is more than forward / back.
+static int PM_JetpackFlightDir(void)
+{
+	const int cur = BG_JetpackLoopAnim(pm->ps->legsAnim) ? (pm->ps->legsAnim - BOTH_JETPACK_IDLE) % 5 : -1;
+	if (pm->cmd.forwardmove || pm->cmd.rightmove)
+	{
+		const int side = pm->cmd.rightmove > 0 ? 4 : pm->cmd.rightmove < 0 ? 3 : 0;
+		const int ahead = pm->cmd.forwardmove > 0 ? 1 : pm->cmd.forwardmove < 0 ? 2 : 0;
+		if (side && ahead)
+		{
+			return cur == side || cur == ahead ? cur : side;
+		}
+		return side ? side : ahead;
+	}
+	vec3_t fwd_dir, right_dir;
+	vec3_t yaw_only;
+	VectorSet(yaw_only, 0.0f, pm->ps->viewangles[YAW], 0.0f);
+	AngleVectors(yaw_only, fwd_dir, right_dir, NULL);
+	const float dot_f = DotProduct(pm->ps->velocity, fwd_dir);
+	const float dot_r = DotProduct(pm->ps->velocity, right_dir);
+	const qboolean was_side = cur == 3 || cur == 4 ? qtrue : qfalse;
+	if (fabsf(dot_r) > 150.0f && fabsf(dot_r) >= (was_side ? 1.0f : 1.5f) * fabsf(dot_f))
+	{
+		return dot_r > 0.0f ? 4 : 3;
+	}
+	if (fabsf(dot_f) > 150.0f)
+	{
+		return dot_f > 0.0f ? 1 : 2;
+	}
+	return 0;
+}
+
+// a new direction waits until the blend into the last one is over (the client blends the loops into each other,
+// cg_jetpackBlend): the loop's hold timer started with its full length when it was set
+static qboolean PM_JetpackBlendRunning(void)
+{
+	const int legs = pm->ps->legsAnim;
+	if (!BG_JetpackLoopAnim(legs) || pm->ps->legsTimer <= 0 || !pm->animations)
+	{
+		return qfalse;
+	}
+	const int full = (int)(pm->animations[legs].numFrames * fabs((float)pm->animations[legs].frameLerp));
+	return full - pm->ps->legsTimer < JETPACK_LOOP_BLEND_WAIT ? qtrue : qfalse;
+}
+
+// the jetpack went off in the air (fuel, switched off, ...): the fall loop until the landing
+static qboolean PM_JetpackFall(void)
+{
+	if (pm->ps->legsAnim == BOTH_JETPACK_FALL)
+	{
+		return qtrue; // a loop: it plays on until PM_CrashLand
+	}
+	if (BG_JetpackTakeOffAnim(pm->ps->legsAnim))
+	{
+		// the jetpack has just gone on: Jetpack_On sets the take-off in the middle of the server's move, before pm_type is
+		// PM_JETPACK - it plays on (the fall took its place, the take-off never showed). Switched off in the air,
+		// Jetpack_Off puts the fall on itself.
+		return qtrue;
+	}
+	if (pm->ps->pm_type == PM_JETPACK || !BG_JetpackFlightAnim(pm->ps->legsAnim) || !PM_JetpackHasAnim(BOTH_JETPACK_FALL)
+		|| !PM_JetpackClipsAllowed())
+	{
+		return qfalse;
+	}
+	PM_SetAnim(pm->ps->weaponTime > 0 ? SETANIM_LEGS : SETANIM_BOTH, BOTH_JETPACK_FALL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	return qtrue;
+}
+
+// (DH 2026-12-06, as SP) a jetpack landing (a whole-body clip of 1.1 - 1.5 s) the legs have left for a run or walk
+// (PM_Footsteps overrides a landing when he moves, as for every landing): the upper body leaves it too - else it bent
+// into the landing for a second over the running legs
+static void PM_JetpackLandingTorsoFollow(void)
+{
+	if (BG_JetpackLandingAnim(pm->ps->torsoAnim) && !BG_JetpackLandingAnim(pm->ps->legsAnim) && pm->ps->torsoTimer > 0)
+	{
+		pm->ps->torsoTimer = 0;
+	}
+}
+
+// the landing after a jetpack flight or its fall, in the direction he steers or still glides; -1 = the model has none
+static int PM_JetpackLandAnim(void)
+{
+	if (!PM_JetpackClipsAllowed())
+	{
+		return -1;
+	}
+	const int anim = (PM_JetpackGunPose() ? BOTH_JETPACK_LAND_IDLE : BOTH_JETPACK_PISTOL_LAND_IDLE) + PM_JetpackFlightDir();
+	return PM_JetpackHasAnim(anim) ? anim : -1;
+}
+
 static void PM_JetPackAnim(void)
 {
 	int anim = BOTH_FORCEJUMP1;
@@ -9748,7 +9875,7 @@ static void PM_JetPackAnim(void)
 					|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 					|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 			{
-				PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 			else
 			{
@@ -9763,7 +9890,7 @@ static void PM_JetPackAnim(void)
 					|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 					|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 			{
-				PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 			else
 			{
@@ -9780,7 +9907,7 @@ static void PM_JetPackAnim(void)
 						|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 						|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 				{
-					PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				}
 				else
 				{
@@ -9795,7 +9922,7 @@ static void PM_JetPackAnim(void)
 						|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 						|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 				{
-					PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+					PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				}
 				else
 				{
@@ -9811,7 +9938,7 @@ static void PM_JetPackAnim(void)
 					|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 					|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 			{
-				PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 			else
 			{
@@ -9826,7 +9953,7 @@ static void PM_JetPackAnim(void)
 					|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 					|| pm->cmd.buttons & BUTTON_FORCEGRIP))
 			{
-				PM_SetAnim(SETANIM_TORSO, BOTH_FLAMETHROWER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				PM_SetAnim(SETANIM_TORSO, PM_BobaFlameAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 			else
 			{
@@ -9839,6 +9966,11 @@ static void PM_JetPackAnim(void)
 		{
 			parts = SETANIM_LEGS;
 		}
+
+		// (DH 2026-12-06, as SP) the Battlefront 2 flight loops instead of the force jump poses (kept for a model without
+		// them); the take-off plays to its end first. With the clips a two-handed gun plays its own set on the whole body
+		const int jet_anim = (PM_JetpackGunPose() ? BOTH_JETPACK_IDLE : BOTH_JETPACK_PISTOL_IDLE) + PM_JetpackFlightDir();
+		const qboolean jet_clips = PM_JetpackHasAnim(jet_anim) && PM_JetpackClipsAllowed() ? qtrue : qfalse;
 
 		// aiming while jetpacking (walk + block with a gun, as on the ground): the gunner aim (aim anim, and the aim
 		// flag zooms the camera in)
@@ -9855,7 +9987,7 @@ static void PM_JetPackAnim(void)
 			PM_RemoveGunnerAimFlag(qtrue);
 		}
 
-		if (PM_JetpackGunPose())
+		if (PM_JetpackGunPose() && !jet_clips)
 		{
 			// two-handed gun: legs only, the torso holds the gun's ready pose (shots and aiming play their own anim)
 			parts = SETANIM_LEGS;
@@ -9863,7 +9995,8 @@ static void PM_JetPackAnim(void)
 			// also once the shot's torso anim has run out while weaponTime still counts down (as SP)
 			if (!jet_aiming
 				&& (pm->ps->weaponTime <= 0 || pm->ps->torsoTimer <= 0)
-				&& BG_UnstyleAnim(pm->ps->torsoAnim) != BOTH_FLAMETHROWER)
+				&& BG_UnstyleAnim(pm->ps->torsoAnim) != BOTH_FLAMETHROWER
+				&& pm->ps->torsoAnim != BOTH_FLAMETHROWER_BOBA)
 			{
 				if (BG_UnstyleAnim(pm->ps->torsoAnim) != TORSO_WEAPONREADY3
 					&& (pm->ps->torsoTimer <= 0 || pm->ps->torsoAnim == pm->ps->legsAnim))
@@ -9877,7 +10010,20 @@ static void PM_JetPackAnim(void)
 			}
 		}
 
-		PM_SetAnim(parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		if (jet_clips)
+		{
+			// the take-off plays to its end; a new direction waits until the blend into the last one is over. On the
+			// ground no flight loop: the server switches the jetpack off as he lands, the client's prediction doesn't know
+			// that until the next snapshot and put the loop back for a frame over the landing
+			anim = (BG_JetpackTakeOffAnim(pm->ps->legsAnim) && pm->ps->legsTimer > 0)
+				|| (BG_JetpackLoopAnim(pm->ps->legsAnim) && pm->ps->legsAnim != jet_anim && PM_JetpackBlendRunning())
+				|| pm->ps->groundEntityNum != ENTITYNUM_NONE
+				? -1 : jet_anim;
+		}
+		if (anim != -1)
+		{
+			PM_SetAnim(parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		}
 	}
 }
 
@@ -10682,6 +10828,10 @@ static void PM_CrashLand(void)
 		pm->ps->legsAnim == BOTH_FORCELONGLEAP_ATTACK ||
 		pm->ps->legsAnim == BOTH_FORCELONGLEAP_ATTACK2 || isJumpDashLanding) ? qtrue : qfalse;
 	const qboolean is_walking_and_blocking = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
+	// (DH 2026-12-06, as SP) the end of a jetpack flight (still PM_JETPACK this frame: the ground trace switched it off)
+	// or of its fall: the landing clip in the direction he steers or still glides
+	const int jetLand = (pm->ps->pm_type == PM_JETPACK || pm->ps->legsAnim == BOTH_JETPACK_FALL)
+		&& !PM_InKnockDown(pm->ps) && !BG_InRoll(pm->ps, pm->ps->legsAnim) ? PM_JetpackLandAnim() : -1;
 
 	const qboolean isBotWithSaber =
 #ifdef _GAME
@@ -10766,6 +10916,10 @@ static void PM_CrashLand(void)
 #endif
 		PM_SetAnim(SETANIM_BOTH, isJumpDashLanding ? BOTH_FORCEJUMPDASH_LAND : BOTH_FORCELONGLEAP_LAND,
 			SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	}
+	else if (jetLand != -1)
+	{
+		PM_SetAnim(pm->ps->weaponTime > 0 ? SETANIM_LEGS : SETANIM_BOTH, jetLand, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 	}
 	else if (pm->ps->legsAnim == BOTH_A7_KICK_F_AIR ||
 		pm->ps->legsAnim == BOTH_A7_KICK_B_AIR ||
@@ -10876,7 +11030,8 @@ static void PM_CrashLand(void)
 	// ------------------------------------------------------------
 	if (pm->ps->weapon != WP_SABER &&
 		pm->ps->weapon != WP_MELEE &&
-		PM_IsRocketTrooper() == qfalse)
+		PM_IsRocketTrooper() == qfalse &&
+		(jetLand == -1 || pm->ps->weaponTime > 0)) // a jetpack landing on the whole body plays out on the torso too
 	{
 		if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
 		{
@@ -10926,7 +11081,8 @@ static void PM_CrashLand(void)
 					pm->ps->legsAnim != BOTH_FORCELANDLEFT1 &&
 					pm->ps->legsAnim != BOTH_FORCELONGLEAP_LAND && // the long leap / air dash landing slide plays out
 					pm->ps->legsAnim != BOTH_FORCELONGLEAP_LAND2 && // in full, as SP (TIMER_LAND cut it to 130 ms)
-					pm->ps->legsAnim != BOTH_FORCEJUMPDASH_LAND)
+					pm->ps->legsAnim != BOTH_FORCEJUMPDASH_LAND &&
+					!BG_JetpackLandingAnim(pm->ps->legsAnim)) // the jetpack landing plays out too
 				{
 					pm->ps->legsTimer = TIMER_LAND;
 				}
@@ -16096,8 +16252,8 @@ static void PM_Footsteps(void)
 				PM_SwimFloatAnim();
 			}
 		}
-		else
-		{// after a jump: the take-off played out -> the figure's in-air loop
+		else if (!PM_JetpackFall())
+		{// after a jump: the take-off played out -> the figure's in-air loop (the jetpack's fall plays its own loop)
 			PM_JumpIntoAirLoop();
 		}
 		return;
@@ -18682,7 +18838,7 @@ static void PM_Weapon(void)
 			}
 			break;
 		case HANDEXTEND_FLAMETHROWER_HOLD:
-			desiredAnim = BOTH_FLAMETHROWER;
+			desiredAnim = PM_BobaFlameAnim(); // (DH 2026-12-06) Boba's own one for Boba and the Mandalorians
 			break;
 		default:
 			if (pm->ps->weapon == WP_MELEE ||
@@ -22633,6 +22789,10 @@ extern qboolean PM_SaberLockBreakAnim(int anim); //bg_panimate.c
 #ifdef _CGAME
 // cg_players.c - turn in place (DH 2026-12-02): the client's drawing only
 extern qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, int time, float viewYaw, float* legsYaw, int animIndex);
+// cg_players.c - flying with the jetpack the legs come after the upper body (DH 2026-12-06, as SP)
+extern qboolean CG_JetpackLegsYaw(const entityState_t* es, int time, float viewYaw, float* legsYaw);
+// cg_players.c - flying with the jetpack the body lowers into its lean slowly (DH 2026-12-06, as SP)
+extern void CG_JetpackLean(const entityState_t* es, int time, const vec3_t viewAngles, vec3_t legsAngles);
 #endif
 
 void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, int time, vec3_t cent_lerpOrigin,
@@ -22903,6 +23063,14 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		}
 	}
 
+#ifdef _CGAME
+	if (!cent->m_iVehicleNum && CG_JetpackLegsYaw(cent, time, headAngles[YAW], lYawAngle))
+	{
+		// flying with the jetpack: the legs come after the upper body (the client's drawing only)
+		*lYawing = qtrue;
+	}
+	else
+#endif
 	if (cent->m_iVehicleNum)
 	{
 		//swing instantly on vehicles
@@ -22947,6 +23115,15 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 	legBoneYaw = legsAngles[YAW];
 	VectorClear(legsAngles);
 	legsAngles[YAW] = cent_lerpAngles[YAW];
+#endif
+
+#ifdef _CGAME
+	if (!cent->heldByClient)
+	{
+		// flying with the jetpack the body leans with the speed, lowering into it slowly (the client's drawing only; the
+		// holstered guns go by turAngles, so they lean with the body)
+		CG_JetpackLean(cent, time, cent_lerpAngles, legsAngles);
+	}
 #endif
 
 	VectorCopy(legsAngles, turAngles);
@@ -25744,6 +25921,7 @@ static void PmoveSingle(pmove_t* pmove)
 			pm_gunStanceLock = PM_GunStanceOn(); // (standing: the stance holds the legs)
 			PM_Footsteps();
 			pm_gunStanceLock = qfalse;
+			PM_JetpackLandingTorsoFollow();
 			PM_GunStance(); // the stance / its idle / the shot of the weapon set, both halves (bg_gunStance)
 		}
 		// a rolling droideka's torso stays on its legs anim (game code may have set another one since the last pmove)

@@ -4269,7 +4269,7 @@ qboolean PM_LandingAnim(const int anim)
 		return qtrue;
 	default:;
 	}
-	return qfalse;
+	return BG_JetpackLandingAnim(anim); // (DH 2026-12-06, as SP) the jetpack landings
 }
 
 qboolean PM_ForceAnim(const int anim)
@@ -4883,6 +4883,7 @@ qboolean PM_Bobaspecialanim(const int anim)
 	case BOTH_RECHARGE:
 		//
 	case BOTH_FLAMETHROWER:
+	case BOTH_FLAMETHROWER_BOBA:
 	case BOTH_PULL_IMPALE_STAB:
 	case BOTH_FORCELIGHTNING_HOLD:
 		return qtrue;
@@ -7684,6 +7685,70 @@ qboolean BG_HasAnimation(const int anim_index, const int animation)
 
 	//Has the sequence
 	return qtrue;
+}
+
+// (DH 2026-12-06, as SP bg_panimate.cpp) The Battlefront 2 jetpack clips (ClipTransfer chat). Each set of five is IDLE,
+// FWD, BACK, LEFT, RIGHT: flight loops (rifle, pistol), take-offs, landings. The loops are 80 frames = two leg beats of
+// 40 that start together at frame 0; only the rifle BACK is 46 frames = one beat, its frame 43 in step with their 0 / 40.
+qboolean BG_JetpackLoopAnim(const int anim)
+{
+	return anim >= BOTH_JETPACK_IDLE && anim <= BOTH_JETPACK_PISTOL_RIGHT ? qtrue : qfalse;
+}
+
+qboolean BG_JetpackFlightAnim(const int anim)
+{
+	return anim >= BOTH_JETPACK_IDLE && anim <= BOTH_JETPACK_PISTOL_START_RIGHT ? qtrue : qfalse;
+}
+
+qboolean BG_JetpackTakeOffAnim(const int anim)
+{
+	return anim >= BOTH_JETPACK_START_IDLE && anim <= BOTH_JETPACK_PISTOL_START_RIGHT ? qtrue : qfalse;
+}
+
+qboolean BG_JetpackLandingAnim(const int anim)
+{
+	return anim >= BOTH_JETPACK_LAND_IDLE && anim <= BOTH_JETPACK_PISTOL_LAND_RIGHT ? qtrue : qfalse;
+}
+
+// forward <-> back or left <-> right: the body leans over to the other side
+qboolean BG_JetpackTurnAround(const int old_anim, const int new_anim)
+{
+	const int a = (old_anim - BOTH_JETPACK_IDLE) % 5;
+	const int b = (new_anim - BOTH_JETPACK_IDLE) % 5;
+	return (a == 1 && b == 2) || (a == 2 && b == 1) || (a == 3 && b == 4) || (a == 4 && b == 3) ? qtrue : qfalse;
+}
+
+static float BG_JetpackBeat(const int frames)
+{
+	return frames >= 60 ? (float)frames * 0.5f : (float)frames;
+}
+
+static float BG_JetpackBeatOffset(const int anim, const int frames)
+{
+	return anim == BOTH_JETPACK_BACK && frames < 60 ? -3.0f : 0.0f;
+}
+
+// the frame of the new loop at the same point of the leg beat as the old loop's frame
+float BG_JetpackLoopFrame(const int old_anim, const float old_current, const int old_start, const int old_end,
+	const int new_anim, const int new_start, const int new_end)
+{
+	const int old_frames = old_end - old_start;
+	const int new_frames = new_end - new_start;
+	if (old_frames < 1 || new_frames < 1)
+	{
+		return (float)new_start;
+	}
+	float pos = old_current - (float)old_start;
+	pos -= floorf(pos / (float)old_frames) * (float)old_frames;
+	if (old_frames == new_frames)
+	{
+		return (float)new_start + pos; // same length: the same frame
+	}
+	float beat = (pos - BG_JetpackBeatOffset(old_anim, old_frames)) / BG_JetpackBeat(old_frames);
+	beat -= floorf(beat);
+	float frame = BG_JetpackBeatOffset(new_anim, new_frames) + beat * BG_JetpackBeat(new_frames);
+	frame -= floorf(frame / (float)new_frames) * (float)new_frames;
+	return (float)new_start + frame;
 }
 
 int PM_PickAnim(const int anim_index, const int min_anim, const int max_anim)
