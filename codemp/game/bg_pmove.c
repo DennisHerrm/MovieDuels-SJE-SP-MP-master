@@ -14659,10 +14659,8 @@ static int PM_SPGetRunAnim(void)
 			{
 				return BOTH_RUN1_VADER;
 			}
-			else if (flags.isPalpatine == qtrue)
-			{
-				return BOTH_RUN1_PAL;
-			}
+			// (DH 2026-12-06) Palpatine runs with the lit saber like everyone without a saber run of his own (BOTH_RUN2):
+			// BOTH_RUN1_PAL is his run with the saber off
 			else if (flags.isMaul == qtrue)
 			{
 				return BOTH_RUN1_MAUL;
