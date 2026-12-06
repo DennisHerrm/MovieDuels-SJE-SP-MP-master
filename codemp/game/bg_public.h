@@ -147,7 +147,7 @@ animFlags_t BG_AnimStyleFlags(int animStyle);
 #define DEFAULT_REDTEAM_NAME	"Empire"
 #define DEFAULT_BLUETEAM_NAME	"Rebellion"
 
-#define CURRENT_MD_CLIENTVERSION		"Day-30,Month-11,Year-26,BuildNum-15" // build date
+#define CURRENT_MD_CLIENTVERSION		"Day-06,Month-12,Year-26,BuildNum-01" // build date
 
 #define	STEPSIZE		18
 

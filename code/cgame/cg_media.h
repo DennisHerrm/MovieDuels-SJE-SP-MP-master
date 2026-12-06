@@ -512,6 +512,11 @@ using cgMedia_t = struct
 
 	qhandle_t halfShieldModel;
 	qhandle_t halfShieldShader;
+	// the MP powerup shells (MP map powerups in SP, 2026-12-03)
+	qhandle_t ysalimariShader;
+	qhandle_t boonShader;
+	qhandle_t endarkenmentShader;
+	qhandle_t enlightenmentShader;
 
 	qhandle_t solidWhiteShader;
 	qhandle_t electricBodyShader;

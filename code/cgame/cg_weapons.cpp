@@ -1488,7 +1488,7 @@ static void CG_CalculateWeaponPosition(vec3_t origin, vec3_t angles)
 		}
 		else if (delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME)
 		{
-			origin[2] += cg.landChange * 0.25 * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME;
+			origin[2] += cg.landChange * 0.25 * (static_cast<double>(LAND_DEFLECT_TIME) + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME;
 		}
 	}
 
@@ -1523,7 +1523,7 @@ static void CG_CalculateWeaponPosition(vec3_t origin, vec3_t angles)
 		AnglesSubtract(angles, previous_angles, delta_angles);
 		VectorScale(delta_angles, 1.0f, delta_angles);
 
-		const double damp_time = static_cast<double>(cg.time - previous_time) * (1.0 / static_cast<double>(
+		const double damp_time = static_cast<double>(static_cast<double>(cg.time) - previous_time) * (1.0 / static_cast<double>(
 			cg_gunMomentumInterval.integer));
 		const double damp_ratio = std::pow(std::abs(static_cast<double>(cg_gunMomentumDamp.value)), damp_time);
 		VectorMA(previous_angles, damp_ratio, delta_angles, angles);
@@ -2017,7 +2017,7 @@ void CG_AddViewWeapon(playerState_t* ps)
 
 	if (cg_fovViewmodel.integer)
 	{
-		float frac_dist_fov = tanf(cg.refdef.fov_x * (M_PI / 180) * 0.5f);
+		float frac_dist_fov = tanf(cg_fov.value * (M_PI / 180) * 0.5f);
 		float frac_weap_fov = 1.0f / frac_dist_fov * tanf(actual_fov * (M_PI / 180) * 0.5f);
 		VectorScale(hand.axis[0], frac_weap_fov, hand.axis[0]);
 	}
@@ -2526,7 +2526,7 @@ void CG_AddViewWeaponDuals(playerState_t* ps)
 
 	if (cg_fovViewmodel.integer)
 	{
-		float frac_dist_fov = tanf(cg.refdef.fov_x * (M_PI / 180) * 0.5f);
+		float frac_dist_fov = tanf(cg_fov.value * (M_PI / 180) * 0.5f);
 		float frac_weap_fov = 1.0f / frac_dist_fov * tanf(actual_fov * (M_PI / 180) * 0.5f);
 		VectorScale(hand.axis[0], frac_weap_fov, hand.axis[0]);
 	}

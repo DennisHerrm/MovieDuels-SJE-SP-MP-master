@@ -1715,6 +1715,8 @@ static void Cmd_UseGrapple_f(gentity_t* ent)
 Cmd_UseInventory_f
 ================
 */
+extern qboolean G_MPPlaceShieldWall(gentity_t* playerent);
+
 static void Cmd_UseInventory_f(gentity_t* ent)
 {
 	if (G_IsRidingVehicle(ent))
@@ -1747,6 +1749,13 @@ static void Cmd_UseInventory_f(gentity_t* ent)
 		//return;
 	/*case INV_GRAPPLEHOOK:
 		Cmd_UseGrapple_f(ent);*/
+		break;
+	case INV_SHIELDWALL:
+		// the MP portable shield (2026-12-03, g_items.cpp)
+		if (ent->health > 0 && !in_camera && ent->client->ps.inventory[INV_SHIELDWALL] > 0 && G_MPPlaceShieldWall(ent))
+		{
+			ent->client->ps.inventory[INV_SHIELDWALL]--;
+		}
 		break;
 	default:
 		break;

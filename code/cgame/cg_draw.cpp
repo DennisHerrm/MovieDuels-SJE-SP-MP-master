@@ -9441,7 +9441,7 @@ static void CG_Draw2DScreenTints()
 
 		rage_time = cgRageFadeVal;
 
-		cgRageFadeVal -= (cg.time - cgRageFadeTime) * 0.000005;
+		cgRageFadeVal -= (static_cast<double>(cg.time) - cgRageFadeTime) * 0.000005;
 
 		if (rage_time < 0)
 		{
@@ -9538,7 +9538,7 @@ static void CG_Draw2DScreenTints()
 
 		rage_rec_time = cgRageRecFadeVal;
 
-		cgRageRecFadeVal -= (cg.time - cgRageRecFadeTime) * 0.000005;
+		cgRageRecFadeVal -= (static_cast<double>(cg.time) - cgRageRecFadeTime) * 0.000005;
 
 		if (rage_rec_time < 0)
 		{
@@ -9607,7 +9607,7 @@ static void CG_Draw2DScreenTints()
 
 		absorb_time = cgAbsorbFadeVal;
 
-		cgAbsorbFadeVal -= (cg.time - cgAbsorbFadeTime) * 0.000005;
+		cgAbsorbFadeVal -= (static_cast<double>(cg.time) - cgAbsorbFadeTime) * 0.000005;
 
 		if (absorb_time < 0)
 		{
@@ -9676,7 +9676,7 @@ static void CG_Draw2DScreenTints()
 
 		protect_time = cgProtectFadeVal;
 
-		cgProtectFadeVal -= (cg.time - cgProtectFadeTime) * 0.000005;
+		cgProtectFadeVal -= (static_cast<double>(cg.time) - cgProtectFadeTime) * 0.000005;
 
 		if (protect_time < 0)
 		{
@@ -9745,7 +9745,7 @@ static void CG_Draw2DScreenTints()
 
 		project_time = cgProjectFadeVal;
 
-		cgProjectFadeVal -= (cg.time - cgProjectFadeTime) * 0.000005;
+		cgProjectFadeVal -= (static_cast<double>(cg.time) - cgProjectFadeTime) * 0.000005;
 
 		if (project_time < 0)
 		{
@@ -9901,7 +9901,6 @@ static void CG_DrawSaberTargetLock(const float cx, const float cy, const float c
 	CG_DrawPic(x + w - 1, y + h - line_length, 1, line_length, cgs.media.whiteShader);
 	cgi_R_SetColor(nullptr);
 }
-
 
 static void CG_DrawVehicleTargets()
 {
@@ -10566,7 +10565,6 @@ static void CG_Draw2D()
 		CG_DrawCrosshairItem();
 
 		CG_DrawVehicleTargets();
-
 
 		CG_RunRocketLocking();
 

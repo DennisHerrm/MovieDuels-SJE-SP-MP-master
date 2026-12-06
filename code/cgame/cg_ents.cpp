@@ -575,8 +575,8 @@ static void CG_General(centity_t* cent)
 		//-------------------------------------------------------
 		// Start of chair
 		//-------------------------------------------------------
-		if (cent->gent->s.weapon == WP_EMPLACED_GUN || cent->gent->activator && cent->gent->activator->owner &&
-			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON)
+		if (cent->gent && (cent->gent->s.weapon == WP_EMPLACED_GUN || cent->gent->activator && cent->gent->activator->owner &&
+			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON))
 		{
 			vec3_t temp = {};
 
@@ -615,7 +615,7 @@ static void CG_General(centity_t* cent)
 			}
 		}
 
-		if (cent->gent->activator && cent->gent->activator->owner &&
+		if (cent->gent && cent->gent->activator && cent->gent->activator->owner &&
 			cent->gent->activator->s.eFlags & EF_LOCKED_TO_WEAPON &&
 			cent->gent->activator->owner->s.number == cent->currentState.number)
 			// gun number must be same as current entities number
@@ -760,7 +760,7 @@ static void CG_General(centity_t* cent)
 	//apply modelscale, if any
 	ScaleModelAxis(&ent);
 
-	if (cent->gent->ghoul2.size())
+	if (cent->gent && cent->gent->ghoul2.size())
 	{
 		//FIXME: use a flag for this, not a strcmp
 		if (cent->gent->classname && Q_stricmp("limb", cent->gent->classname) == 0)
@@ -2954,6 +2954,55 @@ void CG_StasisEffectLong(const centity_t* cent)
 	{
 		//FIXME: MEF_HIT_GROUND_STOP: if they're on the ground, stop spinning and stop timescale
 	}
+}
+
+/*
+==================
+CG_MPShieldWallThink
+
+The MP portable shield wall (g_items.cpp G_MPPlaceShieldWall, 2026-12-03), MP FX_DrawPortableShield:
+a quad of the shield's size, red for an enemy's, flickering when hit.
+==================
+*/
+void CG_MPShieldWallThink(const centity_t* cent)
+{
+	if (cent->currentState.eFlags & EF_NODRAW || !cent->currentState.time2)
+	{
+		return;
+	}
+
+	const int xaxis = cent->currentState.time2 >> 24 & 1;
+	const float halfHeight = (cent->currentState.time2 >> 16 & 255) * 0.5f;
+	const float halfWidth = static_cast<float>(cent->currentState.time2 & 0xffff);
+	const qboolean red = cent->currentState.otherentityNum2 ? qtrue : qfalse;
+	const qboolean hit = cent->currentState.frame ? qtrue : qfalse;
+
+	const qhandle_t shader = cgi_R_RegisterShader(red
+		? hit ? "gfx/misc/red_dmgshield" : "gfx/misc/red_portashield"
+		: hit ? "gfx/misc/blue_dmgshield" : "gfx/misc/blue_portashield");
+
+	vec3_t side = { 0, 0, 0 };
+	side[xaxis ? 0 : 1] = halfWidth;
+
+	polyVert_t verts[4] = {};
+	const float corner[4][3] = { { -1, -1, 0 },{ 1, -1, 1 },{ 1, 1, 1 },{ -1, 1, 0 } };
+	for (int i = 0; i < 4; i++)
+	{
+		VectorMA(cent->lerpOrigin, corner[i][0], side, verts[i].xyz);
+		verts[i].xyz[2] += corner[i][1] * halfHeight;
+		verts[i].st[0] = corner[i][0] > 0 ? 1.0f : 0.0f;
+		verts[i].st[1] = corner[i][1] > 0 ? 0.0f : 1.0f;
+		verts[i].modulate[0] = verts[i].modulate[1] = verts[i].modulate[2] = verts[i].modulate[3] = 255;
+	}
+	cgi_R_AddPolyToScene(shader, 4, verts);
+
+	// and the back face
+	polyVert_t back[4];
+	for (int i = 0; i < 4; i++)
+	{
+		back[i] = verts[3 - i];
+	}
+	cgi_R_AddPolyToScene(shader, 4, back);
 }
 
 static void CG_Think(const centity_t* cent)

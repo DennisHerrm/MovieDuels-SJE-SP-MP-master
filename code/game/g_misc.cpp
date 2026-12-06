@@ -587,7 +587,7 @@ The portal surface nearest this entity will show a view from the targeted misc_p
 This must be within 64 world units of the surface!
 
 targetname - When used, switches this portal surface on and every other misc_portal_surface off (MD 9).
-             If it was already on and it targets misc_portal_cameras, cycles to the next one.
+			 If it was already on and it targets misc_portal_cameras, cycles to the next one.
 wait - makes it auto-cycle between all cameras it's pointed at at intevervals of specified number of seconds.
 
 START_OFF (spawnflag 1) - starts switched off; a trigger or script "use" switches it on (MD 9).

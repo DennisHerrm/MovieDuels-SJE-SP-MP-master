@@ -285,7 +285,6 @@ static struct
 	std::atomic<uint64_t> surfDiffs{};		// ... of which differed (must stay 0)
 } g2Fast;
 
-
 class CBoneCache;
 // kjk Q-0080: mixing two bone matrices value by value shrinks a bone turned far between them (to nothing at
 // half a turn), so the hand tag and the blade swing wide of where the bone really points. Mix the turn as a
@@ -581,6 +580,16 @@ class CBoneCache
 		return &b;
 	}
 
+	// (2026-12-04) a bone the foot IK changed after it was evaluated: its children must not reuse a pose made on
+	// the unchanged one, and the bone itself must not reuse its changed matrix as if it were the animation's (g2_fastBones).
+	// Without this the knee and ankle - evaluated again after the hip turned - got their poses from before the turn: the
+	// shin no longer sat on the thigh and the leg's skin stretched (a foot raised on a step, standing across stairs).
+	void FootIkMoved(const int index)
+	{
+		mFinalBones[index].outVer++;
+		mFinalBones[index].keyValid = false;
+	}
+
 	void FootIk(const int leg)
 	{
 		mFootIkTouch[leg] = -1;
@@ -798,6 +807,7 @@ class CBoneCache
 			to[i] /= lt;
 		}
 		FootIkTurnBone(mFinalBones[hip].boneMatrix, r1, h);
+		FootIkMoved(hip);
 		FootIkChanged(hip); // g2_fastBones: not the animation's pose any more
 		FootIkTurn(from, to, mFootIkKneeTurn[leg]);
 		// the ankle: both turns back, round the target, so the foot keeps the animation's angle
@@ -874,6 +884,7 @@ class CBoneCache
 			if (given && fabsf(given->matrix.matrix[2][3]) < 64.0f)
 			{
 				mFinalBones[index].boneMatrix.matrix[2][3] += weight * given->matrix.matrix[2][3];
+				FootIkMoved(index);
 				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
 				// the lean: the pelvis round its joint - round "forward" (model x: the left side up, the top to the right)
 				// by the hip roll and the lean to his right, round "left" (model y: the top forward) by the lean forward
@@ -910,6 +921,7 @@ class CBoneCache
 				float joint[3];
 				FootIkPoint(mFinalBones[index].boneMatrix, mFootIkLumbarBase, joint);
 				FootIkTurnBone(mFinalBones[index].boneMatrix, back, joint);
+				FootIkMoved(index);
 				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
 			}
 			return;
@@ -927,11 +939,13 @@ class CBoneCache
 			else if (index == mFootIkBone[leg][1] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkKneeTurn[leg], mFootIkKneePivot[leg]);
+				FootIkMoved(index);
 				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
 			}
 			else if (index == mFootIkBone[leg][2] && mFootIkTouch[leg] == mCurrentTouch)
 			{
 				FootIkTurnBone(mFinalBones[index].boneMatrix, mFootIkAnkleTurn[leg], mFootIkAnklePivot[leg]);
+				FootIkMoved(index);
 				FootIkChanged(index); // g2_fastBones: not the animation's pose any more
 			}
 		}
@@ -4980,7 +4994,7 @@ static bool R_StencilShadowAllowed(const trRefEntity_t* ent)
 		else
 		{
 			std::nth_element(d.begin(), d.begin() + (maxN - 1), d.end());
-			limitSq = d[maxN - 1];
+			limitSq = d[static_cast<size_t>(maxN) - 1];
 		}
 	}
 	return DistanceSquared(ent->e.origin, tr.viewParms.ori.origin) <= limitSq;
@@ -7184,7 +7198,7 @@ static void RB_G2PreSkinGroups(const int begin, const int end)
 {
 	for (int gi = begin; gi < end; gi++)
 	{
-		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[gi + 1]; i++)
+		for (int i = s_g2PreGroups[gi]; i < s_g2PreGroups[static_cast<size_t>(gi) + 1]; i++)
 		{
 			g2PreSurf_t& ps = s_g2PreSurfs[i];
 			const mdxmSurface_t* surface = ps.surf->surfaceData;
@@ -7279,7 +7293,7 @@ void RB_G2PrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		s_g2PreIndex[ps.surf] = i;
 		ps.vertOfs = totalVerts;
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -7406,7 +7420,7 @@ void R_G2SmpPrepareDrawSurfs(drawSurf_t* drawSurfs, const int numDrawSurfs)
 		g2PreSurf_t& ps = s_g2PreSurfs[i];
 		ps.vertOfs = static_cast<int>(totalVerts);
 		totalVerts += ps.surf->surfaceData->numVerts;
-		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[i - 1].surf->boneCache)
+		if (i == 0 || ps.surf->boneCache != s_g2PreSurfs[static_cast<size_t>(i) - 1].surf->boneCache)
 		{
 			s_g2PreGroups.push_back(i);
 		}
@@ -8453,46 +8467,46 @@ static void RB_MeshClothSubdivide(const int firstVert, const int firstIndex)
 	static int hKey[HS], hVal[HS], hUsed[HS];
 	int nUsed = 0;
 	auto edgePoint = [&](const int a, const int b) -> glIndex_t
-	{
-		const int la = a - firstVert, lb = b - firstVert;
-		const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
-		unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
-		while (hKey[h])
 		{
-			if (hKey[h] == key)
+			const int la = a - firstVert, lb = b - firstVert;
+			const int key = (la < lb ? (la << 12) | lb : (lb << 12) | la) + 1;
+			unsigned h = (static_cast<unsigned>(key) * 2654435761u) >> (32 - HB);
+			while (hKey[h])
 			{
-				return static_cast<glIndex_t>(hVal[h]);
+				if (hKey[h] == key)
+				{
+					return static_cast<glIndex_t>(hVal[h]);
+				}
+				h = (h + 1) & (HS - 1);
 			}
-			h = (h + 1) & (HS - 1);
-		}
-		const int v = tess.numVertexes++;
-		MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
-		tess.xyz[v][3] = tess.xyz[a][3];
-		tess.normal[v][3] = tess.normal[a][3];
-		if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds
-		{
-			tess.clothShade[v] = static_cast<byte>((tess.clothShade[a] + tess.clothShade[b] + 1) >> 1);
-		}
-		for (int s = 0; s < NUM_TEX_COORDS; s++)
-		{
-			tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
-			tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
-		}
-		// DH 2026-12-03: and the colours, the mean of the two ends. The saber cut's seam band on cut cloth is drawn in
-		// vertex colours (rgbGen / alphaGen vertex): a new point had whatever an earlier batch had left at its place in
-		// tess, so parts of the band came out grey or in another surface's colours, depending on what was drawn before
-		for (int x = 0; x < 4; x++)
-		{
-			tess.vertexColors[v][x] = static_cast<byte>((tess.vertexColors[a][x] + tess.vertexColors[b][x] + 1) >> 1);
-			tess.vertexAlphas[v][x] = static_cast<byte>((tess.vertexAlphas[a][x] + tess.vertexAlphas[b][x] + 1) >> 1);
-			tess.svars.colors[v][x] = static_cast<byte>((tess.svars.colors[a][x] + tess.svars.colors[b][x] + 1) >> 1);
-		}
-		tess.vertexDlightBits[v] = tess.vertexDlightBits[a] | tess.vertexDlightBits[b];
-		hKey[h] = key;
-		hVal[h] = v;
-		hUsed[nUsed++] = static_cast<int>(h);
-		return static_cast<glIndex_t>(v);
-	};
+			const int v = tess.numVertexes++;
+			MC_EdgePoint(tess.xyz[a], tess.normal[a], tess.xyz[b], tess.normal[b], tess.xyz[v], tess.normal[v], mc_subdivMean ? mc_subdivMean->integer : 1);
+			tess.xyz[v][3] = tess.xyz[a][3];
+			tess.normal[v][3] = tess.normal[a][3];
+			if (tess.clothShadeNum > 0)	// SJE r_meshClothFolds
+			{
+				tess.clothShade[v] = static_cast<byte>((tess.clothShade[a] + tess.clothShade[b] + 1) >> 1);
+			}
+			for (int s = 0; s < NUM_TEX_COORDS; s++)
+			{
+				tess.texCoords[v][s][0] = 0.5f * (tess.texCoords[a][s][0] + tess.texCoords[b][s][0]);
+				tess.texCoords[v][s][1] = 0.5f * (tess.texCoords[a][s][1] + tess.texCoords[b][s][1]);
+			}
+			// DH 2026-12-03: and the colours, the mean of the two ends. The saber cut's seam band on cut cloth is drawn in
+			// vertex colours (rgbGen / alphaGen vertex): a new point had whatever an earlier batch had left at its place in
+			// tess, so parts of the band came out grey or in another surface's colours, depending on what was drawn before
+			for (int x = 0; x < 4; x++)
+			{
+				tess.vertexColors[v][x] = static_cast<byte>((tess.vertexColors[a][x] + tess.vertexColors[b][x] + 1) >> 1);
+				tess.vertexAlphas[v][x] = static_cast<byte>((tess.vertexAlphas[a][x] + tess.vertexAlphas[b][x] + 1) >> 1);
+				tess.svars.colors[v][x] = static_cast<byte>((tess.svars.colors[a][x] + tess.svars.colors[b][x] + 1) >> 1);
+			}
+			tess.vertexDlightBits[v] = tess.vertexDlightBits[a] | tess.vertexDlightBits[b];
+			hKey[h] = key;
+			hVal[h] = v;
+			hUsed[nUsed++] = static_cast<int>(h);
+			return static_cast<glIndex_t>(v);
+		};
 	glIndex_t* out = &tess.indexes[firstIndex];
 	for (int i = 0; i + 2 < n3; i += 3)
 	{
@@ -8594,7 +8608,7 @@ static bool RB_SliceGlowReuse(const CRenderableSurface* surf)
 		const size_t v = static_cast<size_t>(k.vertOfs);
 		memcpy(&tess.xyz[baseVertex][0], &s_sgXyz[v * 4], sizeof(float) * 4 * k.numVerts);
 		memcpy(&tess.normal[baseVertex][0], &s_sgNormal[v * 4], sizeof(float) * 4 * k.numVerts);
-		memcpy(&tess.texCoords[baseVertex][0][0], &s_sgTex[v * 2 * NUM_TEX_COORDS], sizeof(float) * 2 * NUM_TEX_COORDS * k.numVerts);
+		memcpy(tess.texCoords + baseVertex, &s_sgTex[v * 2 * NUM_TEX_COORDS], sizeof(tess.texCoords[0]) * k.numVerts);
 		memcpy(&tess.vertexColors[baseVertex][0], &s_sgVertColor[v * 4], 4 * k.numVerts);
 		memcpy(&tess.vertexAlphas[baseVertex][0], &s_sgVertAlpha[v * 4], 4 * k.numVerts);
 		memcpy(&tess.svars.colors[baseVertex][0], &s_sgColor[v * 4], 4 * k.numVerts);
@@ -8887,7 +8901,7 @@ static bool RB_SliceMemoTake(const CRenderableSurface* surf, const mdxmSurface_t
 		const size_t n = static_cast<size_t>(e.numVerts);
 		memcpy(&tess.xyz[baseVertex][0], e.xyz.data(), sizeof(float) * 4 * n);
 		memcpy(&tess.normal[baseVertex][0], e.normal.data(), sizeof(float) * 4 * n);
-		memcpy(&tess.texCoords[baseVertex][0][0], e.tex.data(), sizeof(float) * 2 * NUM_TEX_COORDS * n);
+		memcpy(tess.texCoords + baseVertex, e.tex.data(), sizeof(tess.texCoords[0]) * n);
 		memcpy(&tess.vertexColors[baseVertex][0], e.vertColor.data(), 4 * n);
 		memcpy(&tess.vertexAlphas[baseVertex][0], e.vertAlpha.data(), 4 * n);
 		memcpy(&tess.svars.colors[baseVertex][0], e.color.data(), 4 * n);

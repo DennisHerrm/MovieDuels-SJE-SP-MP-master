@@ -6156,10 +6156,10 @@ static qboolean G_AmbientReadFile(void);
 static void G_AmbientSize(ambientSlot_t* slot)
 {
 	static const struct { const char* type; float half, height; } sizes[] = {
-		{ "rancor", 72.0f, 150.0f }, { "mutant_rancor", 72.0f, 150.0f }, { "wampa", 40.0f, 110.0f },
-		{ "howler", 24.0f, 56.0f }, { "minemonster", 24.0f, 48.0f }, { "mouse", 16.0f, 32.0f },
-		{ "gonk", 16.0f, 40.0f }, { "r2d2", 16.0f, 48.0f }, { "r5d2", 16.0f, 48.0f },
-		{ "probe", 24.0f, 48.0f }, { "interrogator", 16.0f, 32.0f }, { "sentry", 24.0f, 48.0f },
+		{ "rancor", 72.0f, 150.0f },{ "mutant_rancor", 72.0f, 150.0f },{ "wampa", 40.0f, 110.0f },
+		{ "howler", 24.0f, 56.0f },{ "minemonster", 24.0f, 48.0f },{ "mouse", 16.0f, 32.0f },
+		{ "gonk", 16.0f, 40.0f },{ "r2d2", 16.0f, 48.0f },{ "r5d2", 16.0f, 48.0f },
+		{ "probe", 24.0f, 48.0f },{ "interrogator", 16.0f, 32.0f },{ "sentry", 24.0f, 48.0f },
 	};
 	int i = 0;
 
@@ -6200,7 +6200,7 @@ static void G_AmbientAddSlot(const char* line)
 		return;
 	}
 	slot = &ambientSlots[numAmbientSlots];
-	memset(slot, 0, sizeof *slot);
+	memset(slot, 0, sizeof * slot);
 	Q_strncpyz(slot->npcType, words[0], sizeof slot->npcType);
 	slot->count = 1;
 	for (i = 1; i < n; i++)
@@ -6307,7 +6307,7 @@ static void G_AmbientAddSound(const char* line)
 		return;
 	}
 	snd = &ambientSounds[numAmbientSounds];
-	memset(snd, 0, sizeof *snd);
+	memset(snd, 0, sizeof * snd);
 	snd->minMs = (n > 1 ? atoi(words[1]) : 30) * 1000;
 	snd->maxMs = (n > 2 ? atoi(words[2]) : 90) * 1000;
 	snd->minMs = snd->minMs < 2000 ? 2000 : snd->minMs;
@@ -6334,7 +6334,7 @@ static void G_AmbientAddEffect(const char* line)
 		return;
 	}
 	fx = &ambientEffects[numAmbientEffects];
-	memset(fx, 0, sizeof *fx);
+	memset(fx, 0, sizeof * fx);
 	fx->count = n > 1 ? atoi(words[1]) : 3;
 	fx->count = fx->count < 1 ? 1 : fx->count > MAX_AMBIENT_EFFECT_SPOTS ? MAX_AMBIENT_EFFECT_SPOTS : fx->count;
 	fx->minMs = (n > 2 ? atoi(words[2]) : 4) * 1000;
@@ -6423,7 +6423,7 @@ static void G_AmbientAddFlyby(const char* line)
 		timeWord = 2;
 	}
 	fb = &ambientFlybys[numAmbientFlybys];
-	memset(fb, 0, sizeof *fb);
+	memset(fb, 0, sizeof * fb);
 	fb->model = AMB_MODEL_INDEX(model);
 	fb->loopSound = G_SoundIndex(va("%s/loop.wav", sounds));
 	fb->passSound = G_SoundIndex(va("%s/flyby.mp3", sounds));
@@ -6534,7 +6534,7 @@ static void G_AmbientFromCvars(void)
 		{
 			continue;
 		}
-		memset(slot, 0, sizeof *slot);
+		memset(slot, 0, sizeof * slot);
 		Q_strncpyz(slot->npcType, pitCreatures[t].npcType, sizeof slot->npcType);
 		slot->count = 1;
 		if (pitCreatures[t].countCvar)

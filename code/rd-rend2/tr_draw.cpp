@@ -38,7 +38,7 @@ void RE_GetScreenShot(byte* buffer, const int w, const int h)
 	int			xx = 0, yy = 0;
 
 	source = RB_ReadPixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, &offset, &padlen);
-	memcount = (glConfig.vidWidth * 3 + padlen) * glConfig.vidHeight;
+	memcount = (static_cast<size_t>(glConfig.vidWidth) * 3 + padlen) * glConfig.vidHeight;
 
 	// gamma correct
 	if (glConfig.deviceSupportsGamma)
@@ -483,7 +483,7 @@ qboolean RE_ProcessDissolve(void)
 
 			case eDISSOLVE_CIRCULAR_IN:
 			{
-				float fDiagZoom = (((float)Dissolve.iWidth * 0.8) * (100 - iDissolvePercentage)) / 100.0f;
+				float fDiagZoom = (((float)Dissolve.iWidth * 0.8) * (static_cast<double>(100) - iDissolvePercentage)) / 100.0f;
 
 				//
 				// blit circular graphic...

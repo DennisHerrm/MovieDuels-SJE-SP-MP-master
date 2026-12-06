@@ -311,6 +311,11 @@ extern cvar_t* g_SaberMustReturn;
 extern cvar_t* g_jkoeffects;
 extern int g_crosshairEntNum;
 
+// MP map powerups in SP (2026-12-03, g_items.cpp)
+extern void G_MPPowerupsUpdate(gentity_t* ent);
+extern qboolean G_MPHasYsalamiri(const gentity_t* ent);
+extern qboolean G_MPHasBoon(const gentity_t* ent);
+
 qboolean g_saberNoEffects = qfalse;
 qboolean g_noClashFlare = qfalse;
 int g_saberFlashTime = 0;
@@ -17920,8 +17925,19 @@ int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, const qboolean 
 	{
 		// Jedi cannot block shots from behind (the cone of a bolt that hits the blade). A bolt hitting the body was
 		// blocked from any direction.
-		vec3_t bolt_org = {};
-		VectorCopy(atk->currentOrigin, bolt_org);
+		// (2026-12-04, Jace: bolt blocking nearly gone) where the bolt COMES FROM, not where it is: hitting him it is on his
+		// body, and a bolt from straight ahead that struck his shoulder or side lay off his centre to the side - out of the
+		// cone, not blocked. The point 64 units back along its flight (from his centre)
+		vec3_t bolt_org = {}, bolt_dir = {};
+		VectorCopy(atk->s.pos.trDelta, bolt_dir);
+		if (VectorNormalize(bolt_dir) > 0.0f)
+		{
+			VectorMA(self->currentOrigin, -64.0f, bolt_dir, bolt_org);
+		}
+		else
+		{
+			VectorCopy(atk->currentOrigin, bolt_org);
+		}
 		if (!InFront(bolt_org, self->currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
 		{
 			return 0;
@@ -24113,11 +24129,9 @@ static void WP_SaberBlasterArmPose(gentity_t* ent)
 		if (arm->numFrames > 0)
 		{
 			frame = arm->firstFrame + arm->numFrames / 2;
-			state = level.time < saberBlasterAimUntil[ent_num] ? 2 : 1;
-			if (state == 1 && ps->torsoAnim == BOTH_STAND1)
-			{
-				state = 0; // standing idle: plain BOTH_STAND1 like the other styles (DH)
-			}
+			// MD9 2026-12-04 (as SJE item 563): the arm only comes out to aim (a shot, a charge); the raised low pose (1)
+			// is no longer used: the body's own anims (stand, walk, run) hold the pistol like the other styles
+			state = level.time < saberBlasterAimUntil[ent_num] ? 2 : 0;
 			if (anims[BOTH_STAND1].numFrames > 0)
 			{
 				body_frame = anims[BOTH_STAND1].firstFrame;
@@ -26458,6 +26472,8 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 		return qfalse;
 	if (ent->owner == self && ent->s.weapon != WP_THERMAL) //can push your own thermals
 		return qfalse;
+	if (G_MPHasYsalamiri(ent))
+		return qfalse; // MP ysalamiri: force can't touch him
 	if (!ent->inuse)
 		return qfalse;
 	if (WP_IsScriptInvisible(ent))
@@ -36107,7 +36123,7 @@ static gentity_t* WP_GripFindLimb(const gentity_t* self, const vec3_t forward)
 	{
 		cut_bodies = gi.cvar("g_gripCutBodies", "1", CVAR_ARCHIVE);
 	}
-	gentity_t* entity_list[MAX_GENTITIES];
+	static gentity_t* entity_list[MAX_GENTITIES]; // static: MAX_GENTITIES pointers are 32 KB of stack (C6262)
 	vec3_t mins = {}, maxs = {};
 	for (int i = 0; i < 3; i++)
 	{
@@ -36511,7 +36527,8 @@ void ForceGrip(gentity_t* self)
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		|| G_MPHasYsalamiri(traceEnt)) // MP ysalamiri: force can't touch him
 	{
 		return;
 	}
@@ -38654,6 +38671,10 @@ constexpr float LIGHTNING_KNOCKOVER_PLAYER = 300.0f;
 static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, const float dist, const float dot,
 	vec3_t impact_point)
 {
+	if (G_MPHasYsalamiri(traceEnt))
+	{
+		return; // MP ysalamiri: force can't touch him
+	}
 	qboolean lightning_blocked = qfalse;
 	qboolean is_class_guard = qfalse;
 
@@ -42139,6 +42160,10 @@ qboolean Jedi_DrainReaction(gentity_t* self);
 
 static void ForceDrainDamage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, vec3_t impact_point)
 {
+	if (G_MPHasYsalamiri(traceEnt))
+	{
+		return; // MP ysalamiri: force can't touch him
+	}
 	if (traceEnt->flags & FL_NOTARGET || traceEnt->noclip)
 	{
 		return;
@@ -45248,7 +45273,8 @@ void ForceGrasp(gentity_t* self)
 	}
 #else
 	//rww - RAGDOLL_END
-	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE))
+	if (!traceEnt || traceEnt == self/*???*/ || traceEnt->bmodel || (traceEnt->health <= 0 && traceEnt->takedamage) || (traceEnt->NPC && traceEnt->NPC->scriptFlags & SCF_NO_FORCE)
+		|| G_MPHasYsalamiri(traceEnt)) // MP ysalamiri: force can't touch him
 	{
 		return;
 	}
@@ -46105,14 +46131,13 @@ void WP_ForcePowerRegenerate(const gentity_t* self, const int override_amt)
 		}
 		else
 		{
-			if (override_amt)
+			int amount = override_amt ? override_amt : 1;
+			if (G_MPHasBoon(self))
 			{
-				self->client->ps.forcePower += override_amt;
+				// MP force boon: faster regeneration
+				amount *= 3;
 			}
-			else
-			{
-				self->client->ps.forcePower++;
-			}
+			self->client->ps.forcePower += amount;
 		}
 		if (self->client->ps.forcePower > self->client->ps.forcePowerMax)
 		{
@@ -46177,6 +46202,11 @@ void WP_ForcePowerDrain(const gentity_t* self, const forcePowers_t force_power, 
 	if (!drain)
 	{
 		return;
+	}
+	if (G_MPHasBoon(self))
+	{
+		// MP force boon: half the drain
+		drain = drain / 2 > 0 ? drain / 2 : 1;
 	}
 	self->client->ps.forcePower -= drain;
 	if (self->client->ps.forcePower < 0)
@@ -46531,6 +46561,12 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t force_po
 				return qfalse;
 			}
 		}
+	}
+
+	if (force_power != FP_LEVITATION && G_MPHasYsalamiri(self))
+	{
+		// MP ysalamiri: no force but jumping
+		return qfalse;
 	}
 
 	if (self->client->ps.forcePowerLevel[force_power] <= 0)
@@ -49329,6 +49365,9 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 
 	if (!self || !self->client)
 		return;
+
+	// MP map powerups: holocrons, enlightenment, boon, ysalamiri (g_items.cpp)
+	G_MPPowerupsUpdate(self);
 
 	// a Repulse blast due at its throw frame, the saber back on after the throw
 	WP_RepulsePending(self);

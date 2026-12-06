@@ -850,8 +850,8 @@ static void CL_MouseMove(usercmd_t* cmd)
 	// allow mouse smoothing
 	if (m_filter->integer)
 	{
-		mx = (cl.mouseDx[0] + cl.mouseDx[1]) * 0.5;
-		my = (cl.mouseDy[0] + cl.mouseDy[1]) * 0.5;
+		mx = (static_cast<double>(cl.mouseDx[0]) + cl.mouseDx[1]) * 0.5;
+		my = (static_cast<double>(cl.mouseDy[0]) + cl.mouseDy[1]) * 0.5;
 	}
 	else
 	{

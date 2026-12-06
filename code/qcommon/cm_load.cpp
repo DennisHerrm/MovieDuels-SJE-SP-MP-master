@@ -144,7 +144,7 @@ void CMod_LoadShaders(const lump_t* l, clipMap_t& cm)
 	{
 		Com_Error(ERR_DROP, "Map with no shaders");
 	}
-	cm.shaders = static_cast<CCMShader*>(Z_Malloc((1 + count) * sizeof * cm.shaders, TAG_BSP, qtrue));
+	cm.shaders = static_cast<CCMShader*>(Z_Malloc((static_cast<size_t>(1) + count) * sizeof * cm.shaders, TAG_BSP, qtrue));
 	//+1 for the BOX_SIDES to point at
 	cm.numShaders = count;
 
@@ -298,7 +298,7 @@ void CMod_LoadBrushes(const lump_t* l, clipMap_t& cm)
 	}
 	const int count = l->filelen / sizeof * in;
 
-	cm.brushes = static_cast<cbrush_t*>(Z_Malloc((BOX_BRUSHES + count) * sizeof * cm.brushes, TAG_BSP, qfalse));
+	cm.brushes = static_cast<cbrush_t*>(Z_Malloc((static_cast<size_t>(BOX_BRUSHES) + count) * sizeof * cm.brushes, TAG_BSP, qfalse));
 	cm.numBrushes = count;
 
 	cbrush_t* out = cm.brushes;
@@ -343,7 +343,7 @@ void CMod_LoadLeafs(const lump_t* l, clipMap_t& cm)
 	if (count < 1)
 		Com_Error(ERR_DROP, "Map with no leafs");
 
-	cm.leafs = static_cast<cLeaf_t*>(Z_Malloc((BOX_LEAFS + count) * sizeof * cm.leafs, TAG_BSP, qfalse));
+	cm.leafs = static_cast<cLeaf_t*>(Z_Malloc((static_cast<size_t>(BOX_LEAFS) + count) * sizeof * cm.leafs, TAG_BSP, qfalse));
 	cm.numLeafs = count;
 	cLeaf_t* out = cm.leafs;
 
@@ -363,7 +363,7 @@ void CMod_LoadLeafs(const lump_t* l, clipMap_t& cm)
 	}
 
 	cm.areas = static_cast<cArea_t*>(Z_Malloc(cm.numAreas * sizeof * cm.areas, TAG_BSP, qtrue));
-	cm.areaPortals = static_cast<int*>(Z_Malloc(cm.numAreas * cm.numAreas * sizeof * cm.areaPortals, TAG_BSP, qtrue));
+	cm.areaPortals = static_cast<int*>(Z_Malloc(static_cast<size_t>(cm.numAreas) * cm.numAreas * sizeof * cm.areaPortals, TAG_BSP, qtrue));
 }
 
 /*
@@ -380,7 +380,7 @@ void CMod_LoadPlanes(const lump_t* l, clipMap_t& cm)
 
 	if (count < 1)
 		Com_Error(ERR_DROP, "Map with no planes");
-	cm.planes = static_cast<cplane_s*>(Z_Malloc((BOX_PLANES + count) * sizeof * cm.planes, TAG_BSP, qfalse));
+	cm.planes = static_cast<cplane_s*>(Z_Malloc((static_cast<size_t>(BOX_PLANES) + count) * sizeof * cm.planes, TAG_BSP, qfalse));
 	cm.numPlanes = count;
 
 	cplane_t* out = cm.planes;
@@ -413,7 +413,7 @@ void CMod_LoadLeafBrushes(const lump_t* l, clipMap_t& cm)
 		Com_Error(ERR_DROP, "MOD_LoadBmodel: funny lump size");
 	const int count = l->filelen / sizeof * in;
 
-	cm.leafbrushes = static_cast<int*>(Z_Malloc((BOX_BRUSHES + count) * sizeof * cm.leafbrushes, TAG_BSP, qfalse));
+	cm.leafbrushes = static_cast<int*>(Z_Malloc((static_cast<size_t>(BOX_BRUSHES) + count) * sizeof * cm.leafbrushes, TAG_BSP, qfalse));
 	cm.numLeafBrushes = count;
 
 	int* out = cm.leafbrushes;
@@ -461,7 +461,7 @@ void CMod_LoadBrushSides(const lump_t* l, clipMap_t& cm)
 	}
 	const int count = l->filelen / sizeof * in;
 
-	cm.brushsides = static_cast<cbrushside_t*>(Z_Malloc((BOX_SIDES + count) * sizeof * cm.brushsides, TAG_BSP, qfalse));
+	cm.brushsides = static_cast<cbrushside_t*>(Z_Malloc((static_cast<size_t>(BOX_SIDES) + count) * sizeof * cm.brushsides, TAG_BSP, qfalse));
 	cm.numBrushSides = count;
 
 	cbrushside_t* out = cm.brushsides;
@@ -535,7 +535,7 @@ void CMod_LoadVisibility(const lump_t* l, clipMap_t& cm)
 	cm.visibility = static_cast<unsigned char*>(Z_Malloc(len, TAG_BSP, qtrue));
 	cm.numClusters = LittleLong reinterpret_cast<int*>(buf)[0];
 	cm.clusterBytes = LittleLong reinterpret_cast<int*>(buf)[1];
-	memcpy(cm.visibility, buf + VIS_HEADER, len - VIS_HEADER);
+	memcpy(cm.visibility, buf + VIS_HEADER, static_cast<size_t>(len) - VIS_HEADER);
 }
 
 //==================================================================
@@ -720,7 +720,7 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 		//traces in the same exact order ever time you load the map)
 		cm.checkcount++; // = 0;
 		memset(cm.areas, 0, cm.numAreas * sizeof * cm.areas);
-		memset(cm.areaPortals, 0, cm.numAreas * cm.numAreas * sizeof * cm.areaPortals);
+		memset(cm.areaPortals, 0, static_cast<size_t>(cm.numAreas) * cm.numAreas * sizeof * cm.areaPortals);
 	}
 	else
 	{
@@ -1294,7 +1294,7 @@ using accelBuildItem_t = struct accelBuildItem_s
 // container for the brush when those sides really are the six axial planes.
 static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
 {
-	static constexpr float expected[6][3] = { {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1} };
+	static constexpr float expected[6][3] = { { -1, 0, 0 },{ 1, 0, 0 },{ 0, -1, 0 },{ 0, 1, 0 },{ 0, 0, -1 },{ 0, 0, 1 } };
 
 	if (b->numsides < 6)
 	{
@@ -1455,7 +1455,7 @@ void CM_BuildLeafAccel(clipMap_t& cm)
 	cm.numAccelNodes = static_cast<int>(nodes.size());
 	cm.numAccelItems = static_cast<int>(items.size());
 	cm.accelNodes = static_cast<cmAccelNode_t*>(Z_Malloc(cm.numAccelNodes * sizeof(cmAccelNode_t), TAG_BSP, qfalse));
-	cm.accelItems = static_cast<int*>(Z_Malloc((cm.numAccelItems + 1) * sizeof(int), TAG_BSP, qfalse));
+	cm.accelItems = static_cast<int*>(Z_Malloc((static_cast<size_t>(cm.numAccelItems) + 1) * sizeof(int), TAG_BSP, qfalse));
 	memcpy(cm.accelNodes, nodes.data(), cm.numAccelNodes * sizeof(cmAccelNode_t));
 	if (cm.numAccelItems)
 	{

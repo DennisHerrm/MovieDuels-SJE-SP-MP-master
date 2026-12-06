@@ -219,7 +219,7 @@ namespace
 	constexpr UINT kMsgCheckProgress = WM_APP + 5;
 	constexpr UINT kMsgCheckDone = WM_APP + 6;
 
-	enum class Page { Play, News, Article, About, Settings, Multiplayer };
+	enum class Page { Play, News, Article, About, Settings, Multiplayer, ServerSetup };
 	enum class Emblem { Idle, Checking, Available, Verify, Ready, Warning }; // Warning: game files are missing
 	enum class Tab { Mod, Faq, Team, Credits };
 
@@ -247,6 +247,24 @@ namespace
 		bool check_updates = true; // look for a new update (latest.json) when the launcher opens
 		UpdateNumber last_update;  // the update the launcher last saw installed (0 = never ran): a higher one gets checked
 		std::wstring seen_news;    // ids of the news articles already shown, comma separated
+	};
+
+	// SET UP A SERVER's choices (MovieDuels-Launcher.ini [Server]); -1: what the game type's preset says
+	struct ServerOptions
+	{
+		std::wstring hostname = L"MovieDuels";
+		std::wstring motd;
+		std::wstring password;       // g_password: empty = anyone can join
+		std::wstring admin_password; // g_adminpassword: empty = no admin login
+		std::wstring map;            // empty = the preset's map cycle
+		int gametype = 0;            // kServerGametypes
+		bool internet = true;        // dedicated 2 (listed on the master server), else 1 (LAN)
+		int max_players = 16;
+		int bots = -1;
+		int time_limit = -1;
+		int score_limit = -1;
+		int friendly_fire = -1;      // -1 preset, 0 off, 1 on
+		bool allow_npc = true;       // Missions: g_allowNPC 1 every NPC of the level, 0 only the NPCs the mission needs
 	};
 
 	// the optional add-ons SETTINGS lists under ADDONS: installed when all their files are there
@@ -429,6 +447,8 @@ namespace
 		HWND hwnd = nullptr;
 		std::wstring folder; // where the launcher (and the game exes) are
 		Settings settings;
+		ServerOptions server;  // SET UP A SERVER
+		int server_focus = -1; // the text field of SET UP A SERVER being typed in (ServerField), -1 none
 		UpdateNumber md_update = UpdateNumber::Of(kDefaultUpdate); // the MovieDuels update of the game's assets (9, 9.1, ...)
 		ULONGLONG start_tick = 0;
 
@@ -759,6 +779,8 @@ namespace
 
 	void LoadGameConfig(); // below, with the other game config code
 
+	void LoadServerOptions(); // with SET UP A SERVER
+
 	void LoadSettings()
 	{
 		const std::wstring ini = IniPath();
@@ -777,6 +799,7 @@ namespace
 		GetPrivateProfileStringW(L"Options", L"SeenNews", L"", seen.data(), static_cast<DWORD>(seen.size()), ini.c_str());
 		g_launcher.settings.seen_news = seen.data();
 		LoadGameConfig(); // renderer, display, resolution, controller: what the game's config says
+		LoadServerOptions();
 	}
 
 	void SaveSettings()
@@ -3484,6 +3507,7 @@ namespace
 		l.page = next;
 		l.sheet_open = false;
 		l.search_focus = false;
+		l.server_focus = -1;
 		if (changed && next != Page::Play)
 		{
 			l.page_fade.Snap(0.0f);
@@ -4635,7 +4659,9 @@ namespace
 	// Runs the dedicated server batch file in a console window of its own. The batch file is built into the launcher
 	// (IDR_SERVER_BAT, texts/Launcher-Server.bat) so players do not see or edit it: it is written to %TEMP% and run with
 	// the game folder as the current folder. It restarts the server when it crashes; closing its window stops it.
-	bool StartServer(const HWND hwnd)
+	// config: the cfg the server execs (SET UP A SERVER: Launcher-Host.cfg); internet: dedicated 2, else 1 (LAN). The
+	// bat reads both from MD_SERVER_CFG / MD_SERVER_DED, which the server's cmd inherits.
+	bool StartServer(const HWND hwnd, const std::wstring& config, const bool internet)
 	{
 		const std::wstring dedExe = g_launcher.folder + L"\\" + kDedExe;
 		if (!PathFileExistsW(dedExe.c_str()))
@@ -4664,6 +4690,8 @@ namespace
 		// cmd /c ""<bat>"": the outer quotes are cmd's, the inner ones keep the spaces in the path
 		std::wstring cmd = L"\"" + std::wstring(comspec) + L"\" /c \"\"" + bat + L"\"\"";
 		SetEnvironmentVariableW(kLauncherEnv, kLauncherToken); // the server inherits it, as the game does
+		SetEnvironmentVariableW(L"MD_SERVER_CFG", config.c_str());
+		SetEnvironmentVariableW(L"MD_SERVER_DED", internet ? L"2" : L"1");
 		STARTUPINFOW si = { sizeof(si) };
 		PROCESS_INFORMATION pi = {};
 		if (!CreateProcessW(comspec, &cmd[0], nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, g_launcher.folder.c_str(), &si, &pi))
@@ -5006,7 +5034,7 @@ namespace
 		for (const Nav& n : navs)
 		{
 			const RectF r(n.x, 59.0f, n.w, 28.0f);
-			const bool on = n.page == Page::Play ? l.page == Page::Play || l.page == Page::Multiplayer
+			const bool on = n.page == Page::Play ? l.page == Page::Play || l.page == Page::Multiplayer || l.page == Page::ServerSetup
 				: n.page == Page::News ? l.page == Page::News || l.page == Page::Article : l.page == n.page;
 			bool dot = false;
 			std::wstring tip;
@@ -6485,8 +6513,467 @@ namespace
 	}
 
 	// ------------------------------------------------------------------------------------------
-	// MULTIPLAYER: Start multiplayer (the game) and Start server (the FFA dedicated server batch file in the MD
-	// folder; the launcher stays open to join it)
+	// SET UP A SERVER (2026-12-05): MULTIPLAYER > Set up a server. The host picks a game type (a preset: one server
+	// config per game type, Launcher-<type>-Server.cfg in the MD folder's pk3s, each with its game type, limits, bots
+	// and map cycle, each a whole server config) and the server's own settings. Start server writes
+	// Launcher-Host.cfg (Documents\My Games\MovieDuels-UD9\MD, where the server reads configs too): it execs the
+	// preset, sets what the host chose, then starts the first map (the preset's cycle, or the map the host typed).
+	// The preset only defines its cycle (d1, d2, ...) and does not start it, so nothing it sets comes after the
+	// host's choices. The choices are kept in MovieDuels-Launcher.ini [Server].
+	// ------------------------------------------------------------------------------------------
+
+	const wchar_t* const kHostConfig = L"Launcher-Host.cfg";
+
+	struct ServerGametype
+	{
+		const wchar_t* name;
+		const wchar_t* config; // the preset
+		int gametype;          // g_gametype (bg_public.h)
+		const wchar_t* about;
+		const wchar_t* score;  // the cvar of its score limit ("" none)
+	};
+
+	// the game types MovieDuels plays in MP (ui/MD_MP/gameinfo.txt), in the menu's order
+	const ServerGametype kServerGametypes[] = {
+		{ L"Free For All", L"Launcher-FFA-Server.cfg", 0, L"Everyone against everyone", L"fraglimit" },
+		{ L"Team FFA", L"Launcher-TFFA-Server.cfg", 6, L"Two teams, the most kills wins", L"fraglimit" },
+		{ L"Capture the Flag", L"Launcher-CTF-Server.cfg", 8, L"Take the other team's flag to your base", L"capturelimit" },
+		{ L"Missions", L"Launcher-SP-Server.cfg", 5, L"The single player missions, together against the NPCs", L"" },
+	};
+	constexpr int kServerGametypeCount = static_cast<int>(sizeof(kServerGametypes) / sizeof(kServerGametypes[0]));
+
+	// the most players the chosen game type allows: Missions (GT_SINGLE_PLAYER) is for up to 4 players together
+	int ServerMaxPlayersLimit()
+	{
+		return kServerGametypes[g_launcher.server.gametype].gametype == 5 ? 4 : 32;
+	}
+
+	// Missions (GT_SINGLE_PLAYER): no bots, the level's NPCs instead (Allow NPCs)
+	bool ServerIsMissions()
+	{
+		return ServerMaxPlayersLimit() == 4;
+	}
+
+	int ServerMaxPlayers()
+	{
+		return (std::min)(g_launcher.server.max_players, ServerMaxPlayersLimit());
+	}
+
+	// the choices of the steppers; -1 = what the preset says
+	const int kServerBots[] = { -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15 };
+	const int kServerTimes[] = { -1, 0, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 };
+	const int kServerScores[] = { -1, 0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100 };
+
+	enum ServerField { kFieldName, kFieldMotd, kFieldPassword, kFieldAdmin, kFieldMap, kFieldCount };
+
+	std::wstring& ServerText(const int field)
+	{
+		ServerOptions& o = g_launcher.server;
+		switch (field)
+		{
+		case kFieldName: return o.hostname;
+		case kFieldMotd: return o.motd;
+		case kFieldPassword: return o.password;
+		case kFieldAdmin: return o.admin_password;
+		default: return o.map;
+		}
+	}
+
+	size_t ServerTextMax(const int field)
+	{
+		return field == kFieldMotd ? 100 : field == kFieldMap ? 63 : 48;
+	}
+
+	// what may go into a field: the config writes it between quotes, so no quotes or ; (a new command), no control
+	// characters
+	bool ServerTextChar(const wchar_t c)
+	{
+		return c >= 32 && c != L'"' && c != L';' && c != 127;
+	}
+
+	void LoadServerOptions()
+	{
+		const std::wstring ini = IniPath();
+		ServerOptions& o = g_launcher.server;
+		wchar_t buf[256] = {};
+		GetPrivateProfileStringW(L"Server", L"Name", L"MovieDuels", buf, 256, ini.c_str());
+		o.hostname = buf;
+		GetPrivateProfileStringW(L"Server", L"Motd", L"", buf, 256, ini.c_str());
+		o.motd = buf;
+		GetPrivateProfileStringW(L"Server", L"Password", L"", buf, 256, ini.c_str());
+		o.password = buf;
+		GetPrivateProfileStringW(L"Server", L"AdminPassword", L"", buf, 256, ini.c_str());
+		o.admin_password = buf;
+		GetPrivateProfileStringW(L"Server", L"Map", L"", buf, 256, ini.c_str());
+		o.map = buf;
+		o.gametype = (std::max)(0, (std::min)(kServerGametypeCount - 1, static_cast<int>(GetPrivateProfileIntW(L"Server", L"GameType", 0, ini.c_str()))));
+		o.internet = GetPrivateProfileIntW(L"Server", L"Internet", 1, ini.c_str()) != 0;
+		o.max_players = (std::max)(2, (std::min)(32, static_cast<int>(GetPrivateProfileIntW(L"Server", L"MaxPlayers", 16, ini.c_str()))));
+		o.bots = static_cast<int>(GetPrivateProfileIntW(L"Server", L"Bots", -1, ini.c_str()));
+		o.time_limit = static_cast<int>(GetPrivateProfileIntW(L"Server", L"TimeLimit", -1, ini.c_str()));
+		o.score_limit = static_cast<int>(GetPrivateProfileIntW(L"Server", L"ScoreLimit", -1, ini.c_str()));
+		o.friendly_fire = (std::max)(-1, (std::min)(1, static_cast<int>(GetPrivateProfileIntW(L"Server", L"FriendlyFire", -1, ini.c_str()))));
+		o.allow_npc = GetPrivateProfileIntW(L"Server", L"AllowNPC", 1, ini.c_str()) != 0;
+		for (int field = 0; field < kFieldCount; field++)
+		{
+			std::wstring& s = ServerText(field);
+			s.erase(std::remove_if(s.begin(), s.end(), [](const wchar_t c) { return !ServerTextChar(c); }), s.end());
+			if (s.size() > ServerTextMax(field))
+			{
+				s.resize(ServerTextMax(field));
+			}
+		}
+	}
+
+	void SaveServerOptions()
+	{
+		const std::wstring ini = IniPath();
+		const ServerOptions& o = g_launcher.server;
+		WritePrivateProfileStringW(L"Server", L"Name", o.hostname.c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"Motd", o.motd.c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"Password", o.password.c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"AdminPassword", o.admin_password.c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"Map", o.map.c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"GameType", std::to_wstring(o.gametype).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"Internet", o.internet ? L"1" : L"0", ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"MaxPlayers", std::to_wstring(o.max_players).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"Bots", std::to_wstring(o.bots).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"TimeLimit", std::to_wstring(o.time_limit).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"ScoreLimit", std::to_wstring(o.score_limit).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"FriendlyFire", std::to_wstring(o.friendly_fire).c_str(), ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"AllowNPC", o.allow_npc ? L"1" : L"0", ini.c_str());
+	}
+
+	// a cfg value: UTF-8, between quotes (the characters that would break it never get in: ServerTextChar)
+	std::string CfgValue(const std::wstring& s)
+	{
+		std::wstring clean;
+		for (const wchar_t c : s)
+		{
+			if (ServerTextChar(c))
+			{
+				clean += c;
+			}
+		}
+		if (clean.empty())
+		{
+			return "\"\"";
+		}
+		const int n = WideCharToMultiByte(CP_UTF8, 0, clean.c_str(), -1, nullptr, 0, nullptr, nullptr);
+		std::string out(n > 0 ? n - 1 : 0, '\0');
+		if (n > 1)
+		{
+			WideCharToMultiByte(CP_UTF8, 0, clean.c_str(), -1, &out[0], n, nullptr, nullptr);
+		}
+		return "\"" + out + "\"";
+	}
+
+	std::string NarrowAscii(const wchar_t* s)
+	{
+		std::string out;
+		for (; *s; s++)
+		{
+			out += static_cast<char>(*s < 128 ? *s : '?');
+		}
+		return out;
+	}
+
+	// Writes Launcher-Host.cfg where the server reads configs (the Documents MD folder; the install's MD folder when
+	// there is no Documents folder). Empty string on failure, else the file.
+	std::wstring WriteHostConfig()
+	{
+		const ServerOptions& o = g_launcher.server;
+		const ServerGametype& type = kServerGametypes[o.gametype];
+		std::string cfg;
+		cfg += "// Launcher-Host.cfg: written by the launcher (MULTIPLAYER > Set up a server) every time it starts a server.\n";
+		cfg += "// Edits here are lost: the launcher writes it again. The server's settings are in the preset it execs\n";
+		cfg += "// (Launcher-" "<type>-Server.cfg in the MD folder's pk3s).\n\n";
+		cfg += "exec " + NarrowAscii(type.config) + "\n\n";
+		cfg += "// the host's choices\n";
+		cfg += "seta sv_hostname " + CfgValue(o.hostname.empty() ? L"MovieDuels" : o.hostname) + "\n";
+		if (!o.motd.empty())
+		{
+			cfg += "seta g_motd " + CfgValue(o.motd) + "\n"; // empty: the preset's
+		}
+		cfg += "seta g_password " + CfgValue(o.password) + "\n";
+		cfg += "seta g_needpass " + std::string(o.password.empty() ? "0" : "1") + "\n";
+		cfg += "seta g_adminpassword " + CfgValue(o.admin_password) + "\n";
+		cfg += "seta sv_maxclients " + std::to_string(ServerMaxPlayers()) + "\n"; // Missions: no more than 4
+		if (o.friendly_fire >= 0)
+		{
+			cfg += "seta g_friendlyfire " + std::to_string(o.friendly_fire) + "\n";
+		}
+		if (ServerIsMissions())
+		{
+			cfg += "seta bot_minplayers 0\n"; // no bots on the missions
+			cfg += "seta g_allowNPC " + std::string(o.allow_npc ? "1" : "0") + "\n";
+		}
+		else if (o.bots >= 0)
+		{
+			cfg += "seta bot_minplayers " + std::to_string(o.bots) + "\n";
+		}
+		if (o.time_limit >= 0)
+		{
+			cfg += "seta timelimit " + std::to_string(o.time_limit) + "\n";
+		}
+		if (o.score_limit >= 0 && type.score[0])
+		{
+			cfg += "seta " + NarrowAscii(type.score) + " " + std::to_string(o.score_limit) + "\n";
+		}
+		cfg += "\n// start: the map the host chose, else the preset's map cycle\n";
+		if (!o.map.empty())
+		{
+			std::string map = CfgValue(o.map);
+			map = map.substr(1, map.size() - 2); // map takes the name without quotes
+			cfg += "map " + map + "\n";
+		}
+		else
+		{
+			cfg += "vstr d1\n";
+		}
+
+		std::wstring dir = HomeModFolder();
+		if (!dir.empty())
+		{
+			SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); // the game makes it the first time it runs
+		}
+		if (dir.empty() || !PathIsDirectoryW(dir.c_str()))
+		{
+			dir = g_launcher.folder + L"\\" + kModFolder;
+		}
+		const std::wstring file = dir + L"\\" + kHostConfig;
+		const HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (h == INVALID_HANDLE_VALUE)
+		{
+			return {};
+		}
+		DWORD written = 0;
+		const bool ok = WriteFile(h, cfg.data(), static_cast<DWORD>(cfg.size()), &written, nullptr) && written == cfg.size();
+		CloseHandle(h);
+		return ok ? file : std::wstring();
+	}
+
+	// a text field of SET UP A SERVER: click to type; Tab goes to the next one, Enter or a click elsewhere ends
+	void ServerTextField(Gdiplus::Graphics& g, const RectF& box, const int field, const wchar_t* placeholder, const bool secret,
+		const std::wstring& tip = L"")
+	{
+		Launcher& l = g_launcher;
+		const std::wstring key = L"srvfield" + std::to_wstring(field);
+		const bool hover = Hot(box, key, [field]()
+			{
+				g_launcher.server_focus = field;
+				StartTimer();
+			}, tip, false);
+		const bool focus = l.server_focus == field;
+		FillRound(g, box, box.Height / 2.0f, Color(115, 0, 0, 0));
+		StrokeRound(g, box, box.Height / 2.0f, focus ? kGoldText : hover ? Color(140, 255, 204, 102) : kLine2);
+		const RectF text_box(box.X + 14.0f, box.Y, box.Width - 28.0f, box.Height);
+		const std::wstring& value = ServerText(field);
+		std::wstring shown = secret ? std::wstring(value.size(), L'\x2022') : value;
+		while (shown.size() > 1 && TextWidth(kFontUI, 13.0f, shown) > text_box.Width - 4.0f)
+		{
+			shown.erase(0, 1); // the end stays in view while typing
+		}
+		if (value.empty() && !focus)
+		{
+			DrawLine(g, placeholder, kFontUI, 13.0f, Color(255, 142, 142, 148), text_box);
+		}
+		else
+		{
+			DrawLine(g, shown, kFontUI, 13.0f, kWhiteText, text_box);
+		}
+		if (focus && (Now() / 530) % 2 == 0)
+		{
+			const float cx = text_box.X + (std::min)(text_box.Width, shown.empty() ? 0.0f : TextWidth(kFontUI, 13.0f, shown)) + 1.0f;
+			FillRect(g, RectF(cx, box.Y + (box.Height - 16.0f) / 2.0f, 1.2f, 16.0f), kGoldText);
+		}
+	}
+
+	// a value with < and > (as Resolution in SETTINGS), right-aligned at right
+	void ServerStepper(Gdiplus::Graphics& g, const float right, const float y, const float w, const std::wstring& text,
+		const std::wstring& key, std::function<void()> prev, std::function<void()> next, const std::wstring& tip = L"")
+	{
+		const RectF box(right - w, y, w, 34.0f);
+		FillRound(g, box, 17.0f, Color(115, 0, 0, 0));
+		StrokeRound(g, box, 17.0f, kLine2);
+		const RectF p(box.X + 4.0f, box.Y + 4.0f, 26.0f, 26.0f), n(box.X + box.Width - 30.0f, box.Y + 4.0f, 26.0f, 26.0f);
+		const bool hp = Hot(p, key + L"prev", [prev]() { PlaySfx(IDR_SND_CLICK); prev(); });
+		const bool hn = Hot(n, key + L"next", [next]() { PlaySfx(IDR_SND_CLICK); next(); });
+		Hot(RectF(p.X + p.Width, box.Y, box.Width - 60.0f, box.Height), key + L"value", nullptr, tip, false);
+		DrawLine(g, L"\x2039", kFontUISemi, 15.0f, hp ? kGoldText : Color(255, 200, 200, 204), p, 1);
+		DrawLine(g, L"\x203A", kFontUISemi, 15.0f, hn ? kGoldText : Color(255, 200, 200, 204), n, 1);
+		DrawLine(g, text, kFontUISemi, 12.5f, kWhiteText, RectF(p.X + p.Width, box.Y, box.Width - 60.0f, box.Height), 1);
+	}
+
+	// steps through a list of values (wraps around)
+	int StepIn(const int* list, const int count, const int value, const int dir)
+	{
+		int at = 0;
+		for (int i = 0; i < count; i++)
+		{
+			if (list[i] == value)
+			{
+				at = i;
+				break;
+			}
+		}
+		return list[(at + dir + count) % count];
+	}
+
+	std::wstring PresetOr(const int value, const wchar_t* none, const wchar_t* unit = L"")
+	{
+		return value < 0 ? L"Preset" : value == 0 ? std::wstring(none) : std::to_wstring(value) + unit;
+	}
+
+	// the gold button (Start server)
+	bool GoldButton(Gdiplus::Graphics& g, const RectF& r, const std::wstring& text, const std::wstring& key, std::function<void()> click)
+	{
+		const bool hover = Hot(r, key, std::move(click));
+		FillRoundGradient(g, r, r.Height / 2.0f, hover ? Color(255, 255, 232, 170) : Color(255, 255, 220, 138),
+			hover ? Color(255, 250, 188, 80) : Color(255, 242, 173, 54));
+		DrawLine(g, text, kFontUISemi, 13.5f, Color(255, 28, 18, 4), r, 1);
+		return hover;
+	}
+
+	void StartHostedServer()
+	{
+		Launcher& l = g_launcher;
+		l.server_focus = -1;
+		SaveServerOptions();
+		const std::wstring file = WriteHostConfig();
+		if (file.empty())
+		{
+			PlaySfx(IDR_SND_BACK);
+			MessageBoxW(l.hwnd, L"Could not write the server's config (Launcher-Host.cfg) to Documents\\My Games\\MovieDuels-UD9\\MD.",
+				L"MovieDuels", MB_OK | MB_ICONERROR);
+			return;
+		}
+		PlaySfx(IDR_SND_CLICK);
+		if (StartServer(l.hwnd, kHostConfig, l.server.internet)) // the launcher stays open, to start the game and join
+		{
+			ShowToast(L"The server opens in its own window. You can join it now.");
+		}
+	}
+
+	void DrawServerPage(Gdiplus::Graphics& g)
+	{
+		Launcher& l = g_launcher;
+		ServerOptions& o = l.server;
+		const ServerGametype& type = kServerGametypes[o.gametype];
+		DrawCardBack(g, RectF(37.0f, 118.0f, 1014.0f, 448.0f));
+		const float lx = 65.0f, cw = (958.0f - 30.0f) / 2.0f, rx = lx + cw + 30.0f;
+		const float row = 54.0f, field_w = 232.0f;
+
+		// SERVER
+		DrawHeading(g, L"SERVER", lx, 142.0f);
+		float y = 160.0f;
+		SettingRow(g, lx, y, cw, row, L"Server name", L"What players see in the server list", true);
+		ServerTextField(g, RectF(lx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldName, L"MovieDuels", false);
+		y += row;
+		SettingRow(g, lx, y, cw, row, L"Message of the day", L"Shown to players when they join", true);
+		ServerTextField(g, RectF(lx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldMotd, L"Preset", false);
+		y += row;
+		SettingRow(g, lx, y, cw, row, L"Server password", L"Empty: anyone can join", true);
+		ServerTextField(g, RectF(lx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldPassword, L"None", true);
+		y += row;
+		SettingRow(g, lx, y, cw, row, L"Admin password", L"For the admin login. Empty: no admin", true);
+		ServerTextField(g, RectF(lx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldAdmin, L"None", true);
+		y += row;
+		SettingRow(g, lx, y, cw, row, L"Visibility", L"Internet: listed on the master server", true);
+		Switch(g, lx + cw, y + row / 2.0f, L"LAN", L"Internet", o.internet, L"srvnet", [](const bool b) { g_launcher.server.internet = b; });
+		y += row;
+		SettingRow(g, lx, y, cw, row, L"Max players", ServerIsMissions() ? L"Up to 4 players in Missions"
+			: L"Players and bots together", false);
+		ServerStepper(g, lx + cw, y + 10.0f, 158.0f, std::to_wstring(ServerMaxPlayers()), L"srvmax",
+			[]() { int& m = g_launcher.server.max_players; m = ServerMaxPlayers(); m = m <= 2 ? ServerMaxPlayersLimit() : m - 1; },
+			[]() { int& m = g_launcher.server.max_players; m = ServerMaxPlayers(); m = m >= ServerMaxPlayersLimit() ? 2 : m + 1; });
+
+		// GAME
+		DrawHeading(g, L"GAME", rx, 142.0f);
+		y = 160.0f;
+		SettingRow(g, rx, y, cw, row, L"Game type", type.about, true);
+		ServerStepper(g, rx + cw, y + 10.0f, field_w, type.name, L"srvtype",
+			[]() { int& t = g_launcher.server.gametype; t = (t + kServerGametypeCount - 1) % kServerGametypeCount; },
+			[]() { int& t = g_launcher.server.gametype; t = (t + 1) % kServerGametypeCount; },
+			std::wstring(L"Preset: ") + type.config);
+		y += row;
+		SettingRow(g, rx, y, cw, row, L"First map", L"Empty: the preset's map cycle", true);
+		ServerTextField(g, RectF(rx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldMap, L"Map cycle", false,
+			L"A map name, e.g. mp/ffa1. The preset's cycle carries on after it only if the map is in the cycle.");
+		y += row;
+		if (ServerIsMissions())
+		{
+			// no bots on the missions: the level's own NPCs (g_allowNPC)
+			SettingRow(g, rx, y, cw, row, L"Allow NPCs", L"Off: only the NPCs the mission needs", true);
+			Switch(g, rx + cw, y + row / 2.0f, L"Off", L"On", o.allow_npc, L"srvnpc", [](const bool b) { g_launcher.server.allow_npc = b; });
+		}
+		else
+		{
+			SettingRow(g, rx, y, cw, row, L"Bots", L"Bots fill the server up to this many players", true);
+			ServerStepper(g, rx + cw, y + 10.0f, 158.0f, PresetOr(o.bots, L"None"), L"srvbots",
+				[]() { int& v = g_launcher.server.bots; v = StepIn(kServerBots, sizeof(kServerBots) / sizeof(int), v, -1); },
+				[]() { int& v = g_launcher.server.bots; v = StepIn(kServerBots, sizeof(kServerBots) / sizeof(int), v, 1); },
+				L"Preset: what the game type's preset sets");
+		}
+		y += row;
+		SettingRow(g, rx, y, cw, row, L"Time limit", L"Minutes per map", true);
+		ServerStepper(g, rx + cw, y + 10.0f, 158.0f, PresetOr(o.time_limit, L"None", L" min"), L"srvtime",
+			[]() { int& v = g_launcher.server.time_limit; v = StepIn(kServerTimes, sizeof(kServerTimes) / sizeof(int), v, -1); },
+			[]() { int& v = g_launcher.server.time_limit; v = StepIn(kServerTimes, sizeof(kServerTimes) / sizeof(int), v, 1); },
+			L"Preset: what the game type's preset sets");
+		y += row;
+		{
+			const std::wstring score = type.score;
+			const wchar_t* title = score == L"capturelimit" ? L"Capture limit" : score == L"duel_fraglimit" ? L"Duel rounds" : L"Score limit";
+			const wchar_t* sub = score.empty() ? L"This game type has no score limit" : score == L"capturelimit" ? L"Flags to win the map"
+				: score == L"duel_fraglimit" ? L"Wins to take the map" : L"Kills to win the map";
+			SettingRow(g, rx, y, cw, row, title, sub, true);
+			if (score.empty())
+			{
+				DrawLine(g, L"\x2014", kFontUISemi, 12.5f, kDimText, RectF(rx + cw - 158.0f, y + 10.0f, 158.0f, 34.0f), 1);
+			}
+			else
+			{
+				ServerStepper(g, rx + cw, y + 10.0f, 158.0f, PresetOr(o.score_limit, L"None"), L"srvscore",
+					[]() { int& v = g_launcher.server.score_limit; v = StepIn(kServerScores, sizeof(kServerScores) / sizeof(int), v, -1); },
+					[]() { int& v = g_launcher.server.score_limit; v = StepIn(kServerScores, sizeof(kServerScores) / sizeof(int), v, 1); },
+					L"Preset: what the game type's preset sets");
+			}
+		}
+		y += row;
+		SettingRow(g, rx, y, cw, row, L"Friendly fire", L"Teammates can hurt each other", false);
+		ServerStepper(g, rx + cw, y + 10.0f, 158.0f, o.friendly_fire < 0 ? L"Preset" : o.friendly_fire ? L"On" : L"Off", L"srvff",
+			[]() { int& v = g_launcher.server.friendly_fire; v = v <= -1 ? 1 : v - 1; },
+			[]() { int& v = g_launcher.server.friendly_fire; v = v >= 1 ? -1 : v + 1; },
+			L"Preset: what the game type's preset sets (Co-op: off)");
+
+		// Back, Defaults and Start server
+		const float by = 520.0f;
+		const float back_w = TextWidth(kFontUISemi, 13.0f, L"Back") + 42.0f;
+		GhostButton(g, RectF(lx, by, back_w, 34.0f), L"Back", L"srvback", []()
+			{
+				g_launcher.server_focus = -1;
+				SaveServerOptions();
+				SetPage(Page::Multiplayer);
+			});
+		const float reset_w = TextWidth(kFontUISemi, 13.0f, L"Defaults") + 42.0f;
+		GhostButton(g, RectF(lx + back_w + 10.0f, by, reset_w, 34.0f), L"Defaults", L"srvreset", []()
+			{
+				PlaySfx(IDR_SND_CLICK);
+				const int gametype = g_launcher.server.gametype;
+				g_launcher.server = ServerOptions();
+				g_launcher.server.gametype = gametype; // the game type stays
+				g_launcher.server_focus = -1;
+			}, L"Everything but the game type back to its default");
+		const float start_w = TextWidth(kFontUISemi, 13.5f, L"Start server") + 56.0f;
+		GoldButton(g, RectF(rx + cw - start_w, by, start_w, 34.0f), L"Start server", L"srvstart", StartHostedServer);
+		DrawLine(g, std::wstring(L"Preset: ") + type.config, kFontUI, 12.0f, kDimText,
+			RectF(rx, by, cw - start_w - 16.0f, 34.0f), 2);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// MULTIPLAYER: Start multiplayer (the game) and Set up a server (SET UP A SERVER: the host's choices, then the
+	// dedicated server in its own window; the launcher stays open to join it)
 	// ------------------------------------------------------------------------------------------
 
 	void DrawMultiplayerPage(Gdiplus::Graphics& g)
@@ -6501,18 +6988,12 @@ namespace
 			const wchar_t* text;
 			const wchar_t* key;
 		} tiles[] = { { L"Start multiplayer", L"Open the game and join a server or play with friends.", L"startmp" },
-			{ L"Start server", L"Host a free-for-all server in its own window. The launcher stays open so you can join it.", L"startserver" } };
+			{ L"Set up a server", L"Choose the game type, the name, passwords and more, then host it in its own window.", L"startserver" } };
 		for (int i = 0; i < 2; i++)
 		{
 			const RectF r(card.X + 28.0f + i * (tw + 16.0f), card.Y + 76.0f, tw, 150.0f);
-			std::function<void()> click = i == 0 ? std::function<void()>([]() { Play(true); }) : std::function<void()>([]()
-				{
-					PlaySfx(IDR_SND_CLICK);
-					if (StartServer(g_launcher.hwnd)) // the launcher stays open, to start the game and join
-					{
-						ShowToast(L"The server opens in its own window. You can join it now.");
-					}
-				});
+			std::function<void()> click = i == 0 ? std::function<void()>([]() { Play(true); })
+				: std::function<void()>([]() { SetPage(Page::ServerSetup); });
 			const bool hover = Hot(r, tiles[i].key, click);
 			FillRound(g, r, 14.0f, hover ? Color(20, 255, 204, 102) : Color(10, 255, 255, 255));
 			StrokeRound(g, r, 14.0f, hover ? kGoldText : kLine2);
@@ -6708,6 +7189,7 @@ namespace
 				case Page::About: DrawAboutPage(g); break;
 				case Page::Settings: DrawSettingsPage(g); break;
 				case Page::Multiplayer: DrawMultiplayerPage(g); break;
+				case Page::ServerSetup: DrawServerPage(g); break;
 				default: break;
 				}
 				g_alpha = 1.0f;
@@ -6857,7 +7339,7 @@ namespace
 		return (play && (l.emblem == Emblem::Checking || l.emblem == Emblem::Available || l.emblem == Emblem::Warning
 			|| (l.emblem == Emblem::Ready && now - l.emblem_since < 3600)))
 			|| (l.shock_start && now - l.shock_start < 1000)
-			|| UnreadNews() > 0 || l.checking_files || l.news_animating || l.search_focus
+			|| UnreadNews() > 0 || l.checking_files || l.news_animating || l.search_focus || l.server_focus >= 0
 			|| (l.page == Page::About && l.tab == Tab::Credits && l.credits_shown_query != l.credits_query)
 			|| (!l.tip.empty() && now - l.hover_since < 700);
 	}
@@ -6997,6 +7479,15 @@ namespace
 			PlaySfx(IDR_SND_BACK);
 			l.sheet_open = false;
 		}
+		else if (l.server_focus >= 0)
+		{
+			l.server_focus = -1; // Esc ends the typing first
+		}
+		else if (l.page == Page::ServerSetup)
+		{
+			SaveServerOptions();
+			SetPage(Page::Multiplayer);
+		}
 		else if (l.page == Page::Article)
 		{
 			SetPage(Page::News);
@@ -7118,6 +7609,10 @@ namespace
 			{
 				l.search_focus = false;
 			}
+			if (l.pressed.compare(0, 8, L"srvfield") != 0)
+			{
+				l.server_focus = -1; // a click anywhere but a field of SET UP A SERVER ends the typing
+			}
 			SetCapture(hwnd);
 			if (Scroller* s = ScrollerOfThumb(l.pressed))
 			{
@@ -7232,6 +7727,50 @@ namespace
 					l.credits_query += c;
 				}
 				l.credits_typed = Now();
+				StartTimer();
+				Render();
+			}
+			else if (l.server_focus >= 0 && l.page == Page::ServerSetup)
+			{
+				const wchar_t c = static_cast<wchar_t>(wparam);
+				std::wstring& text = ServerText(l.server_focus);
+				const size_t max = ServerTextMax(l.server_focus);
+				if (c == 8)
+				{
+					if (!text.empty())
+					{
+						text.pop_back();
+					}
+				}
+				else if (c == 9) // Tab, Shift+Tab: the next / previous field
+				{
+					l.server_focus = (l.server_focus + ((GetKeyState(VK_SHIFT) & 0x8000) ? kFieldCount - 1 : 1)) % kFieldCount;
+				}
+				else if (c == 13)
+				{
+					l.server_focus = -1;
+				}
+				else if (c == 22 && OpenClipboard(hwnd)) // Ctrl+V
+				{
+					const HANDLE data = GetClipboardData(CF_UNICODETEXT);
+					const wchar_t* pasted = data ? static_cast<const wchar_t*>(GlobalLock(data)) : nullptr;
+					if (pasted)
+					{
+						for (const wchar_t* t = pasted; *t && text.size() < max; t++)
+						{
+							if (ServerTextChar(*t))
+							{
+								text += *t;
+							}
+						}
+						GlobalUnlock(data);
+					}
+					CloseClipboard();
+				}
+				else if (ServerTextChar(c) && text.size() < max)
+				{
+					text += c;
+				}
 				StartTimer();
 				Render();
 			}

@@ -2075,7 +2075,7 @@ void G_MissileImpacted(gentity_t* ent, gentity_t* other, vec3_t impact_pos, vec3
 {
 	// DH 2026-11-30: a shot that lands next to cut-off body parts makes them jump (an explosive one does it with its
 	// splash, G_RadiusDamage)
-	if (ent && ent->damage > 0 && !ent->splashDamage)
+	if (ent->damage > 0 && !ent->splashDamage)
 	{
 		G_LimbBlast(impact_pos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
 	}
@@ -3343,7 +3343,7 @@ static void G_RollMissile(gentity_t* ent)
 
 	G_GroundTrace(ent, &objPML);
 
-	objPML.frametime = (level.time - level.previousTime) * 0.001;
+	objPML.frametime = (static_cast<double>(level.time) - level.previousTime) * 0.001;
 
 	constexpr int numbumps = 4;
 
@@ -3675,7 +3675,7 @@ void G_RunMissile(gentity_t* ent)
 	}
 
 	// get current angles
-	VectorMA(ent->s.apos.trBase, (level.time - ent->s.apos.trTime) * 0.001, ent->s.apos.trDelta, ent->s.apos.trBase);
+	VectorMA(ent->s.apos.trBase, (static_cast<double>(level.time) - ent->s.apos.trTime) * 0.001, ent->s.apos.trDelta, ent->s.apos.trBase);
 
 	//FIXME: Rolling things hitting G2 polys is weird
 	///////////////////////////////////////////////////////

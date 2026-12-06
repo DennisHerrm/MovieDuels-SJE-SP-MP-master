@@ -441,7 +441,7 @@ static localEntity_t* FX_AddOrientedLine(vec3_t start, vec3_t end, vec3_t normal
 	le->color[1] = 1.0;
 	le->color[2] = 1.0;
 	le->color[3] = 1.0;
-	le->lifeRate = 1.0 / (le->endTime - le->startTime);
+	le->lifeRate = 1.0 / ((double)le->endTime - le->startTime);
 
 	return le;
 }
@@ -925,7 +925,6 @@ static void CG_General(centity_t* cent)
 		VectorMA(cent->lerpOrigin, cent->currentState.angles2[0] - 5.0f, dir, org);
 		trap->R_AddLightToScene(org, 225, 1.0f, 1.0f, 1.0f);
 	}
-
 
 	//corpses (ET_BODY, also drawn here) keep the weapon of the dead player: no stun cable / grapple line for them
 	if (cent->currentState.weapon == WP_STUN_BATON && cent->currentState.eType != ET_BODY)
@@ -3093,6 +3092,13 @@ static void CG_Missile(centity_t* cent)
 		s1->weapon = 0;
 	}
 
+	// 2026-12-02: the e-web's shots (and any other WP_TURRET shot) use the turret weapon's media, which was only
+	// registered once a map turret fired: until then the shot flew invisible (sound, muzzle flash and impacts only)
+	if (s1->weapon == WP_TURRET && !cg_weapons[WP_TURRET].registered)
+	{
+		CG_RegisterWeapon(WP_TURRET);
+	}
+
 	if (cent->ghoul2 && s1->weapon == G2_MODEL_PART)
 	{
 		weapon = &cg_weapons[WP_SABER];
@@ -4497,7 +4503,7 @@ void CG_AddPacketEntities(const qboolean is_portal)
 
 	// the auto-rotating items will all have the same axis
 	cg.autoAngles[0] = 0;
-	cg.autoAngles[1] = (cg.time & 2047) * 360 / 2048.0;
+	cg.autoAngles[1] = (double)(cg.time & 2047) * 360 / 2048.0;
 	cg.autoAngles[2] = 0;
 
 	cg.autoAnglesFast[0] = 0;
@@ -4524,8 +4530,11 @@ void CG_AddPacketEntities(const qboolean is_portal)
 
 		if (veh->currentState.owner == cg.predictedPlayerState.clientNum)
 		{
+			// OpenJK #1350: the vehicle's predicted playerstate never carries iModelScale, keep the scale the snapshot gave
+			const int savedModelScale = veh->currentState.iModelScale;
 			BG_PlayerStateToEntityState(&cg.predictedVehicleState, &veh->currentState, qfalse);
 			veh->currentState.eType = ET_NPC;
+			veh->currentState.iModelScale = savedModelScale;
 
 			veh->currentState.pos.trType = TR_INTERPOLATE;
 		}

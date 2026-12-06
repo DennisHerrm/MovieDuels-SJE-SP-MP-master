@@ -3884,8 +3884,19 @@ int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, const qboolean 
 	{
 		// Jedi cannot block shots from behind (the cone of a bolt that hits the blade, as SP). A bolt hitting the body
 		// was blocked from any direction.
-		vec3_t bolt_org = { 0 };
-		VectorCopy(atk->r.currentOrigin, bolt_org);
+		// (2026-12-04, Jace: bolt blocking nearly gone) where the bolt COMES FROM, not where it is: hitting him it is on his
+		// body, and a bolt from straight ahead that struck his shoulder or side lay off his centre to the side - out of the
+		// cone, not blocked. The point 64 units back along its flight (from his centre)
+		vec3_t bolt_org = { 0 }, bolt_dir = { 0 };
+		VectorCopy(atk->s.pos.trDelta, bolt_dir);
+		if (VectorNormalize(bolt_dir) > 0.0f)
+		{
+			VectorMA(self->r.currentOrigin, -64.0f, bolt_dir, bolt_org);
+		}
+		else
+		{
+			VectorCopy(atk->r.currentOrigin, bolt_org);
+		}
 		if (!InFront(bolt_org, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
 		{
 			return 0;

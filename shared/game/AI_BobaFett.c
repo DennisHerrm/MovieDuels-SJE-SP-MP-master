@@ -124,7 +124,6 @@ static qboolean Boba_TryJumpTo(const vec3_t pos)
 
 #endif
 
-
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN SOFTWARE - STAR WARS: JK II
 //  (c) 2002 Activision

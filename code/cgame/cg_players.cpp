@@ -3198,6 +3198,25 @@ static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
 	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || num == 0) && !in_camera && gent->health > 0
 		&& gent->hipsBone >= 0 && ps.groundEntityNum != ENTITYNUM_NONE && fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f
 		&& CG_TurnClips(gent, &st) ? qtrue : qfalse;
+	// (2026-12-04) cg_turnInPlaceDebug 2: what the turn sees, twice a second - the legs' pose, each condition of "he stands",
+	// the turn clips found for the pose and what plays on the hips bone (the turn with block held, MD9 SP)
+	if (cg_turnInPlaceDebug.integer >= 2 && num == 0)
+	{
+		static int s_turnDebugTime = 0;
+		if (cg.time - s_turnDebugTime >= 500 || cg.time < s_turnDebugTime)
+		{
+			s_turnDebugTime = cg.time;
+			const qboolean clips = CG_TurnClips(gent, &st);
+			int hips_first = -1, hips_last = -1;
+			const qboolean hips_anim = gent->hipsBone >= 0 && gi.G2API_GetAnimRangeIndex(ghl, gent->hipsBone, &hips_first, &hips_last) ? qtrue : qfalse;
+			const int legs_anim = ps.legsAnim >= 0 && ps.legsAnim < MAX_ANIMATIONS ? ps.legsAnim : 0;
+			const int torso_anim = ps.torsoAnim >= 0 && ps.torsoAnim < MAX_ANIMATIONS ? ps.torsoAnim : 0;
+			Com_Printf("turn in place: legs %s torso %s | stands %d (ground %d vel %.1f %.1f camera %d) clips %d (L %d R %d) | hips %s %d-%d | dir %d legs %.0f view %.0f\n",
+				animTable[legs_anim].name, animTable[torso_anim].name, stands, ps.groundEntityNum != ENTITYNUM_NONE, ps.velocity[0],
+				ps.velocity[1], in_camera, clips, st.left, st.right, hips_anim ? "anim" : "none", hips_first, hips_last, st.dir, st.legsYaw,
+				cent->lerpAngles[YAW]);
+		}
+	}
 	if (!stands)
 	{
 		if (st.dir || st.ending)
@@ -7141,6 +7160,113 @@ extern vmCvar_t cg_thirdPersonAlpha;
 extern qboolean NPC_IsMando(const gentity_t* self);
 extern qboolean NPC_IsOversized(const gentity_t* self);
 
+/*
+===============
+CG_MPPowerupVisuals
+
+MP map powerups in SP (2026-12-03, g_items.cpp): the MP shells round whoever holds a ysalamiri,
+boon or enlightenment, and the holocrons he carries circling above him (MP cg_players.c)
+===============
+*/
+extern const char* const g_mpHolocronModels[MP_NUM_HOLOCRONS];
+
+// the MP shell sphere round a player (MP CG_DrawPlayerSphere, without its refraction pass)
+static void CG_DrawPlayerSphere(const centity_t* cent, vec3_t origin, const float scale, const int shader)
+{
+	refEntity_t ent = {};
+	vec3_t ang = {};
+
+	VectorCopy(origin, ent.origin);
+	ent.origin[2] += 9.0f;
+
+	VectorSubtract(ent.origin, cg.refdef.vieworg, ent.axis[0]);
+	if (VectorLength(ent.axis[0]) <= 0.1f)
+	{
+		return;
+	}
+	vectoangles(ent.axis[0], ang);
+	ang[ROLL] += 180.0f;
+	ang[PITCH] += 180.0f;
+	AnglesToAxis(ang, ent.axis);
+	VectorScale(ent.axis[0], scale, ent.axis[0]);
+	VectorScale(ent.axis[1], scale, ent.axis[1]);
+	VectorScale(ent.axis[2], scale, ent.axis[2]);
+	ent.nonNormalizedAxes = qtrue;
+	ent.hModel = cgs.media.halfShieldModel;
+	ent.customShader = shader;
+	cgi_R_AddRefEntityToScene(&ent);
+}
+
+static void CG_MPPowerupVisuals(centity_t* cent)
+{
+	const gentity_t* gent = cent->gent;
+
+	if (!gent || !gent->client || gent->health <= 0)
+	{
+		return;
+	}
+	const gclient_t* cl = gent->client;
+
+	if (cl->mpYsalTime > cg.time)
+	{
+		CG_DrawPlayerSphere(cent, cent->lerpOrigin, 1.4f, cgs.media.ysalimariShader);
+	}
+	if (cl->mpBoonTime > cg.time)
+	{
+		CG_DrawPlayerSphere(cent, cent->lerpOrigin, 2.0f, cgs.media.boonShader);
+	}
+	if (cl->mpEnlightenTime > cg.time)
+	{
+		CG_DrawPlayerSphere(cent, cent->lerpOrigin, 2.0f,
+			cl->mpEnlightenSide == FORCE_DARKSIDE ? cgs.media.endarkenmentShader : cgs.media.enlightenmentShader);
+	}
+
+	int carried = 0;
+	for (int i = 0; i < MP_NUM_HOLOCRONS; i++)
+	{
+		if (cl->mpHolocronsCarried[i])
+		{
+			carried++;
+		}
+	}
+	if (!carried)
+	{
+		return;
+	}
+
+	static qhandle_t holocronModels[MP_NUM_HOLOCRONS];
+	int n = 0;
+	for (int i = 0; i < MP_NUM_HOLOCRONS; i++)
+	{
+		if (!cl->mpHolocronsCarried[i])
+		{
+			continue;
+		}
+		if (!holocronModels[i])
+		{
+			holocronModels[i] = cgi_R_RegisterModel(g_mpHolocronModels[i]);
+		}
+
+		refEntity_t re = {};
+		const float ang = DEG2RAD(cg.time * 0.1f + n * (360.0f / carried));
+		VectorCopy(cent->lerpOrigin, re.origin);
+		re.origin[0] += cos(ang) * 20.0f;
+		re.origin[1] += sin(ang) * 20.0f;
+		re.origin[2] += 44.0f + sin(cg.time * 0.004f + n) * 3.0f;
+		vec3_t angles = { 0, cg.time * 0.2f, 0 };
+		AnglesToAxis(angles, re.axis);
+		VectorScale(re.axis[0], 0.5f, re.axis[0]);
+		VectorScale(re.axis[1], 0.5f, re.axis[1]);
+		VectorScale(re.axis[2], 0.5f, re.axis[2]);
+		re.nonNormalizedAxes = qtrue;
+		re.hModel = holocronModels[i];
+		re.renderfx = RF_NOSHADOW;
+		VectorCopy(re.origin, re.lightingOrigin);
+		cgi_R_AddRefEntityToScene(&re);
+		n++;
+	}
+}
+
 void CG_AddRefEntityWithPowerups(refEntity_t* ent, int powerups, centity_t* cent)
 {
 	const qboolean doing_dash_action = cg.predictedPlayerState.communicatingflags & 1 << CF_DASHING ? qtrue : qfalse;
@@ -8115,7 +8241,7 @@ static void CG_DrawPlayerShield(const centity_t* cent, vec3_t origin)
 	ent.origin[2] += 10.0;
 	AnglesToAxis(cent->damageAngles, ent.axis);
 
-	int alpha = 255.0f * ((cent->damageTime - cg.time) / MIN_SHIELD_TIME) + Q_flrand(0.1f, 1.0f) * 16;
+	int alpha = 255.0f * ((static_cast<double>(cent->damageTime) - cg.time) / MIN_SHIELD_TIME) + Q_flrand(0.1f, 1.0f) * 16;
 	if (alpha > 255)
 		alpha = 255;
 
@@ -18011,12 +18137,26 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 		{
 			if (Q_isnan(foot[leg][i]))
 			{
+				// (2026-12-04) the feet cannot be read / are far from the body (a jump, a dash: the feet the IK held on
+				// the ground stay behind): the foot IK goes off. Left on, its last knee / ankle angles froze the lower legs
+				if (st.sent)
+				{
+					CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up);
+					st.sent = qfalse;
+				}
+				st.weight = 0.0f;
 				return;
 			}
 		}
 		// (before the tags were read the first time they hold the origin: no feet 40 units apart from it then)
 		if (DistanceSquared(foot[leg], cent->lerpOrigin) > 48.0f * 48.0f)
 		{
+			if (st.sent)
+			{
+				CG_FootIKSend(gent, 0.0f, 0.0f, 0.0f, 0.0f, up, up);
+				st.sent = qfalse;
+			}
+			st.weight = 0.0f;
 			return;
 		}
 	}
@@ -18939,6 +19079,7 @@ void CG_Player(centity_t* cent)
 
 		CG_SaberSliceApply(cent->gent, &ent); // saber cuts (g_combat.cpp G_SaberSlice)
 		CG_AddRefEntityWithPowerups(&ent, cent->currentState.powerups, cent);
+		CG_MPPowerupVisuals(cent); // MP map powerups in SP (2026-12-03)
 		VectorCopy(tempAngles, cent->renderAngles);
 
 		//Initialize all these to *some* valid data

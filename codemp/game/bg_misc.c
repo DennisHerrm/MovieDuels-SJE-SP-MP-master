@@ -3572,7 +3572,7 @@ void BG_EvaluateTrajectory(const trajectory_t* tr, int at_time, vec3_t result)
 		VectorCopy(tr->trBase, result);
 		break;
 	case TR_LINEAR:
-		delta_time = (at_time - tr->trTime) * 0.001; // milliseconds to seconds
+		delta_time = ((double)at_time - tr->trTime) * 0.001; // milliseconds to seconds
 		VectorMA(tr->trBase, delta_time, tr->trDelta, result);
 		break;
 	case TR_SINE:
@@ -3585,7 +3585,7 @@ void BG_EvaluateTrajectory(const trajectory_t* tr, int at_time, vec3_t result)
 		{
 			at_time = tr->trTime + tr->trDuration;
 		}
-		delta_time = (at_time - tr->trTime) * 0.001; // milliseconds to seconds
+		delta_time = ((double)at_time - tr->trTime) * 0.001; // milliseconds to seconds
 		if (delta_time < 0)
 		{
 			delta_time = 0;
@@ -3611,7 +3611,7 @@ void BG_EvaluateTrajectory(const trajectory_t* tr, int at_time, vec3_t result)
 		VectorMA(tr->trBase, delta_time, tr->trDelta, result);
 		break;
 	case TR_GRAVITY:
-		delta_time = (at_time - tr->trTime) * 0.001; // milliseconds to seconds
+		delta_time = ((double)at_time - tr->trTime) * 0.001; // milliseconds to seconds
 		VectorMA(tr->trBase, delta_time, tr->trDelta, result);
 		result[2] -= 0.5 * DEFAULT_GRAVITY * delta_time * delta_time; // FIXME: local gravity...
 		break;
@@ -3671,7 +3671,7 @@ void BG_EvaluateTrajectoryDelta(const trajectory_t* tr, const int at_time, vec3_
 		VectorScale(tr->trDelta, delta_time, result);
 		break;
 	case TR_GRAVITY:
-		delta_time = (at_time - tr->trTime) * 0.001; // milliseconds to seconds
+		delta_time = ((double)at_time - tr->trTime) * 0.001; // milliseconds to seconds
 		VectorCopy(tr->trDelta, result);
 		result[2] -= DEFAULT_GRAVITY * delta_time; // FIXME: local gravity...
 		break;

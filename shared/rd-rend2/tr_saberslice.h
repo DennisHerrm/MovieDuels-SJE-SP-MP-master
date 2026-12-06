@@ -223,6 +223,10 @@ struct sliceFrozen_t
 
 static inline int R_SliceFrozenFind(const sliceFrozen_t* f, const int bone, const int invert)
 {
+	if (!f)
+	{
+		return -1;
+	}
 	for (int i = 0; i < f->count; i++)
 	{
 		if (f->bone[i] == bone && f->invert[i] == invert)
@@ -899,7 +903,7 @@ static inline const sliceModes_t* R_SliceBuildModes(const refEntity_t& e, TBoneC
 		}
 		const int invert = (e.sliceInvert >> s) & 1;
 		const int kept = R_SliceFrozenFind(frozen, b, invert);
-		if (kept >= 0)
+		if (kept >= 0 && frozen)
 		{
 			memcpy(m.mode[cut], frozen->mode[kept], sizeof(m.mode[cut]));
 			m.numCuts++;

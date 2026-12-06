@@ -359,7 +359,7 @@ void CL_ConfigstringModified()
 		}
 
 		cl.gameState.stringOffsets[i] = cl.gameState.dataCount;
-		memcpy(cl.gameState.stringData + cl.gameState.dataCount, dup, len + 1);
+		memcpy(cl.gameState.stringData + cl.gameState.dataCount, dup, static_cast<size_t>(len) + 1);
 		cl.gameState.dataCount += len + 1;
 	}
 

@@ -641,7 +641,7 @@ public:
 			Wz.mHeight = static_cast<int>(Wz.mSize.mMaxs[1] - Wz.mSize.mMins[1]);
 			Wz.mDepth = (static_cast<int>(Wz.mSize.mMaxs[2] - Wz.mSize.mMins[2]) + 31) >> 5;
 
-			Wz.miPointCacheByteSize = Wz.mWidth * Wz.mHeight * Wz.mDepth * sizeof(uint32_t);
+			Wz.miPointCacheByteSize = static_cast<size_t>(Wz.mWidth) * Wz.mHeight * Wz.mDepth * sizeof(uint32_t);
 			Wz.mPointCache = static_cast<uint32_t*>(R_Malloc(Wz.miPointCacheByteSize, TAG_POINTCACHE, qtrue));
 		}
 		else

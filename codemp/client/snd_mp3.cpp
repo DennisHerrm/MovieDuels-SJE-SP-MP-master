@@ -140,8 +140,8 @@ float MP3Stream_GetPlayingTimeInSeconds(const LP_MP3STREAM lpMP3Stream)
 float MP3Stream_GetRemainingTimeInSeconds(const LP_MP3STREAM lpMP3Stream)
 {
 	if (lpMP3Stream->iTimeQuery_UnpackedLength) // fields initialised?
-		return static_cast<float>(static_cast<double>(lpMP3Stream->iTimeQuery_UnpackedLength - lpMP3Stream->
-			iBytesDecodedTotal * (lpMP3Stream->
+		return static_cast<float>(static_cast<double>(static_cast<double>(lpMP3Stream->iTimeQuery_UnpackedLength) - static_cast<double>(lpMP3Stream->
+			iBytesDecodedTotal) * (lpMP3Stream->
 				iTimeQuery_SampleRate / dma.speed)) / static_cast<double>(lpMP3Stream->iTimeQuery_SampleRate) /
 			static_cast<double>(lpMP3Stream->
 				iTimeQuery_Channels) / static_cast<double>(lpMP3Stream->iTimeQuery_Width));

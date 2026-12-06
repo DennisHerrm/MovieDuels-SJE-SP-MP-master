@@ -339,14 +339,14 @@ void CG_CalcVrect()
 {
 	constexpr int size = 100;
 
-	cg.refdef.width = cgs.glconfig.vidWidth * size * 0.01;
+	cg.refdef.width = static_cast<double>(cgs.glconfig.vidWidth) * size * 0.01;
 	cg.refdef.width &= ~1;
 
-	cg.refdef.height = cgs.glconfig.vidHeight * size * 0.01;
+	cg.refdef.height = static_cast<double>(cgs.glconfig.vidHeight) * size * 0.01;
 	cg.refdef.height &= ~1;
 
-	cg.refdef.x = (cgs.glconfig.vidWidth - cg.refdef.width) * 0.5;
-	cg.refdef.y = (cgs.glconfig.vidHeight - cg.refdef.height) * 0.5;
+	cg.refdef.x = (static_cast<double>(cgs.glconfig.vidWidth) - cg.refdef.width) * 0.5;
+	cg.refdef.y = (static_cast<double>(cgs.glconfig.vidHeight) - cg.refdef.height) * 0.5;
 }
 
 //==============================================================================

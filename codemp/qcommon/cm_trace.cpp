@@ -1349,9 +1349,9 @@ void CM_CalcExtents(const vec3_t start, const vec3_t end, const traceWork_t * tw
 CM_Trace
 ==================
 */
-static void CM_TraceActual(trace_t* trace, const vec3_t start, const vec3_t end,
+static void CM_TraceActual(trace_t * trace, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
-	clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t* sphere);
+	clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t * sphere);
 
 void CM_Trace(trace_t * trace, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
@@ -1396,9 +1396,9 @@ void CM_Trace(trace_t * trace, const vec3_t start, const vec3_t end,
 	CM_TraceActual(trace, start, end, mins, maxs, model, origin, brushmask, capsule, sphere);
 }
 
-static void CM_TraceActual(trace_t* trace, const vec3_t start, const vec3_t end,
+static void CM_TraceActual(trace_t * trace, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
-	clipHandle_t model, const vec3_t origin, const int brushmask, int capsule, sphere_t* sphere)
+	clipHandle_t model, const vec3_t origin, const int brushmask, int capsule, sphere_t * sphere)
 {
 	int i = 0;
 	traceWork_t tw;

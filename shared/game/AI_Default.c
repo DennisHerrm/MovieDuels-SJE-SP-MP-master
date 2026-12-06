@@ -50,7 +50,6 @@ extern qboolean in_camera;
 #include <qcommon/q_platform.h>
 #endif
 
-
 extern int g_crosshairEntNum;
 extern void NPC_CheckEvasion(void);
 extern void G_AddVoiceEvent(const gentity_t* self, int event, int speak_debounce_time);

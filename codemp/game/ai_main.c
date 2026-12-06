@@ -1393,6 +1393,8 @@ static void bot_change_view_angles(bot_state_t* bs, float thinktime)
 BotInputToUserCommand
 ==============
 */
+extern void G_DetPackAvoidMove(gentity_t* self, usercmd_t* cmd); // shared/game/NPC.c
+
 static void BotInputToUserCommand(bot_state_t* caller_bs, bot_input_t* bi, usercmd_t* ucmd, int delta_angles[3], const int time,
 	const int use_time)
 {
@@ -2563,6 +2565,9 @@ static void bot_update_input(bot_state_t* bs, const int time, const int elapsed_
 
 	// Convert to usercmd
 	BotInputToUserCommand(bs, &bi, &bs->lastucmd, bs->cur_ps.delta_angles, time, bs->noUseTime);
+
+	// keep out of a laid det pack's blast (2026-12-03, shared/game/NPC.c)
+	G_DetPackAvoidMove(&g_entities[bs->client], &bs->lastucmd);
 
 	if (bot_revive_hold[bs->client])
 	{// Missions revive (bot_mission_revive_think): hold USE next to the downed teammate (g_target.c G_MissionThink)
@@ -22643,7 +22648,6 @@ void trace_move(bot_state_t* bs, vec3_t move_dir, const int target_num)
 	// Caller will decide what to do next.
 }
 
-
 //---------------------------------------------------------------------------------------------------------------------
 // Bot talk and taunts (2026-11-16, DH): bots use the NPC chatter (NPC.c, after Jedi Knight Galaxies) and taunt enemy bots.
 // - Two bots on the same side (in FFA: any two) with no enemy in sight, close together (384 units, in view: bots seldom
@@ -24044,9 +24048,9 @@ int bot_ai_startframe(const int time)
 		trap->Cvar_Update(&bot_obstaclejumps);
 		trap->Cvar_Update(&bot_jumpCheck);
 		trap->Cvar_Update(&bot_jumpSafeDrop);
-	trap->Cvar_Update(&bot_selfPreserve);
-	trap->Cvar_Update(&bot_missionRevive);
-	trap->Cvar_Update(&bot_focusFire);
+		trap->Cvar_Update(&bot_selfPreserve);
+		trap->Cvar_Update(&bot_missionRevive);
+		trap->Cvar_Update(&bot_focusFire);
 		trap->Cvar_Update(&bot_movers);
 		trap->Cvar_Update(&bot_aimBallistic);
 		trap->Cvar_Update(&bot_aimHold);
