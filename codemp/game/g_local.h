@@ -1713,6 +1713,15 @@ void G_RunMover(gentity_t* ent);
 void Touch_DoorTrigger(gentity_t* ent, gentity_t* other, trace_t* trace);
 
 //
+// g_rail.c (t1_rail's rail system, as SP)
+//
+void Rail_Reset(void);
+void Rail_Initialize(void);
+void Rail_Update(void);
+void Rail_LockCenterOfTrack(const char* trackName);
+void Rail_UnLockCenterOfTrack(const char* trackName);
+
+//
 // g_trigger.c
 //
 void trigger_teleporter_touch(const gentity_t* self, gentity_t* other, trace_t* trace);

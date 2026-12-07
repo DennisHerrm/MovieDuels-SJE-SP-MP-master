@@ -430,6 +430,8 @@ stringID_table_t setTable[] =
 	ENUM2STRING(SET_VADERDAMAGEDBREATH),
 	ENUM2STRING(SET_BOBA_JET_PACK),
 	ENUM2STRING(SET_CONSOLE_COMMAND),
+	ENUM2STRING(SET_RAILCENTERTRACKLOCKED),
+	ENUM2STRING(SET_RAILCENTERTRACKUNLOCKED),
 
 	// JK2's name for SET_altFire (its scripts use it, 2026-11-18: kejim_post's stand_shoot_burst)
 	{ "SET_ALT_FIRE", SET_altFire },
@@ -10275,6 +10277,14 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	case SET_VADERDAMAGEDBREATH:
 	case SET_BOBA_JET_PACK:
 	case SET_CONSOLE_COMMAND:
+		break;
+
+	// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
+	case SET_RAILCENTERTRACKLOCKED:
+		Rail_LockCenterOfTrack(data);
+		break;
+	case SET_RAILCENTERTRACKUNLOCKED:
+		Rail_UnLockCenterOfTrack(data);
 		break;
 
 	default:
