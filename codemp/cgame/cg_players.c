@@ -6552,7 +6552,12 @@ static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blen
 		return qfalse;
 	}
 	frame = frame < (float)first ? (float)first : frame > (float)(last - 1) ? (float)(last - 1) : frame;
-	flags &= ~BONE_ANIM_BLEND;
+	// only the root's animation flags. G2API_GetBoneAnim gives all of the bone's flags, and G2API_SetBoneAnim keeps
+	// whatever it is given: the root's BONE_ANGLES_POSTMULT on the pelvis made the renderer use the pelvis matrix as a
+	// rotation - and that matrix holds the foot IK numbers (BONE_FOOT_IK, CG_FootIK: weight, game time...), not a
+	// rotation. The pelvis then had no size in two directions and the bones below it were thrown far away (10^5 - 10^6
+	// units); the robes and capes on them were drawn as long flat strips, or the figure vanished
+	flags &= BONE_ANIM_TOTAL & ~BONE_ANIM_BLEND;
 	trap->G2API_SetBoneAnim(ghoul2, 0, "pelvis", first, last, blend_ms > 0 ? flags | BONE_ANIM_BLEND : flags, speed, time, frame, blend_ms);
 	if (first_out)
 	{

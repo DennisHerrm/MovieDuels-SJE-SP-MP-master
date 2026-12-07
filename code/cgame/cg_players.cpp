@@ -3116,7 +3116,11 @@ static qboolean CG_TurnHipsToLegs(const gentity_t* gent, CGhoul2Info* ghl, const
 		return qfalse;
 	}
 	frame = frame < static_cast<float>(first) ? static_cast<float>(first) : frame > static_cast<float>(last - 1) ? static_cast<float>(last - 1) : frame;
-	flags &= ~BONE_ANIM_BLEND;
+	// only the root's animation flags: G2API_GetBoneAnimIndex gives all of the bone's flags and G2API_SetBoneAnimIndex
+	// keeps whatever it is given - an angles flag of the root (BONE_ANGLES_POSTMULT) on the hips made the renderer use
+	// their matrix as a rotation, and that matrix may hold the foot IK numbers (BONE_FOOT_IK), not a rotation: the bones
+	// below the hips were thrown far away (seen in MP, codemp CG_TurnPelvisToLegs; the same here)
+	flags &= BONE_ANIM_TOTAL & ~BONE_ANIM_BLEND;
 	gi.G2API_SetBoneAnimIndex(ghl, gent->hipsBone, first, last, blend_ms > 0 ? flags | BONE_ANIM_BLEND : flags, speed, cg.time, frame, blend_ms);
 	if (first_out)
 	{

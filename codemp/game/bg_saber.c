@@ -6834,6 +6834,14 @@ weapChecks:
 				// blocking / idle pose and threw the result away.
 			}
 		}
+		else if (!pm->ps->saberInFlight)
+		{
+			// (DH 2026-12-07) bots and NPCs, as SP's else-branch (bg_pmove.cpp PM_WeaponLightsaber): back to the ready
+			// move. Without it a bot's torso kept the last frame of a force gesture (push / pull / grip hand) after the
+			// hand came down, 1.5 - 3.6 s, until some other move happened to replace it ("animations stick", team
+			// report). The thrown saber is left alone: guiding it sets the saber-pull pose further up.
+			PM_SetSaberMove(LS_READY);
+		}
 
 		if (pm->ps->weaponstate == WEAPON_RAISING)
 		{
