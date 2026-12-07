@@ -24218,9 +24218,19 @@ static void PM_RepulseHover(void)
 }
 
 // BOTH_WIND, as SP (bg_panimate.cpp TorsoAgainstWindTest): a client standing still outside in a strong gust,
-// facing into it, braces against it with the torso. The wind comes from the renderer through the engine
-// (WE_GetWindGust, g_windAnim 0 = off); a dedicated server has no wind, so there it never happens. Runs after
-// PM_Weapon, so it wins over the idle weapon pose, and puts that pose back when the gust is over.
+// facing into it, braces against it with the torso. Runs after PM_Weapon, so it wins over the idle weapon pose, and
+// puts that pose back when the gust is over.
+// The wind is the server's weather at the move's time (bg_weather.c BG_WeatherGust: the changing winds are a function of
+// the server time), so the server and the client predicting its own move agree, and a dedicated server has it too. It
+// used to come from each machine's own renderer (WE_GetWindGust): the host's gusts decided what everybody saw, each
+// client predicted its own brace from its own random gusts, a dedicated server had none.
+// g_windAnim 0 = off (systeminfo: the clients have the server's value).
+static qboolean PM_WindAnimOn(void)
+{
+	static int cacheTime = -1, cacheValue = 1;
+	return BG_FrameCvarInt("g_windAnim", &cacheTime, &cacheValue, 1) > 0 ? qtrue : qfalse;
+}
+
 static qboolean PM_WindBraceTest(void)
 {
 	vec3_t windDir = { 0 }, fwd = { 0 }, angs = { 0 };
@@ -24247,7 +24257,8 @@ static qboolean PM_WindBraceTest(void)
 		// hand. Saber off and other weapons brace as before
 		&& (pm->ps->weapon != WP_SABER || BG_SabersOff(pm->ps))
 		&& pm->animations && pm->animations[BOTH_WIND].numFrames > 0
-		&& trap->WE_GetWindGust(pm->ps->origin, windDir))
+		&& PM_WindAnimOn()
+		&& BG_WeatherGust(pm->ps->origin, pm->cmd.serverTime, pm->ps->clientNum, windDir))
 	{
 		VectorSet(angs, 0.0f, pm->ps->viewangles[YAW], 0.0f);
 		AngleVectors(angs, fwd, NULL, NULL);

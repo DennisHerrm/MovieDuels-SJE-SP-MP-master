@@ -1938,6 +1938,7 @@ void R_SmpWantCinematic(int handle);				// render thread: a video map was drawn,
 void R_SmpRunCinematics();						// RE_BeginFrame: decode + upload the video maps the back end asked for
 void R_WorldEffectsSmpCache();					// tr_WorldEffects.cpp, RE_BeginFrame: the weather's outside cache
 void R_WorldEffectsWind();						// tr_WorldEffects.cpp, RE_BeginFrame: the wind zones, once a frame
+void R_WorldEffectsSceneTime(int time);			// tr_WorldEffects.cpp, RE_RenderScene: the server time of a view of the world
 backEndData_t* R_SmpAllocBackEndData();			// tr_init.cpp: a second backEndData like the first
 void R_SmpCaptureFrameState(smpFrameState_t* fs);	// tr_init.cpp: front end state the back end reads
 

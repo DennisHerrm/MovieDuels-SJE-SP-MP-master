@@ -24,11 +24,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // two things the MP renderers keep to themselves: which weather is active and whether a point is "outside".
 // - The weather is read from the same "*..." CS_EFFECTS strings the renderers get (the game issues them, the cgame
 //   receives them), so the game, the cgame and demos all agree, whatever the host's renderer or r_weather does.
+// - The wind too (the BOTH_WIND brace, bg_pmove.c): the changing winds are a function of the server time
+//   (qcommon/q_windgust.h, as both MP renderers make them), so the server - also a dedicated one, without a renderer -
+//   and the client predicting its own brace come to the same answer.
 // - "Outside" works like SP: the map's system/outside and system/inside weather brushes first (SP vanilla's COutside
 //   is nothing but CM_PointContents on these), then, for a point in neither, a trace straight up looking for sky.
 //   The collision model has the brush contents, so this works on a dedicated server (no renderer).
 
 #include "qcommon/q_shared.h"
+#include "qcommon/q_windgust.h"
 #include "bg_public.h"
 
 #if defined(_GAME)
@@ -62,12 +66,81 @@ static void BG_WeatherAddRain(bgWeatherState_t* ws, const float fizz_chance)
 	}
 }
 
+// the next word of a weather command (as the renderers' COM_ParseExt reads it: up to the next space)
+static const char* BG_WeatherNextWord(const char** text, char* word, const size_t size)
+{
+	const char* t = *text;
+	size_t len = 0;
+
+	while (*t == ' ' || *t == '\t')
+	{
+		t++;
+	}
+	while (*t && *t != ' ' && *t != '\t' && *t != '\n' && *t != '\r')
+	{
+		if (len < size - 1)
+		{
+			word[len++] = *t;
+		}
+		t++;
+	}
+	word[len] = '\0';
+	*text = t;
+	return word;
+}
+
+// "( x y z )", as the renderers' WE_ParseVector reads it (the parentheses stand apart); qfalse when it isn't there
+static qboolean BG_WeatherParseVector(const char** text, vec3_t v)
+{
+	char word[64] = { 0 };
+
+	if (strcmp(BG_WeatherNextWord(text, word, sizeof word), "("))
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		if (!BG_WeatherNextWord(text, word, sizeof word)[0])
+		{
+			return qfalse;
+		}
+		v[i] = (float)atof(word);
+	}
+	return strcmp(BG_WeatherNextWord(text, word, sizeof word), ")") ? qfalse : qtrue;
+}
+
+// one more wind (its index); -1 when there is no room (the vanilla renderer ignores the command then too)
+static int BG_WeatherAddWind(bgWeatherState_t* ws, const int kind)
+{
+	int before = 0;
+
+	if (ws->numWinds >= BG_WEATHER_MAX_WINDS)
+	{
+		return -1;
+	}
+	for (int i = 0; i < ws->numWinds; i++)
+	{
+		if (ws->windKind[i] == kind)
+		{
+			before++;
+		}
+	}
+	const int n = ws->numWinds++;
+	ws->windKind[n] = kind;
+	ws->windSeed[n] = WindGust_Seed(kind, before); // q_windgust.h: the renderers count them the same way
+	VectorClear(ws->windVel[n]);
+	VectorClear(ws->windMins[n]);
+	VectorClear(ws->windMaxs[n]);
+	return n;
+}
+
 /*
 =================
 BG_WeatherParseCommand
 
 One weather command, as RE_WorldEffectCommand gets it (with or without the leading '*').
-Only the commands that matter for gameplay are tracked, the rest (fog, wind, snow, ...) are ignored.
+Only the commands that matter for gameplay are tracked (rain, acid rain, lava, the winds), the rest (fog, snow, ...)
+are ignored.
 =================
 */
 void BG_WeatherParseCommand(bgWeatherState_t* ws, const char* command)
@@ -96,7 +169,7 @@ void BG_WeatherParseCommand(bgWeatherState_t* ws, const char* command)
 	}
 	token[len] = '\0';
 
-	if (!Q_stricmp(token, "clear") || !Q_stricmp(token, "die"))
+	if (!Q_stricmp(token, "clear") || !Q_stricmp(token, "die") || !strcmp(token, "0")) // (0: the clear preset)
 	{
 		BG_WeatherReset(ws);
 	}
@@ -121,6 +194,147 @@ void BG_WeatherParseCommand(bgWeatherState_t* ws, const char* command)
 	{
 		ws->lava = qtrue;
 	}
+	// the winds (rd-vanilla tr_WorldEffects.cpp RE_WorldEffectCommand)
+	else if (!Q_stricmp(token, "wind") || !Q_stricmp(token, "8"))
+	{
+		BG_WeatherAddWind(ws, WINDGUST_WIND);
+	}
+	else if (!Q_stricmp(token, "gustingwind"))
+	{
+		BG_WeatherAddWind(ws, WINDGUST_GUSTING);
+	}
+	else if (!Q_stricmp(token, "swirlingwind"))
+	{
+		BG_WeatherAddWind(ws, WINDGUST_SWIRL); // (a client can turn it off for its screen: r_weatherSwirlingWind)
+	}
+	else if (!Q_stricmp(token, "constantwind"))
+	{
+		const int n = BG_WeatherAddWind(ws, BG_WIND_CONSTANT);
+		if (n >= 0 && !BG_WeatherParseVector(&command, ws->windVel[n]))
+		{
+			VectorSet(ws->windVel[n], 0.0f, 800.0f, 0.0f);
+		}
+	}
+	else if (!Q_stricmp(token, "windzone"))
+	{
+		const int n = BG_WeatherAddWind(ws, BG_WIND_ZONE);
+		if (n >= 0)
+		{
+			if (!BG_WeatherParseVector(&command, ws->windMins[n]) || !BG_WeatherParseVector(&command, ws->windMaxs[n]))
+			{
+				ws->numWinds--; // no box: no zone
+			}
+			else if (!BG_WeatherParseVector(&command, ws->windVel[n]))
+			{
+				VectorSet(ws->windVel[n], 0.0f, 800.0f, 0.0f);
+			}
+		}
+	}
+}
+
+/*
+=================
+BG_WeatherWindAt
+
+The wind at a point at a server time, as the renderers' R_GetWindSpeed / R_GetWindVector have it (as SP): the global
+wind (constant winds + the changing ones at that time) and the local zones the point is in. The speed is the global
+one plus each zone's, the direction the global one's plus the zones' velocities. Returns the speed.
+=================
+*/
+float BG_WeatherWindAt(const bgWeatherState_t* ws, const int timeMs, const vec3_t point, vec3_t dir)
+{
+	vec3_t global = { 0 };
+	float speed = 0.0f;
+	qboolean inZone = qfalse;
+
+	VectorClear(dir);
+	if (!ws || !ws->numWinds)
+	{
+		return 0.0f;
+	}
+
+	for (int i = 0; i < ws->numWinds; i++)
+	{
+		vec3_t v = { 0 };
+
+		switch (ws->windKind[i])
+		{
+		case WINDGUST_WIND:
+		case WINDGUST_GUSTING:
+			WindGust_At(ws->windKind[i], ws->windSeed[i], timeMs, v);
+			break;
+		case WINDGUST_SWIRL:
+			WindGust_Swirl(ws->windSeed[i], timeMs, v);
+			break;
+		case BG_WIND_CONSTANT:
+			VectorCopy(ws->windVel[i], v);
+			break;
+		default:
+			break;
+		}
+		VectorAdd(global, v, global);
+	}
+	speed = VectorNormalize2(global, dir);
+
+	for (int i = 0; i < ws->numWinds; i++)
+	{
+		if (ws->windKind[i] == BG_WIND_ZONE
+			&& point[0] > ws->windMins[i][0] && point[1] > ws->windMins[i][1] && point[2] > ws->windMins[i][2]
+			&& point[0] < ws->windMaxs[i][0] && point[1] < ws->windMaxs[i][1] && point[2] < ws->windMaxs[i][2])
+		{
+			VectorAdd(dir, ws->windVel[i], dir);
+			speed += VectorLength(ws->windVel[i]);
+			inZone = qtrue;
+		}
+	}
+	if (inZone)
+	{
+		VectorNormalize(dir);
+	}
+	return speed;
+}
+
+#if defined(_GAME)
+extern const bgWeatherState_t* G_ServerWeather(void);
+#define BG_ServerWeather G_ServerWeather
+#elif defined(_CGAME)
+extern const bgWeatherState_t* CG_ServerWeather(void);
+#define BG_ServerWeather CG_ServerWeather
+#endif
+
+/*
+=================
+BG_WeatherGust
+
+BOTH_WIND (bg_pmove.c PM_WindBraceTest): a strong gust at the point (over 1000, the renderers' R_GetWindGusting) and the
+point outside, from the server's weather - the game's copy of it on the server, the server's strings on a client (not
+what the client shows: r_weather, cg_weather). dir: where the wind blows. The same on the server and in the client's
+prediction; a dedicated server has it too. The outside test is kept per client while it stands on the same spot.
+=================
+*/
+qboolean BG_WeatherGust(const vec3_t point, const int timeMs, const int clientNum, vec3_t dir)
+{
+	static vec3_t outsideAt[MAX_CLIENTS];
+	static int outsideTime[MAX_CLIENTS];
+	static qboolean outsideWas[MAX_CLIENTS];
+	const bgWeatherState_t* ws = BG_ServerWeather();
+
+	if (!ws || !ws->numWinds || BG_WeatherWindAt(ws, timeMs, point, dir) <= 1000.0f)
+	{
+		return qfalse;
+	}
+	if (clientNum < 0 || clientNum >= MAX_CLIENTS)
+	{
+		return BG_WeatherPointOutside(point, clientNum);
+	}
+	if (!VectorCompare(point, outsideAt[clientNum]) || timeMs - outsideTime[clientNum] > 1000
+		|| timeMs < outsideTime[clientNum] - 1000 || !outsideTime[clientNum])
+	{
+		outsideWas[clientNum] = BG_WeatherPointOutside(point, clientNum);
+		VectorCopy(point, outsideAt[clientNum]);
+		outsideTime[clientNum] = timeMs ? timeMs : 1;
+	}
+	return outsideWas[clientNum];
 }
 
 /*

@@ -362,6 +362,7 @@ XCVAR_DEF(g_spaceAISkill, "-1", NULL, CVAR_ARCHIVE, qtrue) // 0-3, -1: medium
 // weather damage to players / NPCs standing outside (g_weather.c)
 XCVAR_DEF(g_acidRainDamage, "1", NULL, CVAR_ARCHIVE, qtrue) // acid rain ("*acidrain" / "*outsidepain"), as SP
 XCVAR_DEF(g_lavaWeatherDamage, "1", NULL, CVAR_ARCHIVE, qtrue) // lava weather ("*lava"): 1-2 every 1-3 s
+XCVAR_DEF(g_windAnim, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // BOTH_WIND: a client standing outside in a strong gust braces against it (bg_pmove.c PM_WindBraceTest; 0 = off). Systeminfo: the clients predict it with the server's value
 XCVAR_DEF(in_joystick, "1", NULL, CVAR_ARCHIVE, qtrue)
 
 XCVAR_DEF(g_npc_is_smart, "1", NULL, CVAR_ARCHIVE, qfalse) // NPCs use the smarter SP combat AI (SP g_npc_is_smart) (DH 2026-10-24 SP NPC port)

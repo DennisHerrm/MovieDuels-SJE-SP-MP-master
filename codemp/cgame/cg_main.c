@@ -678,9 +678,31 @@ void CG_WeatherCvarChanged(void)
 	CG_ApplyWeather();
 }
 
+// the server's weather as the game keeps it (g_weather.c: all the "*" strings in index order when the map starts, each
+// new one as it comes), whatever this client shows - the wind brace is predicted from it (bg_weather.c BG_WeatherGust)
+static void CG_ServerWeatherRescan(void)
+{
+	BG_WeatherReset(&cgs.serverWeather);
+	for (int i = 1; i < MAX_FX; i++)
+	{
+		const char* s = CG_ConfigString(CS_EFFECTS + i);
+		if (s[0] == '*')
+		{
+			BG_WeatherParseCommand(&cgs.serverWeather, s);
+		}
+	}
+}
+
+const bgWeatherState_t* CG_ServerWeather(void)
+{
+	return &cgs.serverWeather;
+}
+
 //a global weather effect (rain, snow, etc): a CS_EFFECTS string starting with '*' arrived or changed
 void CG_ParseWeatherEffect(const char* str)
 {
+	BG_WeatherParseCommand(&cgs.serverWeather, str); // the server's weather, whatever this client shows
+
 	// before the map is up CG_Init sends them all; with the player's own choice or no weather they don't show
 	if (!cgWeatherReady || CG_WeatherShown() != 0)
 	{
@@ -3344,6 +3366,7 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	// no weather until the map is loaded (CG_ApplyWeather below)
 	cgWeatherReady = qfalse;
 	BG_WeatherReset(&cgs.weather);
+	CG_ServerWeatherRescan(); // (the gameplay copy of the server's weather: all of it now, new strings as they come)
 
 	CG_RegisterSounds();
 

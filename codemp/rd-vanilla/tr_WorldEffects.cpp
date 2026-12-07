@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "Ravl/CVec.h"
 #include "Ratl/vector_vs.h"
 #include "Ratl/bits_vs.h"
+#include "qcommon/q_windgust.h"
 #include <mutex>
 
 // r_smp: the render thread simulates and draws the weather (RB_RenderWorldEffects) while the game
@@ -291,11 +292,14 @@ public:
 	CVec3 mTargetVelocity{ 0.0f };
 	int mTargetVelocityTimeRemaining = 0;
 
-	// SJE r_weatherSwirlingWind: fx_wind's "swirlingwind" - a wind that slowly turns round (and breathes a little):
-	// mCurrentVelocity is set from the angle, which turns with the game time (SwirlUpdate), not per update
+	// SJE r_weatherSwirlingWind: fx_wind's "swirlingwind" - a wind that slowly turns round (and breathes a little)
 	bool mSwirl = false;
-	float mSwirlAngle = 0.0f;	// radians, about up
-	int mSwirlTime = -1;	// game time of the last turn (ms); -1 = not yet
+
+	// MP: "wind", "gustingwind" and "swirlingwind" are a function of the server time (q_windgust.h), the same on every
+	// client and in the game's copy of the weather: R_WorldEffectsWind sets mCurrentVelocity from it once a frame. They
+	// were random targets counted in frames (Update) and a swirl from a random angle
+	int mGustKind = WINDGUST_NONE;
+	unsigned int mGustSeed = 0;
 
 public:
 	////////////////////////////////////////////////////////////////////////////////////
@@ -304,8 +308,8 @@ public:
 	void Initialize()
 	{
 		mSwirl = false;
-		mSwirlAngle = 0.0f;
-		mSwirlTime = -1;
+		mGustKind = WINDGUST_NONE;
+		mGustSeed = 0;
 		mRBounds.Clear();
 		mGlobal = true;
 
@@ -329,38 +333,13 @@ public:
 	}
 
 	////////////////////////////////////////////////////////////////////////////////////
-	// SwirlUpdate - SJE "swirlingwind": the wind turns round about once in 25 s (faster and slower in turn) at
-	// SWIRL_SPEED units/s, give or take a fifth. timeMs: game time; the first call only takes the time.
-	////////////////////////////////////////////////////////////////////////////////////
-	static constexpr float SWIRL_SPEED = 500.0f;
-	void SwirlUpdate(const int timeMs)
-	{
-		float dt = mSwirlTime < 0 ? 0.0f : (timeMs - mSwirlTime) * 0.001f;
-		if (dt < 0.0f || dt > 0.25f)
-		{
-			dt = 0.0f;	// a reload, a pause, a jump in time: carry on from where it was
-		}
-		mSwirlTime = timeMs;
-		const float t = timeMs * 0.001f;
-		mSwirlAngle += dt * 0.25f * (1.0f + 0.5f * sinf(t * 0.13f));
-		if (mSwirlAngle > 6.2831853f)
-		{
-			mSwirlAngle -= 6.2831853f;
-		}
-		const float speed = SWIRL_SPEED * (1.0f + 0.2f * sinf(t * 0.21f + 1.0f));
-		mCurrentVelocity[0] = cosf(mSwirlAngle) * speed;
-		mCurrentVelocity[1] = sinf(mSwirlAngle) * speed;
-		mCurrentVelocity[2] = 0.0f;
-	}
-
-	////////////////////////////////////////////////////////////////////////////////////
 	// Update - Changes wind when current target velocity expires
 	////////////////////////////////////////////////////////////////////////////////////
 	void Update()
 	{
 		if (mSwirl)
 		{
-			return;	// turned by SwirlUpdate
+			return;	// MP: set from the server time (R_WorldEffectsWind)
 		}
 		if (mTargetVelocityTimeRemaining == 0)
 		{
@@ -395,6 +374,31 @@ ratl::vector_vs<CWindZone, MAX_WIND_ZONES> mWindZones;
 // the local wind zones ("windzone ( mins ) ( maxs ) ( velocity )", the map's fx_wind_zone): wind in their box only, on top of
 // the global wind (as SP; they point into mWindZones, cleared with it)
 ratl::vector_vs<CWindZone*, MAX_WIND_ZONES> mLocalWindZones;
+
+// a new changing wind (q_windgust.h): its kind and its seed - how many winds of its kind came before it since the last
+// "clear", as the game's copy of the weather counts them (bg_weather.c)
+static void WE_SetGustKind(CWindZone& wind, const int kind)
+{
+	int before = 0;
+	for (int wz = 0; wz < mWindZones.size(); wz++)
+	{
+		if (&mWindZones[wz] != &wind && mWindZones[wz].mGustKind == kind)
+		{
+			before++;
+		}
+	}
+	wind.mGustKind = kind;
+	wind.mGustSeed = WindGust_Seed(kind, before);
+}
+
+// the server time of the last scene with the world (the cgame's view: cg.time), for the changing winds. Menu scenes
+// (a model drawn in the UI, RDF_NOWORLDMODEL) have a time of their own
+static int mWorldSceneTime = 0;
+
+void R_WorldEffectsSceneTime(const int time)
+{
+	mWorldSceneTime = time;
+}
 
 // the wind at a point: the global wind and the local zones the point is in (as SP); atpoint nullptr: the global wind
 bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
@@ -1594,6 +1598,8 @@ void RE_WorldEffectCommand(const char* command)
 		}
 		CWindZone& nWind = mWindZones.push_back();
 		nWind.Initialize();
+		WE_SetGustKind(nWind, WINDGUST_WIND);
+		WindGust_At(nWind.mGustKind, nWind.mGustSeed, mWorldSceneTime, nWind.mCurrentVelocity.v);
 	}
 
 	// Constant Wind
@@ -1637,6 +1643,8 @@ void RE_WorldEffectCommand(const char* command)
 		nWind.mChanceOfDeadTime = 0.5f;
 		nWind.mRDeadTime.mMin = 2000;
 		nWind.mRDeadTime.mMax = 4000;
+		WE_SetGustKind(nWind, WINDGUST_GUSTING);	// (these values, as times: WindGust_Parms)
+		WindGust_At(nWind.mGustKind, nWind.mGustSeed, mWorldSceneTime, nWind.mCurrentVelocity.v);
 	}
 
 	// Swirling Wind (SJE: fx_wind spawnflag 8 sends it; it used to be ignored): a wind that slowly turns round.
@@ -1654,11 +1662,9 @@ void RE_WorldEffectCommand(const char* command)
 			CWindZone& nWind = mWindZones.push_back();
 			nWind.Initialize();
 			nWind.mSwirl = true;
-			nWind.mSwirlAngle = Q_flrand(0.0f, 6.2831853f);
 			nWind.mTargetVelocityTimeRemaining = -1;
-			nWind.mCurrentVelocity[0] = cosf(nWind.mSwirlAngle) * CWindZone::SWIRL_SPEED;
-			nWind.mCurrentVelocity[1] = sinf(nWind.mSwirlAngle) * CWindZone::SWIRL_SPEED;
-			nWind.mCurrentVelocity[2] = 0.0f;
+			WE_SetGustKind(nWind, WINDGUST_SWIRL);	// MP: the angle from the seed and the server time, not Q_flrand
+			WindGust_Swirl(nWind.mGustSeed, mWorldSceneTime, nWind.mCurrentVelocity.v);
 		}
 	}
 
@@ -2105,11 +2111,19 @@ void R_WorldEffectsWind()
 	mGlobalWindVelocity.Clear();
 	for (int wz = 0; wz < mWindZones.size(); wz++)
 	{
-		if (mWindZones[wz].mSwirl)
+		if (mWindZones[wz].mGustKind == WINDGUST_SWIRL)
 		{
-			mWindZones[wz].SwirlUpdate(tr.refdef.time);	// SJE "swirlingwind": turns with the game time
+			WindGust_Swirl(mWindZones[wz].mGustSeed, mWorldSceneTime, mWindZones[wz].mCurrentVelocity.v);
 		}
-		mWindZones[wz].Update();
+		else if (mWindZones[wz].mGustKind != WINDGUST_NONE)
+		{
+			// the gusts at this server time, the same on every client (was: Update, random targets counted in frames)
+			WindGust_At(mWindZones[wz].mGustKind, mWindZones[wz].mGustSeed, mWorldSceneTime, mWindZones[wz].mCurrentVelocity.v);
+		}
+		else
+		{
+			mWindZones[wz].Update();	// constant winds and wind zones (nothing changes)
+		}
 		if (mWindZones[wz].mGlobal)
 		{
 			mGlobalWindVelocity += mWindZones[wz].mCurrentVelocity;

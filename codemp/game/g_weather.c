@@ -530,6 +530,12 @@ void G_WeatherEffectCreated(const char* name)
 	BG_WeatherParseCommand(&g_weatherState, name);
 }
 
+// the server's weather, for the wind brace (bg_weather.c BG_WeatherGust)
+const bgWeatherState_t* G_ServerWeather(void)
+{
+	return &g_weatherState;
+}
+
 static qboolean G_WeatherEntOutside(const gentity_t* ent, gWeatherEnt_t* we)
 {
 	// re-check when due (or when the timer is off after a level.time jump)
