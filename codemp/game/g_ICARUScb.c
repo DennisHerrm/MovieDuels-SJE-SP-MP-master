@@ -8735,6 +8735,64 @@ static void Q3_GiveSecurityKeyMP(gentity_t* ent, const char* keyname)
 	}
 }
 
+// SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
+// it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
+// /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
+// in Missions, as with all their looks.
+static void Q3_SetSkinMP(gentity_t* ent, const char* skinPath)
+{
+	static const char playersFolder[] = "models/players/";
+	char modelEntry[MAX_STRING_CHARS];
+	char newEntry[MAX_STRING_CHARS];
+	char skinName[MAX_QPATH];
+	char* cut;
+	size_t folderLen, skinLen;
+
+	if (!ent->inuse || ent->s.number < MAX_CLIENTS || !ent->client || !ent->ghoul2 || ent->client->NPC_class == CLASS_VEHICLE
+		|| !skinPath || !skinPath[0])
+	{
+		return;
+	}
+	skinLen = strlen(skinPath);
+	if (Q_stricmpn(skinPath, playersFolder, sizeof playersFolder - 1) || skinLen < 6
+		|| Q_stricmp(skinPath + skinLen - 5, ".skin") || skinLen - 5 >= sizeof skinName)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: %s is no models/players/<folder>/model_<name>.skin\n", skinPath);
+		return;
+	}
+	const int skin = trap->R_RegisterSkin(skinPath);
+	if (!skin)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: can't find %s\n", skinPath);
+		return;
+	}
+	trap->G2API_SetSkin(ent->ghoul2, 0, skin, skin);
+
+	// the model it has (the entry without its skin) and the folder of that model
+	trap->GetConfigstring(CS_MODELS + ent->s.modelIndex, modelEntry, sizeof modelEntry);
+	if ((cut = strchr(modelEntry, '*')) != NULL)
+	{
+		*cut = 0;
+	}
+	cut = Q_strrchr(modelEntry, '/');
+	folderLen = cut ? (size_t)(cut - modelEntry) + 1 : 0; // "models/players/<folder>/"
+	Q_strncpyz(skinName, skinPath, skinLen - 5 + 1); // without ".skin"
+	if (folderLen && !Q_stricmpn(skinName, modelEntry, folderLen) && !Q_stricmpn(skinName + folderLen, "model_", 6))
+	{
+		Com_sprintf(newEntry, sizeof newEntry, "%s*%s", modelEntry, skinName + folderLen + 6);
+	}
+	else
+	{
+		Com_sprintf(newEntry, sizeof newEntry, "%s*/%s", modelEntry, skinName + sizeof playersFolder - 1);
+	}
+	if (strlen(newEntry) >= MAX_QPATH)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: model entry %s too long for the clients\n", newEntry);
+		return;
+	}
+	ent->s.modelIndex = G_model_index(newEntry);
+}
+
 //returns qtrue if it got to the end, otherwise qfalse.
 qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const char* data)
 {
@@ -10264,10 +10322,12 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetMoreLight(entID, Q_stricmp("true", data) == 0);
 		break;
 
-	// known, nothing in MP for them yet: an NPC's skin (the cgame builds an NPC's model once), saber collisions, no
-	// angles, endless block points, no saber return, no autoblock, Vader's breath cvars, Boba's jetpack flames, console
-	// commands (the weather of md_toaj / md_sf, soundstop)
 	case SET_SKIN:
+		Q3_SetSkinMP(ent, data);
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
+	// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
 	case SET_ENDLESS_BP:
