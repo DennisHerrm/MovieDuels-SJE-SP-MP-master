@@ -1616,6 +1616,9 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 
 	body->s.eType = ET_BODY;
 	body->s.eFlags = EF_DEAD;
+	body->s.userInt3 &= ~(1 << FLAG_RAGHELD); // DH 2026-12-04: a body copy is never held (it has no client). It took the
+	// mark of a body that was held when its player respawned, and nothing takes the mark off a body without a client
+	// (WP_RagHeldExpire): its clients hung it by the head for as long as it lay there
 	body->corpsePushUntil = ent->corpsePushUntil; // ragdoll: the push window goes on with the body
 	ent->corpsePushUntil = 0;
 
@@ -8257,6 +8260,19 @@ void ClientDisconnect(const int clientNum)
 	}
 
 	G_ForgetAlertOwner(ent); // JA:R fix: drop this client's alerts before the slot is reused
+	{
+		// DH 2026-12-04: the cut-off parts that name him (their sight event, LimbThink) forget him - a new client in this
+		// slot did not make them
+		int k;
+		for (k = MAX_CLIENTS; k < level.num_entities; k++)
+		{
+			gentity_t* limb = &g_entities[k];
+			if (limb->inuse && limb->enemy == ent && limb->classname && !Q_stricmp(limb->classname, "playerlimb"))
+			{
+				limb->enemy = NULL;
+			}
+		}
+	}
 
 	int i = 0;
 

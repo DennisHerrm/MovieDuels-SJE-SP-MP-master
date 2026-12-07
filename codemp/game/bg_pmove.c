@@ -12888,11 +12888,57 @@ static slopeGuard_t slopeGuard[MAX_GENTITIES];
 // bg_footIK (systeminfo, 1) decides for every client: on for a humanoid that stands (not ducking - the foot IK is off
 // for a crouch, the slope poses stay there, as SP), not for the AT-ST, Galak's mech and vehicles. bg_footIK 0: the
 // slope poses as before (and the clients' foot IK is off)
+// BG_FootIKOddClass: the NPC classes the clients' foot IK leaves alone (cg_players.c CG_FootIKMode, as SP: skeletons
+// with bones of their own - BG_ClassHasBadBones - and the big walkers). The server asks the same list, so such an NPC
+// keeps its slope poses: an NPC of one of these classes on the plain humanoid skeleton (an NPC file can give any model
+// any class) got neither the slope pose nor the foot IK and stood on one level on a step (MP's stand slope poses are
+// only for saber holders, so it shows with a saber)
+qboolean BG_FootIKOddClass(const int npc_class)
+{
+	switch (npc_class)
+	{
+	case CLASS_WAMPA:
+	case CLASS_ROCKETTROOPER:
+	case CLASS_SABER_DROID:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_RANCOR:
+	case CLASS_ATST:
+	case CLASS_GALAKMECH:
+	case CLASS_VEHICLE:
+		return qtrue;
+	default:;
+	}
+	return qfalse;
+}
+
+// bg_gunStance / bg_footIK (systeminfo cvars the bg code asks on every move of every client and NPC, on both sides):
+// read through the engine once per frame of this module (level.time / cg.time), not on every call; def: the value
+// when it is not set. A change still counts from the next frame on.
+static int BG_FrameCvarInt(const char* name, int* cacheTime, int* cacheValue, const int def)
+{
+#ifdef _GAME
+	const int now = level.time;
+#elif defined(_CGAME)
+	const int now = cg.time;
+#else
+	const int now = *cacheTime + 1; // (no frame clock here: every call reads)
+#endif
+	if (*cacheTime != now)
+	{
+		char buf[8] = { 0 };
+		trap->Cvar_VariableStringBuffer(name, buf, sizeof buf);
+		*cacheValue = buf[0] ? atoi(buf) : def;
+		*cacheTime = now;
+	}
+	return *cacheValue;
+}
+
 static qboolean PM_FootIKStands(void)
 {
-	char buf[8] = { 0 };
-	trap->Cvar_VariableStringBuffer("bg_footIK", buf, sizeof buf);
-	if (buf[0] && atoi(buf) <= 0)
+	static int cacheTime = -1, cacheValue = 1;
+	if (BG_FrameCvarInt("bg_footIK", &cacheTime, &cacheValue, 1) <= 0)
 	{
 		return qfalse;
 	}
@@ -12901,7 +12947,7 @@ static qboolean PM_FootIKStands(void)
 		return qfalse;
 	}
 	if (pm_entSelf && (pm_entSelf->s.NPC_class == CLASS_ATST || pm_entSelf->s.NPC_class == CLASS_GALAKMECH
-		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE))
+		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE || pm_entSelf->s.eType == ET_NPC && BG_FootIKOddClass(pm_entSelf->s.NPC_class)))
 	{
 		return qfalse;
 	}
@@ -13616,9 +13662,8 @@ static int pm_gunShotNum = -1, pm_gunShotTime = -1; // a shot left the gun in th
 
 static int BG_GunStanceLevel(void)
 {
-	char buf[8] = { 0 };
-	trap->Cvar_VariableStringBuffer("bg_gunStance", buf, sizeof buf);
-	return buf[0] ? atoi(buf) : 2;
+	static int cacheTime = -1, cacheValue = 2;
+	return BG_FrameCvarInt("bg_gunStance", &cacheTime, &cacheValue, 2);
 }
 
 // a stance or its idle version
@@ -13809,6 +13854,13 @@ qboolean BG_GunStanceStanding(const playerState_t* ps, const bgEntity_t* ent, co
 	{
 		return qfalse;
 	}
+	// a force hand anim (push, pull, mind trick, a taunt, held by a grip, a knockdown...): MP plays these in PM_Weapon
+	// from forceHandExtend, inside the stance's lock - the lock ate them and the stance stood on (SP sets them from the
+	// game code, outside the lock). HANDEXTEND_WEAPONREADY too: Raven's raise clip after it, as before
+	if (ps->forceHandExtend != HANDEXTEND_NONE)
+	{
+		return qfalse;
+	}
 	if (!PM_StandingAnim(ps->legsAnim) && !BG_GunStancePoseAnim(ps->legsAnim) && !BG_GunStanceTimedAnim(ps->legsAnim))
 	{
 		return qfalse; // a landing, a kick, a special move: as before, until the legs stand
@@ -13898,7 +13950,10 @@ static void PM_GunStance(void)
 	}
 	const int quietSince = s_gunStanceLastShot[num] > s_gunStanceSince[num] ? s_gunStanceLastShot[num] : s_gunStanceSince[num];
 	int pose = s_gunStanceClips[cls][GUNCLIP_READY];
-	if (now - quietSince > GUNSTANCE_IDLE_AFTER && !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
+	// (the idle clip that already plays stays: the time above is this module's own - after a cgame restart its prediction
+	// started the 4 s again and showed the ready stance while the server's playerstate had the idle one)
+	if ((now - quietSince > GUNSTANCE_IDLE_AFTER || BG_UnstyleAnim(pm->ps->legsAnim) == s_gunStanceClips[cls][GUNCLIP_IDLE])
+		&& !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK))
 		&& pm->animations[s_gunStanceClips[cls][GUNCLIP_IDLE]].numFrames > 0)
 	{
 		pose = s_gunStanceClips[cls][GUNCLIP_IDLE];
@@ -15687,10 +15742,12 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 	if (PM_MoveClass(CLASS_ATST, -1) || PM_MoveClass(CLASS_RANCOR, BCLASS_RANCOR) || PM_MoveClass(CLASS_WAMPA, BCLASS_WAMPA)
 		|| PM_MoveClass(CLASS_DROIDEKA, BCLASS_DROIDEKA) || PM_MoveClass(CLASS_GALAKMECH, -1) || PM_MoveClass(CLASS_SBD, BCLASS_SBD)
 		|| PM_MoveClass(CLASS_JAWA, BCLASS_JAWA) || PM_MoveClass(CLASS_HAZARD_TROOPER, -1) || PM_MoveClass(CLASS_SAND_CREATURE, -1)
-		|| PM_MoveClass(CLASS_VEHICLE, -1) || PM_MoveClass(CLASS_GONK, -1)
+		|| PM_MoveClass(CLASS_VEHICLE, -1) || PM_MoveClass(CLASS_GONK, -1) || BG_AnimSetIsGonk(pm_entSelf->localAnimIndex)
 		|| PM_IsCreatureOf(CLASS_WAMPA, BCLASS_WAMPA) || PM_IsCreatureOf(CLASS_RANCOR, BCLASS_RANCOR))
 	{
-		return -1; // (the gonk: the one creature set with side steps of its own - it moves as before, as every creature)
+		// (the gonk: the one creature set with side steps of its own - it moves as before, as every creature; a player
+		// or bot drawn as the gonk too, as SP's player gonk, which has CLASS_GONK from its NPC file)
+		return -1;
 	}
 	if (pm->ps->m_iVehicleNum || pm->ps->weapon == WP_BRYAR_OLD)
 	{
@@ -23991,6 +24048,9 @@ static qboolean PM_WindBraceTest(void)
 		&& !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK | BUTTON_BLOCK))
 		&& pm->ps->weaponTime <= 0
 		&& pm->ps->torsoTimer <= 0
+		// not during a force hand anim (push, pull, mind trick, grip / lightning held, held by a grip, a taunt...): PM_Weapon
+		// plays it from forceHandExtend - the brace's hold ate it, and the torso stayed in BOTH_WIND
+		&& pm->ps->forceHandExtend == HANDEXTEND_NONE
 		&& !(pm->ps->PlayerEffectFlags & (1 << PEF_SPRINTING | 1 << PEF_WEAPONSPRINTING))
 		&& !(pm->ps->communicatingflags & 1 << CF_AIMINGGUN)
 		&& !(pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK)

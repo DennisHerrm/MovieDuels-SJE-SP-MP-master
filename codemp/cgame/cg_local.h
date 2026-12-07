@@ -577,6 +577,8 @@ typedef struct centity_s {
 	int				saberSliceCount;
 	int				saberSliceBone[MAX_SABER_SLICES];	// SABERSLICE_BONE_*
 	float			saberSlicePlane[MAX_SABER_SLICES][4];
+	float			saberSliceOwned[MAX_SABER_SLICES][2];	// who goes with each cut's cut-away side, as the server decided at the cut (0 0: not decided)
+	int				saberSliceOrder[MAX_SABER_SLICES];	// which of its body's cuts each one is (the server's piece s.frame - 1; an older server: as we saw them)
 	int				saberSliceTime[MAX_SABER_SLICES];	// cg.time of each cut (the cut face cools down)
 	int				saberSliceInvert;					// bit i: this is the cut-off piece of cut i
 	int				saberSliceFxTime;					// next ember puff
@@ -2306,6 +2308,7 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent);
 qboolean CG_SaberSlicePiece(centity_t* cent);
 void CG_SaberSliceClear(centity_t* cent);
 void CG_SaberSliceTransfer(centity_t* body, centity_t* from);
+qboolean CG_SaberSliceOwnedModes(const centity_t* cent, int cut, const char* const* bones, int count, signed char* modes);
 void CG_AddRefEntityWithPowerups(const refEntity_t* ent, const entityState_t* state);
 void CG_NewClientInfo(int clientNum, qboolean entities_initialized);
 sfxHandle_t	CG_CustomSound(int clientNum, const char* sound_name);

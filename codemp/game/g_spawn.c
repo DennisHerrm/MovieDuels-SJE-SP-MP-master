@@ -495,6 +495,7 @@ void SP_waypoint_navgoal_2(gentity_t* ent);
 void SP_waypoint_navgoal_1(gentity_t* ent);
 
 void SP_CreateWind(gentity_t* ent);
+void SP_CreateWindZone(gentity_t* ent);
 void SP_CreateSpaceDust(gentity_t* ent);
 void SP_CreateSnow(gentity_t* ent);
 void SP_CreateRain(gentity_t* ent);
@@ -605,6 +606,7 @@ spawn_t spawns[] = {
 	{ "fx_snow", SP_CreateSnow },
 	{ "fx_spacedust", SP_CreateSpaceDust },
 	{ "fx_wind", SP_CreateWind },
+	{ "fx_wind_zone", SP_CreateWindZone },
 	{ "fx_lava", SP_CreateLava },
 	{ "gametype_item", SP_gametype_item },
 	{ "info_camp", SP_info_camp },

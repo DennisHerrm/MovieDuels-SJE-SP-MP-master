@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string.h>
 #include "cg_holster.h"
 #include <game/anims.h>
+#include "game/bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnedModes)
 #include <game/bg_public.h>
 #include <game/bg_vehicles.h>
 
@@ -4748,6 +4749,11 @@ static qboolean CG_SaberStuckInBody(const int ent)
 // By the cut slot of each saber slice (the far side of the cut is gone) and by the classic limbs this client has made
 // (torsoBolt). Named to the solver with RP_DISABLE_EFFECTORS (cg_ragCutLimbs 0 = as before), and the points of a held
 // body's swing on those limbs are not led (CG_RagGripSwing).
+#define RAG_OWNED_BONES 18
+static const char* const s_ragOwnedNames[RAG_OWNED_BONES] = { "cranium", "ceyebrow", "thoracic", "upper_lumbar", "rhumerus", "lhumerus",
+	"rradius", "lradius", "rradiusX", "lradiusX", "rhand", "lhand", "rtibia", "ltibia", "rtalus", "ltalus", "rtarsal", "ltarsal" };
+static const int s_ragOwnedEffector[RAG_OWNED_BONES] = { RE_CRANIUM, RE_CEYEBROW, RE_THORACIC, RE_UPPER_LUMBAR, RE_RHUMEROUS, RE_LHUMEROUS,
+	RE_RRADIUS, RE_LRADIUS, RE_RRADIUSX, RE_LRADIUSX, RE_RHAND, RE_LHAND, RE_RTIBIA, RE_LTIBIA, RE_RTALUS, RE_LTALUS, RE_RTARSAL, RE_LTARSAL };
 static int CG_RagGoneEffectors(const centity_t* cent)
 {
 	const int head = RE_CRANIUM | RE_CEYEBROW;
@@ -4762,27 +4768,48 @@ static int CG_RagGoneEffectors(const centity_t* cent)
 	{
 		for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
 		{
+			int by_slot = 0;
+			signed char modes[RAG_OWNED_BONES] = { 0 };
 			if (cent->saberSliceInvert & 1 << i)
 			{
 				continue; // (a piece's own cut: the body is on the far side)
 			}
 			switch (cent->saberSliceBone[i])
 			{
-			case SABERSLICE_BONE_RHUMERUS: gone |= arm_r; break; // through the upper arm: the elbow and what hangs on it
-			case SABERSLICE_BONE_LHUMERUS: gone |= arm_l; break;
-			case SABERSLICE_BONE_RRADIUS: gone |= RE_RHAND; break; // through the forearm: the hand
-			case SABERSLICE_BONE_LRADIUS: gone |= RE_LHAND; break;
-			case SABERSLICE_BONE_RFEMUR: gone |= leg_r; break; // through the thigh: the knee and what hangs on it
-			case SABERSLICE_BONE_LFEMUR: gone |= leg_l; break;
-			case SABERSLICE_BONE_RTIBIA: gone |= RE_RTALUS | RE_RTARSAL; break;
-			case SABERSLICE_BONE_LTIBIA: gone |= RE_LTALUS | RE_LTARSAL; break;
+			case SABERSLICE_BONE_RHUMERUS: by_slot |= arm_r; break; // through the upper arm: the elbow and what hangs on it
+			case SABERSLICE_BONE_LHUMERUS: by_slot |= arm_l; break;
+			case SABERSLICE_BONE_RRADIUS: by_slot |= RE_RHAND; break; // through the forearm: the hand
+			case SABERSLICE_BONE_LRADIUS: by_slot |= RE_LHAND; break;
+			case SABERSLICE_BONE_RFEMUR: by_slot |= leg_r; break; // through the thigh: the knee and what hangs on it
+			case SABERSLICE_BONE_LFEMUR: by_slot |= leg_l; break;
+			case SABERSLICE_BONE_RTIBIA: by_slot |= RE_RTALUS | RE_RTARSAL; break;
+			case SABERSLICE_BONE_LTIBIA: by_slot |= RE_LTALUS | RE_LTARSAL; break;
 			case SABERSLICE_BONE_CERVICAL:
 			case SABERSLICE_BONE_NECK2:
-			case SABERSLICE_BONE_THORACIC: gone |= head; break; // through the neck, or between chest and neck
-			case SABERSLICE_BONE_UPPER_LUMBAR: gone |= chest; break; // through the trunk: the chest with arms and head
-			case SABERSLICE_BONE_LOWER_LUMBAR: gone |= chest | RE_UPPER_LUMBAR; break;
+			case SABERSLICE_BONE_THORACIC: by_slot |= head; break; // through the neck, or between chest and neck
+			case SABERSLICE_BONE_UPPER_LUMBAR: by_slot |= chest; break; // through the trunk: the chest with arms and head
+			case SABERSLICE_BONE_LOWER_LUMBAR: by_slot |= chest | RE_UPPER_LUMBAR; break;
 			default: break;
 			}
+			// a cut whose owners the server decided as it cut (as single player 689b78e, G_SaberSliceBoneModes): a bone
+			// that went with the piece is gone and one that stayed is there, whatever the slot says in general - the arm
+			// below a slanted cut through the chest stays on the body and lies on the floor with it, a forearm that went
+			// with the head is not lain on any more. (A bone the plane itself cuts: as the slot says.)
+			if (CG_SaberSliceOwnedModes(cent, i, s_ragOwnedNames, RAG_OWNED_BONES, modes))
+			{
+				for (int k = 0; k < RAG_OWNED_BONES; k++)
+				{
+					if (modes[k] == BG_SLICEOWNED_GONE)
+					{
+						by_slot |= s_ragOwnedEffector[k];
+					}
+					else if (modes[k] == BG_SLICEOWNED_KEEP)
+					{
+						by_slot &= ~s_ragOwnedEffector[k];
+					}
+				}
+			}
+			gone |= by_slot;
 		}
 	}
 	// The classic limbs: a bit is set only when this client made the limb (cg_ents.c), not for the place a blow
@@ -4855,6 +4882,24 @@ static vec3_t s_ragGripHead[MAX_GENTITIES];
 static qboolean CG_RagGripped(const centity_t* cent)
 {
 	return cent->currentState.userInt3 & 1 << FLAG_RAGHELD ? qtrue : qfalse;
+}
+
+// DH 2026-12-04: a ragdoll begins: nothing of an earlier body with this number (its hang, its swing) is kept
+static void CG_RagSwingForget(const int num)
+{
+	int i;
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	s_ragGripHang[num] = qfalse;
+	for (i = 0; i < RAGSWING_BODIES; i++)
+	{
+		if (s_ragSwing[i].entNum == num + 1)
+		{
+			memset(&s_ragSwing[i], 0, sizeof s_ragSwing[i]);
+		}
+	}
 }
 
 static ragSwing_t* CG_RagSwingOf(const centity_t* cent, const qboolean make)
@@ -5084,6 +5129,14 @@ static void CG_RagGripSwing(centity_t* cent, const vec3_t ragAngles, vec3_t used
 		{
 			CG_RagGripSwingGoals(cent, sw, qfalse);
 			CG_RagGripSwingLoose(cent, qfalse);
+			if (!sw->placeTime || now < sw->placeTime || now - sw->placeTime > 100)
+			{
+				// DH 2026-12-04: the place is not where this body was drawn a moment ago (a body of an earlier life with
+				// this number - its player came back and died elsewhere -, or one that was out of sight): nothing to
+				// go back from. (It was put at the old hold point and slid back from there over RAGSWING_BACK_MS.)
+				sw->entNum = 0;
+				return;
+			}
 			sw->backTime = now;
 			VectorSubtract(sw->place, drawn_org, sw->back);
 		}
@@ -5308,7 +5361,7 @@ static void CG_RagGripSwing(centity_t* cent, const vec3_t ragAngles, vec3_t used
 // comes in as the entity's drawn origin and is left alone when the body does not swing)
 qboolean CG_RagGripSwingPlace(const centity_t* cent, vec3_t place)
 {
-	const ragSwing_t* sw = cent ? CG_RagSwingOf(cent, qfalse) : NULL;
+	const ragSwing_t* sw = cent && cent->isRagging ? CG_RagSwingOf(cent, qfalse) : NULL; // (a ragdoll's: never a living one)
 	if (!sw || !sw->placeTime || cg.time < sw->placeTime || cg.time - sw->placeTime > 100)
 	{
 		return qfalse;
@@ -5465,6 +5518,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 			if (cent->ownerRagging)
 			{
 				// Owner was ragging when this body spawned
+				CG_RagSwingForget(cent->currentState.number);
 				cent->isRagging = qtrue;
 				return qfalse;
 			}
@@ -5579,6 +5633,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		// 1.6: If we decided to enter ragdoll, flag it
 		if (in_something == qtrue)
 		{
+			CG_RagSwingForget(cent->currentState.number); // (DH 2026-12-04: a new ragdoll, a new hang)
 			cent->isRagging = qtrue;
 #if 0
 			VectorClear(cent->lerpOriginOffset);
@@ -8072,7 +8127,9 @@ static void CG_ForceGripEffect(vec3_t org)
 ===============
 Saber slice (Jedi Survivor style cuts, see g_combat.c G_SaberSlice)
 
-The server sends each cut on the flying piece (G2_MODELPART_SLICE). The first
+The server sends each cut on the flying piece (G2_MODELPART_SLICE), with who
+goes with its cut-away side (the cut's owners, decided by the server at the
+cut: rd-common/tr_types.h "A cut's OWNERS"). The first
 time we see a piece we copy the body for it and add the cut to both. The cuts
 are kept per centity in bone space; CG_SaberSliceApply turns them into the
 world space planes the renderer wants (RF_SABERSLICE), draws the glowing cut
@@ -8086,6 +8143,38 @@ void CG_SaberSliceClear(centity_t* cent)
 	cent->saberSliceGhoul2 = NULL;
 }
 
+// reads the start of a file for the skeletons of bg_sliceowned.cpp
+static int CG_SaberSliceReadFile(const char* path, void* buffer, const int max_len)
+{
+	fileHandle_t file = 0;
+	int len = trap->FS_Open(path, &file, FS_READ);
+	if (!file)
+	{
+		return -1;
+	}
+	len = len > max_len ? max_len : len;
+	if (len > 0)
+	{
+		trap->FS_Read(buffer, len, file);
+	}
+	trap->FS_Close(file);
+	return len;
+}
+
+// what the cut 'cut' of 'cent' does to each of 'bones' (names that stay where they are), by the cut's owners as the
+// server decided them (as single player g_combat.cpp G_SaberSliceBoneModes): BG_SLICEOWNED_KEEP / PLANE / GONE, -1 the
+// skeleton has no such bone. qfalse: the cut has no owners (an older server, g_saberSliceOwned 0) - judged as before.
+qboolean CG_SaberSliceOwnedModes(const centity_t* cent, const int cut, const char* const* bones, const int count, signed char* modes)
+{
+	char gla[MAX_QPATH] = { 0 };
+	if (!cent || cut < 0 || cut >= cent->saberSliceCount || cut >= MAX_SABER_SLICES || !cent->ghoul2 || cent->saberSliceOwned[cut][0] == 0.0f)
+	{
+		return qfalse;
+	}
+	trap->G2API_GetGLAName(cent->ghoul2, 0, gla);
+	return BG_SliceOwnedModes(gla, CG_SaberSliceReadFile, cent->saberSliceBone[cut], cent->saberSliceOwned[cut], bones, count, modes);
+}
+
 // ircg: the body queue copy of a dead player keeps the player's cuts
 void CG_SaberSliceTransfer(centity_t* body, centity_t* from)
 {
@@ -8095,6 +8184,8 @@ void CG_SaberSliceTransfer(centity_t* body, centity_t* from)
 		body->saberSliceInvert = 0;
 		memcpy(body->saberSliceBone, from->saberSliceBone, sizeof body->saberSliceBone);
 		memcpy(body->saberSlicePlane, from->saberSlicePlane, sizeof body->saberSlicePlane);
+		memcpy(body->saberSliceOwned, from->saberSliceOwned, sizeof body->saberSliceOwned);
+		memcpy(body->saberSliceOrder, from->saberSliceOrder, sizeof body->saberSliceOrder);
 		memcpy(body->saberSliceTime, from->saberSliceTime, sizeof body->saberSliceTime);
 		body->saberSliceGhoul2 = body->ghoul2;
 		body->saberSliceFxTime = 0;
@@ -8234,11 +8325,12 @@ static qboolean CG_SaberSliceFaceCenter(const centity_t* cent, const refEntity_t
 Which of the entity's cuts have their face on it (DH 2026-12-03, as SP g_combat.cpp G_SaberSliceFaces). A body and each
 piece are the WHOLE model and the renderer leaves out what the cuts took; a cut's glowing face was drawn on every entity
 that has the cut in its list - also on the body whose stump a later cut gave to a piece (a disc at the unseen bone beside
-the body). MP keeps no owners: each cut's slot decides, as for the saber's hits in the game (g_combat.c
-G_SaberSliceFleshAt): the cut's own segment, and the spine after a trunk cut, by the plane; a limb's later segments go
-with the cut's piece; after a trunk cut every other limb with the side its first joint is on. Asked where the bone line
-crosses the cut - the middle of the face, where CG_SaberSliceDrawCap lays it. Bit s: cut s. All bits when the cuts
-cannot be judged; cg_saberSliceGone 0: all bits.
+the body). Cuts with their owners (all of them, as single player) decide by those: what a cut does to a segment's bone is
+what is drawn (CG_SaberSliceOwnedModes). Without owners each cut's slot decides, as for the saber's hits in the game
+(g_combat.c G_SaberSliceFleshAt): the cut's own segment, and the spine after a trunk cut, by the plane; a limb's later
+segments go with the cut's piece; after a trunk cut every other limb with the side its first joint is on. Asked where
+the bone line crosses the cut - the middle of the face, where CG_SaberSliceDrawCap lays it. Bit s: cut s. All bits when
+the cuts cannot be judged; cg_saberSliceGone 0: all bits.
 */
 #define CG_SLICEHAS_KEEP	0
 #define CG_SLICEHAS_PLANE	1
@@ -8325,6 +8417,9 @@ static int CG_SaberSliceFaces(const centity_t* cent, const int count)
 		int faces;
 	} s_faces[MAX_GENTITIES];
 	const saberSliceSeg_t* seg[SABERSLICE_SLOT_COUNT] = { NULL };
+	const char* seg_bone[SABERSLICE_SLOT_COUNT] = { NULL };
+	signed char cut_owned[MAX_SABER_SLICES][SABERSLICE_SLOT_COUNT] = { { 0 } };
+	qboolean by_owners = qtrue;
 	float plane[MAX_SABER_SLICES][4] = { { 0 } };
 	const int all = (1 << count) - 1;
 	const int num = cent->currentState.number;
@@ -8347,6 +8442,11 @@ static int CG_SaberSliceFaces(const centity_t* cent, const int count)
 	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
 	{
 		seg[b] = CG_SaberSliceSeg(cent->ghoul2, b);
+		seg_bone[b] = seg[b] ? seg[b]->bone : NULL;
+	}
+	for (int k = 0; k < count && by_owners; k++)
+	{
+		by_owners = CG_SaberSliceOwnedModes(cent, k, seg_bone, SABERSLICE_SLOT_COUNT, cut_owned[k]);
 	}
 	// the cuts' planes in model space
 	for (int k = 0; k < count; k++)
@@ -8391,7 +8491,8 @@ static int CG_SaberSliceFaces(const centity_t* cent, const int count)
 			{
 				continue;
 			}
-			rel = CG_SaberSliceRel(cent->ghoul2, seg, cent->saberSliceBone[k], slot, plane[k]);
+			rel = by_owners ? (cut_owned[k][slot] == BG_SLICEOWNED_GONE ? CG_SLICEHAS_GONE : cut_owned[k][slot] == BG_SLICEOWNED_PLANE ? CG_SLICEHAS_PLANE
+				: CG_SLICEHAS_KEEP) : CG_SaberSliceRel(cent->ghoul2, seg, cent->saberSliceBone[k], slot, plane[k]);
 			if (rel == CG_SLICEHAS_PLANE)
 			{
 				owned = (DotProduct(plane[k], center) - plane[k][3]) * sign >= -1.0f ? qtrue : qfalse;
@@ -8600,6 +8701,10 @@ qboolean CG_SaberSliceApply(centity_t* cent, refEntity_t* ent)
 			// plane; the world plane above was only for the cap disc. Our bolt matrices are unsmoothed: a falling
 			// ragdoll could show a cut off head on the body again (DH video 2026-10-31)
 			memcpy(ent->slicePlane[n], cent->saberSlicePlane[s], sizeof(float) * 4);
+			// ... and who goes with the cut-away side, as the server decided when it cut (0 0: not decided - the renderer
+			// decides then when it first draws the cut, as before)
+			ent->sliceOwned[n][0] = cent->saberSliceOwned[s][0];
+			ent->sliceOwned[n][1] = cent->saberSliceOwned[s][1];
 			ent->sliceBone[n] |= SABERSLICE_PLANE_LOCAL | (metal ? SABERSLICE_METAL : 0);
 		}
 	}
@@ -8646,6 +8751,97 @@ static void CG_SaberSliceFreeze(void* ghoul2, const char* bone)
 }
 
 /*
+The order of a body's cuts (DH 2026-12-04). A piece inherits the cuts its body had before it. A client that sees a cut
+body's pieces only later - it joined later, or the body was out of its sight when it was cut - gets them all at once,
+in the order of their entity numbers, not of the cuts: a later piece took no earlier cut (an arm or head that had gone
+with another piece was drawn on it too), an earlier piece took a later cut as one of its own. The server says which of
+the body's cuts a piece is (s.frame: the cuts before it + 1, g_combat.c G_SaberSlice); the cuts of a body and of a piece
+are kept in that order. An older server does not say (0): in the order this client sees them, as before.
+*/
+static int CG_SaberSliceOrderOf(const centity_t* piece)
+{
+	return piece->currentState.frame > 0 && piece->currentState.frame <= MAX_SABER_SLICES ? piece->currentState.frame - 1 : -1;
+}
+
+static qboolean CG_SaberSliceHasOrder(const centity_t* cent, const int order)
+{
+	for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
+	{
+		if (cent->saberSliceOrder[i] == order)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the piece of the body's cut 'order' is in this snapshot but not taken yet: it is taken first
+static qboolean CG_SaberSliceWaitFor(const centity_t* body, const int order)
+{
+	for (int i = 0; cg.snap && i < cg.snap->numEntities; i++)
+	{
+		const entityState_t* es = &cg.snap->entities[i];
+		const centity_t* other = &cg_entities[es->number];
+		if (es->eType == ET_GENERAL && es->weapon == G2_MODEL_PART && es->modelGhoul2 == G2_MODELPART_SLICE
+			&& es->modelIndex == body->currentState.number && es->frame == order + 1 && (!other->ghoul2 || other->saberSliceGhoul2 != other->ghoul2))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void CG_SaberSliceCopyCut(centity_t* to, const int n, const centity_t* from, const int i)
+{
+	to->saberSliceBone[n] = from->saberSliceBone[i];
+	memcpy(to->saberSlicePlane[n], from->saberSlicePlane[i], sizeof to->saberSlicePlane[n]);
+	to->saberSliceOwned[n][0] = from->saberSliceOwned[i][0];
+	to->saberSliceOwned[n][1] = from->saberSliceOwned[i][1];
+	to->saberSliceTime[n] = from->saberSliceTime[i];
+	to->saberSliceOrder[n] = from->saberSliceOrder[i];
+}
+
+// room for a cut at its place by order: the later ones move up one. Returns the place (the count has gone up)
+static int CG_SaberSliceMakeRoom(centity_t* cent, const int order)
+{
+	int n = cent->saberSliceCount++;
+	for (; n > 0 && cent->saberSliceOrder[n - 1] > order; n--)
+	{
+		CG_SaberSliceCopyCut(cent, n, cent, n - 1);
+	}
+	return n;
+}
+
+// a cut of the body that came before the piece's own, but that this client learnt only after it took the piece (that
+// cut's piece was out of its sight): the piece gets it too
+static void CG_SaberSliceCatchUp(centity_t* cent, const centity_t* body)
+{
+	int own = -1;
+	if (CG_SaberSliceOrderOf(cent) < 0 || body->saberSliceGhoul2 != body->ghoul2)
+	{
+		return;
+	}
+	for (int s = 0; s < cent->saberSliceCount && s < MAX_SABER_SLICES; s++)
+	{
+		if (cent->saberSliceInvert & 1 << s)
+		{
+			own = s;
+		}
+	}
+	for (int i = 0; own >= 0 && i < body->saberSliceCount && i < MAX_SABER_SLICES && cent->saberSliceCount < MAX_SABER_SLICES; i++)
+	{
+		const int order = body->saberSliceOrder[i];
+		if (order < cent->saberSliceOrder[own] && !CG_SaberSliceHasOrder(cent, order))
+		{
+			const int n = CG_SaberSliceMakeRoom(cent, order);
+			CG_SaberSliceCopyCut(cent, n, body, i);
+			own += n <= own ? 1 : 0;
+			cent->saberSliceInvert = 1 << own;
+		}
+	}
+}
+
+/*
 CG_SaberSlicePiece: CG_General for a G2_MODELPART_SLICE piece, before the
 model is set up. Returns qfalse when it must not be drawn (yet).
 */
@@ -8665,6 +8861,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 	{
 		int anchor_bolt = 0;
 		mdxaBone_t m = { 0 };
+		const int order = CG_SaberSliceOrderOf(cent); // which of the body's cuts this is (-1: an older server)
 		if (!body->ghoul2 || !trap->G2_HaveWeGhoul2Models(body->ghoul2))
 		{
 			return qfalse;
@@ -8680,6 +8877,15 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		if (body->saberSliceCount >= MAX_SABER_SLICES)
 		{
 			return qfalse;
+		}
+		// the pieces of the body's earlier cuts that this client gets in the same snapshot are taken first (the order of a
+		// body's cuts, above): this one waits a frame for them
+		for (int k = 0; k < order; k++)
+		{
+			if (!CG_SaberSliceHasOrder(body, k) && CG_SaberSliceWaitFor(body, k))
+			{
+				return qfalse;
+			}
 		}
 
 		// the piece: a copy of the body, frozen in the pose it was cut in, turning around the cut bone
@@ -8709,33 +8915,46 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		cent->saberSliceCount = 0;
 		for (int i = 0; i < body->saberSliceCount && cent->saberSliceCount < MAX_SABER_SLICES - 1; i++)
 		{
-			const int n = cent->saberSliceCount++;
-			cent->saberSliceBone[n] = body->saberSliceBone[i];
-			memcpy(cent->saberSlicePlane[n], body->saberSlicePlane[i], sizeof cent->saberSlicePlane[n]);
-			cent->saberSliceTime[n] = body->saberSliceTime[i];
+			if (order < 0 || body->saberSliceOrder[i] < order) // (not a later cut whose piece this client saw first)
+			{
+				CG_SaberSliceCopyCut(cent, cent->saberSliceCount++, body, i);
+			}
 		}
 		{
 			const int n = cent->saberSliceCount++;
+			cent->saberSliceOrder[n] = order >= 0 ? order : body->saberSliceCount;
 			cent->saberSliceBone[n] = bone;
 			VectorCopy(cent->currentState.origin2, cent->saberSlicePlane[n]);
 			cent->saberSlicePlane[n][3] = cent->currentState.angles2[0];
+			// who goes with the cut-away side, as the server decided at the cut (g_combat.c G_SaberSliceOwners; 0 0 from an
+			// older server: not decided)
+			cent->saberSliceOwned[n][0] = cent->currentState.angles2[1];
+			cent->saberSliceOwned[n][1] = cent->currentState.angles2[2];
 			cent->saberSliceTime[n] = cg.time;
 			cent->saberSliceInvert = 1 << n;
 		}
 		cent->saberSliceGhoul2 = cent->ghoul2;
 		cent->saberSliceFxTime = 0;
 
-		// the body: hide the cut away side
+		// the body: hide the cut away side (once: a piece taken again - a new model - finds its cut there)
+		if (order < 0 || !CG_SaberSliceHasOrder(body, order))
 		{
-			const int n = body->saberSliceCount++;
+			const int n = CG_SaberSliceMakeRoom(body, order >= 0 ? order : body->saberSliceCount);
+			body->saberSliceOrder[n] = order >= 0 ? order : n;
 			body->saberSliceBone[n] = bone;
 			VectorCopy(cent->currentState.origin2, body->saberSlicePlane[n]);
 			body->saberSlicePlane[n][3] = cent->currentState.angles2[0];
+			body->saberSliceOwned[n][0] = cent->currentState.angles2[1];
+			body->saberSliceOwned[n][1] = cent->currentState.angles2[2];
 			body->saberSliceTime[n] = cg.time;
 			body->saberSliceGhoul2 = body->ghoul2;
 		}
 		cent->saberSliceSpawnTime = cg.time;
 		VectorCopy(cent->lerpOrigin, cent->turAngles);
+	}
+	else
+	{
+		CG_SaberSliceCatchUp(cent, body);
 	}
 
 	// ExPhys moves the piece in steps: smooth it like the old limbs
@@ -8754,7 +8973,12 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		}
 	}
 
-	// tumble a little while it flies off
+	// tumble a little while it flies off - only where the server does not turn the piece itself (g_limbPhysics 0: it
+	// keeps the angles it was cut with). DH 2026-12-04: since 33d1ac5 the server tumbles the piece and lays it flat;
+	// this tilt came on top of the server's angles and never went away (up to 112 degrees on a limb piece, 28 on a
+	// trunk piece): a piece the server had laid flat was drawn on end or half in the floor, and the limp joints
+	// (cg_limbbody.c) started from the tilted pose.
+	if (cent->currentState.apos.trType == TR_STATIONARY)
 	{
 		const float t = (cg.time - cent->saberSliceSpawnTime) * 0.001f;
 		const float tumble = t < 0.7f ? t : 0.7f;
@@ -22949,25 +23173,11 @@ static void CG_FootIKOff(const centity_t* cent)
 	CG_FootIKSend(cent, 0.0f, 0.0f, 0.0f, 0.0f, up, up, 0.0f, 0.0f, 0.0f, qfalse);
 }
 
-// skeletons with bones of their own (bg_pmove.c BG_ClassHasBadBones) and the big walkers
+// skeletons with bones of their own (bg_pmove.c BG_ClassHasBadBones) and the big walkers - one list with the server's
+// slope poses (bg_pmove.c PM_FootIKStands), so these NPCs get the slope pose there when the foot IK leaves them alone
 static qboolean CG_FootIKOddClass(const int npc_class)
 {
-	switch (npc_class)
-	{
-	case CLASS_WAMPA:
-	case CLASS_ROCKETTROOPER:
-	case CLASS_SABER_DROID:
-	case CLASS_HAZARD_TROOPER:
-	case CLASS_ASSASSIN_DROID:
-	case CLASS_DROIDEKA:
-	case CLASS_RANCOR:
-	case CLASS_ATST:
-	case CLASS_GALAKMECH:
-	case CLASS_VEHICLE:
-		return qtrue;
-	default:;
-	}
-	return qfalse;
+	return BG_FootIKOddClass(npc_class);
 }
 
 // What is the foot IK for this figure now: 0 nothing, 1 he stands, 2 he walks / runs

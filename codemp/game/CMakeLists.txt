@@ -40,6 +40,8 @@ set(MPGameGameFiles
 	"${MPDir}/game/bg_misc.c"
 	"${MPDir}/game/bg_panimate.c"
 	"${MPDir}/game/bg_skeleton.c"
+	"${MPDir}/game/bg_sliceowned.cpp"
+	"${MPDir}/game/bg_sliceowned.h"
 	"${MPDir}/game/bg_classmodel.c"
 	"${MPDir}/game/bg_classmodel.h"
 	"${MPDir}/game/bg_pmove.c"
