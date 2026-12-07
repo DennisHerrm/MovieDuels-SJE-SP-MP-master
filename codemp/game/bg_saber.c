@@ -6586,6 +6586,13 @@ void PM_WeaponLightsaber(void)
 			pm->ps->torsoTimer = 1;
 			return;
 		}
+		else if (((pm->cmd.buttons & BUTTON_ATTACK) && !pm->ps->saberInFlight) ||
+			PM_SaberInKata(pm->ps->saberMove) ||
+			PM_InKataAnim(pm->ps->torsoAnim))
+		{
+			// As SP (WP_SaberThrow): attack + alt attack with the saber in hand is the special attack, and no throw
+			// during one. Without this the throw below took every attack + alt attack, so no special ever started.
+		}
 		else if (pm->ps->weaponTime < 1 &&
 			pm->ps->saberCanThrow &&
 			!BG_HasYsalamiri(pm->gametype, pm->ps) &&
