@@ -13385,7 +13385,7 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 		VectorCopy(victim->client->ps.origin, model_org);
 		// DH 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
 		// not at the entity's origin
-		extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+		extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
 		G_RagGripSwingPlace(victim, model_org);
 	}
 	else
