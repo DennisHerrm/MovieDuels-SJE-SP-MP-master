@@ -29,6 +29,7 @@ int num_roffs = 0;
 qboolean g_bCollidableRoffs = qfalse;
 
 extern void Q3_TaskIDComplete(gentity_t* ent, taskID_t taskType);
+extern void TieBomberThink(gentity_t* self);
 
 static void G_RoffNotetrackCallback(const gentity_t* cent, const char* notetrack)
 {
@@ -584,7 +585,7 @@ void G_Roffs(gentity_t* ent)
 		// make it true linear... FIXME: sticks around after ROFF is done, but do we really care?
 		ent->alt_fire = qtrue;
 
-		if (!ent->think
+		if (ent->think == TieBomberThink || !ent->think
 			&& ent->s.eType != ET_MISSILE
 			&& ent->s.eType != ET_ITEM
 			&& ent->s.eType != ET_MOVER)
