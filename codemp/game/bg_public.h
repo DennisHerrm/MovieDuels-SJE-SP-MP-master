@@ -2302,6 +2302,15 @@ int		BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, 
 #endif
 
 qboolean BG_HasAnimation(int anim_index, int animation);
+// (DH 2026-12-06, as SP) the Battlefront 2 jetpack clips (bg_panimate.c)
+qboolean BG_JetpackLoopAnim(int anim);
+qboolean BG_JetpackFlightAnim(int anim);
+qboolean BG_JetpackTakeOffAnim(int anim);
+qboolean BG_JetpackLandingAnim(int anim);
+qboolean BG_JetpackTurnAround(int old_anim, int new_anim);
+float BG_JetpackLoopFrame(int old_anim, float old_current, int old_start, int old_end, int new_anim, int new_start, int new_end);
+// how long a new flight direction waits for the blend into the last one (the client's cg_jetpackBlendTurn default)
+#define JETPACK_LOOP_BLEND_WAIT 500
 int		PM_PickAnim(int anim_index, int min_anim, int max_anim);
 
 int BG_GetItemIndexByTag(int tag, int type);

@@ -1868,7 +1868,14 @@ void Jetpack_Off(const gentity_t* ent)
 		//aready off
 		return;
 	}
-	if (!PM_InKnockDown(&ent->client->ps))
+	if (!PM_InKnockDown(&ent->client->ps) && ent->client->ps.groundEntityNum == ENTITYNUM_NONE
+		&& BG_JetpackFlightAnim(ent->client->ps.legsAnim) && BG_HasAnimation(ent->localAnimIndex, BOTH_JETPACK_FALL))
+	{
+		// (DH 2026-12-06, as SP) off in the air during a jetpack flight clip: the fall loop until the landing
+		G_SetAnim((gentity_t*)ent, NULL, ent->client->ps.weaponTime > 0 ? SETANIM_LEGS : SETANIM_BOTH, BOTH_JETPACK_FALL,
+			SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	}
+	else if (!PM_InKnockDown(&ent->client->ps))
 	{
 		if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
 		{
@@ -1928,6 +1935,23 @@ void Jetpack_On(gentity_t* ent)
 		{
 			ent->client->ps.velocity[0] *= maxRun / groundSpeed;
 			ent->client->ps.velocity[1] *= maxRun / groundSpeed;
+		}
+	}
+
+	// (DH 2026-12-06, as SP PM_JetpackTakeOff) the take-off clip in the direction he steers; two-handed guns play the
+	// rifle set, everyone else the pistol set. Not for an NPC in a cutscene, nor for a model without the clips
+	if (ent->health > 0 && !(ent->NPC && ent->NPC->behaviorState == BS_CINEMATIC))
+	{
+		const int weapon = ent->client->ps.weapon;
+		const qboolean gun = weapon > WP_NONE && weapon < WP_NUM_WEAPONS && WeaponReadyAnim[weapon] == TORSO_WEAPONREADY3
+			? qtrue : qfalse;
+		const usercmd_t* cmd = &ent->client->pers.cmd;
+		const int dir = cmd->rightmove > 0 ? 4 : cmd->rightmove < 0 ? 3 : cmd->forwardmove > 0 ? 1 : cmd->forwardmove < 0 ? 2 : 0;
+		const int anim = (gun ? BOTH_JETPACK_START_IDLE : BOTH_JETPACK_PISTOL_START_IDLE) + dir;
+		if (BG_HasAnimation(ent->localAnimIndex, anim))
+		{
+			G_SetAnim(ent, NULL, ent->client->ps.weaponTime > 0 ? SETANIM_LEGS : SETANIM_BOTH, anim,
+				SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 		}
 	}
 }

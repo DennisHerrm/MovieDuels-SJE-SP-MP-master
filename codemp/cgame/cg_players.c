@@ -3738,6 +3738,126 @@ static qboolean CG_GaitCycleAnim(const int anim)
 static int cg_legsBlendEnd[MAX_GENTITIES];
 static int cg_torsoBlendEnd[MAX_GENTITIES];
 
+// (DH 2026-12-06, as SP CG_JetpackLegsYaw) Flying with the jetpack the upper body turns first and the legs come after:
+// the hips follow the view like a damped spring without overshoot (they start slowly, catch up and settle; about
+// cg_jetpackLegsLag ms), at most cg_jetpackLegsMax degrees behind; the spine takes the difference. Before, the legs swung
+// round with the view at once - the whole model turned. Called from BG_G2PlayerAngles with the legs' last yaw.
+static float cg_jetLegsYawSpeed[MAX_GENTITIES];
+static int cg_jetLegsTime[MAX_GENTITIES];
+
+qboolean CG_JetpackLegsYaw(const entityState_t* es, const int time, const float viewYaw, float* legsYaw)
+{
+	if (!es || es->number < 0 || es->number >= MAX_GENTITIES)
+	{
+		return qfalse;
+	}
+	const int num = es->number;
+	if (cg_jetpackLegsLag.value <= 0.0f || !(es->eFlags & EF_JETPACK_ACTIVE) || es->groundEntityNum != ENTITYNUM_NONE
+		|| es->eFlags & EF_DEAD || es->m_iVehicleNum)
+	{
+		cg_jetLegsTime[num] = 0;
+		return qfalse;
+	}
+	const int last = cg_jetLegsTime[num];
+	cg_jetLegsTime[num] = time;
+	float dt = 0.0f;
+	if (!last || time < last || time - last > 250)
+	{
+		cg_jetLegsYawSpeed[num] = 0.0f; // the flight starts (or the figure was out of sight): from where the legs are
+	}
+	else
+	{
+		dt = (float)(time - last) / 1000.0f;
+	}
+	// how far the legs are off the view, and the spring that brings them round (critically damped)
+	float off = AngleDelta(*legsYaw, viewYaw);
+	const float omega = 2000.0f / cg_jetpackLegsLag.value;
+	const float x = omega * dt;
+	const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+	const float step = (cg_jetLegsYawSpeed[num] + omega * off) * dt;
+	cg_jetLegsYawSpeed[num] = (cg_jetLegsYawSpeed[num] - omega * step) * decay;
+	off = (off + step) * decay;
+	const float maxOff = cg_jetpackLegsMax.value > 0.0f ? cg_jetpackLegsMax.value : 0.0f;
+	if (off > maxOff)
+	{
+		off = maxOff;
+		if (cg_jetLegsYawSpeed[num] > 0.0f)
+		{
+			cg_jetLegsYawSpeed[num] = 0.0f;
+		}
+	}
+	else if (off < -maxOff)
+	{
+		off = -maxOff;
+		if (cg_jetLegsYawSpeed[num] < 0.0f)
+		{
+			cg_jetLegsYawSpeed[num] = 0.0f;
+		}
+	}
+	*legsYaw = AngleMod(viewYaw + off);
+	return qtrue;
+}
+
+// (DH 2026-12-06, as SP) Flying with the jetpack the body leans with the speed - forward / back by a sixth of the speed
+// along the view, sideways by a thirtieth of the speed across it (SP's lean of a jetpack flyer, Raven's) - and lowers
+// into the lean and comes up again slowly, as in Battlefront II: a damped spring without overshoot, about
+// cg_jetpackLeanTime ms to nine tenths (0 = at once). Before, multiplayer drew no lean of its own, only the flight clips'.
+// The client's drawing only (like the legs' yaw above); the holstered guns hang on these angles too (turAngles).
+// Called from BG_G2PlayerAngles with the legs' angles, whose pitch and roll it sets while flying.
+static float cg_jetLean[MAX_GENTITIES][2];
+static float cg_jetLeanSpeed[MAX_GENTITIES][2];
+static int cg_jetLeanTime[MAX_GENTITIES];
+
+void CG_JetpackLean(const entityState_t* es, const int time, const vec3_t viewAngles, vec3_t legsAngles)
+{
+	if (!es || es->number < 0 || es->number >= MAX_GENTITIES)
+	{
+		return;
+	}
+	const int num = es->number;
+	const qboolean flying = es->eFlags & EF_JETPACK_ACTIVE && es->groundEntityNum == ENTITYNUM_NONE && !(es->eFlags & EF_DEAD)
+		&& !es->m_iVehicleNum ? qtrue : qfalse;
+	float target[2] = { legsAngles[PITCH], legsAngles[ROLL] };
+	if (flying)
+	{
+		vec3_t fwd, rt;
+		const float* vel = num == cg.predictedPlayerState.clientNum ? cg.predictedPlayerState.velocity : es->pos.trDelta;
+		AngleVectors(viewAngles, fwd, rt, NULL);
+		target[0] = Com_Clamp(-90.0f, 90.0f, AngleNormalize180(DotProduct(vel, fwd) / 6.0f));
+		target[1] = Com_Clamp(-90.0f, 90.0f, AngleNormalize180(DotProduct(vel, rt) / 30.0f));
+	}
+	const int last = cg_jetLeanTime[num];
+	cg_jetLeanTime[num] = time;
+	if (!flying || cg_jetpackLeanTime.value <= 0.0f || !last || time < last || time - last > 250)
+	{
+		// not flying (or out of sight a while): the spring rests where the figure is
+		cg_jetLean[num][0] = target[0];
+		cg_jetLean[num][1] = target[1];
+		cg_jetLeanSpeed[num][0] = cg_jetLeanSpeed[num][1] = 0.0f;
+	}
+	else
+	{
+		const float dt = (float)(time - last) / 1000.0f;
+		const float omega = 3890.0f / cg_jetpackLeanTime.value; // critically damped: nine tenths at omega * t = 3.89
+		const float x = omega * dt;
+		const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+		for (int i = 0; i < 2; i++)
+		{
+			const float off = cg_jetLean[num][i] - target[i];
+			const float step = (cg_jetLeanSpeed[num][i] + omega * off) * dt;
+			cg_jetLeanSpeed[num][i] = (cg_jetLeanSpeed[num][i] - omega * step) * decay;
+			cg_jetLean[num][i] = target[i] + (off + step) * decay;
+		}
+	}
+	if (cg_jetpackLeanDebug.integer && flying)
+	{
+		trap->Print("JETLEAN t %d ent %d target %.1f %.1f lean %.1f %.1f legs %s\n", time, num, target[0], target[1],
+			cg_jetLean[num][0], cg_jetLean[num][1], GetStringForID(animTable, es->legsAnim));
+	}
+	legsAngles[PITCH] = cg_jetLean[num][0];
+	legsAngles[ROLL] = cg_jetLean[num][1];
+}
+
 static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFrame_t* lf, const int new_animation,
 	const float anim_speed_mult, const qboolean torso_only, const qboolean flip_state)
 {
@@ -3935,6 +4055,29 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			{
 				flags |= BONE_ANIM_BLEND_RUNNING;
 			}
+		}
+
+		// (DH 2026-12-06, SP PM_SetAnimFinal) from one jetpack flight loop into another (a new direction, the other weapon
+		// set): at the same point of the leg beat (BG_JetpackLoopFrame), over cg_jetpackBlend ms (cg_jetpackBlendTurn into
+		// the opposite direction) with the loop it comes from running on; the torso picks up the legs' frame below. It went
+		// in 100 ms from the new loop's first frame: the legs jumped and the body snapped into the other lean
+		if (flags & BONE_ANIM_BLEND && old_anim >= 0 && old_anim < MAX_ANIMATIONS && new_animation != old_anim
+			&& BG_JetpackLoopAnim(new_animation) && BG_JetpackLoopAnim(old_anim) && lf->animation->loopFrames != -1)
+		{
+			const int jetBlend = BG_JetpackTurnAround(old_anim, new_animation) ? cg_jetpackBlendTurn.integer : cg_jetpackBlend.integer;
+			if (jetBlend > blendTime)
+			{
+				blendTime = jetBlend;
+			}
+			if (!torso_only && old_animation && old_animation->numFrames > 1 && anim->numFrames > 1 && animSpeed > 0.0f)
+			{
+				float body_current = 0.0f;
+				trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &body_current, NULL, 0);
+				gait_frame = BG_JetpackLoopFrame(old_anim, body_current, old_animation->firstFrame,
+					old_animation->firstFrame + old_animation->numFrames, new_animation, anim->firstFrame,
+					anim->firstFrame + anim->numFrames);
+			}
+			flags |= BONE_ANIM_BLEND_RUNNING;
 		}
 
 		animSpeed *= anim_speed_mult;

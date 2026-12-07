@@ -1646,6 +1646,8 @@ qboolean JET_Flying(const gentity_t* self)
 	return qfalse;
 }
 
+extern void PM_JetpackTakeOff(gentity_t* ent);
+
 void JET_FlyStart(gentity_t* self)
 {
 	if (!self || !self->client)
@@ -1653,6 +1655,7 @@ void JET_FlyStart(gentity_t* self)
 		return;
 	}
 	self->lastInAirTime = level.time;
+	const qboolean was_flying = JET_Flying(self);
 
 	if (self->client->NPC_class == CLASS_BOBAFETT || self->client->NPC_class == CLASS_MANDALORIAN || self->client->
 		NPC_class == CLASS_JANGO || self->client->NPC_class == CLASS_JANGODUAL || self->client->NPC_class ==
@@ -1667,6 +1670,11 @@ void JET_FlyStart(gentity_t* self)
 	else
 	{
 		//
+	}
+	if (!was_flying && JET_Flying(self))
+	{
+		// (DH 2026-12-06) the Battlefront 2 take-off (bg_pmove.cpp)
+		PM_JetpackTakeOff(self);
 	}
 }
 

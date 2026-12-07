@@ -50,6 +50,7 @@ extern qboolean PM_RunningAnim(int anim);
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_CrouchAnim(int anim);
 extern qboolean JET_Flying(const gentity_t* self);
+extern void jet_fly_stop(gentity_t* self);
 extern void CG_ItemPickup(int itemNum, qboolean bHadItem);
 
 extern cvar_t* g_spskill;
@@ -2281,6 +2282,12 @@ void ItemUse_Jetpack(const gentity_t* ent)
 	if (ent->client->jetPackOn)
 	{
 		Jetpack_Off(ent);
+		// (DH 2026-12-06) switched off in the air he falls (the Battlefront 2 fall clip, bg_pmove PM_JetpackFall):
+		// before, the flight went on with the jetpack off and no fuel used
+		if (ent->client->ps.groundEntityNum == ENTITYNUM_NONE && JET_Flying(ent))
+		{
+			jet_fly_stop(const_cast<gentity_t*>(ent));
+		}
 	}
 	else
 	{
