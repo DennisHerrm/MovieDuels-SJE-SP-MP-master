@@ -5603,7 +5603,8 @@ static const char* g_bindCommands[] = {
 	"pazaak",
 	"shop", // the shop menu (2026-11-01, g_pazaak.c)
 	"recorddemo",	// controls menu "Record Demo" (the engine command is recorddemo, there is no "record")
-	"stoprecord"	// controls menu "Stop Recording"
+	"stoprecord",	// controls menu "Stop Recording"
+	"+voip"	// controls menu "Voice Chat (hold to talk)" (cl_voip.cpp, push-to-talk)
 };
 
 #define g_bindCount ARRAY_LEN(g_bindCommands)

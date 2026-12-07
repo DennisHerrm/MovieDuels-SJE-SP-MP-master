@@ -16720,6 +16720,119 @@ static void CG_DrawSaberLockMeter(void)
 	CG_FillRect(x, y + h + 3.0f, w * time_frac, 2.0f, timer);
 }
 
+/*
+===================
+Voice chat (DH 2026-12-07)
+
+The engine (client/cl_voip.cpp) keeps cl_voipSpeakers: 16 hex digits, one bit for each client we hear right now and
+our own bit while our voice goes out. Their names go down the left of the screen with the voice icon, and the same
+icon floats over their heads (CG_PlayerSprites). cl_voipShowSpeakers 0 hides both.
+===================
+*/
+static int cg_voipMaskFrame = -1;
+static unsigned int cg_voipMask; // clients 0..31 (MAX_CLIENTS)
+
+static void CG_VoipRefreshMask(void)
+{
+	if (cg_voipMaskFrame == cg.clientFrame)
+	{
+		return;
+	}
+	cg_voipMaskFrame = cg.clientFrame;
+	cg_voipMask = 0;
+
+	const size_t len = strlen(cl_voipSpeakers.string);
+	const char* p = len > 8 ? cl_voipSpeakers.string + len - 8 : cl_voipSpeakers.string; // the low 32 bits
+	for (; *p; p++)
+	{
+		int digit;
+		if (*p >= '0' && *p <= '9')
+			digit = *p - '0';
+		else if (*p >= 'a' && *p <= 'f')
+			digit = *p - 'a' + 10;
+		else if (*p >= 'A' && *p <= 'F')
+			digit = *p - 'A' + 10;
+		else
+		{
+			cg_voipMask = 0;
+			return;
+		}
+		cg_voipMask = cg_voipMask << 4 | (unsigned int)digit;
+	}
+}
+
+qboolean CG_VoipSpeaking(const int clientNum)
+{
+	if (clientNum < 0 || clientNum >= MAX_CLIENTS || !cl_voipShowSpeakers.integer)
+	{
+		return qfalse;
+	}
+	CG_VoipRefreshMask();
+	return cg_voipMask & 1u << clientNum ? qtrue : qfalse;
+}
+
+#define VOIP_LIST_X		6.0f
+#define VOIP_LIST_Y		150.0f
+#define VOIP_ROW_H		15.0f
+#define VOIP_LIST_MAX	10
+#define VOIP_TEXT_SCALE	0.6f
+
+static void CG_DrawVoipSpeakers(void)
+{
+	static const vec4_t back = { 0.0f, 0.0f, 0.0f, 0.45f };
+	vec4_t white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	int shown = 0, more = 0;
+	float y = VOIP_LIST_Y;
+
+	if (!cl_voipShowSpeakers.integer)
+	{
+		return;
+	}
+	CG_VoipRefreshMask();
+	if (!cg_voipMask)
+	{
+		return;
+	}
+
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		const clientInfo_t* ci = &cgs.clientinfo[i];
+		if (!(cg_voipMask & 1u << i) || !ci->infoValid)
+		{
+			continue;
+		}
+		if (shown >= VOIP_LIST_MAX)
+		{
+			more++;
+			continue;
+		}
+
+		// a strip in the speaker's team colour on the left of his row
+		vec4_t team = { 0.85f, 0.85f, 0.85f, 0.9f };
+		if (ci->team == TEAM_RED)
+		{
+			team[0] = 1.0f; team[1] = 0.3f; team[2] = 0.25f;
+		}
+		else if (ci->team == TEAM_BLUE)
+		{
+			team[0] = 0.35f; team[1] = 0.55f; team[2] = 1.0f;
+		}
+
+		const float textW = (float)CG_Text_Width(ci->name, VOIP_TEXT_SCALE, FONT_SMALL);
+		CG_FillRect(VOIP_LIST_X - 2.0f, y - 1.0f, 18.0f + textW + 6.0f, VOIP_ROW_H - 1.0f, back);
+		CG_FillRect(VOIP_LIST_X - 2.0f, y - 1.0f, 2.0f, VOIP_ROW_H - 1.0f, team);
+		trap->R_SetColor(NULL);
+		CG_DrawPic(VOIP_LIST_X + 2.0f, y, 12.0f, 12.0f, cgs.media.vchatShader);
+		CG_Text_Paint(VOIP_LIST_X + 18.0f, y + 1.0f, VOIP_TEXT_SCALE, white, ci->name, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_SMALL);
+		y += VOIP_ROW_H;
+		shown++;
+	}
+	if (more)
+	{
+		CG_Text_Paint(VOIP_LIST_X + 18.0f, y + 1.0f, VOIP_TEXT_SCALE, white, va("+%i", more), 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_SMALL);
+	}
+}
+
 extern qboolean CG_InServerCamera(void);
 extern void CG_DrawServerCameraBars(void);
 static void CG_Draw2D(void)
@@ -17284,6 +17397,9 @@ static void CG_Draw2D(void)
 
 		CG_DrawffaRespawntimer(timeRemaining);
 	}
+
+	// (DH 2026-12-07) voice chat: who talks, on the left
+	CG_DrawVoipSpeakers();
 
 	// the radial weapon / force wheel, while its key is held (cg_weapons.c)
 	CG_DrawMDWheel();
