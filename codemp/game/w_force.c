@@ -5854,10 +5854,10 @@ void ForceTelepathy(gentity_t* self)
 			{
 				ent->client->frozenTime = level.time + STASIS_TIME;
 				ent->client->ps.userInt3 |= 1 << FLAG_FROZEN;
-				ent->client->ps.userInt1 |= LOCK_UP;
-				ent->client->ps.userInt1 |= LOCK_DOWN;
-				ent->client->ps.userInt1 |= LOCK_RIGHT;
-				ent->client->ps.userInt1 |= LOCK_LEFT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_UP;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_DOWN;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_RIGHT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_LEFT;
 				ent->client->viewLockTime = level.time + STASIS_TIME;
 				ent->client->ps.legsTimer = ent->client->ps.torsoTimer = level.time + STASIS_TIME;
 				G_SetAnim(ent, NULL, SETANIM_BOTH, WeaponReadyAnim[ent->client->ps.weapon], SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 500);
@@ -5872,10 +5872,10 @@ void ForceTelepathy(gentity_t* self)
 			{
 				ent->client->frozenTime = level.time + STASISJEDI_TIME;
 				ent->client->ps.userInt3 |= 1 << FLAG_FROZEN;
-				ent->client->ps.userInt1 |= LOCK_UP;
-				ent->client->ps.userInt1 |= LOCK_DOWN;
-				ent->client->ps.userInt1 |= LOCK_RIGHT;
-				ent->client->ps.userInt1 |= LOCK_LEFT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_UP;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_DOWN;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_RIGHT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_LEFT;
 				ent->client->viewLockTime = level.time + STASISJEDI_TIME;
 				ent->client->ps.legsTimer = ent->client->ps.torsoTimer = level.time + STASISJEDI_TIME;
 				G_SetAnim(ent, NULL, SETANIM_BOTH, WeaponReadyAnim[ent->client->ps.weapon], SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 300);
@@ -8702,7 +8702,7 @@ static void SJE_Freeze(gentity_t* ent, const int duration)
 	}
 	cl->frozenTime = level.time + duration;
 	cl->ps.userInt3 |= 1 << FLAG_FROZEN;
-	cl->ps.userInt1 |= LOCK_UP | LOCK_DOWN | LOCK_RIGHT | LOCK_LEFT;
+	cl->ps.stats[STAT_VIEWLOCK] |= LOCK_UP | LOCK_DOWN | LOCK_RIGHT | LOCK_LEFT;
 	cl->viewLockTime = level.time + duration;
 	VectorClear(cl->ps.velocity);
 	cl->ps.legsTimer = cl->ps.torsoTimer = duration;

@@ -4687,6 +4687,10 @@ void BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, const qboo
 	s->grapplestartTime = ps->grapplestartTime;
 	s->grapplelaststartTime = ps->grapplelaststartTime;
 
+	// as BG_PlayerStateToEntityStateExtraPolate: the cgame's prediction reads the class from its own entity
+	// (pm_entSelf->s.botclass, e.g. Vader's crouch walk), and this copy is its only source of it
+	s->botclass = ps->botclass;
+
 	s->communicatingflags = ps->communicatingflags;
 	s->frozenTime = ps->frozenTime;
 

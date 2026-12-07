@@ -323,6 +323,10 @@ draws this frame (smoothed, ragdoll) and write the world plane back, so the
 cut can't drift off the drawn body: the cgame's bolt matrices are unsmoothed,
 and a falling ragdoll could show a cut-off head on the body again.
 Call once per entity per frame, after the main model's bones are set up.
+Multiplayer (DH 2026-12-04): the game made the plane on the MP Ghoul2 API's bolt
+matrices (G2API_GetBoltMatrix), whose x and y axes are turned 90 degrees about z
+(its "90 degree offset"; single player has none). Placed on the unturned bone the
+cut stood 90 degrees off the saber's: the trunk was cut down the back.
 */
 static inline void R_SlicePlaneModelToWorld(const refEntity_t& e, const float* model, float* out)
 {
@@ -399,6 +403,15 @@ static inline void R_SliceResolvePlanes(refEntity_t& e, TBoneCache& bones, const
 					m[i][2] /= len;
 				}
 			}
+#if !defined(_JK2EXE) && !defined(REND2_SP) // MP renderers (vanilla and rend2)
+			// ... with the MP bolt matrix's axes: x = -y, y = x (above)
+			for (int i = 0; i < 3; i++)
+			{
+				const float x = m[i][0];
+				m[i][0] = -m[i][1];
+				m[i][1] = x;
+			}
+#endif
 			ok = SaberSlice_PlaneFromBone(m, e.slicePlane[s], model) != 0;
 		}
 		if (ok)

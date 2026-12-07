@@ -792,7 +792,10 @@ typedef enum {
 	STAT_AMMOPOOL,
 	STAT_SABER_WEAR,		//breakable saber staffs: 0-100 wear (101: broken by a heavy hit)
 	STAT_AIR,				// air left under water for the breath bar: 0 = breathing, else 1 + tenths of seconds (0..120) (DH 2026-10-25)
-	STAT_WEAPONS2 = 14		// owned weapons 32-63 (msg.cpp sends it in 32 bits like STAT_WEAPONS), see BG_HasWeapon
+	STAT_WEAPONS2 = 14,		// owned weapons 32-63 (msg.cpp sends it in 32 bits like STAT_WEAPONS), see BG_HasWeapon
+	STAT_VIEWLOCK = 15		// LOCK_* view / move lock bits (q_shared.h; saber impact, grip, stasis...). They were in ps.userInt1, which
+							// goes to the clients in 1 bit: the prediction lost every lock but LOCK_RIGHT (camera jerks, moving
+							// while the server held the player still). A stat goes out in 16 bits with the programs as they are.
 } statIndex_t;
 
 // playerState_t->persistant[] indexes
@@ -2408,16 +2411,30 @@ int BG_GetGametypeForString(const char* gametype);
 // bg_weather.c: the global weather effects ("*rain", "*acidrain", "*lava", ...: CS_EFFECTS strings starting with '*')
 // as seen by the gameplay code, and a gameplay "is this point outside" test for the game (works on dedicated servers,
 // no renderer) and the cgame
+#define BG_WEATHER_MAX_WINDS	10	// as the vanilla renderer's wind zones (MAX_WIND_ZONES): all kinds of wind together
+#define BG_WIND_CONSTANT		10	// windKind: "constantwind"
+#define BG_WIND_ZONE			11	// windKind: "windzone" (a wind in a box only, the map's fx_wind_zone)
 typedef struct bgWeatherState_s
 {
 	qboolean raining; // lightrain / rain / heavyrain / acidrain
 	float saberFizzChance; // chance per 50 ms (one SP server frame) that a lit saber blade fizzes in the rain (as SP)
 	qboolean acidPain; // standing outside hurts: set by "acidrain", toggled by "outsidepain" (as SP vanilla)
 	qboolean lava; // lava weather
+
+	// the winds, in the order they came (constantwind, wind, gustingwind, swirlingwind, windzone), as the renderers keep
+	// them: the changing ones from the server time (qcommon/q_windgust.h), so the server and every client agree
+	int numWinds;
+	int windKind[BG_WEATHER_MAX_WINDS];			// WINDGUST_* (q_windgust.h), BG_WIND_CONSTANT or BG_WIND_ZONE
+	unsigned int windSeed[BG_WEATHER_MAX_WINDS];	// the changing ones
+	vec3_t windVel[BG_WEATHER_MAX_WINDS];			// constant winds and zones
+	vec3_t windMins[BG_WEATHER_MAX_WINDS];			// zones: their box
+	vec3_t windMaxs[BG_WEATHER_MAX_WINDS];
 } bgWeatherState_t;
 
 void BG_WeatherReset(bgWeatherState_t* ws);
 void BG_WeatherParseCommand(bgWeatherState_t* ws, const char* command);
 qboolean BG_WeatherPointOutside(const vec3_t point, int pass_entity_num);
+float BG_WeatherWindAt(const bgWeatherState_t* ws, int timeMs, const vec3_t point, vec3_t dir); // speed, dir: as the renderers
+qboolean BG_WeatherGust(const vec3_t point, int timeMs, int clientNum, vec3_t dir); // BOTH_WIND: a strong gust, outside
 #define BG_WEATHER_NUM_PRESETS	10	// weather presets 0 (none) - 9, see BG_WeatherPresetName
 const char* BG_WeatherPresetName(int preset);

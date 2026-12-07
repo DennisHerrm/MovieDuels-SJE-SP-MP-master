@@ -65,6 +65,7 @@ set(MPGameGameFiles
 	"${MPDir}/game/pazaak_core.c"
 	"${MPDir}/game/pazaak_core.h"
 	"${MPDir}/game/g_combat.c"
+	"${MPDir}/game/g_limbbody.c"
 	"${MPDir}/game/g_cvar.c"
 	"${MPDir}/game/g_dynmusic.c"
 	"${MPDir}/game/g_exphysics.c"

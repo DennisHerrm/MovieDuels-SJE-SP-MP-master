@@ -65,6 +65,7 @@ gclient_t g_clients[MAX_CLIENTS];
 qboolean gDuelExit = qfalse;
 
 void G_InitGame(int levelTime, int randomSeed, int restart);
+extern void G_LimbBodyReset(void); // g_limbbody.c
 extern void G_CivilianThink(void);
 extern void G_CivilianReset(void);
 void G_RunFrame(int levelTime);
@@ -607,6 +608,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	WP_SaberLoadParms();
 
 	NPC_InitGame();
+	G_LimbBodyReset(); // (no part of the last level is a body: g_limbbody.c)
 
 	TIMER_Clear();
 

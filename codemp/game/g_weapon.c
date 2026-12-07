@@ -3696,10 +3696,10 @@ static void WP_GrenadeBlow(gentity_t* self)
 			{
 				ent->client->frozenTime = level.time + FROZEN_TIME;
 				ent->client->ps.userInt3 |= 1 << FLAG_FROZEN;
-				ent->client->ps.userInt1 |= LOCK_UP;
-				ent->client->ps.userInt1 |= LOCK_DOWN;
-				ent->client->ps.userInt1 |= LOCK_RIGHT;
-				ent->client->ps.userInt1 |= LOCK_LEFT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_UP;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_DOWN;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_RIGHT;
+				ent->client->ps.stats[STAT_VIEWLOCK] |= LOCK_LEFT;
 				ent->client->viewLockTime = level.time + FROZEN_TIME;
 				ent->client->ps.legsTimer = ent->client->ps.torsoTimer = level.time + FROZEN_TIME;
 				G_SetAnim(ent, NULL, SETANIM_BOTH, WeaponReadyAnim[ent->client->ps.weapon], SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 300);

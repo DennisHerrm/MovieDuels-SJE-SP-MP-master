@@ -5234,6 +5234,44 @@ bool R_MeshClothVisible(const float from[3], const float to[3])
 	return trc.startsolid || trc.fraction >= 0.99f;
 }
 
+// R_IsOutside on a map without weather brushes (tr_weather.cpp): open sky straight above the point - nothing solid
+// up to the sky, or the sky surface itself. The same test as MP's game (bg_weather.c BG_WeatherPointOutside), with
+// the world and the solid entities - SP: the server's, MP: the brush models of this view (a roof can be a func_static).
+// A map without any sky surface (hoth3, t3_stamp): all of it outside, as before (MC_SkyAboveCached).
+bool R_WeatherSkyAbove(const vec3_t pos)
+{
+	if (!tr.world)
+	{
+		return false;
+	}
+	return MC_SkyAboveCached(pos, tr.world, ri.Milliseconds(), [](const float* p)
+	{
+		const vec3_t start = { p[0], p[1], p[2] };
+		const vec3_t end = { p[0], p[1], p[2] + 16384.0f };
+		trace_t trc;
+#ifdef REND2_SP
+		ri.SV_Trace(&trc, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+#else
+		MC_SceneTrace(&trc, start, end);
+#endif
+		if (trc.startsolid || trc.allsolid)
+		{
+			return false;
+		}
+		return trc.fraction >= 1.0f || (trc.surfaceFlags & SURF_SKY) != 0;
+	}, []()
+	{
+		for (int i = 0; i < tr.world->numShaders; i++)
+		{
+			if (tr.world->shaders[i].surfaceFlags & SURF_SKY)
+			{
+				return true;
+			}
+		}
+		return false;
+	});
+}
+
 // r_meshClothWeatherWind: the map's weather wind (tr.weatherSystem: constant wind and wind zones) blows
 // the cloth too, outside only. 1 = as the weather says, other values scale it, 0 = off.
 // the water surface above a character standing in water: found in 12-unit steps up from its feet

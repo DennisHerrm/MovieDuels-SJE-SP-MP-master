@@ -4638,7 +4638,7 @@ static void ClientThink_real(gentity_t* ent)
 		ent->forceFieldThink = 0;
 	}
 
-	// The bot pending flags live in client->botPendingFlags, not ps.userInt1 (whose bits are the
+	// The bot pending flags live in client->botPendingFlags, not ps.stats[STAT_VIEWLOCK] (whose bits are the
 	// LOCK_* movement/view locks: any bit there froze the bot).
 	if (ent->client->ps.weapon != WP_SABER)
 	{
@@ -5031,10 +5031,10 @@ static void ClientThink_real(gentity_t* ent)
 		client->ps.weaponTime = 0;
 
 		// Restore movement locks
-		client->ps.userInt1 &= ~LOCK_UP;
-		client->ps.userInt1 &= ~LOCK_DOWN;
-		client->ps.userInt1 &= ~LOCK_LEFT;
-		client->ps.userInt1 &= ~LOCK_RIGHT;
+		client->ps.stats[STAT_VIEWLOCK] &= ~LOCK_UP;
+		client->ps.stats[STAT_VIEWLOCK] &= ~LOCK_DOWN;
+		client->ps.stats[STAT_VIEWLOCK] &= ~LOCK_LEFT;
+		client->ps.stats[STAT_VIEWLOCK] &= ~LOCK_RIGHT;
 
 		// Clear view lock
 		client->viewLockTime = 0;

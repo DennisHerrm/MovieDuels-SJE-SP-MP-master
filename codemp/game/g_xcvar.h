@@ -98,6 +98,7 @@ XCVAR_DEF(g_saberSliceOwned, "1", NULL, CVAR_ARCHIVE, qtrue) // a saber cut's ow
 XCVAR_DEF(g_saberSlice, "1", NULL, CVAR_ARCHIVE, qtrue) // saber kills cut at the blade's contact point (Jedi Survivor style); 0 = old limb dismemberment
 XCVAR_DEF(g_limbPhysics, "1", NULL, CVAR_ARCHIVE, qtrue) // cut-off body parts land, slide and lie like things, Force push / pull moves them; 0 = the old ExPhys hop
 XCVAR_DEF(g_limbEffects, "1", NULL, CVAR_ARCHIVE, qtrue) // a cut-off body part that lands hard thuds and leaves a blood mark; 0 = silent, no marks
+XCVAR_DEF(g_limbBody, "1", NULL, CVAR_ARCHIVE, qtrue) // DH 2026-12-04: a cut-off part moves as a body with its real shape (g_limbbody.c, as single player); 0 = as one point, laid flat (needs g_limbPhysics)
 XCVAR_DEF(g_gripParts, "1", NULL, CVAR_ARCHIVE, qtrue) // Force Grip / Grasp take a cut-off body part or a dead body near the aim; 0 = parts not, a body only straight ahead
 XCVAR_DEF(g_gripKeepsTop, "1", NULL, CVAR_ARCHIVE, qtrue) // a held body cut through the trunk: the upper half stays in the grip, the legs fall; 0 = the legs stay
 XCVAR_DEF(g_ragGripHang, "1", NULL, CVAR_ARCHIVE, qtrue) // a dead body held by Force Grip / Grasp is held up by its head (it hangs and swings on the clients); 0 = its origin at the view's spot, as before
@@ -287,7 +288,7 @@ XCVAR_DEF(g_pushitems, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_forcekickflip, "1", NULL, CVAR_ARCHIVE, qtrue)
 
 XCVAR_DEF(g_AllowBotBuyItem, "1", NULL, CVAR_NONE, qtrue)
-XCVAR_DEF(g_AllowSmashDown, "0", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_AllowSmashDown, "0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 XCVAR_DEF(g_allowturret, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(d_combatinfo, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(d_blockinfo, "0", NULL, CVAR_ARCHIVE, qtrue)
@@ -297,8 +298,8 @@ XCVAR_DEF(g_DebugSaberCombat, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_WeaponRemovalTime, "10", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_remove_unused_weapons, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(com_outcast, "0", NULL, CVAR_ARCHIVE, qtrue)
-XCVAR_DEF(g_AllowLedgeGrab, "0", NULL, CVAR_ARCHIVE, qtrue)
-XCVAR_DEF(g_ledgeGrabMinAir, "16", NULL, CVAR_ARCHIVE, qtrue) // a ledge is grabbed only with the feet this high off the floor (DH 2026-10-26; 0 = old)
+XCVAR_DEF(g_AllowLedgeGrab, "0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
+XCVAR_DEF(g_ledgeGrabMinAir, "16", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // a ledge is grabbed only with the feet this high off the floor (DH 2026-10-26; 0 = old)
 // internal move locks (no menu entries): 1 = allowed, 0 = turned off. The pmove ones go to clients (SYSTEMINFO) for prediction.
 XCVAR_DEF(g_saberscanstickinenemy, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_candojumpdash, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
@@ -337,7 +338,7 @@ XCVAR_DEF(g_squadWoundedHealth, "20", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_squadDebug, "0", NULL, CVAR_NONE, qfalse)
 XCVAR_DEF(g_autoHealthRegen, "1", NULL, CVAR_ARCHIVE, qtrue) // SP: Heal level 3 regenerates 1 health a second (g_active.c ClientTimerActions) (DH 2026-11-11)
 XCVAR_DEF(g_AdvancedWeaponPickup, "0", NULL, CVAR_ARCHIVE, qtrue) // SP: gunners pick up weapons only while holding Use (g_items.c Touch_Item) (DH 2026-11-11)
-XCVAR_DEF(g_allowSuperSaberLockBreaks, "1", NULL, CVAR_ARCHIVE, qtrue) // SP: a strong saber lock win may be a super break (bg_saber.c PM_SaberLockBreak) (DH 2026-11-11)
+XCVAR_DEF(g_allowSuperSaberLockBreaks, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // SP: a strong saber lock win may be a super break (bg_saber.c PM_SaberLockBreak) (DH 2026-11-11)
 XCVAR_DEF(g_saberscanstickinwall, "0", NULL, CVAR_ARCHIVE, qtrue) // SP: a player's level 3 throw can stick in a wall (w_saber.c WP_thrownSaberTouch); SP default 0 (DH 2026-11-11)
 XCVAR_DEF(g_SaberBounceOnWalls, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_saberPerfectParry, "1", NULL, CVAR_ARCHIVE, qtrue) // perfect parry: heavy swing cost, guard break, riposte (SJE SP item 287, 2026-11-09)
@@ -350,7 +351,7 @@ XCVAR_DEF(g_saberAIDefend, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs defend 
 XCVAR_DEF(g_saberAIStabDown, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs go in for the ground stab on a knocked-down enemy (2026-11-15, item 367)
 XCVAR_DEF(g_saberAIDFA, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs and bots use the DFA jump attacks at good moments, not at random (2026-11-15, item 369)
 XCVAR_DEF(g_saberAIBlaster, "1", NULL, CVAR_ARCHIVE, qtrue) // Kyle bots / NPCs fight in SS_BLASTER: pistol out of saber reach, saber close up (2026-11-15, item 371)
-XCVAR_DEF(g_noIgniteTwirl, "1", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_noIgniteTwirl, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 XCVAR_DEF(g_HitTracking, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(r_cubeMapping, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(r_cubeMappingBounces, "2", NULL, CVAR_ARCHIVE, qtrue)
@@ -362,6 +363,7 @@ XCVAR_DEF(g_spaceAISkill, "-1", NULL, CVAR_ARCHIVE, qtrue) // 0-3, -1: medium
 // weather damage to players / NPCs standing outside (g_weather.c)
 XCVAR_DEF(g_acidRainDamage, "1", NULL, CVAR_ARCHIVE, qtrue) // acid rain ("*acidrain" / "*outsidepain"), as SP
 XCVAR_DEF(g_lavaWeatherDamage, "1", NULL, CVAR_ARCHIVE, qtrue) // lava weather ("*lava"): 1-2 every 1-3 s
+XCVAR_DEF(g_windAnim, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // BOTH_WIND: a client standing outside in a strong gust braces against it (bg_pmove.c PM_WindBraceTest; 0 = off). Systeminfo: the clients predict it with the server's value
 XCVAR_DEF(in_joystick, "1", NULL, CVAR_ARCHIVE, qtrue)
 
 XCVAR_DEF(g_npc_is_smart, "1", NULL, CVAR_ARCHIVE, qfalse) // NPCs use the smarter SP combat AI (SP g_npc_is_smart) (DH 2026-10-24 SP NPC port)
@@ -377,7 +379,7 @@ XCVAR_DEF(g_tuskenWeapons, "1", NULL, CVAR_ARCHIVE, qfalse) // tusken raiders ge
 XCVAR_DEF(g_awardStreaks, "1", NULL, CVAR_ARCHIVE, qfalse) // award sounds for kill / death / saber-3 kill streaks of 4 (0: the old awards) (DH 2026-10-25)
 XCVAR_DEF(g_duelWinSound, "1", NULL, CVAR_ARCHIVE, qfalse) // play sound/player/Quin.mp3 to the winner of a private duel (DH 2026-10-25)
 XCVAR_DEF(g_Advancedaitalk, "1", NULL, CVAR_ARCHIVE, qfalse) // NPCs taunt/talk in combat (SP g_Advancedaitalk) (DH 2026-10-24 SP NPC port)
-XCVAR_DEF(g_SaberAttackSpeedMD, "0", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_SaberAttackSpeedMD, "0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 
 XCVAR_DEF(g_lightningDrainRate, "25", NULL, CVAR_ARCHIVE, qtrue) // force points a second while force lightning is held (DH 2026-11-02); 0 = the old cost (2 / 5 / 8 points every 50 ms)
 XCVAR_DEF(g_civilians, "0", NULL, CVAR_ARCHIVE, qfalse) // wandering civilians (2026-11-16, NPC_spawn.c): how many to keep about, 0 = off

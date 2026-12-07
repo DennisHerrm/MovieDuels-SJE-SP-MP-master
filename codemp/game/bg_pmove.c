@@ -10268,7 +10268,7 @@ static void PM_WalkMove(void)
 				&& !PM_InKnockDown(pm->ps))
 			{
 				int knock_anim = 0; //default knockdown
-				if (Q_irand(0, 3) > 2)
+				if (PM_irand_timesync(0, 3) > 2) // the same fall in the client's prediction as on the server
 				{
 					knock_anim = BOTH_KNOCKDOWN1;
 				}
@@ -14234,11 +14234,13 @@ static void PM_HandleSprint(qboolean is_wanting_sprint)
 				pm->ps->PlayerEffectFlags |= (1 << PEF_WEAPONSPRINTING);
 #ifdef _GAME
 				g_entities[pm->ps->clientNum].client->IsSprinting = qtrue;
+#endif
+				// the start-up cost on a low tank, in the prediction too (was server only: the client predicted the
+				// sprint with fuel the server had taken); never below 0 (sprintFuel goes out in 8 bits, unsigned)
 				if (pm->ps->sprintFuel < 17)
 				{
-					pm->ps->sprintFuel -= 10;
+					pm->ps->sprintFuel = pm->ps->sprintFuel > 10 ? pm->ps->sprintFuel - 10 : 0;
 				}
-#endif
 			}
 		}
 		else
@@ -14248,11 +14250,13 @@ static void PM_HandleSprint(qboolean is_wanting_sprint)
 				pm->ps->PlayerEffectFlags |= (1 << PEF_SPRINTING);
 #ifdef _GAME
 				g_entities[pm->ps->clientNum].client->IsSprinting = qtrue;
+#endif
+				// the start-up cost on a low tank, in the prediction too (was server only: the client predicted the
+				// sprint with fuel the server had taken); never below 0 (sprintFuel goes out in 8 bits, unsigned)
 				if (pm->ps->sprintFuel < 17)
 				{
-					pm->ps->sprintFuel -= 10;
+					pm->ps->sprintFuel = pm->ps->sprintFuel > 10 ? pm->ps->sprintFuel - 10 : 0;
 				}
-#endif
 			}
 		}
 		// cant sprint and aim at the same time
@@ -20569,6 +20573,16 @@ qboolean BG_UnrestrainedPitchRoll(const playerState_t* ps, const Vehicle_t* p_ve
 	return qfalse;
 }
 
+// Which of the two dodge leans straight forward / back (PM_UpdateViewAngles): it was Q_irand, so the server and the
+// client's prediction each drew their own - the dodging player saw one lean and then the server's other one. Now from the
+// command's time and the client, the same on both sides (PM_UpdateViewAngles also runs outside a pmove: not pm).
+static qboolean PM_DodgeLeanFirst(const playerState_t* ps, const usercmd_t* cmd)
+{
+	int seed = cmd->serverTime * 31 + ps->clientNum * 1103;
+	Q_random(&seed); // mix the seed once
+	return Q_random(&seed) >= 0.5f ? qtrue : qfalse;
+}
+
 static qboolean G_OkayToLean(const playerState_t* ps, const usercmd_t* uscmd, const qboolean interruptOkay)
 {
 	if (ps->clientNum < MAX_CLIENTS //player
@@ -20650,11 +20664,11 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 		return;
 	}
 
-	if (ps->userInt1)
+	if (ps->stats[STAT_VIEWLOCK])
 	{
 		short angle = 0;
 		//have some sort of lock in place
-		if (ps->userInt1 & LOCK_UP)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_UP)
 		{
 			temp = cmd->angles[PITCH] + ps->delta_angles[PITCH];
 			angle = ANGLE2SHORT(ps->viewangles[PITCH]);
@@ -20667,7 +20681,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_DOWN)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_DOWN)
 		{
 			temp = cmd->angles[PITCH] + ps->delta_angles[PITCH];
 			angle = ANGLE2SHORT(ps->viewangles[PITCH]);
@@ -20680,7 +20694,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_RIGHT)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_RIGHT)
 		{
 			temp = cmd->angles[YAW] + ps->delta_angles[YAW];
 			angle = ANGLE2SHORT(ps->viewangles[YAW]);
@@ -20693,7 +20707,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_LEFT)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_LEFT)
 		{
 			temp = cmd->angles[YAW] + ps->delta_angles[YAW];
 			angle = ANGLE2SHORT(ps->viewangles[YAW]);
@@ -20878,7 +20892,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 					{
 						anim = ps->torsoAnim;
 					}
-					else if (Q_irand(0, 1))
+					else if (PM_DodgeLeanFirst(ps, cmd))
 					{
 						anim = BOTH_DODGE_FL;
 					}
@@ -20894,7 +20908,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 					{
 						anim = ps->torsoAnim;
 					}
-					else if (Q_irand(0, 1))
+					else if (PM_DodgeLeanFirst(ps, cmd))
 					{
 						anim = BOTH_DODGE_B;
 					}
@@ -21514,7 +21528,8 @@ static void PM_AdjustAttackStates(pmove_t* pmove)
 
 static void PM_CmdForRoll(playerState_t* ps, const int anim, usercmd_t* p_Cmd)
 {
-#ifdef _GAME
+	// (was server only: the client's prediction kept the flag until the next snapshot, and the saber and roll checks
+	// that read it predicted the roll as still running)
 	if (ps->userInt3 & 1 << FLAG_DODGEROLL)
 	{
 		//remove the FLAG_DODGEROLL at the end of the rolls
@@ -21525,7 +21540,6 @@ static void PM_CmdForRoll(playerState_t* ps, const int anim, usercmd_t* p_Cmd)
 			ps->userInt3 &= ~(1 << FLAG_DODGEROLL);
 		}
 	}
-#endif
 	switch (anim)
 	{
 	case BOTH_ROLL_F:
@@ -21688,7 +21702,7 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 	//that would not be the correct predicted value.
 	ps->speed = ps->basespeed;
 
-	if (ps->userInt1)
+	if (ps->stats[STAT_VIEWLOCK])
 	{
 		ps->speed = 0;
 	}
@@ -24218,9 +24232,19 @@ static void PM_RepulseHover(void)
 }
 
 // BOTH_WIND, as SP (bg_panimate.cpp TorsoAgainstWindTest): a client standing still outside in a strong gust,
-// facing into it, braces against it with the torso. The wind comes from the renderer through the engine
-// (WE_GetWindGust, g_windAnim 0 = off); a dedicated server has no wind, so there it never happens. Runs after
-// PM_Weapon, so it wins over the idle weapon pose, and puts that pose back when the gust is over.
+// facing into it, braces against it with the torso. Runs after PM_Weapon, so it wins over the idle weapon pose, and
+// puts that pose back when the gust is over.
+// The wind is the server's weather at the move's time (bg_weather.c BG_WeatherGust: the changing winds are a function of
+// the server time), so the server and the client predicting its own move agree, and a dedicated server has it too. It
+// used to come from each machine's own renderer (WE_GetWindGust): the host's gusts decided what everybody saw, each
+// client predicted its own brace from its own random gusts, a dedicated server had none.
+// g_windAnim 0 = off (systeminfo: the clients have the server's value).
+static qboolean PM_WindAnimOn(void)
+{
+	static int cacheTime = -1, cacheValue = 1;
+	return BG_FrameCvarInt("g_windAnim", &cacheTime, &cacheValue, 1) > 0 ? qtrue : qfalse;
+}
+
 static qboolean PM_WindBraceTest(void)
 {
 	vec3_t windDir = { 0 }, fwd = { 0 }, angs = { 0 };
@@ -24247,7 +24271,8 @@ static qboolean PM_WindBraceTest(void)
 		// hand. Saber off and other weapons brace as before
 		&& (pm->ps->weapon != WP_SABER || BG_SabersOff(pm->ps))
 		&& pm->animations && pm->animations[BOTH_WIND].numFrames > 0
-		&& trap->WE_GetWindGust(pm->ps->origin, windDir))
+		&& PM_WindAnimOn()
+		&& BG_WeatherGust(pm->ps->origin, pm->cmd.serverTime, pm->ps->clientNum, windDir))
 	{
 		VectorSet(angs, 0.0f, pm->ps->viewangles[YAW], 0.0f);
 		AngleVectors(angs, fwd, NULL, NULL);
@@ -24648,13 +24673,18 @@ static void PmoveSingle(pmove_t* pmove)
 		// SS_BLASTER (2026-10-31): its jump attack is the flip-over stab: the same turn in the air
 		|| pm->ps->saberMove == LS_A_JUMP_T__B_ && pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN)
 	{
+		// this pmove's step: pml.frametime is only set further down, so it still held the previous pmove's - on the
+		// server often a bot's or an NPC's (50 ms). The server turned the flip about three times as fast as the
+		// client's prediction (16 ms steps), and the camera jumped back at every snapshot.
+		const float flipTurnStep = Com_Clampi(1, 200, pm->cmd.serverTime - pm->ps->commandTime) * 0.001f;
+
 		if (pm->ps->fd.saberAnimLevel == SS_FAST || pm->ps->fd.saberAnimLevel == SS_TAVION)
 		{
 			if (pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN)
 			{ //flipover fast stance attack
 				if (pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 900)
 				{
-					pm->ps->viewangles[YAW] += pml.frametime * 180.0f;
+					pm->ps->viewangles[YAW] += flipTurnStep * 180.0f;
 					PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
 				}
 			}
@@ -24664,7 +24694,7 @@ static void PmoveSingle(pmove_t* pmove)
 			if ((pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN && pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 1150)
 				|| (pm->ps->legsAnim == BOTH_JUMPFLIPSLASHDOWN1 && pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 900))
 			{ //flipover medium stance attack
-				pm->ps->viewangles[YAW] += pml.frametime * 180.0f;
+				pm->ps->viewangles[YAW] += flipTurnStep * 180.0f;
 				PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
 			}
 		}
@@ -25449,8 +25479,9 @@ static void PmoveSingle(pmove_t* pmove)
 		if (pm->ps->weapon == WP_SABER && PM_SpinningSaberAnim(pm->ps->legsAnim))
 		{
 			//make him stir around since he shouldn't have any real control when spinning
-			pm->ps->velocity[0] += Q_irand(-100, 100);
-			pm->ps->velocity[1] += Q_irand(-100, 100);
+			// (drawn alike on the server and in the client's prediction: with Q_irand each drew its own push)
+			pm->ps->velocity[0] += PM_irand_timesync(-100, 100);
+			pm->ps->velocity[1] += PM_irand_timesync(-100, 100);
 		}
 
 		// as SP (Boba_FlyStart): the jets stay lit for the whole flight, hovering with no keys held included

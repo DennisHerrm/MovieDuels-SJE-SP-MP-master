@@ -2126,6 +2126,9 @@ typedef struct cgs_s {
 
 	// the global weather from the server's "*..." CS_EFFECTS strings (CG_ParseWeatherEffect), for the saber rain fizz
 	bgWeatherState_t	weather;
+	// the server's weather whatever this client shows (r_weather, cg_weather): the wind brace is predicted from it, as
+	// the game decides it (bg_weather.c BG_WeatherGust)
+	bgWeatherState_t	serverWeather;
 } cgs_t;
 
 typedef struct siegeExtended_s

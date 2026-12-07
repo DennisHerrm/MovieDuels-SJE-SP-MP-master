@@ -5391,6 +5391,12 @@ static void G_LimbRestMP(gentity_t* ent, const int ground)
 	G_LimbLayFlatMP(ent);
 }
 
+// g_limbbody.c (g_limbBody): a part that moves as a body with its real shape
+extern void G_LimbBodyStart(gentity_t* part, gentity_t* body, const char* anchor_bone, int slot, const float* bone_plane);
+extern qboolean G_LimbBodyThink(gentity_t* ent, float* hardest_out, vec3_t hit_at, vec3_t hit_normal);
+extern qboolean G_LimbBodyGoing(gentity_t* ent);
+extern qboolean G_LimbBodyHas(const gentity_t* ent);
+
 // a part has been set going (pushed, pulled, kicked, let go): its tumble starts over, "gets nowhere" is looked at anew
 static void G_LimbSetGoingMP(gentity_t* ent)
 {
@@ -5401,6 +5407,10 @@ static void G_LimbSetGoingMP(gentity_t* ent)
 	ent->genericValue9 = 0;
 	ent->genericValue10 = level.time;
 	ent->s.groundEntityNum = ENTITYNUM_NONE;
+	if (G_LimbBodyGoing(ent))
+	{
+		return; // a body: it takes the speed at its next think, and tumbles by its own shape
+	}
 	G_LimbSpinMP(ent, 0.0f, speed > 120.0f ? speed : 120.0f);
 }
 
@@ -6007,7 +6017,7 @@ void G_LimbForceMP(const gentity_t* self, gentity_t* limb, const qboolean pull)
 	limb->epVelocity[2] = speed * lift;
 	limb->epGravFactor = 0;
 	G_LimbSetGoingMP(limb);
-	if (limb->s.modelGhoul2 == G2_MODELPART_SLICE)
+	if (limb->s.modelGhoul2 == G2_MODELPART_SLICE && !G_LimbBodyHas(limb)) // (a body goes over by its own launch: g_limbbody.c)
 	{
 		// over the way it is thrown (a piece that stands: pitch is its turn about its own left, roll about its front)
 		const float turn = DEG2RAD(vectoyaw(dir) - limb->r.currentAngles[1]);
@@ -6099,8 +6109,29 @@ static void LimbThink(gentity_t* ent)
 	if (ent->genericValue5 <= level.time && ent->genericValue2 <= level.time) // (not while it is held in a grip: G_LimbHoldMP)
 	{
 		const float gravity = 3.0f;
+		float hardest = 0.0f;
+		vec3_t was = { 0 }, hit_at = { 0 }, hit_normal = { 0 };
+		VectorCopy(ent->r.currentOrigin, was);
 		//this will be every frame by standard, but we want to compensate in case sv_fps is not 20.
-		if (g_limbPhysics.integer)
+		if (G_LimbBodyThink(ent, &hardest, hit_at, hit_normal))
+		{
+			// DH 2026-12-04: a body with its real shape (g_limbbody.c, g_limbBody)
+			if (ent->think != LimbThink)
+			{
+				return; // (it fell out of the world)
+			}
+			G_LimbWaterMP(ent, was);
+			if (hardest >= 150.0f)
+			{
+				trace_t thud;
+				memset(&thud, 0, sizeof thud);
+				VectorCopy(hit_at, thud.endpos);
+				VectorCopy(hit_normal, thud.plane.normal);
+				thud.entityNum = ENTITYNUM_WORLD;
+				G_LimbThudMP(ent, &thud, hardest);
+			}
+		}
+		else if (g_limbPhysics.integer)
 		{
 			G_LimbPhysMP(ent); // DH 2026-11-30: like a thing, not a hop
 		}
@@ -6438,6 +6469,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		limb->s.customRGBA[3] = ent->s.customRGBA[3];
 	}
 
+	G_LimbBodyStart(limb, (gentity_t*)ent, NULL, -1, NULL); // (DH 2026-12-04: its points, from the body's skeleton as it is now)
 	trap->LinkEntity((sharedEntity_t*)limb);
 	if (limb_type == G2_MODELPART_WAIST)
 	{
@@ -7772,6 +7804,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 			VectorSet(piece->r.maxs, 2, 2, 2);
 		}
 	}
+	G_LimbBodyStart(piece, ent, best_seg->bone, best_bone, bone_plane); // (DH 2026-12-04: its points, before this cut counts as the body's)
 	trap->LinkEntity((sharedEntity_t*)piece);
 	if (SaberSlice_IsTorso(best_bone))
 	{

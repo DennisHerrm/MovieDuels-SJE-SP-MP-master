@@ -1136,6 +1136,10 @@ static void CG_General(centity_t* cent)
 	if (cent->currentState.modelGhoul2 == G2_MODELPART_SLICE && cent->currentState.weapon == G2_MODEL_PART)
 	{
 		// saber slice piece (cg_players.c)
+		if (cent->currentState.pos.trType == TR_LINEAR_STOP)
+		{
+			VectorCopy(cent->lerpOrigin, cent->turAngles); // (a body run by the server, g_limbbody.c: its way has no steps to smooth)
+		}
 		if (!CG_SaberSlicePiece(cent))
 		{
 			return;
@@ -1412,8 +1416,9 @@ static void CG_General(centity_t* cent)
 		}
 
 		//Use origin smoothing since dismembered limbs use ExPhys
-		if (DistanceSquared(cent->turAngles, cent->lerpOrigin) > 18000.0f)
+		if (DistanceSquared(cent->turAngles, cent->lerpOrigin) > 18000.0f || cent->currentState.pos.trType == TR_LINEAR_STOP)
 		{
+			// (a body run by the server, g_limbbody.c: its way has no steps to smooth)
 			VectorCopy(cent->lerpOrigin, cent->turAngles);
 		}
 

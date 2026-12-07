@@ -5044,6 +5044,13 @@ static qboolean PM_SaberBlocking(void)
 				//already have one...?
 				next_move = (saberMoveName_t)pm->ps->saberBounceMove;
 			}
+			else if (pm->ps->saberMove == LS_PARRY_UP || pm->ps->saberMove == LS_PARRY_FRONT || pm->ps->saberMove == LS_PARRY_WALK
+				|| pm->ps->saberMove == LS_PARRY_WALK_DUAL || pm->ps->saberMove == LS_PARRY_WALK_STAFF)
+			{
+				// PM_BrokenParryForParry draws Q_irand for these: in the pmove the same on the server and in the
+				// client's prediction (each drew its own, and the player's own swing changed when the server's came)
+				next_move = PM_irand_timesync(0, 1) ? LS_H1_B_ : LS_H1_T_;
+			}
 			else
 			{
 				next_move = PM_BrokenParryForParry(pm->ps->saberMove);
