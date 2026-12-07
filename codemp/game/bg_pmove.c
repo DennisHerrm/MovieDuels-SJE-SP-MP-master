@@ -24673,13 +24673,18 @@ static void PmoveSingle(pmove_t* pmove)
 		// SS_BLASTER (2026-10-31): its jump attack is the flip-over stab: the same turn in the air
 		|| pm->ps->saberMove == LS_A_JUMP_T__B_ && pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN)
 	{
+		// this pmove's step: pml.frametime is only set further down, so it still held the previous pmove's - on the
+		// server often a bot's or an NPC's (50 ms). The server turned the flip about three times as fast as the
+		// client's prediction (16 ms steps), and the camera jumped back at every snapshot.
+		const float flipTurnStep = Com_Clampi(1, 200, pm->cmd.serverTime - pm->ps->commandTime) * 0.001f;
+
 		if (pm->ps->fd.saberAnimLevel == SS_FAST || pm->ps->fd.saberAnimLevel == SS_TAVION)
 		{
 			if (pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN)
 			{ //flipover fast stance attack
 				if (pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 900)
 				{
-					pm->ps->viewangles[YAW] += pml.frametime * 180.0f;
+					pm->ps->viewangles[YAW] += flipTurnStep * 180.0f;
 					PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
 				}
 			}
@@ -24689,7 +24694,7 @@ static void PmoveSingle(pmove_t* pmove)
 			if ((pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN && pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 1150)
 				|| (pm->ps->legsAnim == BOTH_JUMPFLIPSLASHDOWN1 && pm->ps->legsTimer < 1600 && pm->ps->legsTimer > 900))
 			{ //flipover medium stance attack
-				pm->ps->viewangles[YAW] += pml.frametime * 180.0f;
+				pm->ps->viewangles[YAW] += flipTurnStep * 180.0f;
 				PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
 			}
 		}
