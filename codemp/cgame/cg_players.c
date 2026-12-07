@@ -9003,7 +9003,6 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 	if (!cent->ghoul2 || cent->saberSliceGhoul2 != cent->ghoul2)
 	{
 		int anchor_bolt = 0;
-		mdxaBone_t m = { 0 };
 		const int order = CG_SaberSliceOrderOf(cent); // which of the body's cuts this is (-1: an older server)
 		if (!body->ghoul2 || !trap->G2_HaveWeGhoul2Models(body->ghoul2))
 		{
@@ -9047,8 +9046,12 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 		CG_SaberSliceFreeze(cent->ghoul2, "lower_lumbar");
 		CG_SaberSliceFreeze(cent->ghoul2, "Motion");
 		{
+			// only the bolt, no bolt matrix yet: one read now builds the copy's skeleton for this frame without the new
+			// origin, and every bolt read after it in the frame - the piece's body, its cut faces - stood the anchor's
+			// height (12 to 25 units) off where the renderer draws it; the piece's body was built from those (DH 2026-12-04)
 			const saberSliceSeg_t* seg = CG_SaberSliceSeg(cent->ghoul2, bone);
-			if (seg && CG_SaberSliceBoneModel(cent->ghoul2, seg->bone, &m, &anchor_bolt) && anchor_bolt >= 0)
+			anchor_bolt = seg ? trap->G2API_AddBolt(cent->ghoul2, 0, seg->bone) : -1;
+			if (anchor_bolt >= 0)
 			{
 				trap->G2API_SetNewOrigin(cent->ghoul2, anchor_bolt);
 			}
