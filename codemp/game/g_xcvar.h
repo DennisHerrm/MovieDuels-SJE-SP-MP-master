@@ -94,6 +94,7 @@ XCVAR_DEF(g_disableServerG2, "0", NULL, CVAR_NONE, qtrue)
 XCVAR_DEF(g_dismember, "100", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_gundismemberment, "1", NULL, CVAR_ARCHIVE, qtrue) // every gun dismemberment (head and body shots, gun cuts); 0 = off
 XCVAR_DEF(g_saberSliceGone, "1", NULL, CVAR_ARCHIVE, qtrue) // DH 2026-12-03: a part an earlier saber cut took away is not cut again (0 = as before)
+XCVAR_DEF(g_saberSliceOwned, "1", NULL, CVAR_ARCHIVE, qtrue) // a saber cut's owners: who goes with the cut-away side is decided at the cut and sent with it (0 = each client decides as before)
 XCVAR_DEF(g_saberSlice, "1", NULL, CVAR_ARCHIVE, qtrue) // saber kills cut at the blade's contact point (Jedi Survivor style); 0 = old limb dismemberment
 XCVAR_DEF(g_limbPhysics, "1", NULL, CVAR_ARCHIVE, qtrue) // cut-off body parts land, slide and lie like things, Force push / pull moves them; 0 = the old ExPhys hop
 XCVAR_DEF(g_limbEffects, "1", NULL, CVAR_ARCHIVE, qtrue) // a cut-off body part that lands hard thuds and leaves a blood mark; 0 = silent, no marks
@@ -222,7 +223,7 @@ XCVAR_DEF(timelimit, "0", NULL, CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART,
 XCVAR_DEF(g_dodgeRegenTime, "1000", NULL, CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_mishapRegenTime, "3000", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_debugviewlock, "0", NULL, CVAR_NONE, qfalse)
-XCVAR_DEF(g_saberAnimSpeed, "1.0", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_saberAnimSpeed, "1.0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // saber swing speed of the medium (and default) style; sent to the clients, which play and predict the swings with it (bg_panimate.c PM_SaberStartTransAnim)
 XCVAR_DEF(g_RealisticBlockingMode, "0", NULL, CVAR_ARCHIVE | CVAR_LATCH, qtrue) // as SP: the player's menu choice (used when hosting a local game)
 // Animation style (SP g_ActivateAnimationStyle, g_main.c G_LatchAnimationStyle). The host's setting: 0 = Classic (every
 // model its own dedicated animation set), 1 = Master (the master _humanoid set; each player's own style from his

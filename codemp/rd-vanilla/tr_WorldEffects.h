@@ -31,8 +31,8 @@ void R_WorldEffect_f(void);
 void R_SetWeatherEffect_f(void);
 void R_WeatherEffect_f(void);
 
-bool R_GetWindVector(vec3_t windVector);
-bool R_GetWindSpeed(float& windSpeed);
+bool R_GetWindVector(vec3_t windVector, vec3_t atpoint);	// atpoint: + the local wind zones it is in (nullptr: global)
+bool R_GetWindSpeed(float& windSpeed, vec3_t atpoint);
 bool R_GetWindVectorAt(vec3_t windVector, vec3_t atpoint);
 bool R_GetWindGusting(vec3_t atpoint);
 bool R_IsOutside(vec3_t pos);

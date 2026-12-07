@@ -2652,11 +2652,12 @@ static qboolean G_GripCorpseClassOk(const gentity_t* ent)
 	}
 }
 
+static qboolean WP_GripHeldByOtherMP(const gentity_t* self, int num);
+
 static qboolean ForceGripCorpse(const gentity_t* self, vec3_t from, vec3_t to)
 {
 	trace_t tr = { 0 };
 	gentity_t* body = NULL;
-	int i = 0;
 
 	if (self->s.number >= MAX_CLIENTS || self->r.svFlags & SVF_BOT || self->NPC)
 	{
@@ -2673,16 +2674,13 @@ static qboolean ForceGripCorpse(const gentity_t* self, vec3_t from, vec3_t to)
 	{
 		return qfalse;
 	}
-	for (i = 0; i < MAX_CLIENTS; i++)
-	{// somebody else is already holding it
-		const gentity_t* other = &g_entities[i];
-		if (other != self && other->inuse && other->client && other->client->ps.fd.forcePowersActive & 1 << FP_GRIP
-			&& other->client->ps.fd.forceGripentity_num == body->s.number)
-		{
-			return qfalse;
-		}
+	if (WP_GripHeldByOtherMP(self, body->s.number))
+	{// somebody else is already holding it - by Grip or (DH 2026-12-04) by Grasp: two held it and tugged it between
+	 // them, and a cut gave the upper half to both
+		return qfalse;
 	}
 	self->client->ps.fd.forceGripentity_num = body->s.number;
+	self->client->gripTargetSpawn = body->client->ps.persistant[PERS_SPAWN_COUNT] + 1; // (DoGripAction: not after a respawn)
 	body->client->ps.fd.forceGripStarted = level.time;
 	self->client->ps.fd.forceGripDamageDebounceTime = 0;
 	self->client->ps.forceHandExtend = HANDEXTEND_FORCE_HOLD;
@@ -3012,7 +3010,8 @@ static void DoGripLimbMP(gentity_t* self, gentity_t* limb, const forcePowers_t f
 		to[2] = hand[2]; // lifted first: never under his hand while it is held
 	}
 	G_LimbHoldMP(limb, to);
-	limb->s.heldByClient = self->s.number + 1; // (the clients' limp joints: a held part's swing dies down, cg_limbbody.c)
+	limb->s.heldByClient = self->s.number < MAX_CLIENTS ? self->s.number + 1 : 0; // (the clients' limp joints: a held part's
+	// swing dies down, cg_limbbody.c; a client number only: the field has 6 bits, DH 2026-12-04)
 }
 
 // Force Grip takes the part or dead body near his aim (WP_GripFindNearMP)
@@ -3024,6 +3023,7 @@ static qboolean WP_GripTakeNearMP(const gentity_t* self, const vec3_t eye, const
 		return qfalse;
 	}
 	self->client->ps.fd.forceGripentity_num = near_ent->s.number;
+	self->client->gripTargetSpawn = near_ent->client ? near_ent->client->ps.persistant[PERS_SPAWN_COUNT] + 1 : 0;
 	if (near_ent->client)
 	{
 		near_ent->client->ps.fd.forceGripStarted = level.time;
@@ -3122,6 +3122,7 @@ void ForceGrip(const gentity_t* self)
 			}
 		}
 		self->client->ps.fd.forceGripentity_num = tr.entityNum;
+		self->client->gripTargetSpawn = g_entities[tr.entityNum].client->ps.persistant[PERS_SPAWN_COUNT] + 1;
 		WP_ForceArcGrab(self, &g_entities[tr.entityNum], FP_GRIP); // level 3: the others in the arc too
 		g_entities[tr.entityNum].client->ps.fd.forceGripStarted = level.time;
 		self->client->ps.fd.forceGripDamageDebounceTime = 0;
@@ -9549,6 +9550,7 @@ static void ForceGrasp(gentity_t* self)
 		{
 			WP_ForcePowerStart(self, FP_GRASP, 0);
 			self->client->graspEntityNum = near_ent->s.number + 1;
+			self->client->graspTargetSpawn = near_ent->client ? near_ent->client->ps.persistant[PERS_SPAWN_COUNT] + 1 : 0;
 			self->client->graspStartTime = level.time;
 			self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
 			if (!near_ent->client)
@@ -9574,6 +9576,7 @@ static void ForceGrasp(gentity_t* self)
 	}
 	WP_ForcePowerStart(self, FP_GRASP, 0);
 	self->client->graspEntityNum = target->s.number + 1;
+	self->client->graspTargetSpawn = target->client ? target->client->ps.persistant[PERS_SPAWN_COUNT] + 1 : 0;
 	WP_ForceArcGrab(self, target, FP_GRASP); // level 3: the others in the arc too
 	self->client->graspStartTime = level.time;
 	self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
@@ -9628,9 +9631,26 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 	gentity_t* target = self->client->graspEntityNum ? &g_entities[self->client->graspEntityNum - 1] : NULL;
 	vec3_t eye = { 0 }, fwd = { 0 }, to = { 0 };
 
+	if (target && self->client->graspTargetSpawn && target->client
+		&& target->client->ps.persistant[PERS_SPAWN_COUNT] + 1 != self->client->graspTargetSpawn)
+	{
+		// DH 2026-12-04: the one he holds has respawned (taken dead, or died in the hold): the hold ends. It went over
+		// to the living player - the body he held stays behind as a copy -, who was held without being aimed at.
+		WP_ForcePowerStop(self, FP_GRASP);
+		return;
+	}
 	if (target && (G_LimbIsPartMP(target) || (target->client && target->health <= 0)))
 	{
 		// a cut-off body part or a dead body (DH 2026-12-03): held as Force Grip holds it, while the key is held
+		if (self->s.number >= MAX_CLIENTS || self->r.svFlags & SVF_BOT)
+		{
+			// DH 2026-12-04: players only (as Force Grip's corpse branch, DoGripAction): an NPC or bot whose living
+			// target died in his Grasp lets it go
+			WP_ForcePowerStop(self, FP_GRASP);
+			return;
+		}
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the level 3 arc's others go - the one they were caught with has died or
+		// been cut; they floated stiff until he let go, and level 3 has no time limit)
 		if (!(cmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_GRASP || self->client->ps.fd.forcePower < 1
 			|| lvl == FORCE_LEVEL_1 && level.time - self->client->graspStartTime > 5000)
 		{
@@ -10222,13 +10242,25 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 
 	if (G_LimbIsPartMP(gripEnt))
 	{// a cut-off body part (DH 2026-12-03)
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the arc's others go - the one they were caught with was cut, see below)
 		DoGripLimbMP(self, gripEnt, forcePower);
+		return;
+	}
+
+	if (self->client->gripTargetSpawn && gripEnt->inuse && gripEnt->client
+		&& gripEnt->client->ps.persistant[PERS_SPAWN_COUNT] + 1 != self->client->gripTargetSpawn)
+	{// DH 2026-12-04: the one he holds has respawned (taken dead, or died in the grip): the hold ends - it went over to the
+	 // living player, who was then gripped without being aimed at (the body he held stays behind as a copy)
+		WP_ForcePowerStop(self, forcePower);
+		self->client->ps.fd.forceGripentity_num = ENTITYNUM_NONE;
 		return;
 	}
 
 	if (gripEnt && gripEnt->inuse && gripEnt->client && gripEnt->health <= 0 && self->s.number < MAX_CLIENTS
 		&& !(self->r.svFlags & SVF_BOT) && G_CorpsePushable(gripEnt))
 	{// a gripped body (Jace 2026-11-04)
+		WP_ForceArcRelease(self); // (DH 2026-12-04: the level 3 arc's others go when the one they were caught with dies -
+		// they floated stiff until he let go: the arc is held only on the living path below)
 		DoGripCorpse(self, gripEnt, forcePower);
 		return;
 	}

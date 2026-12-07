@@ -292,7 +292,7 @@ typedef enum {
 	G2_MODELPART_RHAND,
 	G2_MODELPART_LLEG,
 	G2_MODELPART_RLEG,
-	G2_MODELPART_SLICE = 20 // saber slice piece (g_combat.c G_SaberSlice): generic1 = bone, origin2 + angles2[0] = cut plane in that bone's space
+	G2_MODELPART_SLICE = 20 // saber slice piece (g_combat.c G_SaberSlice): generic1 = bone, origin2 + angles2[0] = cut plane in that bone's space, angles2[1] + [2] = who goes with its cut-away side, frame = which of the body's cuts it is (+1)
 } g2ModelParts_t;
 
 #define G2_MODEL_PART	50
@@ -2226,6 +2226,7 @@ qboolean PM_KickingAnim(int anim);
 qboolean PM_PunchAnim(int anim);
 qboolean BG_InRoll(const playerState_t* ps, int anim);
 qboolean BG_GunStanceStanding(const playerState_t* ps, const bgEntity_t* ent, const usercmd_t* cmd, const animation_t* animations, int* gunClass); // stands in a gun stance (bg_pmove.c, bg_gunStance)
+qboolean BG_FootIKOddClass(int npc_class); // NPC classes without foot IK - the server keeps their slope poses (bg_pmove.c)
 qboolean BG_InDeathAnim(int anim);
 qboolean BG_InSaberLockOld(int anim);
 qboolean PM_InSaberLock(int anim);
@@ -2269,6 +2270,7 @@ qboolean BG_ModelUsesHumanoidGLA(const char* model);		// bg_skeleton.c: the mode
 // MovieDuels: per anim set skeleton info (bg_panimate.c, game + cgame)
 qboolean BG_AnimSetIsHumanoid(int animIndex);		// slot 0, or a set whose skeleton has the humanoid bones (was: index == 0)
 qboolean BG_AnimSetIsHumanoidLike(int animIndex);	// the above, or the rockettrooper slot 1 (was: index <= 1)
+qboolean BG_AnimSetIsGonk(int animIndex);			// the gonk's own set (a player / bot drawn as the gonk)
 int		BG_SkeletonClass(int NPC_class, int animIndex);	// the NPC class whose bone layout the skeleton has (players: from the anim set)
 int		BG_ResolveOwnSkelAnim(const animation_t* animations, int anim, qboolean legs); // own-skeleton sets: the anim it plays for anim
 int		BG_AnimSetSkelClass(const animation_t* animations); // skelClass of the set these anims belong to (CLASS_NONE if unknown)

@@ -36,6 +36,7 @@ set(MPCGameGameFiles
 	"${MPDir}/game/bg_misc.c"
 	"${MPDir}/game/bg_panimate.c"
 	"${MPDir}/game/bg_skeleton.c"
+	"${MPDir}/game/bg_sliceowned.cpp"
 	"${MPDir}/game/bg_pmove.c"
 	"${MPDir}/game/bg_saber.c"
 	"${MPDir}/game/bg_saberLoad.c"
@@ -51,6 +52,7 @@ set(MPCGameGameFiles
 	"${MPDir}/game/bg_local.h"
 	"${MPDir}/game/bg_public.h"
 	"${MPDir}/game/bg_saga.h"
+	"${MPDir}/game/bg_sliceowned.h"
 	"${MPDir}/game/bg_weapons.h"
 	"${MPDir}/game/surfaceflags.h"
 	)
