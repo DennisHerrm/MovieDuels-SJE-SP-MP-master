@@ -144,6 +144,7 @@ void R_WeatherSceneTime(int time);	// RE_RenderScene: the server time of a view 
 #endif
 bool R_IsOutside(vec3_t pos);
 bool R_IsInsideMarked(vec3_t pos);
+bool R_WeatherSkyAbove(const vec3_t pos);	// tr_ghoul2.cpp: open sky straight above (R_IsOutside on a map without weather brushes)
 bool R_IsShaking(vec3_t pos);
 float R_IsOutsideCausingPain(vec3_t pos);
 float R_GetChanceOfSaberFizz();

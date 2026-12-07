@@ -1655,6 +1655,18 @@ bool R_IsOutside(vec3_t pos)
 		return false;
 	}
 
+	// A map without weather brushes says nothing about its rooms: all of it counted as outside, and the weather wind
+	// blew capes (and in SP braced characters) in every room. There: open sky straight above the point (as MP's game,
+	// bg_weather.c BG_WeatherPointOutside); in a wall or in water never. The weather particles keep the old rule.
+	if (tr.weatherSystem->numWeatherBrushes <= 0)
+	{
+		if (ri.CM_PointContents(pos, 0) & (CONTENTS_SOLID | CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA))
+		{
+			return false;
+		}
+		return R_WeatherSkyAbove(pos);
+	}
+
 	// check cashed brush first
 	if (CurrentWeatherBrushIndex >= 0 && CurrentWeatherBrushIndex < tr.weatherSystem->numWeatherBrushes)
 	{

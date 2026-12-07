@@ -5503,6 +5503,40 @@ bool R_MeshClothVisible(const float from[3], const float to[3])
 	return trc.startsolid || trc.fraction >= 0.99f;
 }
 
+// R_IsOutside on a map without inside / outside weather brushes (tr_WorldEffects.cpp): open sky straight above the
+// point - nothing solid up to the sky, or the sky surface itself. The same test as the game's (bg_weather.c
+// BG_WeatherPointOutside), with the world and the brush models of this view (a roof can be a func_static).
+// A map without any sky surface (hoth3, t3_stamp): all of it outside, as before (MC_SkyAboveCached).
+bool R_WeatherSkyAbove(const vec3_t pos)
+{
+	if (!tr.world)
+	{
+		return false;
+	}
+	return MC_SkyAboveCached(pos, tr.world, ri.Milliseconds(), [](const float* p)
+	{
+		const vec3_t start = { p[0], p[1], p[2] };
+		const vec3_t end = { p[0], p[1], p[2] + 16384.0f };
+		trace_t trc;
+		MC_SceneTrace(&trc, start, end);
+		if (trc.startsolid || trc.allsolid)
+		{
+			return false;
+		}
+		return trc.fraction >= 1.0f || (trc.surfaceFlags & SURF_SKY) != 0;
+	}, []()
+	{
+		for (int i = 0; i < tr.world->numShaders; i++)
+		{
+			if (tr.world->shaders[i].surfaceFlags & SURF_SKY)
+			{
+				return true;
+			}
+		}
+		return false;
+	});
+}
+
 // r_meshClothWeatherWind: the map's weather wind (wind zones, constant wind - weather commands, r_we)
 // blows the cloth too, outside only. 1 = as the weather says, other values scale it, 0 = off.
 bool R_GetWindVector(vec3_t windVector, vec3_t atpoint);
