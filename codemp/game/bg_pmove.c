@@ -14234,11 +14234,13 @@ static void PM_HandleSprint(qboolean is_wanting_sprint)
 				pm->ps->PlayerEffectFlags |= (1 << PEF_WEAPONSPRINTING);
 #ifdef _GAME
 				g_entities[pm->ps->clientNum].client->IsSprinting = qtrue;
+#endif
+				// the start-up cost on a low tank, in the prediction too (was server only: the client predicted the
+				// sprint with fuel the server had taken); never below 0 (sprintFuel goes out in 8 bits, unsigned)
 				if (pm->ps->sprintFuel < 17)
 				{
-					pm->ps->sprintFuel -= 10;
+					pm->ps->sprintFuel = pm->ps->sprintFuel > 10 ? pm->ps->sprintFuel - 10 : 0;
 				}
-#endif
 			}
 		}
 		else
@@ -14248,11 +14250,13 @@ static void PM_HandleSprint(qboolean is_wanting_sprint)
 				pm->ps->PlayerEffectFlags |= (1 << PEF_SPRINTING);
 #ifdef _GAME
 				g_entities[pm->ps->clientNum].client->IsSprinting = qtrue;
+#endif
+				// the start-up cost on a low tank, in the prediction too (was server only: the client predicted the
+				// sprint with fuel the server had taken); never below 0 (sprintFuel goes out in 8 bits, unsigned)
 				if (pm->ps->sprintFuel < 17)
 				{
-					pm->ps->sprintFuel -= 10;
+					pm->ps->sprintFuel = pm->ps->sprintFuel > 10 ? pm->ps->sprintFuel - 10 : 0;
 				}
-#endif
 			}
 		}
 		// cant sprint and aim at the same time
@@ -21524,7 +21528,8 @@ static void PM_AdjustAttackStates(pmove_t* pmove)
 
 static void PM_CmdForRoll(playerState_t* ps, const int anim, usercmd_t* p_Cmd)
 {
-#ifdef _GAME
+	// (was server only: the client's prediction kept the flag until the next snapshot, and the saber and roll checks
+	// that read it predicted the roll as still running)
 	if (ps->userInt3 & 1 << FLAG_DODGEROLL)
 	{
 		//remove the FLAG_DODGEROLL at the end of the rolls
@@ -21535,7 +21540,6 @@ static void PM_CmdForRoll(playerState_t* ps, const int anim, usercmd_t* p_Cmd)
 			ps->userInt3 &= ~(1 << FLAG_DODGEROLL);
 		}
 	}
-#endif
 	switch (anim)
 	{
 	case BOTH_ROLL_F:
