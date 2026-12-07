@@ -4541,16 +4541,55 @@ static void CG_ClearLerpFrame(centity_t* cent, clientInfo_t* ci, lerpFrame_t* lf
 	}
 }
 
+// the speed of every other figure in its last two snapshots ([0] the current one, [1] the one before), CG_FootSlideSpeed
+static float cg_snapSpeed[MAX_GENTITIES][2];
+static int cg_snapSpeedTime[MAX_GENTITIES];
+
+// The speed a walk / run animation plays at (CG_NoFootSlideScale): the own predicted move, the snapshot's for the others.
+// A change from one walk / run cycle into another blends with the playback speed it starts with: the speed is not set
+// again while the blend runs (CG_SetLerpFrameAnimation; 400 ms at a side-step reversal). The player's own client starts
+// it at the speed of the move whose keys changed the anim - the speed he had. The snapshot that brings the new anim to the
+// other clients has the speed of the moves after it, up to a snapshot later: at a side-step reversal near 0, and their
+// legs stood still through the whole blend while his own stepped on. So for the others such a change starts at the speed
+// of the snapshot before it (the move the keys changed in came after that one). lf: the legs or torso about to get anim.
+static float CG_FootSlideSpeed(const centity_t* cent, const lerpFrame_t* lf, const int anim)
+{
+	const int n = cent->currentState.number;
+	const float* velocity = cent->currentState.pos.trDelta;
+	float speed;
+
+	if (n == cg.predictedPlayerState.clientNum && !cg.demoPlayback)
+	{
+		velocity = cg.predictedPlayerState.velocity;
+		return sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+	}
+	speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+	if (n < 0 || n >= MAX_GENTITIES || !cg.snap)
+	{
+		return speed;
+	}
+	if (cg_snapSpeedTime[n] != cg.snap->serverTime)
+	{
+		cg_snapSpeed[n][1] = cg_snapSpeedTime[n] ? cg_snapSpeed[n][0] : speed;
+		cg_snapSpeed[n][0] = speed;
+		cg_snapSpeedTime[n] = cg.snap->serverTime;
+	}
+	if (lf && lf->animation && anim != lf->animationNumber && lf->animationNumber >= 0 && lf->animationNumber < MAX_ANIMATIONS
+		&& CG_GaitCycleAnim(anim) && CG_GaitCycleAnim(lf->animationNumber))
+	{
+		return cg_snapSpeed[n][1];
+	}
+	return speed;
+}
+
 // SP g_noFootSlide (code/game/bg_panimate.cpp PM_SetAnimFinal): a walk / run animation plays at the speed the
 // character really moves, so the feet don't slide over the floor (SP: on by default). 1.0 for other anims.
-static float CG_NoFootSlideScale(const centity_t* cent, const int anim)
+static float CG_NoFootSlideScale(const centity_t* cent, const lerpFrame_t* lf, const int anim)
 {
 	const qboolean crouchWalk = anim == BOTH_CROUCH1WALK || anim == BOTH_CROUCH1WALKBACK ? qtrue : qfalse;
 	const int npcClass = cent->currentState.NPC_class;
 	const int saberStyle = cent->currentState.fireflag; // MP keeps the saber style here
-	const float* velocity = cent->currentState.number == cg.predictedPlayerState.clientNum && !cg.demoPlayback
-		? cg.predictedPlayerState.velocity : cent->currentState.pos.trDelta;
-	const float speed = sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+	const float speed = CG_FootSlideSpeed(cent, lf, anim);
 	float moveSpeedOfAnim = 0.0f;
 	float scale = 0.0f;
 
@@ -4642,7 +4681,7 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 	}
 
 	// walk / run anims at the speed the character moves (SP g_noFootSlide), everything else at standard speed
-	speed_scale = CG_NoFootSlideScale(cent, cent->currentState.legsAnim);
+	speed_scale = CG_NoFootSlideScale(cent, &cent->pe.legs, cent->currentState.legsAnim);
 
 	if (cent->currentState.eType == ET_NPC)
 	{
@@ -4660,7 +4699,7 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 	// the torso at standard speed, but a torso playing the same walk / run as the legs keeps step with them (SP
 	// scales every walk / run anim it sets, torso included)
 	speed_scale = cent->currentState.torsoAnim == cent->currentState.legsAnim
-		? CG_NoFootSlideScale(cent, cent->currentState.torsoAnim) : 1.0f;
+		? CG_NoFootSlideScale(cent, &cent->pe.torso, cent->currentState.torsoAnim) : 1.0f;
 
 	*legs_old = cent->pe.legs.oldFrame;
 	*legs = cent->pe.legs.frame;
