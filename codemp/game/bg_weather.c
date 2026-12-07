@@ -27,9 +27,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // - The wind too (the BOTH_WIND brace, bg_pmove.c): the changing winds are a function of the server time
 //   (qcommon/q_windgust.h, as both MP renderers make them), so the server - also a dedicated one, without a renderer -
 //   and the client predicting its own brace come to the same answer.
-// - "Outside" works like SP: the map's system/outside and system/inside weather brushes first (SP vanilla's COutside
-//   is nothing but CM_PointContents on these), then, for a point in neither, a trace straight up looking for sky.
-//   The collision model has the brush contents, so this works on a dedicated server (no renderer).
+// - "Outside" works like SP and the renderers (the capes): the map's system/outside and system/inside weather brushes
+//   first (SP vanilla's COutside is nothing but CM_PointContents on these). For a point in neither: on a map that marks
+//   its inside, outside; on a map that marks its outside, inside; on a map with neither (most of them), a trace straight
+//   up looking for sky - and on a map without any sky surface, outside. Which kind a map has is read from its BSP's
+//   shader lump (BG_WeatherMapInfo), the same file on the server and every client. The collision model has the brush
+//   contents, so this works on a dedicated server (no renderer).
 
 #include "qcommon/q_shared.h"
 #include "qcommon/q_windgust.h"
@@ -371,11 +374,101 @@ const char* BG_WeatherPresetName(const int preset)
 
 /*
 =================
+BG_WeatherMapInfo
+
+What the renderers find in a map for "outside" (SP vanilla COutside::Cache, rend2 R_IsOutside, the cloth's
+R_WeatherSkyAbove): whether its shaders mark inside or outside volumes, and whether it has a sky surface at all. Read
+once per map from the BSP's shader lump (no seek in the module API: the bytes before it are read past - q3map writes
+the shaders first, right after the header). The same file on the server and on every client.
+=================
+*/
+#define BG_MAP_MARKS_INSIDE		1	// the map marks its inside: a point in no weather brush is outside
+#define BG_MAP_MARKS_OUTSIDE	2	// the map marks its outside: a point in no weather brush is inside
+#define BG_MAP_HAS_SKY			4
+
+static int BG_WeatherMapInfo(void)
+{
+	static char infoMap[MAX_QPATH];
+	static int info = BG_MAP_HAS_SKY;
+	char bspName[MAX_QPATH] = { 0 };
+	fileHandle_t f = 0;
+
+#if defined(_GAME)
+	char mapname[MAX_QPATH] = { 0 };
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	Com_sprintf(bspName, sizeof bspName, "maps/%s.bsp", mapname);
+#elif defined(_CGAME)
+	Q_strncpyz(bspName, cgs.mapname, sizeof bspName); // "maps/<name>.bsp", from the server's info
+#endif
+	if (!Q_stricmp(bspName, infoMap))
+	{
+		return info;
+	}
+	Q_strncpyz(infoMap, bspName, sizeof infoMap);
+	info = BG_MAP_HAS_SKY; // unreadable: as a map without weather brushes, with sky
+
+	const int len = trap->FS_Open(bspName, &f, FS_READ);
+	if (!f)
+	{
+		return info;
+	}
+	int head[6] = { 0 }; // ident, version, lump 0 (entities: offset, length), lump 1 (shaders: offset, length)
+	int at = (int)sizeof head;
+	if (len < at)
+	{
+		trap->FS_Close(f);
+		return info;
+	}
+	trap->FS_Read(head, sizeof head, f);
+	const int ofs = LittleLong(head[4]);
+	const int size = LittleLong(head[5]);
+	if (ofs < at || size <= 0 || ofs + size > len || ofs > 64 * 1024 * 1024)
+	{
+		trap->FS_Close(f);
+		return info;
+	}
+	while (at < ofs)
+	{
+		char skip[1024];
+		const int n = ofs - at < (int)sizeof skip ? ofs - at : (int)sizeof skip;
+		trap->FS_Read(skip, n, f);
+		at += n;
+	}
+	int marks = 0;
+	qboolean sky = qfalse;
+	for (int i = 0; i < size / 72; i++)
+	{
+		struct { char name[64]; int surfaceFlags; int contentFlags; } shader; // dshader_t
+		trap->FS_Read(&shader, sizeof shader, f);
+		const int contents = LittleLong(shader.contentFlags);
+		if (contents & CONTENTS_INSIDE)
+		{
+			marks |= BG_MAP_MARKS_INSIDE;
+		}
+		if (contents & CONTENTS_OUTSIDE)
+		{
+			marks |= BG_MAP_MARKS_OUTSIDE;
+		}
+		if (LittleLong(shader.surfaceFlags) & SURF_SKY)
+		{
+			sky = qtrue;
+		}
+	}
+	trap->FS_Close(f);
+	// both kinds: the renderers refuse the map's weather ("Both Indoor and Outdoor brushs"), count it as neither
+	info = (marks == BG_MAP_MARKS_INSIDE || marks == BG_MAP_MARKS_OUTSIDE ? marks : 0) | (sky ? BG_MAP_HAS_SKY : 0);
+	return info;
+}
+
+/*
+=================
 BG_WeatherPointOutside
 
 Gameplay "is this point under the open sky". Costs one point contents query, plus one trace when the point is in no
-weather brush. Callers should cache the result (it is meant for a few checks per entity per second, not per frame).
-pass_entity_num is only used by the game (the cgame traces the world only).
+weather brush on a map without them. Callers should cache the result (it is meant for a few checks per entity per
+second, not per frame). The game and the cgame both look at the world and the solid brush entities (a roof can be a
+func_static): the cgame took the world only, so under such a roof the server said inside and the client's prediction
+outside.
 =================
 */
 qboolean BG_WeatherPointOutside(const vec3_t point, const int pass_entity_num)
@@ -386,8 +479,7 @@ qboolean BG_WeatherPointOutside(const vec3_t point, const int pass_entity_num)
 #if defined(_GAME)
 	const int contents = trap->PointContents(point, pass_entity_num);
 #elif defined(_CGAME)
-	const int contents = trap->CM_PointContents(point, 0);
-	(void)pass_entity_num;
+	const int contents = CG_PointContents(point, pass_entity_num);
 #endif
 
 	// in a wall, or under water / slime / lava: never outside (as SP vanilla's COutside::ContentsOutside)
@@ -406,14 +498,29 @@ qboolean BG_WeatherPointOutside(const vec3_t point, const int pass_entity_num)
 		return qtrue;
 	}
 
-	// no weather brush here: outside if nothing solid is above the point but sky
+	// no weather brush here: on a map that marks one kind, the other kind (as the renderers)
+	const int mapInfo = BG_WeatherMapInfo();
+	if (mapInfo & BG_MAP_MARKS_INSIDE)
+	{
+		return qtrue;
+	}
+	if (mapInfo & BG_MAP_MARKS_OUTSIDE)
+	{
+		return qfalse;
+	}
+	if (!(mapInfo & BG_MAP_HAS_SKY))
+	{
+		return qtrue; // nothing to look for: all of the map outside, as the renderers
+	}
+
+	// outside if nothing solid is above the point but sky
 	VectorSet(end, point[0], point[1], point[2] + BG_WEATHER_SKY_TRACE_DIST);
 	memset(&tr, 0, sizeof tr);
 
 #if defined(_GAME)
 	trap->Trace(&tr, point, NULL, NULL, end, pass_entity_num, MASK_SOLID, qfalse, 0, 0);
 #elif defined(_CGAME)
-	trap->CM_Trace(&tr, point, end, NULL, NULL, 0, MASK_SOLID, qfalse);
+	CG_Trace(&tr, point, vec3_origin, vec3_origin, end, pass_entity_num, MASK_SOLID);
 #endif
 
 	if (tr.startsolid || tr.allsolid)
