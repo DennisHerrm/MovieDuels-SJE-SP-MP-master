@@ -10268,7 +10268,7 @@ static void PM_WalkMove(void)
 				&& !PM_InKnockDown(pm->ps))
 			{
 				int knock_anim = 0; //default knockdown
-				if (Q_irand(0, 3) > 2)
+				if (PM_irand_timesync(0, 3) > 2) // the same fall in the client's prediction as on the server
 				{
 					knock_anim = BOTH_KNOCKDOWN1;
 				}
@@ -20569,6 +20569,16 @@ qboolean BG_UnrestrainedPitchRoll(const playerState_t* ps, const Vehicle_t* p_ve
 	return qfalse;
 }
 
+// Which of the two dodge leans straight forward / back (PM_UpdateViewAngles): it was Q_irand, so the server and the
+// client's prediction each drew their own - the dodging player saw one lean and then the server's other one. Now from the
+// command's time and the client, the same on both sides (PM_UpdateViewAngles also runs outside a pmove: not pm).
+static qboolean PM_DodgeLeanFirst(const playerState_t* ps, const usercmd_t* cmd)
+{
+	int seed = cmd->serverTime * 31 + ps->clientNum * 1103;
+	Q_random(&seed); // mix the seed once
+	return Q_random(&seed) >= 0.5f ? qtrue : qfalse;
+}
+
 static qboolean G_OkayToLean(const playerState_t* ps, const usercmd_t* uscmd, const qboolean interruptOkay)
 {
 	if (ps->clientNum < MAX_CLIENTS //player
@@ -20878,7 +20888,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 					{
 						anim = ps->torsoAnim;
 					}
-					else if (Q_irand(0, 1))
+					else if (PM_DodgeLeanFirst(ps, cmd))
 					{
 						anim = BOTH_DODGE_FL;
 					}
@@ -20894,7 +20904,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 					{
 						anim = ps->torsoAnim;
 					}
-					else if (Q_irand(0, 1))
+					else if (PM_DodgeLeanFirst(ps, cmd))
 					{
 						anim = BOTH_DODGE_B;
 					}
@@ -25460,8 +25470,9 @@ static void PmoveSingle(pmove_t* pmove)
 		if (pm->ps->weapon == WP_SABER && PM_SpinningSaberAnim(pm->ps->legsAnim))
 		{
 			//make him stir around since he shouldn't have any real control when spinning
-			pm->ps->velocity[0] += Q_irand(-100, 100);
-			pm->ps->velocity[1] += Q_irand(-100, 100);
+			// (drawn alike on the server and in the client's prediction: with Q_irand each drew its own push)
+			pm->ps->velocity[0] += PM_irand_timesync(-100, 100);
+			pm->ps->velocity[1] += PM_irand_timesync(-100, 100);
 		}
 
 		// as SP (Boba_FlyStart): the jets stay lit for the whole flight, hovering with no keys held included
