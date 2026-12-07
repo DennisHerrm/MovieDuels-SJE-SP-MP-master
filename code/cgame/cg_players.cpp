@@ -2172,7 +2172,12 @@ static qboolean CG_PlayerLegsYawFromMovement(const centity_t* cent, const vec3_t
 	//figure out what the offset, if any, should be
 	if (velocity[0] || velocity[1])
 	{
-		const float move_yaw = vectoyaw(velocity);
+		// (DH 2026-12-07) running backwards the legs face away from the move: the offset is taken from the reversed move,
+		// so they come after the view as they do running forward. Before, the back run's offset came from the move itself
+		// (about 180 off the view): under 30 degrees it fell into the 150-degree cut and was dropped - the legs turned with
+		// the view at once ("snappy") - and above it jumped to the full swing limit
+		const qboolean backwards = cent->gent->client->ps.pm_flags & PMF_BACKWARDS_RUN ? qtrue : qfalse;
+		const float move_yaw = backwards ? AngleNormalize360(vectoyaw(velocity) + 180.0f) : vectoyaw(velocity);
 		add_angle = AngleDelta(cent->lerpAngles[YAW], move_yaw) * -1;
 		if (add_angle > 150 || add_angle < -150)
 		{
@@ -2188,10 +2193,6 @@ static qboolean CG_PlayerLegsYawFromMovement(const centity_t* cent, const vec3_t
 			else if (add_angle < swing_tol_min)
 			{
 				add_angle = swing_tol_min;
-			}
-			if (cent->gent->client->ps.pm_flags & PMF_BACKWARDS_RUN)
-			{
-				add_angle *= -1;
 			}
 			turn_rate = 5;
 		}
@@ -2262,12 +2263,9 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 		{
 			off = 0.0f;
 		}
-		if (ps.pm_flags & PMF_BACKWARDS_RUN)
-		{
-			off = -off; // (CG_PlayerLegsYawFromMovement turns the other way while running backwards)
-		}
 	}
-	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off);
+	// (CG_PlayerLegsYawFromMovement takes the reversed move while running backwards: the move handed in points back then)
+	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off + (ps.pm_flags & PMF_BACKWARDS_RUN ? 180.0f : 0.0f));
 	const vec3_t move = { cosf(move_yaw), sinf(move_yaw), 0.0f };
 	// (the swing limits stay a run's 60: legs a run had turned further come round at the turning rate, not in one frame)
 	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
