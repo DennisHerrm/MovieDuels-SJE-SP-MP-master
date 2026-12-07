@@ -4648,7 +4648,7 @@ static QINLINE void G_SetViewLock(const gentity_t* self, vec3_t impact_pos, vec3
 	//Since this is the only function that sets/unsets these flags.  We need to clear them
 	//all before messing with them.  Otherwise we end up with all the flags piling up until
 	//they are cleared.
-	self->client->ps.userInt1 = 0;
+	self->client->ps.stats[STAT_VIEWLOCK] = 0;
 
 	if (VectorCompare(impact_normal, vec3_origin)
 		|| self->client->ps.saberInFlight)
@@ -4671,20 +4671,20 @@ static QINLINE void G_SetViewLock(const gentity_t* self, vec3_t impact_pos, vec3
 
 	if (cross[0] > 0)
 	{
-		self->client->ps.userInt1 |= LOCK_UP;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_UP;
 	}
 	else if (cross[0] < 0)
 	{
-		self->client->ps.userInt1 |= LOCK_DOWN;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_DOWN;
 	}
 
 	if (cross[2] > 0)
 	{
-		self->client->ps.userInt1 |= LOCK_RIGHT;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_RIGHT;
 	}
 	else if (cross[2] < 0)
 	{
-		self->client->ps.userInt1 |= LOCK_LEFT;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_LEFT;
 	}
 
 	//Movement lock
@@ -4694,30 +4694,30 @@ static QINLINE void G_SetViewLock(const gentity_t* self, vec3_t impact_pos, vec3
 	if (DotProduct(length, forward) < 0)
 	{
 		//lock backwards
-		self->client->ps.userInt1 |= LOCK_MOVEBACK;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVEBACK;
 	}
 	else if (DotProduct(length, forward) > 0)
 	{
 		//lock forwards
-		self->client->ps.userInt1 |= LOCK_MOVEFORWARD;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVEFORWARD;
 	}
 
 	if (DotProduct(length, right) < 0)
 	{
-		self->client->ps.userInt1 |= LOCK_MOVELEFT;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVELEFT;
 	}
 	else if (DotProduct(length, right) > 0)
 	{
-		self->client->ps.userInt1 |= LOCK_MOVERIGHT;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVERIGHT;
 	}
 
 	if (DotProduct(length, up) > 0)
 	{
-		self->client->ps.userInt1 |= LOCK_MOVEDOWN;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVEDOWN;
 	}
 	else if (DotProduct(length, up) < 0)
 	{
-		self->client->ps.userInt1 |= LOCK_MOVEUP;
+		self->client->ps.stats[STAT_VIEWLOCK] |= LOCK_MOVEUP;
 	}
 }
 
@@ -13605,7 +13605,7 @@ finalUpdate:
 
 	if (self->client->viewLockTime < level.time)
 	{
-		self->client->ps.userInt1 = 0;
+		self->client->ps.stats[STAT_VIEWLOCK] = 0;
 	}
 
 	if (clientOverride)

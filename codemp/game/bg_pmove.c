@@ -20664,11 +20664,11 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 		return;
 	}
 
-	if (ps->userInt1)
+	if (ps->stats[STAT_VIEWLOCK])
 	{
 		short angle = 0;
 		//have some sort of lock in place
-		if (ps->userInt1 & LOCK_UP)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_UP)
 		{
 			temp = cmd->angles[PITCH] + ps->delta_angles[PITCH];
 			angle = ANGLE2SHORT(ps->viewangles[PITCH]);
@@ -20681,7 +20681,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_DOWN)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_DOWN)
 		{
 			temp = cmd->angles[PITCH] + ps->delta_angles[PITCH];
 			angle = ANGLE2SHORT(ps->viewangles[PITCH]);
@@ -20694,7 +20694,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_RIGHT)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_RIGHT)
 		{
 			temp = cmd->angles[YAW] + ps->delta_angles[YAW];
 			angle = ANGLE2SHORT(ps->viewangles[YAW]);
@@ -20707,7 +20707,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 			}
 		}
 
-		if (ps->userInt1 & LOCK_LEFT)
+		if (ps->stats[STAT_VIEWLOCK] & LOCK_LEFT)
 		{
 			temp = cmd->angles[YAW] + ps->delta_angles[YAW];
 			angle = ANGLE2SHORT(ps->viewangles[YAW]);
@@ -21702,7 +21702,7 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 	//that would not be the correct predicted value.
 	ps->speed = ps->basespeed;
 
-	if (ps->userInt1)
+	if (ps->stats[STAT_VIEWLOCK])
 	{
 		ps->speed = 0;
 	}

@@ -792,7 +792,10 @@ typedef enum {
 	STAT_AMMOPOOL,
 	STAT_SABER_WEAR,		//breakable saber staffs: 0-100 wear (101: broken by a heavy hit)
 	STAT_AIR,				// air left under water for the breath bar: 0 = breathing, else 1 + tenths of seconds (0..120) (DH 2026-10-25)
-	STAT_WEAPONS2 = 14		// owned weapons 32-63 (msg.cpp sends it in 32 bits like STAT_WEAPONS), see BG_HasWeapon
+	STAT_WEAPONS2 = 14,		// owned weapons 32-63 (msg.cpp sends it in 32 bits like STAT_WEAPONS), see BG_HasWeapon
+	STAT_VIEWLOCK = 15		// LOCK_* view / move lock bits (q_shared.h; saber impact, grip, stasis...). They were in ps.userInt1, which
+							// goes to the clients in 1 bit: the prediction lost every lock but LOCK_RIGHT (camera jerks, moving
+							// while the server held the player still). A stat goes out in 16 bits with the programs as they are.
 } statIndex_t;
 
 // playerState_t->persistant[] indexes
