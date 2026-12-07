@@ -2202,6 +2202,7 @@ void CG_MDWheel_Cancel(void);
 qboolean CG_MDWheel_KeyEvent(int key, qboolean down);
 qboolean CG_MDWheel_MouseEvent(int x, int y);
 void CG_DrawMDWheel(void);
+qboolean CG_VoipSpeaking(int clientNum); // (DH 2026-12-07) voice chat, cg_draw.c
 void CG_EventHandling(int type);
 void CG_SetScoreSelection(void* p);
 void CG_BuildSpectatorString(void);
