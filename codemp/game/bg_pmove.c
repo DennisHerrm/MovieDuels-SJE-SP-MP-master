@@ -21528,6 +21528,11 @@ static void PM_AdjustAttackStates(pmove_t* pmove)
 
 static void PM_CmdForRoll(playerState_t* ps, const int anim, usercmd_t* p_Cmd)
 {
+	// Check the argument, not the global pm (stale outside Pmove, e.g. when called from ClientThink).
+	if (!ps)
+	{
+		return;
+	}
 	// (was server only: the client's prediction kept the flag until the next snapshot, and the saber and roll checks
 	// that read it predicted the roll as still running)
 	if (ps->userInt3 & 1 << FLAG_DODGEROLL)

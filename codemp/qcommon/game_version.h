@@ -42,8 +42,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define VERSION_MINOR_RELEASE		12  // Build month
 #define VERSION_INTERNAL_BUILD		02  // Build number
 
-#define VERSION_STRING				"Day-07,Month-12,Year-26,BuildNum-02" // build date
-#define VERSION_STRING_DOTTED		"Day-07.Month-12.Year-26.BuildNum-02" // build date
+#define VERSION_STRING				"Day-08,Month-12,Year-26,BuildNum-02" // build date
+#define VERSION_STRING_DOTTED		"Day-08.Month-12.Year-26.BuildNum-02" // build date
 #if defined(_DEBUG)
 #define	JK_VERSION		"(debug)MovieDuels-MP-Update-9: " VERSION_STRING_DOTTED
 #define JK_VERSION_OLD	"(debug)MovieDuels-MP-Update-9: " VERSION_STRING_DOTTED

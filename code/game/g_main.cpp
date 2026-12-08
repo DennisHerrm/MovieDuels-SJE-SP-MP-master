@@ -1138,6 +1138,7 @@ int giMapChecksum;
 SavedGameJustLoaded_e g_eSavedGameJustLoaded;
 qboolean g_qbLoadTransition = qfalse;
 extern void WP_RepulseClearPending();
+extern void G_FighterRoute_Load();
 
 static void InitGame(const char* mapname, const char* spawntarget, const int checkSum, const char* entities,
 	const int levelTime,
@@ -1234,7 +1235,6 @@ static void InitGame(const char* mapname, const char* spawntarget, const int che
 
 	Rail_Initialize();
 	Troop_Initialize();
-	extern void G_FighterRoute_Load();
 	G_FighterRoute_Load(); // the ships' route on an MP space map (AI_Fighter.cpp)
 
 	player = &g_entities[0];

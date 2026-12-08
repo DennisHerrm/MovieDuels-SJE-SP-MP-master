@@ -593,10 +593,10 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_drawHUD, "cg_drawHUD", "1", 0 },
 	{ &cg_drawTimer, "cg_drawTimer", "0", CVAR_ARCHIVE },
 	{ &cg_drawFPS, "cg_drawFPS", "0", CVAR_ARCHIVE },
-	{ &cg_clothForcePush, "cg_clothForcePush", "1", CVAR_ARCHIVE },	// force push/pull blows capes and robes (0 = off, 2 = twice as strong)
-	{ &cg_clothExplosion, "cg_clothExplosion", "1", CVAR_ARCHIVE },	// explosions blow capes and robes (0 = off, 2 = twice as strong)
-	{ &cg_clothMapExplosion, "cg_clothMapExplosion", "1", CVAR_ARCHIVE },	// the map's explosions (crates, barrels, breakables) blow capes and robes (0 = off, 2 = twice as strong)
-	{ &cg_clothFans, "cg_clothFans", "1", CVAR_ARCHIVE },	// the map's pushers (jump pads, air streams) blow capes and robes (0 = off, 2 = stream twice as far ahead of the push)
+	{ &cg_clothForcePush, "cg_clothForcePush", "2", CVAR_ARCHIVE },	// force push/pull blows capes and robes (0 = off, 2 = twice as strong)
+	{ &cg_clothExplosion, "cg_clothExplosion", "2", CVAR_ARCHIVE },	// explosions blow capes and robes (0 = off, 2 = twice as strong)
+	{ &cg_clothMapExplosion, "cg_clothMapExplosion", "2", CVAR_ARCHIVE },	// the map's explosions (crates, barrels, breakables) blow capes and robes (0 = off, 2 = twice as strong)
+	{ &cg_clothFans, "cg_clothFans", "2", CVAR_ARCHIVE },	// the map's pushers (jump pads, air streams) blow capes and robes (0 = off, 2 = stream twice as far ahead of the push)
 	{ &cg_traceCull, "cg_traceCull", "1", CVAR_ARCHIVE },	// cgame traces skip entities their move can't reach (0 = test them all, as before)
 	{ &cg_drawSnapshot, "cg_drawSnapshot", "0", CVAR_ARCHIVE },
 	{ &cg_drawAmmoWarning, "cg_drawAmmoWarning", "1", CVAR_ARCHIVE },

@@ -475,6 +475,8 @@ qboolean G_IsOutcastSPMap(const char* mapname)
 	return qfalse;
 }
 
+extern void G_FighterRoute_Load(void);
+extern void Pilot_Reset(void);
 void G_InitGame(int levelTime, int randomSeed, int restart)
 {
 	int i = 0;
@@ -898,9 +900,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	// general initialization
 	G_FindTeams();
 
-	extern void G_FighterRoute_Load(void);
 	G_FighterRoute_Load(); // the ships' route on a space map, the AI pilots' bookkeeping (ai_fighter.c)
-	extern void Pilot_Reset(void);
 	Pilot_Reset(); // the swoop pilots' bookkeeping (AI_Vehicle.c)
 
 	// make sure we have flags for CTF, etc
@@ -4661,6 +4661,9 @@ static qboolean G_SprintReallyMoves(const gentity_t* ent)
 	return moves;
 }
 
+extern void WP_RagHeldExpire(void);
+extern void G_FighterRoute_Frame(void);
+extern void Pilot_Update(void);
 void G_RunFrame(const int levelTime)
 {
 	int i = 0;
@@ -4796,11 +4799,8 @@ void G_RunFrame(const int levelTime)
 	level.previousTime = level.time;
 	level.time = levelTime;
 	G_Pazaak_RunFrame();
-	extern void WP_RagHeldExpire(void);
 	WP_RagHeldExpire(); // a body no longer held by Force Grip / Grasp: its clients' ragdoll lets go (w_force.c)
-	extern void G_FighterRoute_Frame(void);
 	G_FighterRoute_Frame(); // AI pilots for the empty ships, ship_wp_show (ai_fighter.c)
-	extern void Pilot_Update(void);
 	Pilot_Update(); // free swoops for the swoop pilots, fly-by sounds (AI_Vehicle.c)
 
 	if (level.gametype == GT_SINGLE_PLAYER) // (DH 2026-11-02: also at g_allowNPC 0, the needed NPCs walk)
