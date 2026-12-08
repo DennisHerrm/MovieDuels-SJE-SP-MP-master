@@ -1513,6 +1513,12 @@ static void CG_KillLoopSounds_f(void) {
 		CG_S_StopLoopingSound(trackerent->currentState.number, -1);
 }
 
+// Missions: a script's SET_CONSOLE_COMMAND "soundstop" (SP ran it on the player's console, e.g. the end of md_boh) -
+// every sound and the music stop
+static void CG_SoundStop_f(void) {
+	trap->SendConsoleCommand("soundstop\n");
+}
+
 static void CG_RestoreClientGhoul_f(void) {
 	const int			argNum = trap->Cmd_Argc();
 	qboolean	IRCG = qfalse;
@@ -1844,6 +1850,7 @@ static serverCommand_t	commands[] = {
 	{ "sb",					CG_SiegeBriefingDisplay_f },
 	{ "scl",				CG_SiegeClassSelect_f },
 	{ "scores",				CG_ParseScores },
+	{ "soundstop",			CG_SoundStop_f },
 	{ "spc",				CG_SiegeProfileMenu_f },
 	{ "sxd",				CG_ParseSiegeExtendedData },
 	{ "tchat",				CG_Chat_f },

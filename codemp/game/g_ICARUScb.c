@@ -8759,6 +8759,47 @@ static void Q3_SetAnimSpeedForced(gentity_t* ent, const float speed, const qbool
 	}
 }
 
+// SET_CONSOLE_COMMAND (SP runs the text on the player's console). MP runs nothing a script names on anybody's console;
+// the two things the mission scripts use it for are done for everybody instead: the weather ("set r_weather 2; r_weather"
+// - the server weather of that number, g_weather.c) and "soundstop" (every client stops its sounds and the music)
+static void Q3_ConsoleCommandMP(const char* text)
+{
+	extern qboolean G_WeatherSetWord(const char* arg);
+	static const char weatherCvar[] = "r_weather ";
+	const char* weather = Q_stristr(text, weatherCvar);
+	qboolean known = qfalse;
+
+	if (weather)
+	{
+		char number[8] = { 0 };
+		size_t length = 0;
+
+		weather += sizeof weatherCvar - 1;
+		while (*weather == ' ')
+		{
+			weather++;
+		}
+		while (weather[length] >= '0' && weather[length] <= '9' && length < sizeof number - 1)
+		{
+			number[length] = weather[length];
+			length++;
+		}
+		if (length)
+		{
+			known = G_WeatherSetWord(number);
+		}
+	}
+	if (Q_stristr(text, "soundstop"))
+	{
+		trap->SendServerCommand(-1, "soundstop");
+		known = qtrue;
+	}
+	if (!known)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_Set: SET_CONSOLE_COMMAND \"%s\" is not run in MP\n", text);
+	}
+}
+
 // SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
 // it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
 // /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
@@ -10363,8 +10404,12 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 
+	case SET_CONSOLE_COMMAND:
+		Q3_ConsoleCommandMP(data);
+		break;
+
 	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock,
-	// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
+	// Vader's breath cvars, Boba's jetpack flames
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
 	case SET_NO_SABER_RETURN:
@@ -10372,7 +10417,6 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	case SET_VADERBREATH:
 	case SET_VADERDAMAGEDBREATH:
 	case SET_BOBA_JET_PACK:
-	case SET_CONSOLE_COMMAND:
 		break;
 
 		// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
