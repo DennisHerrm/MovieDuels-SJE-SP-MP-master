@@ -4232,7 +4232,9 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				begin_frame = -1;
 			}
 
-			if (cent->currentState.torsoAnim == cent->currentState.legsAnim &&
+			// (not on a model without that bone, 2026-12-08: the frame read stayed 0, and an anim that starts at frame 0 -
+			// the mark1 droid's walk - began again at every new walk speed: it slid along in its first frame; the team)
+			if (!cent->noLumbar && cent->currentState.torsoAnim == cent->currentState.legsAnim &&
 				(ci->legsAnim != new_animation || old_speed != animSpeed))
 			{
 				//alright, we are starting an anim on the legs, and that same anim is already playing on the toro, so pick up the frame.
