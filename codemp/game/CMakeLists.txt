@@ -89,6 +89,8 @@ set(MPGameGameFiles
 	"${MPDir}/game/g_svcmds.c"
 	"${MPDir}/game/g_syscalls.c"
 	"${MPDir}/game/g_target.c"
+	"${MPDir}/game/g_things.c"
+	"${MPDir}/game/g_things.h"
 	"${MPDir}/game/g_team.c"
 	"${MPDir}/game/g_timer.c"
 	"${MPDir}/game/g_trigger.c"

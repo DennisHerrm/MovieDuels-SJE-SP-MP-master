@@ -66,6 +66,8 @@ qboolean gDuelExit = qfalse;
 
 void G_InitGame(int levelTime, int randomSeed, int restart);
 extern void G_LimbBodyReset(void); // g_limbbody.c
+extern void G_ThingsReset(void); // g_things.c
+extern qboolean G_ThingRun(gentity_t* ent);
 extern void G_CivilianThink(void);
 extern void G_CivilianReset(void);
 void G_RunFrame(int levelTime);
@@ -618,6 +620,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 
 	NPC_InitGame();
 	G_LimbBodyReset(); // (no part of the last level is a body: g_limbbody.c)
+	G_ThingsReset(); // (nor a thing somebody holds: g_things.c)
 
 	TIMER_Clear();
 
@@ -4981,6 +4984,11 @@ void G_RunFrame(const int levelTime)
 		if (ent->corpsePushUntil)
 		{// ragdoll: walking into the body pushes it (any time, Jace 2026-11-04)
 			G_CorpseTouchPush(ent);
+		}
+
+		if (G_ThingRun(ent))
+		{// a thing that is held, thrown or stacked moves by its own rules (g_things.c, DH 2026-12-08)
+			continue;
 		}
 
 		if (ent->s.eType == ET_MISSILE)

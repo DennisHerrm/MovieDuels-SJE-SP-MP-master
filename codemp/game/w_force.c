@@ -51,6 +51,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <assert.h>
 #include <qcommon/q_color.h>
 #include "bg_saga.h"
+#include "g_things.h"
 #include <qcommon/q_string.h>
 #include "bg_public.h"
 
@@ -3066,6 +3067,33 @@ static qboolean WP_GripTakeNearMP(const gentity_t* self, const vec3_t eye, const
 	return qtrue;
 }
 
+// --- DH 2026-12-08, as single player: what lies or stands in a map (g_things.c: a pick-up item, a crate, a model that
+// falls) is taken by Force Grip and Force Grasp too, when there is no one living, no part and no body to take. Held as
+// a part is held: lifted where it lay at level 1 and 2, carried with the view at level 3. ---
+
+// a thing held by Force Grip or Force Grasp, every frame it is held (the level of the power that holds it)
+static void DoGripThingMP(gentity_t* self, gentity_t* thing, const forcePowers_t forcePower)
+{
+	vec3_t eye = { 0 }, fwd = { 0 }, hand = { 0 };
+
+	VectorCopy(self->client->ps.origin, eye);
+	eye[2] += self->client->ps.viewheight;
+	AngleVectors(self->client->ps.viewangles, fwd, NULL, NULL);
+	VectorCopy(eye, hand);
+	hand[2] -= 12.0f; // (his raised hand)
+	if (!G_ThingHoldGrip(thing, self, eye, hand, fwd, self->client->ps.fd.forcePowerLevel[forcePower] > FORCE_LEVEL_2 ? qtrue : qfalse))
+	{
+		WP_ForcePowerStop(self, forcePower); // gone (picked up, broken), out of reach, behind a wall
+	}
+}
+
+// the thing near his aim, taken (NULL: there is none he can have)
+static gentity_t* WP_GripTakeThingMP(const gentity_t* self, const vec3_t eye, const vec3_t fwd)
+{
+	gentity_t* thing = G_ThingFindAim(self, eye, fwd, MAX_GRIP_DISTANCE);
+	return thing && G_ThingTake(thing, self) ? thing : NULL;
+}
+
 void ForceGrip(const gentity_t* self)
 {
 	trace_t tr = { 0 };
@@ -3166,7 +3194,19 @@ void ForceGrip(const gentity_t* self)
 	}
 	else
 	{
-		self->client->ps.fd.forceGripentity_num = ENTITYNUM_NONE;
+		const gentity_t* thing = WP_GripTakeThingMP(self, tfrom, fwd);
+		if (thing)
+		{// nobody and no body: a thing near his aim (DH 2026-12-08)
+			self->client->ps.fd.forceGripentity_num = thing->s.number;
+			self->client->gripTargetSpawn = 0;
+			self->client->ps.fd.forceGripDamageDebounceTime = 0;
+			self->client->ps.forceHandExtend = HANDEXTEND_FORCE_HOLD;
+			self->client->ps.forceHandExtendTime = level.time + 5000;
+		}
+		else
+		{
+			self->client->ps.fd.forceGripentity_num = ENTITYNUM_NONE;
+		}
 	}
 }
 int IsPressingDashButton(const gentity_t* self)
@@ -9813,6 +9853,19 @@ static void ForceGrasp(gentity_t* self)
 			G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
 			return;
 		}
+		near_ent = WP_GripTakeThingMP(self, eye, fwd);
+		if (near_ent)
+		{
+			// nor a part or a body: a thing near his aim (DH 2026-12-08)
+			WP_ForcePowerStart(self, FP_GRASP, 0);
+			self->client->graspEntityNum = near_ent->s.number + 1;
+			self->client->graspTargetSpawn = 0;
+			self->client->graspStartTime = level.time;
+			self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
+			G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+			G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
+			return;
+		}
 	}
 	if (!target || !target->client || SJE_MindImmune(target) || !SJE_ValidEnemy(self, target, FP_GRASP)
 		|| SJE_Absorbed(target, FP_GRASP, lvl))
@@ -9865,7 +9918,7 @@ static void SJE_GraspRelease(gentity_t* self)
 				VectorScale(target->client->ps.velocity, 500, target->client->ps.velocity);
 			}
 		}
-		else
+		else if (!G_ThingGripEnd(target, self)) // a held thing flies on (DH 2026-12-08)
 		{
 			G_LimbDropMP(target); // a held part flies on (DH 2026-12-03)
 		}
@@ -9891,9 +9944,10 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		WP_ForcePowerStop(self, FP_GRASP);
 		return;
 	}
-	if (target && (G_LimbIsPartMP(target) || (target->client && target->health <= 0)))
+	if (target && (G_LimbIsPartMP(target) || (target->client && target->health <= 0) || (!target->client && G_ThingInHand(self, target))))
 	{
-		// a cut-off body part or a dead body (DH 2026-12-03): held as Force Grip holds it, while the key is held
+		// a cut-off body part or a dead body (DH 2026-12-03), a thing (DH 2026-12-08): held as Force Grip holds it, while
+		// the key is held
 		if (self->s.number >= MAX_CLIENTS || self->r.svFlags & SVF_BOT)
 		{
 			// DH 2026-12-04: players only (as Force Grip's corpse branch, DoGripAction): an NPC or bot whose living
@@ -9922,6 +9976,10 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		if (G_LimbIsPartMP(target))
 		{
 			DoGripLimbMP(self, target, FP_GRASP);
+		}
+		else if (!target->client)
+		{
+			DoGripThingMP(self, target, FP_GRASP);
 		}
 		else if (G_CorpsePushable(target))
 		{
@@ -10379,7 +10437,8 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t forcePower)
 			self->client->ps.forceHandExtendTime = 0;
 		}
 
-		if (self->client->ps.fd.forceGripentity_num < ENTITYNUM_WORLD)
+		if (self->client->ps.fd.forceGripentity_num < ENTITYNUM_WORLD
+			&& !G_ThingGripEnd(&g_entities[self->client->ps.fd.forceGripentity_num], self)) // a held thing flies on (DH 2026-12-08)
 		{
 			G_LimbDropMP(&g_entities[self->client->ps.fd.forceGripentity_num]); // a held part flies on (DH 2026-12-03)
 		}
@@ -10496,6 +10555,13 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	{// a cut-off body part (DH 2026-12-03)
 		WP_ForceArcRelease(self); // (DH 2026-12-04: the arc's others go - the one they were caught with was cut, see below)
 		DoGripLimbMP(self, gripEnt, forcePower);
+		return;
+	}
+
+	if (!gripEnt->client && G_ThingInHand(self, gripEnt))
+	{// a thing (DH 2026-12-08)
+		WP_ForceArcRelease(self);
+		DoGripThingMP(self, gripEnt, forcePower);
 		return;
 	}
 
