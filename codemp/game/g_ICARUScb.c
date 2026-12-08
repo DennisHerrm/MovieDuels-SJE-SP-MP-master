@@ -10488,7 +10488,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 
-	// known, nothing in MP for them yet: saber collisions, no autoblock
+	// Known, and nothing to do for them in MP. SET_SABERCOLLISIONS (SP: the blades of two NPCs in a choreographed
+	// cutscene duel clash instead of cutting): MP blades that cross clash anyway - measured in the md_afif2 intro
+	// duel, a clash about every 1.7 s in MP and every 1.6 s in SP. SET_AUTOBLOCKING_OFF (SP: an NPC in a cutscene takes
+	// no block stance, parries and dodges nothing): that is the NPC's AI in MP, which does not run in BS_CINEMATIC
 	case SET_SABERCOLLISIONS:
 	case SET_AUTOBLOCKING_OFF:
 		break;
