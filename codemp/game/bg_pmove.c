@@ -18395,14 +18395,18 @@ static qboolean PM_InWallRunAnim(const int anim)
 }
 
 // The two-handed push on the ground (no weapon, melee or sabers off). SP ForceThrow plays BOTH_DUAL_PUSH there and
-// Galen Marek's own BOTH_DUAL_PUSH_GALEN with the animation styles on; MP plays BOTH_2HANDPUSH, so only the Galen
-// style gets his version here (when the anim set has it).
+// Galen Marek's own BOTH_DUAL_PUSH_GALEN with the animation styles on. MP played Raven's BOTH_2HANDPUSH, another clip:
+// that one stays only for an anim set without SP's.
 static int PM_TwoHandedPushAnim(void)
 {
 	if (PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isGalenMarek
 		&& pm->animations && pm->animations[BOTH_DUAL_PUSH_GALEN].numFrames > 0)
 	{
 		return BOTH_DUAL_PUSH_GALEN;
+	}
+	if (pm->animations && pm->animations[BOTH_DUAL_PUSH].numFrames > 0)
+	{
+		return BOTH_DUAL_PUSH;
 	}
 	return BOTH_2HANDPUSH;
 }
