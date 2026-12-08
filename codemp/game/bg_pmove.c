@@ -16286,6 +16286,8 @@ static void PM_JumpIntoAirLoop(void)
 	PM_SetAnim(parts, loop_base, SETANIM_FLAG_OVERRIDE);
 }
 
+static int pm_rollCmdAnim = -1; // the roll clip whose move command PmoveSingle put into pm->cmd in this move, or -1
+
 static void PM_Footsteps(void)
 {
 	float bobmove = 0.0f;
@@ -16316,6 +16318,12 @@ static void PM_Footsteps(void)
 	if (PM_InKnockDown(pm->ps) || BG_InRoll(pm->ps, pm->ps->legsAnim))
 	{
 		//don't interrupt knockdowns with footstep stuff.
+		return;
+	}
+	if (pm_rollCmdAnim != -1 && pm->ps->legsAnim == pm_rollCmdAnim)
+	{// The roll's hold has run out in this move: pm->cmd still holds the roll's own move command (PM_CmdForRoll), not
+		// the player's keys. MP started the run with it for one move, also when he stood after the roll. SP goes from
+		// the roll to the stand, or to the gait of the keys he holds - as the next move does here.
 		return;
 	}
 
@@ -25515,6 +25523,7 @@ static void PmoveSingle(pmove_t* pmove)
 		pm->cmd.buttons &= ~BUTTON_GRAPPLE;
 	}
 
+	pm_rollCmdAnim = -1;
 	if (BG_InRoll(pm->ps, pm->ps->legsAnim))
 	{
 		//can't roll unless you're able to move normally
@@ -25523,7 +25532,10 @@ static void PmoveSingle(pmove_t* pmove)
 #else
 		if (!(cgs.dmflags & DF_JK2ROLL))
 #endif
+		{
 			PM_CmdForRoll(pm->ps, pm->ps->legsAnim, &pm->cmd);
+			pm_rollCmdAnim = pm->ps->legsAnim; // (PM_Footsteps: pm->cmd holds the roll's move command in this move)
+		}
 	}
 
 	PM_CmdForSaberMoves(&pm->cmd);
