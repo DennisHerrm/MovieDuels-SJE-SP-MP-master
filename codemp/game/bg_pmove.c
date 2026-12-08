@@ -16088,10 +16088,12 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 }
 
 // SP PM_AimedWeaponGaitAnim: the weapon gaits of 26.11.2026 hold the gun aimed forward (the old jog / grenade clips
-// hold it at rest)
+// hold it at rest). These clips themselves, as in SP: a figure's own version of one (the battle droid's
+// BOTH_WALK_BLASTER_BDROID / BOTH_WALK_PISTOL_BDROID) is no aimed gait there - its upper body keeps the weapon's pose
+// over the walking legs. MP counted the own versions in and played the droid's walk on its whole body.
 static qboolean PM_AimedWeaponGaitAnim(const int anim)
 {
-	switch (BG_UnstyleAnim(anim))
+	switch (anim)
 	{
 	case BOTH_RUN_BLASTER:
 	case BOTH_RUN_DOUBLE_PISTOL:
@@ -18569,7 +18571,15 @@ static int PM_SPGunTorsoPoseFor(const int legsAnim)
 	{
 		return aim;
 	}
-	return PM_RunningAnim(legsAnim) ? legsAnim : rest;
+	if (PM_RunningAnim(legsAnim))
+	{
+		return legsAnim;
+	}
+	if (rest == TORSO_WEAPONREST3 && pm->cmd.buttons & BUTTON_WALKING)
+	{// SP (the blaster's group): with the walk key held the rifle is carried in TORSO_WEAPONIDLE3, not in the rest pose
+		return TORSO_WEAPONIDLE3;
+	}
+	return rest;
 }
 
 static int PM_SPGunTorsoPose(void)
