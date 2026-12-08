@@ -699,6 +699,7 @@ typedef struct clientPersistant_s
 	bclass_t nextaccountclass;
 	int botmodelscale; // was qboolean, needs to store BOTZIZE_* integer values
 	int animStyle; // SP animation style of the model (animStyle_t), copied into ps.animStyle at spawn
+	char saberStylesModel[MAX_QPATH]; // the model the character saber styles were set for (a new one starts in its start style)
 
 	qboolean MovieDuels_Clientplugin;
 
@@ -838,6 +839,8 @@ struct gclient_s
 	int saberBlasterLockEnemy; // SS_BLASTER: saberlock enemy before this Pmove (lock shot target)
 	int saberStylesKnown; // SS_BLASTER: 1 << SS_ bit per saber style this NPC / bot may use (NPC file saberStyle lines,
 	// bot class); only enforced (G_ValidSaberStyle) when it holds SS_BLASTER, so other NPCs keep MD's behaviour
+	qboolean saberStylesOwn; // saberStylesKnown holds the styles of the client's character (g_saberstyles.h, as SP's
+	// character menu): enforced too (G_ValidSaberStyle), 2026-12-08
 
 	int legsAnimExecute;
 	int torsoAnimExecute;
@@ -1557,6 +1560,7 @@ qboolean G_PlayerHasCustomSkeleton(gentity_t* ent);
 // MovieDuels animation style (g_main.c / g_client.c)
 extern int g_mdAnimStyleActive;				// 1 = Master style in force for this map (g_animationStyleActive), 0 = Classic
 void G_SetClientAnimStyle(gentity_t* ent);
+void G_ApplyCharacterSaberStyles(gentity_t* ent); // the saber styles of the client's character, as SP (g_client.c)
 animation_t* G_EntAnims(const gentity_t* ent); // g_utils.c: the anim table this entity plays (its style's copy of the Master set)
 int G_AnimStyleFromCSName(const char* name);	// "CS_MACE_WINDU" / "mace_windu" -> ANIMSTYLE_*, -1 when unknown
 int G_NPCAnimStyle(const char* model, int parsed);	// an NPC's style: its NPC file's line, else its model's (DH 2026-11-02)	// the client's animation style for its model / the solo player's menu choice

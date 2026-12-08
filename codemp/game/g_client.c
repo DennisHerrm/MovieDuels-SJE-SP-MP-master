@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_classmodels.h" // model -> bot class + scale table
 #include "bg_classmodel.h" // SJE->MD parity (2026-10-13): BG_ClassModelIndex, BG_ModelBlocked (shared with the ui)
 #include "g_animstyles.h" // model -> SP animation style table
+#include "g_saberstyles.h" // model -> the saber styles of its character (start style, styles it may use)
 #include "qcommon/md_animstyle_sets.h" // model.glm's humanoid set -> animation style (2026-11-22)
 #include "g_pazaak.h"
 #include "ghoul2/G2.h"
@@ -3560,6 +3561,171 @@ int G_NPCAnimStyle(const char* model, const int parsed)
 	return G_AnimStyleForModel(model);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The saber styles of the client's character, as SP (DH 2026-12-08). SP's character menu gives every character the
+// style it starts in and the styles it may use (Dooku 4 and 5, Yoda 5 only, Luke 1 to 3, Vader 1 to 4...). MP gave
+// everybody the styles 1 to 5, so Dooku and Yoda showed their own attacks after four style switches only.
+// Table: g_saberstyles.h (the menu characters). Only with one normal saber in hand: two sabers, staffs and backhand
+// sabers have their style from the saber, as before. Off with g_characterSaberStyles 0, and in Siege (class styles).
+// ---------------------------------------------------------------------------------------------------------------------
+extern qboolean BG_SaberIsCrossguard(const saberInfo_t* saber); // bg_saberLoad.c
+extern qboolean WP_SaberStyleValidForSaber(const saberInfo_t* saber1, const saberInfo_t* saber2, int saberHolstered, int saberAnimLevel);
+
+static qboolean G_CharacterSaberStyles(const gentity_t* ent, const char* model, int* startStyle, int* styleBits)
+{
+	char clean[MAX_QPATH] = { 0 }, folder[MAX_QPATH] = { 0 }, saberName[MAX_QPATH] = { 0 };
+	const saberInfo_t* saber1 = &ent->client->saber[0];
+	const modelSaberStyles_t* found = NULL;
+	int n = 0;
+
+	if (!g_characterSaberStyles.integer || level.gametype == GT_SIEGE || !model || !model[0])
+	{
+		return qfalse;
+	}
+	if (!saber1->model[0] || ent->client->saber[1].model[0]
+		|| (saber1->numBlades != 1 && !BG_SaberIsCrossguard(saber1))
+		|| saber1->saberFlags & SFL_TWO_HANDED
+		|| saber1->type == SABER_SINGLE_BACKHAND || saber1->type == SABER_SINGLE_ASBACKHAND)
+	{
+		return qfalse;
+	}
+	for (const char* s = model; *s && n < (int)sizeof clean - 1; s++)
+	{
+		const char c = *s;
+		if (Q_IsColorString(s))
+		{
+			s++;
+			continue;
+		}
+		clean[n++] = c;
+	}
+	clean[n] = 0;
+	Q_strncpyz(folder, clean, sizeof folder);
+	{
+		char* slash = strchr(folder, '/');
+		if (slash)
+		{
+			*slash = 0;
+		}
+	}
+	// the saber's name as the table has it: MP's sabers are mostly the SP saber with "_mp" on the end
+	Q_strncpyz(saberName, ent->client->pers.saber1, sizeof saberName);
+	{
+		const int len = (int)strlen(saberName);
+		if (len > 3 && !Q_stricmp(saberName + len - 3, "_mp"))
+		{
+			saberName[len - 3] = 0;
+		}
+	}
+	// the exact model string, else its folder; of several entries the one with this saber, else the first
+	for (int pass = 0; pass < 2 && !found; pass++)
+	{
+		const char* wanted = pass == 0 ? clean : folder;
+
+		for (int i = 0; i < (int)ARRAY_LEN(modelSaberStyles); i++)
+		{
+			if (Q_stricmp(modelSaberStyles[i].model, wanted))
+			{
+				continue;
+			}
+			if (!found)
+			{
+				found = &modelSaberStyles[i];
+			}
+			if (modelSaberStyles[i].saber[0] && !Q_stricmp(modelSaberStyles[i].saber, saberName))
+			{
+				found = &modelSaberStyles[i];
+				break;
+			}
+		}
+	}
+	if (!found)
+	{
+		return qfalse;
+	}
+	*startStyle = found->startStyle;
+	*styleBits = found->styleBits;
+	return qtrue;
+}
+
+// Sets the client's styles from his character: at every spawn, and when he picks another model. A new character
+// starts in its own start style; the same character keeps the style he switched to, as long as it is one of its own.
+void G_ApplyCharacterSaberStyles(gentity_t* ent)
+{
+	char userinfo[MAX_INFO_STRING] = { 0 };
+	const char* model = NULL;
+	int startStyle = 0, styleBits = 0;
+	gclient_t* client = NULL;
+
+	if (!ent || !ent->client || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS)
+	{
+		return;
+	}
+	client = ent->client;
+	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+	model = Info_ValueForKey(userinfo, "model");
+
+	if (client->saberStylesKnown & 1 << SS_BLASTER)
+	{// Kyle's / Cal's bot style set (Medium and Blaster) stays
+		client->saberStylesOwn = qfalse;
+		return;
+	}
+	if (!G_CharacterSaberStyles(ent, model, &startStyle, &styleBits))
+	{
+		if (client->saberStylesOwn)
+		{
+			client->saberStylesKnown = 0;
+		}
+		client->saberStylesOwn = qfalse;
+		client->pers.saberStylesModel[0] = 0;
+		return;
+	}
+	client->saberStylesOwn = qtrue;
+	client->saberStylesKnown = styleBits;
+
+	{
+		const int now = client->ps.fd.saberAnimLevel;
+		const qboolean sameCharacter = !Q_stricmp(client->pers.saberStylesModel, model) ? qtrue : qfalse;
+		int style = startStyle;
+
+		if (sameCharacter && now >= SS_FAST && now <= SS_TAVION && styleBits & 1 << now)
+		{
+			style = now;
+		}
+		if (!WP_SaberStyleValidForSaber(&client->saber[0], &client->saber[1], client->ps.saberHolstered, style))
+		{// the saber in hand forbids it (a saber of another character): a style both allow, else what the saber allows
+			int valid = 0;
+
+			for (int s = SS_FAST; s <= SS_TAVION && !valid; s++)
+			{
+				if (styleBits & 1 << s
+					&& WP_SaberStyleValidForSaber(&client->saber[0], &client->saber[1], client->ps.saberHolstered, s))
+				{
+					valid = s;
+				}
+			}
+			if (!valid)
+			{
+				client->saberStylesOwn = qfalse;
+				client->saberStylesKnown = 0;
+				client->pers.saberStylesModel[0] = 0;
+				return;
+			}
+			style = valid;
+		}
+		Q_strncpyz(client->pers.saberStylesModel, model, sizeof client->pers.saberStylesModel);
+		if (style != now)
+		{
+			client->sess.saberLevel = style;
+			client->ps.fd.saber_anim_levelBase = client->saberCycleQueue = style;
+			if (client->ps.weaponTime <= 0)
+			{// not in a swing: now. Else it is taken from the queue when the swing is over, as a style switch is
+				client->ps.fd.saberAnimLevel = client->ps.fd.saberDrawAnimLevel = style;
+			}
+		}
+	}
+}
+
 void G_SetClientAnimStyle(gentity_t* ent)
 {
 	char userinfo[MAX_INFO_STRING] = { 0 };
@@ -3699,6 +3865,7 @@ static void G_AssignClassAndScaleFromModel(gentity_t* ent, const int clientNum, 
 	client->ps.botclass = client->pers.nextbotclass; // BG_PlayerStateToEntityState(ExtraPolate) copies ps.botclass into s.botclass every frame: without this the class was 0 for clients
 	client->pers.animStyle = G_AnimStyleForClient(ent, model); // the SP animation style (g_animstyles.h / the solo player's menu choice)
 	client->ps.animStyle = client->pers.animStyle;
+	G_ApplyCharacterSaberStyles(ent); // another character: its saber styles, as SP
 #ifdef _DEBUG
 	Com_Printf("SERVER: Assigned nextbotclass %d to client %d\n", client->pers.nextbotclass, clientNum);
 #endif
@@ -5824,6 +5991,8 @@ spawn_done:
 	{
 		client->saberStylesKnown = 1 << SS_MEDIUM | 1 << SS_BLASTER;
 	}
+	// the saber styles of the character, as SP (the memset above cleared the set)
+	G_ApplyCharacterSaberStyles(ent);
 	client->accuracy_hits = accuracy_hits;
 	client->accuracy_shots = accuracy_shots;
 	client->lastkilled_client = -1;
