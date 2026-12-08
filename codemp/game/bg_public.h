@@ -464,6 +464,7 @@ typedef struct animation_s {
 int BG_StyleAnim(int animStyle, const animation_t* animations, int anim);
 animation_t* BG_StyledAnims(animation_t* animations, int animStyle); // a style's copy of the Master set (2026-11-22)
 qboolean BG_IsHumanoidAnims(const animation_t* animations);          // the Master set or a style's copy of it
+qboolean BG_StyledAnimIsOwn(const animation_t* animations, int anim); // a style's copy plays its set's own frames for anim (SP G_AnimSetHasOwnVersion)
 void BG_ResetStyledAnims(void);
 void BG_KeepStyleAnim(int anim); // an anim chosen by ported SP style code: BG_StyleAnim leaves it alone this pmove (-1 clears)
 int BG_StyleSaberAnimToBase(int anim, int saberAnimLevel); // a character's own anim -> the base anim it replaces (SP PM_StyleSaberAnimToBase + BG_StyleAnim's)

@@ -8157,6 +8157,18 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 	return bgStyledAnims[animStyle];
 }
 
+// SP G_AnimSetHasOwnVersion: does this table play its own version of anim - a style's copy of the Master set
+// (BG_StyledAnims) whose set's NAME_SET took the base anim's place, so other frames than the Master set's? The Master
+// set itself, another skeleton's table and a set without the anim: no.
+qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
+{
+	if (!animations || anim < 0 || anim >= MAX_ANIMATIONS || animations == bgHumanoidAnimations || !BG_IsHumanoidAnims(animations))
+	{
+		return qfalse;
+	}
+	return animations[anim].numFrames > 0 && animations[anim].firstFrame != bgHumanoidAnimations[anim].firstFrame ? qtrue : qfalse;
+}
+
 // The anim this style plays for anim (anim itself when the style has no version of it, or the set lacks the frames)
 int BG_StyleAnim(const int animStyle, const animation_t* animations, const int anim)
 {

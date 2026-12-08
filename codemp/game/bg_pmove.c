@@ -15861,10 +15861,18 @@ static qboolean PM_SPHasAnim(const int anim)
 	return pm->animations && anim >= 0 && anim < MAX_ANIMATIONS && pm->animations[anim].numFrames > 0 ? qtrue : qfalse;
 }
 
-// SP G_AnimSetHasOwnVersion: the character's style has its own version of this anim (BG_SetAnim plays it for the base)
+// SP G_AnimSetHasOwnVersion: the character's style has its own version of this anim - by its id (the older style anims,
+// BG_SetAnim plays it for the base) or in its style's copy of the Master set (the sets' versions merged in on
+// 2026-11-22, BOTH_RUNSTRAFE_LEFT1_ANI ...: the copy has their frames under the base id). The second was not asked: a
+// figure with side steps of its own (Anakin, Cal, Dooku, Luke, Maul, Obi-Wan ep. 3, Kylo, Rey, Vader, Yoda) took the
+// general saber side step with the saber lit, and Starkiller's own saber side steps were not seen (DH 2026-12-08)
 static qboolean PM_SPStyleHasOwnVersion(const int anim)
 {
-	return pm->animations && BG_StyleAnim(pm->ps->animStyle, pm->animations, anim) != anim ? qtrue : qfalse;
+	if (!pm->animations)
+	{
+		return qfalse;
+	}
+	return BG_StyleAnim(pm->ps->animStyle, pm->animations, anim) != anim || BG_StyledAnimIsOwn(pm->animations, anim) ? qtrue : qfalse;
 }
 
 // SP PM_StrafeLegsAnim: moving only sideways - A or D alone, or a move nearly square to the facing - plays a side step:
