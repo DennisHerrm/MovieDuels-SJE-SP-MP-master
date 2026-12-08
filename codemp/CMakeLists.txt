@@ -468,8 +468,9 @@ if(BuildMPEngine)
 		)
 	source_group("client" FILES ${MPEngineClientFiles})
 	set(MPEngineFiles ${MPEngineFiles} ${MPEngineClientFiles})
-	# voice chat (cl_voip.cpp): Opus codec + RNNoise noise suppression (lib/opus, lib/rnnoise)
-	set(MPEngineLibraries ${MPEngineLibraries} bundled_opus bundled_rnnoise)
+	# voice chat (cl_voip.cpp): Opus codec + RNNoise noise suppression + SpeexDSP echo cancellation (lib/opus,
+	# lib/rnnoise, lib/speexdsp)
+	set(MPEngineLibraries ${MPEngineLibraries} bundled_opus bundled_rnnoise bundled_speexdsp)
 
 	set(MPEngineRatlFiles
 		"${SharedDir}/Ratl/bits_vs.h"
