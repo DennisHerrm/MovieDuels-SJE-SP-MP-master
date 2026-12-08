@@ -739,6 +739,17 @@ static int PM_FistsStandAnim(void)
 	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_STAND6;
 }
 
+extern int PM_irand_timesync(int val1, int val2);
+
+// The back flip of a jump backwards: SP picks one of the three by chance (PM_PickAnim), of those the set has. MP
+// always took the first. (The same draw in the client's prediction as on the server.)
+static int PM_BackFlipAnim(void)
+{
+	const int anim = BOTH_FLIP_BACK1 + PM_irand_timesync(0, 2);
+
+	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_FLIP_BACK1;
+}
+
 // A weapon pose on the torso, the character's own version of it. Already in that one: nothing - the callers compare
 // the torso anim with the plain pose, and setting it again would start it again every frame. (An anim the torso or
 // the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
@@ -7540,13 +7551,13 @@ static qboolean pm_check_jump(void)
 					&& saber1 && !saber2 && pm->ps->fd.saberAnimLevel == SS_DUAL)
 				{
 					vertPush = JUMP_VELOCITY;
-					anim = BOTH_FLIP_BACK1;
+					anim = PM_BackFlipAnim();
 					PM_AddFatigue(pm->ps, FATIGUE_BACKFLIP_ATARU);
 				}
 				else if (allowFlips && BG_EnoughForcePowerForMove(FATIGUE_BACKFLIP, isPlayer))
 				{
 					vertPush = JUMP_VELOCITY;
-					anim = BOTH_FLIP_BACK1;
+					anim = PM_BackFlipAnim();
 					PM_AddFatigue(pm->ps, FATIGUE_BACKFLIP);
 				}
 			}

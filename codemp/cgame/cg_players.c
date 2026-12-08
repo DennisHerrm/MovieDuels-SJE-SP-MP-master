@@ -19928,7 +19928,9 @@ static void SmoothTrueView(vec3_t eye_angles)
 		|| cg.predictedPlayerState.legsAnim == BOTH_ROLL_F2
 		|| BG_UnstyleAnim(cg.predictedPlayerState.legsAnim) == BOTH_FLIP_B
 		|| cg.predictedPlayerState.legsAnim == BOTH_ROLL_B
-		|| cg.predictedPlayerState.legsAnim == BOTH_FLIP_BACK1)
+		|| cg.predictedPlayerState.legsAnim == BOTH_FLIP_BACK1
+		|| cg.predictedPlayerState.legsAnim == BOTH_FLIP_BACK2
+		|| cg.predictedPlayerState.legsAnim == BOTH_FLIP_BACK3)
 	{
 		//you don't want flipping so use cg.refdef.viewangles as the view
 		use_ref_def = qtrue;
