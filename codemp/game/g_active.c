@@ -4414,6 +4414,11 @@ static void CG_BreathPuffsVader(gentity_t* ent)
 		return;
 	}
 
+	if (level.scriptVaderBreath || level.scriptVaderBreathDamaged)
+	{// SP: while a script has set its breath, the breath of normal play is off
+		return;
+	}
+
 	if (PM_CrouchAnim(client->ps.legsAnim) ||
 		PM_CrouchAnim(client->ps.torsoAnim) ||
 		PM_LungeAnim(client->ps.torsoAnim) ||
@@ -4465,6 +4470,73 @@ static void CG_BreathPuffsVader(gentity_t* ent)
 			client->VaderBreathTime = level.time + 6000; // every 6 seconds.
 		}
 	}
+}
+
+// Missions: a script's SET_VADERBREATH / SET_VADERDAMAGEDBREATH (SP CG_SetVaderBreath / CG_SetVaderBreathDamaged). While
+// a cutscene is shown, a Vader breathes every 4 seconds with the breath of his suit. SP knows its Vaders by their NPC
+// type; a player is one by his class.
+static void G_ScriptVaderBreath(gentity_t* ent, const qboolean damaged)
+{
+	gclient_t* client = ent->client;
+	const char* type = ent->NPC_type ? ent->NPC_type : "";
+	const qboolean sprinting = client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING
+		|| client->ps.PlayerEffectFlags & 1 << PEF_WEAPONSPRINTING ? qtrue : qfalse;
+	const qboolean isSuit = (ent->s.number < MAX_CLIENTS && client->pers.botclass == BCLASS_VADER)
+		|| !Q_stricmp(type, "md_vader") || !Q_stricmp(type, "md_vader_ep3") || !Q_stricmp(type, "md_vader_tv")
+		|| !Q_stricmp(type, "md_vader_anh") || !Q_stricmp(type, "md_vader_ds") || !Q_stricmp(type, "md_vad_vr") ? qtrue : qfalse;
+	const qboolean isTfu = !Q_stricmp(type, "md_vad_tfu") ? qtrue : qfalse;
+	const qboolean isBattleWorn = !Q_stricmp(type, "md_vader_bw") || !Q_stricmp(type, "md_vad2_tfu") ? qtrue : qfalse;
+	const char* sound = NULL;
+
+	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera)
+	{
+		return;
+	}
+
+	if (PM_CrouchAnim(client->ps.legsAnim) ||
+		PM_CrouchAnim(client->ps.torsoAnim) ||
+		PM_LungeAnim(client->ps.torsoAnim) ||
+		PM_RollingAnim(client->ps.legsAnim))
+	{
+		return;
+	}
+
+	if (damaged)
+	{
+		if (isSuit || isTfu)
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath3.mp3";
+		}
+		else if (isBattleWorn)
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath4.mp3";
+		}
+	}
+	else if (isSuit)
+	{
+		if (ent->health <= client->ps.stats[STAT_MAX_HEALTH] / 3)
+		{
+			sound = "sound/chars/darthvader/breath3.mp3";
+		}
+		else
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath1.mp3";
+		}
+	}
+	else if (isTfu)
+	{
+		sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath2.mp3";
+	}
+	else if (isBattleWorn)
+	{
+		sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath3.mp3";
+	}
+
+	if (sound)
+	{
+		G_Sound(ent, CHAN_VOICE, G_SoundIndex(sound));
+	}
+	client->VaderBreathTime = level.time + 4000; // (in a cutscene: every 4 seconds)
 }
 
 /*
@@ -4955,6 +5027,14 @@ static void ClientThink_real(gentity_t* ent)
 	if (g_VaderBreath.integer == 1)
 	{
 		CG_BreathPuffsVader(ent);
+	}
+	if (level.scriptVaderBreath)
+	{
+		G_ScriptVaderBreath(ent, qfalse);
+	}
+	if (level.scriptVaderBreathDamaged)
+	{
+		G_ScriptVaderBreath(ent, qtrue);
 	}
 
 	// sanity check the command time to prevent speedup cheating

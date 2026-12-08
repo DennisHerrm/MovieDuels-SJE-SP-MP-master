@@ -10408,14 +10408,20 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_ConsoleCommandMP(data);
 		break;
 
+	// SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged - Vader's breath in a shown cutscene (g_active.c)
+	case SET_VADERBREATH:
+		level.scriptVaderBreath = !Q_stricmp("true", data) ? qtrue : qfalse;
+		break;
+	case SET_VADERDAMAGEDBREATH:
+		level.scriptVaderBreathDamaged = !Q_stricmp("true", data) ? qtrue : qfalse;
+		break;
+
 	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock,
-	// Vader's breath cvars, Boba's jetpack flames
+	// Boba's jetpack flames
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
 	case SET_NO_SABER_RETURN:
 	case SET_AUTOBLOCKING_OFF:
-	case SET_VADERBREATH:
-	case SET_VADERDAMAGEDBREATH:
 	case SET_BOBA_JET_PACK:
 		break;
 

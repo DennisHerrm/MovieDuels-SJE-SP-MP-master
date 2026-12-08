@@ -1472,6 +1472,11 @@ typedef struct level_locals_s
 	// Missions: target_gravity_change GLOBAL (JO doom_shields) sets the gravity for the rest of this map only
 	qboolean missionGravitySet;
 	float missionGravity;
+
+	// Missions: a script's SET_VADERBREATH / SET_VADERDAMAGEDBREATH (SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged,
+	// cleared with every map) - g_active.c G_ScriptVaderBreath
+	qboolean scriptVaderBreath;
+	qboolean scriptVaderBreathDamaged;
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);
