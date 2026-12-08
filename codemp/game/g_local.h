@@ -80,6 +80,7 @@ extern vec3_t gPainPoint;
 
 // gentity->flags
 #define	FL_GODMODE				0x00000010
+#define FL_NO_SABER_RETURN		0x00000040	// script SET_NO_SABER_RETURN: an NPC's saber that lies on the floor is not pulled back (SP)
 #define	FL_NOTARGET				0x00000020
 #define	FL_TEAMSLAVE			0x00000400	// not the first on the team
 #define FL_NO_KNOCKBACK			0x00000800

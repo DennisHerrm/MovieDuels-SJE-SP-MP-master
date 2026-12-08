@@ -8963,9 +8963,20 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 			return qtrue;
 		}
 		// where the player's saber lies (artus_topside's start, yavin_temple's getsaber, where he finds it): mission
-		// players keep their own sabers
+		// players keep their own sabers. An NPC's saber drops there, as in SP (a cutscene's saber on the floor)
 		if (!Q_stricmp(type_name, "SET_SABER_ORIGIN"))
 		{
+			extern void WP_SetSaberOriginNPC(gentity_t* self, vec3_t new_org);
+
+			if (ent->s.eType == ET_NPC)
+			{
+				if (sscanf(data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2]) != 3)
+				{
+					G_DebugPrint(WL_WARNING, "Q3_Set: failed sscanf on SET_SABER_ORIGIN (%s)\n", data);
+					return qtrue;
+				}
+				WP_SetSaberOriginNPC(ent, vector_data);
+			}
 			return qtrue;
 		}
 		if (!Q_stricmp(type_name, "SET_SABER1BLADEON") || !Q_stricmp(type_name, "SET_SABER1BLADEOFF")
@@ -10451,10 +10462,20 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetBobaJetPack(entID, !Q_stricmp("true", data) ? qtrue : qfalse);
 		break;
 
-	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock
+	case SET_NO_SABER_RETURN: // SP Q3_SetNoSaberReturn: his saber on the floor stays there (w_saber.c DownedSaberThink)
+		if (!Q_stricmp("true", data))
+		{
+			ent->flags |= FL_NO_SABER_RETURN;
+		}
+		else
+		{
+			ent->flags &= ~FL_NO_SABER_RETURN;
+		}
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no angles, no autoblock
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
-	case SET_NO_SABER_RETURN:
 	case SET_AUTOBLOCKING_OFF:
 		break;
 

@@ -9062,6 +9062,10 @@ static void DownedSaberThink(gentity_t* saberent)
 	{
 		pull_back = qtrue;
 	}
+	if (saber_own->flags & FL_NO_SABER_RETURN && saber_own->s.eType == ET_NPC)
+	{// a script keeps this NPC's saber on the floor (SET_NO_SABER_RETURN, as SP's FL_NO_SABER_RETURN)
+		pull_back = qfalse;
+	}
 
 	if (pull_back)
 	{
@@ -9672,6 +9676,45 @@ qboolean WP_saberKnockOutOfHand(gentity_t* saberent, gentity_t* saber_owner, vec
 	WP_BlockPointsRegenerate(saber_owner, BLOCKPOINTS_FATIGUE); //BP Reward blocker
 
 	return qtrue;
+}
+
+// SET_SABER_ORIGIN on an NPC (SP's WP_SetSaberOrigin): his saber leaves the hand and drops at this place - the saber
+// on the floor of a cutscene. It lies as one knocked out of his hand: he gets it back after a moment (DownedSaberThink)
+// unless the script also set SET_NO_SABER_RETURN. One that already lies somewhere is moved there
+void WP_SetSaberOriginNPC(gentity_t* self, vec3_t new_org)
+{
+	gentity_t* saberent;
+
+	if (!self || !self->client || self->s.eType != ET_NPC)
+	{
+		return;
+	}
+	if (self->client->ps.saberEntityNum > 0 && self->client->ps.saberEntityNum < ENTITYNUM_WORLD)
+	{
+		if (self->client->ps.saberInFlight)
+		{// thrown and on its way
+			return;
+		}
+		saberent = &g_entities[self->client->ps.saberEntityNum];
+		// WP_saberKnockOutOfHand starts it at the blade's last stored place and wants that one fresh; the place is set below
+		self->client->lastSaberStorageTime = level.time;
+		if (!WP_saberKnockOutOfHand(saberent, self, vec3_origin))
+		{
+			return;
+		}
+	}
+	else
+	{
+		saberent = &g_entities[self->client->saberStoredIndex];
+		if (!self->client->saberStoredIndex || !saberent->inuse || saberent->think != DownedSaberThink)
+		{// he has no saber, or it is not lying around
+			return;
+		}
+	}
+	G_SetOrigin(saberent, new_org);
+	saberent->s.pos.trType = TR_GRAVITY; // falls to the floor from there
+	saberent->s.pos.trTime = level.time;
+	trap->LinkEntity((sharedEntity_t*)saberent);
 }
 
 //Knock the saber out of the hands of saberOwner using the net momentum between saberOwner and others net momentum
