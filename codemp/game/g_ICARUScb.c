@@ -3291,7 +3291,7 @@ MoveOwner
   Argument		: sharedEntity_t *self
 ============
 */
-qboolean spot_would_telefrag2(const gentity_t* mover, vec3_t dest);
+qboolean SpotWouldTelefrag2(const gentity_t* mover, vec3_t dest);
 
 static void MoveOwner(gentity_t* self)
 {
@@ -3305,7 +3305,7 @@ static void MoveOwner(gentity_t* self)
 		return;
 	}
 
-	if (spot_would_telefrag2(owner, self->r.currentOrigin))
+	if (SpotWouldTelefrag2(owner, self->r.currentOrigin))
 	{
 		self->think = MoveOwner;
 	}
@@ -3329,7 +3329,7 @@ static qboolean Q3_SetTeleportDest(const int entID, vec3_t org)
 
 	if (teleEnt)
 	{
-		if (spot_would_telefrag2(teleEnt, org))
+		if (SpotWouldTelefrag2(teleEnt, org))
 		{
 			gentity_t* teleporter = G_Spawn();
 
@@ -6988,7 +6988,7 @@ static void SolidifyOwner(gentity_t* self)
 
 	const int oldContents = owner->r.contents;
 	owner->r.contents = CONTENTS_BODY;
-	if (spot_would_telefrag2(owner, owner->r.currentOrigin))
+	if (SpotWouldTelefrag2(owner, owner->r.currentOrigin))
 	{
 		owner->r.contents = oldContents;
 		self->think = SolidifyOwner;
@@ -7021,7 +7021,7 @@ static qboolean Q3_SetSolid(const int entID, const qboolean solid)
 		//FIXME: Presumption
 		const int oldContents = ent->r.contents;
 		ent->r.contents = CONTENTS_BODY;
-		if (spot_would_telefrag2(ent, ent->r.currentOrigin))
+		if (SpotWouldTelefrag2(ent, ent->r.currentOrigin))
 		{
 			gentity_t* solidifier = G_Spawn();
 
@@ -8627,13 +8627,13 @@ static void Q3_DismemberLimbMP(gentity_t* ent, const char* hitLocName)
 	} limbs[] =
 	{
 		{ "HL_HEAD", G2_MODELPART_HEAD, 0.9f },
-		{ "HL_WAIST", G2_MODELPART_WAIST, 0.5f }, { "HL_BACK", G2_MODELPART_WAIST, 0.5f }, { "HL_CHEST", G2_MODELPART_WAIST, 0.5f },
-		{ "HL_ARM_LT", G2_MODELPART_LARM, 0.7f }, { "HL_CHEST_LT", G2_MODELPART_LARM, 0.7f }, { "HL_BACK_RT", G2_MODELPART_LARM, 0.7f },
+		{ "HL_WAIST", G2_MODELPART_WAIST, 0.5f },{ "HL_BACK", G2_MODELPART_WAIST, 0.5f },{ "HL_CHEST", G2_MODELPART_WAIST, 0.5f },
+		{ "HL_ARM_LT", G2_MODELPART_LARM, 0.7f },{ "HL_CHEST_LT", G2_MODELPART_LARM, 0.7f },{ "HL_BACK_RT", G2_MODELPART_LARM, 0.7f },
 		{ "HL_HAND_LT", G2_MODELPART_LARM, 0.55f }, // (MP has no left hand part)
-		{ "HL_ARM_RT", G2_MODELPART_RARM, 0.7f }, { "HL_CHEST_RT", G2_MODELPART_RARM, 0.7f }, { "HL_BACK_LT", G2_MODELPART_RARM, 0.7f },
+		{ "HL_ARM_RT", G2_MODELPART_RARM, 0.7f },{ "HL_CHEST_RT", G2_MODELPART_RARM, 0.7f },{ "HL_BACK_LT", G2_MODELPART_RARM, 0.7f },
 		{ "HL_HAND_RT", G2_MODELPART_RHAND, 0.55f },
-		{ "HL_LEG_LT", G2_MODELPART_LLEG, 0.25f }, { "HL_FOOT_LT", G2_MODELPART_LLEG, 0.1f },
-		{ "HL_LEG_RT", G2_MODELPART_RLEG, 0.25f }, { "HL_FOOT_RT", G2_MODELPART_RLEG, 0.1f },
+		{ "HL_LEG_LT", G2_MODELPART_LLEG, 0.25f },{ "HL_FOOT_LT", G2_MODELPART_LLEG, 0.1f },
+		{ "HL_LEG_RT", G2_MODELPART_RLEG, 0.25f },{ "HL_FOOT_RT", G2_MODELPART_RLEG, 0.1f },
 	};
 	vec3_t point;
 
@@ -10177,9 +10177,9 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		ICam_Follow(char_data, float_data, float2_data);
 		break;
 
-	// ---- SP set fields of the SP missions (above Q3_Set, 2026-12-07) ----
-	// SP's forced anims hold over every move until their time is up; MP plays them as SET_ANIM_* with that hold time.
-	// As SP, the script doesn't wait for them.
+		// ---- SP set fields of the SP missions (above Q3_Set, 2026-12-07) ----
+		// SP's forced anims hold over every move until their time is up; MP plays them as SET_ANIM_* with that hold time.
+		// As SP, the script doesn't wait for them.
 	case SET_ANIM_LOWER_FORCED:
 		Q3_SetAnimLower(entID, data);
 		break;
@@ -10255,7 +10255,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetForcePowerLevel(entID, FP_DARK_STASIS, atoi(data));
 		break;
 
-	// a force power on / off (as SET_FORCE_PULL / SET_FORCE_PROTECT: not on a player)
+		// a force power on / off (as SET_FORCE_PULL / SET_FORCE_PROTECT: not on a player)
 	case SET_FORCE_HEAL:
 	case SET_FORCE_PUSH:
 	case SET_FORCE_GRIP:
@@ -10326,8 +10326,8 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetSkinMP(ent, data);
 		break;
 
-	// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
-	// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
+		// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
+		// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
 	case SET_ENDLESS_BP:
@@ -10339,7 +10339,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	case SET_CONSOLE_COMMAND:
 		break;
 
-	// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
+		// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
 	case SET_RAILCENTERTRACKLOCKED:
 		Rail_LockCenterOfTrack(data);
 		break;

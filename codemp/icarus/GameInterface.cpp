@@ -416,7 +416,7 @@ bool ICARUS_RegisterScript(const char* name, qboolean bCalledDuringInterrogate /
 	return true;
 }
 
-void ICARUS_SoundPrecache(const char* filename)
+static void ICARUS_SoundPrecache(const char* filename)
 {
 	const auto sharedMem = reinterpret_cast<T_G_ICARUS_SOUNDINDEX*>(sv.mSharedMemory);
 
@@ -425,7 +425,7 @@ void ICARUS_SoundPrecache(const char* filename)
 	GVM_ICARUS_SoundIndex();
 }
 
-int ICARUS_GetIDForString(const char* string)
+static int ICARUS_GetIDForString(const char* string)
 {
 	const auto sharedMem = reinterpret_cast<T_G_ICARUS_GETSETIDFORSTRING*>(sv.mSharedMemory);
 
@@ -442,7 +442,7 @@ ICARUS_InterrogateScript
 
 // at this point the filename should have had the "scriptsmp" (Q3_SCRIPT_DIR) added to it (but not the IBI extension)
 //
-void ICARUS_InterrogateScript(const char* filename)
+static void ICARUS_InterrogateScript(const char* filename)
 {
 	CBlockStream stream;
 	CBlockMember* blockMember = nullptr;
@@ -637,7 +637,7 @@ Precache all scripts being used by the entity
 ==============
 */
 
-void ICARUS_PrecacheEnt(const sharedEntity_t* ent)
+static void ICARUS_PrecacheEnt(const sharedEntity_t* ent)
 {
 	for (int i = 0; i < NUM_BSETS; i++)
 	{

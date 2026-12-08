@@ -673,7 +673,7 @@ static int Rail_PickWoosh(const wooshList_t* list)
 // G_RunFrame
 void Rail_Update(void)
 {
-	gentity_t* outside[MAX_CLIENTS];
+	gentity_t* outside[MAX_CLIENTS] = { 0 };
 	int numOutside = 0;
 
 	if (!railSystemActive)

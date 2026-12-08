@@ -655,7 +655,7 @@ qboolean SpotWouldTelefrag(const gentity_t* spot)
 	return qfalse;
 }
 
-qboolean spot_would_telefrag2(const gentity_t* mover, vec3_t dest)
+qboolean SpotWouldTelefrag2(const gentity_t* mover, vec3_t dest)
 {
 	static int touch[MAX_GENTITIES];  // safe and recommended
 	vec3_t mins = { 0 }, maxs = { 0 };
@@ -4471,6 +4471,8 @@ void SetTeamQuick(const gentity_t* ent, const int team, const qboolean doBegin);
 extern qboolean BG_SaberIsCrossguard(const saberInfo_t* saber); // bg_saberLoad.c
 extern bot_state_t* botstates[MAX_CLIENTS];
 extern void Bot_GiveStartingCredits(bot_state_t* bs);
+extern void G_MissionCheckContinue(void);
+extern void G_MissionSendObjectives(int clientNum);
 
 void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 {
@@ -4510,8 +4512,6 @@ void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 	{
 		// Missions: continue a saved mission (g_missionContinue), the objective list for this player (g_target.c,
 		// g_ICARUScb.c)
-		extern void G_MissionCheckContinue(void);
-		extern void G_MissionSendObjectives(int clientNum);
 		G_MissionCheckContinue();
 		G_MissionSendObjectives(clientNum);
 	}

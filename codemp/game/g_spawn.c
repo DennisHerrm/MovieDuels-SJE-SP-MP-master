@@ -520,7 +520,7 @@ void SP_misc_turret(gentity_t* ent);
 void SP_misc_turretG2(gentity_t* base);
 void SP_misc_panel_turret(gentity_t* ent);
 
-void SP_item_botroam(gentity_t* ent)
+static void SP_item_botroam(gentity_t* ent)
 {}
 
 static void SP_gametype_item(gentity_t* ent)
@@ -2026,7 +2026,7 @@ static qboolean SP_bsp_worldspawn(void)
 	return qtrue;
 }
 
-void G_PrecacheSoundsets(void)
+static void G_PrecacheSoundsets(void)
 {
 	int countedSets = 0;
 
@@ -2047,7 +2047,7 @@ void G_PrecacheSoundsets(void)
 	}
 }
 
-void G_LinkLocations(void)
+static void G_LinkLocations(void)
 {
 	int i = 0, n = 0;
 
@@ -2169,6 +2169,7 @@ static void G_MissionForceUsePuzzles(void)
 	}
 }
 
+extern void G_MissionCutsceneLevelStart(void);
 void G_SpawnEntitiesFromString(const qboolean inSubBSP)
 {
 	// allow calls to G_Spawn*()
@@ -2204,7 +2205,6 @@ void G_SpawnEntitiesFromString(const qboolean inSubBSP)
 
 	if (!inSubBSP && level.gametype == GT_SINGLE_PLAYER)
 	{
-		extern void G_MissionCutsceneLevelStart(void);
 		G_MissionCutsceneLevelStart(); // (a replay keeps the map's first cutscene from playing again: g_ICARUScb.c)
 		G_MissionSpawnExtraEntities();
 		G_MissionForceUsePuzzles();

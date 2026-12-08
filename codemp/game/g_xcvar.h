@@ -250,7 +250,7 @@ XCVAR_DEF(tier_storyinfo, "0", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(tiers_complete, "", NULL, CVAR_ARCHIVE, qfalse)
 
 XCVAR_DEF(g_skipcutscenes, "1", NULL, CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue)
-XCVAR_DEF(g_spmodel, "jan", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_spmodel, "jedi_hm", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_spmodelrgb, "255 255 255", NULL, CVAR_ARCHIVE, qtrue)
 
 XCVAR_DEF(g_lms, "0", NULL, CVAR_LATCH, qfalse)
