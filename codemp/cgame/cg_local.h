@@ -451,6 +451,7 @@ typedef struct centity_s {
 	//For keeping track of the current surface status in relation to the entitystate surface fields.
 	int				npcLocalSurfOn;
 	int				npcLocalSurfOff;
+	int				npcSkinModelIndex; // the model entry ("model.glm*skin") the NPC's ghoul2 has its skin from (SET_SKIN)
 
 	int				eventAnimIndex;
 

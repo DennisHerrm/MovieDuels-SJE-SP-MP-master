@@ -734,7 +734,10 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		Q_stricmp(sje_mapname, "gromas") == 0 || Q_stricmp(sje_mapname, "jabship") == 0 ||
 		Q_stricmp(sje_mapname, "narshada") == 0 || Q_stricmp(sje_mapname, "robotics") == 0 ||
 		Q_stricmp(sje_mapname, "secbase") == 0 || Q_stricmp(sje_mapname, "sewers") == 0 ||
-		Q_stricmp(sje_mapname, "talay") == 0 || Q_stricmp(sje_mapname, "testbase") == 0)
+		Q_stricmp(sje_mapname, "talay") == 0 || Q_stricmp(sje_mapname, "testbase") == 0 ||
+		// MD's own missions (2026-12-07): every md_ map is one (MD_Missions_*.pk3, 127 maps, all with only an
+		// info_player_start), their scripts come from scripts/ when there is no MP version (ICARUS_RegisterScript)
+		Q_stricmpn(sje_mapname, "md_", 3) == 0)
 	{
 		level.sp_map = qtrue;
 	}
@@ -886,8 +889,10 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		}
 	}
 
-	// parse the key/value pairs and spawn gentities
+	// parse the key/value pairs and spawn gentities (the rail system as SP: emptied before, hooked up after)
+	Rail_Reset();
 	G_SpawnEntitiesFromString(qfalse);
+	Rail_Initialize();
 
 	// the map's default weather (Weather/<mapname>.cfg) as server weather (g_weather.c). map_restart keeps the
 	// configstrings, and with them the weather (the map's, or what the weather command set)
@@ -4849,6 +4854,7 @@ void G_RunFrame(const int levelTime)
 	G_UpdateCvars();
 
 	G_RancorPitThink(); // the rancor on mp/duel7, the wampa on mp/ctf2 + mp/duel9 (NPC_spawn.c)
+	Rail_Update(); // t1_rail's passing buildings and supports (g_rail.c)
 
 #ifdef _G_FRAME_PERFANAL
 	trap->PrecisionTimer_Start(&timer_ItemRun);

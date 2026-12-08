@@ -378,6 +378,61 @@ stringID_table_t setTable[] =
 	ENUM2STRING(SHAKE),
 	ENUM2STRING(FOLLOW),
 
+	// SP set fields of the SP missions (Q3_Interface.h, 2026-12-07)
+	ENUM2STRING(SET_ANIM_LOWER_FORCED),
+	ENUM2STRING(SET_ANIM_UPPER_FORCED),
+	ENUM2STRING(SET_ANIM_BOTH_FORCED),
+	ENUM2STRING(SET_ANIM_HOLDTIME_LOWER_FORCED),
+	ENUM2STRING(SET_ANIM_HOLDTIME_UPPER_FORCED),
+	ENUM2STRING(SET_ANIM_HOLDTIME_BOTH_FORCED),
+	ENUM2STRING(SET_ANIM_SPEED_LOWER_FORCED),
+	ENUM2STRING(SET_ANIM_SPEED_UPPER_FORCED),
+	ENUM2STRING(SET_ANIM_SPEED_BOTH_FORCED),
+	ENUM2STRING(SET_PLAYER_CLEAR_ALL),
+	ENUM2STRING(SET_SABER1),
+	ENUM2STRING(SET_SABER2),
+	ENUM2STRING(SET_SABER1_COLOR1),
+	ENUM2STRING(SET_SABER1_COLOR2),
+	ENUM2STRING(SET_SABER2_COLOR1),
+	ENUM2STRING(SET_SABER2_COLOR2),
+	ENUM2STRING(SET_FORCE_DESTRUCTION_LEVEL),
+	ENUM2STRING(SET_FORCE_STASIS_LEVEL),
+	ENUM2STRING(SET_FORCE_GRASP_LEVEL),
+	ENUM2STRING(SET_FORCE_REPULSE_LEVEL),
+	ENUM2STRING(SET_FORCE_LIGHTNING_STRIKE_LEVEL),
+	ENUM2STRING(SET_FORCE_FEAR_LEVEL),
+	ENUM2STRING(SET_FORCE_DEADLYSIGHT_LEVEL),
+	ENUM2STRING(SET_FORCE_PROJECTION_LEVEL),
+	ENUM2STRING(SET_FORCE_BLAST_LEVEL),
+	ENUM2STRING(SET_FORCE_DARK_STASIS_LEVEL),
+	ENUM2STRING(SET_FORCE_HEAL),
+	ENUM2STRING(SET_FORCE_PUSH),
+	ENUM2STRING(SET_FORCE_PUSH_FAKE),
+	ENUM2STRING(SET_FORCE_GRIP),
+	ENUM2STRING(SET_FORCE_LIGHTNING),
+	ENUM2STRING(SET_FORCE_SABERTHROW),
+	ENUM2STRING(SET_FORCE_RAGE),
+	ENUM2STRING(SET_DAMAGEENTITY),
+	ENUM2STRING(SET_CLOAK),
+	ENUM2STRING(SET_FIRE_WEAPON_NO_ANIM),
+	ENUM2STRING(SET_DISMEMBER_LIMB),
+	ENUM2STRING(SET_NPC_SCALE),
+	ENUM2STRING(SET_SECURITY_KEY),
+	ENUM2STRING(SET_OBJECTIVE_SUCCEEDED_NO_UPDATE),
+	ENUM2STRING(SET_MORELIGHT_PLAYER),
+	ENUM2STRING(SET_SKIN),
+	ENUM2STRING(SET_SABERCOLLISIONS),
+	ENUM2STRING(SET_NO_ANGLES),
+	ENUM2STRING(SET_ENDLESS_BP),
+	ENUM2STRING(SET_NO_SABER_RETURN),
+	ENUM2STRING(SET_AUTOBLOCKING_OFF),
+	ENUM2STRING(SET_VADERBREATH),
+	ENUM2STRING(SET_VADERDAMAGEDBREATH),
+	ENUM2STRING(SET_BOBA_JET_PACK),
+	ENUM2STRING(SET_CONSOLE_COMMAND),
+	ENUM2STRING(SET_RAILCENTERTRACKLOCKED),
+	ENUM2STRING(SET_RAILCENTERTRACKUNLOCKED),
+
 	// JK2's name for SET_altFire (its scripts use it, 2026-11-18: kejim_post's stand_shoot_burst)
 	{ "SET_ALT_FIRE", SET_altFire },
 	// JK2's name for SET_FACE_MOVE_DIR (2026-11-19: its scripts use it)
@@ -8499,6 +8554,245 @@ void ICam_Distance(float distance, float initLerp);
 void ICam_Path(const char* roff);
 void G_MissionIntroCamera(int entID);
 
+/*
+-------------------------
+SP set fields of the SP missions (DH 2026-12-07: "das alles was in singleplayer geht später auch in multiplayer bis zu 4
+geht")
+
+MD's 127 missions and JA's campaign use set fields MP's set list had not got: they became script variables and did
+nothing (no saber for a scripted NPC, no lightning, no forced anim, no key). As SP (Q3_Interface.cpp), with Missions'
+rule (G_MissionKeepsPlayer): the players keep the sabers, force powers and weapons they picked, the NPCs get it all.
+-------------------------
+*/
+extern void WP_SetSaber(int entNum, saberInfo_t* sabers, int saberNum, const char* saber_name);
+extern qboolean WP_SaberStyleValidForSaber(const saberInfo_t* saber1, const saberInfo_t* saber2, int saberHolstered, int saberAnimLevel);
+extern qboolean WP_UseFirstValidSaberStyle(const saberInfo_t* saber1, const saberInfo_t* saber2, int saberHolstered, int* saberAnimLevel);
+extern saber_colors_t TranslateSaberColor(const char* name);
+extern void G_SaberModelSetupAll(const gentity_t* ent);
+extern void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, int limb_type);
+extern void Jedi_Cloak(gentity_t* self);
+extern void Jedi_Decloak(gentity_t* self);
+extern qboolean INV_SecurityKeyGive(gentity_t* target, const char* keyname);
+extern void Precashe_Key(void);
+extern char KeyPool[];
+
+// an NPC's saber from a script (SET_SABER1 / SET_SABER2, as SP's WP_SetSaber): the cgame reads it from npcSaber1 / 2
+static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saberName)
+{
+	gclient_t* client = ent->client;
+
+	if (!client || ent->s.number < MAX_CLIENTS || !saberName || !saberName[0])
+	{
+		return; // (a player's sabers are his own in Missions: G_MissionKeepsPlayer)
+	}
+	WP_SetSaber(ent->s.number, client->saber, saberNum, saberName);
+	if (client->saber[0].model[0])
+	{
+		ent->s.npcSaber1 = G_model_index(va("@%s", client->saber[0].name));
+	}
+	ent->s.npcSaber2 = client->saber[1].model[0] ? G_model_index(va("@%s", client->saber[1].name)) : 0;
+	G_SaberModelSetupAll(ent);
+
+	// the style goes with the sabers (two: dual, a staff: staff, back to a single one: no dual / staff), as SP
+	if (!WP_SaberStyleValidForSaber(&client->saber[0], &client->saber[1], client->ps.saberHolstered, client->ps.fd.saberAnimLevel))
+	{
+		WP_UseFirstValidSaberStyle(&client->saber[0], &client->saber[1], client->ps.saberHolstered, &client->ps.fd.saberAnimLevel);
+		client->ps.fd.saber_anim_levelBase = client->ps.fd.saberDrawAnimLevel = client->saberCycleQueue = client->ps.fd.saberAnimLevel;
+	}
+}
+
+// SET_SABERn_COLORm on an NPC: colour 1 is the whole saber's, colour 2 its second blade's (as the NPC files' saberColor /
+// saberColor2). (The cgame keeps the colours it read from the NPC's file: this is the server's side.)
+static void Q3_SetNPCSaberColor(gentity_t* ent, const int saberNum, const int second, const char* colorName)
+{
+	if (!ent->client || ent->s.number < MAX_CLIENTS || !colorName || !colorName[0])
+	{
+		return;
+	}
+	const saber_colors_t color = TranslateSaberColor(colorName);
+	for (int i = second ? 1 : 0; i < (second ? 2 : MAX_BLADES); i++)
+	{
+		ent->client->saber[saberNum].blade[i].color = color;
+	}
+}
+
+// SET_DISMEMBER_LIMB (as SP's Q3_DismemberLimb): SP's hit location names to MP's model parts, the cut at the limb's height
+static void Q3_DismemberLimbMP(gentity_t* ent, const char* hitLocName)
+{
+	static const struct
+	{
+		const char* name;
+		int part;
+		float height; // of the body, from its feet
+	} limbs[] =
+	{
+		{ "HL_HEAD", G2_MODELPART_HEAD, 0.9f },
+		{ "HL_WAIST", G2_MODELPART_WAIST, 0.5f }, { "HL_BACK", G2_MODELPART_WAIST, 0.5f }, { "HL_CHEST", G2_MODELPART_WAIST, 0.5f },
+		{ "HL_ARM_LT", G2_MODELPART_LARM, 0.7f }, { "HL_CHEST_LT", G2_MODELPART_LARM, 0.7f }, { "HL_BACK_RT", G2_MODELPART_LARM, 0.7f },
+		{ "HL_HAND_LT", G2_MODELPART_LARM, 0.55f }, // (MP has no left hand part)
+		{ "HL_ARM_RT", G2_MODELPART_RARM, 0.7f }, { "HL_CHEST_RT", G2_MODELPART_RARM, 0.7f }, { "HL_BACK_LT", G2_MODELPART_RARM, 0.7f },
+		{ "HL_HAND_RT", G2_MODELPART_RHAND, 0.55f },
+		{ "HL_LEG_LT", G2_MODELPART_LLEG, 0.25f }, { "HL_FOOT_LT", G2_MODELPART_LLEG, 0.1f },
+		{ "HL_LEG_RT", G2_MODELPART_RLEG, 0.25f }, { "HL_FOOT_RT", G2_MODELPART_RLEG, 0.1f },
+	};
+	vec3_t point;
+
+	if (!ent->client || !ent->ghoul2 || !hitLocName)
+	{
+		G_DebugPrint(WL_ERROR, "Q3_DismemberLimb: '%s' is not a player/NPC with a ghoul model\n", ent->targetname ? ent->targetname : "");
+		return;
+	}
+	for (int i = 0; i < (int)ARRAY_LEN(limbs); i++)
+	{
+		if (!Q_stricmp(hitLocName, limbs[i].name))
+		{
+			VectorCopy(ent->r.currentOrigin, point);
+			point[2] += ent->r.mins[2] + (ent->r.maxs[2] - ent->r.mins[2]) * limbs[i].height;
+			G_Dismember(ent, ent, point, limbs[i].part);
+			return;
+		}
+	}
+	G_DebugPrint(WL_ERROR, "Q3_DismemberLimb: '%s' is not a valid hit location!\n", hitLocName);
+}
+
+// SET_NPC_SCALE (as SP's Q3_Set_NPC_Scale): the model and the box, lifted so the feet stay out of the floor
+static void Q3_SetNPCScaleMP(gentity_t* ent, float scale)
+{
+	if (!ent->client || ent->s.number < MAX_CLIENTS || scale <= 0.0f)
+	{
+		return; // (players: their own model in Missions)
+	}
+	if (scale > 10.23f)
+	{
+		scale = 10.23f; // (MP's scale stops under 1024 %)
+	}
+	const float oldMinZ = ent->r.mins[2];
+	for (int i = 0; i < 3; i++)
+	{
+		const float old = ent->modelScale[i] < 0.001f ? 1.0f : ent->modelScale[i];
+		ent->r.maxs[i] = ent->r.maxs[i] / old * scale;
+		ent->r.mins[i] = ent->r.mins[i] / old * scale;
+		ent->modelScale[i] = scale;
+	}
+	ent->client->ps.iModelScale = (int)(scale * 100.0f + 0.5f);
+	if (ent->r.mins[2] < oldMinZ)
+	{
+		ent->client->ps.origin[2] += oldMinZ - ent->r.mins[2];
+		ent->r.currentOrigin[2] += oldMinZ - ent->r.mins[2];
+	}
+	trap->LinkEntity((sharedEntity_t*)ent);
+}
+
+// SET_FORCE_PUSH_FAKE (SP: a push from him without force power to spend, a cutscene's): MP's push needs it known at a
+// level and the force points, so he has them for the push and then his own again
+static void Q3_ForcePushFake(gentity_t* ent)
+{
+	if (!ent->client || ent->health <= 0)
+	{
+		return;
+	}
+	forcedata_t* fd = &ent->client->ps.fd;
+	const int known = fd->forcePowersKnown, level = fd->forcePowerLevel[FP_PUSH], power = fd->forcePower;
+
+	fd->forcePowersKnown |= 1 << FP_PUSH;
+	if (fd->forcePowerLevel[FP_PUSH] < FORCE_LEVEL_1)
+	{
+		fd->forcePowerLevel[FP_PUSH] = FORCE_LEVEL_3;
+	}
+	fd->forcePower = fd->forcePowerMax > 0 ? fd->forcePowerMax : 100;
+	fd->forcePowerDebounce[FP_PUSH] = 0;
+	ForceThrow(ent, qfalse);
+	fd->forcePowersKnown = known;
+	fd->forcePowerLevel[FP_PUSH] = level;
+	fd->forcePower = power;
+}
+
+// SET_SECURITY_KEY (as SP's Q3_GiveSecurityKey): a player's goes into the players' key pool (the panels look there), an
+// NPC carries it and drops it when he dies; "none" / "null" takes it away again
+static void Q3_GiveSecurityKeyMP(gentity_t* ent, const char* keyname)
+{
+	if (!ent->client)
+	{
+		G_DebugPrint(WL_ERROR, "Q3_GiveSecurityKey: ent %s is not a player or NPC\n", ent->targetname ? ent->targetname : "");
+		return;
+	}
+	const qboolean take = !keyname || !keyname[0] || !Q_stricmp("none", keyname) || !Q_stricmp("null", keyname);
+	if (ent->s.number < MAX_CLIENTS)
+	{
+		if (take)
+		{
+			KeyPool[0] = 0;
+			return;
+		}
+		INV_SecurityKeyGive(ent, keyname);
+		trap->SendServerCommand(-1, "cp @SP_INGAME_YOU_TOOK_SECURITY_KEY");
+		return;
+	}
+	ent->message = take ? NULL : G_NewString(keyname);
+	if (!take)
+	{
+		Precashe_Key();
+	}
+}
+
+// SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
+// it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
+// /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
+// in Missions, as with all their looks.
+static void Q3_SetSkinMP(gentity_t* ent, const char* skinPath)
+{
+	static const char playersFolder[] = "models/players/";
+	char modelEntry[MAX_STRING_CHARS];
+	char newEntry[MAX_STRING_CHARS];
+	char skinName[MAX_QPATH];
+	char* cut;
+	size_t folderLen, skinLen;
+
+	if (!ent->inuse || ent->s.number < MAX_CLIENTS || !ent->client || !ent->ghoul2 || ent->client->NPC_class == CLASS_VEHICLE
+		|| !skinPath || !skinPath[0])
+	{
+		return;
+	}
+	skinLen = strlen(skinPath);
+	if (Q_stricmpn(skinPath, playersFolder, sizeof playersFolder - 1) || skinLen < 6
+		|| Q_stricmp(skinPath + skinLen - 5, ".skin") || skinLen - 5 >= sizeof skinName)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: %s is no models/players/<folder>/model_<name>.skin\n", skinPath);
+		return;
+	}
+	const int skin = trap->R_RegisterSkin(skinPath);
+	if (!skin)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: can't find %s\n", skinPath);
+		return;
+	}
+	trap->G2API_SetSkin(ent->ghoul2, 0, skin, skin);
+
+	// the model it has (the entry without its skin) and the folder of that model
+	trap->GetConfigstring(CS_MODELS + ent->s.modelIndex, modelEntry, sizeof modelEntry);
+	if ((cut = strchr(modelEntry, '*')) != NULL)
+	{
+		*cut = 0;
+	}
+	cut = Q_strrchr(modelEntry, '/');
+	folderLen = cut ? (size_t)(cut - modelEntry) + 1 : 0; // "models/players/<folder>/"
+	Q_strncpyz(skinName, skinPath, skinLen - 5 + 1); // without ".skin"
+	if (folderLen && !Q_stricmpn(skinName, modelEntry, folderLen) && !Q_stricmpn(skinName + folderLen, "model_", 6))
+	{
+		Com_sprintf(newEntry, sizeof newEntry, "%s*%s", modelEntry, skinName + folderLen + 6);
+	}
+	else
+	{
+		Com_sprintf(newEntry, sizeof newEntry, "%s*/%s", modelEntry, skinName + sizeof playersFolder - 1);
+	}
+	if (strlen(newEntry) >= MAX_QPATH)
+	{
+		G_DebugPrint(WL_WARNING, "SET_SKIN: model entry %s too long for the clients\n", newEntry);
+		return;
+	}
+	ent->s.modelIndex = G_model_index(newEntry);
+}
+
 //returns qtrue if it got to the end, otherwise qfalse.
 qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const char* data)
 {
@@ -9881,6 +10175,176 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		RemoveComma(char_data);
 		ICam_Follow(char_data, float_data, float2_data);
+		break;
+
+	// ---- SP set fields of the SP missions (above Q3_Set, 2026-12-07) ----
+	// SP's forced anims hold over every move until their time is up; MP plays them as SET_ANIM_* with that hold time.
+	// As SP, the script doesn't wait for them.
+	case SET_ANIM_LOWER_FORCED:
+		Q3_SetAnimLower(entID, data);
+		break;
+	case SET_ANIM_UPPER_FORCED:
+		Q3_SetAnimUpper(entID, data);
+		break;
+	case SET_ANIM_BOTH_FORCED:
+		Q3_SetAnimUpper(entID, data);
+		Q3_SetAnimLower(entID, data);
+		break;
+	case SET_ANIM_HOLDTIME_LOWER_FORCED:
+		Q3_SetAnimHoldTime(entID, atoi(data), qtrue);
+		break;
+	case SET_ANIM_HOLDTIME_UPPER_FORCED:
+		Q3_SetAnimHoldTime(entID, atoi(data), qfalse);
+		break;
+	case SET_ANIM_HOLDTIME_BOTH_FORCED:
+		Q3_SetAnimHoldTime(entID, atoi(data), qfalse);
+		Q3_SetAnimHoldTime(entID, atoi(data), qtrue);
+		break;
+	case SET_ANIM_SPEED_LOWER_FORCED:
+	case SET_ANIM_SPEED_UPPER_FORCED:
+	case SET_ANIM_SPEED_BOTH_FORCED:
+		break; // (MP plays anims at their own speed)
+
+	case SET_PLAYER_CLEAR_ALL:
+		break; // SP: the player's items, weapons and powers go (a mission's start); Missions: the players keep theirs
+
+	case SET_SABER1:
+	case SET_SABER2:
+		if (!G_MissionKeepsPlayer(entID))
+		{
+			Q3_SetNPCSaber(ent, toSet - SET_SABER1, data);
+		}
+		break;
+	case SET_SABER1_COLOR1:
+	case SET_SABER1_COLOR2:
+		Q3_SetNPCSaberColor(ent, 0, toSet == SET_SABER1_COLOR2, data);
+		break;
+	case SET_SABER2_COLOR1:
+	case SET_SABER2_COLOR2:
+		Q3_SetNPCSaberColor(ent, 1, toSet == SET_SABER2_COLOR2, data);
+		break;
+
+	case SET_FORCE_DESTRUCTION_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_DESTRUCTION, atoi(data));
+		break;
+	case SET_FORCE_STASIS_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_STASIS, atoi(data));
+		break;
+	case SET_FORCE_GRASP_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_GRASP, atoi(data));
+		break;
+	case SET_FORCE_REPULSE_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_REPULSE, atoi(data));
+		break;
+	case SET_FORCE_LIGHTNING_STRIKE_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_LIGHTNING_STRIKE, atoi(data));
+		break;
+	case SET_FORCE_FEAR_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_FEAR, atoi(data));
+		break;
+	case SET_FORCE_DEADLYSIGHT_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_DEADLYSIGHT, atoi(data));
+		break;
+	case SET_FORCE_PROJECTION_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_PROJECTION, atoi(data));
+		break;
+	case SET_FORCE_BLAST_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_BLAST, atoi(data));
+		break;
+	case SET_FORCE_DARK_STASIS_LEVEL:
+		Q3_SetForcePowerLevel(entID, FP_DARK_STASIS, atoi(data));
+		break;
+
+	// a force power on / off (as SET_FORCE_PULL / SET_FORCE_PROTECT: not on a player)
+	case SET_FORCE_HEAL:
+	case SET_FORCE_PUSH:
+	case SET_FORCE_GRIP:
+	case SET_FORCE_LIGHTNING:
+	case SET_FORCE_SABERTHROW:
+	case SET_FORCE_RAGE:
+		if (!G_MissionKeepsPlayer(entID))
+		{
+			static const int powers[] = { FP_HEAL, FP_PUSH, FP_GRIP, FP_LIGHTNING, FP_SABERTHROW, FP_RAGE };
+			const int which = toSet == SET_FORCE_HEAL ? 0 : toSet == SET_FORCE_PUSH ? 1 : toSet == SET_FORCE_GRIP ? 2
+				: toSet == SET_FORCE_LIGHTNING ? 3 : toSet == SET_FORCE_SABERTHROW ? 4 : 5;
+			Q3_SetForcePower(entID, powers[which], Q_stricmp("true", data) == 0);
+		}
+		break;
+	case SET_FORCE_PUSH_FAKE:
+		if (!Q_stricmp("true", data))
+		{
+			Q3_ForcePushFake(ent);
+		}
+		break;
+
+	case SET_DAMAGEENTITY:
+		G_Damage(ent, ent, ent, NULL, NULL, atoi(data), 0, MOD_UNKNOWN);
+		break;
+	case SET_CLOAK:
+		if (ent->client)
+		{
+			if (!Q_stricmp("true", data))
+			{
+				Jedi_Cloak(ent);
+			}
+			else
+			{
+				Jedi_Decloak(ent);
+			}
+		}
+		break;
+	case SET_FIRE_WEAPON_NO_ANIM:
+		if (ent->NPC)
+		{
+			if (!Q_stricmp("true", data))
+			{
+				ent->NPC->scriptFlags |= SCF_FIRE_WEAPON_NO_ANIM;
+			}
+			else
+			{
+				ent->NPC->scriptFlags &= ~SCF_FIRE_WEAPON_NO_ANIM;
+			}
+		}
+		break;
+	case SET_DISMEMBER_LIMB:
+		Q3_DismemberLimbMP(ent, data);
+		break;
+	case SET_NPC_SCALE:
+		Q3_SetNPCScaleMP(ent, (float)atof(data));
+		break;
+	case SET_SECURITY_KEY:
+		Q3_GiveSecurityKeyMP(ent, data);
+		break;
+	case SET_OBJECTIVE_SUCCEEDED_NO_UPDATE:
+		G_MissionSetObjective(data, 2); // (SET_OBJECTIVE_SUCCEEDED without its message)
+		break;
+	case SET_MORELIGHT_PLAYER:
+		Q3_SetMoreLight(entID, Q_stricmp("true", data) == 0);
+		break;
+
+	case SET_SKIN:
+		Q3_SetSkinMP(ent, data);
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
+	// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
+	case SET_SABERCOLLISIONS:
+	case SET_NO_ANGLES:
+	case SET_ENDLESS_BP:
+	case SET_NO_SABER_RETURN:
+	case SET_AUTOBLOCKING_OFF:
+	case SET_VADERBREATH:
+	case SET_VADERDAMAGEDBREATH:
+	case SET_BOBA_JET_PACK:
+	case SET_CONSOLE_COMMAND:
+		break;
+
+	// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
+	case SET_RAILCENTERTRACKLOCKED:
+		Rail_LockCenterOfTrack(data);
+		break;
+	case SET_RAILCENTERTRACKUNLOCKED:
+		Rail_UnLockCenterOfTrack(data);
 		break;
 
 	default:

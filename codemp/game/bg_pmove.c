@@ -24078,8 +24078,60 @@ extern qboolean BG_FighterUpdate(Vehicle_t* p_veh, const usercmd_t* pUcmd, vec3_
 
 //#define _TESTING_VEH_PREDICTION
 
+#include "game/combo_root_motion.h"
+extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
+
+// The BF2 combo specials (a style's own BOTH_A1/A2/A3_SPECIAL, 07.12.2026, as SP G_ComboRootMotion): the clips hold the
+// body in place where the original travelled. Move the body by the clip's own table (combo_root_motion.h, per
+// animation frame) instead of JKA's fixed kata pushes. setSpeed: after BG_AdjustClientSpeed, which sets ps->speed anew.
+static qboolean PM_ComboRootMotion(const qboolean setSpeed)
+{
+	const comboRootMotion_t* combo = BG_ComboRootMotionFor(pm->animations, pm->ps->legsAnim);
+	if (!combo)
+	{
+		return qfalse;
+	}
+	const int legs = pm->ps->legsAnim;
+	const float lerp = (float)fabs(pm->animations[legs].frameLerp);
+	const float elapsed = pm->animations[legs].numFrames * lerp - pm->ps->legsTimer;
+	float fwd = 0.0f, side = 0.0f;
+
+	pm->cmd.forwardmove = pm->cmd.rightmove = pm->cmd.upmove = 0;
+	if (pm->ps->legsTimer <= 0 || !BG_ComboRootMotionSpeed(combo, elapsed, lerp, &fwd, &side))
+	{
+		return qtrue;
+	}
+	// pmove keeps this: the forward key alone wishes ps->speed; the velocity right away (the lunges change in a frame)
+	pm->cmd.forwardmove = fwd >= 0.0f ? 127 : -127;
+	if (setSpeed)
+	{
+		vec3_t yaw = { 0.0f, 0.0f, 0.0f }, f, r;
+		yaw[YAW] = pm->ps->viewangles[YAW];
+		AngleVectors(yaw, f, r, NULL);
+		pm->ps->speed = (int)fabs(fwd);
+		if (pm->ps->groundEntityNum != ENTITYNUM_NONE)
+		{
+			pm->ps->velocity[0] = f[0] * fwd + r[0] * side;
+			pm->ps->velocity[1] = f[1] * fwd + r[1] * side;
+		}
+#ifdef _GAME
+		if (trap->Cvar_VariableIntegerValue("g_comboRootMotionDebug"))
+		{
+			Com_Printf("[COMBO] %d %s frame %.1f/%d fwd %.0f side %.0f u/s timer %d org %.0f %.0f\n", pm->ps->clientNum,
+				GetStringForID(animTable, combo->anim), elapsed / lerp, combo->numFrames, fwd, side, pm->ps->legsTimer,
+				pm->ps->origin[0], pm->ps->origin[1]);
+		}
+#endif
+	}
+	return qtrue;
+}
+
 static void PM_MoveForKata(usercmd_t* ucmd)
 {
+	if (PM_ComboRootMotion(qfalse))
+	{
+		return;
+	}
 	if (pm->ps->legsAnim == BOTH_A7_SOULCAL
 		&& pm->ps->saberMove == LS_STAFF_SOULCAL)
 	{
@@ -25199,6 +25251,8 @@ static void PmoveSingle(pmove_t* pmove)
 	PM_CmdForSaberMoves(&pm->cmd);
 
 	BG_AdjustClientSpeed(pm->ps, &pm->cmd, pm->cmd.serverTime);
+
+	PM_ComboRootMotion(qtrue); // a style's BF2 combo special: its own travel (BG_AdjustClientSpeed has set the speed)
 
 	if (pm->ps->stats[STAT_HEALTH] <= 0)
 	{

@@ -20,9 +20,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cl_voip.cpp -- (DH 2026-12-07) MP voice chat, client side.
 //
-// Sending:   microphone (SDL2 capture, 48 kHz mono) -> mic gain -> RNNoise (neural noise suppression; its speech
-//            probability also drives voice activation) -> automatic gain control -> soft limiter -> push-to-talk
-//            (+voip) or voice activation -> Opus (20 ms frames, in-band FEC) -> clc_voip in the next client packet.
+// Sending:   microphone (SDL2 capture, 48 kHz mono) -> mic gain -> echo cancellation (SpeexDSP: what this game plays
+//            through the speakers - the others' voices and the game sound, taken from the mixer - out of the
+//            microphone again) -> RNNoise (neural noise suppression; its speech probability also drives voice
+//            activation) -> automatic gain control -> soft limiter -> push-to-talk (+voip) or voice activation ->
+//            Opus (20 ms frames, in-band FEC) -> clc_voip in the next client packet.
 // Receiving: svc_voip -> one Opus decoder per talking player (lost frames rebuilt from the next one's FEC or
 //            concealed) -> a stream per player in the software mixer (48 kHz -> the mixer's rate, linear), the game
 //            sound ducked while someone talks; team radio is heard flat, "near" voices (and with cl_voip3D 1 all)
@@ -40,6 +42,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <SDL.h>
 #include <opus.h>
 #include <rnnoise.h>
+#include <speex/speex_echo.h>
+#include <speex/speex_preprocess.h>
 
 #include <chrono>
 #include <cmath>
@@ -48,6 +52,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern vec3_t s_entityPosition[MAX_GENTITIES];
 extern int s_soundStarted;
+extern int s_soundtime; // the mixer sample the sound device plays now
 void S_SpatializeOrigin(const vec3_t origin, float master_vol, int* left_vol, int* right_vol, int channel);
 
 namespace
@@ -64,6 +69,30 @@ namespace
 	                                     // pauses between sentences, so his name does not blink in the list)
 	constexpr int VOIP_PTT_TAIL_MSEC = 250; // push-to-talk keeps sending this long after the key is let go
 	constexpr int VOIP_VAD_HOLD_MSEC = 400; // voice activation keeps sending this long after the last speech
+	constexpr int VOIP_REF_RING = 1 << 17; // echo reference: 2.7 s of what the mixer plays, mono, 48 kHz
+	constexpr int VOIP_ECHO_REALIGN = VOIP_RATE / 10; // the microphone is this far off the mixer (a stall): line up anew
+
+	// a steady clock that follows the sound device: where a stream of microphone samples lies in the echo reference.
+	// The device's play position is only known in steps (its buffer) and the microphone delivers in steps too, so each
+	// look is off by up to a step (and by the frame's timing). Two devices run at a fixed rate to each other (each has
+	// its own quartz), so the looks lie on a straight line: it is fitted through them (old looks fading out), its slope
+	// is the rate (reference samples per microphone sample), and the clock creeps towards it, so the canceller sees a
+	// steady echo path.
+	struct voipClock_t
+	{
+		double S, Sx, Sy, Sxx, Sxy; // the looks' weighted sums, relative to x0 / y0
+		double x0, y0;
+		long long count; // microphone samples taken in so far
+		long long posIndex; // the microphone sample the clock's position belongs to
+		double pos; // its reference index (fractional)
+		double rate;
+		double prior; // the rate known before the line started (1 at first, the measured one after a stall)
+		double priorWeight; // how much it counts, as the spread of the looks it stands for
+		double lineOff; // for "voip status": the line minus the clock at the last look
+		int startTime, lastTime;
+		qboolean valid;
+		qboolean settled; // the line has run long enough for its rate to count after a stall
+	};
 
 	struct voipOutFrame_t
 	{
@@ -148,6 +177,27 @@ namespace
 		voipStream_t stream[VOIP_STREAMS];
 		float duckGain;
 
+		// echo cancellation
+		float* refRing; // what the mixer plays (voices and game), mono -1..1, 48 kHz, at index refWrite - 1 and before
+		long long refWrite; // next 48 kHz index (index = mixer time * 48000 / the mixer's rate)
+		int refNextMixTime; // the mixer time the next painted piece should start at (else the mixer started over)
+		float refPrevSample; // the last mixer sample of the piece before
+		qboolean refValid;
+		voipClock_t micClock; // the microphone's samples in the reference
+		long long echoBlockStart; // the microphone sample the block being filled starts with
+		SpeexEchoState* echo;
+		SpeexPreprocessState* echoPre; // only its residual echo suppression
+		int echoTail; // the filter length it was made with (samples)
+		double echoMicEnergy; // for "voip status": microphone and output energy while the speakers play
+		double echoOutEnergy;
+		int echoBlocks;
+		double echoMicros; // for "voip status": time the canceller took
+		int echoNoRefBlocks;
+		int echoRealigns; // for "voip status": line-ups after a stall
+		int clockStartReal; // for "voip status": real time and sound device time when the canceller started
+		int clockStartSound;
+		voipClock_t testEchoClock; // the simulated speakers (cl_voipTestEcho): the test input's samples in the reference
+
 		// HUD cvars as last set
 		char speakersValue[24];
 		int sendingValue;
@@ -156,6 +206,7 @@ namespace
 		// test dumps (raw 48 kHz mono 16 bit)
 		fileHandle_t dumpSend;
 		fileHandle_t dumpRecv;
+		fileHandle_t dumpEcho; // stereo: the microphone before the canceller, the speakers' sound it is given
 	};
 
 	voipState_t voip;
@@ -177,7 +228,12 @@ namespace
 	cvar_t* cl_voipTestFile;
 	cvar_t* cl_voipDumpSend;
 	cvar_t* cl_voipDumpRecv;
+	cvar_t* cl_voipDumpEcho;
 	cvar_t* cl_voipDebug;
+	cvar_t* cl_voipEchoCancel;
+	cvar_t* cl_voipEchoTail;
+	cvar_t* cl_voipEchoSuppress;
+	cvar_t* cl_voipTestEcho;
 
 	// wall clock in ms: the same for every program on this PC, so a sender's and a receiver's lines can be compared
 	long long CL_VoipWallMsec(void)
@@ -332,6 +388,174 @@ static void CL_VoipStreamPush(const int index, const short* pcm, const int n, co
 	st->last = pcm[n - 1];
 }
 
+// the finished mix of a painted piece (the paint buffer holds samples * 256), mono -1..1
+static float CL_VoipMixMono(const portable_samplepair_t* p)
+{
+	return Com_Clamp(-1.0f, 1.0f, static_cast<float>(p->left + p->right) * (0.5f / (256.0f * 32768.0f)));
+}
+
+// echo cancellation: keep what the speakers will play, at 48 kHz (linear resampling from the mixer's rate), indexed by
+// mixer time, so the microphone can be lined up with it. The mixer paints again from just ahead of the play position
+// every frame (s_mixPreStep), over what it painted the frame before: the newest paint is what the device plays, so an
+// overlapping piece simply overwrites the reference from where it starts.
+static void CL_VoipEchoReference(const portable_samplepair_t* buffer, const int startTime, const int count)
+{
+	if (!voip.refRing || count <= 0 || dma.speed <= 0)
+	{
+		return;
+	}
+	const long long first = (static_cast<long long>(startTime) * VOIP_RATE + dma.speed - 1) / dma.speed; // its first index
+	if (!voip.refValid || first > voip.refWrite + VOIP_RATE / 4 || first < voip.refWrite - VOIP_REF_RING / 2)
+	{
+		// the first piece, or the mixer started over (sound restart, a long stall): the microphone lines up anew
+		voip.refWrite = first;
+		voip.refPrevSample = CL_VoipMixMono(&buffer[0]);
+		voip.refValid = qtrue;
+		voip.micClock.valid = qfalse;
+		voip.testEchoClock.valid = qfalse;
+	}
+	else if (startTime != voip.refNextMixTime)
+	{
+		// painted over (or a small gap, filled with the piece's first sample): write on from the piece's start
+		const float hold = CL_VoipMixMono(&buffer[0]);
+		while (voip.refWrite < first)
+		{
+			voip.refRing[voip.refWrite++ & VOIP_REF_RING - 1] = hold;
+		}
+		voip.refWrite = first;
+	}
+	const double step = static_cast<double>(dma.speed) / VOIP_RATE;
+	for (;;)
+	{
+		const double rel = voip.refWrite * step - startTime; // where this 48 kHz sample lies in the piece (>= -1)
+		const int i = static_cast<int>(floor(rel));
+		if (i + 1 >= count)
+		{
+			break;
+		}
+		const float f = static_cast<float>(rel - i);
+		const float a = i < 0 ? voip.refPrevSample : CL_VoipMixMono(&buffer[i]);
+		const float b = CL_VoipMixMono(&buffer[i + 1]);
+		voip.refRing[voip.refWrite & VOIP_REF_RING - 1] = a + (b - a) * f;
+		voip.refWrite++;
+	}
+	voip.refPrevSample = CL_VoipMixMono(&buffer[count - 1]);
+	voip.refNextMixTime = startTime + count;
+}
+
+// the reference at the fractional positions [from, to] is all there
+static qboolean CL_VoipEchoHasReference(const double from, const double to)
+{
+	return voip.refValid && floor(from) >= voip.refWrite - (VOIP_REF_RING - VOIP_RATE / 4) && floor(to) + 1 < voip.refWrite
+		? qtrue : qfalse;
+}
+
+// the reference at a fractional index (linear)
+static float CL_VoipEchoRefAt(const double pos)
+{
+	const double fl = floor(pos);
+	const long long i = static_cast<long long>(fl);
+	const float f = static_cast<float>(pos - fl);
+	const float a = voip.refRing[i & VOIP_REF_RING - 1];
+	return a + (voip.refRing[i + 1 & VOIP_REF_RING - 1] - a) * f;
+}
+
+// the reference index (fractional) of a microphone sample
+static double CL_VoipClockAt(const voipClock_t* c, const long long index)
+{
+	return c->pos + static_cast<double>(index - c->posIndex) * c->rate;
+}
+
+// one look at the device: the newest of the 'pending' microphone samples still to come in (taken = how many of them
+// come in now) was recorded at device position now48 (48 kHz reference index). forget: seconds after which old looks
+// count a third; creep: seconds the clock takes to go most of the way to the line. qtrue when it lined up anew.
+// Tried on the looks of a hidden game and on made-up real devices (10 ms steps, frame jitter, hitches): after 20 s the
+// clock is a few samples off the true line and moves less than a sample per second (the loop before moved 7 to 120).
+static qboolean CL_VoipClockLook(voipClock_t* c, const double now48, const int pending, const int taken, const double forget,
+	const double creep)
+{
+	const long long x = c->count + pending;
+	const int now = cls.realtime;
+	if (!c->valid || fabs(now48 - CL_VoipClockAt(c, x)) > VOIP_ECHO_REALIGN)
+	{
+		if (c->settled)
+		{
+			// after a stall the devices' rates are still what they were: the new line starts out with the measured
+			// rate, counting as much as 20 s of looks (simulated: 5 to 10 times steadier in the first seconds)
+			c->prior = c->rate;
+			c->priorWeight = 1e14;
+		}
+		else
+		{
+			c->rate = c->prior = 1.0;
+			c->priorWeight = 0.0;
+		}
+		c->S = 1.0;
+		c->Sx = c->Sy = c->Sxx = c->Sxy = 0.0;
+		c->x0 = static_cast<double>(x);
+		c->y0 = now48;
+		c->posIndex = x;
+		c->pos = now48;
+		c->lineOff = 0.0;
+		c->startTime = c->lastTime = now;
+		c->count += taken;
+		c->valid = qtrue;
+		return qtrue;
+	}
+	const double dt = (now - c->lastTime) * 0.001;
+	c->lastTime = now;
+	const double keep = exp(-dt / forget);
+	c->S *= keep;
+	c->Sx *= keep;
+	c->Sy *= keep;
+	c->Sxx *= keep;
+	c->Sxy *= keep;
+	const double dx = static_cast<double>(x) - c->x0, dy = now48 - c->y0;
+	c->S += 1.0;
+	c->Sx += dx;
+	c->Sy += dy;
+	c->Sxx += dx * dx;
+	c->Sxy += dx * dy;
+
+	double p = CL_VoipClockAt(c, x);
+	const double age = (now - c->startTime) * 0.001;
+	const double mx = c->Sx / c->S, my = c->Sy / c->S;
+	const double cxx = c->Sxx - c->Sx * mx, cxy = c->Sxy - c->Sx * my; // the looks' spread and co-spread
+	if (c->priorWeight > 0.0 || (age >= 1.0 && cxx > c->S))
+	{
+		const double slope = (cxy + c->priorWeight * c->prior) / (cxx + c->priorWeight);
+		c->lineOff = c->y0 + my + slope * (dx - mx) - p;
+		// while the line is young it is followed faster
+		const double tc = age / 4.0 < 0.5 ? 0.5 : age / 4.0 > creep ? creep : age / 4.0;
+		p += c->lineOff * (dt < tc ? dt / tc : 1.0);
+		c->rate = slope < 0.9 ? 0.9 : slope > 1.1 ? 1.1 : slope;
+	}
+	else
+	{
+		// the first second: no line yet, the device is followed directly (smoothed)
+		c->lineOff = now48 - p;
+		p += c->lineOff * (dt < 0.5 ? dt / 0.5 : 1.0);
+	}
+	c->posIndex = x;
+	c->pos = p;
+	c->count += taken;
+	if (age >= 20.0)
+	{
+		c->settled = qtrue;
+	}
+	if (fabs(dx) > 1e7)
+	{
+		// keep the sums' numbers small: their origin moves to this look
+		c->Sxx += dx * dx * c->S - 2.0 * dx * c->Sx;
+		c->Sxy += dx * dy * c->S - dx * c->Sy - dy * c->Sx;
+		c->Sx -= dx * c->S;
+		c->Sy -= dy * c->S;
+		c->x0 += dx;
+		c->y0 += dy;
+	}
+	return qfalse;
+}
+
 void S_VoipPaint(portable_samplepair_t* buffer, const int startTime, const int endTime)
 {
 	if (!voipInitialized || endTime <= startTime)
@@ -372,11 +596,7 @@ void S_VoipPaint(portable_samplepair_t* buffer, const int startTime, const int e
 		}
 	}
 
-	if (!any)
-	{
-		return;
-	}
-	for (int s = 0; s < VOIP_STREAMS; s++)
+	for (int s = 0; any && s < VOIP_STREAMS; s++)
 	{
 		const voipStream_t* st = &voip.stream[s];
 		if (!st->ring)
@@ -392,6 +612,9 @@ void S_VoipPaint(portable_samplepair_t* buffer, const int startTime, const int e
 			buffer[t - startTime].right += v->right;
 		}
 	}
+
+	// the finished mix (game, music, voices) is what the speakers play: the echo canceller's reference
+	CL_VoipEchoReference(buffer, startTime, count);
 }
 
 // a decoded piece of a player's (or the own test) voice into the mixer
@@ -735,7 +958,188 @@ static void CL_VoipFrameReady(void)
 	voip.frameSpeech = 0.0f;
 }
 
-// 10 ms of microphone (-1..1): noise suppression, gain control, limiter
+/*
+===============================================================================
+
+echo cancellation
+
+===============================================================================
+*/
+
+static void CL_VoipEchoStop(void)
+{
+	if (voip.echoPre)
+	{
+		speex_preprocess_state_destroy(voip.echoPre);
+		voip.echoPre = nullptr;
+	}
+	if (voip.echo)
+	{
+		speex_echo_state_destroy(voip.echo);
+		voip.echo = nullptr;
+	}
+	voip.micClock.valid = qfalse;
+}
+
+// the canceller (cl_voipEchoCancel) and the reference ring it needs (also for cl_voipTestEcho)
+static void CL_VoipEchoUpdate(const qboolean testEcho)
+{
+	const qboolean wantCancel = cl_voipEchoCancel->integer && s_soundStarted && dma.speed > 0 ? qtrue : qfalse;
+	if ((wantCancel || testEcho) && !voip.refRing)
+	{
+		voip.refRing = new float[VOIP_REF_RING]();
+		voip.refValid = qfalse;
+	}
+	const int tail = static_cast<int>(Com_Clamp(50.0f, 500.0f, cl_voipEchoTail->value)) * (VOIP_RATE / 1000);
+	if (voip.echo && (!wantCancel || tail != voip.echoTail))
+	{
+		CL_VoipEchoStop();
+	}
+	if (wantCancel && !voip.echo)
+	{
+		voip.echo = speex_echo_state_init(VOIP_BLOCK, tail);
+		int rate = VOIP_RATE;
+		speex_echo_ctl(voip.echo, SPEEX_ECHO_SET_SAMPLING_RATE, &rate);
+		voip.echoPre = speex_preprocess_state_init(VOIP_BLOCK, VOIP_RATE);
+		int off = 0;
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_DENOISE, &off); // RNNoise does that
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_AGC, &off); // and our gain control this
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_VAD, &off);
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_DEREVERB, &off);
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_ECHO_STATE, voip.echo);
+		voip.echoTail = tail;
+		voip.micClock.valid = qfalse;
+		voip.clockStartReal = cls.realtime;
+		voip.clockStartSound = s_soundtime;
+		cl_voipEchoSuppress->modified = qtrue;
+	}
+	if (voip.echoPre && cl_voipEchoSuppress->modified)
+	{
+		cl_voipEchoSuppress->modified = qfalse;
+		// what the filter leaves of the echo is pressed down per frequency band by this much (less while you talk)
+		int suppress = -static_cast<int>(Com_Clamp(0.0f, 60.0f, cl_voipEchoSuppress->value));
+		int active = suppress * 3 / 8;
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_ECHO_SUPPRESS, &suppress);
+		speex_preprocess_ctl(voip.echoPre, SPEEX_PREPROCESS_SET_ECHO_SUPPRESS_ACTIVE, &active);
+	}
+}
+
+// line the microphone up with the reference. pending = how many microphone samples are still to come in (the queue,
+// with the piece about to come in at its start), taken = the piece's size: the newest queued sample was recorded just
+// now, while the device played mixer sample s_soundtime. The sound only really comes out of the speakers a little
+// later and reaches the microphone later still: that delay is what the canceller's filter (cl_voipEchoTail) finds.
+static void CL_VoipEchoAlign(const int pending, const int taken)
+{
+	if (!voip.refRing || !voip.refValid || dma.speed <= 0)
+	{
+		voip.micClock.valid = qfalse;
+		return;
+	}
+	const qboolean wasValid = voip.micClock.valid;
+	const double now48 = static_cast<double>(s_soundtime) * VOIP_RATE / dma.speed;
+	voip.echoBlockStart = voip.micClock.count - voip.inFill;
+	if (CL_VoipClockLook(&voip.micClock, now48, pending, taken, 300.0, 20.0) && voip.echo)
+	{
+		// the first line-up, or a stall (map load, the device dropped audio): the filter learns the room again
+		speex_echo_state_reset(voip.echo);
+		if (wasValid)
+		{
+			voip.echoRealigns++;
+		}
+	}
+}
+
+// the microphone block in 16-bit range: the speakers' sound taken out
+static void CL_VoipEchoCancelBlock(float* s)
+{
+	if (!voip.echo || !voip.micClock.valid)
+	{
+		return;
+	}
+	const double pos = CL_VoipClockAt(&voip.micClock, voip.echoBlockStart);
+	const double rate = voip.micClock.rate;
+	if (!CL_VoipEchoHasReference(pos, pos + VOIP_BLOCK * rate))
+	{
+		voip.echoNoRefBlocks++;
+		return;
+	}
+	spx_int16_t rec[VOIP_BLOCK], play[VOIP_BLOCK], out[VOIP_BLOCK];
+	float playEnergy = 0.0f;
+	for (int i = 0; i < VOIP_BLOCK; i++)
+	{
+		rec[i] = static_cast<spx_int16_t>(Com_Clamp(-32767.0f, 32767.0f, s[i]));
+		const float p = CL_VoipEchoRefAt(pos + i * rate) * 32767.0f;
+		play[i] = static_cast<spx_int16_t>(p);
+		playEnergy += p * p;
+	}
+	if (voip.dumpEcho)
+	{
+		spx_int16_t both[VOIP_BLOCK * 2];
+		for (int i = 0; i < VOIP_BLOCK; i++)
+		{
+			both[i * 2] = rec[i];
+			both[i * 2 + 1] = play[i];
+		}
+		FS_Write(both, sizeof both, voip.dumpEcho);
+	}
+	const auto t0 = std::chrono::steady_clock::now();
+	speex_echo_cancellation(voip.echo, rec, play, out);
+	if (cl_voipEchoSuppress->value > 0.0f)
+	{
+		speex_preprocess_run(voip.echoPre, out);
+	}
+	voip.echoMicros += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+	double mic = 0.0, res = 0.0;
+	for (int i = 0; i < VOIP_BLOCK; i++)
+	{
+		mic += static_cast<double>(rec[i]) * rec[i];
+		res += static_cast<double>(out[i]) * out[i];
+		s[i] = out[i];
+	}
+	if (playEnergy > VOIP_BLOCK * 300.0f * 300.0f) // the speakers play something (about -40 dBFS or more)
+	{
+		voip.echoMicEnergy += mic;
+		voip.echoOutEnergy += res;
+	}
+	voip.echoBlocks++;
+}
+
+// the next microphone block
+static void CL_VoipEchoNextBlock(void)
+{
+	voip.echoBlockStart += VOIP_BLOCK;
+}
+
+// cl_voipTestEcho "<gain> <delay ms>": the test input gets what the speakers play added, as a microphone in a room
+// would hear it (the delay, two weaker reflections, a little speaker distortion). The simulated speakers play on a
+// clock of their own that never forgets and creeps slowly: a straight line, as a real device's quartz would give.
+static void CL_VoipTestEchoAdd(float* buf, const int n)
+{
+	float gain = 0.0f, delayMs = 0.0f;
+	if (sscanf(cl_voipTestEcho->string, "%f %f", &gain, &delayMs) < 1 || gain <= 0.0f || !voip.refRing || !voip.refValid
+		|| dma.speed <= 0)
+	{
+		voip.testEchoClock.valid = qfalse;
+		return;
+	}
+	const double delay = Com_Clamp(0.0f, 400.0f, delayMs) * (VOIP_RATE / 1000);
+	const double r1 = VOIP_RATE * 0.007, r2 = VOIP_RATE * 0.017;
+	const double now48 = static_cast<double>(s_soundtime) * VOIP_RATE / dma.speed;
+	voipClock_t* c = &voip.testEchoClock;
+	CL_VoipClockLook(c, now48, n, n, 1e9, 60.0);
+	const double p0 = CL_VoipClockAt(c, c->count - n) - delay; // the piece's first sample
+	if (CL_VoipEchoHasReference(p0 - r2, p0 + n * c->rate))
+	{
+		for (int i = 0; i < n; i++)
+		{
+			const double p = p0 + i * c->rate;
+			const float x = CL_VoipEchoRefAt(p) + 0.5f * CL_VoipEchoRefAt(p - r1) + 0.25f * CL_VoipEchoRefAt(p - r2);
+			buf[i] += tanhf(gain * x * 1.2f) / 1.2f;
+		}
+	}
+}
+
+// 10 ms of microphone (-1..1): echo cancellation, noise suppression, gain control, limiter
 static void CL_VoipProcessBlock(const float* in)
 {
 	float s[VOIP_BLOCK];
@@ -744,6 +1148,8 @@ static void CL_VoipProcessBlock(const float* in)
 	{
 		s[i] = in[i] * gain;
 	}
+	CL_VoipEchoCancelBlock(s);
+	CL_VoipEchoNextBlock();
 
 	float speech;
 	if (voip.denoise)
@@ -885,6 +1291,7 @@ static void CL_VoipCloseCapture(void)
 	voip.prevFrameValid = qfalse;
 	voip.talking = qfalse;
 	voip.level = 0.0f;
+	voip.micClock.valid = qfalse;
 }
 
 static void CL_VoipOpenCapture(void)
@@ -951,11 +1358,13 @@ static void CL_VoipReadCapture(void)
 	{
 		Uint32 want = avail < sizeof buf ? avail : static_cast<Uint32>(sizeof buf);
 		want -= want % (sizeof(float) * VOIP_BLOCK);
+		const int pending = static_cast<int>(avail / sizeof(float)); // the newest queued sample was recorded just now
 		const Uint32 got = SDL_DequeueAudio(voip.dev, buf, want);
 		if (!got)
 		{
 			break;
 		}
+		CL_VoipEchoAlign(pending, static_cast<int>(got / sizeof(float)));
 		CL_VoipInput(buf, got / sizeof(float));
 		avail = SDL_GetQueuedAudioSize(voip.dev);
 	}
@@ -1037,6 +1446,8 @@ static void CL_VoipReadTestFile(void)
 		buf[i] = voip.testPcm[voip.testPos] / 32768.0f;
 		voip.testPos = (voip.testPos + 1) % voip.testSamples;
 	}
+	CL_VoipTestEchoAdd(buf, due);
+	CL_VoipEchoAlign(due, due);
 	CL_VoipInput(buf, due);
 }
 
@@ -1128,6 +1539,7 @@ void CL_VoipFrame(void)
 	}
 	CL_VoipOpenDump(cl_voipDumpSend, &voip.dumpSend);
 	CL_VoipOpenDump(cl_voipDumpRecv, &voip.dumpRecv);
+	CL_VoipOpenDump(cl_voipDumpEcho, &voip.dumpEcho);
 	CL_VoipLoadTestFile();
 
 	const qboolean connected = CL_VoipMaySend();
@@ -1136,6 +1548,7 @@ void CL_VoipFrame(void)
 
 	if (wantInput && CL_VoipStartProcessing())
 	{
+		CL_VoipEchoUpdate(voip.testPcm && cl_voipTestEcho->string[0] ? qtrue : qfalse);
 		if (voip.testPcm)
 		{
 			// the test file stands in for the microphone (closing only when one is open: closing also empties the
@@ -1161,6 +1574,7 @@ void CL_VoipFrame(void)
 		voip.talking = qfalse;
 		voip.testClock = cls.realtime;
 		voip.level = 0.0f;
+		voip.micClock.valid = qfalse;
 	}
 	CL_VoipUpdateHud();
 }
@@ -1339,6 +1753,27 @@ static void CL_VoipCommand_f(void)
 		Com_Printf("noise suppression %s, auto gain %s, mic gain %.2f, volume %.2f, game while someone talks %.0f%%, %i kbit/s\n",
 			cl_voipNoiseSuppression->integer ? "on" : "off", cl_voipAGC->integer ? "on" : "off", cl_voipGain->value,
 			cl_voipVolume->value, cl_voipDuck->value * 100.0f, cl_voipBitrate->integer / 1000);
+		if (!cl_voipEchoCancel->integer)
+		{
+			Com_Printf("echo cancellation off (cl_voipEchoCancel 0)\n");
+		}
+		else if (!voip.echo)
+		{
+			Com_Printf("echo cancellation on, starts with the microphone\n");
+		}
+		else
+		{
+			const double removed = voip.echoMicEnergy > 0.0 && voip.echoOutEnergy > 0.0
+				? 10.0 * log10(voip.echoMicEnergy / voip.echoOutEnergy) : 0.0;
+			Com_Printf("echo cancellation on (%i ms): %.1f dB taken out of the microphone while the speakers played, "
+				"%i blocks (%.0f us each for 10 ms), %i without the speakers' sound\n", voip.echoTail / (VOIP_RATE / 1000),
+				removed, voip.echoBlocks, voip.echoBlocks > 0 ? voip.echoMicros / voip.echoBlocks : 0.0, voip.echoNoRefBlocks);
+			const int realMs = cls.realtime - voip.clockStartReal;
+			Com_Printf("  line-up: %i anew, rate %.5f, %+.0f samples off; sound device %.4f x real time over %.0f s\n",
+				voip.echoRealigns, voip.micClock.rate, voip.micClock.lineOff,
+				realMs > 0 && dma.speed > 0 ? (s_soundtime - voip.clockStartSound) * 1000.0 / dma.speed / realMs : 0.0,
+				realMs / 1000.0);
+		}
 		return;
 	}
 	CL_VoipPrintUsage();
@@ -1387,14 +1822,27 @@ void CL_VoipInit(void)
 		"Voice chat test: write the cleaned microphone to this .raw file (48 kHz mono 16 bit)");
 	cl_voipDumpRecv = Cvar_Get("cl_voipDumpRecv", "", CVAR_TEMP | CVAR_PROTECTED,
 		"Voice chat test: write the decoded voices to this .raw file (48 kHz mono 16 bit)");
+	cl_voipDumpEcho = Cvar_Get("cl_voipDumpEcho", "", CVAR_TEMP | CVAR_PROTECTED,
+		"Voice chat test: write the echo canceller's input to this .raw file (48 kHz stereo 16 bit: microphone, speakers)");
 	cl_voipDebug = Cvar_Get("cl_voipDebug", "0", CVAR_TEMP,
 		"Voice chat test: 1 = a console line for every voice packet sent and received (wall clock, for the delay)");
+	cl_voipEchoCancel = Cvar_Get("cl_voipEchoCancel", "1", CVAR_ARCHIVE,
+		"Voice chat: 1 = take what the game plays through your speakers (the others' voices, the game) out of your "
+		"microphone, so the others do not hear themselves; not needed with headphones");
+	cl_voipEchoTail = Cvar_Get("cl_voipEchoTail", "200", CVAR_ARCHIVE,
+		"Voice chat: how long an echo the echo cancellation covers, in ms (50-500; longer for slow speakers or big rooms)");
+	cl_voipEchoSuppress = Cvar_Get("cl_voipEchoSuppress", "40", CVAR_ARCHIVE,
+		"Voice chat: how far what is left of the echo is pressed down afterwards, in dB (0 = not at all, up to 60; "
+		"more presses harder but can make your voice sound thinner while others talk)");
+	cl_voipTestEcho = Cvar_Get("cl_voipTestEcho", "", CVAR_TEMP | CVAR_PROTECTED,
+		"Voice chat test: \"<gain> <delay ms>\" adds what the speakers play to the test file input, like a microphone "
+		"in a room");
 	Cvar_Get("cl_voipSpeakers", "0000000000000000", CVAR_ROM | CVAR_TEMP, "Voice chat: who talks (bit mask of client numbers, for the HUD)");
 	Cvar_Get("cl_voipSending", "0", CVAR_ROM | CVAR_TEMP, "Voice chat: 1 while your voice goes out");
 	Cvar_Get("cl_voipLevel", "0", CVAR_ROM | CVAR_TEMP, "Voice chat: your microphone level 0..1");
 	Cvar_Get("cl_voipShowSpeakers", "1", CVAR_ARCHIVE, "Voice chat: 1 = show who talks on the left of the screen and above their heads");
 	cl_voip->modified = qtrue;
-	cl_voipDumpSend->modified = cl_voipDumpRecv->modified = qtrue;
+	cl_voipDumpSend->modified = cl_voipDumpRecv->modified = cl_voipDumpEcho->modified = qtrue;
 
 	Cmd_AddCommand("+voip", CL_VoipPushToTalkDown_f, "Voice chat: talk while the key is held");
 	Cmd_AddCommand("-voip", CL_VoipPushToTalkUp_f);
@@ -1426,6 +1874,8 @@ void CL_VoipShutdown(void)
 	{
 		rnnoise_destroy(voip.denoise);
 	}
+	CL_VoipEchoStop();
+	delete[] voip.refRing;
 	for (int i = 0; i < MAX_CLIENTS; i++)
 	{
 		if (voip.spk[i].dec)
@@ -1445,6 +1895,10 @@ void CL_VoipShutdown(void)
 	if (voip.dumpRecv)
 	{
 		FS_FCloseFile(voip.dumpRecv);
+	}
+	if (voip.dumpEcho)
+	{
+		FS_FCloseFile(voip.dumpEcho);
 	}
 	Cmd_RemoveCommand("+voip");
 	Cmd_RemoveCommand("-voip");

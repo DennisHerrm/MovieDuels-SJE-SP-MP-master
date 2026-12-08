@@ -339,6 +339,10 @@ void SP_misc_model_cargo_small(gentity_t* ent);
 void SP_misc_camera(gentity_t* self);
 void SP_misc_spotlight(gentity_t* self);
 void SP_misc_security_panel(gentity_t* self);
+// Missions: t1_rail's rail system (g_rail.c, 2026-12-07)
+void SP_rail_mover(gentity_t* ent);
+void SP_rail_track(gentity_t* ent);
+void SP_rail_lane(gentity_t* ent);
 // Missions: SP-only entities of the JA / JO campaign maps (g_misc.c, Claude 2026-11-11)
 void SP_item_security_key(gentity_t* self);
 void SP_target_gravity_change(gentity_t* self);
@@ -784,6 +788,9 @@ spawn_t spawns[] = {
 	{ "npc_HazardTrooper", SP_NPC_HazardTrooper },
 	{ "path_corner", SP_path_corner },
 	{ "point_combat", SP_point_combat },
+	{ "rail_lane", SP_rail_lane },
+	{ "rail_mover", SP_rail_mover },
+	{ "rail_track", SP_rail_track },
 	{ "ref_tag", SP_reference_tag },
 	{ "ref_tag_huge", SP_reference_tag },
 	{ "shooter_blaster", SP_shooter_blaster },

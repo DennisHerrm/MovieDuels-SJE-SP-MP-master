@@ -6674,6 +6674,13 @@ static void WP_NPCForceThrowShove(gentity_t* self, gentity_t* target, const qboo
 }
 
 extern void G_LimbForceMP(const gentity_t* self, gentity_t* limb, qboolean pull); // g_combat.c (g_limbPhysics)
+// SP's ForceThrow (wp_saber.cpp WP_ForceThrowable) also tosses the physics objects (a misc_model_breakable with
+// "gravity", taspir2's crates: think G_RunObject) and breaks glass. MP's filters let neither through (2026-12-07, Missions)
+static qboolean ForceThrow_SPObject(const gentity_t* ent)
+{
+	return ent->think == G_RunObject || ent->r.svFlags & SVF_GLASS_BRUSH ? qtrue : qfalse;
+}
+
 void ForceThrow(gentity_t* self, qboolean pull)
 {
 	//shove things in front of you away
@@ -7153,6 +7160,26 @@ void ForceThrow(gentity_t* self, qboolean pull)
 	// the bodies in their ragdoll window
 	G_ForceThrowCorpses(self, pull, radius, vision_arc);
 
+	// SP's forward_ent (wp_saber.cpp ForceThrow): what the crosshair is right on. It needs no line of sight to the centre of
+	// its box below - a force door set in its frame (kor1, yavin2, t1_surprise) has that centre behind the frame, so MP
+	// never moved it - and a SOLITARY func_static is only pushed / pulled when it is this one
+	gentity_t* forwardEnt = NULL;
+	{
+		trace_t forwardTrace;
+		vec3_t forwardFrom, forwardDir, forwardEnd;
+
+		VectorCopy(self->client->ps.origin, forwardFrom);
+		forwardFrom[2] += self->client->ps.viewheight;
+		AngleVectors(self->client->ps.viewangles, forwardDir, NULL, NULL);
+		VectorMA(forwardFrom, radius, forwardDir, forwardEnd);
+		trap->Trace(&forwardTrace, forwardFrom, vec3_origin, vec3_origin, forwardEnd, self->s.number,
+			MASK_OPAQUE | CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM | CONTENTS_CORPSE, qfalse, 0, 0);
+		if (forwardTrace.entityNum < ENTITYNUM_WORLD)
+		{
+			forwardEnt = &g_entities[forwardTrace.entityNum];
+		}
+	}
+
 	//REPULSE ########################################################################## IN THE AIR PUSH
 	if (self->client->ps.groundEntityNum == ENTITYNUM_NONE &&
 		(self->s.weapon == WP_MELEE ||
@@ -7213,10 +7240,10 @@ void ForceThrow(gentity_t* self, qboolean pull)
 									{
 										//not a force-usable door
 										if (Q_stricmp("func_static", ent->classname) != 0 || !(ent->spawnflags & 1
-											/*F_PUSH*/) && !(ent->spawnflags & 2))
+											/*F_PUSH*/) && !(ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 										{
 											//not a force-usable func_static
-											if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
+											if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
 											{
 												//not a limb
 												continue;
@@ -7300,7 +7327,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				//really should have a clear LOS to this thing...
 				trap->Trace(&tr, self->client->ps.origin, vec3_origin, vec3_origin, ent_org, self->s.number, MASK_SHOT,
 					qfalse, 0, 0);
-				if (tr.fraction < 1.0f && tr.entityNum != ent->s.number)
+				if (ent != forwardEnt && tr.fraction < 1.0f && tr.entityNum != ent->s.number)
 				{
 					//must have clear LOS
 					//try from eyes too before you give up
@@ -7376,10 +7403,10 @@ void ForceThrow(gentity_t* self, qboolean pull)
 										{
 											//not a force-usable door
 											if (Q_stricmp("func_static", ent->classname) != 0 || !(ent->spawnflags & 1)
-												&& !(ent->spawnflags & 2))
+												&& !(ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 											{
 												//not a force-usable func_static
-												if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
+												if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
 												{
 													//not a limb
 													continue;
@@ -7511,7 +7538,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				//really should have a clear LOS to this thing...
 				trap->Trace(&tr, self->client->ps.origin, vec3_origin, vec3_origin, ent_org, self->s.number, MASK_SHOT,
 					qfalse, 0, 0);
-				if (tr.fraction < 1.0f && tr.entityNum != ent->s.number)
+				if (ent != forwardEnt && tr.fraction < 1.0f && tr.entityNum != ent->s.number)
 				{
 					//must have clear LOS
 					//try from eyes too before you give up
@@ -7586,10 +7613,10 @@ void ForceThrow(gentity_t* self, qboolean pull)
 								{
 									//not a force-usable door
 									if (Q_stricmp("func_static", ent->classname) != 0 || !(ent->spawnflags & 1) && !(
-										ent->spawnflags & 2))
+										ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 									{
 										//not a force-usable func_static
-										if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)))
+										if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
 										{
 											//not a limb
 											continue;
@@ -7673,7 +7700,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 			//really should have a clear LOS to this thing...
 			trap->Trace(&tr, self->client->ps.origin, vec3_origin, vec3_origin, ent_org, self->s.number, MASK_SHOT,
 				qfalse, 0, 0);
-			if (tr.fraction < 1.0f && tr.entityNum != ent->s.number)
+			if (ent != forwardEnt && tr.fraction < 1.0f && tr.entityNum != ent->s.number)
 			{
 				//must have clear LOS
 				//try from eyes too before you give up
@@ -7692,6 +7719,16 @@ void ForceThrow(gentity_t* self, qboolean pull)
 			push_target[ent_count] = ent;
 			ent_count++;
 		}
+	}
+
+	// SP: a SOLITARY force-usable func_static (sf 32: kor1's button puzzle) is only pushed / pulled when looked right at,
+	// and then nothing else is (it's left out of the lists above). NPC_targetname: only that one may
+	if (forwardEnt && !forwardEnt->client && forwardEnt->classname && !Q_stricmp("func_static", forwardEnt->classname)
+		&& forwardEnt->spawnflags & (1 | 2) && forwardEnt->spawnflags & 32
+		&& (!forwardEnt->NPC_targetname || self->targetname && !Q_stricmp(forwardEnt->NPC_targetname, self->targetname)))
+	{
+		push_target[0] = forwardEnt;
+		ent_count = 1;
 	}
 
 	if (ent_count)
@@ -8250,6 +8287,131 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				// DH 2026-11-30 (g_limbPhysics): a cut-off body part is thrown away or drawn in. (The filter above let only
 				// the classname "limb" through - single player's; a part here is a "playerlimb".)
 				G_LimbForceMP(self, push_target[x], pull);
+			}
+			else if (push_target[x]->r.svFlags & SVF_GLASS_BRUSH)
+			{
+				// SP: break the glass - the pane looked right at, the harder the closer
+				trace_t glassTrace;
+				vec3_t glassFrom, glassFwd, glassEnd, glassDir;
+				float glassDamage = 800;
+
+				VectorCopy(self->client->ps.origin, glassFrom);
+				glassFrom[2] += self->client->ps.viewheight;
+				AngleVectors(self->client->ps.viewangles, glassFwd, NULL, NULL);
+				VectorMA(glassFrom, radius, glassFwd, glassEnd);
+				trap->Trace(&glassTrace, glassFrom, vec3_origin, vec3_origin, glassEnd, self->s.number, MASK_SHOT, qfalse, 0,
+					0);
+				if (glassTrace.entityNum != push_target[x]->s.number || glassTrace.fraction == 1.0f || glassTrace.allsolid
+					|| glassTrace.startsolid)
+				{
+					//must be pointing right at it
+					continue;
+				}
+				if (pull)
+				{
+					VectorSubtract(glassFrom, glassTrace.endpos, glassDir);
+				}
+				else
+				{
+					VectorSubtract(glassTrace.endpos, glassFrom, glassDir);
+				}
+				glassDamage -= VectorNormalize(glassDir);
+				if (glassDamage < 200)
+				{
+					glassDamage = 200;
+				}
+				VectorScale(glassDir, glassDamage, glassDir);
+				G_Damage(push_target[x], self, self, glassDir, glassTrace.endpos, (int)glassDamage, 0, MOD_UNKNOWN);
+			}
+			else if (push_target[x]->think == G_RunObject)
+			{
+				// SP: a physics object is tossed away / drawn in by its mass; with push 3, at the enemy in front
+				gentity_t* object = push_target[x];
+				const gentity_t* enemy = self->enemy && self->enemy->inuse && self->enemy->health > 0 ? self->enemy : NULL;
+				vec3_t objectDir, objectKvel;
+				vec3_t selfAngles = { 0 }, enemyAngles = { 0 };
+				float objectKnockback = pull ? 0 : 200;
+				float objectMass = object->physicsBounce ? object->physicsBounce : 200;
+				qboolean atEnemy = qfalse;
+
+				selfAngles[YAW] = self->client->ps.viewangles[YAW];
+				if (enemy)
+				{
+					if (enemy->client)
+					{
+						enemyAngles[YAW] = enemy->client->ps.viewangles[YAW];
+					}
+					else
+					{
+						VectorCopy(enemy->r.currentAngles, enemyAngles);
+					}
+					atEnemy = self->client->ps.fd.forcePowerLevel[FP_PUSH] > FORCE_LEVEL_2
+						&& InFront(object->r.currentOrigin, self->r.currentOrigin, selfAngles, 0.25f)
+						&& InFront((float*)enemy->r.currentOrigin, self->r.currentOrigin, selfAngles, 0.75f)
+						&& (self->NPC && Q_irand(0, RANK_CAPTAIN) < self->NPC->rank || self->s.number < MAX_CLIENTS)
+						? qtrue : qfalse;
+				}
+				if (pull)
+				{
+					if (atEnemy && !InFront(object->r.currentOrigin, (float*)enemy->r.currentOrigin, enemyAngles, -0.25f))
+					{
+						//the object is behind him: pull it into him
+						VectorSubtract(enemy->r.currentOrigin, object->r.currentOrigin, objectDir);
+					}
+					else
+					{
+						VectorSubtract(self->r.currentOrigin, object->r.currentOrigin, objectDir);
+					}
+					objectKnockback += VectorNormalize(objectDir);
+					if (objectKnockback > 200)
+					{
+						objectKnockback = 200;
+					}
+				}
+				else
+				{
+					if (atEnemy && InFront(object->r.currentOrigin, (float*)enemy->r.currentOrigin, enemyAngles, 0.25f))
+					{
+						//the object is in front of him: push it at him
+						VectorSubtract(enemy->r.currentOrigin, object->r.currentOrigin, objectDir);
+					}
+					else
+					{
+						VectorSubtract(object->r.currentOrigin, self->r.currentOrigin, objectDir);
+					}
+					objectKnockback -= VectorNormalize(objectDir);
+					if (objectKnockback < 100)
+					{
+						objectKnockback = 100;
+					}
+				}
+				VectorCopy(object->r.currentOrigin, object->s.pos.trBase);
+				object->s.pos.trTime = level.time; // move a bit on the very first frame
+				if (object->s.pos.trType != TR_INTERPOLATE)
+				{
+					object->s.pos.trType = TR_GRAVITY;
+				}
+				if (objectMass < 50)
+				{
+					objectMass = 50;
+				}
+				if (g_gravity.value > 0)
+				{
+					VectorScale(objectDir, g_knockback.value * objectKnockback / objectMass * 0.8f, objectKvel);
+					objectKvel[2] = objectDir[2] * g_knockback.value * objectKnockback / objectMass * 1.5f;
+				}
+				else
+				{
+					VectorScale(objectDir, g_knockback.value * objectKnockback / objectMass, objectKvel);
+				}
+				VectorAdd(object->s.pos.trDelta, objectKvel, object->s.pos.trDelta);
+				if (g_gravity.value > 0 && object->s.pos.trDelta[2] < objectKnockback)
+				{
+					object->s.pos.trDelta[2] = objectKnockback;
+				}
+				object->forcePushTime = level.time + 600; // let the push effect last for 600 ms
+				object->forcePuller = self->s.number;
+				AddSightEvent(self, object->r.currentOrigin, 128, AEL_SUSPICIOUS, 0);
 			}
 			else if (push_target[x]->s.eType == ET_MISSILE &&
 				push_target[x]->s.pos.trType != TR_STATIONARY && (push_target[x]->s.pos.trType != TR_INTERPOLATE ||

@@ -382,6 +382,16 @@ bool ICARUS_RegisterScript(const char* name, qboolean bCalledDuringInterrogate /
 
 	length = qbIgnoreFileRead ? -1 : FS_ReadFile(newname, reinterpret_cast<void**>(&buffer));
 
+	// A script with no MP version (scriptsmp/) is read from the SP script folder (scripts/), as SP has it: MP's
+	// script folder holds the rewritten JA / JO campaign scripts, the MD missions' scripts are only in scripts/
+	// (2026-12-07). The camera() commands in SP scripts work in Missions (TaskManager Camera).
+	if (length <= 0 && !qbIgnoreFileRead && !Q_stricmpn(newname, "scriptsmp/", 10))
+	{
+		char spname[MAX_FILENAME_LENGTH];
+		Com_sprintf(spname, sizeof spname, "scripts/%s", newname + 10);
+		length = FS_ReadFile(spname, reinterpret_cast<void**>(&buffer));
+	}
+
 	if (length <= 0)
 	{
 		// File not found, but keep quiet during interrogate stage, because of stuff like BS_RUN_AND_SHOOT as scriptname
