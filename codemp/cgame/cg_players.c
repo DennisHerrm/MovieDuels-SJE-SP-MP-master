@@ -3921,8 +3921,16 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 	}
 
+	// SP PM_SetAnimFinal: a walk / run loop that is set again goes on. MP's restart flag (flip) on it is no wish to start
+	// the loop again: the server raises it when an anim went to another one and back within one server frame
+	// (BG_StartTorsoAnim / BG_StartLegsAnim) - the in-air pose for one move over a step or a bump, a stop against a wall.
+	// The upper body started the run again from its first frame while the legs went on, up to half a step beside them
+	// until the next new speed, where the legs jumped to its frame (DH 2026-12-08)
+	const qboolean gait_goes_on = new_animation == old_anim && old_animation && anim->loopFrames != -1
+		&& CG_GaitCycleAnim(new_animation) ? qtrue : qfalse;
+
 	const int blend_ent = cent->currentState.number;
-	if (cent->ghoul2 && new_animation == old_anim && flip_state == lf->lastFlip && blend_ent >= 0 && blend_ent < MAX_GENTITIES
+	if (cent->ghoul2 && new_animation == old_anim && (flip_state == lf->lastFlip || gait_goes_on) && blend_ent >= 0 && blend_ent < MAX_GENTITIES
 		&& cg.time < (torso_only ? cg_torsoBlendEnd[blend_ent] : cg_legsBlendEnd[blend_ent]))
 	{// SP PM_SetAnimFinal: the same anim (a new playback speed) is not set again while the blend into it runs - Ghoul2
 	 // would drop the blend and the pose would jump into the new anim. It is set once the blend is over
@@ -3933,7 +3941,9 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 	{
 		int blendTime = 100;
 		qboolean resume_frame = qfalse;
-		int begin_frame = -1;
+		// (a float: an anim set again at a new speed goes on from the exact frame it is at; cut to a whole frame it
+		// stepped back by up to a frame at every new walk / run speed)
+		float begin_frame = -1.0f;
 		float gait_frame = -1.0f; // SP: the frame a new walk / run cycle starts on (the same point of the step)
 		int first_frame = 0;
 		int last_frame = 0;
@@ -3991,7 +4001,10 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		if (flags & BONE_ANIM_BLEND && torso_only && old_anim != -1 && new_animation != old_anim
 			&& cent->currentState.weapon > WP_SABER && cent->currentState.weapon != WP_EMPLACED_GUN
 			&& cent->currentState.weapon != WP_TURRET && cent->currentState.NPC_class != CLASS_VEHICLE
-			&& !BG_InDeathAnim(new_animation) && !PM_FlippingAnim(new_animation) && !PM_FlippingAnim(old_anim))
+			&& !BG_InDeathAnim(new_animation) && !PM_FlippingAnim(new_animation) && !PM_FlippingAnim(old_anim)
+			// (not a torso taking the walk / run the legs play: it blends as the legs do, as in SP - with its own longer
+			// blend its speed followed the move 150 ms after the legs', and it was behind them from the first step)
+			&& !(new_animation == cent->currentState.legsAnim && CG_GaitCycleAnim(new_animation)))
 		{
 			blendTime = GUN_TORSO_BLEND_TIME;
 		}
@@ -4098,8 +4111,8 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 		if (torso_only)
 		{
-			if (lf->animationTorsoSpeed != anim_speed_mult && new_animation == old_anim &&
-				flip_state == lf->lastFlip)
+			if ((lf->animationTorsoSpeed != anim_speed_mult && new_animation == old_anim &&
+				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
 				resume_frame = qtrue;
@@ -4113,8 +4126,8 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 		else
 		{
-			if (lf->animationSpeed != anim_speed_mult && new_animation == old_anim &&
-				flip_state == lf->lastFlip)
+			if ((lf->animationSpeed != anim_speed_mult && new_animation == old_anim &&
+				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
 				resume_frame = qtrue;
@@ -4169,9 +4182,13 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				begin_frame = gb_ac_frame;
 			}
 
-			if (first_frame > last_frame || ci->torsoAnim == new_animation)
+			// (don't resume on backwards playing animations; the same anim set again is a restart.) But not when only its
+			// playback speed changed (resume_frame): the walk / run speed follows the move (CG_NoFootSlideScale), and at
+			// every new speed the upper body started the walk / run again from its first frame while the legs went on -
+			// it ran up to half a step beside the legs, and the legs then took the upper body's frame (below) and jumped
+			// too (DH 2026-12-08: the upper body lags, Captain Rex's blaster run out of step)
+			if (first_frame > last_frame || (ci->torsoAnim == new_animation && !resume_frame))
 			{
-				//don't resume on backwards playing animations.. I guess.
 				begin_frame = -1;
 			}
 
@@ -4220,7 +4237,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			{
 				//alright, we are starting an anim on the legs, and that same anim is already playing on the toro, so pick up the frame.
 				float gb_ac_frame = 0;
-				const int old_begin_frame = begin_frame;
+				const float old_begin_frame = begin_frame;
 
 				trap->G2API_GetBoneFrame(cent->ghoul2, "lower_lumbar", cg.time, &gb_ac_frame, NULL, 0);
 				begin_frame = gb_ac_frame;
@@ -4233,10 +4250,10 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 			if (gait_frame >= (float)first_frame && gait_frame < (float)last_frame)
 			{// SP: the new walk / run cycle starts at the same point of the step (above)
-				begin_frame = (int)gait_frame;
+				begin_frame = gait_frame;
 			}
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first_frame, last_frame, flags, animSpeed, cg.time,
-				gait_frame >= (float)first_frame && gait_frame < (float)last_frame ? gait_frame : (float)begin_frame, blendTime);
+				begin_frame, blendTime);
 			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
 			{
 				cg_legsBlendEnd[blend_ent] = cg.time + blendTime;
