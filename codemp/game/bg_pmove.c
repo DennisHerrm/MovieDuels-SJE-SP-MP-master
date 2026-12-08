@@ -18965,8 +18965,26 @@ static void PM_Weapon(void)
 		if (!seperateOnTorso)
 		{
 			//of seperateOnTorso, handle it after setting the legs
+			const int torsoAnimBefore = pm->ps->torsoAnim;
+
 			PM_SetAnim(SETANIM_TORSO, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			pm->ps->torsoTimer = 1;
+
+			// SP (ForceThrow): a figure that stands still, not crouched, pushes / pulls with its whole body - its legs
+			// play the anim too, once; a step cuts it (PM_Footsteps: moving overrides a force anim on the legs). MP
+			// played it on the torso only. Decided in the frame the anim starts on the torso, as SP decides at the throw.
+			// (PW_DISINT_4 is set by the push / pull itself: the mind trick extends the same hand without it.)
+			if (pm->ps->torsoAnim != torsoAnimBefore
+				&& (pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+				&& pm->ps->powerups[PW_DISINT_4] > pm->cmd.serverTime
+				&& PM_ForceAnim(pm->ps->torsoAnim)
+				&& pm->ps->groundEntityNum != ENTITYNUM_NONE
+				&& !pm->ps->velocity[0] && !pm->ps->velocity[1] && !pm->ps->velocity[2]
+				&& !(pm->ps->pm_flags & PMF_DUCKED)
+				&& !PM_InKnockDown(pm->ps))
+			{
+				PM_SetAnim(SETANIM_LEGS, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			}
 		}
 
 		if (playFullBody)
