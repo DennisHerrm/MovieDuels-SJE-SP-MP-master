@@ -7910,6 +7910,23 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 	{
 		//lookTarget is set by and to the monster that's holding you, no other operations can change that
 		self->client->ps.hasLookTarget = qfalse;
+
+		// a humanoid NPC's look target (a script's SET_LOOK_TARGET, his AI): the clients turn his head to it by these
+		// two (CG_G2PlayerAngles), as SP's CG_CheckLookTarget does. Set here: the lines that did it sit below all the
+		// returns (no saber, block not held, ...), so an NPC's look target never reached a client. Players and NPCs
+		// only - the clients know no place for other targets
+		if (self->s.eType == ET_NPC && BG_AnimSetIsHumanoidLike(self->localAnimIndex)
+			&& self->client->renderInfo.lookTarget >= 0 && self->client->renderInfo.lookTarget < ENTITYNUM_WORLD
+			&& self->client->renderInfo.lookTarget != self->s.number)
+		{
+			const gentity_t* look_ent = &g_entities[self->client->renderInfo.lookTarget];
+
+			if (look_ent->inuse && look_ent->client)
+			{
+				self->client->ps.hasLookTarget = qtrue;
+				self->client->ps.lookTarget = look_ent->s.number;
+			}
+		}
 	}
 
 	if (self->client->ps.weapon != WP_SABER) //saber not here
