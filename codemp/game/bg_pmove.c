@@ -18602,6 +18602,15 @@ static qboolean PM_SPGunAimHeld(void)
 		|| s_gunAimAsked[num] && sinceAsked >= 0 && sinceAsked < 100 ? qtrue : qfalse;
 }
 
+// SP is ducked in a roll (PM_CheckDuck) and still is in the move the roll's hold runs out: the gun counts as busy there,
+// so the upper body comes out of every roll in the aim pose and plays it for its hold (the rifle's: 250 ms) before the
+// rest pose or the stance take it. MP is not ducked in a roll (PMF_ROLLING) and went from the roll straight to the rest
+// pose. Here: the legs still play the roll clip. (Only the poses SP holds - the others would show for one move.)
+static qboolean PM_SPGunAimAfterRoll(const int legsAnim, const int aim)
+{
+	return PM_SPGunAimHolds(aim) && PM_RollingAnim(legsAnim) ? qtrue : qfalse;
+}
+
 // the torso pose SP plays for a player's gun over these legs (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where
 // SP's upper body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a grenade, where the
 // torso plays the legs anim as in SP)
@@ -18631,7 +18640,7 @@ static int PM_SPGunTorsoPoseFor(const int legsAnim)
 	// the legs and holds the rest pose over everything else. (His aimed weapon gaits take the whole body before this
 	// is asked: PM_PlayerInAimedGait.) MP asked the move keys and left the upper body alone whenever he moved without
 	// a walk clip: crouch-walking it kept whatever it had played before, running it always played the run.
-	if (PM_SPGunBusy())
+	if (PM_SPGunBusy() || PM_SPGunAimAfterRoll(legsAnim, aim))
 	{
 		return aim;
 	}
@@ -18697,7 +18706,8 @@ static void PM_GunTorsoAfterLegs(void)
 	// upper body to the weapon
 	int aim = 0, rest = 0;
 	PM_SPGunTorsoPoses(pm->ps->weapon, &aim, &rest);
-	if (PM_SPGunAimHolds(aim) && BG_UnstyleAnim(pm->ps->torsoAnim) == aim && PM_SPGunBusy()
+	if (PM_SPGunAimHolds(aim) && BG_UnstyleAnim(pm->ps->torsoAnim) == aim
+		&& (PM_SPGunBusy() || PM_SPGunAimAfterRoll(pm->ps->legsAnim, aim))
 		&& !PM_JumpingAnim(pm->ps->legsAnim) && !PM_SwimmingAnim(pm->ps->legsAnim))
 	{
 		if (BG_UnstyleAnim(pm_gunTorsoBefore) != aim)
