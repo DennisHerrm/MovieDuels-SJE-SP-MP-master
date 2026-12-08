@@ -3052,7 +3052,7 @@ static void BotDelayedTauntReply(gentity_t* bot)
 // SP g_cmds.cpp G_SetTauntAnim, ported (taunt / bow / meditate / flourish / gloat / surrender / reload / combatstance).
 // MP mapping: saber on/off = ps.saberHolstered (with the saber's on/off sounds), taunt voice = EV_TAUNT (the cgame
 // picks the sound as SP's G_TauntSound does), NPC_class Vader/Desann/Tusken/Mando = the bot class, SP's
-// friendlyfaction FACTION_NEUTRAL branches never apply to players (SP players are FACTION_LIGHT), SP's holster
+// friendlyfaction FACTION_NEUTRAL (the player has it from his character's NPC file) = G_TauntIsNeutral, SP's holster
 // models are drawn by the MP cgame from saberHolstered.
 // ======================================================================
 static qboolean G_TauntIsVaderOrDesann(const gentity_t* ent)
@@ -3085,6 +3085,55 @@ static qboolean G_TauntIsMando(const gentity_t* ent)
 static qboolean G_TauntDualSabers(const gentity_t* ent)
 {
 	return ent->client->saber[1].model[0] ? qtrue : qfalse;
+}
+
+#include "g_neutralmodels.h"
+
+// SP: the character's NPC file says "friendlyfaction FACTION_NEUTRAL" - a fighter without force powers (Grievous, the
+// Praetorian Guards, the Purge Troopers ...), who taunts, flourishes and gloats the basic way whatever his saber style.
+// The SP player gets the faction with the character (playermodel); here the model stands for the character: the exact
+// model string, else its folder.
+static qboolean G_TauntIsNeutral(const gentity_t* ent)
+{
+	char userinfo[MAX_INFO_STRING] = { 0 }, model[MAX_QPATH] = { 0 }, folder[MAX_QPATH] = { 0 };
+	int n = 0;
+
+	if (ent->s.number < 0 || ent->s.number >= MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+	for (const char* s = Info_ValueForKey(userinfo, "model"); *s && n < (int)sizeof model - 1; s++)
+	{
+		if (Q_IsColorString(s))
+		{
+			s++;
+			continue;
+		}
+		model[n++] = *s;
+	}
+	model[n] = 0;
+	Q_strncpyz(folder, model, sizeof folder);
+	{
+		char* slash = strchr(folder, '/');
+		if (slash)
+		{
+			*slash = 0;
+		}
+	}
+	for (int pass = 0; pass < 2; pass++)
+	{
+		const char* wanted = pass == 0 ? model : folder;
+
+		for (int i = 0; i < (int)ARRAY_LEN(neutralModels); i++)
+		{
+			if (!Q_stricmp(neutralModels[i].model, wanted))
+			{
+				return neutralModels[i].neutral;
+			}
+		}
+	}
+	return qfalse;
 }
 
 // SP ps.SaberDeactivate() with the off sound of the saber that was on (second saber first)
@@ -3243,6 +3292,10 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL4);
 				}
 			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the basic taunt
+				G_TauntAnim(ent, SETANIM_TORSO, G_TauntEngageAnim(&flags));
+			}
 			else if (ent->client->saber[0].tauntAnim != -1)
 			{
 				anim = ent->client->saber[0].tauntAnim;
@@ -3367,6 +3420,12 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL2);
 				}
 			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the fast style's flourish on the upper body (the saber stays as it is)
+				G_TauntAnim(ent, SETANIM_TORSO, flags.isBenKenobi ? BOTH_SHOWOFF_FAST_BEN
+					: flags.isObiWanEP3 ? BOTH_SHOWOFF_FAST_OBI3
+					: flags.isKyloRen ? BOTH_SHOWOFF_FAST_REN : BOTH_SHOWOFF_FAST);
+			}
 			else if (ent->client->saber[0].flourishAnim != -1)
 			{
 				anim = ent->client->saber[0].flourishAnim;
@@ -3441,6 +3500,10 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 				{
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL3);
 				}
+			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the basic gloat
+				G_TauntAnim(ent, SETANIM_TORSO, BOTH_VICTORY_FAST);
 			}
 			else if (ent->client->saber[0].gloatAnim != -1)
 			{
