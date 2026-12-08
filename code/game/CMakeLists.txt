@@ -67,6 +67,8 @@ set(SPGameGameFiles
 	"${SPDir}/game/g_spawn.cpp"
 	"${SPDir}/game/g_svcmds.cpp"
 	"${SPDir}/game/g_target.cpp"
+	"${SPDir}/game/g_things.cpp"
+	"${SPDir}/game/g_things.h"
 	"${SPDir}/game/G_Timer.cpp"
 	"${SPDir}/game/g_trigger.cpp"
 	"${SPDir}/game/g_turret.cpp"

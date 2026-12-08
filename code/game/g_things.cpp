@@ -1,0 +1,1024 @@
+/*
+===========================================================================
+Things (DH 2026-12-08): what lies or stands in a map can be lifted, carried, thrown and stacked
+
+A THING is a pick-up item, a model the map lets fall (misc_model_breakable with the "gravity" key - the boxes force
+push and pull already moved) and, with g_thingProps, a small solid model that stands on the floor or on another thing:
+a crate, a barrel, a chair, a gas tank (g_thingProps 1: by the model's name; 2: every solid breakable model). Not what
+hangs on a wall, not what can be used or is led by a script, not what is bigger than g_thingMaxSize. Force Grasp and
+Force Grip take a thing as they take a cut-off body part (wp_saber.cpp): lifted where it lay at level 1 and 2, carried
+with the view at level 3; let go, it keeps the speed it had.
+
+While a thing is held or in motion it is moved HERE, once every game frame (G_ThingRun, from G_RunFrame): its own
+speed, gravity, its box swept through the world and through whoever stands in the way; it bounces a little, slides
+with friction and comes to rest - on the floor or ON ANOTHER THING. The engine's traces do not see pick-up items
+(they are no obstacle to anyone), so the tops of the other things are clipped by hand: what comes down on a thing
+rests on it. A thing at rest looks under itself a few times a second and falls when its support is gone (lifted
+away, picked up, destroyed); what rested on a thing is woken the moment that thing is taken. A thing whose middle
+hangs over an edge slides off it.
+
+What this is not: the boxes do not turn. Every entity collides as an upright box in this engine, so a thing cannot
+tip over, lean or roll; a stack is boxes standing on boxes.
+
+Drawn through TR_INTERPOLATE (from one game frame to the next, never through anything); at rest TR_STATIONARY.
+The table is not saved: after a load a thing that was in the air is taken up again where it is and falls.
+===========================================================================
+*/
+#include "g_local.h"
+#include "g_functions.h"
+#include "b_local.h"
+#include "wp_saber.h"
+#include "g_things.h"
+
+extern void misc_model_breakable_gravity_init(gentity_t* ent, qboolean drop_to_floor);
+extern void DoImpact(gentity_t* self, gentity_t* other, qboolean damage_self, const trace_t* trace);
+extern void G_RunThink(gentity_t* ent);
+extern void G_MoverTouchPushTriggers(gentity_t* ent, vec3_t old_org);
+
+constexpr int THING_HOLD_TIMEOUT = 200; // ms without a word of the holder: let go
+constexpr int THING_CHECK_TIME = 250; // ms between two looks under a thing at rest
+constexpr float THING_EPSILON = 0.125f;
+constexpr float THING_FRICTION = 600.0f; // units / s^2 on the ground
+constexpr float THING_STOP_SPEED = 12.0f;
+constexpr float THING_HOLD_PULL = 8.0f; // 1 / s: how fast a held thing goes to its place
+constexpr float THING_HOLD_SPEED = 500.0f;
+constexpr float THING_MAX_SPEED = 1500.0f;
+
+struct thing_t
+{
+	qboolean claimed;
+	int stamp; // the entity's 'freetime' when it was claimed: the same through one life of the entity number
+	qboolean awake; // held or in motion; not awake = at rest
+	int holder; // who holds it (ENTITYNUM_NONE: nobody)
+	int holdTime; // the holder's last word
+	float holdDist; // how far from his hand it was when he took it
+	vec3_t holdTo; // where the holder wants its origin
+	vec3_t vel;
+	qboolean grounded;
+	int groundEnt;
+	int quiet; // frames it has hardly moved
+	int checkTime; // at rest: the next look under it
+	int soundTime;
+};
+
+static thing_t s_things[MAX_GENTITIES];
+static int s_holds[MAX_GENTITIES]; // by holder: the thing he holds + 1
+static cvar_t* g_thingPhysics = nullptr;
+static cvar_t* g_thingProps = nullptr;
+static cvar_t* g_thingMaxSize = nullptr;
+
+static void Thing_Cvars()
+{
+	if (!g_thingPhysics)
+	{
+		g_thingPhysics = gi.cvar("g_thingPhysics", "1", CVAR_ARCHIVE);
+		g_thingProps = gi.cvar("g_thingProps", "1", CVAR_ARCHIVE);
+		g_thingMaxSize = gi.cvar("g_thingMaxSize", "96", CVAR_ARCHIVE);
+	}
+}
+
+// a new map, a loaded game: nothing is known any more
+void G_ThingsReset()
+{
+	memset(s_things, 0, sizeof s_things);
+	memset(s_holds, 0, sizeof s_holds);
+	Thing_Cvars();
+}
+
+static thing_t* Thing_Get(const gentity_t* ent)
+{
+	if (ent->s.number < 0 || ent->s.number >= MAX_GENTITIES)
+	{
+		return nullptr; // (a freed entity's number)
+	}
+	thing_t* t = &s_things[ent->s.number];
+	if (!t->claimed)
+	{
+		return nullptr;
+	}
+	if (!ent->inuse || t->stamp != ent->freetime)
+	{
+		memset(t, 0, sizeof * t); // the entity number has a new life
+		return nullptr;
+	}
+	return t;
+}
+
+static int Thing_Mask(const gentity_t* ent)
+{
+	return ent->clipmask ? ent->clipmask : MASK_SOLID | CONTENTS_PLAYERCLIP;
+}
+
+static float Thing_Mass(const gentity_t* ent)
+{
+	if (ent->s.eType == ET_ITEM)
+	{
+		return 20.0f;
+	}
+	return ent->mass < 20.0f ? 20.0f : ent->mass;
+}
+
+void G_ThingMiddle(const gentity_t* ent, vec3_t middle)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		middle[i] = ent->currentOrigin[i] + 0.5f * (ent->mins[i] + ent->maxs[i]);
+	}
+}
+
+// is there something under the middle of a model the map put down (the world, another model)?
+static qboolean Thing_StandsOnSomething(const gentity_t* ent)
+{
+	trace_t tr;
+	vec3_t from = {}, below = {};
+	G_ThingMiddle(ent, from);
+	VectorCopy(from, below);
+	below[2] = ent->currentOrigin[2] + ent->mins[2] - 4.0f;
+	gi.trace(&tr, from, vec3_origin, vec3_origin, below, ent->s.number, MASK_SOLID, static_cast<EG2_Collision>(0), 0);
+	return tr.fraction < 1.0f && tr.plane.normal[2] > 0.7f ? qtrue : qfalse;
+}
+
+// by its model's name: something one would pick up and put down somewhere else
+static qboolean Thing_PropName(const char* model)
+{
+	static const char* words[] = { "crate", "cargo", "box", "barrel", "chair", "bench", "stool", "crystal", "cup", "wine",
+		"bottle", "canister", "tank", "bucket" };
+	if (!model)
+	{
+		return qfalse;
+	}
+	char name[MAX_QPATH];
+	Q_strncpyz(name, model, sizeof name);
+	Q_strlwr(name);
+	for (const char* word : words)
+	{
+		if (strstr(name, word))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+thingKind_t G_ThingKind(const gentity_t* ent)
+{
+	Thing_Cvars();
+	if (!ent || !ent->inuse || ent->client || ent->bmodel || !g_thingPhysics->integer)
+	{
+		return THING_NONE;
+	}
+	if (ent->s.eFlags & EF_NODRAW || ent->svFlags & (SVF_NOCLIENT | SVF_BROKEN) || ent->flags & FL_NO_KNOCKBACK)
+	{
+		return THING_NONE; // not there (yet), broken, or the map wants it to stay (a "stationary" item)
+	}
+	if (ent->s.eType == ET_ITEM)
+	{
+		if (!ent->item || ent->item->giType == IT_WEAPON && ent->item->giTag == WP_SABER)
+		{
+			return THING_NONE; // (a saber on the floor has rules of its own: how it lies, who calls it back)
+		}
+		return THING_ITEM;
+	}
+	if (ent->s.eType != ET_GENERAL || !ent->classname || ent->takedamage && ent->health <= 0)
+	{
+		return THING_NONE;
+	}
+	if (ent->e_ThinkFunc == thinkF_G_RunObject)
+	{
+		return Q_stricmp("limb", ent->classname) != 0 ? THING_OBJECT : THING_NONE;
+	}
+	if (!g_thingProps->integer || ent->e_ThinkFunc != thinkF_NULL && ent->e_ThinkFunc != thinkF_gas_random_jet // (a gas tank hisses now and then)
+		|| !(ent->contents & CONTENTS_SOLID)
+		|| ent->svFlags & SVF_PLAYER_USABLE || ent->spawnflags & (32 | 64 | 128 | 4096) // use model, use not break, player use, start off
+		|| ent->script_targetname && ent->script_targetname[0])
+	{
+		return THING_NONE;
+	}
+	if (Q_stricmp("misc_model_breakable", ent->classname) == 0)
+	{
+		if (g_thingProps->integer < 2 && !Thing_PropName(ent->model))
+		{
+			return THING_NONE;
+		}
+	}
+	else if (Q_stricmp("misc_exploding_crate", ent->classname) != 0 && Q_stricmp("misc_gas_tank", ent->classname) != 0
+		&& Q_stricmp("misc_crystal_crate", ent->classname) != 0)
+	{
+		return THING_NONE;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		if (ent->maxs[i] - ent->mins[i] > g_thingMaxSize->value)
+		{
+			return THING_NONE;
+		}
+	}
+	if (!Thing_StandsOnSomething(ent))
+	{
+		return THING_NONE; // it hangs on a wall or from a ceiling: part of the room
+	}
+	return THING_PROP;
+}
+
+// the engine's trace, with the thing itself out of the way ...
+static void Thing_Trace(trace_t* tr, gentity_t* ent, const vec3_t from, const vec3_t to)
+{
+	const int own_contents = ent->contents;
+	ent->contents = 0; // (a solid thing would find itself)
+	gi.trace(tr, from, ent->mins, ent->maxs, to, ent->s.number, Thing_Mask(ent), static_cast<EG2_Collision>(0), 0);
+	ent->contents = own_contents;
+	if (tr->allsolid || to[2] >= from[2])
+	{
+		return;
+	}
+	// ... and the tops of the things the engine's trace does not see (pick-up items): coming down on one, it rests on it
+	static gentity_t* entity_list[MAX_GENTITIES];
+	vec3_t box_min = {}, box_max = {};
+	for (int i = 0; i < 3; i++)
+	{
+		box_min[i] = (from[i] < to[i] ? from[i] : to[i]) + ent->mins[i] - 1.0f;
+		box_max[i] = (from[i] > to[i] ? from[i] : to[i]) + ent->maxs[i] + 1.0f;
+	}
+	const int num = gi.EntitiesInBox(box_min, box_max, entity_list, MAX_GENTITIES);
+	const float bottom_from = from[2] + ent->mins[2], bottom_to = to[2] + ent->mins[2];
+	for (int e = 0; e < num; e++)
+	{
+		const gentity_t* other = entity_list[e];
+		if (!other || other == ent || !other->inuse || other->contents & Thing_Mask(ent) || G_ThingKind(other) == THING_NONE)
+		{
+			continue;
+		}
+		const thing_t* ot = &s_things[other->s.number];
+		if (ot->claimed && ot->stamp == other->freetime && (ot->holder != ENTITYNUM_NONE || ot->awake && !ot->grounded))
+		{
+			continue; // in someone's grip or in the air itself: no floor
+		}
+		const float top = other->currentOrigin[2] + other->maxs[2];
+		if (bottom_from < top - 0.5f || bottom_to > top + THING_EPSILON)
+		{
+			continue; // not from above, or it does not get down to it
+		}
+		float f = (bottom_from - top - THING_EPSILON) / (bottom_from - bottom_to);
+		if (f < 0.0f)
+		{
+			f = 0.0f;
+		}
+		if (f >= tr->fraction)
+		{
+			continue;
+		}
+		vec3_t at = {};
+		VectorSubtract(to, from, at);
+		VectorMA(from, f, at, at);
+		if (at[0] + ent->maxs[0] <= other->currentOrigin[0] + other->mins[0] + 0.5f
+			|| at[0] + ent->mins[0] >= other->currentOrigin[0] + other->maxs[0] - 0.5f
+			|| at[1] + ent->maxs[1] <= other->currentOrigin[1] + other->mins[1] + 0.5f
+			|| at[1] + ent->mins[1] >= other->currentOrigin[1] + other->maxs[1] - 0.5f)
+		{
+			continue; // beside it
+		}
+		tr->fraction = f;
+		VectorCopy(at, tr->endpos);
+		VectorSet(tr->plane.normal, 0, 0, 1);
+		tr->plane.dist = top;
+		tr->entityNum = other->s.number;
+		tr->surfaceFlags = 0;
+		tr->contents = other->contents;
+	}
+}
+
+static void Thing_Show(gentity_t* ent, const thing_t* t)
+{
+	VectorCopy(ent->currentOrigin, ent->s.pos.trBase);
+	VectorCopy(t->vel, ent->s.pos.trDelta); // (not drawn from; what hits it reads its speed here - DoImpact)
+	ent->s.pos.trType = TR_INTERPOLATE;
+	ent->s.pos.trTime = level.time;
+	ent->s.pos.trDuration = 0;
+	gi.linkentity(ent);
+}
+
+static void Thing_Wake(gentity_t* ent, thing_t* t)
+{
+	if (!t->awake)
+	{
+		t->awake = qtrue;
+		t->quiet = 0;
+		VectorClear(t->vel);
+	}
+	t->grounded = qfalse;
+	t->groundEnt = ENTITYNUM_NONE;
+	if (ent->s.eType == ET_ITEM)
+	{
+		ent->s.groundEntityNum = ENTITYNUM_WORLD; // (G_RunItem lets an item with no ground fall by its own rules)
+	}
+}
+
+// make 'ent' one of ours (qfalse: it is no thing)
+qboolean G_ThingClaim(gentity_t* ent)
+{
+	const thingKind_t kind = G_ThingKind(ent);
+	if (kind == THING_NONE)
+	{
+		return qfalse;
+	}
+	thing_t* t = Thing_Get(ent);
+	if (t)
+	{
+		return qtrue;
+	}
+	if (kind == THING_PROP)
+	{
+		// a model the map did not let fall: from now on it is one that does (its mass from its size, as there)
+		misc_model_breakable_gravity_init(ent, qfalse);
+	}
+	t = &s_things[ent->s.number];
+	memset(t, 0, sizeof * t);
+	t->claimed = qtrue;
+	t->stamp = ent->freetime;
+	t->holder = ENTITYNUM_NONE;
+	t->groundEnt = ENTITYNUM_NONE;
+	t->checkTime = level.time + THING_CHECK_TIME;
+	return qtrue;
+}
+
+// 'ent' is taken away or goes: what rested on it falls. The things the map itself put on it too.
+static void Thing_WakeAbove(const gentity_t* ent, const int depth = 0)
+{
+	gentity_t* entity_list[64];
+	vec3_t box_min = {}, box_max = {};
+	VectorAdd(ent->currentOrigin, ent->mins, box_min);
+	VectorAdd(ent->currentOrigin, ent->maxs, box_max);
+	box_min[2] = box_max[2] - 1.0f;
+	box_max[2] += 2.0f;
+	const int num = gi.EntitiesInBox(box_min, box_max, entity_list, 64);
+	for (int e = 0; e < num; e++)
+	{
+		gentity_t* other = entity_list[e];
+		if (!other || other == ent || G_ThingKind(other) == THING_NONE)
+		{
+			continue;
+		}
+		const float bottom = other->currentOrigin[2] + other->mins[2];
+		if (bottom < box_min[2] - 1.0f || bottom > box_max[2])
+		{
+			continue; // beside it, not on it
+		}
+		if (!G_ThingClaim(other))
+		{
+			continue;
+		}
+		thing_t* ot = &s_things[other->s.number];
+		if (ot->holder == ENTITYNUM_NONE && !ot->awake)
+		{
+			Thing_Wake(other, ot);
+			if (depth < 16)
+			{
+				Thing_WakeAbove(other, depth + 1); // and what stands on that
+			}
+		}
+	}
+}
+
+static void Thing_Sleep(gentity_t* ent, thing_t* t)
+{
+	t->awake = qfalse;
+	t->quiet = 0;
+	t->checkTime = level.time + THING_CHECK_TIME;
+	VectorClear(t->vel);
+	G_SetOrigin(ent, ent->currentOrigin); // TR_STATIONARY
+	if (ent->s.eType == ET_ITEM)
+	{
+		ent->s.groundEntityNum = t->groundEnt < ENTITYNUM_NONE ? t->groundEnt : ENTITYNUM_WORLD;
+	}
+	gi.linkentity(ent);
+}
+
+// Is the middle of a thing on the ground held up? If not: which way is out (xy, unit length)
+static qboolean Thing_MiddleHeld(gentity_t* ent, vec3_t out)
+{
+	const vec3_t save_mins = { ent->mins[0], ent->mins[1], ent->mins[2] }, save_maxs = { ent->maxs[0], ent->maxs[1], ent->maxs[2] };
+	trace_t tr;
+	vec3_t below = {};
+	VectorCopy(ent->currentOrigin, below);
+	below[2] -= 2.0f;
+	// the middle third
+	const float mid_x = 0.5f * (save_mins[0] + save_maxs[0]), mid_y = 0.5f * (save_mins[1] + save_maxs[1]);
+	const float third_x = (save_maxs[0] - save_mins[0]) / 6.0f, third_y = (save_maxs[1] - save_mins[1]) / 6.0f;
+	ent->mins[0] = mid_x - third_x; ent->maxs[0] = mid_x + third_x;
+	ent->mins[1] = mid_y - third_y; ent->maxs[1] = mid_y + third_y;
+	Thing_Trace(&tr, ent, ent->currentOrigin, below);
+	VectorCopy(save_mins, ent->mins);
+	VectorCopy(save_maxs, ent->maxs);
+	if (tr.fraction < 1.0f || tr.startsolid)
+	{
+		return qtrue;
+	}
+	// which of the four quarters has nothing under it: away from the ones that have
+	VectorClear(out);
+	for (int q = 0; q < 4; q++)
+	{
+		const float sx = q & 1 ? 1.0f : -1.0f, sy = q & 2 ? 1.0f : -1.0f;
+		ent->mins[0] = sx > 0 ? mid_x : save_mins[0]; ent->maxs[0] = sx > 0 ? save_maxs[0] : mid_x;
+		ent->mins[1] = sy > 0 ? mid_y : save_mins[1]; ent->maxs[1] = sy > 0 ? save_maxs[1] : mid_y;
+		Thing_Trace(&tr, ent, ent->currentOrigin, below);
+		if (tr.fraction >= 1.0f && !tr.startsolid)
+		{
+			out[0] += sx;
+			out[1] += sy;
+		}
+	}
+	VectorCopy(save_mins, ent->mins);
+	VectorCopy(save_maxs, ent->maxs);
+	out[2] = 0.0f;
+	if (VectorNormalize(out) < 0.1f)
+	{
+		return qtrue; // (held up all round its middle - a hole under it: it stays)
+	}
+	return qfalse;
+}
+
+static void Thing_HitSound(const gentity_t* ent, thing_t* t, const float speed)
+{
+	if (ent->s.eType == ET_ITEM || speed < 120.0f || t->soundTime > level.time)
+	{
+		return;
+	}
+	t->soundTime = level.time + 200;
+	G_Sound(ent, G_SoundIndex(Thing_Mass(ent) > 100.0f ? "sound/movers/objects/objectHitHeavy.wav" : "sound/movers/objects/objectHit.wav"));
+}
+
+// every frame a thing is held: 'to' is where the holder wants its middle. qfalse: he cannot have it.
+qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
+{
+	if (!holder || !G_ThingClaim(ent))
+	{
+		return qfalse;
+	}
+	thing_t* t = &s_things[ent->s.number];
+	if (t->holder != ENTITYNUM_NONE && t->holder != holder->s.number)
+	{
+		if (level.time - t->holdTime <= THING_HOLD_TIMEOUT)
+		{
+			return qfalse; // somebody else has it
+		}
+		t->holder = ENTITYNUM_NONE;
+	}
+	if (t->holder == ENTITYNUM_NONE)
+	{
+		Thing_WakeAbove(ent); // what stood on it stays behind
+		t->holdDist = 0.0f;
+	}
+	Thing_Wake(ent, t);
+	t->holder = holder->s.number;
+	t->holdTime = level.time;
+	s_holds[holder->s.number] = ent->s.number + 1;
+	for (int i = 0; i < 3; i++)
+	{
+		t->holdTo[i] = to[i] - 0.5f * (ent->mins[i] + ent->maxs[i]);
+	}
+	return qtrue;
+}
+
+// Things are for the player's hand (and for whom he leads): a Jedi the game plays grips his enemy, and when he cannot
+// reach him he does not pick up a crate instead.
+static qboolean Thing_MayHold(const gentity_t* holder)
+{
+	extern qboolean G_ControlledByPlayer(const gentity_t * self);
+	return holder && holder->client && (holder->s.number < MAX_CLIENTS || G_ControlledByPlayer(holder)) ? qtrue : qfalse;
+}
+
+// Force Grasp / Force Grip take it (qfalse: no thing, or somebody else has it)
+qboolean G_ThingTake(gentity_t* ent, const gentity_t* holder)
+{
+	vec3_t middle = {};
+	if (!Thing_MayHold(holder) || G_ThingKind(ent) == THING_NONE)
+	{
+		return qfalse;
+	}
+	G_ThingMiddle(ent, middle);
+	return G_ThingHold(ent, holder, middle);
+}
+
+// ... and hold it, every frame, as they hold a cut-off body part: over where it lay ('lift_to'), or - 'carry' - with
+// the view, at the distance from the hand it had when it was taken; never under the hand.
+qboolean G_ThingHoldGrip(gentity_t* ent, const gentity_t* holder, const vec3_t hand, const vec3_t dir, const vec3_t lift_to,
+	const qboolean carry)
+{
+	vec3_t middle = {}, to = {};
+	if (G_ThingKind(ent) == THING_NONE)
+	{
+		return qfalse;
+	}
+	G_ThingMiddle(ent, middle);
+	const thing_t* was = Thing_Get(ent);
+	const qboolean first = !was || was->holder != holder->s.number || was->holdDist <= 0.0f ? qtrue : qfalse;
+	if (!G_ThingHold(ent, holder, middle))
+	{
+		return qfalse;
+	}
+	thing_t* t = &s_things[ent->s.number];
+	if (first)
+	{
+		// (a big thing far enough away that it is not carried in his face)
+		const float width = sqrtf((ent->maxs[0] - ent->mins[0]) * (ent->maxs[0] - ent->mins[0])
+			+ (ent->maxs[1] - ent->mins[1]) * (ent->maxs[1] - ent->mins[1]));
+		const float least = FORCE_GRIP_3_MIN_DIST > 0.5f * width + 64.0f ? FORCE_GRIP_3_MIN_DIST : 0.5f * width + 64.0f;
+		const float most = FORCE_GRIP_3_MAX_DIST > least ? FORCE_GRIP_3_MAX_DIST : least;
+		const float dist = Distance(hand, middle);
+		t->holdDist = dist < least ? least : dist > most ? most : dist;
+	}
+	if (carry)
+	{
+		VectorMA(hand, t->holdDist, dir, to);
+	}
+	else
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			to[i] = lift_to[i] + 0.5f * (ent->mins[i] + ent->maxs[i]); // ('lift_to' is where its origin goes)
+		}
+	}
+	if (to[2] < hand[2])
+	{
+		to[2] = hand[2];
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		t->holdTo[i] = to[i] - 0.5f * (ent->mins[i] + ent->maxs[i]);
+	}
+	return qtrue;
+}
+
+qboolean G_ThingHeldBy(const gentity_t* ent, const gentity_t* holder)
+{
+	const thing_t* t = Thing_Get(ent);
+	return t && t->holder != ENTITYNUM_NONE && (!holder || t->holder == holder->s.number) ? qtrue : qfalse;
+}
+
+// let go: it flies on as it went
+void G_ThingLetGo(gentity_t* ent)
+{
+	thing_t* t = Thing_Get(ent);
+	if (!t || t->holder == ENTITYNUM_NONE)
+	{
+		return;
+	}
+	if (t->holder >= 0 && t->holder < MAX_GENTITIES && s_holds[t->holder] == ent->s.number + 1)
+	{
+		s_holds[t->holder] = 0;
+	}
+	ent->forcePuller = t->holder; // (it does not hurt the one who threw it, DoImpact)
+	ent->forcePushTime = level.time + 600;
+	t->holder = ENTITYNUM_NONE;
+	t->holdDist = 0.0f;
+	t->grounded = qfalse;
+	t->quiet = 0;
+	const float speed = VectorLength(t->vel);
+	if (speed > THING_MAX_SPEED)
+	{
+		VectorScale(t->vel, THING_MAX_SPEED / speed, t->vel);
+	}
+}
+
+// the grip on 'ent' ends. qtrue: it is, or was, a thing - nothing else is to be done with it (it flies on by itself,
+// or it is gone: picked up, broken)
+qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder)
+{
+	qboolean held = qfalse;
+	if (!ent || !holder)
+	{
+		return qfalse;
+	}
+	const int number = static_cast<int>(ent - g_entities); // (a freed entity has lost its own)
+	if (s_holds[holder->s.number] == number + 1)
+	{
+		s_holds[holder->s.number] = 0;
+		held = qtrue;
+	}
+	if (!ent->inuse)
+	{
+		return held;
+	}
+	if (G_ThingHeldBy(ent, holder))
+	{
+		G_ThingLetGo(ent);
+		return qtrue;
+	}
+	return held || ent->s.eType == ET_ITEM || ent->svFlags & SVF_BROKEN || Thing_Get(ent) || G_ThingKind(ent) != THING_NONE ? qtrue : qfalse;
+}
+
+// one game frame of a thing. qtrue: it was moved here, the frame's usual run of the entity is left out
+qboolean G_ThingRun(gentity_t* ent)
+{
+	Thing_Cvars();
+	if (!g_thingPhysics->integer || ent->client)
+	{
+		return qfalse;
+	}
+	thing_t* t = Thing_Get(ent);
+	if (!t)
+	{
+		// thrown by force push / pull (wp_saber.cpp gives it a speed and TR_GRAVITY): from here on it is ours. And after a
+		// loaded game: what was in the air when it was saved.
+		if ((ent->forcePushTime > level.time && ent->s.pos.trType == TR_GRAVITY || ent->s.pos.trType == TR_INTERPOLATE
+			&& ent->s.eType != ET_MISSILE) && G_ThingClaim(ent))
+		{
+			t = &s_things[ent->s.number];
+			if (ent->s.pos.trType == TR_INTERPOLATE)
+			{
+				Thing_Wake(ent, t);
+			}
+		}
+		else
+		{
+			return qfalse;
+		}
+	}
+	if (G_ThingKind(ent) == THING_NONE)
+	{
+		// picked up, broken, hidden by a script: no thing any more. What stood on it falls.
+		if (!(ent->s.eFlags & EF_NODRAW))
+		{
+			Thing_WakeAbove(ent);
+		}
+		if (t->awake && ent->s.pos.trType == TR_INTERPOLATE)
+		{
+			if (ent->svFlags & SVF_BROKEN && !t->grounded)
+			{
+				// broken in the air: what is left of it lies on the floor under it
+				trace_t tr;
+				vec3_t below = {};
+				VectorCopy(ent->currentOrigin, below);
+				below[2] -= 4096.0f;
+				gi.trace(&tr, ent->currentOrigin, ent->mins, ent->maxs, below, ent->s.number, MASK_SOLID, static_cast<EG2_Collision>(0), 0);
+				if (!tr.allsolid && tr.fraction < 1.0f)
+				{
+					VectorCopy(tr.endpos, ent->currentOrigin);
+				}
+			}
+			G_SetOrigin(ent, ent->currentOrigin); // (it stays where it is)
+			gi.linkentity(ent);
+		}
+		memset(t, 0, sizeof * t); // (the holder's note stays: his grip ends on something that was a thing - G_ThingGripEnd)
+		return qfalse;
+	}
+	const float frame = (level.time - level.previousTime) * 0.001f;
+	const qboolean is_item = ent->s.eType == ET_ITEM ? qtrue : qfalse;
+
+	if (!t->awake)
+	{
+		if (ent->s.pos.trType == TR_GRAVITY)
+		{
+			// somebody else set it going (force push / pull, an explosion's toss)
+			EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+			t->awake = qtrue;
+			t->grounded = qfalse;
+			t->groundEnt = ENTITYNUM_NONE;
+			t->quiet = 0;
+			Thing_WakeAbove(ent);
+		}
+		else if (level.time >= t->checkTime)
+		{
+			t->checkTime = level.time + THING_CHECK_TIME;
+			trace_t tr;
+			vec3_t below = {};
+			VectorCopy(ent->currentOrigin, below);
+			below[2] -= 1.0f;
+			Thing_Trace(&tr, ent, ent->currentOrigin, below);
+			if (tr.fraction >= 1.0f && !tr.startsolid && !tr.allsolid && g_gravity->value > 0)
+			{
+				Thing_Wake(ent, t); // its support is gone
+			}
+		}
+		if (!t->awake)
+		{
+			if (is_item)
+			{
+				return qfalse; // (G_RunItem: its think)
+			}
+			return qtrue; // (a model's own think would drop it through the things under it)
+		}
+	}
+	else if (t->holder == ENTITYNUM_NONE && ent->s.pos.trType == TR_GRAVITY)
+	{
+		// pushed or pulled again while it moved: the speed it was given
+		EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+		t->grounded = qfalse;
+		t->groundEnt = ENTITYNUM_NONE;
+		t->quiet = 0;
+	}
+
+	gentity_t* holder = nullptr;
+	if (t->holder != ENTITYNUM_NONE)
+	{
+		holder = &g_entities[t->holder];
+		if (level.time - t->holdTime > THING_HOLD_TIMEOUT || !holder->inuse || !holder->client || holder->health <= 0)
+		{
+			G_ThingLetGo(ent); // (the grip ended without a word)
+			holder = nullptr;
+		}
+	}
+
+	if (holder)
+	{
+		// to where the holder wants it, the heavier the slower
+		vec3_t want = {};
+		VectorSubtract(t->holdTo, ent->currentOrigin, want);
+		VectorScale(want, THING_HOLD_PULL, want);
+		float most = THING_HOLD_SPEED * 100.0f / Thing_Mass(ent);
+		most = most > THING_HOLD_SPEED ? THING_HOLD_SPEED : most < 150.0f ? 150.0f : most;
+		const float speed = VectorLength(want);
+		if (speed > most)
+		{
+			VectorScale(want, most / speed, want);
+		}
+		VectorCopy(want, t->vel);
+		t->grounded = qfalse;
+	}
+	else
+	{
+		if (t->grounded)
+		{
+			// friction
+			const float speed = sqrtf(t->vel[0] * t->vel[0] + t->vel[1] * t->vel[1]);
+			const float less = THING_FRICTION * frame;
+			if (speed <= less)
+			{
+				t->vel[0] = t->vel[1] = 0.0f;
+			}
+			else
+			{
+				t->vel[0] *= (speed - less) / speed;
+				t->vel[1] *= (speed - less) / speed;
+			}
+			t->vel[2] = 0.0f;
+		}
+		else if (g_gravity->value > 0)
+		{
+			t->vel[2] -= g_gravity->value * frame;
+		}
+		const float speed = VectorLength(t->vel);
+		if (speed > THING_MAX_SPEED)
+		{
+			VectorScale(t->vel, THING_MAX_SPEED / speed, t->vel);
+		}
+	}
+
+	// the move, in up to three pieces: stopped by a floor, turned by a wall
+	vec3_t old_origin = {};
+	VectorCopy(ent->currentOrigin, old_origin);
+	float left = frame;
+	for (int bump = 0; bump < 3 && left > 0.0f; bump++)
+	{
+		vec3_t to = {};
+		trace_t tr;
+		VectorMA(ent->currentOrigin, left, t->vel, to);
+		if (VectorCompare(to, ent->currentOrigin))
+		{
+			break;
+		}
+		Thing_Trace(&tr, ent, ent->currentOrigin, to);
+		if (tr.allsolid)
+		{
+			if (holder || ent->flags & FL_FORCE_PULLABLE_ONLY)
+			{
+				// it stands in something (an ammo rack's items do from the start; pressed into a corner it can end up
+				// so): free to come out of it towards where it is wanted, not further in
+				trace_t out;
+				gi.trace(&out, to, ent->mins, ent->maxs, to, ent->s.number, Thing_Mask(ent), static_cast<EG2_Collision>(0), 0);
+				if (!out.startsolid && !out.allsolid)
+				{
+					VectorCopy(to, ent->currentOrigin);
+				}
+			}
+			else
+			{
+				VectorClear(t->vel);
+				t->grounded = qtrue; // (nowhere to go: it rests)
+			}
+			break;
+		}
+		VectorCopy(tr.endpos, ent->currentOrigin);
+		if (tr.fraction >= 1.0f)
+		{
+			break;
+		}
+		left *= 1.0f - tr.fraction;
+		const float into = -DotProduct(t->vel, tr.plane.normal);
+		gentity_t* other = tr.entityNum < ENTITYNUM_WORLD ? &g_entities[tr.entityNum] : nullptr;
+		if (into > 0.0f)
+		{
+			Thing_HitSound(ent, t, into);
+			if (!is_item && !holder && other && (other->takedamage && into >= 150.0f || into >= 400.0f))
+			{
+				// a thrown model hurts whom it hits, and itself when it hits hard (as a falling model always did)
+				VectorCopy(t->vel, ent->s.pos.trDelta);
+				DoImpact(ent, other, static_cast<qboolean>(!(tr.surfaceFlags & SURF_NODAMAGE) && into >= 400.0f), &tr);
+				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
+				{
+					return qtrue; // it broke (the next frame clears up)
+				}
+			}
+			if (!is_item && !holder && other && ent->e_TouchFunc != touchF_NULL)
+			{
+				GEntity_TouchFunc(ent, other, &tr);
+				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
+				{
+					return qtrue;
+				}
+			}
+		}
+		if (holder)
+		{
+			// held against something: along it, no bounce
+			if (into > 0.0f)
+			{
+				VectorMA(t->vel, into, tr.plane.normal, t->vel);
+			}
+		}
+		else if (tr.plane.normal[2] > 0.7f)
+		{
+			// a floor, or the top of something
+			if (into > 160.0f)
+			{
+				const float bounce = Thing_Mass(ent) > 100.0f ? 0.15f : 0.3f;
+				VectorMA(t->vel, into * (1.0f + bounce), tr.plane.normal, t->vel);
+			}
+			else
+			{
+				if (into > 0.0f)
+				{
+					VectorMA(t->vel, into, tr.plane.normal, t->vel);
+				}
+				t->grounded = qtrue;
+				t->groundEnt = tr.entityNum;
+				continue;
+			}
+		}
+		else if (into > 0.0f)
+		{
+			// a wall, a ceiling: back from it with a third of the speed it went in with
+			VectorMA(t->vel, into * 1.3f, tr.plane.normal, t->vel);
+		}
+		// Never left going INTO what it has just touched, not by a rounding error either: a box that lies closer to a
+		// wall than the trace's own margin is stopped dead by the slightest move towards it, and what slid along a
+		// wall stayed hanging on it (the carried shield item, let go at a slanted wall: it did not fall).
+		const float away = DotProduct(t->vel, tr.plane.normal);
+		if (away < 2.0f)
+		{
+			VectorMA(t->vel, 2.0f - away, tr.plane.normal, t->vel);
+		}
+	}
+
+	if (!holder && t->grounded)
+	{
+		// still something under it?
+		trace_t tr;
+		vec3_t below = {};
+		VectorCopy(ent->currentOrigin, below);
+		below[2] -= 1.0f;
+		Thing_Trace(&tr, ent, ent->currentOrigin, below);
+		if (tr.fraction >= 1.0f && !tr.startsolid && !tr.allsolid)
+		{
+			t->grounded = qfalse;
+			t->groundEnt = ENTITYNUM_NONE;
+			t->quiet = 0;
+		}
+		else
+		{
+			t->groundEnt = tr.entityNum;
+			if (t->vel[0] * t->vel[0] + t->vel[1] * t->vel[1] < THING_STOP_SPEED * THING_STOP_SPEED)
+			{
+				vec3_t out = {};
+				if (!Thing_MiddleHeld(ent, out))
+				{
+					// its middle hangs over the edge: it slides off
+					t->vel[0] = out[0] * 90.0f;
+					t->vel[1] = out[1] * 90.0f;
+					t->quiet = 0;
+				}
+				else if (++t->quiet >= 3)
+				{
+					Thing_Sleep(ent, t);
+					if (is_item)
+					{
+						G_RunThink(ent);
+					}
+					return qtrue;
+				}
+			}
+			else
+			{
+				t->quiet = 0;
+			}
+		}
+	}
+
+	// out of the world: gone, as a dropped item is
+	if (ent->currentOrigin[2] < MIN_WORLD_COORD + 64 || !holder && is_item && gi.pointcontents(ent->currentOrigin, -1) & CONTENTS_NODROP)
+	{
+		memset(t, 0, sizeof * t);
+		G_FreeEntity(ent);
+		return qtrue;
+	}
+
+	Thing_Show(ent, t);
+	if (!holder && !is_item)
+	{
+		// a jump pad, a wind tunnel: it throws a model that moves (it writes the speed into the trajectory)
+		G_MoverTouchPushTriggers(ent, old_origin);
+		if (!ent->inuse)
+		{
+			return qtrue;
+		}
+		if (!VectorCompare(ent->s.pos.trDelta, t->vel))
+		{
+			VectorCopy(ent->s.pos.trDelta, t->vel);
+			t->grounded = qfalse;
+			t->quiet = 0;
+		}
+	}
+	if (is_item)
+	{
+		G_RunThink(ent); // (an item's own think goes on: a dropped weapon's time runs out)
+	}
+	return qtrue;
+}
+
+// Is 'ent' in the holder's sight, from 'eye'?
+static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const vec3_t eye)
+{
+	trace_t tr;
+	vec3_t middle = {};
+	G_ThingMiddle(ent, middle);
+	gi.trace(&tr, eye, vec3_origin, vec3_origin, middle, self->s.number, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
+	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+}
+
+// the thing nearest to where 'self' looks (within about 12 degrees, within 'range' of his eyes, in his sight)
+gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, const float range)
+{
+	Thing_Cvars();
+	if (!g_thingPhysics->integer || !Thing_MayHold(self))
+	{
+		return nullptr;
+	}
+	static gentity_t* entity_list[MAX_GENTITIES];
+	vec3_t box_min = {}, box_max = {};
+	for (int i = 0; i < 3; i++)
+	{
+		box_min[i] = eye[i] - range;
+		box_max[i] = eye[i] + range;
+	}
+	const int num = gi.EntitiesInBox(box_min, box_max, entity_list, MAX_GENTITIES);
+	gentity_t* best = nullptr;
+	float best_dot = 0.978f;
+	for (int e = 0; e < num; e++)
+	{
+		gentity_t* ent = entity_list[e];
+		if (!ent || ent == self || ent->client || ent->s.eType != ET_ITEM && ent->s.eType != ET_GENERAL)
+		{
+			continue;
+		}
+		// by the point of its box nearest to his line of sight
+		vec3_t middle = {}, dir = {}, on_line = {}, nearest = {};
+		G_ThingMiddle(ent, middle);
+		VectorSubtract(middle, eye, dir);
+		const float along = DotProduct(dir, forward);
+		if (along < 8.0f || along > range)
+		{
+			continue;
+		}
+		VectorMA(eye, along, forward, on_line);
+		for (int i = 0; i < 3; i++)
+		{
+			const float low = ent->currentOrigin[i] + ent->mins[i], high = ent->currentOrigin[i] + ent->maxs[i];
+			nearest[i] = on_line[i] < low ? low : on_line[i] > high ? high : on_line[i];
+		}
+		VectorSubtract(nearest, eye, dir);
+		const float dist = VectorNormalize(dir);
+		if (dist > range || dist < 1.0f)
+		{
+			continue;
+		}
+		const float dot = DotProduct(dir, forward);
+		if (dot <= best_dot || G_ThingKind(ent) == THING_NONE)
+		{
+			continue;
+		}
+		const thing_t* t = Thing_Get(ent);
+		if (t && t->holder != ENTITYNUM_NONE && t->holder != self->s.number && level.time - t->holdTime <= THING_HOLD_TIMEOUT)
+		{
+			continue; // somebody else has it
+		}
+		if (!Thing_Seen(self, ent, eye))
+		{
+			continue;
+		}
+		best = ent;
+		best_dot = dot;
+	}
+	return best;
+}
+
+

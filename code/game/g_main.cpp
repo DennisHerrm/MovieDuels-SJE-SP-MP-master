@@ -1221,6 +1221,8 @@ static void InitGame(const char* mapname, const char* spawntarget, const int che
 	{
 		extern void G_LimbBodyReset(); // g_combat.cpp (g_limbbody.h): no cut-off part is a body yet
 		G_LimbBodyReset();
+		extern void G_ThingsReset(); // g_things.cpp: no thing is held or in motion yet
+		G_ThingsReset();
 	}
 	NPC_InitGame();
 	G_Pazaak_Init();
@@ -3616,6 +3618,15 @@ void G_RunFrame(const int level_time)
 			}
 		}
 		G_CheckSpecialPersistentEvents(ent);
+
+		{
+			// a thing that is held, thrown or stacked moves by its own rules (g_things.cpp, DH 2026-12-08)
+			extern qboolean G_ThingRun(gentity_t * ent);
+			if (G_ThingRun(ent))
+			{
+				continue;
+			}
+		}
 
 		if (ent->s.eType == ET_MISSILE)
 		{
