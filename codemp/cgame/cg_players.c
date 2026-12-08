@@ -17653,13 +17653,19 @@ int CG_HandleAppendedSkin(const char* model_name)
 		*p = 0; //terminate the modelName string at this point, then go ahead and parse to the next 0 for the skin.
 		p++;
 
-		while (p && *p)
+		while (p && *p && i < MAX_QPATH - 1)
 		{
 			skin_name[i] = *p;
 			i++;
 			p++;
 		}
 		skin_name[i] = 0;
+
+		if (skin_name[0] == '/')
+		{
+			// "*/<folder>/model_<name>": a skin of another model folder (SET_SKIN, 2026-12-07)
+			return trap->R_RegisterSkin(va("models/players%s.skin", skin_name));
+		}
 
 		if (skin_name[0])
 		{
@@ -17941,6 +17947,7 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 		}
 
 		trap->G2API_InitGhoul2Model(&cent->ghoul2, modelName, 0, skinID, 0, 0, 0);
+		cent->npcSkinModelIndex = cent->currentState.modelIndex;
 
 		if (cent->ghoul2)
 		{
@@ -18346,6 +18353,56 @@ static qboolean CG_VehicleAttachDroidUnit(centity_t* droid_cent)
 	return qfalse;
 }
 
+// SET_SKIN (Missions, 2026-12-07): the game gives an NPC another skin by changing its model entry ("model.glm*skin"), and
+// the NPC's model is only built once - so the new skin goes onto the model it has (its animation goes on). An entry with
+// another model builds that one.
+static void CG_NPCSkinRefresh(centity_t* cent)
+{
+	char newEntry[MAX_QPATH], newModel[MAX_QPATH], oldModel[MAX_QPATH];
+	char* cut;
+	int skin;
+
+	if (cent->npcSkinModelIndex == cent->currentState.modelIndex || cent->currentState.NPC_class == CLASS_VEHICLE)
+	{
+		return;
+	}
+	if (!cent->npcSkinModelIndex)
+	{
+		cent->npcSkinModelIndex = cent->currentState.modelIndex;
+		return;
+	}
+	Q_strncpyz(newEntry, CG_ConfigString(CS_MODELS + cent->currentState.modelIndex), sizeof newEntry);
+	Q_strncpyz(oldModel, CG_ConfigString(CS_MODELS + cent->npcSkinModelIndex), sizeof oldModel);
+	cent->npcSkinModelIndex = cent->currentState.modelIndex;
+	Q_strncpyz(newModel, newEntry, sizeof newModel);
+	if ((cut = strchr(newModel, '*')) != NULL)
+	{
+		*cut = 0;
+	}
+	if ((cut = strchr(oldModel, '*')) != NULL)
+	{
+		*cut = 0;
+	}
+	if (Q_stricmp(newModel, oldModel))
+	{
+		CG_G2AnimEntModelLoad(cent);
+		cent->npcLocalSurfOff = 0;
+		cent->npcLocalSurfOn = 0;
+		return;
+	}
+	skin = CG_HandleAppendedSkin(newEntry);
+	if (!skin && (cut = Q_strrchr(newModel, '/')) != NULL)
+	{
+		// no skin named: the model's default
+		*cut = 0;
+		skin = trap->R_RegisterSkin(va("%s/model_default.skin", newModel));
+	}
+	if (skin)
+	{
+		trap->G2API_SetSkin(cent->ghoul2, 0, skin, skin);
+	}
+}
+
 void CG_G2Animated(centity_t* cent)
 {
 #ifdef SMOOTH_G2ANIM_LERPANGLES
@@ -18358,6 +18415,11 @@ void CG_G2Animated(centity_t* cent)
 		CG_G2AnimEntModelLoad(cent);
 		cent->npcLocalSurfOff = 0;
 		cent->npcLocalSurfOn = 0;
+		return;
+	}
+	CG_NPCSkinRefresh(cent);
+	if (!cent->ghoul2)
+	{
 		return;
 	}
 

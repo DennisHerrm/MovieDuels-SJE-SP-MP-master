@@ -437,6 +437,23 @@ int G_LoadRoffs(const char* fileName)
 
 	if (len <= 0)
 	{
+		// no MP version: the SP one (scripts/), as the scripts themselves (ICARUS_RegisterScript, 2026-12-07)
+		char spFile[MAX_QPATH];
+		if (f)
+		{
+			trap->FS_Close(f);
+			f = 0;
+		}
+		Com_sprintf(spFile, sizeof spFile, "scripts/%s.rof", fileName);
+		len = trap->FS_Open(spFile, &f, FS_READ);
+	}
+
+	if (len <= 0)
+	{
+		if (f)
+		{
+			trap->FS_Close(f);
+		}
 		Com_Printf(S_COLOR_RED "Could not open .ROF file '%s'\n", fileName);
 		return roff_id;
 	}
