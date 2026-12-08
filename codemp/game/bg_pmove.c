@@ -19775,7 +19775,19 @@ static void PM_Weapon(void)
 					}
 					else
 					{ // set the weapon anims
-						if (PM_CanSetWeaponReadyAnim() == qtrue)
+						if (PM_SPGunTorsoOwned() && !PM_PlayerInAimedGait(pm->ps->legsAnim))
+						{// SP: when the gun is up the upper body takes the pose of its torso rules at once (the rest pose;
+							// ducked or after a shot the aim pose). MP showed the weapon's ready pose (TORSO_WEAPONIDLE2...)
+							// for one move first.
+							pm_gunTorsoPoseDue = qtrue; // (once more after PM_Footsteps: PM_GunTorsoAfterLegs)
+							pm_gunTorsoBefore = pm->ps->torsoAnim;
+							const int desTAnim = PM_SPGunTorsoPose();
+							if (pm->ps->torsoAnim != desTAnim && BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
+							{
+								PM_StartGunTorsoPose(desTAnim);
+							}
+						}
+						else if (PM_CanSetWeaponReadyAnim() == qtrue)
 						{
 							PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 						}
