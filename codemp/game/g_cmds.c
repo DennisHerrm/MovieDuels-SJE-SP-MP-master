@@ -4849,6 +4849,13 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 		return;
 	}
 
+	if (ent->client->saberStylesOwn
+		&& !(ent->client->saberStylesKnown & (1 << SS_FAST | 1 << SS_MEDIUM | 1 << SS_STRONG | 1 << SS_DESANN | 1 << SS_TAVION)))
+	{// a character whose one style is the staff's or the dual one with a single blade (Sariss, Tavion with the scepter),
+		// as SP: nothing to switch to. (The cycle below only knows the single saber styles and would leave its style.)
+		return;
+	}
+
 	if (ent->client->saberCycleQueue)
 	{ //resume off of the queue if we haven't gotten a chance to update it yet
 		select_level = ent->client->saberCycleQueue;

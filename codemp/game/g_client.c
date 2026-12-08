@@ -3617,7 +3617,9 @@ static qboolean G_CharacterSaberStyles(const gentity_t* ent, const char* model, 
 			saberName[len - 3] = 0;
 		}
 	}
-	// the exact model string, else its folder; of several entries the one with this saber, else the first
+	// the exact model string, else its folder; of several entries the one with this saber, else the first.
+	// An entry that starts in the staff's or the dual style (Sariss, the Sith Stalker, Tavion with the scepter: one
+	// blade, fought with as a staff - SP's menu gives them that style) belongs to its saber: only with that one in hand
 	for (int pass = 0; pass < 2 && !found; pass++)
 	{
 		const char* wanted = pass == 0 ? clean : folder;
@@ -3625,6 +3627,10 @@ static qboolean G_CharacterSaberStyles(const gentity_t* ent, const char* model, 
 		for (int i = 0; i < (int)ARRAY_LEN(modelSaberStyles); i++)
 		{
 			if (Q_stricmp(modelSaberStyles[i].model, wanted))
+			{
+				continue;
+			}
+			if (modelSaberStyles[i].startStyle >= SS_DUAL && Q_stricmp(modelSaberStyles[i].saber, saberName))
 			{
 				continue;
 			}
@@ -3688,7 +3694,7 @@ void G_ApplyCharacterSaberStyles(gentity_t* ent)
 		const qboolean sameCharacter = !Q_stricmp(client->pers.saberStylesModel, model) ? qtrue : qfalse;
 		int style = startStyle;
 
-		if (sameCharacter && now >= SS_FAST && now <= SS_TAVION && styleBits & 1 << now)
+		if (sameCharacter && now >= SS_FAST && now <= SS_STAFF && styleBits & 1 << now)
 		{
 			style = now;
 		}
@@ -3696,7 +3702,7 @@ void G_ApplyCharacterSaberStyles(gentity_t* ent)
 		{// the saber in hand forbids it (a saber of another character): a style both allow, else what the saber allows
 			int valid = 0;
 
-			for (int s = SS_FAST; s <= SS_TAVION && !valid; s++)
+			for (int s = SS_FAST; s <= SS_STAFF && !valid; s++)
 			{
 				if (styleBits & 1 << s
 					&& WP_SaberStyleValidForSaber(&client->saber[0], &client->saber[1], client->ps.saberHolstered, s))
