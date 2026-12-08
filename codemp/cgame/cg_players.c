@@ -4626,6 +4626,10 @@ static float CG_NoFootSlideScale(const centity_t* cent, const lerpFrame_t* lf, c
 	{
 		return 1.0f;
 	}
+	if (npcClass == CLASS_MARK2 && (anim == BOTH_RUN1START || anim == BOTH_RUN1STOP))
+	{// its kneeling down and getting up use the run start / stop slots: no run, it stands while they play (as SP)
+		return 1.0f;
+	}
 
 	if (crouchWalk)
 	{
