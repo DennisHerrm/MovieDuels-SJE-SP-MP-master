@@ -25291,16 +25291,26 @@ void CG_Player(centity_t* cent)
 		centity_t* rancor = &cg_entities[cent->currentState.lookTarget];
 		if (rancor)
 		{
-			BG_AttachToRancor(rancor->ghoul2, //ghoul2 info
-				rancor->lerpAngles[YAW],
-				rancor->lerpOrigin,
-				cg.time,
-				cgs.game_models,
-				rancor->modelScale,
-				rancor->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG,
-				legs.origin,
-				legs.angles,
-				NULL);
+			if (rancor->currentState.NPC_class == CLASS_SAND_CREATURE)
+			{
+				// its own tag, as the server (G_HeldByMonster) and SP: the model has no jaw bone and no hand - the rancor's
+				// bolt names found nothing on it (the team, 2026-12-08)
+				BG_AttachToSandCreature(rancor->ghoul2, rancor->lerpAngles[YAW], rancor->lerpOrigin, cg.time, cgs.game_models,
+					rancor->modelScale, legs.origin, legs.angles, NULL);
+			}
+			else
+			{
+				BG_AttachToRancor(rancor->ghoul2, //ghoul2 info
+					rancor->lerpAngles[YAW],
+					rancor->lerpOrigin,
+					cg.time,
+					cgs.game_models,
+					rancor->modelScale,
+					rancor->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG,
+					legs.origin,
+					legs.angles,
+					NULL);
+			}
 
 			if (cent->isRagging)
 			{

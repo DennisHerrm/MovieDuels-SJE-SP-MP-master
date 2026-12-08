@@ -603,6 +603,15 @@ static void SandCreature_Attack(const qboolean miss)
 		{
 			NPCS.NPC->client->ps.eFlags2 |= EF2_GENERIC_NPC_FLAG; //wahoo fix - to get it to stick in the mouth
 			NPCS.NPC->activator->client->ps.eFlags2 |= EF2_HELD_BY_MONSTER; //EF_HELD_BY_SAND_CREATURE;//wahoo fix
+			// whom the victim hangs on, as a rancor's or wampa's victim: without it nobody put him into the mouth
+			// (G_HeldByMonster, CG_Player) - he stayed on the sand while the creature rose (the team, 2026-12-08)
+			NPCS.NPC->activator->client->ps.hasLookTarget = qtrue;
+			NPCS.NPC->activator->client->ps.lookTarget = NPCS.NPC->s.number;
+			// as SP: his saber goes off (also while he holds block) and his zoom ends (SP's camera does that; here the
+			// server owns the zoom)
+			SHR_DeactivateSaber(NPCS.NPC->activator);
+			NPCS.NPC->activator->client->ps.saberHolstered = 2;
+			NPCS.NPC->activator->client->ps.zoomMode = 0;
 			if (NPCS.NPC->activator->health > 0 && NPCS.NPC->activator->client)
 			{
 				G_AddEvent(NPCS.NPC->activator, Q_irand(EV_DEATH1, EV_DEATH3), 0);
@@ -1369,6 +1378,7 @@ void NPC_BSSandCreature_Default(void)
 			//FIXME: want to play ...?  What was I going to say?
 			NPCS.NPC->activator->health = 0;
 			SHR_DieEx(NPCS.NPC->activator, NPCS.NPC, NPCS.NPC, 1000, MOD_MELEE, 0, HL_NONE);
+#ifdef SP_GAME
 			if (NPCS.NPC->activator->s.number)
 			{
 				G_FreeEntity(NPCS.NPC->activator);
@@ -1378,6 +1388,42 @@ void NPC_BSSandCreature_Default(void)
 				//can't remove the player, just make him invisible
 				NPCS.NPC->client->ps.eFlags |= EF_NODRAW;
 			}
+#else
+			{
+				// MP: every number below MAX_CLIENTS is a player. "Not entity 0" freed the entity of players 1 and up, and
+				// player 0 kept the held flag for good: no respawn while being eaten - he never came back (the team,
+				// 2026-12-08). Now: the victim is let go as a rancor's (Rancor_DropVictim), an NPC is removed as in SP, a
+				// player is gone from sight until he respawns.
+				gentity_t* eaten = NPCS.NPC->activator;
+				eaten->activator = NULL;
+				if (eaten->client)
+				{
+					eaten->client->ps.eFlags2 &= ~EF2_HELD_BY_MONSTER;
+					eaten->client->ps.hasLookTarget = qfalse;
+					eaten->client->ps.lookTarget = ENTITYNUM_NONE;
+					// his view had turned with the mouth: upright again (it stayed tilted in the wait for the respawn)
+					eaten->client->ps.viewangles[PITCH] = eaten->client->ps.viewangles[ROLL] = 0;
+					SetClientViewAngle(eaten, eaten->client->ps.viewangles);
+					eaten->r.currentAngles[PITCH] = eaten->r.currentAngles[ROLL] = 0;
+					G_SetAngles(eaten, eaten->r.currentAngles);
+				}
+				if (!eaten->client || eaten->s.eType == ET_NPC)
+				{
+					G_FreeEntity(eaten); // an NPC, a thermal detonator
+				}
+				else
+				{
+					eaten->client->ps.eFlags |= EF_NODRAW;
+					// The mouth had pulled him under the ground: from there his body fell out of the world, and the view
+					// of the dead player went with it into the black. Back onto the sand, where the creature is.
+					VectorCopy(NPCS.NPC->r.currentOrigin, eaten->client->ps.origin);
+					VectorClear(eaten->client->ps.velocity);
+					G_SetOrigin(eaten, eaten->client->ps.origin);
+					trap->LinkEntity((sharedEntity_t*)eaten);
+				}
+				NPCS.NPC->client->ps.eFlags2 &= ~EF2_GENERIC_NPC_FLAG;
+			}
+#endif
 			NPCS.NPC->activator = NPCS.NPC->enemy = NPCS.NPCInfo->goalEntity = NULL;
 		}
 
