@@ -721,6 +721,34 @@ static qboolean PM_BattleDroidHipGun(const int weapon)
 	return pm_entSelf && pm_entSelf->s.NPC_class == CLASS_BATTLEDROID ? qtrue : qfalse;
 }
 
+// The character's own version of a gun anim, as SP's gun code picks it (the battle droid's, Jango's, the clones' and
+// the rebels' weapon poses, shots and stand: TORSO_WEAPONREST3_BDROID, BOTH_ATTACK2_CLO...). The gun code sets its
+// anims with PM_StartTorsoAnim / PM_ContinueLegsAnim, which go past the place where every other anim gets the
+// character's version (BG_SetAnim): with a gun these figures played the Master set's clips. (2026-12-08)
+static int PM_OwnGunAnim(const int anim)
+{
+	return BG_StyleAnim(pm->ps->animStyle, pm->animations, anim);
+}
+
+// A weapon pose on the torso, the character's own version of it. Already in that one: nothing - the callers compare
+// the torso anim with the plain pose, and setting it again would start it again every frame. (An anim the torso or
+// the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
+static void PM_StartGunTorsoPose(const int anim)
+{
+	if (anim == pm->ps->torsoAnim || anim == pm->ps->legsAnim)
+	{
+		PM_StartTorsoAnim(anim);
+		return;
+	}
+	const int own = PM_OwnGunAnim(anim);
+
+	if (own != anim && pm->ps->torsoAnim == own)
+	{
+		return;
+	}
+	PM_StartTorsoAnim(own);
+}
+
 static animNumber_t QINLINE PM_GetWeaponAimAnim(void)
 {
 	if (PM_BattleDroidHipGun(pm->ps->weapon))
@@ -863,7 +891,7 @@ static void PM_HandleGunnerAim(qboolean is_walking_and_blocking)
 	{// If the player is walking and blocking, we want to apply any aim adjustments
 		if (PM_CanSetWeaponAimingAnim() == qtrue)
 		{
-			PM_StartTorsoAnim(PM_GetWeaponAimAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponAimAnim());
 		}
 
 		if (!(pm->ps->communicatingflags & (1u << CF_AIMINGGUN)))
@@ -11060,7 +11088,7 @@ static void PM_CrashLand(void)
 			{ // set the weapon anims
 				if (PM_CanSetWeaponReadyAnim() == qtrue)
 				{
-					PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+					PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 				}
 			}
 		}
@@ -16408,7 +16436,8 @@ static void PM_Footsteps(void)
 							}
 							else
 							{//not a saber, so use the normal idle stance
-								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(WeaponReadyLegsAnim[pm->ps->weapon]));
+								// (the character's own stand with a gun, as SP: the battle droid's BOTH_STAND1_BDROID)
+								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(PM_OwnGunAnim(WeaponReadyLegsAnim[pm->ps->weapon])));
 							}
 						}
 					}
@@ -19517,7 +19546,7 @@ static void PM_Weapon(void)
 					{ // set the weapon anims
 						if (PM_CanSetWeaponReadyAnim() == qtrue)
 						{
-							PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+							PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 						}
 					}
 				}
@@ -19537,7 +19566,7 @@ static void PM_Weapon(void)
 			&& BG_UnstyleAnim(pm->ps->torsoAnim) != PM_GetWeaponAimAnim()
 			&& pm->ps->pm_type != PM_JETPACK) // also while moving (PM_CanSetWeaponReadyAnim: not while moving), 2026-10-30
 		{
-			PM_StartTorsoAnim(PM_GetWeaponAimAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponAimAnim());
 		}
 	}
 	else if (PM_CanSetWeaponAnims() && PM_PlayerInAimedGait(pm->ps->legsAnim))
@@ -19566,7 +19595,7 @@ static void PM_Weapon(void)
 		const int desTAnim = PM_SPGunTorsoPose();
 		if (BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
 		{
-			PM_StartTorsoAnim(desTAnim);
+			PM_StartGunTorsoPose(desTAnim);
 		}
 	}
 	else if (PM_CanSetWeaponAnims() &&
@@ -19580,7 +19609,7 @@ static void PM_Weapon(void)
 	{ // set the weapon anims
 		if (PM_CanSetWeaponReadyAnim() == qtrue)
 		{
-			PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 		}
 	}
 	else if (PM_CanSetWeaponAnims() &&
@@ -19644,7 +19673,7 @@ static void PM_Weapon(void)
 		{
 			if (PM_CanSetWeaponReadyAnim() == qtrue)
 			{
-				PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+				PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 			}
 		}
 	}
@@ -20104,7 +20133,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim2[pm->ps->weapon]));
 			}
 #ifdef _GAME
 			// Skill-based dual pistols
@@ -20114,7 +20143,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim2[pm->ps->weapon]));
 			}
 #endif
 			else if (pm->ps->weapon == WP_NOGHRI_STICK)
@@ -20134,7 +20163,7 @@ static void PM_Weapon(void)
 			}
 			else
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim[pm->ps->weapon]));
 			}
 		}
 		else
@@ -20145,7 +20174,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAttackAnim2[pm->ps->weapon]));
 			}
 #ifdef _GAME
 			// Skill-based dual pistols
@@ -20155,7 +20184,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAttackAnim2[pm->ps->weapon]));
 			}
 #endif
 			else if (pm->ps->weapon == WP_TUSKEN_STAFF)
@@ -20170,8 +20199,8 @@ static void PM_Weapon(void)
 				{// SP PM_Weapon: a player's thermal throw plays on the legs too while standing (parity batch 9)
 					PM_SetAnim(SETANIM_LEGS, BOTH_THERMAL_THROW, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				}
-				PM_StartTorsoAnim(PM_BattleDroidHipGun(pm->ps->weapon) ? WeaponAltAttackAnim[pm->ps->weapon]
-					: WeaponAttackAnim[pm->ps->weapon]); // SP: battle droids fire from the hip
+				PM_StartTorsoAnim(PM_OwnGunAnim(PM_BattleDroidHipGun(pm->ps->weapon) ? WeaponAltAttackAnim[pm->ps->weapon]
+					: WeaponAttackAnim[pm->ps->weapon])); // SP: battle droids fire from the hip
 			}
 		}
 	}
@@ -22928,8 +22957,8 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 
 	// allow yaw to drift a bit
 	if (BG_UnstyleAnim(cent->legsAnim) != BOTH_STAND1 ||
-		(cent->torsoAnim != WeaponReadyAnim[cent->weapon] && !(cent->eFlags & EF3_DUAL_WEAPONS) ||
-			cent->torsoAnim != WeaponReadyAnim2[cent->weapon] && cent->eFlags & EF3_DUAL_WEAPONS))
+		(BG_UnstyleAnim(cent->torsoAnim) != WeaponReadyAnim[cent->weapon] && !(cent->eFlags & EF3_DUAL_WEAPONS) ||
+			BG_UnstyleAnim(cent->torsoAnim) != WeaponReadyAnim2[cent->weapon] && cent->eFlags & EF3_DUAL_WEAPONS))
 	{
 		// if not standing still, always point all in the same direction
 		//cent->pe.torso.yawing = qtrue;	// always center
@@ -24395,7 +24424,7 @@ static void PM_TorsoAgainstWind(void)
 		}
 		else
 		{
-			PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 		}
 	}
 }
