@@ -335,6 +335,9 @@ static qboolean SandCreature_Move(void)
 	qboolean moved = qfalse;
 	//FIXME should ignore doors..?
 	vec3_t dest = { 0 };
+#ifndef SP_GAME
+	const int aiButtons = NPCS.ucmd.buttons;
+#endif
 	VectorCopy(NPCS.NPCInfo->goalEntity->SHR_currentOrigin, dest);
 	//Sand Creatures look silly using waypoints when they can go straight to the goal
 	if (SandCreature_CheckAhead(dest))
@@ -366,7 +369,31 @@ static qboolean SandCreature_Move(void)
 	else
 	{
 		moved = NPC_MoveToGoal(qtrue);
+#ifndef SP_GAME
+		if (moved)
+		{
+			// the direction of the route, as SP's route code leaves it (the turf check below reads it)
+			AngleVectors(NPCS.NPCInfo->lastPathAngles, NPCS.NPC->client->ps.moveDir, NULL, NULL);
+		}
+#endif
 	}
+#ifndef SP_GAME
+	if (moved && !VectorCompare(NPCS.NPC->client->ps.moveDir, vec3_origin))
+	{
+		// SP moves every NPC along its move direction at the speed its AI set (PM_WalkMove). MP moves an NPC by its move
+		// keys - the direction alone counted for vehicles only - and ClientThink sets the speed: a run-up, a stop while
+		// the figure is turned more than 45 degrees away from where it wants to look, a slow-down near the goal of the
+		// last route, less when the keys point backwards. The straight way above sets the direction only, so the
+		// creature stood still under the sand and travelled only while breaching, when the straight check fails on the
+		// victim's body and the route code sets the keys; and then by fits and starts (the team, 2026-12-08). Now as
+		// SP: PM_WalkMove moves it along the direction (bg_pmove.c), the forward key and a combat move give it its
+		// walk or run speed at once, whichever way it faces.
+		NPCS.ucmd.forwardmove = 127;
+		NPCS.ucmd.rightmove = 0;
+		NPCS.ucmd.buttons = aiButtons; // (the route code's key helper makes an NPC walk next to an enemy with a saber)
+		NPCS.NPCInfo->combatMove = qtrue;
+	}
+#endif
 	if (moved && NPCS.NPC->radius)
 	{
 		vec3_t new_pos = { 0 };

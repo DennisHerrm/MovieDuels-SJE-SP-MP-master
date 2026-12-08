@@ -10175,7 +10175,9 @@ static void PM_WalkMove(void)
 		//NPC
 		const bgEntity_t* pEnt = pm_entSelf;
 
-		if (pEnt && pEnt->s.NPC_class == CLASS_VEHICLE)
+		// (the sand creature as in SP, where every NPC moves along its move direction: on its straight way under the
+		// sand its AI sets the direction, not keys - AI_SandCreature.c)
+		if (pEnt && (pEnt->s.NPC_class == CLASS_VEHICLE || pEnt->s.NPC_class == CLASS_SAND_CREATURE))
 		{
 			// If The UCmds Were Set, But Never Converted Into A MoveDir, Then Make The WishDir From UCmds
 			//--------------------------------------------------------------------------------------------

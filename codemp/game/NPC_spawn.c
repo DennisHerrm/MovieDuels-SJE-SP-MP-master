@@ -2156,6 +2156,10 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	newent->target3 = ent->target3; //???
 	newent->target4 = ent->target4; //ffire death
 	newent->wait = ent->wait;
+	// As SP: the mapper's "radius" of the spawner, the turf a sand creature stays in (0 = none). The NPC file's "height"
+	// had been written into this field (NPC_ParseParms; SP keeps it in s.radius), so every sand creature had a turf of
+	// its own height, 24 units around its spawn point, and never reached anyone (the team, 2026-12-08).
+	newent->radius = ent->radius;
 
 	for (int index = BSET_FIRST; index < NUM_BSETS; index++)
 	{
