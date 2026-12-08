@@ -8239,8 +8239,16 @@ void BG_SetAnim(playerState_t* ps, const animation_t* animations, int setAnimPar
 		}
 	}
 
-	// the character's animation style (SP): its own version of this anim, if it has one
-	anim = BG_StyleAnim(ps->animStyle, animations, anim);
+	// the character's animation style (SP): its own version of this anim, if it has one. Not for a torso that takes the
+	// anim the legs play: the legs' anim has had its style choice, and the code that picked it may have kept the base
+	// anim (PM_KeepStyleAnim). The saber code's torso-follows-legs (PM_SetSaberMove LS_READY) gave a walking bot's torso
+	// the style's version (BOTH_WALK1 -> BOTH_WALK1_YODA), PM_Footsteps the kept BOTH_WALK1 again in the same move: every
+	// move switched the torso away and back, which restarts it - the upper body stood frozen in the walk's first frame
+	// while the legs walked (DH 2026-12-07, Yoda bot)
+	if (!((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && anim == ps->legsAnim))
+	{
+		anim = BG_StyleAnim(ps->animStyle, animations, anim);
+	}
 
 	// MovieDuels: a model on its own skeleton plays what its set has for an anim it lacks (SP's choice for MP's class
 	// anims, the set's own death/knockdown/jump... variants) instead of freezing in its last pose
