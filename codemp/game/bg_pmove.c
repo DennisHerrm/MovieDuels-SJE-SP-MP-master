@@ -16165,6 +16165,9 @@ static int PM_GaitThisSetHas(const int anim, const qboolean running, const qbool
 	return pm->animations[plain].numFrames > 0 ? plain : anim;
 }
 
+static int PM_SPGunTorsoPoseFor(int legsAnim);
+static qboolean PM_SPGunTorsoOwnedFor(int legsAnim);
+
 static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qboolean torsoFollows)
 {
 	const int ires = PM_LegsSlopeBackTransition(anim);
@@ -16186,7 +16189,9 @@ static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qbool
 			PM_RemoveGunnerAimFlag(qtrue);
 		}
 	}
-	else if (torsoFollows && !pm->ps->weaponTime && !PM_BotHoldsGunAim()) // a bot keeps his gun up between shots, even moving
+	else if (torsoFollows && !pm->ps->weaponTime && !PM_BotHoldsGunAim() // a bot keeps his gun up between shots, even moving
+		// SP: a player's gun holds its aim pose over these legs (running with the gun busy): no run on the upper body
+		&& !(PM_SPGunTorsoOwnedFor(anim) && PM_SPGunTorsoPoseFor(anim) != anim))
 	{
 		PM_SetAnim(SETANIM_TORSO, anim, SETANIM_FLAG_NORMAL);
 	}
@@ -18535,10 +18540,10 @@ static qboolean PM_SPGunWalkKeepsTorso(void)
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1) ? qtrue : qfalse;
 }
 
-// the torso pose SP plays for a player's gun now (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where SP's upper
-// body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a jog / run / grenade walk,
-// where the torso plays the legs anim as in SP)
-static int PM_SPGunTorsoPose(void)
+// the torso pose SP plays for a player's gun over these legs (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where
+// SP's upper body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a grenade, where the
+// torso plays the legs anim as in SP)
+static int PM_SPGunTorsoPoseFor(const int legsAnim)
 {
 	int aim = 0, rest = 0;
 	PM_SPGunTorsoPoses(pm->ps->weapon, &aim, &rest);
@@ -18546,26 +18551,45 @@ static int PM_SPGunTorsoPose(void)
 	{
 		return -1;
 	}
-	if (PM_JumpingAnim(pm->ps->legsAnim))
-	{// SP PM_TorsoAnimation (PM_JumpingAnim): in a jump - take-off, in-air loop, landing - the upper body plays the
-		// legs' clip, the gun busy or not
-		return pm->ps->legsAnim;
+	if (PM_JumpingAnim(legsAnim) || PM_SwimmingAnim(legsAnim))
+	{// SP PM_TorsoAnimation (PM_JumpingAnim, PM_SwimmingAnim): in a jump - take-off, in-air loop, landing - and
+		// swimming the upper body plays the legs' clip, the gun busy or not
+		return legsAnim;
 	}
-	if ((pm->cmd.forwardmove || pm->cmd.rightmove) && (!PM_WalkingAnim(pm->ps->legsAnim) || rest == BOTH_STAND9))
+	if (rest == BOTH_STAND9)
+	{// a grenade, as before
+		return pm->cmd.forwardmove || pm->cmd.rightmove ? -1 : PM_SPGunBusy() ? aim : rest;
+	}
+	// SP decides by the legs' clip, not by the move keys: while the gun is busy (shot in the last 2 s, ducked...) the
+	// upper body holds the aim pose over any legs - crouch-walking, running; with the gun at rest it plays a run with
+	// the legs and holds the rest pose over everything else. (His aimed weapon gaits take the whole body before this
+	// is asked: PM_PlayerInAimedGait.) MP asked the move keys and left the upper body alone whenever he moved without
+	// a walk clip: crouch-walking it kept whatever it had played before, running it always played the run.
+	if (PM_SPGunBusy())
 	{
-		return -1;
+		return aim;
 	}
-	return PM_SPGunBusy() ? aim : rest;
+	return PM_RunningAnim(legsAnim) ? legsAnim : rest;
 }
 
-// A player whose gun has SP's torso poses in this move: PM_Weapon gives his upper body what SP's PM_TorsoAnimation
+static int PM_SPGunTorsoPose(void)
+{
+	return PM_SPGunTorsoPoseFor(pm->ps->legsAnim);
+}
+
+// A player whose gun has SP's torso poses over these legs: PM_Weapon gives his upper body what SP's PM_TorsoAnimation
 // plays (MD's aim mode - walk + block -, a zoomed disruptor, two pistols and the jetpack flight keep MP's poses)
-static qboolean PM_SPGunTorsoOwned(void)
+static qboolean PM_SPGunTorsoOwnedFor(const int legsAnim)
 {
 	return !PM_IsRocketTrooper() && pm->ps->clientNum < MAX_CLIENTS && pm->ps->pm_type != PM_JETPACK
 		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1)
-		&& !PM_MoveDualPistols() && PM_SPGunTorsoPose() >= 0 ? qtrue : qfalse;
+		&& !PM_MoveDualPistols() && PM_SPGunTorsoPoseFor(legsAnim) >= 0 ? qtrue : qfalse;
+}
+
+static qboolean PM_SPGunTorsoOwned(void)
+{
+	return PM_SPGunTorsoOwnedFor(pm->ps->legsAnim);
 }
 
 // SP runs PM_Weapon, PM_Footsteps and PM_TorsoAnimation in this order: the upper body of a player with a gun takes its
