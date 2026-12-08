@@ -11014,6 +11014,9 @@ static void PM_CrashLand(void)
 			{
 				landingAnim = BOTH_LAND1;
 			}
+			// the character's own landing, as in SP (Anakin: BOTH_LAND1_ANI): this setter goes past the place where a
+			// set's own version of an anim is taken (BG_SetAnim), so everybody landed with the Master set's clip
+			landingAnim = BG_StyleAnim(pm->ps->animStyle, pm->animations, landingAnim);
 
 			PM_ForceLegsAnim(landingAnim);
 
