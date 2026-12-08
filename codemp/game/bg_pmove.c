@@ -10864,6 +10864,26 @@ Check for hard landings that generate sound events
 */
 static qboolean PM_SPGunTorsoOwned(void);
 
+// The legs play a plain jump clip: the take-off or the in-air loop of a jump forwards, backwards or to a side
+// (PM_PlainLandingAnim has the landing that belongs to each)
+static qboolean PM_LegsInPlainJump(void)
+{
+	switch (BG_UnstyleAnim(pm->ps->legsAnim))
+	{
+	case BOTH_JUMP1:
+	case BOTH_INAIR1:
+	case BOTH_JUMPBACK1:
+	case BOTH_INAIRBACK1:
+	case BOTH_JUMPLEFT1:
+	case BOTH_INAIRLEFT1:
+	case BOTH_JUMPRIGHT1:
+	case BOTH_INAIRRIGHT1:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 static void PM_CrashLand(void)
 {
 	float    delta = 0.0f;
@@ -10873,6 +10893,13 @@ static void PM_CrashLand(void)
 	float    a = 0.0f, b = 0.0f, c = 0.0f, den = 0.0f;
 	qboolean didRoll = qfalse;
 	const qboolean wasInAirAnim = pm->ps->inAirAnim; // (he got into an in-air animation: this landing plays a landing animation)
+	// SP PM_CrashLand (force_landing): a player who comes down from a jump at the height it began at, or higher, plays
+	// the landing clip - after the small jump of a figure without force jump too. MP played a landing only after an
+	// in-air animation (the ground more than 64 below him at some point of the flight), so the plain jump of a figure
+	// with a gun ended without one. Only out of a plain jump clip: flips, cartwheels and attacks play out as before.
+	const qboolean landsAfterJump = pm->ps->clientNum < MAX_CLIENTS && pm->ps->fd.forceJumpZStart
+		&& pm->ps->origin[2] >= pm->ps->fd.forceJumpZStart - 1.0f // (SP: MD_JUMP_SAME_HEIGHT)
+		&& pm->cmd.upmove >= 0 && !PM_InKnockDown(pm->ps) && PM_LegsInPlainJump() ? qtrue : qfalse;
 	// The long leap / jump dash pose always lands in its landing anim (BOTH_FORCELONGLEAP_LAND / BOTH_FORCEJUMPDASH_LAND)
 	// and its slide, crouched or not - no roll (as SP)
 	const qboolean isJumpDashLanding = (pm->ps->legsAnim == BOTH_FORCEJUMPDASH_START ||
@@ -11049,10 +11076,10 @@ static void PM_CrashLand(void)
 #endif
 	}
 	else if (!BG_InRoll(pm->ps, pm->ps->legsAnim) &&
-		pm->ps->inAirAnim == qtrue &&
+		(pm->ps->inAirAnim == qtrue || landsAfterJump) &&
 		pm->ps->m_iVehicleNum == 0)
 	{
-		// Only play a land anim if we transitioned into an in‑air anim
+		// Only play a land anim if we transitioned into an in‑air anim - or come down from a jump where it began (as SP)
 		if (PM_SaberInSpecial(pm->ps->saberMove) == qfalse)
 		{
 			// the landing of the jump the legs are in, and the character's own BOTH_LAND1, as in SP (this setter goes
@@ -11062,7 +11089,8 @@ static void PM_CrashLand(void)
 			PM_ForceLegsAnim(landingAnim);
 
 #ifdef _GAME
-			if (isBotWithSaber == qtrue && BG_UnstyleAnim(landingAnim) == BOTH_LAND1)
+			// (the bots' follow-up as before: after an in-air animation, every landing but the one backwards)
+			if (isBotWithSaber == qtrue && wasInAirAnim && BG_UnstyleAnim(landingAnim) != BOTH_LANDBACK1)
 			{
 				g_entities[pm->ps->clientNum].client->botPendingFlags |= BOT_SABER_PENDING_MASK;
 				pm->ps->botPendingStyleTime = pm->cmd.serverTime + BOT_SABER_PENDING_DELAY_MS;
@@ -11117,7 +11145,7 @@ static void PM_CrashLand(void)
 		pm->ps->legsAnim == BOTH_WALL_RUN_RIGHT)
 	{
 		if (!BG_InRoll(pm->ps, pm->ps->legsAnim) &&
-			pm->ps->inAirAnim == qtrue)
+			(pm->ps->inAirAnim == qtrue || landsAfterJump))
 		{
 			if (PM_SaberInSpecial(pm->ps->saberMove) == qfalse ||
 				pm->ps->weapon != WP_SABER)
