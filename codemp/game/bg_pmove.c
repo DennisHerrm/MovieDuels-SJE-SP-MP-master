@@ -14124,6 +14124,8 @@ static qboolean PM_GunStanceOn(void)
 	return pm_gunStanceNum == pm->ps->clientNum && pm_gunStanceTime == pm->cmd.serverTime ? qtrue : qfalse;
 }
 
+static qboolean PM_SPGunAimHeld(void);
+
 // At the end of the move: the stance, its idle version, the shot - both halves.
 static void PM_GunStance(void)
 {
@@ -14171,9 +14173,9 @@ static void PM_GunStance(void)
 		return; // a shot / reload / recharge of the set plays out - it ends in the stance
 	}
 	int parts = SETANIM_BOTH;
-	if (pm->ps->torsoTimer > 0 && !BG_GunStancePoseAnim(torso) && !PM_WeponRestAnim(torso))
+	if (pm->ps->torsoTimer > 0 && !BG_GunStancePoseAnim(torso) && !PM_WeponRestAnim(torso) || PM_SPGunAimHeld())
 	{
-		parts = SETANIM_LEGS; // something holds the upper body (pain, a gesture, a throw): the legs alone
+		parts = SETANIM_LEGS; // something holds the upper body (pain, a gesture, a throw, the gun's aim pose): the legs alone
 	}
 	if (s_gunStanceLastShot[num] > now)
 	{
@@ -16185,7 +16187,10 @@ static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qbool
 
 	if (PM_PlayerInAimedGait(anim))
 	{// SP: the upper body plays the aimed weapon gait whole, also while and after shooting
-		PM_SetAnim(SETANIM_TORSO, anim, SETANIM_FLAG_NORMAL);
+		if (!PM_SPGunAimHeld()) // (the aim pose's hold plays out first)
+		{
+			PM_SetAnim(SETANIM_TORSO, anim, SETANIM_FLAG_NORMAL);
+		}
 		if (pm->ps->communicatingflags & (1 << CF_AIMINGGUN))
 		{
 			PM_RemoveGunnerAimFlag(qtrue);
@@ -18542,6 +18547,46 @@ static qboolean PM_SPGunWalkKeepsTorso(void)
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1) ? qtrue : qfalse;
 }
 
+// SP holds the aim pose of the pistols, the blaster's group, the bowcaster and the disruptor (PM_HoldTorsoAimPose):
+// it starts the pose with a hold of the clip's length and keeps the hold at 100 ms or more while the gun is busy.
+// Until the hold is over nothing else takes the upper body - not the rest pose, not the gun stance, not a gait, not a
+// jump: when he stands up from a crouch the aim pose stays for another 100 ms, and started on stopping after a shot it
+// plays for its length (the rifle's: 250 ms) before the stance takes the upper body. MP dropped it in the same move.
+// MP's torso timer is not used for the hold (it holds back other things here): per client, the time the pose rules
+// started the aim pose and the last move they asked for it. (Game and cgame each keep their own; both see the same
+// commands.)
+static int s_gunAimSince[MAX_CLIENTS];
+static int s_gunAimAsked[MAX_CLIENTS];
+static int pm_gunTorsoBefore = -1; // the torso anim PM_Weapon found when it came to its poses in this move
+
+static qboolean PM_SPGunAimHolds(const int aim)
+{
+	return aim == BOTH_ATTACKJANGO || aim == BOTH_ATTACK3 || aim == BOTH_ATTACK4 || aim == TORSO_WEAPONREADY4 ? qtrue : qfalse;
+}
+
+static qboolean PM_SPGunAimHeld(void)
+{
+	int aim = 0, rest = 0;
+	const int num = pm->ps->clientNum;
+	const int torso = pm->ps->torsoAnim;
+
+	if (num < 0 || num >= MAX_CLIENTS || !pm->animations || torso < 0 || torso >= MAX_ANIMATIONS)
+	{
+		return qfalse;
+	}
+	PM_SPGunTorsoPoses(pm->ps->weapon, &aim, &rest);
+	if (!PM_SPGunAimHolds(aim) || BG_UnstyleAnim(torso) != aim)
+	{
+		return qfalse;
+	}
+	const int length = (pm->animations[torso].numFrames - 1) * abs(pm->animations[torso].frameLerp);
+	const int sinceStart = pm->cmd.serverTime - s_gunAimSince[num];
+	const int sinceAsked = pm->cmd.serverTime - s_gunAimAsked[num];
+
+	return s_gunAimSince[num] && sinceStart >= 0 && sinceStart < length
+		|| s_gunAimAsked[num] && sinceAsked >= 0 && sinceAsked < 100 ? qtrue : qfalse;
+}
+
 // the torso pose SP plays for a player's gun over these legs (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where
 // SP's upper body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a grenade, where the
 // torso plays the legs anim as in SP)
@@ -18552,6 +18597,10 @@ static int PM_SPGunTorsoPoseFor(const int legsAnim)
 	if (aim < 0)
 	{
 		return -1;
+	}
+	if (PM_SPGunAimHeld())
+	{
+		return aim;
 	}
 	if (PM_JumpingAnim(legsAnim) || PM_SwimmingAnim(legsAnim))
 	{// SP PM_TorsoAnimation (PM_JumpingAnim, PM_SwimmingAnim): in a jump - take-off, in-air loop, landing - and
@@ -18627,6 +18676,20 @@ static void PM_GunTorsoAfterLegs(void)
 	if (pm->ps->torsoAnim != desTAnim && BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
 	{
 		PM_StartGunTorsoPose(desTAnim);
+	}
+
+	// the aim pose's hold (PM_SPGunAimHeld): SP asks for the pose in the moves the gun is busy over legs that leave the
+	// upper body to the weapon
+	int aim = 0, rest = 0;
+	PM_SPGunTorsoPoses(pm->ps->weapon, &aim, &rest);
+	if (PM_SPGunAimHolds(aim) && BG_UnstyleAnim(pm->ps->torsoAnim) == aim && PM_SPGunBusy()
+		&& !PM_JumpingAnim(pm->ps->legsAnim) && !PM_SwimmingAnim(pm->ps->legsAnim))
+	{
+		if (BG_UnstyleAnim(pm_gunTorsoBefore) != aim)
+		{
+			s_gunAimSince[pm->ps->clientNum] = pm->cmd.serverTime;
+		}
+		s_gunAimAsked[pm->ps->clientNum] = pm->cmd.serverTime;
 	}
 }
 
@@ -19700,6 +19763,7 @@ static void PM_Weapon(void)
 	}
 
 	pm_gunTorsoPoseDue = qtrue; // (the poses below once more after PM_Footsteps: PM_GunTorsoAfterLegs)
+	pm_gunTorsoBefore = pm->ps->torsoAnim;
 
 	if (PM_GunStanceOn())
 	{// SP g_gunStance: standing with a gun both halves play the weapon set's clips (PM_GunStance after PM_Footsteps)
@@ -19716,7 +19780,7 @@ static void PM_Weapon(void)
 	}
 	else if (PM_CanSetWeaponAnims() && PM_PlayerInAimedGait(pm->ps->legsAnim))
 	{// SP: the player's upper body plays his aimed weapon gait whole (PM_SetSPMoveAnim), no weapon pose over it
-		if (pm->ps->torsoAnim != pm->ps->legsAnim)
+		if (pm->ps->torsoAnim != pm->ps->legsAnim && !PM_SPGunAimHeld()) // (the aim pose's hold plays out first)
 		{
 			PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
 		}
