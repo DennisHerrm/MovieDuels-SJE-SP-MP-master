@@ -2786,32 +2786,12 @@ static int PM_SPBlockingPoseSingleAMD(void)
 				}
 				else
 				{
-					switch (pm->ps->fd.saberAnimLevel)
-					{
-					case SS_FAST:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERFAST_STANCE_JKA;
-						break;
-					case SS_TAVION:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERTAVION_STANCE;
-						break;
-					case SS_STRONG:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERSLOW_STANCE;
-						break;
-					case SS_DESANN:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERDESANN_STANCE;
-						break;
-					case SS_BLASTER: // SS_BLASTER (2026-10-14)
-					case SS_MEDIUM:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND2;
-						break;
-					case SS_NONE:
-					default:
-						anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND2;
-						break;
-					}
+					// SP has two branches here: with realistic blocking the crouch, without it ("cosmetic mode
+					// on") the front block. MP had only the first, with the stance of the saber style as its other
+					// half, so a figure without a block pose of its own (Luke, Mace Windu, Qui-Gon ...) stood
+					// in its plain stance while it held block
+					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND_BLOCKING_ON;
 				}
-				// Pressing block only
-				//anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND_BLOCKING_ON;
 			}
 		}
 		else
@@ -2844,32 +2824,9 @@ static int PM_SPBlockingPoseSingleAMD(void)
 			}
 			else
 			{
-				switch (pm->ps->fd.saberAnimLevel)
-				{
-				case SS_FAST:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERFAST_STANCE_JKA;
-					break;
-				case SS_TAVION:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERTAVION_STANCE;
-					break;
-				case SS_STRONG:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERSLOW_STANCE;
-					break;
-				case SS_DESANN:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_SABERDESANN_STANCE;
-					break;
-				case SS_BLASTER: // SS_BLASTER (2026-10-14)
-				case SS_MEDIUM:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND2;
-					break;
-				case SS_NONE:
-				default:
-					anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND2;
-					break;
-				}
+				// as above: SP's front block when realistic blocking is off
+				anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND_BLOCKING_ON;
 			}
-			// Pressing block only
-			//anim = realisticBlocking ? BOTH_SABERSINGLECROUCH : BOTH_STAND_BLOCKING_ON;
 		}
 	}
 
