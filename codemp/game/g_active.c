@@ -5110,20 +5110,30 @@ static void ClientThink_real(gentity_t* ent)
 		if (ent->client->invulnerableTimer <= level.time)
 		{
 			ent->client->ps.eFlags &= ~EF_INVULNERABLE;
-			if (ent->flags & FL_GODMODE)
+			if (ent->flags & FL_GODMODE && client->ruleGodMode)
 			{
 				ent->flags &= ~FL_GODMODE;
+				client->ruleGodMode = qfalse;
 			}
 		}
 	}
 
+	// Chat protection: a player who is typing cannot be hurt. The rule takes away only what a rule has given
+	// (ruleGodMode: typing, or the spawn protection's flag, which goes at the next think as it always did). It used to
+	// clear FL_GODMODE of everyone not typing, every frame - players and NPCs - so the god cheat, a script's
+	// SET_INVINCIBLE (the missions protect players and NPCs with it) and the pazaak table never held.
 	if (client->ps.eFlags & EF_TALK)
 	{
-		ent->flags |= FL_GODMODE;
+		if (!(ent->flags & FL_GODMODE))
+		{
+			ent->flags |= FL_GODMODE;
+			client->ruleGodMode = qtrue;
+		}
 	}
-	else
+	else if (client->ruleGodMode)
 	{
 		ent->flags &= ~FL_GODMODE;
+		client->ruleGodMode = qfalse;
 	}
 
 	if (ent && ent->s.eType != ET_NPC)
@@ -5785,7 +5795,11 @@ static void ClientThink_real(gentity_t* ent)
 					if (!(ent->r.svFlags & SVF_BOT))
 					{
 						client->ps.powerups[PW_INVINCIBLE] = level.time + g_spawnInvulnerability.integer;
-						ent->flags |= FL_GODMODE;
+						if (!(ent->flags & FL_GODMODE))
+						{
+							ent->flags |= FL_GODMODE;
+							ent->client->ruleGodMode = qtrue; // (the rule in ClientThink_real takes it back)
+						}
 					}
 
 					client->ps.eFlags |= EF_INVULNERABLE;

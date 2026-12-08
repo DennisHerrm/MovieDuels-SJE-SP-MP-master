@@ -916,7 +916,16 @@ static void Cmd_God_f(gentity_t* ent)
 {
 	char* msg = NULL;
 
-	ent->flags ^= FL_GODMODE;
+	if (ent->client && ent->client->ruleGodMode)
+	{
+		// typed with the console open: the flag is on only as chat protection (g_active.c). Keep it on, as the cheat's
+		// own now - a plain toggle would turn it off and say "OFF"
+		ent->client->ruleGodMode = qfalse;
+	}
+	else
+	{
+		ent->flags ^= FL_GODMODE;
+	}
 	if (!(ent->flags & FL_GODMODE))
 		msg = "godmode OFF";
 	else

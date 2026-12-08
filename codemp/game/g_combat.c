@@ -9500,6 +9500,13 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		damage *= 0.5;
 	}
 
+	if (targ->s.eType == ET_NPC && targ->flags & FL_GODMODE)
+	{
+		// an NPC a script has made invincible (SET_INVINCIBLE): as in SP nothing gets through, not even damage that
+		// asks for no protection (SP: "have god or undying on, so ignore no protection flag")
+		dflags &= ~DAMAGE_NO_PROTECTION;
+	}
+
 	// check for completely getting out of the damage
 	if ((targ->flags & FL_GODMODE || targ->client && targ->client->ps.powerups[PW_INVINCIBLE] > level.time)
 		&& !(dflags & DAMAGE_NO_PROTECTION))
@@ -9564,8 +9571,9 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			}
 		}
 
-		// check for godmode
-		if (targ->flags & FL_GODMODE && targ->s.eType != ET_NPC)
+		// check for godmode (NPCs too, as in SP: only scripts and the AI give it to them. It used to leave NPCs out, so
+		// a script's SET_INVINCIBLE never protected one)
+		if (targ->flags & FL_GODMODE)
 		{
 			return;
 		}

@@ -1200,6 +1200,8 @@ struct gclient_s
 	int repulseHoverEnd;		// FP_REPULSE: released, he floats on until this time (a moment after the blast), 0 = no
 	int repulseSaberHolster;	// FP_REPULSE: saberHolstered before the charge put it out, -1 = it was not on
 	int deadlySightNextTick;	// FP_DEADLYSIGHT: next damage tick
+
+	qboolean ruleGodMode;		// FL_GODMODE is on only by a rule (typing = chat protection, spawn protection); g_active.c takes it back
 };
 
 //animations

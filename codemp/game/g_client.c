@@ -8300,7 +8300,11 @@ spawn_done:
 				if (!(ent->r.svFlags & SVF_BOT))
 				{
 					client->ps.powerups[PW_INVINCIBLE] = level.time + g_spawnInvulnerability.integer;
-					ent->flags |= FL_GODMODE;
+					if (!(ent->flags & FL_GODMODE))
+					{
+						ent->flags |= FL_GODMODE;
+						ent->client->ruleGodMode = qtrue; // (the rule in ClientThink_real takes it back)
+					}
 				}
 				client->ps.eFlags |= EF_INVULNERABLE;
 				client->invulnerableTimer = level.time + g_spawnInvulnerability.integer;

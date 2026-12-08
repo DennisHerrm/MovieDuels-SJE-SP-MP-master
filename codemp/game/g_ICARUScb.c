@@ -6893,6 +6893,10 @@ static void Q3_SetInvincible(const int entID, const qboolean invincible)
 		return;
 	}
 
+	if (ent->client)
+	{
+		ent->client->ruleGodMode = qfalse; // (the script's now, not a rule's: g_active.c)
+	}
 	if (invincible)
 	{
 		ent->flags |= FL_GODMODE;
