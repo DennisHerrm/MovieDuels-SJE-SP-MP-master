@@ -750,6 +750,22 @@ static int PM_BackFlipAnim(void)
 	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_FLIP_BACK1;
 }
 
+// How long the legs stay in what they play at a landing. SP holds a landing for the length of its clip (BOTH_LAND1:
+// 0.36 s, the side landings 0.15 s) unless a step ends it earlier (PM_Footsteps); Raven's MP cut every landing to
+// TIMER_LAND, 130 ms, so the figure was upright again before it had bent its knees. Other anims keep TIMER_LAND.
+static int PM_LandingHoldTime(void)
+{
+	const int anim = pm->ps->legsAnim;
+
+	if (PM_LandingAnim(anim) && pm->animations && anim >= 0 && anim < MAX_ANIMATIONS && pm->animations[anim].numFrames > 1)
+	{
+		const int clipTime = (int)((pm->animations[anim].numFrames - 1) * fabs((float)pm->animations[anim].frameLerp));
+
+		return clipTime > TIMER_LAND ? clipTime : TIMER_LAND;
+	}
+	return TIMER_LAND;
+}
+
 // The landing after a plain jump, as SP (PM_GetLandingAnim): by the jump the legs are in - a jump to the side lands
 // with the landing of that side, a jump backwards with the backwards one; these three have no version of a set.
 // Everything else lands with BOTH_LAND1 in the character's own version (Anakin: BOTH_LAND1_ANI).
@@ -11110,7 +11126,7 @@ static void PM_CrashLand(void)
 					pm->ps->legsAnim != BOTH_FORCEJUMPDASH_LAND &&
 					!BG_JetpackLandingAnim(pm->ps->legsAnim)) // the jetpack landing plays out too
 				{
-					pm->ps->legsTimer = TIMER_LAND;
+					pm->ps->legsTimer = PM_LandingHoldTime();
 				}
 			}
 		}
