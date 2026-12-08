@@ -16076,6 +16076,79 @@ static void CG_GrassCut(const centity_t* cent, const int saberNum, const int bla
 		cg_grassCutFx.integer, cg_grassCutDebrisTime.value));
 }
 
+/*
+=================
+CG_SaberWallSound
+
+The sound of a lit blade in a wall. It started again every 100 ms for as long as the blade touched, on one channel
+for everybody (entity -1): a swing through a crate played its sound three times, each start cutting the last one
+off, and two players at walls cut each other's sounds.
+Now, per player:
+- an attack plays one strike sound (the next one when the saber move changes, or after SABER_WALL_STRIKE_AGAIN ms
+  of the same move);
+- any other saber move (the start or the return of a swing, a transition) plays a scrape at once and the next one
+  SABER_WALL_SWING_GAP later at the earliest: one per pass through a wall;
+- a blade at rest on a wall scrapes as in SP: SABER_WALL_SCRAPE_GAP apart and one frame in four.
+No scrape over a strike that has just started. As SP the sound is on the player's own item channel.
+=================
+*/
+#define SABER_WALL_STRIKE_AGAIN	700
+#define SABER_WALL_STRIKE_CLEAR	300
+#define SABER_WALL_SWING_GAP	300
+#define SABER_WALL_SCRAPE_GAP	100
+
+static void CG_SaberWallSound(const centity_t* cent, vec3_t pos)
+{
+	static int strikeTime[MAX_GENTITIES];
+	static int strikeMove[MAX_GENTITIES];
+	static int scrapeTime[MAX_GENTITIES];
+	const int num = cent->currentState.number;
+
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+
+	// (a time from before a cg.time jump back counts as long ago)
+	const int sinceStrike = strikeTime[num] && cg.time >= strikeTime[num] ? cg.time - strikeTime[num] : SABER_WALL_STRIKE_AGAIN;
+	const int sinceScrape = scrapeTime[num] && cg.time >= scrapeTime[num] ? cg.time - scrapeTime[num] : SABER_WALL_STRIKE_AGAIN;
+
+	if (PM_SaberInAttack(cent->currentState.saberMove) || PM_SaberInSpecialAttack(cent->currentState.torsoAnim))
+	{
+		if (sinceStrike < SABER_WALL_STRIKE_AGAIN && strikeMove[num] == cent->currentState.saberMove)
+		{
+			return; // this swing has had its sound
+		}
+
+		strikeTime[num] = cg.time;
+		strikeMove[num] = cent->currentState.saberMove;
+		trap->S_StartSound(pos, num, CHAN_ITEM,
+			trap->S_RegisterSound(va("sound/weapons/saber/saberstrikewall%i", Q_irand(1, 17))));
+		return;
+	}
+
+	if (sinceStrike < SABER_WALL_STRIKE_CLEAR)
+	{
+		return;
+	}
+
+	if (cent->currentState.saberMove > LS_READY)
+	{
+		if (sinceScrape < SABER_WALL_SWING_GAP)
+		{
+			return;
+		}
+	}
+	else if (sinceScrape < SABER_WALL_SCRAPE_GAP || Q_irand(0, 3))
+	{
+		return;
+	}
+
+	scrapeTime[num] = cg.time;
+	trap->S_StartSound(pos, num, CHAN_ITEM,
+		trap->S_RegisterSound(va("sound/weapons/saber/saberhitwall%i", Q_irand(1, 3))));
+}
+
 void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saberNum, int bladeNum, vec3_t origin,
 	vec3_t angles, qboolean from_saber, qboolean dont_draw)
 {
@@ -16365,24 +16438,7 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 								trace.plane.normal);
 
 							//make a sound
-							if (cg.time - client->saber[saberNum].blade[bladeNum].hitWallDebounceTime >= 100)
-							{
-								//ugh, need to have a real sound debouncer... or do this game-side
-								client->saber[saberNum].blade[bladeNum].hitWallDebounceTime = cg.time;
-								if (PM_SaberInAttack(cent->currentState.saberMove)
-									|| PM_SaberInSpecialAttack(cent->currentState.torsoAnim))
-								{
-									trap->S_StartSound(trace.endpos, -1, CHAN_WEAPON,
-										trap->S_RegisterSound(va(
-											"sound/weapons/saber/saberstrikewall%i", Q_irand(1, 17))));
-								}
-								else
-								{
-									trap->S_StartSound(trace.endpos, -1, CHAN_WEAPON,
-										trap->S_RegisterSound(va(
-											"sound/weapons/saber/saberhitwall%i", Q_irand(1, 3))));
-								}
-							}
+							CG_SaberWallSound(cent, trace.endpos);
 						}
 					}
 					else
