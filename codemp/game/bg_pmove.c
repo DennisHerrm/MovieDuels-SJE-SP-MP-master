@@ -16065,6 +16065,25 @@ static qboolean PM_PlayerInAimedGait(const int legsAnim)
 		&& !(pm->ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_GRASP)) ? qtrue : qfalse;
 }
 
+// A droid / creature on its own skeleton whose set has no clip for the gait picked moves with the plain gait its set
+// has. The mark1 droid: MP has no bot laser, so it holds a pistol, and the weapon gaits ported from SP gave it the
+// pistol's run / walk (BOTH_JOG_PISTOL / BOTH_WALK_PISTOL). Its set has BOTH_RUN1 / BOTH_WALK1 only, nothing was set
+// and it slid along in its stand pose (the team, 2026-12-08). In SP such a figure never holds a weapon with gaits of
+// its own, so it plays the plain ones. A missing side step: the plain forward gait, as every creature moves sideways.
+// The Master set, a clip the set has and one the own-skeleton table replaces (BG_ResolveOwnSkelAnim) stay as picked.
+// Only the plain gait of the same pace: a set without it keeps what its AI plays, as in SP (the sand creature has no
+// run - it travels under the sand in its stand pose, and its breach clip stays on the legs).
+static int PM_GaitThisSetHas(const int anim, const qboolean running, const qboolean backwards)
+{
+	if (anim < 0 || anim >= MAX_ANIMATIONS || !pm->animations || BG_IsHumanoidAnims(pm->animations)
+		|| pm->animations[anim].numFrames > 0 || BG_ResolveOwnSkelAnim(pm->animations, anim, qtrue) != anim)
+	{
+		return anim;
+	}
+	const int plain = backwards ? (running ? BOTH_RUNBACK1 : BOTH_WALKBACK1) : (running ? BOTH_RUN1 : BOTH_WALK1);
+	return pm->animations[plain].numFrames > 0 ? plain : anim;
+}
+
 static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qboolean torsoFollows)
 {
 	const int ires = PM_LegsSlopeBackTransition(anim);
@@ -16635,6 +16654,7 @@ static void PM_Footsteps(void)
 				}
 			}
 
+			anim = PM_GaitThisSetHas(anim, running, backwards && strafeAnim == -1 ? qtrue : qfalse);
 			if (anim >= 0)
 			{
 				PM_SetSPMoveAnim(anim, setAnimFlags, torsoFollows);
