@@ -4151,10 +4151,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			return;
 		}
 
-		if (torso_only && cent->noLumbar && cent->currentState.eType != ET_NPC)
+		if (torso_only && cent->noLumbar)
 		{
 			// DH 2026-10-26: a whole-body creature / droid player (wampa, rancor...): only the legs anim moves its bones;
 			// a torso anim on model_root bent the wampa double
+			// 2026-12-08: an NPC of that kind as well, as on the server (G_UpdateClientAnims gives a torso anim to the
+			// lumbar bone only) and in SP. Its torso anim had gone onto model_root over the legs anim: a sand creature
+			// that attacked (legs) showed the surfacing its torso was still in and stayed under the sand, while the
+			// server, with the attack, lifted its victim into the air (the team, 2026-12-08)
 			cent->pe.torso.frame = first_frame;
 			if (ci)
 			{
