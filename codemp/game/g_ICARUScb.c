@@ -4225,6 +4225,10 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 	}
 
 	//some of the below called functions use the NPCGlobals, make sure they've been set up.
+	// A script can run in the middle of an NPC's own think - the anger script starts inside G_SetEnemy, and what it
+	// sets through affect() runs at once. That NPC's AI goes on with the globals afterwards, so they are put back as
+	// they were (clearing them here crashed the stormtrooper AI on its next line).
+	const npcStatic_t globals_before = NPCS;
 	SetNPCGlobals(ent);
 
 	const bState_t bSID = GetIDForString(BSTable, bs_name);
@@ -4249,6 +4253,7 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 				{
 					G_DebugPrint(WL_ERROR, "Q3_SetBState: '%s' is not in a valid waypoint to search from!\n",
 						ent->targetname);
+					NPCS = globals_before;
 					return qtrue;
 				}
 			}
@@ -4268,8 +4273,8 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 		}
 	}
 
-	//finished making NPC function calls, don't need globals anymore
-	ClearNPCGlobals();
+	//finished making NPC function calls: the globals go back to what they were
+	NPCS = globals_before;
 	ent->NPC->aiFlags &= ~NPCAI_TOUCHED_GOAL;
 
 	if (bSID == BS_NOCLIP)
