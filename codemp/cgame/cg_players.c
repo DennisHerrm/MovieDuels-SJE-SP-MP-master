@@ -15826,10 +15826,14 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 #define SABER_RAIN_CHECK_MIN	250
 #define SABER_RAIN_CHECK_RAND	100
 
+#define SABER_RAIN_ROLL_MSEC	50		// one roll per 50 ms: SP's server frame, the chance is per that
+#define SABER_RAIN_FIZZ_GAP	1000	// a blade that fizzed is quiet this long
+
 typedef struct cgSaberRain_s
 {
 	int nextCheck;
 	qboolean outside;
+	int nextRoll[MAX_BLADES];
 } cgSaberRain_t;
 
 static cgSaberRain_t cg_saberRain[MAX_GENTITIES][MAX_SABERS];
@@ -15839,42 +15843,44 @@ static cgSaberRain_t cg_saberRain[MAX_GENTITIES][MAX_SABERS];
 CG_SaberRainFizz
 
 As MD SP's WP_SaberDamageTrace (saber/fizz at a random point of a lit blade that is outside in the rain), done here so
-it costs no network traffic. SP rolls the chance once per 50 ms server frame, this runs per rendered frame, so the
-chance is scaled by the frame time. The roll comes first: most frames end there, without even the cached outside test.
+it costs no network traffic. Each blade rolls the weather's chance once per SABER_RAIN_ROLL_MSEC, whatever the frame
+rate, and is quiet for SABER_RAIN_FIZZ_GAP after a fizz: one every 1.5 - 2 s. (It was two a second with no gap; a
+fizz is a column of 4 - 8 steam puffs that stays where it started for up to 1.5 s, so a running player left a row
+of five or six columns behind.) The roll comes first: most frames end there, without even the cached outside test.
 =================
 */
-static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const vec3_t org, const vec3_t dir,
-	const float saber_len)
+static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const int bladeNum, const vec3_t org,
+	const vec3_t dir, const float saber_len)
 {
 	vec3_t pos = { 0 };
 	vec3_t up = { 0, 0, 1 };
 
-	if (!cgs.weather.raining || cgs.weather.saberFizzChance <= 0.0f || !cgs.effects.saberFizz
-		|| saber_len <= 0.0f || cg.frametime <= 0)
+	if (!cgs.weather.raining || cgs.weather.saberFizzChance <= 0.0f || !cgs.effects.saberFizz || saber_len <= 0.0f)
 	{
 		return;
 	}
 
 	const int num = cent->currentState.number;
 
-	if (num < 0 || num >= MAX_GENTITIES || saberNum < 0 || saberNum >= MAX_SABERS)
-	{
-		return;
-	}
-
-	float chance = cgs.weather.saberFizzChance * (float)cg.frametime / 50.0f;
-
-	if (chance > 1.0f)
-	{
-		chance = 1.0f;
-	}
-
-	if (flrand(0.0f, 1.0f) >= chance)
+	if (num < 0 || num >= MAX_GENTITIES || saberNum < 0 || saberNum >= MAX_SABERS || bladeNum < 0 || bladeNum >= MAX_BLADES)
 	{
 		return;
 	}
 
 	cgSaberRain_t* rain = &cg_saberRain[num][saberNum];
+
+	// not this blade's time to roll yet (a timer further off than the gap is from before a cg.time jump: roll now)
+	if (rain->nextRoll[bladeNum] > cg.time && rain->nextRoll[bladeNum] - cg.time <= SABER_RAIN_FIZZ_GAP)
+	{
+		return;
+	}
+
+	rain->nextRoll[bladeNum] = cg.time + SABER_RAIN_ROLL_MSEC;
+
+	if (flrand(0.0f, 1.0f) >= cgs.weather.saberFizzChance)
+	{
+		return;
+	}
 
 	// re-check when due (or when the timer is off after a cg.time jump)
 	if (rain->nextCheck <= cg.time || rain->nextCheck - cg.time > SABER_RAIN_CHECK_MIN + SABER_RAIN_CHECK_RAND)
@@ -15887,6 +15893,8 @@ static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const ve
 	{
 		return;
 	}
+
+	rain->nextRoll[bladeNum] = cg.time + SABER_RAIN_FIZZ_GAP;
 
 	VectorMA(org, saber_len * flrand(0.0f, 1.0f), dir, pos);
 	trap->FX_PlayEffectID(cgs.effects.saberFizz, pos, up, -1, -1, qfalse);
@@ -16297,7 +16305,7 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 	// a lit blade outside in the rain fizzes (as MD SP)
 	if (!dont_draw)
 	{
-		CG_SaberRainFizz(cent, saberNum, org, axis[0], saber_len);
+		CG_SaberRainFizz(cent, saberNum, bladeNum, org, axis[0], saber_len);
 	}
 
 	if (!cg_saberContact.integer)
