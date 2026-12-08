@@ -18479,6 +18479,15 @@ static int PM_TwoHandedPushAnim(void)
 	return BOTH_2HANDPUSH;
 }
 
+// SP remembers how a figure shot last (gent->alt_fire: an alt shot sets it, a primary shot clears it) and aims the
+// blaster's group from the hip (BOTH_ATTACK3) after an alt shot - also much later, when he ducks or runs with the gun
+// busy -, from the shoulder (BOTH_ATTACK4) after a primary one. MP always aimed from the shoulder. MP's memory is the
+// lowest bit of the playerstate's lastShotTime (PM_Weapon), so the server and the client's prediction agree on it.
+static qboolean PM_SPGunLastShotAlt(void)
+{
+	return pm->ps->clientNum < MAX_CLIENTS && pm->ps->lastShotTime > 0 && pm->ps->lastShotTime & 1 ? qtrue : qfalse;
+}
+
 // SP PM_TorsoAnimation for a player with a gun (third person, AMD mode): the aim pose it holds while the gun is busy
 // and the rest pose it plays otherwise, per weapon, as traced in MD 9 SP with d_animLog (2026-11-03, parity batch 3).
 // -1: not ported (MP keeps its own poses: dual pistols, Tusken / Noghri weapons, which MP uses as melee weapons...)
@@ -18501,7 +18510,8 @@ static void PM_SPGunTorsoPoses(const int weapon, int* aim, int* rest)
 	case WP_CLONECOMMANDO:
 	case WP_REBELRIFLE:
 	case WP_BOBA:
-		*aim = PM_BattleDroidHipGun(weapon) ? BOTH_ATTACK3 : BOTH_ATTACK4; // SP: battle droids from the hip
+		// SP: battle droids from the hip, everyone else after an alt shot
+		*aim = PM_BattleDroidHipGun(weapon) || PM_SPGunLastShotAlt() ? BOTH_ATTACK3 : BOTH_ATTACK4;
 		*rest = TORSO_WEAPONREST3;
 		return;
 	case WP_DISRUPTOR:
@@ -20540,7 +20550,13 @@ static void PM_Weapon(void)
 		}
 	}
 	pm->ps->weaponTime += addTime;
-	pm->ps->lastShotTime = pm->cmd.serverTime; // when we last fired our gun (bots hold the aim after it: PM_BotHoldsGunAim)
+	// when we last fired our gun (bots hold the aim after it: PM_BotHoldsGunAim). Its lowest bit tells how: set by an alt
+	// shot, cleared by a primary one (PM_SPGunLastShotAlt) - the time is a millisecond early at most, never late
+	pm->ps->lastShotTime = pm->cmd.buttons & BUTTON_ALT_ATTACK ? (pm->cmd.serverTime - 1) | 1 : pm->cmd.serverTime & ~1;
+	if (pm->ps->lastShotTime <= 0)
+	{
+		pm->ps->lastShotTime = 2; // (0 stands for "no shot yet")
+	}
 
 	if ((pm->ps->weapon == WP_NOGHRI_STICK && pm->cmd.buttons & BUTTON_ALT_ATTACK
 		|| pm->ps->weapon == WP_TUSKEN_RIFLE && pm->cmd.buttons & BUTTON_ALT_ATTACK
