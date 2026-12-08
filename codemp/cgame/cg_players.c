@@ -15751,8 +15751,11 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 	}
 	else
 	{
-		// Non‑Ghoul2 entity hit
-		doEffect = qtrue;
+		// Not a Ghoul2 model (a crate, a door, a breakable brush). The server's hit event has played the hit effect once
+		// (EV_SABER_HIT). Playing it here as well, on every frame the blade stays inside (5 ms apart, for up to
+		// CG_MAX_SABER_COMP_TIME), started the effect's sound dozens of times for one strike on a crate. The blade's
+		// wall sparks still show on brush models.
+		return;
 	}
 
 	// Apply hit effects (sparks, body hit, etc.)
