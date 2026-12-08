@@ -10862,6 +10862,8 @@ PM_CrashLand
 Check for hard landings that generate sound events
 =================
 */
+static qboolean PM_SPGunTorsoOwned(void);
+
 static void PM_CrashLand(void)
 {
 	float    delta = 0.0f;
@@ -11075,7 +11077,8 @@ static void PM_CrashLand(void)
 	if (pm->ps->weapon != WP_SABER &&
 		pm->ps->weapon != WP_MELEE &&
 		PM_IsRocketTrooper() == qfalse &&
-		(jetLand == -1 || pm->ps->weaponTime > 0)) // a jetpack landing on the whole body plays out on the torso too
+		(jetLand == -1 || pm->ps->weaponTime > 0) && // a jetpack landing on the whole body plays out on the torso too
+		!PM_SPGunTorsoOwned()) // SP: the upper body lands with the legs' clip, or keeps its pose (PM_Weapon)
 	{
 		if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
 		{
@@ -18504,8 +18507,9 @@ static qboolean PM_SPGunWalkKeepsTorso(void)
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1) ? qtrue : qfalse;
 }
 
-// the torso pose SP plays for a player's gun now (PM_SPGunTorsoPoses / PM_SPGunBusy), or -1: MP's own (no SP pose for
-// the weapon, or moving with a jog / run / grenade walk, where the torso plays the legs anim as in SP)
+// the torso pose SP plays for a player's gun now (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where SP's upper
+// body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a jog / run / grenade walk,
+// where the torso plays the legs anim as in SP)
 static int PM_SPGunTorsoPose(void)
 {
 	int aim = 0, rest = 0;
@@ -18514,11 +18518,26 @@ static int PM_SPGunTorsoPose(void)
 	{
 		return -1;
 	}
+	if (PM_JumpingAnim(pm->ps->legsAnim))
+	{// SP PM_TorsoAnimation (PM_JumpingAnim): in a jump - take-off, in-air loop, landing - the upper body plays the
+		// legs' clip, the gun busy or not
+		return pm->ps->legsAnim;
+	}
 	if ((pm->cmd.forwardmove || pm->cmd.rightmove) && (!PM_WalkingAnim(pm->ps->legsAnim) || rest == BOTH_STAND9))
 	{
 		return -1;
 	}
 	return PM_SPGunBusy() ? aim : rest;
+}
+
+// A player whose gun has SP's torso poses in this move: PM_Weapon gives his upper body what SP's PM_TorsoAnimation
+// plays (MD's aim mode - walk + block -, a zoomed disruptor, two pistols and the jetpack flight keep MP's poses)
+static qboolean PM_SPGunTorsoOwned(void)
+{
+	return !PM_IsRocketTrooper() && pm->ps->clientNum < MAX_CLIENTS && pm->ps->pm_type != PM_JETPACK
+		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
+		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1)
+		&& !PM_MoveDualPistols() && PM_SPGunTorsoPose() >= 0 ? qtrue : qfalse;
 }
 
 static void PM_Weapon(void)
@@ -19611,23 +19630,19 @@ static void PM_Weapon(void)
 		}
 	}
 	else if (PM_CanSetWeaponAnims() &&
-		!PM_IsRocketTrooper() &&
-		pm->ps->clientNum < MAX_CLIENTS &&
 		pm->ps->weaponstate == WEAPON_READY && pm->ps->weaponTime <= 0 &&
 		pm->ps->torsoTimer <= 0 &&
-		pm->ps->pm_type != PM_JETPACK &&
-		pm->ps->groundEntityNum != ENTITYNUM_NONE &&
-		!(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK) && // MD's walk + block gun aim stays
-		(pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1) &&
-		!PM_MoveDualPistols() &&
-		PM_SPGunTorsoPose() >= 0)
+		PM_SPGunTorsoOwned()) // (MD's walk + block gun aim stays)
 	{ // SP PM_TorsoAnimation (a player with a gun, AMD mode, traced with d_animLog): standing, ducked or walking the
 		// torso holds the weapon's aim pose while the gun is busy (shot in the last 2 s, ducked...) and its rest pose
 		// otherwise; it keeps that pose while walking (grenades: the walk anim) and plays the jog / run anim. MP went
 		// back to a generic idle (BOTH_STAND3...) right after a shot, never aimed while ducked and played the walk anim
 		// on the torso. (2026-11-03, parity batch 3)
+		// In the air too (2026-12-08): in a jump the upper body plays the jump with the legs - take-off, in-air loop,
+		// landing -, off the ground without a jump clip it keeps these poses. MP held the weapon's idle pose there
+		// (BOTH_STAND3, TORSO_WEAPONIDLE2) over jumping legs.
 		const int desTAnim = PM_SPGunTorsoPose();
-		if (BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
+		if (pm->ps->torsoAnim != desTAnim && BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
 		{
 			PM_StartGunTorsoPose(desTAnim);
 		}
