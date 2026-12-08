@@ -1361,9 +1361,59 @@ static void Svcmd_MissionContinue_f(void)
 		trap->Print("No saved mission \"%s\" (missions/%s.sav)\n", arg, arg);
 	}
 }
+
+// "runscript [<ent targetname>] <script>": run a script on an entity, as SP's cheat command of the same name (without a
+// targetname: on the first player). Developer command (sv_cheats 1), e.g. to try one set field of a mission script
+static void Svcmd_RunScript_f(void)
+{
+	char first[MAX_QPATH] = { 0 }, second[MAX_QPATH] = { 0 };
+	gentity_t* ent = &g_entities[0];
+	const char* script = first;
+
+	if (!trap->Cvar_VariableIntegerValue("sv_cheats"))
+	{
+		trap->Print("runscript: needs sv_cheats 1\n");
+		return;
+	}
+
+	trap->Argv(1, first, sizeof first);
+	trap->Argv(2, second, sizeof second);
+	if (!first[0])
+	{
+		trap->Print("usage: runscript [<ent targetname>] <scriptname>\n");
+		return;
+	}
+	if (second[0])
+	{
+		ent = G_Find(NULL, FOFS(targetname), first);
+		script = second;
+	}
+	if (!ent || !ent->inuse)
+	{
+		trap->Print("runscript: can't find targetname %s\n", second[0] ? first : "(first player)");
+		return;
+	}
+
+	if (!trap->ICARUS_IsInitialized(ent->s.number))
+	{// as target_scriptrunner does for its activator
+		if (!ent->script_targetname || !ent->script_targetname[0])
+		{
+			ent->script_targetname = G_NewString(va("runscriptEnt%d", ent->s.number));
+		}
+		if (!trap->ICARUS_ValidEnt((sharedEntity_t*)ent))
+		{
+			trap->Print("runscript: %s cannot run scripts\n", second[0] ? first : "the first player");
+			return;
+		}
+		trap->ICARUS_InitEnt((sharedEntity_t*)ent);
+	}
+	trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, script));
+}
+
 svcmd_t svcmds[] = {
 	{ "addbot", Svcmd_AddBot_f, qfalse },
 	{ "mission_continue", Svcmd_MissionContinue_f, qfalse },
+	{ "runscript", Svcmd_RunScript_f, qfalse },
 	{ "wp_autogrid", Svcmd_WPAutoGrid_f, qfalse },
 	{ "fightertest", G_FighterTest_f, qfalse },
 	{ "animationstyle", Svcmd_AnimationStyle_f, qfalse },
