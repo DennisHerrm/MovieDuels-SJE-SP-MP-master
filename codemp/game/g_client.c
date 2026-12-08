@@ -5610,6 +5610,28 @@ void ClientSpawn(gentity_t* ent)
 			}
 			ent->client->saberCycleQueue = ent->client->ps.fd.saberAnimLevel;
 		}
+
+		// (DH 2026-12-08) Two sabers or a staff have a style of their own (dual / staff), and SP starts such a figure in
+		// it, with all its blades. Here the style taken from the session (above) won - the client's last single-saber
+		// style, or none at all on the first spawn - and the check after it lets every style pass, so Grievous, Maul,
+		// Ahsoka ... spawned in a single-saber style with one blade (the "initial saber holstered mode" further down
+		// turns the other off) until the style key was pressed. The block that gives the sabers' own style further up
+		// only runs when the sabers changed at this spawn, which they have not on the first one.
+		{
+			const qboolean twoSabers = ent->client->saber[0].model[0] && ent->client->saber[1].model[0] ? qtrue : qfalse;
+			const qboolean staff = !twoSabers && ent->client->saber[0].numBlades > 1 && !BG_SaberIsCrossguard(&ent->client->saber[0]) ? qtrue : qfalse;
+			const int ownStyle = twoSabers ? SS_DUAL : staff ? SS_STAFF : SS_NONE;
+			const int level = ent->client->ps.fd.saberAnimLevel;
+
+			if (ownStyle != SS_NONE && level != ownStyle
+				&& WP_SaberStyleValidForSaber(&ent->client->saber[0], &ent->client->saber[1], 0, ownStyle)
+				&& (level < SS_FAST || level >= SS_NUM_SABER_STYLES
+					|| !WP_SaberStyleValidForSaber(&ent->client->saber[0], &ent->client->saber[1], 0, level)))
+			{// not a style all the blades can be used with: the sabers' own
+				ent->client->ps.fd.saberAnimLevel = ent->client->ps.fd.saberDrawAnimLevel = ownStyle;
+				ent->client->sess.saberLevel = ent->client->saberCycleQueue = ownStyle;
+			}
+		}
 	}
 
 	// find a spawn point
