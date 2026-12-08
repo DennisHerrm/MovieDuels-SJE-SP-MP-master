@@ -10473,9 +10473,23 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 
-	// known, nothing in MP for them yet: saber collisions, no angles, no autoblock
+	case SET_NO_ANGLES: // SP's FL_NO_ANGLES: the anim alone poses him, no pitch / roll / head and spine turns (BG_G2PlayerAngles)
+		if (ent->s.eType != ET_NPC || !ent->client)
+		{
+			G_DebugPrint(WL_WARNING, "Q3_Set: SET_NO_ANGLES is for NPCs in MP (%s)\n", ent->targetname ? ent->targetname : "");
+		}
+		else if (!Q_stricmp("true", data))
+		{
+			ent->client->ps.eFlags2 |= EF2_NO_ANGLES;
+		}
+		else
+		{
+			ent->client->ps.eFlags2 &= ~EF2_NO_ANGLES;
+		}
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no autoblock
 	case SET_SABERCOLLISIONS:
-	case SET_NO_ANGLES:
 	case SET_AUTOBLOCKING_OFF:
 		break;
 

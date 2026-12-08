@@ -23187,6 +23187,28 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 	// (rockettrooper, droideka...), as SJE
 	const int skelClass = BG_SkeletonClass(cent->NPC_class, animIndex);
 
+	if (cent->eType == ET_NPC && cent->eFlags2 & EF2_NO_ANGLES && cent->NPC_class != CLASS_RANCOR)
+	{
+		// a script set SET_NO_ANGLES on this NPC (SP's FL_NO_ANGLES, CG_G2PlayerAngles): no pitch, no roll and none of
+		// the head and spine turns - the anim alone poses him
+		VectorSet(legsAngles, 0, cent_lerpAngles[YAW], 0);
+		*lYawAngle = *tYawAngle = legsAngles[YAW];
+		*tPitchAngle = 0;
+		VectorCopy(legsAngles, turAngles);
+		AnglesToAxis(legsAngles, legs);
+		trap->G2API_SetBoneAngles(ghoul2, 0, "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y,
+			NEGATIVE_Z, 0, 0, time);
+		trap->G2API_SetBoneAngles(ghoul2, 0, "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y,
+			NEGATIVE_Z, 0, 0, time);
+		trap->G2API_SetBoneAngles(ghoul2, 0, "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y,
+			NEGATIVE_Z, 0, 0, time);
+		trap->G2API_SetBoneAngles(ghoul2, 0, "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y,
+			NEGATIVE_Z, 0, 0, time);
+		trap->G2API_SetBoneAngles(ghoul2, 0, "cranium", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y,
+			NEGATIVE_Z, 0, 0, time);
+		return;
+	}
+
 	if (cent->m_iVehicleNum || cent->forceFrame || PM_SaberLockBreakAnim(cent->legsAnim) || PM_SaberLockBreakAnim(
 		cent->torsoAnim))
 	{
