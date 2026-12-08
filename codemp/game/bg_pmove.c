@@ -15003,7 +15003,13 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 			(PM_MoveIsNPC()) ||
 			(is_holding_block_button == qtrue))
 		{// in camera or npc or holding block button, use default dual walk
-			return BOTH_WALK_DUAL;
+			// SP: only an NPC walks with the plain clip here; the player, block held, with the AMD one - but for Galen
+			// and Ahsoka (SP: their NPC class; MP has neither class: Galen's animation set stands for him)
+			if (PM_MoveIsNPC() || flags.isGalenMarek == qtrue)
+			{
+				return BOTH_WALK_DUAL;
+			}
+			return BOTH_WALK_DUAL_AMD;
 		}
 		else
 		{
@@ -15112,7 +15118,8 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 			(PM_MoveIsNPC()) ||
 			(is_holding_block_button == qtrue))
 		{// in camera or npc or holding block button, use default staff walk
-			return BOTH_WALK_STAFF;
+			// SP: only an NPC walks with the plain clip here; the player, block held, with the AMD one
+			return PM_MoveIsNPC() ? BOTH_WALK_STAFF : BOTH_WALK_STAFF_AMD;
 		}
 		else
 		{
