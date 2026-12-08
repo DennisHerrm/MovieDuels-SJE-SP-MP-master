@@ -936,6 +936,46 @@ static void Cmd_God_f(gentity_t* ent)
 
 /*
 ==================
+Cmd_Undying_f
+
+"undying [health]" as SP has it: damage takes the client down to 1 health, but he never dies (FL_UNDYING) - also not
+from what god mode lets through (a hurt trigger, a crushing door, a fall into the deep)
+
+argv(0) undying
+==================
+*/
+static void Cmd_Undying_f(gentity_t* ent)
+{
+	char* msg = NULL;
+
+	ent->flags ^= FL_UNDYING;
+	if (!(ent->flags & FL_UNDYING))
+	{
+		msg = "undead mode OFF";
+	}
+	else
+	{
+		char arg[MAX_TOKEN_CHARS] = { 0 };
+		int max = 999;
+
+		trap->Argv(1, arg, sizeof arg);
+		if (atoi(arg))
+		{
+			max = atoi(arg);
+		}
+		ent->health = ent->maxHealth = max;
+		if (ent->client)
+		{
+			ent->client->ps.stats[STAT_HEALTH] = ent->client->ps.stats[STAT_MAX_HEALTH] = max;
+		}
+		msg = "undead mode ON";
+	}
+
+	trap->SendServerCommand(ent - g_entities, va("print \"%s\n\"", msg));
+}
+
+/*
+==================
 Cmd_Notarget_f
 
 Sets client to notarget
@@ -5511,6 +5551,7 @@ command_t commands[] = {
 	{ "tell", Cmd_Tell_f, 0 },
 	{ "thedestroyer", Cmd_TheDestroyer_f, CMD_CHEAT | CMD_ALIVE | CMD_NOINTERMISSION },
 	{ "t_use", Cmd_TargetUse_f, CMD_CHEAT | CMD_ALIVE },
+	{ "undying", Cmd_Undying_f, CMD_CHEAT | CMD_ALIVE | CMD_NOINTERMISSION },
 	{ "voice_cmd", Cmd_VoiceCommand_f, CMD_NOINTERMISSION },
 	{ "vote", Cmd_Vote_f, CMD_NOINTERMISSION },
 	{ "where", Cmd_Where_f, CMD_NOINTERMISSION },
