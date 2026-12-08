@@ -6190,10 +6190,16 @@ qboolean PM_ThrownSaberInAir(void)
 		&& (pm->ps->fd.saberAnimLevel != SS_DUAL || pm->ps->saberHolstered) ? qtrue : qfalse;
 }
 
-// the pull pose of the throw (MP: one of its own for a staff)
+// The pull pose: a figure's own (Maul, Galen, Vader, Yoda - the style swap of BOTH_SABERPULL) comes first, as in SP;
+// MP's pose for a staff only where the figure has none of its own (it hid Maul's and Galen's, both staff figures)
 int PM_ThrownSaberAnim(void)
 {
-	return pm->ps->fd.saberAnimLevel == SS_STAFF ? BOTH_SABERPULL_ALT : BOTH_SABERPULL;
+	if ((pm->ps->fd.saberAnimLevel == SS_STAFF || (pm->ps->fd.saberAnimLevel == SS_BLASTER && pm->ps->forceHandExtend == HANDEXTEND_SABERPULL))
+		&& BG_StyleAnim(pm->ps->animStyle, pm->animations, BOTH_SABERPULL) == BOTH_SABERPULL)
+	{
+		return BOTH_SABERPULL_ALT;
+	}
+	return BOTH_SABERPULL;
 }
 
 /*
@@ -6584,23 +6590,7 @@ void PM_WeaponLightsaber(void)
 		else if (pm->ps->saberInFlight && pm->ps->saberEntityNum)
 		{
 			// Saber is already in flight, continue moving it with the force.
-			switch (pm->ps->fd.saberAnimLevel)
-			{
-			case SS_FAST:
-			case SS_TAVION:
-			case SS_MEDIUM:
-			case SS_STRONG:
-			case SS_DESANN:
-			case SS_BLASTER: // SS_BLASTER
-			case SS_DUAL:
-				PM_SetAnim(SETANIM_TORSO, BOTH_SABERPULL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				break;
-			case SS_STAFF:
-				PM_SetAnim(SETANIM_TORSO, BOTH_SABERPULL_ALT, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				break;
-			default:
-				break;
-			}
+			PM_SetAnim(SETANIM_TORSO, PM_ThrownSaberAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			pm->ps->torsoTimer = 1;
 			return;
 		}
@@ -6663,23 +6653,7 @@ void PM_WeaponLightsaber(void)
 
 				pm->ps->saberInFlight = qtrue;
 
-				switch (pm->ps->fd.saberAnimLevel)
-				{
-				case SS_FAST:
-				case SS_TAVION:
-				case SS_MEDIUM:
-				case SS_STRONG:
-				case SS_DESANN:
-				case SS_BLASTER: // SS_BLASTER
-				case SS_DUAL:
-					PM_SetAnim(SETANIM_TORSO, BOTH_SABERPULL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-					break;
-				case SS_STAFF:
-					PM_SetAnim(SETANIM_TORSO, BOTH_SABERPULL_ALT, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-					break;
-				default:
-					break;
-				}
+				PM_SetAnim(SETANIM_TORSO, PM_ThrownSaberAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				pm->ps->torsoTimer = 1;
 				return;
 			}

@@ -18788,23 +18788,7 @@ static void PM_Weapon(void)
 			}
 			break;
 		case HANDEXTEND_SABERPULL:
-
-			switch (pm->ps->fd.saberAnimLevel)
-			{
-			case SS_FAST:
-			case SS_TAVION:
-			case SS_MEDIUM:
-			case SS_STRONG:
-			case SS_DESANN:
-			case SS_DUAL:
-				desiredAnim = BOTH_SABERPULL;
-				break;
-			case SS_STAFF:
-			case SS_BLASTER: // SS_BLASTER
-				desiredAnim = BOTH_SABERPULL_ALT;
-				break;
-			default:;
-			}
+			desiredAnim = PM_ThrownSaberAnim();
 			break;
 		case HANDEXTEND_SABERCATCH:
 
