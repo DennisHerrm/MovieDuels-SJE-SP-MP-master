@@ -730,6 +730,15 @@ static int PM_OwnGunAnim(const int anim)
 	return BG_StyleAnim(pm->ps->animStyle, pm->animations, anim);
 }
 
+// The stand with fists, as SP (PM_Footsteps, PM_TorsoAnimation): BOTH_MD_CIN_1, Yoda his stand with the stick. A
+// model whose set has no such clip (droids, creatures) keeps MP's BOTH_STAND6.
+static int PM_FistsStandAnim(void)
+{
+	const int anim = pm->ps->animStyle == ANIMSTYLE_YODA ? BOTH_STANDYODA_STICK : BOTH_MD_CIN_1;
+
+	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_STAND6;
+}
+
 // A weapon pose on the torso, the character's own version of it. Already in that one: nothing - the callers compare
 // the torso anim with the plain pose, and setting it again would start it again every frame. (An anim the torso or
 // the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
@@ -16443,7 +16452,9 @@ static void PM_Footsteps(void)
 							else
 							{//not a saber, so use the normal idle stance
 								// (the character's own stand with a gun, as SP: the battle droid's BOTH_STAND1_BDROID)
-								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(PM_OwnGunAnim(WeaponReadyLegsAnim[pm->ps->weapon])));
+								// with fists SP's stand (BOTH_MD_CIN_1, Yoda's stick stand)
+								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(pm->ps->weapon == WP_MELEE
+									? PM_FistsStandAnim() : PM_OwnGunAnim(WeaponReadyLegsAnim[pm->ps->weapon])));
 							}
 						}
 					}
@@ -19629,15 +19640,19 @@ static void PM_Weapon(void)
 			int desTAnim = pm->ps->legsAnim;
 
 			if (BG_UnstyleAnim(desTAnim) == BOTH_STAND1 ||
-				desTAnim == BOTH_STAND2 || desTAnim == BOTH_STAND6) // MP's fists legs idle is BOTH_STAND6
+				desTAnim == BOTH_STAND2 || desTAnim == BOTH_STAND6 // BOTH_STAND6: the fists stand of a model without SP's
+				|| desTAnim == BOTH_MD_CIN_1 || desTAnim == BOTH_STANDYODA_STICK)
 			{
 				//remap the standard standing anims for melee stance: SP's (PM_TorsoAnimation, a player with fists) is
-				// BOTH_MD_CIN_1 standing (was BOTH_STAND6, 2026-11-03 parity batch 7)
-				desTAnim = BOTH_MD_CIN_1;
+				// BOTH_MD_CIN_1 standing (was BOTH_STAND6, 2026-11-03 parity batch 7), Yoda's his stand with the stick
+				desTAnim = pm->ps->animStyle == ANIMSTYLE_YODA && PM_FistsStandAnim() == BOTH_STANDYODA_STICK
+					? BOTH_STANDYODA_STICK : BOTH_MD_CIN_1;
 			}
 			else if (PM_CrouchAnim(desTAnim))
 			{
-				desTAnim = BOTH_STAND6; // SP: BOTH_STAND6 on the torso while crouched
+				// SP: BOTH_STAND6 on the torso while crouched, Yoda's stand with the stick
+				desTAnim = pm->ps->animStyle == ANIMSTYLE_YODA && PM_FistsStandAnim() == BOTH_STANDYODA_STICK
+					? BOTH_STANDYODA_STICK : BOTH_STAND6;
 			}
 
 			if (!(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)))

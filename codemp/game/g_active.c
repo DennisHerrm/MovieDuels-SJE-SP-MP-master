@@ -2492,6 +2492,9 @@ static void G_CheckClientIdleSabers(gentity_t* ent, usercmd_t* ucmd)
 		case BOTH_SABERDUAL_STANCE_ALT: //alt dual
 			idleAnim = BOTH_STAND5IDLE1;
 			break;
+		case BOTH_STANDYODA_STICK: // Yoda with fists (SP)
+			idleAnim = BOTH_STANDYODAIDLE_STICK;
+			break;
 		case BOTH_MENUIDLE1:
 			idleAnim = BOTH_MENUIDLE1;
 			break;
