@@ -4776,6 +4776,12 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 					ent->client->ps.fd.saberAnimLevel = SS_FAST;
 				}
 			}
+			else if (!ent->client->ps.saberInFlight)
+			{// both off (after a bow or a meditation), SP: "first one is off, too, so just turn that one on"
+				G_Sound(ent, CHAN_AUTO, ent->client->saber[0].soundOn);
+				ent->client->ps.saberHolstered = 1;
+				ent->client->ps.fd.saberAnimLevel = SS_FAST;
+			}
 
 			if (d_saberStanceDebug.integer)
 			{
@@ -4840,6 +4846,15 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 						ent->client->saberCycleQueue = ent->client->saber[0].singleBladeStyle;
 					}
 				}
+			}
+		}
+		else if (!ent->client->ps.saberInFlight)
+		{// all blades off (after a bow or a meditation), SP: "first one is not even on, turn only it on"
+			G_Sound(ent, CHAN_AUTO, ent->client->saber[0].soundOn);
+			ent->client->ps.saberHolstered = 1;
+			if (ent->client->saber[0].singleBladeStyle != SS_NONE)
+			{
+				ent->client->ps.fd.saberAnimLevel = ent->client->saber[0].singleBladeStyle;
 			}
 		}
 		if (d_saberStanceDebug.integer)
