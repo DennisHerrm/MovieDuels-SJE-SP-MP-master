@@ -4845,6 +4845,10 @@ void G_UpdateClientAnims(gentity_t* self, float animSpeedScale)
 	{
 		animSpeed = 50.0f / G_EntAnims(self)[legsAnim].frameLerp;
 		lAnimSpeedScale = animSpeed *= animSpeedScale;
+		if (self->client->ps.userFloat3 > 0.0f)
+		{// a script's anim speed for the legs (SET_ANIM_SPEED_LOWER_FORCED), as the cgame plays it
+			lAnimSpeedScale = animSpeed *= self->client->ps.userFloat3;
+		}
 
 		if (G_EntAnims(self)[legsAnim].loopFrames != -1)
 		{
@@ -4909,6 +4913,10 @@ tryTorso:
 
 		animSpeed = 50.0f / G_EntAnims(self)[f].frameLerp;
 		lAnimSpeedScale = animSpeed *= animSpeedScale;
+		if (self->client->ps.userFloat2 > 0.0f)
+		{// a script's anim speed for the torso (SET_ANIM_SPEED_UPPER_FORCED), as the cgame plays it
+			lAnimSpeedScale = animSpeed *= self->client->ps.userFloat2;
+		}
 
 		if (G_EntAnims(self)[f].loopFrames != -1)
 		{

@@ -1119,8 +1119,8 @@ netField_t entityStateFields[] =
 	{ NETF(userInt2), 8 }, // was 1: saber fatigue, for the bars over the heads (BG_PlayerStateToEntityState)
 	{ NETF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22) go to the clients
 	{ NETF(userFloat1), 1 },
-	{ NETF(userFloat2), 1 },
-	{ NETF(userFloat3), 1 },
+	{ NETF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
+	{ NETF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
 	{ NETF(userVec1[0]), 1 },
 	{ NETF(userVec1[1]), 1 },
 	{ NETF(userVec1[2]), 1 },
@@ -1678,8 +1678,8 @@ netField_t playerStateFields[] =
 	{ PSF(userInt2), 1 },
 	{ PSF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22)
 	{ PSF(userFloat1), 1 },
-	{ PSF(userFloat2), 1 },
-	{ PSF(userFloat3), 1 },
+	{ PSF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
+	{ PSF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
 	{ PSF(userVec1[0]), 1 },
 	{ PSF(userVec1[1]), 1 },
 	{ PSF(userVec1[2]), 1 },
@@ -1913,8 +1913,8 @@ netField_t pilotPlayerStateFields[] =
 	{ PSF(userInt2), 1 },
 	{ PSF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22)
 	{ PSF(userFloat1), 1 },
-	{ PSF(userFloat2), 1 },
-	{ PSF(userFloat3), 1 },
+	{ PSF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
+	{ PSF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
 	{ PSF(userVec1[0]), 1 },
 	{ PSF(userVec1[1]), 1 },
 	{ PSF(userVec1[2]), 1 },
@@ -2056,8 +2056,8 @@ netField_t vehPlayerStateFields[] =
 	{ PSF(userInt2), 1 },
 	{ PSF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22)
 	{ PSF(userFloat1), 1 },
-	{ PSF(userFloat2), 1 },
-	{ PSF(userFloat3), 1 },
+	{ PSF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
+	{ PSF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
 	{ PSF(userVec1[0]), 1 },
 	{ PSF(userVec1[1]), 1 },
 	{ PSF(userVec1[2]), 1 },
@@ -2277,8 +2277,8 @@ netField_t	playerStateFields[] =
 { PSF(userInt2), 1 },
 { PSF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22)
 { PSF(userFloat1), 1 },
-{ PSF(userFloat2), 1 },
-{ PSF(userFloat3), 1 },
+{ PSF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
+{ PSF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
 { PSF(userVec1[0]), 1 },
 { PSF(userVec1[1]), 1 },
 { PSF(userVec1[2]), 1 },

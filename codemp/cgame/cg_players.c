@@ -4682,6 +4682,10 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 
 	// walk / run anims at the speed the character moves (SP g_noFootSlide), everything else at standard speed
 	speed_scale = CG_NoFootSlideScale(cent, &cent->pe.legs, cent->currentState.legsAnim);
+	if (cent->currentState.userFloat3 > 0.0f)
+	{// a script's anim speed for the legs (SET_ANIM_SPEED_LOWER_FORCED, SP ps.forceLowerAnimSpeed)
+		speed_scale *= cent->currentState.userFloat3;
+	}
 
 	if (cent->currentState.eType == ET_NPC)
 	{
@@ -4715,6 +4719,11 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 			{
 				speed_scale *= 0.3f;
 			}
+		}
+
+		if (cent->currentState.userFloat2 > 0.0f)
+		{// a script's anim speed for the torso (SET_ANIM_SPEED_UPPER_FORCED, SP ps.forceUpperAnimSpeed)
+			speed_scale *= cent->currentState.userFloat2;
 		}
 
 		// SS_BLASTER shot / charge anims: the body keeps its legs anim, the gun arm is CG_SaberBlasterArmPose (item 404)

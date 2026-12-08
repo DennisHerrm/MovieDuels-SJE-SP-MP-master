@@ -4714,6 +4714,8 @@ void BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, const qboo
 	s->generic1 = ps->generic1;
 
 	s->userInt3 = ps->userInt3;
+	s->userFloat2 = ps->userFloat2; // script anim speeds (SET_ANIM_SPEED_*_FORCED): torso
+	s->userFloat3 = ps->userFloat3; // ... and legs
 
 	// the bars over the heads (cgame cg_debugHealthBars / cg_drawblockpointbar): the clients only get the other
 	// players' and NPCs' health, block points and saber fatigue from here
@@ -4942,6 +4944,8 @@ void BG_PlayerStateToEntityStateExtraPolate(playerState_t* ps, entityState_t* s,
 	s->generic1 = ps->generic1;
 
 	s->userInt3 = ps->userInt3;
+	s->userFloat2 = ps->userFloat2; // script anim speeds (SET_ANIM_SPEED_*_FORCED): torso
+	s->userFloat3 = ps->userFloat3; // ... and legs
 
 	// the bars over the heads (cgame cg_debugHealthBars / cg_drawblockpointbar): the clients only get the other
 	// players' and NPCs' health, block points and saber fatigue from here

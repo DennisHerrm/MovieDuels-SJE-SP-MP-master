@@ -8735,6 +8735,30 @@ static void Q3_GiveSecurityKeyMP(gentity_t* ent, const char* keyname)
 	}
 }
 
+// SP SET_ANIM_SPEED_*_FORCED (cutscenes: an anim sped up, md_acc, md_dotf, md_roc, md_tgpoc ...): the playback speed
+// of the torso / legs anims as a factor, 0 = normal again. SP keeps it in ps.forceUpper/LowerAnimSpeed, and those are
+// ints: 2.5 plays at 2, 3.5 at 3, and the slow motion values (0.1 ... 0.5) play at normal speed. The same here, so a
+// cutscene has the timing it has in SP. MP sends it to every client in ps / s.userFloat2 (torso) and userFloat3 (legs):
+// cgame CG_PlayerAnimation and the server's G_UpdateClientAnims play the anims at it
+static void Q3_SetAnimSpeedForced(gentity_t* ent, const float speed, const qboolean upper, const qboolean lower)
+{
+	if (!ent || !ent->client)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetAnimSpeedForced: entity %d is not a player or NPC\n", ent ? ent->s.number : -1);
+		return;
+	}
+	const int whole = (int)speed; // as SP (int fields)
+	const float factor = whole > 0 ? (float)whole : 0.0f;
+	if (upper)
+	{
+		ent->client->ps.userFloat2 = factor;
+	}
+	if (lower)
+	{
+		ent->client->ps.userFloat3 = factor;
+	}
+}
+
 // SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
 // it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
 // /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
@@ -10203,7 +10227,9 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	case SET_ANIM_SPEED_LOWER_FORCED:
 	case SET_ANIM_SPEED_UPPER_FORCED:
 	case SET_ANIM_SPEED_BOTH_FORCED:
-		break; // (MP plays anims at their own speed)
+		Q3_SetAnimSpeedForced(ent, (float)atof(data), toSet != SET_ANIM_SPEED_LOWER_FORCED,
+			toSet != SET_ANIM_SPEED_UPPER_FORCED);
+		break;
 
 	case SET_PLAYER_CLEAR_ALL:
 		break; // SP: the player's items, weapons and powers go (a mission's start); Missions: the players keep theirs
