@@ -24657,14 +24657,20 @@ void CG_Player(centity_t* cent)
 		trap->G2API_RemoveGhoul2Model(&cent->ghoul2, 3);
 	}
 
-	if ((cent->currentState.botclass == BCLASS_BOBAFETT ||
+	// a script lit the jets of a Boba Fett, Mandalorian or Jango NPC (SET_BOBA_JET_PACK, g_ICARUScb.c Q3_SetBobaJetPack):
+	// the flames of his flight without the flight
+	const qboolean scriptJets = cent->currentState.eType == ET_NPC && cent->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG
+		&& (cent->currentState.NPC_class == CLASS_BOBAFETT || cent->currentState.NPC_class == CLASS_MANDO
+			|| cent->currentState.NPC_class == CLASS_JANGO || cent->currentState.NPC_class == CLASS_JANGODUAL);
+
+	if (((cent->currentState.botclass == BCLASS_BOBAFETT ||
 		cent->currentState.botclass == BCLASS_JANGO_NOJP ||
 		cent->currentState.NPC_class == CLASS_BOBAFETT ||
 		cent->currentState.NPC_class == CLASS_ROCKETTROOPER ||
 		cent->currentState.botclass == BCLASS_MANDOLORIAN ||
 		cent->currentState.botclass == BCLASS_MANDOLORIAN1 ||
-		cent->currentState.botclass == BCLASS_MANDOLORIAN2) && cent->currentState.eFlags2 & EF2_FLYING && !(cent->
-			currentState.eFlags & EF_DEAD))
+		cent->currentState.botclass == BCLASS_MANDOLORIAN2) && cent->currentState.eFlags2 & EF2_FLYING || scriptJets)
+		&& !(cent->currentState.eFlags & EF_DEAD))
 	{
 		mdxaBone_t mat = { 0 };
 		vec3_t flame_pos = { 0 }, flame_dir = { 0 };

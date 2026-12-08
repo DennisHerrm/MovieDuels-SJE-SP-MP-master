@@ -8800,6 +8800,37 @@ static void Q3_ConsoleCommandMP(const char* text)
 	}
 }
 
+// SET_BOBA_JET_PACK (SP's Q3_SetBobaJetPack): light or put out the jets of a Boba Fett, Mandalorian or Jango NPC - the
+// flames and their sounds only, he does not start to fly by it (a cutscene moves him itself). The clients draw them as
+// the flames of his flight by EF2_GENERIC_NPC_FLAG, which nothing else uses on these classes (cg_players.c)
+static void Q3_SetBobaJetPack(const int entID, const qboolean add)
+{
+	extern void G_SoundOnEnt(gentity_t* ent, soundChannel_t channel, const char* sound_path);
+	gentity_t* ent = &g_entities[entID];
+
+	if (!ent->NPC || !ent->client)
+	{
+		G_DebugPrint(WL_ERROR, "Q3_SetBobaJetPack: '%s' is not an NPC!\n", ent->targetname);
+		return;
+	}
+	if (ent->client->NPC_class != CLASS_BOBAFETT && ent->client->NPC_class != CLASS_MANDO
+		&& ent->client->NPC_class != CLASS_JANGO && ent->client->NPC_class != CLASS_JANGODUAL)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetBobaJetPack: '%s' is not Boba Fett!\n", ent->targetname);
+		return;
+	}
+	if (add)
+	{
+		ent->client->ps.eFlags2 |= EF2_GENERIC_NPC_FLAG;
+		G_SoundOnEnt(ent, CHAN_ITEM, "sound/chars/boba/bf_blast-off.mp3"); // take-off
+	}
+	else
+	{
+		ent->client->ps.eFlags2 &= ~EF2_GENERIC_NPC_FLAG;
+		G_SoundOnEnt(ent, CHAN_ITEM, "sound/chars/boba/bf_land.mp3");
+	}
+}
+
 // SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
 // it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
 // /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
@@ -10416,13 +10447,15 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		level.scriptVaderBreathDamaged = !Q_stricmp("true", data) ? qtrue : qfalse;
 		break;
 
-	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock,
-	// Boba's jetpack flames
+	case SET_BOBA_JET_PACK:
+		Q3_SetBobaJetPack(entID, !Q_stricmp("true", data) ? qtrue : qfalse);
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
 	case SET_NO_SABER_RETURN:
 	case SET_AUTOBLOCKING_OFF:
-	case SET_BOBA_JET_PACK:
 		break;
 
 		// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)
