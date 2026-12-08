@@ -18568,6 +18568,34 @@ static qboolean PM_SPGunTorsoOwned(void)
 		&& !PM_MoveDualPistols() && PM_SPGunTorsoPose() >= 0 ? qtrue : qfalse;
 }
 
+// SP runs PM_Weapon, PM_Footsteps and PM_TorsoAnimation in this order: the upper body of a player with a gun takes its
+// pose from the legs anim of the same move. MP decides the pose in PM_Weapon, before PM_Footsteps sets the legs, so it
+// came one move late: when he stopped, the upper body went on with the walk / run over standing legs for a move, where
+// SP shows the weapon's rest pose at once. The same decision is made once more here, after the legs are set
+// (PmoveSingle), when PM_Weapon came as far as its torso poses in this move.
+static qboolean pm_gunTorsoPoseDue = qfalse;
+
+static void PM_GunTorsoAfterLegs(void)
+{
+	if (!pm_gunTorsoPoseDue)
+	{
+		return;
+	}
+	pm_gunTorsoPoseDue = qfalse;
+	if (PM_GunStanceOn() || PM_BotHoldsGunAim() || !PM_CanSetWeaponAnims()
+		|| pm->ps->weaponstate != WEAPON_READY || pm->ps->weaponTime > 0 || pm->ps->torsoTimer > 0
+		|| PM_PlayerInAimedGait(pm->ps->legsAnim) // (PM_SetSPMoveAnim: the upper body plays the gait)
+		|| !PM_SPGunTorsoOwned())
+	{
+		return;
+	}
+	const int desTAnim = PM_SPGunTorsoPose();
+	if (pm->ps->torsoAnim != desTAnim && BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
+	{
+		PM_StartGunTorsoPose(desTAnim);
+	}
+}
+
 static void PM_Weapon(void)
 {
 	int addTime = 0;
@@ -19636,6 +19664,8 @@ static void PM_Weapon(void)
 
 		return;
 	}
+
+	pm_gunTorsoPoseDue = qtrue; // (the poses below once more after PM_Footsteps: PM_GunTorsoAfterLegs)
 
 	if (PM_GunStanceOn())
 	{// SP g_gunStance: standing with a gun both halves play the weapon set's clips (PM_GunStance after PM_Footsteps)
@@ -26115,6 +26145,8 @@ static void PmoveSingle(pmove_t* pmove)
 		}
 	}
 
+	pm_gunTorsoPoseDue = qfalse; // (PM_Weapon says when a gun figure's torso pose is due in this move)
+
 	if (!pm->ps->m_iVehicleNum //not a vehicle and not riding one
 		|| pm_entSelf->s.NPC_class == CLASS_VEHICLE //you are a vehicle NPC
 		|| !(pm->ps->eFlags & EF_NODRAW) && PM_WeaponOkOnVehicle(pm->cmd.weapon))
@@ -26166,6 +26198,7 @@ static void PmoveSingle(pmove_t* pmove)
 			pm_gunStanceLock = PM_GunStanceOn(); // (standing: the stance holds the legs)
 			PM_Footsteps();
 			pm_gunStanceLock = qfalse;
+			PM_GunTorsoAfterLegs(); // SP order: a gun figure's torso pose by the legs anim of this move
 			PM_JetpackLandingTorsoFollow();
 			PM_GunStance(); // the stance / its idle / the shot of the weapon set, both halves (bg_gunStance)
 		}
