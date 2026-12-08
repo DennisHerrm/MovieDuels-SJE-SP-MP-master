@@ -15358,7 +15358,9 @@ static void CG_CreateSaberMarks(vec3_t start, vec3_t end, vec3_t normal)
 				return;
 			}
 
-			apArgs.numVerts = mf->numPoints;
+			// the call carries four points (addpolyArgStruct_t): a fragment with more made the engine read past them, which
+			// drew a corner far away (a long line across the map)
+			apArgs.numVerts = mf->numPoints > 4 ? 4 : mf->numPoints;
 			VectorCopy(vec3_origin, apArgs.vel);
 			VectorCopy(vec3_origin, apArgs.accel);
 

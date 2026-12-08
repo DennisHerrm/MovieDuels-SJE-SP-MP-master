@@ -156,7 +156,9 @@ XCVAR_DEF(cg_runPitch, "0.002", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_runRoll, "0.005", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_saberClientVisualCompensation, "1", NULL, CVAR_NONE)
 XCVAR_DEF(cg_saberContact, "1", NULL, CVAR_NONE)
-XCVAR_DEF(cg_saberDynamicMarks, "1", NULL, CVAR_NONE)
+// 0 (as SP and base JKA): saber wall marks are mark polys - 10 s, a 1.5 s glow, at most MAX_MARK_POLYS of them.
+// 1: FX polys that stay cg_saberDynamicMarkTime ms. 1 was the default, so MP's marks stayed a minute and piled up in the FX pool.
+XCVAR_DEF(cg_saberDynamicMarks, "0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_saberDynamicMarkTime, "60000", NULL, CVAR_NONE)
 XCVAR_DEF(cg_saberModelTraceEffect, "0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_saberTrail, "1", NULL, CVAR_ARCHIVE)
