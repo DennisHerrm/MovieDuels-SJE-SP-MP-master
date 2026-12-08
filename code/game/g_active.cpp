@@ -3711,6 +3711,64 @@ extern qboolean G_TuskenAttackAnimDamage(gentity_t* self);
 extern void Tusken_StaffTracenew(gentity_t* self);
 extern void Noghri_StickTracenew(gentity_t* self);
 
+#include "game/combo_root_motion.h"
+extern qboolean ValidAnimFileIndex(int index);
+
+// The BF2 combo specials (a style's own BOTH_A1/A2/A3_SPECIAL, 07.12.2026): the clips hold the body in place where the
+// original travelled. Move the body by the clip's own table (combo_root_motion.h, per animation frame) instead of
+// JKA's fixed pushes, which are timed for Raven's 2.5 s specials. g_comboRootMotionDebug 1 prints it.
+static qboolean G_ComboRootMotion(gentity_t* ent, usercmd_t* ucmd)
+{
+	gclient_t* client = ent->client;
+	if (!client || !ValidAnimFileIndex(client->clientInfo.animFileIndex))
+	{
+		return qfalse;
+	}
+	const animation_t* anims = level.knownAnimFileSets[client->clientInfo.animFileIndex].animations;
+	const int legs = client->ps.legsAnim;
+	const comboRootMotion_t* combo = BG_ComboRootMotionFor(anims, legs);
+	if (!combo)
+	{
+		return qfalse;
+	}
+	const float lerp = static_cast<float>(abs(anims[legs].frameLerp));
+	const float elapsed = anims[legs].numFrames * lerp - client->ps.legsAnimTimer;
+	float fwd = 0.0f, side = 0.0f;
+
+	ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+	if (ent->NPC)
+	{
+		VectorClear(client->ps.moveDir);
+		client->ps.forceJumpCharge = 0;
+	}
+	if (client->ps.legsAnimTimer <= 0 || !BG_ComboRootMotionSpeed(combo, elapsed, lerp, &fwd, &side))
+	{
+		return qtrue;
+	}
+	vec3_t yaw = { 0.0f, client->ps.viewangles[YAW], 0.0f }, f, r;
+	AngleVectors(yaw, f, r, nullptr);
+	// pmove keeps this: the forward key alone wishes ps.speed; the velocity right away (the lunges change in a frame)
+	ucmd->forwardmove = fwd >= 0.0f ? 127 : -127;
+	client->ps.speed = fabsf(fwd);
+	if (client->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		client->ps.velocity[0] = f[0] * fwd + r[0] * side;
+		client->ps.velocity[1] = f[1] * fwd + r[1] * side;
+	}
+	static cvar_t* debug = nullptr;
+	if (!debug)
+	{
+		debug = gi.cvar("g_comboRootMotionDebug", "0", 0);
+	}
+	if (debug && debug->integer)
+	{
+		gi.Printf("[COMBO] %d %s frame %.1f/%d fwd %.0f side %.0f u/s timer %d org %.0f %.0f\n", ent->s.number,
+			GetStringForID(animTable, combo->anim), elapsed / lerp, combo->numFrames, fwd, side, client->ps.legsAnimTimer,
+			ent->currentOrigin[0], ent->currentOrigin[1]);
+	}
+	return qtrue;
+}
+
 qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 {
 	qboolean overridAngles = qfalse;
@@ -5778,6 +5836,10 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			VectorClear(ent->client->ps.moveDir);
 			ent->client->ps.forceJumpCharge = 0;
 		}
+	}
+	else if (G_ComboRootMotion(ent, ucmd))
+	{
+		//a style's BF2 combo special: the body goes the way the original went, not JKA's pushes below
 	}
 	else if (ent->client->ps.legsAnim == BOTH_A3_SPECIAL)
 	{

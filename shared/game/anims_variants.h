@@ -5225,3 +5225,22 @@ ANIM_VARIANT(BOTH_TURN_R90_STAND_BLOCKING_ON_VADER)
 // the MD team's Master: more versions of its own (entered at the end: every id above keeps its number)
 // _humanoid_pal
 ANIM_VARIANT(BOTH_RUNBACK1_PAL)
+
+// the MD team's Master: more versions of its own (entered at the end: every id above keeps its number)
+// _humanoid_ani
+ANIM_VARIANT(BOTH_A1_SPECIAL_ANI)
+ANIM_VARIANT(BOTH_A3_SPECIAL_ANI)
+// _humanoid_dooku
+ANIM_VARIANT(BOTH_A1_SPECIAL_DOOKU)
+ANIM_VARIANT(BOTH_A3_SPECIAL_DOOKU)
+// _humanoid_luke
+ANIM_VARIANT(BOTH_A2_SPECIAL_LUKE)
+// _humanoid_obi3
+ANIM_VARIANT(BOTH_A2_SPECIAL_OBI3)
+ANIM_VARIANT(BOTH_A3_SPECIAL_OBI3)
+// _humanoid_ren
+ANIM_VARIANT(BOTH_A1_SPECIAL_REN)
+ANIM_VARIANT(BOTH_A3_SPECIAL_REN)
+// _humanoid_rey
+ANIM_VARIANT(BOTH_A1_SPECIAL_REY)
+ANIM_VARIANT(BOTH_A3_SPECIAL_REY)
