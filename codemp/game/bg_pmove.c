@@ -15792,6 +15792,12 @@ static int PM_SPWalkForwardAnim(const qboolean is_holding_block_button)
 		{
 			return BOTH_WALK1_MDA;
 		}
+		// SP's walk with fists lists every figure with a walk of its own but Anakin and Ben Kenobi: those two
+		// walk with the plain walk there (the others get theirs through the style swap in BG_SetAnim)
+		if (pm->ps->animStyle == ANIMSTYLE_ANAKIN || pm->ps->animStyle == ANIMSTYLE_BENKENOBI)
+		{
+			return PM_KeepStyleAnim(BOTH_WALK1);
+		}
 	}
 	return BOTH_WALK1;
 }
@@ -18785,7 +18791,8 @@ static void PM_Weapon(void)
 			case SS_STRONG:
 			case SS_DESANN:
 			case SS_BLASTER: // SS_BLASTER
-				desiredAnim = BOTH_STAND1TO2;
+				// the plain draw for every figure, as SP's catch (WP_SaberCatch): not the figure's own draw
+				desiredAnim = PM_KeepStyleAnim(BOTH_STAND1TO2);
 				break;
 			case SS_DUAL:
 				desiredAnim = BOTH_SABERTHROW1STOP;
