@@ -6178,6 +6178,24 @@ static void PM_KataAnimationStyle(void)
 	}
 }
 
+extern qboolean PM_ForceAnim(int anim);
+
+// SP holds the saber-pull pose for as long as the thrown saber is in the air: the upper body always (PM_WeaponLightsaber,
+// PM_TorsoAnimLightsaber), the legs of a figure that stands still too (PM_Footsteps) - unless a second saber is still in
+// its hand. MP held it only on the upper body and only while the throw button was down: once the button was let go the
+// figure stood in its plain stance for the rest of the flight.
+qboolean PM_ThrownSaberInAir(void)
+{
+	return pm->ps->weapon == WP_SABER && pm->ps->saberInFlight && pm->ps->saberEntityNum
+		&& (pm->ps->fd.saberAnimLevel != SS_DUAL || pm->ps->saberHolstered) ? qtrue : qfalse;
+}
+
+// the pull pose of the throw (MP: one of its own for a staff)
+int PM_ThrownSaberAnim(void)
+{
+	return pm->ps->fd.saberAnimLevel == SS_STAFF ? BOTH_SABERPULL_ALT : BOTH_SABERPULL;
+}
+
 /*
 =================
 PM_WeaponLightsaber
@@ -6969,6 +6987,17 @@ weapChecks:
 			PM_SetAnim(SETANIM_BOTH, pm->ps->legsAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		}
 		pm->ps->weaponTime = 0;
+		return;
+	}
+
+	// the thrown saber is still in the air and the throw button is no longer down: SP's pull pose stays
+	if (PM_ThrownSaberInAir()
+		&& !(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_KICK))
+		&& (!PM_ForceAnim(pm->ps->torsoAnim) || pm->ps->torsoTimer < 300)
+		&& ((pm->ps->torsoAnim != BOTH_LOSE_SABER && !PM_SaberInMassiveBounce(pm->ps->torsoAnim)) || pm->ps->torsoTimer <= 0))
+	{
+		PM_SetAnim(SETANIM_TORSO, PM_ThrownSaberAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		pm->ps->torsoTimer = 1;
 		return;
 	}
 

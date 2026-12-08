@@ -107,6 +107,8 @@ qboolean PM_RollingAnim(int anim);
 extern qboolean PM_MeleeblockHoldAnim(int anim);
 extern int PM_InGrappleMove(int anim);
 extern qboolean PM_SaberInMassiveBounce(const int anim);
+extern qboolean PM_ThrownSaberInAir(void);
+extern int PM_ThrownSaberAnim(void);
 extern qboolean PM_InRollIgnoreTimer(const playerState_t* ps);
 extern qboolean PM_SaberInBashedAnim(int anim);
 extern qboolean BG_SaberSprintAnim(int anim);
@@ -16416,7 +16418,15 @@ static void PM_Footsteps(void)
 				}
 				else
 				{
-					if (pm->ps->weapon == WP_SABER && BG_SabersOff(pm->ps))
+					if (PM_ThrownSaberInAir())
+					{// SP: while its thrown saber is in the air a figure that stands still holds the pull pose with its legs too
+						if (!PM_AdjustStandAnimForSlope()
+							&& ((pm->ps->legsAnim != BOTH_LOSE_SABER && !PM_SaberInMassiveBounce(pm->ps->torsoAnim)) || pm->ps->legsTimer <= 0))
+						{
+							PM_SetAnim(SETANIM_LEGS, PM_ThrownSaberAnim(), SETANIM_FLAG_NORMAL);
+						}
+					}
+					else if (pm->ps->weapon == WP_SABER && BG_SabersOff(pm->ps))
 					{//saber is off, so use the idle stance
 						if (!PM_AdjustStandAnimForSlope())
 						{//not on a slope, so use the normal stance
