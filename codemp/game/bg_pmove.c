@@ -750,6 +750,32 @@ static int PM_BackFlipAnim(void)
 	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_FLIP_BACK1;
 }
 
+// The landing after a plain jump, as SP (PM_GetLandingAnim): by the jump the legs are in - a jump to the side lands
+// with the landing of that side, a jump backwards with the backwards one; these three have no version of a set.
+// Everything else lands with BOTH_LAND1 in the character's own version (Anakin: BOTH_LAND1_ANI).
+static int PM_PlainLandingAnim(void)
+{
+	switch (BG_UnstyleAnim(pm->ps->legsAnim))
+	{
+	case BOTH_JUMPLEFT1:
+	case BOTH_INAIRLEFT1:
+		return BOTH_LANDLEFT1;
+	case BOTH_JUMPRIGHT1:
+	case BOTH_INAIRRIGHT1:
+		return BOTH_LANDRIGHT1;
+	case BOTH_JUMPBACK1:
+	case BOTH_INAIRBACK1:
+		return BOTH_LANDBACK1;
+	default:
+		break;
+	}
+	if ((pm->ps->pm_flags & PMF_BACKWARDS_JUMP) != 0)
+	{
+		return BOTH_LANDBACK1;
+	}
+	return BG_StyleAnim(pm->ps->animStyle, pm->animations, BOTH_LAND1);
+}
+
 // A weapon pose on the torso, the character's own version of it. Already in that one: nothing - the callers compare
 // the torso anim with the plain pose, and setting it again would start it again every frame. (An anim the torso or
 // the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
@@ -11009,19 +11035,9 @@ static void PM_CrashLand(void)
 		// Only play a land anim if we transitioned into an in‑air anim
 		if (PM_SaberInSpecial(pm->ps->saberMove) == qfalse)
 		{
-			int landingAnim = 0;
-
-			if ((pm->ps->pm_flags & PMF_BACKWARDS_JUMP) != 0)
-			{
-				landingAnim = BOTH_LANDBACK1;
-			}
-			else
-			{
-				landingAnim = BOTH_LAND1;
-			}
-			// the character's own landing, as in SP (Anakin: BOTH_LAND1_ANI): this setter goes past the place where a
-			// set's own version of an anim is taken (BG_SetAnim), so everybody landed with the Master set's clip
-			landingAnim = BG_StyleAnim(pm->ps->animStyle, pm->animations, landingAnim);
+			// the landing of the jump the legs are in, and the character's own BOTH_LAND1, as in SP (this setter goes
+			// past the place where a set's own version of an anim is taken, BG_SetAnim)
+			const int landingAnim = PM_PlainLandingAnim();
 
 			PM_ForceLegsAnim(landingAnim);
 
