@@ -408,6 +408,10 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_NO_KNOCKBACK;
 		SandCreature_ClearTimers();
 		Rancor_SetBolts(ent); //racc - need for the MP system for getting picked up by monsters.
+		// The size its model is drawn with, as SP (256, g_client.cpp; this field holds 255 at most). Without it the
+		// model counted as 64 units around its origin on the ground: whoever looked up at the risen creature without the
+		// ground under it in view saw no creature - its victim hung in the air alone (the team, 2026-12-08).
+		ent->s.g2radius = 255;
 	}
 
 	if (Q_stricmpn(ent->NPC_type, "hazardtrooper", 13) == 0)
