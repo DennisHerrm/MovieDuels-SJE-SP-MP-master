@@ -19135,6 +19135,7 @@ static void WP_SaberBallisticsThink(gentity_t* saberEnt)
 		{
 			//racc - picked up the saber.
 			G_Sound(saberEnt, CHAN_AUTO, G_SoundIndex("sound/weapons/saber/saber_catch.mp3"));
+			BG_KeepStyleAnim(BOTH_STAND1TO2); // the plain draw for every figure, as SP's catch (kept until the next pmove)
 			G_SetAnim(saber_owner, NULL, SETANIM_TORSO, BOTH_STAND1TO2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 
 			if (saber_owner->client->ps.saberFatigueChainCount >= MISHAPLEVEL_HUDFLASH)

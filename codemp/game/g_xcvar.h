@@ -350,6 +350,7 @@ XCVAR_DEF(g_saberNPCBlockBox, "1", NULL, CVAR_ARCHIVE, qtrue) // NPCs / bots blo
 XCVAR_DEF(g_saberAIDefend, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs defend first: quick parry re-think, no attack into a swing (2026-11-09)
 XCVAR_DEF(g_saberAIStabDown, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs go in for the ground stab on a knocked-down enemy (2026-11-15, item 367)
 XCVAR_DEF(g_saberAIDFA, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs and bots use the DFA jump attacks at good moments, not at random (2026-11-15, item 369)
+XCVAR_DEF(g_characterSaberStyles, "1", NULL, CVAR_ARCHIVE, qtrue) // a character with one saber has its own saber styles and start style, as in SP (g_saberstyles.h); 0 = everybody the styles 1 to 5 (2026-12-08)
 XCVAR_DEF(g_saberAIBlaster, "1", NULL, CVAR_ARCHIVE, qtrue) // Kyle bots / NPCs fight in SS_BLASTER: pistol out of saber reach, saber close up (2026-11-15, item 371)
 XCVAR_DEF(g_noIgniteTwirl, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 XCVAR_DEF(g_HitTracking, "0", NULL, CVAR_ARCHIVE, qtrue)

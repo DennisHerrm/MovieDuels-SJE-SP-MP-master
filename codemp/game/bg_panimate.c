@@ -7046,6 +7046,20 @@ void PM_DekaSyncTorso(void)
 	pm->ps->torsoTimer = pm->ps->legsTimer;
 }
 
+// SP (PM_SetAnimFinal, "Make Sure This Character Has Such An Anim"): an anim the model's set has no frames for is not
+// set, the model keeps what it plays. BG_SetAnim does that here as well; the setters below did not. For the sets of
+// other skeletons (droids, creatures): the mark2 droid has no stand, so its kneel stays when its hold time is over -
+// the stand it does not have used to replace it, and its AI started the kneel again every second, for ever.
+static qboolean PM_OtherSkelLacksAnim(const int anim)
+{
+	if (!pm->animations || anim < 0 || anim >= MAX_ANIMATIONS || BG_AnimHasFrames(pm->animations, anim))
+	{
+		return qfalse;
+	}
+	const int index = BG_AnimSetIndexFor(pm->animations);
+	return index > 0 && bgAllAnims[index].skelChecked && !bgAllAnims[index].humanoidSkel ? qtrue : qfalse;
+}
+
 extern qboolean pm_gunStanceLock;
 void PM_ContinueLegsAnim(int anim)
 {
@@ -7056,6 +7070,10 @@ void PM_ContinueLegsAnim(int anim)
 	// own skeleton: the anim it plays for this one, resolved before the early-out (else the BG_FlipPart in
 	// BG_StartLegsAnim would restart a looping anim every frame)
 	anim = BG_ResolveOwnSkelAnim(pm->animations, anim, qtrue);
+	if (PM_OtherSkelLacksAnim(anim))
+	{
+		return;
+	}
 
 	if (pm->ps->legsAnim == anim)
 	{
@@ -7078,6 +7096,10 @@ void PM_ForceLegsAnim(int anim)
 	if (anim != requested && pm->ps->legsAnim == anim)
 	{
 		return; // a substituted anim that is already playing: don't restart it every frame (see PM_StartTorsoAnim)
+	}
+	if (PM_OtherSkelLacksAnim(anim))
+	{
+		return;
 	}
 
 	if (PM_InSpecialJump(pm->ps->legsAnim) &&
@@ -7150,6 +7172,10 @@ void PM_StartTorsoAnim(int anim)
 	if (PM_DekaRolling() && anim != pm->ps->legsAnim)
 	{// rolling droideka: the torso stays on the legs anim
 		PM_DekaSyncTorso();
+		return;
+	}
+	if (PM_OtherSkelLacksAnim(anim))
+	{
 		return;
 	}
 	BG_StartTorsoAnim(pm->ps, anim);
@@ -8155,6 +8181,18 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 		}
 	}
 	return bgStyledAnims[animStyle];
+}
+
+// SP G_AnimSetHasOwnVersion: does this table play its own version of anim - a style's copy of the Master set
+// (BG_StyledAnims) whose set's NAME_SET took the base anim's place, so other frames than the Master set's? The Master
+// set itself, another skeleton's table and a set without the anim: no.
+qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
+{
+	if (!animations || anim < 0 || anim >= MAX_ANIMATIONS || animations == bgHumanoidAnimations || !BG_IsHumanoidAnims(animations))
+	{
+		return qfalse;
+	}
+	return animations[anim].numFrames > 0 && animations[anim].firstFrame != bgHumanoidAnimations[anim].firstFrame ? qtrue : qfalse;
 }
 
 // The anim this style plays for anim (anim itself when the style has no version of it, or the set lacks the frames)

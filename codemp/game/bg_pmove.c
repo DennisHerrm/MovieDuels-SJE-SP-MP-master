@@ -721,6 +721,43 @@ static qboolean PM_BattleDroidHipGun(const int weapon)
 	return pm_entSelf && pm_entSelf->s.NPC_class == CLASS_BATTLEDROID ? qtrue : qfalse;
 }
 
+// The character's own version of a gun anim, as SP's gun code picks it (the battle droid's, Jango's, the clones' and
+// the rebels' weapon poses, shots and stand: TORSO_WEAPONREST3_BDROID, BOTH_ATTACK2_CLO...). The gun code sets its
+// anims with PM_StartTorsoAnim / PM_ContinueLegsAnim, which go past the place where every other anim gets the
+// character's version (BG_SetAnim): with a gun these figures played the Master set's clips. (2026-12-08)
+static int PM_OwnGunAnim(const int anim)
+{
+	return BG_StyleAnim(pm->ps->animStyle, pm->animations, anim);
+}
+
+// The stand with fists, as SP (PM_Footsteps, PM_TorsoAnimation): BOTH_MD_CIN_1, Yoda his stand with the stick. A
+// model whose set has no such clip (droids, creatures) keeps MP's BOTH_STAND6.
+static int PM_FistsStandAnim(void)
+{
+	const int anim = pm->ps->animStyle == ANIMSTYLE_YODA ? BOTH_STANDYODA_STICK : BOTH_MD_CIN_1;
+
+	return pm->animations && pm->animations[anim].numFrames > 0 ? anim : BOTH_STAND6;
+}
+
+// A weapon pose on the torso, the character's own version of it. Already in that one: nothing - the callers compare
+// the torso anim with the plain pose, and setting it again would start it again every frame. (An anim the torso or
+// the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
+static void PM_StartGunTorsoPose(const int anim)
+{
+	if (anim == pm->ps->torsoAnim || anim == pm->ps->legsAnim)
+	{
+		PM_StartTorsoAnim(anim);
+		return;
+	}
+	const int own = PM_OwnGunAnim(anim);
+
+	if (own != anim && pm->ps->torsoAnim == own)
+	{
+		return;
+	}
+	PM_StartTorsoAnim(own);
+}
+
 static animNumber_t QINLINE PM_GetWeaponAimAnim(void)
 {
 	if (PM_BattleDroidHipGun(pm->ps->weapon))
@@ -863,7 +900,7 @@ static void PM_HandleGunnerAim(qboolean is_walking_and_blocking)
 	{// If the player is walking and blocking, we want to apply any aim adjustments
 		if (PM_CanSetWeaponAimingAnim() == qtrue)
 		{
-			PM_StartTorsoAnim(PM_GetWeaponAimAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponAimAnim());
 		}
 
 		if (!(pm->ps->communicatingflags & (1u << CF_AIMINGGUN)))
@@ -10175,7 +10212,9 @@ static void PM_WalkMove(void)
 		//NPC
 		const bgEntity_t* pEnt = pm_entSelf;
 
-		if (pEnt && pEnt->s.NPC_class == CLASS_VEHICLE)
+		// (the sand creature as in SP, where every NPC moves along its move direction: on its straight way under the
+		// sand its AI sets the direction, not keys - AI_SandCreature.c)
+		if (pEnt && (pEnt->s.NPC_class == CLASS_VEHICLE || pEnt->s.NPC_class == CLASS_SAND_CREATURE))
 		{
 			// If The UCmds Were Set, But Never Converted Into A MoveDir, Then Make The WishDir From UCmds
 			//--------------------------------------------------------------------------------------------
@@ -11012,6 +11051,9 @@ static void PM_CrashLand(void)
 			{
 				landingAnim = BOTH_LAND1;
 			}
+			// the character's own landing, as in SP (Anakin: BOTH_LAND1_ANI): this setter goes past the place where a
+			// set's own version of an anim is taken (BG_SetAnim), so everybody landed with the Master set's clip
+			landingAnim = BG_StyleAnim(pm->ps->animStyle, pm->animations, landingAnim);
 
 			PM_ForceLegsAnim(landingAnim);
 
@@ -11055,7 +11097,7 @@ static void PM_CrashLand(void)
 			{ // set the weapon anims
 				if (PM_CanSetWeaponReadyAnim() == qtrue)
 				{
-					PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+					PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 				}
 			}
 		}
@@ -15759,6 +15801,12 @@ static int PM_SPWalkForwardAnim(const qboolean is_holding_block_button)
 		{
 			return BOTH_WALK1_MDA;
 		}
+		// SP's walk with fists lists every figure with a walk of its own but Anakin and Ben Kenobi: those two
+		// walk with the plain walk there (the others get theirs through the style swap in BG_SetAnim)
+		if (pm->ps->animStyle == ANIMSTYLE_ANAKIN || pm->ps->animStyle == ANIMSTYLE_BENKENOBI)
+		{
+			return PM_KeepStyleAnim(BOTH_WALK1);
+		}
 	}
 	return BOTH_WALK1;
 }
@@ -15861,10 +15909,18 @@ static qboolean PM_SPHasAnim(const int anim)
 	return pm->animations && anim >= 0 && anim < MAX_ANIMATIONS && pm->animations[anim].numFrames > 0 ? qtrue : qfalse;
 }
 
-// SP G_AnimSetHasOwnVersion: the character's style has its own version of this anim (BG_SetAnim plays it for the base)
+// SP G_AnimSetHasOwnVersion: the character's style has its own version of this anim - by its id (the older style anims,
+// BG_SetAnim plays it for the base) or in its style's copy of the Master set (the sets' versions merged in on
+// 2026-11-22, BOTH_RUNSTRAFE_LEFT1_ANI ...: the copy has their frames under the base id). The second was not asked: a
+// figure with side steps of its own (Anakin, Cal, Dooku, Luke, Maul, Obi-Wan ep. 3, Kylo, Rey, Vader, Yoda) took the
+// general saber side step with the saber lit, and Starkiller's own saber side steps were not seen (DH 2026-12-08)
 static qboolean PM_SPStyleHasOwnVersion(const int anim)
 {
-	return pm->animations && BG_StyleAnim(pm->ps->animStyle, pm->animations, anim) != anim ? qtrue : qfalse;
+	if (!pm->animations)
+	{
+		return qfalse;
+	}
+	return BG_StyleAnim(pm->ps->animStyle, pm->animations, anim) != anim || BG_StyledAnimIsOwn(pm->animations, anim) ? qtrue : qfalse;
 }
 
 // SP PM_StrafeLegsAnim: moving only sideways - A or D alone, or a move nearly square to the facing - plays a side step:
@@ -16055,6 +16111,25 @@ static qboolean PM_PlayerInAimedGait(const int legsAnim)
 		&& PM_AimedWeaponGaitAnim(legsAnim)
 		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
 		&& !(pm->ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_GRASP)) ? qtrue : qfalse;
+}
+
+// A droid / creature on its own skeleton whose set has no clip for the gait picked moves with the plain gait its set
+// has. The mark1 droid: MP has no bot laser, so it holds a pistol, and the weapon gaits ported from SP gave it the
+// pistol's run / walk (BOTH_JOG_PISTOL / BOTH_WALK_PISTOL). Its set has BOTH_RUN1 / BOTH_WALK1 only, nothing was set
+// and it slid along in its stand pose (the team, 2026-12-08). In SP such a figure never holds a weapon with gaits of
+// its own, so it plays the plain ones. A missing side step: the plain forward gait, as every creature moves sideways.
+// The Master set, a clip the set has and one the own-skeleton table replaces (BG_ResolveOwnSkelAnim) stay as picked.
+// Only the plain gait of the same pace: a set without it keeps what its AI plays, as in SP (the sand creature has no
+// run - it travels under the sand in its stand pose, and its breach clip stays on the legs).
+static int PM_GaitThisSetHas(const int anim, const qboolean running, const qboolean backwards)
+{
+	if (anim < 0 || anim >= MAX_ANIMATIONS || !pm->animations || BG_IsHumanoidAnims(pm->animations)
+		|| pm->animations[anim].numFrames > 0 || BG_ResolveOwnSkelAnim(pm->animations, anim, qtrue) != anim)
+	{
+		return anim;
+	}
+	const int plain = backwards ? (running ? BOTH_RUNBACK1 : BOTH_WALKBACK1) : (running ? BOTH_RUN1 : BOTH_WALK1);
+	return pm->animations[plain].numFrames > 0 ? plain : anim;
 }
 
 static void PM_SetSPMoveAnim(const int anim, const int setAnimFlags, const qboolean torsoFollows)
@@ -16376,7 +16451,10 @@ static void PM_Footsteps(void)
 							}
 							else
 							{//not a saber, so use the normal idle stance
-								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(WeaponReadyLegsAnim[pm->ps->weapon]));
+								// (the character's own stand with a gun, as SP: the battle droid's BOTH_STAND1_BDROID)
+								// with fists SP's stand (BOTH_MD_CIN_1, Yoda's stick stand)
+								PM_ContinueLegsAnim(PM_LegsSlopeBackTransition(pm->ps->weapon == WP_MELEE
+									? PM_FistsStandAnim() : PM_OwnGunAnim(WeaponReadyLegsAnim[pm->ps->weapon])));
 							}
 						}
 					}
@@ -16627,6 +16705,7 @@ static void PM_Footsteps(void)
 				}
 			}
 
+			anim = PM_GaitThisSetHas(anim, running, backwards && strafeAnim == -1 ? qtrue : qfalse);
 			if (anim >= 0)
 			{
 				PM_SetSPMoveAnim(anim, setAnimFlags, torsoFollows);
@@ -18723,7 +18802,8 @@ static void PM_Weapon(void)
 			case SS_STRONG:
 			case SS_DESANN:
 			case SS_BLASTER: // SS_BLASTER
-				desiredAnim = BOTH_STAND1TO2;
+				// the plain draw for every figure, as SP's catch (WP_SaberCatch): not the figure's own draw
+				desiredAnim = PM_KeepStyleAnim(BOTH_STAND1TO2);
 				break;
 			case SS_DUAL:
 				desiredAnim = BOTH_SABERTHROW1STOP;
@@ -19484,7 +19564,7 @@ static void PM_Weapon(void)
 					{ // set the weapon anims
 						if (PM_CanSetWeaponReadyAnim() == qtrue)
 						{
-							PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+							PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 						}
 					}
 				}
@@ -19504,7 +19584,7 @@ static void PM_Weapon(void)
 			&& BG_UnstyleAnim(pm->ps->torsoAnim) != PM_GetWeaponAimAnim()
 			&& pm->ps->pm_type != PM_JETPACK) // also while moving (PM_CanSetWeaponReadyAnim: not while moving), 2026-10-30
 		{
-			PM_StartTorsoAnim(PM_GetWeaponAimAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponAimAnim());
 		}
 	}
 	else if (PM_CanSetWeaponAnims() && PM_PlayerInAimedGait(pm->ps->legsAnim))
@@ -19533,7 +19613,7 @@ static void PM_Weapon(void)
 		const int desTAnim = PM_SPGunTorsoPose();
 		if (BG_UnstyleAnim(pm->ps->torsoAnim) != desTAnim)
 		{
-			PM_StartTorsoAnim(desTAnim);
+			PM_StartGunTorsoPose(desTAnim);
 		}
 	}
 	else if (PM_CanSetWeaponAnims() &&
@@ -19547,7 +19627,7 @@ static void PM_Weapon(void)
 	{ // set the weapon anims
 		if (PM_CanSetWeaponReadyAnim() == qtrue)
 		{
-			PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 		}
 	}
 	else if (PM_CanSetWeaponAnims() &&
@@ -19560,15 +19640,19 @@ static void PM_Weapon(void)
 			int desTAnim = pm->ps->legsAnim;
 
 			if (BG_UnstyleAnim(desTAnim) == BOTH_STAND1 ||
-				desTAnim == BOTH_STAND2 || desTAnim == BOTH_STAND6) // MP's fists legs idle is BOTH_STAND6
+				desTAnim == BOTH_STAND2 || desTAnim == BOTH_STAND6 // BOTH_STAND6: the fists stand of a model without SP's
+				|| desTAnim == BOTH_MD_CIN_1 || desTAnim == BOTH_STANDYODA_STICK)
 			{
 				//remap the standard standing anims for melee stance: SP's (PM_TorsoAnimation, a player with fists) is
-				// BOTH_MD_CIN_1 standing (was BOTH_STAND6, 2026-11-03 parity batch 7)
-				desTAnim = BOTH_MD_CIN_1;
+				// BOTH_MD_CIN_1 standing (was BOTH_STAND6, 2026-11-03 parity batch 7), Yoda's his stand with the stick
+				desTAnim = pm->ps->animStyle == ANIMSTYLE_YODA && PM_FistsStandAnim() == BOTH_STANDYODA_STICK
+					? BOTH_STANDYODA_STICK : BOTH_MD_CIN_1;
 			}
 			else if (PM_CrouchAnim(desTAnim))
 			{
-				desTAnim = BOTH_STAND6; // SP: BOTH_STAND6 on the torso while crouched
+				// SP: BOTH_STAND6 on the torso while crouched, Yoda's stand with the stick
+				desTAnim = pm->ps->animStyle == ANIMSTYLE_YODA && PM_FistsStandAnim() == BOTH_STANDYODA_STICK
+					? BOTH_STANDYODA_STICK : BOTH_STAND6;
 			}
 
 			if (!(pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)))
@@ -19611,7 +19695,7 @@ static void PM_Weapon(void)
 		{
 			if (PM_CanSetWeaponReadyAnim() == qtrue)
 			{
-				PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+				PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 			}
 		}
 	}
@@ -20071,7 +20155,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim2[pm->ps->weapon]));
 			}
 #ifdef _GAME
 			// Skill-based dual pistols
@@ -20081,7 +20165,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim2[pm->ps->weapon]));
 			}
 #endif
 			else if (pm->ps->weapon == WP_NOGHRI_STICK)
@@ -20101,7 +20185,7 @@ static void PM_Weapon(void)
 			}
 			else
 			{
-				PM_StartTorsoAnim(WeaponAltAttackAnim[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAltAttackAnim[pm->ps->weapon]));
 			}
 		}
 		else
@@ -20112,7 +20196,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAttackAnim2[pm->ps->weapon]));
 			}
 #ifdef _GAME
 			// Skill-based dual pistols
@@ -20122,7 +20206,7 @@ static void PM_Weapon(void)
 					pm->ps->weapon == WP_JANGO ||
 					pm->ps->weapon == WP_CLONEPISTOL))
 			{
-				PM_StartTorsoAnim(WeaponAttackAnim2[pm->ps->weapon]);
+				PM_StartTorsoAnim(PM_OwnGunAnim(WeaponAttackAnim2[pm->ps->weapon]));
 			}
 #endif
 			else if (pm->ps->weapon == WP_TUSKEN_STAFF)
@@ -20137,8 +20221,8 @@ static void PM_Weapon(void)
 				{// SP PM_Weapon: a player's thermal throw plays on the legs too while standing (parity batch 9)
 					PM_SetAnim(SETANIM_LEGS, BOTH_THERMAL_THROW, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				}
-				PM_StartTorsoAnim(PM_BattleDroidHipGun(pm->ps->weapon) ? WeaponAltAttackAnim[pm->ps->weapon]
-					: WeaponAttackAnim[pm->ps->weapon]); // SP: battle droids fire from the hip
+				PM_StartTorsoAnim(PM_OwnGunAnim(PM_BattleDroidHipGun(pm->ps->weapon) ? WeaponAltAttackAnim[pm->ps->weapon]
+					: WeaponAttackAnim[pm->ps->weapon])); // SP: battle droids fire from the hip
 			}
 		}
 	}
@@ -22895,8 +22979,8 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 
 	// allow yaw to drift a bit
 	if (BG_UnstyleAnim(cent->legsAnim) != BOTH_STAND1 ||
-		(cent->torsoAnim != WeaponReadyAnim[cent->weapon] && !(cent->eFlags & EF3_DUAL_WEAPONS) ||
-			cent->torsoAnim != WeaponReadyAnim2[cent->weapon] && cent->eFlags & EF3_DUAL_WEAPONS))
+		(BG_UnstyleAnim(cent->torsoAnim) != WeaponReadyAnim[cent->weapon] && !(cent->eFlags & EF3_DUAL_WEAPONS) ||
+			BG_UnstyleAnim(cent->torsoAnim) != WeaponReadyAnim2[cent->weapon] && cent->eFlags & EF3_DUAL_WEAPONS))
 	{
 		// if not standing still, always point all in the same direction
 		//cent->pe.torso.yawing = qtrue;	// always center
@@ -24362,7 +24446,7 @@ static void PM_TorsoAgainstWind(void)
 		}
 		else
 		{
-			PM_StartTorsoAnim(PM_GetWeaponReadyAnim());
+			PM_StartGunTorsoPose(PM_GetWeaponReadyAnim());
 		}
 	}
 }

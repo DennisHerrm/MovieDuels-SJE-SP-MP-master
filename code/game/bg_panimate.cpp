@@ -7146,7 +7146,10 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 		&& gent->client->NPC_class != CLASS_PROTOCOL
 		&& gent->client->NPC_class != CLASS_R2D2
 		&& gent->client->NPC_class != CLASS_R5D2
-		&& gent->client->NPC_class != CLASS_SEEKER)
+		&& gent->client->NPC_class != CLASS_SEEKER
+		// the mark2 droid's kneeling down and getting up use the run start / stop slots: no run, it stands while they
+		// play, so they played at 1% speed (a kneel of 115 seconds)
+		&& !(gent->client->NPC_class == CLASS_MARK2 && (anim == BOTH_RUN1START || anim == BOTH_RUN1STOP)))
 	{
 		const bool walking = !!PM_WalkingAnim(anim);
 		const bool has_dual = gent->client->ps.saberAnimLevel == SS_DUAL;

@@ -2492,6 +2492,9 @@ static void G_CheckClientIdleSabers(gentity_t* ent, usercmd_t* ucmd)
 		case BOTH_SABERDUAL_STANCE_ALT: //alt dual
 			idleAnim = BOTH_STAND5IDLE1;
 			break;
+		case BOTH_STANDYODA_STICK: // Yoda with fists (SP)
+			idleAnim = BOTH_STANDYODAIDLE_STICK;
+			break;
 		case BOTH_MENUIDLE1:
 			idleAnim = BOTH_MENUIDLE1;
 			break;
@@ -2889,6 +2892,7 @@ static int NPC_GetRunSpeed(const gentity_t* ent)
 	case CLASS_MOUSE:
 	case CLASS_SEEKER:
 	case CLASS_REMOTE:
+	case CLASS_SAND_CREATURE: // its file's speed as in SP: 300 against the player's 250 - he just gets away by running
 		run_speed = ent->NPC->stats.runSpeed;
 		break;
 
@@ -6651,6 +6655,13 @@ static void ClientThink_real(gentity_t* ent)
 	else if (ent->r.svFlags & SVF_BOT)
 	{
 		pmove.tracemask = MASK_PLAYERSOLID | CONTENTS_MONSTERCLIP;
+	}
+	else if (ent->s.eType == ET_NPC && client->NPC_class == CLASS_SAND_CREATURE)
+	{
+		// As SP, where every figure moves with its own clip mask: under the sand the creature goes through everyone
+		// (NPC_spawn.c, AI_SandCreature.c) - it has to get right under its victim to swallow him. With the players' mask
+		// it stopped at his body, a body's width away, and never attacked (the team, 2026-12-08).
+		pmove.tracemask = ent->clipmask;
 	}
 	else
 	{

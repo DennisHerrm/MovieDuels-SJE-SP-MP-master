@@ -3921,8 +3921,16 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 	}
 
+	// SP PM_SetAnimFinal: a walk / run loop that is set again goes on. MP's restart flag (flip) on it is no wish to start
+	// the loop again: the server raises it when an anim went to another one and back within one server frame
+	// (BG_StartTorsoAnim / BG_StartLegsAnim) - the in-air pose for one move over a step or a bump, a stop against a wall.
+	// The upper body started the run again from its first frame while the legs went on, up to half a step beside them
+	// until the next new speed, where the legs jumped to its frame (DH 2026-12-08)
+	const qboolean gait_goes_on = new_animation == old_anim && old_animation && anim->loopFrames != -1
+		&& CG_GaitCycleAnim(new_animation) ? qtrue : qfalse;
+
 	const int blend_ent = cent->currentState.number;
-	if (cent->ghoul2 && new_animation == old_anim && flip_state == lf->lastFlip && blend_ent >= 0 && blend_ent < MAX_GENTITIES
+	if (cent->ghoul2 && new_animation == old_anim && (flip_state == lf->lastFlip || gait_goes_on) && blend_ent >= 0 && blend_ent < MAX_GENTITIES
 		&& cg.time < (torso_only ? cg_torsoBlendEnd[blend_ent] : cg_legsBlendEnd[blend_ent]))
 	{// SP PM_SetAnimFinal: the same anim (a new playback speed) is not set again while the blend into it runs - Ghoul2
 	 // would drop the blend and the pose would jump into the new anim. It is set once the blend is over
@@ -3933,7 +3941,9 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 	{
 		int blendTime = 100;
 		qboolean resume_frame = qfalse;
-		int begin_frame = -1;
+		// (a float: an anim set again at a new speed goes on from the exact frame it is at; cut to a whole frame it
+		// stepped back by up to a frame at every new walk / run speed)
+		float begin_frame = -1.0f;
 		float gait_frame = -1.0f; // SP: the frame a new walk / run cycle starts on (the same point of the step)
 		int first_frame = 0;
 		int last_frame = 0;
@@ -3991,7 +4001,10 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		if (flags & BONE_ANIM_BLEND && torso_only && old_anim != -1 && new_animation != old_anim
 			&& cent->currentState.weapon > WP_SABER && cent->currentState.weapon != WP_EMPLACED_GUN
 			&& cent->currentState.weapon != WP_TURRET && cent->currentState.NPC_class != CLASS_VEHICLE
-			&& !BG_InDeathAnim(new_animation) && !PM_FlippingAnim(new_animation) && !PM_FlippingAnim(old_anim))
+			&& !BG_InDeathAnim(new_animation) && !PM_FlippingAnim(new_animation) && !PM_FlippingAnim(old_anim)
+			// (not a torso taking the walk / run the legs play: it blends as the legs do, as in SP - with its own longer
+			// blend its speed followed the move 150 ms after the legs', and it was behind them from the first step)
+			&& !(new_animation == cent->currentState.legsAnim && CG_GaitCycleAnim(new_animation)))
 		{
 			blendTime = GUN_TORSO_BLEND_TIME;
 		}
@@ -4098,8 +4111,8 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 		if (torso_only)
 		{
-			if (lf->animationTorsoSpeed != anim_speed_mult && new_animation == old_anim &&
-				flip_state == lf->lastFlip)
+			if ((lf->animationTorsoSpeed != anim_speed_mult && new_animation == old_anim &&
+				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
 				resume_frame = qtrue;
@@ -4113,8 +4126,8 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 		else
 		{
-			if (lf->animationSpeed != anim_speed_mult && new_animation == old_anim &&
-				flip_state == lf->lastFlip)
+			if ((lf->animationSpeed != anim_speed_mult && new_animation == old_anim &&
+				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
 				resume_frame = qtrue;
@@ -4138,10 +4151,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			return;
 		}
 
-		if (torso_only && cent->noLumbar && cent->currentState.eType != ET_NPC)
+		if (torso_only && cent->noLumbar)
 		{
 			// DH 2026-10-26: a whole-body creature / droid player (wampa, rancor...): only the legs anim moves its bones;
 			// a torso anim on model_root bent the wampa double
+			// 2026-12-08: an NPC of that kind as well, as on the server (G_UpdateClientAnims gives a torso anim to the
+			// lumbar bone only) and in SP. Its torso anim had gone onto model_root over the legs anim: a sand creature
+			// that attacked (legs) showed the surfacing its torso was still in and stayed under the sand, while the
+			// server, with the attack, lifted its victim into the air (the team, 2026-12-08)
 			cent->pe.torso.frame = first_frame;
 			if (ci)
 			{
@@ -4169,9 +4186,13 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				begin_frame = gb_ac_frame;
 			}
 
-			if (first_frame > last_frame || ci->torsoAnim == new_animation)
+			// (don't resume on backwards playing animations; the same anim set again is a restart.) But not when only its
+			// playback speed changed (resume_frame): the walk / run speed follows the move (CG_NoFootSlideScale), and at
+			// every new speed the upper body started the walk / run again from its first frame while the legs went on -
+			// it ran up to half a step beside the legs, and the legs then took the upper body's frame (below) and jumped
+			// too (DH 2026-12-08: the upper body lags, Captain Rex's blaster run out of step)
+			if (first_frame > last_frame || (ci->torsoAnim == new_animation && !resume_frame))
 			{
-				//don't resume on backwards playing animations.. I guess.
 				begin_frame = -1;
 			}
 
@@ -4215,12 +4236,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 				begin_frame = -1;
 			}
 
-			if (cent->currentState.torsoAnim == cent->currentState.legsAnim &&
+			// (not on a model without that bone, 2026-12-08: the frame read stayed 0, and an anim that starts at frame 0 -
+			// the mark1 droid's walk - began again at every new walk speed: it slid along in its first frame; the team)
+			if (!cent->noLumbar && cent->currentState.torsoAnim == cent->currentState.legsAnim &&
 				(ci->legsAnim != new_animation || old_speed != animSpeed))
 			{
 				//alright, we are starting an anim on the legs, and that same anim is already playing on the toro, so pick up the frame.
 				float gb_ac_frame = 0;
-				const int old_begin_frame = begin_frame;
+				const float old_begin_frame = begin_frame;
 
 				trap->G2API_GetBoneFrame(cent->ghoul2, "lower_lumbar", cg.time, &gb_ac_frame, NULL, 0);
 				begin_frame = gb_ac_frame;
@@ -4233,10 +4256,10 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 			if (gait_frame >= (float)first_frame && gait_frame < (float)last_frame)
 			{// SP: the new walk / run cycle starts at the same point of the step (above)
-				begin_frame = (int)gait_frame;
+				begin_frame = gait_frame;
 			}
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first_frame, last_frame, flags, animSpeed, cg.time,
-				gait_frame >= (float)first_frame && gait_frame < (float)last_frame ? gait_frame : (float)begin_frame, blendTime);
+				begin_frame, blendTime);
 			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
 			{
 				cg_legsBlendEnd[blend_ent] = cg.time + blendTime;
@@ -4603,6 +4626,10 @@ static float CG_NoFootSlideScale(const centity_t* cent, const lerpFrame_t* lf, c
 	{
 		return 1.0f;
 	}
+	if (npcClass == CLASS_MARK2 && (anim == BOTH_RUN1START || anim == BOTH_RUN1STOP))
+	{// its kneeling down and getting up use the run start / stop slots: no run, it stands while they play (as SP)
+		return 1.0f;
+	}
 
 	if (crouchWalk)
 	{
@@ -4682,6 +4709,10 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 
 	// walk / run anims at the speed the character moves (SP g_noFootSlide), everything else at standard speed
 	speed_scale = CG_NoFootSlideScale(cent, &cent->pe.legs, cent->currentState.legsAnim);
+	if (cent->currentState.userFloat3 > 0.0f)
+	{// a script's anim speed for the legs (SET_ANIM_SPEED_LOWER_FORCED, SP ps.forceLowerAnimSpeed)
+		speed_scale *= cent->currentState.userFloat3;
+	}
 
 	if (cent->currentState.eType == ET_NPC)
 	{
@@ -4715,6 +4746,11 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 			{
 				speed_scale *= 0.3f;
 			}
+		}
+
+		if (cent->currentState.userFloat2 > 0.0f)
+		{// a script's anim speed for the torso (SET_ANIM_SPEED_UPPER_FORCED, SP ps.forceUpperAnimSpeed)
+			speed_scale *= cent->currentState.userFloat2;
 		}
 
 		// SS_BLASTER shot / charge anims: the body keeps its legs anim, the gun arm is CG_SaberBlasterArmPose (item 404)
@@ -15358,7 +15394,9 @@ static void CG_CreateSaberMarks(vec3_t start, vec3_t end, vec3_t normal)
 				return;
 			}
 
-			apArgs.numVerts = mf->numPoints;
+			// the call carries four points (addpolyArgStruct_t): a fragment with more made the engine read past them, which
+			// drew a corner far away (a long line across the map)
+			apArgs.numVerts = mf->numPoints > 4 ? 4 : mf->numPoints;
 			VectorCopy(vec3_origin, apArgs.vel);
 			VectorCopy(vec3_origin, apArgs.accel);
 
@@ -15749,8 +15787,11 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 	}
 	else
 	{
-		// Non‑Ghoul2 entity hit
-		doEffect = qtrue;
+		// Not a Ghoul2 model (a crate, a door, a breakable brush). The server's hit event has played the hit effect once
+		// (EV_SABER_HIT). Playing it here as well, on every frame the blade stays inside (5 ms apart, for up to
+		// CG_MAX_SABER_COMP_TIME), started the effect's sound dozens of times for one strike on a crate. The blade's
+		// wall sparks still show on brush models.
+		return;
 	}
 
 	// Apply hit effects (sparks, body hit, etc.)
@@ -15821,10 +15862,14 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 #define SABER_RAIN_CHECK_MIN	250
 #define SABER_RAIN_CHECK_RAND	100
 
+#define SABER_RAIN_ROLL_MSEC	50		// one roll per 50 ms: SP's server frame, the chance is per that
+#define SABER_RAIN_FIZZ_GAP	1000	// a blade that fizzed is quiet this long
+
 typedef struct cgSaberRain_s
 {
 	int nextCheck;
 	qboolean outside;
+	int nextRoll[MAX_BLADES];
 } cgSaberRain_t;
 
 static cgSaberRain_t cg_saberRain[MAX_GENTITIES][MAX_SABERS];
@@ -15834,42 +15879,44 @@ static cgSaberRain_t cg_saberRain[MAX_GENTITIES][MAX_SABERS];
 CG_SaberRainFizz
 
 As MD SP's WP_SaberDamageTrace (saber/fizz at a random point of a lit blade that is outside in the rain), done here so
-it costs no network traffic. SP rolls the chance once per 50 ms server frame, this runs per rendered frame, so the
-chance is scaled by the frame time. The roll comes first: most frames end there, without even the cached outside test.
+it costs no network traffic. Each blade rolls the weather's chance once per SABER_RAIN_ROLL_MSEC, whatever the frame
+rate, and is quiet for SABER_RAIN_FIZZ_GAP after a fizz: one every 1.5 - 2 s. (It was two a second with no gap; a
+fizz is a column of 4 - 8 steam puffs that stays where it started for up to 1.5 s, so a running player left a row
+of five or six columns behind.) The roll comes first: most frames end there, without even the cached outside test.
 =================
 */
-static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const vec3_t org, const vec3_t dir,
-	const float saber_len)
+static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const int bladeNum, const vec3_t org,
+	const vec3_t dir, const float saber_len)
 {
 	vec3_t pos = { 0 };
 	vec3_t up = { 0, 0, 1 };
 
-	if (!cgs.weather.raining || cgs.weather.saberFizzChance <= 0.0f || !cgs.effects.saberFizz
-		|| saber_len <= 0.0f || cg.frametime <= 0)
+	if (!cgs.weather.raining || cgs.weather.saberFizzChance <= 0.0f || !cgs.effects.saberFizz || saber_len <= 0.0f)
 	{
 		return;
 	}
 
 	const int num = cent->currentState.number;
 
-	if (num < 0 || num >= MAX_GENTITIES || saberNum < 0 || saberNum >= MAX_SABERS)
-	{
-		return;
-	}
-
-	float chance = cgs.weather.saberFizzChance * (float)cg.frametime / 50.0f;
-
-	if (chance > 1.0f)
-	{
-		chance = 1.0f;
-	}
-
-	if (flrand(0.0f, 1.0f) >= chance)
+	if (num < 0 || num >= MAX_GENTITIES || saberNum < 0 || saberNum >= MAX_SABERS || bladeNum < 0 || bladeNum >= MAX_BLADES)
 	{
 		return;
 	}
 
 	cgSaberRain_t* rain = &cg_saberRain[num][saberNum];
+
+	// not this blade's time to roll yet (a timer further off than the gap is from before a cg.time jump: roll now)
+	if (rain->nextRoll[bladeNum] > cg.time && rain->nextRoll[bladeNum] - cg.time <= SABER_RAIN_FIZZ_GAP)
+	{
+		return;
+	}
+
+	rain->nextRoll[bladeNum] = cg.time + SABER_RAIN_ROLL_MSEC;
+
+	if (flrand(0.0f, 1.0f) >= cgs.weather.saberFizzChance)
+	{
+		return;
+	}
 
 	// re-check when due (or when the timer is off after a cg.time jump)
 	if (rain->nextCheck <= cg.time || rain->nextCheck - cg.time > SABER_RAIN_CHECK_MIN + SABER_RAIN_CHECK_RAND)
@@ -15882,6 +15929,8 @@ static void CG_SaberRainFizz(const centity_t* cent, const int saberNum, const ve
 	{
 		return;
 	}
+
+	rain->nextRoll[bladeNum] = cg.time + SABER_RAIN_FIZZ_GAP;
 
 	VectorMA(org, saber_len * flrand(0.0f, 1.0f), dir, pos);
 	trap->FX_PlayEffectID(cgs.effects.saberFizz, pos, up, -1, -1, qfalse);
@@ -16074,6 +16123,79 @@ static void CG_GrassCut(const centity_t* cent, const int saberNum, const int bla
 		cg_grassCutFx.integer, cg_grassCutDebrisTime.value));
 }
 
+/*
+=================
+CG_SaberWallSound
+
+The sound of a lit blade in a wall. It started again every 100 ms for as long as the blade touched, on one channel
+for everybody (entity -1): a swing through a crate played its sound three times, each start cutting the last one
+off, and two players at walls cut each other's sounds.
+Now, per player:
+- an attack plays one strike sound (the next one when the saber move changes, or after SABER_WALL_STRIKE_AGAIN ms
+  of the same move);
+- any other saber move (the start or the return of a swing, a transition) plays a scrape at once and the next one
+  SABER_WALL_SWING_GAP later at the earliest: one per pass through a wall;
+- a blade at rest on a wall scrapes as in SP: SABER_WALL_SCRAPE_GAP apart and one frame in four.
+No scrape over a strike that has just started. As SP the sound is on the player's own item channel.
+=================
+*/
+#define SABER_WALL_STRIKE_AGAIN	700
+#define SABER_WALL_STRIKE_CLEAR	300
+#define SABER_WALL_SWING_GAP	300
+#define SABER_WALL_SCRAPE_GAP	100
+
+static void CG_SaberWallSound(const centity_t* cent, vec3_t pos)
+{
+	static int strikeTime[MAX_GENTITIES];
+	static int strikeMove[MAX_GENTITIES];
+	static int scrapeTime[MAX_GENTITIES];
+	const int num = cent->currentState.number;
+
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+
+	// (a time from before a cg.time jump back counts as long ago)
+	const int sinceStrike = strikeTime[num] && cg.time >= strikeTime[num] ? cg.time - strikeTime[num] : SABER_WALL_STRIKE_AGAIN;
+	const int sinceScrape = scrapeTime[num] && cg.time >= scrapeTime[num] ? cg.time - scrapeTime[num] : SABER_WALL_STRIKE_AGAIN;
+
+	if (PM_SaberInAttack(cent->currentState.saberMove) || PM_SaberInSpecialAttack(cent->currentState.torsoAnim))
+	{
+		if (sinceStrike < SABER_WALL_STRIKE_AGAIN && strikeMove[num] == cent->currentState.saberMove)
+		{
+			return; // this swing has had its sound
+		}
+
+		strikeTime[num] = cg.time;
+		strikeMove[num] = cent->currentState.saberMove;
+		trap->S_StartSound(pos, num, CHAN_ITEM,
+			trap->S_RegisterSound(va("sound/weapons/saber/saberstrikewall%i", Q_irand(1, 17))));
+		return;
+	}
+
+	if (sinceStrike < SABER_WALL_STRIKE_CLEAR)
+	{
+		return;
+	}
+
+	if (cent->currentState.saberMove > LS_READY)
+	{
+		if (sinceScrape < SABER_WALL_SWING_GAP)
+		{
+			return;
+		}
+	}
+	else if (sinceScrape < SABER_WALL_SCRAPE_GAP || Q_irand(0, 3))
+	{
+		return;
+	}
+
+	scrapeTime[num] = cg.time;
+	trap->S_StartSound(pos, num, CHAN_ITEM,
+		trap->S_RegisterSound(va("sound/weapons/saber/saberhitwall%i", Q_irand(1, 3))));
+}
+
 void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saberNum, int bladeNum, vec3_t origin,
 	vec3_t angles, qboolean from_saber, qboolean dont_draw)
 {
@@ -16219,7 +16341,7 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 	// a lit blade outside in the rain fizzes (as MD SP)
 	if (!dont_draw)
 	{
-		CG_SaberRainFizz(cent, saberNum, org, axis[0], saber_len);
+		CG_SaberRainFizz(cent, saberNum, bladeNum, org, axis[0], saber_len);
 	}
 
 	if (!cg_saberContact.integer)
@@ -16363,24 +16485,7 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 								trace.plane.normal);
 
 							//make a sound
-							if (cg.time - client->saber[saberNum].blade[bladeNum].hitWallDebounceTime >= 100)
-							{
-								//ugh, need to have a real sound debouncer... or do this game-side
-								client->saber[saberNum].blade[bladeNum].hitWallDebounceTime = cg.time;
-								if (PM_SaberInAttack(cent->currentState.saberMove)
-									|| PM_SaberInSpecialAttack(cent->currentState.torsoAnim))
-								{
-									trap->S_StartSound(trace.endpos, -1, CHAN_WEAPON,
-										trap->S_RegisterSound(va(
-											"sound/weapons/saber/saberstrikewall%i", Q_irand(1, 17))));
-								}
-								else
-								{
-									trap->S_StartSound(trace.endpos, -1, CHAN_WEAPON,
-										trap->S_RegisterSound(va(
-											"sound/weapons/saber/saberhitwall%i", Q_irand(1, 3))));
-								}
-							}
+							CG_SaberWallSound(cent, trace.endpos);
 						}
 					}
 					else
@@ -25190,16 +25295,26 @@ void CG_Player(centity_t* cent)
 		centity_t* rancor = &cg_entities[cent->currentState.lookTarget];
 		if (rancor)
 		{
-			BG_AttachToRancor(rancor->ghoul2, //ghoul2 info
-				rancor->lerpAngles[YAW],
-				rancor->lerpOrigin,
-				cg.time,
-				cgs.game_models,
-				rancor->modelScale,
-				rancor->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG,
-				legs.origin,
-				legs.angles,
-				NULL);
+			if (rancor->currentState.NPC_class == CLASS_SAND_CREATURE)
+			{
+				// its own tag, as the server (G_HeldByMonster) and SP: the model has no jaw bone and no hand - the rancor's
+				// bolt names found nothing on it (the team, 2026-12-08)
+				BG_AttachToSandCreature(rancor->ghoul2, rancor->lerpAngles[YAW], rancor->lerpOrigin, cg.time, cgs.game_models,
+					rancor->modelScale, legs.origin, legs.angles, NULL);
+			}
+			else
+			{
+				BG_AttachToRancor(rancor->ghoul2, //ghoul2 info
+					rancor->lerpAngles[YAW],
+					rancor->lerpOrigin,
+					cg.time,
+					cgs.game_models,
+					rancor->modelScale,
+					rancor->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG,
+					legs.origin,
+					legs.angles,
+					NULL);
+			}
 
 			if (cent->isRagging)
 			{

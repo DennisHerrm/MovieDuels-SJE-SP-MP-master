@@ -8341,6 +8341,57 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 */
 constexpr auto MAX_SABER_SWING_INC = 0.33f;
 
+/*
+=================
+WP_SaberRainFizz
+
+A lit blade outside in the rain fizzes now and then (saber/fizz at a random point of the blade). Each of the three
+damage traces rolled the weather's chance on every call: two fizzes a second for every blade. A fizz is a column of
+4 - 8 steam puffs that stays where it started for up to 1.5 s, so a running player left a row of five or six
+columns behind. Now each blade rolls once per SABER_RAIN_ROLL_MSEC and is quiet for SABER_RAIN_FIZZ_GAP after a
+fizz: one every 1.5 - 2 s, never closer than a second. The same rule as MP's CG_SaberRainFizz.
+=================
+*/
+constexpr auto SABER_RAIN_ROLL_MSEC = 50;
+constexpr auto SABER_RAIN_FIZZ_GAP = 1000;
+
+static void WP_SaberRainFizz(const gentity_t* ent, const int saberNum, const int bladeNum)
+{
+	static int next_roll[MAX_GENTITIES][MAX_SABERS][MAX_BLADES];
+
+	if (g_saberNoEffects || ent->s.number < 0 || ent->s.number >= MAX_GENTITIES
+		|| saberNum < 0 || saberNum >= MAX_SABERS || bladeNum < 0 || bladeNum >= MAX_BLADES)
+	{
+		return;
+	}
+
+	int& next = next_roll[ent->s.number][saberNum][bladeNum];
+
+	// not this blade's time to roll yet (a timer further off than the gap is from another level or a loaded game: roll now)
+	if (next > level.time && next - level.time <= SABER_RAIN_FIZZ_GAP)
+	{
+		return;
+	}
+
+	next = level.time + SABER_RAIN_ROLL_MSEC;
+
+	const float chance_of_fizz = gi.WE_GetChanceOfSaberFizz();
+
+	if (chance_of_fizz <= 0 || Q_flrand(0.0f, 1.0f) >= chance_of_fizz
+		|| !gi.WE_IsOutside(ent->client->renderInfo.muzzlePoint))
+	{
+		return;
+	}
+
+	next = level.time + SABER_RAIN_FIZZ_GAP;
+
+	vec3_t end = {};
+	VectorMA(ent->client->ps.saber[saberNum].blade[bladeNum].muzzlePoint,
+		ent->client->ps.saber[saberNum].blade[bladeNum].length * Q_flrand(0, 1),
+		ent->client->ps.saber[saberNum].blade[bladeNum].muzzleDir, end);
+	G_PlayEffect("saber/fizz", end);
+}
+
 static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 {
 	vec3_t mp1 = {}, mp2 = {}, md1 = {}, md2 = {}, base_old = {}, base_new = {}, end_old = {}, end_new = {};
@@ -8407,18 +8458,7 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 		ent->client->ps.saber[saberNum].blade[bladeNum].active = qfalse;
 		return;
 	}
-	if (!g_saberNoEffects && gi.WE_IsOutside(ent->client->renderInfo.muzzlePoint))
-	{
-		float chance_of_fizz = gi.WE_GetChanceOfSaberFizz();
-		if (chance_of_fizz > 0 && Q_flrand(0.0f, 1.0f) < chance_of_fizz)
-		{
-			vec3_t end = {}; /*normal = {0,0,1};//FIXME: opposite of rain angles?*/
-			VectorMA(ent->client->ps.saber[saberNum].blade[bladeNum].muzzlePoint,
-				ent->client->ps.saber[saberNum].blade[bladeNum].length * Q_flrand(0, 1),
-				ent->client->ps.saber[saberNum].blade[bladeNum].muzzleDir, end);
-			G_PlayEffect("saber/fizz", end);
-		}
-	}
+	WP_SaberRainFizz(ent, saberNum, bladeNum);
 
 	//FIXMEFIXMEFIXME: When in force speed (esp. lvl 3), need to interpolate this because
 	//		we animate so much faster that the arc is pretty much flat...
@@ -10150,18 +10190,7 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 		ent->client->ps.saber[saberNum].blade[bladeNum].active = qfalse;
 		return;
 	}
-	if (!g_saberNoEffects && gi.WE_IsOutside(ent->client->renderInfo.muzzlePoint))
-	{
-		float chance_of_fizz = gi.WE_GetChanceOfSaberFizz();
-		if (chance_of_fizz > 0 && Q_flrand(0.0f, 1.0f) < chance_of_fizz)
-		{
-			vec3_t end = {};
-			VectorMA(ent->client->ps.saber[saberNum].blade[bladeNum].muzzlePoint,
-				ent->client->ps.saber[saberNum].blade[bladeNum].length * Q_flrand(0, 1),
-				ent->client->ps.saber[saberNum].blade[bladeNum].muzzleDir, end);
-			G_PlayEffect("saber/fizz", end);
-		}
-	}
+	WP_SaberRainFizz(ent, saberNum, bladeNum);
 
 	int ent_power_level = 0;
 	int style_power_modifier = 0;
@@ -11568,18 +11597,7 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 		ent->client->ps.saber[saberNum].blade[bladeNum].active = qfalse;
 		return;
 	}
-	if (!g_saberNoEffects && gi.WE_IsOutside(ent->client->renderInfo.muzzlePoint))
-	{
-		float chance_of_fizz = gi.WE_GetChanceOfSaberFizz();
-		if (chance_of_fizz > 0 && Q_flrand(0.0f, 1.0f) < chance_of_fizz)
-		{
-			vec3_t end = {};
-			VectorMA(ent->client->ps.saber[saberNum].blade[bladeNum].muzzlePoint,
-				ent->client->ps.saber[saberNum].blade[bladeNum].length * Q_flrand(0, 1),
-				ent->client->ps.saber[saberNum].blade[bladeNum].muzzleDir, end);
-			G_PlayEffect("saber/fizz", end);
-		}
-	}
+	WP_SaberRainFizz(ent, saberNum, bladeNum);
 
 	int ent_power_level = 0;
 	int style_power_modifier = 0;

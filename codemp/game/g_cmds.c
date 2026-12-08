@@ -4629,6 +4629,13 @@ qboolean G_ValidSaberStyle(const gentity_t* ent, const int saber_style)
 	{
 		return qfalse;
 	}
+	// the styles of the client's character, as SP (g_client.c G_ApplyCharacterSaberStyles): of the single saber styles
+	// only its own
+	if (ent->client->saberStylesOwn && saber_style >= SS_FAST && saber_style <= SS_TAVION
+		&& !(ent->client->saberStylesKnown & 1 << saber_style))
+	{
+		return qfalse;
+	}
 
 	if (saber_style == SS_MEDIUM
 		&& !(ent->client->saber[0].type == SABER_SINGLE_BACKHAND
@@ -4928,6 +4935,11 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 	{
 		//make sure it's valid, change it if not
 		WP_UseFirstValidSaberStyle(&ent->client->saber[0], &ent->client->saber[1], ent->client->ps.saberHolstered, &select_level);
+	}
+	// a character with one style of its own (Yoda), as SP: nothing to switch to - no switch anim, no sound
+	if (ent->client->saberStylesOwn && select_level == ent->client->ps.fd.saberAnimLevel && !ent->client->saberCycleQueue)
+	{
+		return;
 	}
 
 	if (d_saberStanceDebug.integer)
