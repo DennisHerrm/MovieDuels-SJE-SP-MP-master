@@ -10352,11 +10352,21 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetSkinMP(ent, data);
 		break;
 
-		// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
-		// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
+	case SET_ENDLESS_BP: // SP Q3_SetEndlessBP: the block points are always full (w_force.c WP_BlockPointsRegenerate)
+		if (!Q_stricmp("true", data))
+		{
+			ent->flags |= FL_BLOCKPOINTMODE;
+		}
+		else
+		{
+			ent->flags &= ~FL_BLOCKPOINTMODE;
+		}
+		break;
+
+	// known, nothing in MP for them yet: saber collisions, no angles, no saber return, no autoblock,
+	// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
 	case SET_SABERCOLLISIONS:
 	case SET_NO_ANGLES:
-	case SET_ENDLESS_BP:
 	case SET_NO_SABER_RETURN:
 	case SET_AUTOBLOCKING_OFF:
 	case SET_VADERBREATH:
