@@ -7502,13 +7502,17 @@ Q3_SetPlayerLocked
 */
 static void Q3_SetPlayerLocked(int entID, const qboolean locked)
 {
-	const gentity_t* ent = &g_entities[0];
-
 	player_locked = locked;
-	if (ent && ent->client)
+	// (the lock holds every player, g_active.c; SP: the player. Only client 0 was stopped, the others slid on)
+	for (int i = 0; i < level.maxclients; i++)
 	{
-		//stop him too
-		VectorClear(ent->client->ps.velocity);
+		const gentity_t* ent = &g_entities[i];
+
+		if (ent->inuse && ent->client)
+		{
+			//stop him too
+			VectorClear(ent->client->ps.velocity);
+		}
 	}
 }
 
@@ -8236,10 +8240,10 @@ static void Q3_SetCleanDamagingEnts(void)
 				// check for a client, otherwise we could remove someone holding this weapon
 				G_FreeEntity(ent);
 			}
-			else if (ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number == 0 && !Q_stricmp(
+			else if (ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number < MAX_CLIENTS && !Q_stricmp(
 				"PAS", ent->classname))
 			{
-				// is a player owner personal assault sentry gun.
+				// is a player owner personal assault sentry gun. (any player's, SP: the player's)
 				G_FreeEntity(ent);
 			}
 			else if (ent->client && ent->client->NPC_class == CLASS_SEEKER)
