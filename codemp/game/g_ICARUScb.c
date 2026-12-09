@@ -2309,6 +2309,8 @@ Q3_GetFloat
   Argument		: float *value
 ============
 */
+extern int G_MissionLightSide(void);
+
 int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 {
 	const gentity_t* ent = &g_entities[entID];
@@ -2904,7 +2906,9 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		*value = ent->s.eFlags & EF_SHADER_ANIM;
 		break;
 	case SET_OBJECTIVE_LIGHTSIDE:
-		return 0;
+		// (Missions: the campaign's light side objective, as SP: 0 pending, 1 succeeded, 2 failed = the dark side)
+		*value = (float)G_MissionLightSide();
+		break;
 
 	default:
 		/*if (trap->ICARUS_VariableDeclared(name) != VTYPE_FLOAT)
@@ -8463,6 +8467,113 @@ static missionObjective_t* G_MissionObjective(const char* name, const qboolean a
 	return obj;
 }
 
+/*
+-------------------------
+Missions: the light side objective (LIGHTSIDE_OBJ) - the Jedi Academy campaign's choice between the light and the dark
+side
+
+SP keeps the status of this one objective in the player's session, over the maps of the campaign: pending (0),
+succeeded (1: he spared Rosh on taspir2) or failed (2: he struck him down). It is never shown in the objective list.
+The scripts of taspir2, kor1 and kor2 ask for it - get(FLOAT, "SET_OBJECTIVE_LIGHTSIDE") - and take their dark branch
+at 2; and a dark side player is nobody's friend any more (SP G_CheckPlayerDarkSide): his team and his enemy team are
+"free", so every NPC takes him for an enemy, the Jedi too (NPC_ValidEnemy "an evil player").
+
+MP: the status belongs to the campaign the players play together. It goes along to the next map as the loadouts do
+(the cvar holds "<map> <status>", g_target.c G_MissionLevelChange) and into the campaign's save (a line "lightside
+<status>"), so a restart at a checkpoint before the choice takes it back. g_darkkorriban 1 is SP's test switch: the
+dark side on any map.
+-------------------------
+*/
+#define MISSION_LIGHTSIDE_OBJ	"LIGHTSIDE_OBJ"
+#define MISSION_LIGHTSIDE_CVAR	"g_missionLightSide"
+#define MISSION_LIGHTSIDE_DARK	2
+
+static int mission_lightside, mission_lightside_level = -1;
+
+// the status on this map: what came along with the level change or the save, then what its scripts set
+int G_MissionLightSide(void)
+{
+	if (level.gametype != GT_SINGLE_PLAYER)
+	{
+		return 0;
+	}
+	if (mission_lightside_level != level.startTime)
+	{
+		char buf[MAX_CVAR_VALUE_STRING] = { 0 }, mapname[MAX_QPATH] = { 0 };
+		const char* p = buf;
+
+		mission_lightside_level = level.startTime;
+		mission_lightside = 0;
+		trap->Cvar_VariableStringBuffer(MISSION_LIGHTSIDE_CVAR, buf, sizeof buf);
+		trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+		if (!Q_stricmp(COM_ParseExt(&p, qfalse), mapname))
+		{
+			mission_lightside = atoi(COM_ParseExt(&p, qfalse));
+		}
+	}
+	return trap->Cvar_VariableIntegerValue("g_darkkorriban") ? MISSION_LIGHTSIDE_DARK : mission_lightside;
+}
+
+qboolean G_MissionDarkSide(void)
+{
+	return G_MissionLightSide() == MISSION_LIGHTSIDE_DARK ? qtrue : qfalse;
+}
+
+// the status goes along to the next map (g_target.c G_MissionLevelChange; no map: a new campaign starts without one)
+void G_MissionLightSideCarry(const char* nextMap)
+{
+	trap->Cvar_Set(MISSION_LIGHTSIDE_CVAR, nextMap && nextMap[0] ? va("%s %i", nextMap, G_MissionLightSide()) : "");
+}
+
+// a dark side player is nobody's friend (called when he comes into the world, g_client.c ClientSpawn, and at the
+// moment of the choice); he is told, for his crosshair and his radar ("mdark", cgame)
+void G_MissionDarkSidePlayer(gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->s.number >= MAX_CLIENTS)
+	{
+		return;
+	}
+	const qboolean dark = G_MissionDarkSide();
+	if (dark)
+	{
+		ent->client->playerTeam = NPCTEAM_FREE;
+		ent->client->enemyTeam = NPCTEAM_FREE;
+	}
+	if (ent->client->pers.connected == CON_CONNECTED && !(ent->r.svFlags & SVF_BOT))
+	{
+		trap->SendServerCommand(ent->s.number, va("mdark %i", dark));
+	}
+}
+
+// qtrue: this objective is the light side one - no line of the list, and no message. A script set its status
+// (status < 0: it only showed or hid it, which SP does not show either).
+static qboolean G_MissionLightSideObjective(const char* name, const int status)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !name || Q_stricmp(name, MISSION_LIGHTSIDE_OBJ))
+	{
+		return qfalse;
+	}
+	if (status < 0 || status == G_MissionLightSide())
+	{
+		return qtrue;
+	}
+	mission_lightside = status;
+	Com_Printf("Missions: the light side objective is %s\n", status == MISSION_LIGHTSIDE_DARK
+		? "failed: the players are on the dark side now" : status ? "succeeded" : "pending");
+	if (status == MISSION_LIGHTSIDE_DARK)
+	{
+		// (as SP only at the turn itself: turning back does not make them friends again before they come in anew)
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			if (g_entities[i].inuse && g_entities[i].client && g_entities[i].client->pers.connected == CON_CONNECTED)
+			{
+				G_MissionDarkSidePlayer(&g_entities[i]);
+			}
+		}
+	}
+	return qtrue;
+}
+
 // a script changed an objective (name NULL: all of them, SET_OBJECTIVE_CLEARALL)
 static void G_MissionSetObjective(const char* name, const int state)
 {
@@ -8473,6 +8584,8 @@ static void G_MissionSetObjective(const char* name, const int state)
 	G_MissionObjectivesInit();
 	if (!name)
 	{
+		G_MissionLightSide();
+		mission_lightside = 0; // (SP clears this one with the others)
 		for (int i = 0; i < numMissionObjectives; i++)
 		{
 			missionObjectives[i].state = 0;
@@ -10061,6 +10174,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// the mission's objectives: the objective's text (strings OBJECTIVES_<name>, as the SP datapad) is looked up by
 		// each client in his own language ("@@@" in a centre print, CG_CheckSVStringEdRef)
 	case SET_OBJECTIVE_SHOW:
+		if (G_MissionLightSideObjective(data, -1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 1); // (Missions: the objective list)
 		if (data && data[0])
 		{
@@ -10073,9 +10190,17 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 	case SET_OBJECTIVE_HIDE:
+		if (G_MissionLightSideObjective(data, -1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 0);
 		break;
 	case SET_OBJECTIVE_SUCCEEDED:
+		if (G_MissionLightSideObjective(data, 1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 2);
 		if (data && data[0])
 		{
@@ -10088,6 +10213,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 	case SET_OBJECTIVE_FAILED:
+		if (G_MissionLightSideObjective(data, MISSION_LIGHTSIDE_DARK))
+		{
+			break; // (the turn to the dark side)
+		}
 		G_MissionSetObjective(data, 3);
 		if (data && data[0])
 		{
@@ -10470,6 +10599,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_GiveSecurityKeyMP(ent, data);
 		break;
 	case SET_OBJECTIVE_SUCCEEDED_NO_UPDATE:
+		if (G_MissionLightSideObjective(data, 1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 2); // (SET_OBJECTIVE_SUCCEEDED without its message)
 		break;
 	case SET_MORELIGHT_PLAYER:

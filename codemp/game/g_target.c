@@ -1137,6 +1137,8 @@ saved: the map starts fresh, its scripts set their own variables again.
 #define MISSION_SAVE_MAXSIZE	16384
 
 extern int G_MissionObjectivesString(char* buf, int bufSize);
+extern int G_MissionLightSide(void); // (the campaign's light side objective: g_ICARUScb.c)
+extern void G_MissionLightSideCarry(const char* nextMap);
 
 // the campaign a map belongs to: its save file's name
 const char* G_MissionCampaign(const char* map)
@@ -1214,6 +1216,10 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 			Q_strcat(buf, sizeof buf, va("load %i %s\n", i, loadout));
 		}
 	}
+	if (G_MissionLightSide())
+	{
+		Q_strcat(buf, sizeof buf, va("lightside %i\n", G_MissionLightSide())); // (the campaign's, not this map's)
+	}
 	if (!Q_stricmp(map, mapname))
 	{
 		// (this map's first cutscene, which a restart does not play again: g_ICARUScb.c)
@@ -1252,6 +1258,7 @@ qboolean G_MissionLoadSave(const char* campaign)
 {
 	static char buf[MISSION_SAVE_MAXSIZE];
 	char map[MAX_QPATH] = { 0 }, target[MAX_QPATH] = { 0 }, spot[128] = { 0 }, cutscene[MAX_CVAR_VALUE_STRING] = { 0 };
+	int lightSide = 0;
 
 	if (!G_MissionSaveText(campaign, buf, sizeof buf))
 	{
@@ -1285,6 +1292,10 @@ qboolean G_MissionLoadSave(const char* campaign)
 			{
 				Q_strcat(cutscene, sizeof cutscene, cutscene[0] ? va(" %s", token) : token);
 			}
+		}
+		else if (!Q_stricmp(token, "lightside"))
+		{
+			lightSide = atoi(COM_ParseExt(&p, qfalse));
 		}
 		else if (!Q_stricmp(token, "spot"))
 		{
@@ -1322,6 +1333,7 @@ qboolean G_MissionLoadSave(const char* campaign)
 	trap->Cvar_Set("g_missionCheckpoint", spot);
 	trap->Cvar_Set("g_missionCheckpointMap", spot[0] ? map : "");
 	trap->Cvar_Set("g_missionRestoreMap", map); // (the objectives come back from the save: g_ICARUScb.c)
+	trap->Cvar_Set("g_missionLightSide", va("%s %i", map, lightSide)); // (as it was at the checkpoint: g_ICARUScb.c)
 	if (cutscene[0])
 	{
 		trap->Cvar_Set("g_missionCutsceneSeen", cutscene); // (its first cutscene does not play again: g_ICARUScb.c)
@@ -1749,6 +1761,7 @@ static qboolean G_MissionLevelChange(const gentity_t* self, const qboolean newCa
 	trap->Cvar_Set("g_missionSpawnMap", next);
 	trap->Cvar_Set("g_missionSpawnTarget", spawnTarget);
 	trap->Cvar_Set("g_missionCheckpointMap", "");
+	G_MissionLightSideCarry(newCampaign ? "" : next);
 	if (!newCampaign)
 	{
 		G_MissionSaveLoadouts(next);
@@ -1865,7 +1878,7 @@ void G_MissionCampaignEnd(void)
 	timer->think = G_MissionCampaignEndThink;
 	timer->nextthink = level.time + 1000;
 	G_MissionCreditsCamera(); // (over the last shot of the last cutscene, g_ICARUScb.c)
-	trap->SendServerCommand(-1, "mcredits");
+	trap->SendServerCommand(-1, va("mcredits %i", G_MissionLightSide() == 2)); // (the dark side has its own music, as SP)
 	Com_Printf("Missions: the campaign ends here: the closing credits, then the main menu\n");
 }
 

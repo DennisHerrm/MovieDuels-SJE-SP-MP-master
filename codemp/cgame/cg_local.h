@@ -2497,6 +2497,7 @@ void CG_InitConsoleCommands(void);
 
 //
 // cg_credits.c (Missions: the closing credits of a campaign)
+extern qboolean cg_missionDarkSide; // (Missions: the players are on the dark side, cg_servercmds.c "mdark")
 void CG_Credits_Start(qboolean darkSide);
 qboolean CG_Credits_Active(void);
 void CG_Credits_Stop(void);

@@ -1827,6 +1827,16 @@ static void CG_MissionCredits_f(void)
 	CG_Credits_Start(atoi(CG_Argv(1)) ? qtrue : qfalse);
 }
 
+// the server command "mdark <0|1>": the players of this mission are on the dark side (the Jedi Academy campaign's
+// choice, g_ICARUScb.c G_MissionDarkSidePlayer) - nobody is their friend any more, and the crosshair and the radar show
+// it (cg_draw.c CG_TeamColorForEnt). Sent at every spawn.
+qboolean cg_missionDarkSide;
+
+static void CG_MissionDarkSide_f(void)
+{
+	cg_missionDarkSide = atoi(CG_Argv(1)) ? qtrue : qfalse;
+}
+
 // the console command "missionobjectives": the objective list menu
 void CG_MissionObjectives_f(void)
 {
@@ -1840,6 +1850,7 @@ static serverCommand_t	commands[] = {
 	{ "mobj",				CG_MissionObjective_f },
 	{ "mobjclear",			CG_MissionObjectiveClear_f },
 	{ "mcredits",			CG_MissionCredits_f },
+	{ "mdark",				CG_MissionDarkSide_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "cp",					CG_CenterPrint_f },
 	{ "cps",				CG_CenterPrintSE_f },

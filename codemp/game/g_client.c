@@ -8346,6 +8346,11 @@ spawn_done:
 		client->playerTeam = ent->s.teamowner = NPCTEAM_PLAYER;
 		client->enemyTeam = NPCTEAM_ENEMY;
 	}
+	{
+		// (Missions: on the dark side he is nobody's friend, as SP G_CheckPlayerDarkSide: g_ICARUScb.c)
+		extern void G_MissionDarkSidePlayer(gentity_t * ent);
+		G_MissionDarkSidePlayer(ent);
+	}
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{

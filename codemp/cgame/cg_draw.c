@@ -9726,7 +9726,11 @@ static qboolean CG_TeamColorForEnt(const centity_t* cent, vec4_t colour)
 		{
 			return qfalse;
 		}
-		switch (cent->currentState.teamowner)
+		if (cg_missionDarkSide && cgs.gametype == GT_SINGLE_PLAYER)
+		{
+			c = COLOR_RED; // (as SP's crosshair: "evil player: everyone is red")
+		}
+		else switch (cent->currentState.teamowner)
 		{
 		case NPCTEAM_PLAYER:
 			c = COLOR_GREEN;
