@@ -2981,7 +2981,8 @@ static void G_BroadcastObit(gentity_t* self, const gentity_t* inflictor, const g
 	const int was_in_vehicle, const qboolean was_jedi_master)
 {
 	// broadcast the death event to everyone
-	if (self->s.eType != ET_NPC && !g_noPDuelCheck)
+	// (only for a player: an NPC a script has removed is ET_INVISIBLE, not ET_NPC, until it is freed)
+	if (self->s.number < MAX_CLIENTS && self->s.eType != ET_NPC && !g_noPDuelCheck)
 	{
 		gentity_t* ent = G_TempEntity(self->r.currentOrigin, EV_OBITUARY);
 		ent->s.eventParm = means_of_death;
@@ -3823,7 +3824,9 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	}
 
 	// broadcast the death event to everyone
-	if (self->s.eType != ET_NPC && !g_noPDuelCheck)
+	// (only for a player: an NPC a script has removed is ET_INVISIBLE, not ET_NPC, until it is freed -
+	// its obituary made every client leave with "CG_Obituary: target out of range")
+	if (self->s.number < MAX_CLIENTS && self->s.eType != ET_NPC && !g_noPDuelCheck)
 	{
 		gentity_t* ent = G_TempEntity(self->r.currentOrigin, EV_OBITUARY);
 		ent->s.eventParm = means_of_death;

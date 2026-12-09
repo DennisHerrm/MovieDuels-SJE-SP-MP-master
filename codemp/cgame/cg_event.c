@@ -346,7 +346,8 @@ static void CG_Obituary(entityState_t* ent)
 
 	if (target < 0 || target >= MAX_CLIENTS)
 	{
-		trap->Error(ERR_DROP, "CG_Obituary: target out of range");
+		// not a player: there is nothing to say, and it is no reason to leave the game
+		return;
 	}
 	ci = &cgs.clientinfo[target];
 
