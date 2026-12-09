@@ -346,6 +346,13 @@ extern void Boba_SetBolts(const gentity_t* ent);
 void DetermineDodgeMax(const gentity_t* ent);
 extern void Saboteur_Cloak(gentity_t* self);
 
+// a player who is in the game (not just connecting, not a spectator)
+static qboolean NPC_SpawnPlayerInGame(const gentity_t* player)
+{
+	return player->inuse && player->client && player->client->pers.connected == CON_CONNECTED
+		&& player->client->sess.sessionTeam != TEAM_SPECTATOR ? qtrue : qfalse;
+}
+
 static void NPC_SetMiscDefaultData(gentity_t* ent)
 {
 	if (ent->spawnflags & SFB_CINEMATIC)
@@ -2347,13 +2354,23 @@ void NPC_ShySpawn(gentity_t* ent)
 	ent->nextthink = level.time + SHY_THINK_TIME;
 	ent->think = NPC_ShySpawn;
 
-	//rwwFIXMEFIXME: Care about other clients not just 0?
-	if (DistanceSquared(g_entities[0].r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR)
-		return;
+	// (SP: the player. Here every player in the game: it appears neither next to one of them nor before his eyes.
+	// It asked client 0 only - a slot that can be empty - so it could pop up in front of the other players.)
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
 
-	if (InFOV(ent, &g_entities[0], 80, 64)) // FIXME: hardcoded fov
-		if (NPC_ClearLOS2(&g_entities[0], ent->r.currentOrigin))
+		if (!NPC_SpawnPlayerInGame(player))
+		{
+			continue;
+		}
+		if (DistanceSquared(player->r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR)
 			return;
+
+		if (InFOV(ent, player, 80, 64)) // FIXME: hardcoded fov
+			if (NPC_ClearLOS2(player, ent->r.currentOrigin))
+				return;
+	}
 
 	ent->think = 0;
 	ent->nextthink = 0;
