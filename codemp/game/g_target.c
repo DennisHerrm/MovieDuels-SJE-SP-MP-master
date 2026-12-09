@@ -1861,26 +1861,40 @@ qboolean CheckforGoodSpawnPoint(vec3_t location, const qboolean playersolidcheck
 	locend[2] -= 900;
 	location[2] += 9;
 
-	if (playersolidcheck)
+	//use a playersolid check, otherwise just check solid
+	const int mask = playersolidcheck ? MASK_PLAYERSOLID : MASK_SOLID;
+
+	trap->Trace(&tr, location, player_mins, player_maxs, locend, -1, mask, qfalse, 0, 0);
+
+	// DH 2026-12-09: under a low ceiling the lift of 9 (and the 9 more of a neighbouring spot) put his head into it,
+	// and a free point counted as taken. ns_hideout: the player start on the garbage cart has less than 9 of air over
+	// a player's head, so he began the mission 60 further along the cart - and it tipped him into the press, where
+	// SP's player is set down on the ledge. Come back down: the point is free if he fits at the height it has.
+	const float lifted = location[2];
+
+	for (int lowered = 0; tr.startsolid && lowered < 18; lowered++)
 	{
-		//use a playersolid check
-		trap->Trace(&tr, location, player_mins, player_maxs, locend, -1, MASK_PLAYERSOLID, qfalse, 0, 0);
+		location[2] -= 1.0f;
+		trap->Trace(&tr, location, player_mins, player_maxs, locend, -1, mask, qfalse, 0, 0);
 	}
-	else
-	{
-		//otherwise just check solid
-		trap->Trace(&tr, location, player_mins, player_maxs, locend, -1, MASK_SOLID, qfalse, 0, 0);
-	}
+
+	const float free_height = location[2]; // the highest he fits at
 
 	if (tr.startsolid || tr.fraction == 1)
 	{
 		//either inside a solid or over a cliff
+		location[2] = lifted; // (what a caller got back before)
 		return qfalse;
 	}
 
 	VectorCopy(tr.endpos, location);
 
 	location[2] += 9;
+	if (free_height < lifted && location[2] > free_height - 9.0f)
+	{
+		// under that ceiling: also with the 9 more a caller puts on top he stays below it
+		location[2] = free_height - 9.0f > tr.endpos[2] ? free_height - 9.0f : tr.endpos[2];
+	}
 	return qtrue;
 }
 
