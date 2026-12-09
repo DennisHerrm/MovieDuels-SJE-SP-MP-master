@@ -1023,7 +1023,8 @@ static void Cmd_Noclip_f(gentity_t* ent)
 	if (in_camera)
 		return;
 
-	if (!ent->client->noclip)
+	// (the message names the state it is switched to: it named the one before - "noclip OFF" came when it went on)
+	if (ent->client->noclip)
 	{
 		msg = "noclip OFF";
 	}
