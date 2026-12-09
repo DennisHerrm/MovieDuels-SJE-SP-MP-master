@@ -4984,11 +4984,9 @@ NOTARGET by default
 */
 void SP_NPC_Droid_Mouse(gentity_t* self)
 {
-	// In a mission (g_missionSPNPCs, as NPC_OutcastType) it is SP's mouse droid, "mouse_sp" (NPC_stats.c
-	// NPC_AddMissingParms): SJE's own "mouse" is a Reborn with a red saber, and its NPC folder has no mouse droid. The
-	// SP maps have one that drives round (kejim_post, t1_fatal ...), kejim_base one the player steers through a vent.
-	self->NPC_type = g_missionSPNPCs.integer <= 0 || (g_missionSPNPCs.integer < 2 && level.gametype != GT_SINGLE_PLAYER)
-		? "mouse" : "mouse_sp";
+	// (In a mission "mouse" is SP's mouse droid - NPC_stats.c NPC_ParmsFor. MP's own "mouse" is a Reborn with a red
+	// saber; the SP maps have one that drives round - kejim_post, t1_fatal - and kejim_base one the player steers.)
+	self->NPC_type = "mouse";
 
 	SP_NPC_spawner(self);
 
@@ -5157,7 +5155,7 @@ gentity_t* NPC_SpawnType(const gentity_t* ent, const char* npc_type, const char*
 	{
 		NPC_Gonk_Precache();
 	}
-	else if (!Q_stricmp("mouse", NPCspawner->NPC_type) || !Q_stricmp("mouse_sp", NPCspawner->NPC_type))
+	else if (!Q_stricmp("mouse", NPCspawner->NPC_type))
 	{
 		NPC_Mouse_Precache();
 	}

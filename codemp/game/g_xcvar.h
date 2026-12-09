@@ -318,7 +318,7 @@ XCVAR_DEF(g_adminpunishment_saying, "is being punished", NULL, CVAR_ARCHIVE, qtr
 XCVAR_DEF(g_adminLockFails, "5", NULL, CVAR_ARCHIVE, qfalse) // wrong admin passwords within 10 minutes that lock an IP out of admin login (2026-11-18)
 XCVAR_DEF(g_adminLockTime, "120", NULL, CVAR_ARCHIVE, qfalse) // minutes the admin login then stays locked
 XCVAR_DEF(g_adminListFile, "adminbans.txt", NULL, CVAR_ARCHIVE, qfalse) // the admin bans, mutes and login locks (g_svcmds.c)
-XCVAR_DEF(g_missionSPNPCs, "1", NULL, CVAR_ARCHIVE | CVAR_LATCH, qfalse) // SP's NPC definitions on Jedi Outcast maps: 1 in missions, 2 in any game, 0 never (NPC_stats.c, 2026-11-18)
+XCVAR_DEF(g_missionSPNPCs, "1", NULL, CVAR_ARCHIVE | CVAR_LATCH, qfalse) // NPCs as SP defines them (health, weapons, the real mouse droid ...): 1 in missions, 2 in any game, 0 never (NPC_stats.c)
 XCVAR_DEF(g_emplacedChair, "1", NULL, CVAR_ARCHIVE, qfalse) // emplaced_gun is SP's chair: 1 on SP maps (no "mp/" in the name) and missions, 2 everywhere, 0 never (2026-11-18)
 XCVAR_DEF(g_AllowWeather, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(com_rend2, "0", NULL, CVAR_ARCHIVE, qtrue)
