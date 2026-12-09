@@ -146,6 +146,7 @@ void CG_ParseServerinfo(void) {
 	cgs.showDuelHealths = atoi(Info_ValueForKey(info, "g_showDuelHealths"));
 
 	cgs.gametype = atoi(Info_ValueForKey(info, "g_gametype"));
+	bg_shotClip = cgs.gametype == GT_SINGLE_PLAYER ? CONTENTS_SHOTCLIP : 0; // SP's MASK_SHOT (bg_public.h)
 	trap->Cvar_Set("g_gametype", va("%i", cgs.gametype));
 	cgs.needpass = atoi(Info_ValueForKey(info, "g_needpass"));
 	cgs.jediVmerc = atoi(Info_ValueForKey(info, "g_jediVmerc"));

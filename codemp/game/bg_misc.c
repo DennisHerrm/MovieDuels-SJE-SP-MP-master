@@ -228,6 +228,10 @@ int bgForcePowerCost[NUM_FORCE_POWERS][NUM_FORCE_POWER_LEVELS] = //0 == neutral
 	//NUM_FORCE_POWERS
 };
 
+#if defined(_GAME) || defined(_CGAME)
+int bg_shotClip = 0; // CONTENTS_SHOTCLIP on a Mission: part of MASK_SHOT there, as in SP (bg_public.h)
+#endif
+
 int forcePowerSorted[NUM_FORCE_POWERS] =
 {
 	//rww - always use this order when drawing force powers for any reason

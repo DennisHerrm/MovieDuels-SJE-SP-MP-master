@@ -1526,7 +1526,18 @@ qboolean	BG_ItemNeedsUse(int gametype, const entityState_t* ent);
 #define	MASK_DEADSOLID			(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_TERRAIN)
 #define	MASK_WATER				(CONTENTS_WATER|CONTENTS_LAVA|CONTENTS_SLIME)
 #define	MASK_OPAQUE				(CONTENTS_SOLID|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
-#define	MASK_SHOT				(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
+#define	MASK_SHOT_BASE			(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
+#if defined(_GAME) || defined(_CGAME)
+// SP's MASK_SHOT has CONTENTS_SHOTCLIP and MP's never had it: on an SP map a shot went through the force fields of
+// doom_shields and doom_comm and through the shot-only clip brushes, and whatever "can only be shot" (a breakable
+// model that is not solid, the TIE fighters of doom_detention) could not be hit at all. bg_shotClip is
+// CONTENTS_SHOTCLIP on a Mission and 0 in every other gametype (bg_misc.c; set by G_CacheGametype and
+// CG_ParseServerinfo). The engine keeps the plain mask and leaves the bit out when it compares (sv_world.cpp).
+extern int bg_shotClip;
+#define	MASK_SHOT				(MASK_SHOT_BASE|bg_shotClip)
+#else
+#define	MASK_SHOT				MASK_SHOT_BASE
+#endif
 
 // ET_FX States (stored in model_index2)
 
