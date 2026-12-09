@@ -5349,50 +5349,89 @@ void SP_misc_model_ammo_rack(gentity_t* ent)
 #define DROP_SHIELDS	2
 #define DROP_BACTA		4
 #define DROP_BATTERIES	8
-//all this stuff ported from SP
-extern void ICam_Disable(void);
+/*
+-------------------------
+misc_camera: a security camera a player looks through (ported from SP, g_misc.cpp)
+
+As SP the camera becomes the view entity of the player who uses it (ps.viewEntity, G_SetViewEntity in g_active.c): his
+own picture only. Every player looks through the camera he chose, or through none, goes on to the next one (target2)
+and comes back by himself. (Until 2026-12-09 the one cutscene camera showed it: one player used a console and every
+player's picture went to the camera, all of them held as in a cutscene, and a camera that had been looked through
+stayed invisible afterwards.)
+
+A move key or block gives him his own view back, the use key goes on to the next camera. That is asked with each of
+his commands (G_MiscCameraPlayerCmd; SP's camera_aim asked the one player's keys every 100 ms).
+-------------------------
+*/
+
+// The camera's click for the one player who goes into or out of its view. (SP: G_Sound on the player, who hears himself
+// at full volume. Here his ears are at the camera meanwhile, so it is played to him alone and from nowhere.)
+static void camera_sound(const gentity_t* player, const int soundIndex)
+{
+	gentity_t* te = G_TempEntity(player->r.currentOrigin, EV_GLOBAL_SOUND);
+
+	te->s.eventParm = soundIndex;
+	te->r.svFlags |= SVF_BROADCAST | SVF_SINGLECLIENT;
+	te->r.singleClient = player->s.number;
+}
+
+// he gets his own view back
+static void camera_leave(gentity_t* self, gentity_t* player)
+{
+	G_UseTargets2(self, player, self->target4);
+	G_ClearViewEntity(player);
+	camera_sound(player, self->soundPos2);
+}
 
 static void camera_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int mod)
 {
 	vec3_t ang = { 0 };
+	gentity_t* user = NULL;
 
-	if (self->genericValue1)
+	//I'm dead so boot the players out of the view if they're in it.
+	for (int i = 0; i < level.maxclients; i++)
 	{
-		//I'm dead so boot the player out of the view if he's already in it.
-		G_UseTargets2(self, &g_entities[self->genericValue2], self->target4);
-		ICam_Disable();
-		G_AddEvent(self, EV_GLOBAL_SOUND, self->soundPos2);
+		gentity_t* player = &g_entities[i];
+
+		if (player->inuse && player->client && player->client->ps.viewEntity == self->s.number)
+		{
+			camera_leave(self, player);
+			if (!user)
+			{
+				user = player;
+			}
+		}
 	}
 
-	G_UseTargets2(self, &g_entities[self->genericValue2], self->closetarget);
+	// (SP: the player uses them. Here: one who looked through it, else the player who destroyed it, else the first)
+	if (!user)
+	{
+		user = attacker && attacker->client && attacker->s.number < MAX_CLIENTS ? attacker : &g_entities[0];
+	}
+	G_UseTargets2(self, user, self->closetarget);
 
 	VectorCopy(self->s.angles, ang);
 	ang[0] = 180;
 	G_PlayEffectID(G_EffectIndex("sparks/spark"), self->s.origin, ang);
 
-	//bye!
+	//bye! (a client that looks through it later shows the broken picture: it is not drawn anymore, cg_draw.c)
 	self->takedamage = qfalse;
 	self->r.contents = 0;
 	self->s.eFlags |= EF_NODRAW;
 	self->s.modelIndex = 0;
 }
 
-//ported from SP
-extern void ICam_Move(vec3_t dest, float duration);
-extern void ICam_Pan(vec3_t dest, vec3_t panDirection, float duration);
-extern void ICam_Enable(void);
-
 static void camera_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
-	if (!activator || !activator->client || activator->s.number)
+	if (!activator || !activator->client || activator->s.number >= MAX_CLIENTS)
 	{
-		//really only usable by the player
+		//really only usable by a player (SP: the player. Here: each one for himself)
 		return;
 	}
 	self->painDebounceTime = level.time + self->wait * 1000; //FRAMETIME*5;//don't check for player buttons for 500 ms
 
 	// FIXME: I guess we are allowing them to switch to a dead camera.  Maybe we should conditionally do this though?
-	if (self->genericValue1)
+	if (activator->client->ps.viewEntity == self->s.number)
 	{
 		//I'm already viewEntity, or I'm destroyed, find next
 		gentity_t* next = NULL;
@@ -5403,108 +5442,61 @@ static void camera_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 		if (next)
 		{
 			//found another one
-			if (!Q_stricmp("misc_camera", next->classname))
+			if (next != self && !Q_stricmp("misc_camera", next->classname))
 			{
 				//make sure it's another camera
-				// SP knows one view entity; here every camera carries its own mark. I'm not the camera anymore before
-				// the next one takes the view, and the next one takes it whatever its own mark says: two cameras that
-				// name each other and both had the mark called each other without end, until the stack was full and the
-				// game closed without a report (kejim_post's security cameras, after the third or fourth use).
-				self->genericValue1 = 0;
-				next->genericValue1 = 0;
 				camera_use(next, other, activator);
 			}
 		}
 		else //if ( self->health > 0 )
 		{
 			//I was the last (only?) one, clear out the viewentity
-			G_UseTargets2(self, &g_entities[self->genericValue2], self->target4);
-			ICam_Disable();
-			G_AddEvent(self, EV_GLOBAL_SOUND, self->soundPos2);
-			// (SP: G_ClearViewEntity. The mark stayed, so camera_aim backed out a second time - target4 used twice - as
-			// soon as the player moved)
-			self->genericValue1 = 0;
-			self->genericValue2 = 0;
+			camera_leave(self, activator);
 		}
 	}
 	else
 	{
 		//set me as view entity
-		// (one camera is the view, as SP's one viewEntity: a trigger can use this camera while another one has the view)
-		for (gentity_t* camera = NULL; (camera = G_Find(camera, FOFS(classname), "misc_camera")) != NULL;)
-		{
-			if (camera != self)
-			{
-				camera->genericValue1 = 0;
-			}
-		}
 		G_UseTargets2(self, activator, self->target3);
-		self->s.eFlags |= EF_NODRAW;
-		self->s.modelIndex = 0;
-		//G_SetViewEntity( activator, self );
-		ICam_Enable();
-		ICam_Move(self->s.origin, 0);
-		ICam_Pan(self->s.angles, vec3_origin, 0);
-		G_AddEvent(self, EV_GLOBAL_SOUND, self->soundPos1);
-		//RACC - we're makign this global instead
-		//G_Sound( activator, self->soundPos1 );
-		self->genericValue1 = 1;
-		self->genericValue2 = activator->client->ps.clientNum;
+		G_SetViewEntity(activator, self);
+		// (the use key that brought him here is still down: the next camera comes when he presses it again)
+		activator->client->viewEntityKeysHeld |= 4;
+		camera_sound(activator, self->soundPos1);
 	}
 }
 
-//ported from SP
-extern qboolean InFOV3(vec3_t spot, vec3_t from, vec3_t fromAngles, int hFOV, int vFOV);
+// A player's command while he looks through this camera (g_active.c G_ViewEntityThink), as SP's camera_aim
+void G_MiscCameraPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* cmd)
+{
+	gclient_t* client = player->client;
+
+	if (cmd->forwardmove || cmd->rightmove || cmd->upmove || cmd->buttons & BUTTON_BLOCK)
+	{
+		//player wants to back out of camera
+		camera_leave(self, player);
+		self->painDebounceTime = level.time + self->wait * 1000;
+		//FRAMETIME*5;//don't check for player buttons for 500 ms
+		return;
+	}
+	if (!(cmd->buttons & BUTTON_USE))
+	{
+		client->viewEntityKeysHeld &= ~4;
+	}
+	else if (!(client->viewEntityKeysHeld & 4) && self->painDebounceTime < level.time)
+	{
+		//player pressed use button, wants to cycle to next
+		client->viewEntityKeysHeld |= 4;
+		camera_use(self, player, player);
+	}
+}
 
 static void camera_aim(gentity_t* self)
 {
-	gentity_t* player = NULL;
 	self->nextthink = level.time + FRAMETIME;
-	if (self->genericValue1)
-	{
-		//I am the viewEntity
-		player = &g_entities[self->genericValue2];
-		if (player->client->pers.cmd.buttons & BUTTON_BLOCK || player->client->pers.cmd.forwardmove || player->client->
-			pers.cmd.rightmove || player->client->pers.cmd.upmove)
-		{
-			//player wants to back out of camera
-			G_UseTargets2(self, player, self->target4);
-			ICam_Disable();
-			G_AddEvent(self, EV_GLOBAL_SOUND, self->soundPos1);
-			//G_Sound( player, self->soundPos2 );
-			self->painDebounceTime = level.time + self->wait * 1000;
-			//FRAMETIME*5;//don't check for player buttons for 500 ms
-			if (player->client->pers.cmd.upmove > 0)
-			{
-				//stop player from doing anything for a half second after
-				player->aimDebounceTime = level.time + 500;
-			}
-			self->genericValue1 = 0;
-			self->genericValue2 = 0;
-		}
-		else if (self->painDebounceTime < level.time)
-		{
-			//check for use button
-			if (player->client->pers.cmd.buttons & BUTTON_USE)
-			{
-				//player pressed use button, wants to cycle to next
-				camera_use(self, player, player);
-			}
-		}
-		else
-		{
-			//don't draw me when being looked through
-			self->s.eFlags |= EF_NODRAW;
-			self->s.modelIndex = 0;
-		}
-	}
-	else if (self->health > 0)
-	{
-		//still alive, can draw me again
-		self->s.eFlags &= ~EF_NODRAW;
-		//RAFIXME - model_index3?
-		//self->s.modelIndex = self->s.model_index3;
-	}
+
+	// (SP hides the camera here while the player looks through it and shows it again afterwards. Here the client that
+	// looks through it leaves it out by itself, cg_ents.c: the other players still see it.)
+
 	//update my aim
 	if (self->target)
 	{
@@ -5540,35 +5532,6 @@ static void camera_aim(gentity_t* self)
 
 			VectorCopy(self->r.currentAngles, self->pos1);
 			//G_SetAngles( self, angles );
-		}
-
-		if (self->genericValue1)
-		{
-			//players in camera, update angles
-			ICam_Pan(self->r.currentAngles, vec3_origin, 50);
-		}
-	}
-
-	if (self->target2 && strcmp(self->classname, "misc_spotlight") == 0)
-	{
-		//spotlights check their fov for players and fire a trigger if a player is spoted.
-		int ii = 0;
-		for (; ii < MAX_CLIENTS; ii++)
-		{
-			player = &g_entities[ii];
-
-			if (!player->inuse || !player->client)
-				continue;
-
-			if (player->client->sess.sessionTeam == TEAM_SPECTATOR)
-				continue;
-
-			if (InFOV3(player->client->ps.origin, self->r.currentOrigin,
-				self->r.currentAngles, 15, 15))
-			{
-				//found a player,
-				G_UseTargets2(self, player, self->target2);
-			}
 		}
 	}
 }

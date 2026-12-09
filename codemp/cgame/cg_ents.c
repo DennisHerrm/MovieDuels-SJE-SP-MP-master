@@ -1517,6 +1517,13 @@ static void CG_General(centity_t* cent)
 		return;
 	}
 
+	if (s1->number == CG_ViewEntityNum())
+	{
+		// this client looks through it (ps.viewEntity, a security camera): its model would be around its own eyes.
+		// (SP's game hides the camera meanwhile; here the other players still see it.)
+		return;
+	}
+
 	// set frame
 	if (s1->eFlags & EF_SHADER_ANIM)
 	{

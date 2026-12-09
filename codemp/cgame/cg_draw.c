@@ -16910,6 +16910,21 @@ static void CG_Draw2D(void)
 			}
 			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, droidViewShader);
 		}
+		else
+		{
+			// a security camera (misc_camera), as SP: its frame, or the broken picture of a destroyed one (the game
+			// draws that one no more, g_misc.c camera_die)
+			static qhandle_t workingCameraShader = 0, brokenCameraShader = 0;
+
+			if (!workingCameraShader)
+			{
+				workingCameraShader = trap->R_RegisterShaderNoMip("gfx/2d/workingCamera");
+				brokenCameraShader = trap->R_RegisterShaderNoMip("gfx/2d/brokenCamera");
+			}
+			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT,
+				cg_entities[cg.snap->ps.viewEntity].currentState.eFlags & EF_NODRAW
+				? brokenCameraShader : workingCameraShader);
+		}
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;

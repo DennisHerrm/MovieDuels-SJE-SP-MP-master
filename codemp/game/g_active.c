@@ -274,6 +274,23 @@ static void G_ViewEntityThink(gentity_t* ent, usercmd_t* ucmd)
 		// it is gone or dead, or he is
 		leave = qtrue;
 	}
+	else if (!controlled->client && !Q_stricmp(controlled->classname, "misc_camera"))
+	{
+		// a security camera: a move key or block gives him his own view back, the use key goes on to the next camera
+		G_MiscCameraPlayerCmd(controlled, ent, ucmd);
+		if (!client->ps.viewEntity)
+		{
+			// he is out of it. Jump, block and use do nothing until he lets go of them; a move key moves him on.
+			client->viewEntityKeysHeld = (ucmd->upmove > 0 ? 1 : 0) | (ucmd->buttons & BUTTON_BLOCK ? 2 : 0)
+				| (ucmd->buttons & BUTTON_USE ? 4 : 0);
+			if (ucmd->upmove > 0)
+			{
+				ucmd->upmove = 0;
+			}
+			ucmd->buttons = 0;
+			return;
+		}
+	}
 	else if (controlled->client && G_ViewEntityCantJump(controlled) && !(controlled->client->ps.eFlags2 & EF2_FLYING))
 	{
 		//jumping gets you out of it
@@ -4977,6 +4994,15 @@ static void ClientThink_real(gentity_t* ent)
 		else
 		{
 			client->viewEntityKeysHeld &= ~2;
+		}
+		if (client->viewEntityKeysHeld & 4 && ucmd->buttons & BUTTON_USE)
+		{
+			// (the use key he left a security camera with: it would put him back in at once)
+			ucmd->buttons &= ~BUTTON_USE;
+		}
+		else
+		{
+			client->viewEntityKeysHeld &= ~4;
 		}
 	}
 

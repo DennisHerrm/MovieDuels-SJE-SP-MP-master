@@ -1206,7 +1206,7 @@ struct gclient_s
 	// Missions: he looks through another entity and steers it (ps.viewEntity, the script command SET_VIEWENTITY; g_active.c)
 	usercmd_t viewEntityCmd;	// his keys and mouse of this move: they are the entity's, he himself stands still
 	vec3_t viewEntityAngles;	// where he looked when it began: his body keeps that, and he looks there again afterwards
-	int viewEntityKeysHeld;		// the key he left it with is still down (1 jump, 2 block): it does nothing until he lets go
+	int viewEntityKeysHeld;		// the key he left it with is still down (1 jump, 2 block, 4 use): it does nothing until he lets go
 };
 
 //animations
@@ -1809,6 +1809,7 @@ void SetClientViewAngle(gentity_t* ent, vec3_t angle);
 void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity); // (g_active.c)
 qboolean G_ClearViewEntity(gentity_t* ent);
 gentity_t* G_ViewEntityController(const gentity_t* self);
+void G_MiscCameraPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* cmd); // (g_misc.c, a security camera)
 gentity_t* SelectSpawnPoint(vec3_t avoidPoint, vec3_t origin, vec3_t angles, team_t team, qboolean isbot);
 void MaintainBodyQueue(gentity_t* ent);
 void ClientRespawn(gentity_t* ent);

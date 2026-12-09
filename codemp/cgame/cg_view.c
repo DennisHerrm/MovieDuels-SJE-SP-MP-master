@@ -1836,9 +1836,10 @@ static int CG_CalcFov(void)
 			}
 		}
 
-		if (CG_ViewEntityNum() && cg_entities[cg.snap->ps.viewEntity].currentState.eType == ET_NPC)
+		if (CG_ViewEntityNum())
 		{
 			// through an NPC's eyes (SP: the NPC's own field of view, at most 120 - what every droid of NPCs.cfg has)
+			// or through a security camera (SP: 120)
 			fov_x = 120;
 		}
 
