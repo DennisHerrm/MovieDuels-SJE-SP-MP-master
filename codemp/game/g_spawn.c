@@ -1123,6 +1123,17 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 			G_FreeEntity(ent);
 			return;
 		}
+		// SP's SpawnForCurrentDifficultySetting: an SP map leaves things out by the difficulty - spawnflag 256 is not
+		// there on easy, 512 not on medium, 1024 not on hard (g_npcspskill is SP's g_spskill here). SP never loads a
+		// map above 2, so 2048 stays free for the classes' own flags and the hardest setting spawns as hard does.
+		// Without it a Mission had all its enemies and all its supplies on every difficulty, and ns_starpad the
+		// counters for Lando's path of all three difficulties at once.
+		if (ent->spawnflags & 1 << (8 + Com_Clampi(0, 2, g_npcspskill.integer)))
+		{
+			ADJUST_AREAPORTAL();
+			G_FreeEntity(ent);
+			return;
+		}
 	}
 	// check for "notteam" flag (GT_FFA, GT_DUEL, GT_SINGLE_PLAYER)
 	if (level.gametype >= GT_TEAM)
