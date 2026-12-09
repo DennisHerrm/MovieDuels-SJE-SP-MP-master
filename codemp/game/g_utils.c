@@ -1402,6 +1402,8 @@ extern qboolean EjectAll(Vehicle_t* p_veh);
 
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
+extern void G_DropKey(gentity_t* self);
+
 void G_FreeEntity(gentity_t* ed)
 {
 	if (ed->isSaberEntity)
@@ -1416,6 +1418,13 @@ void G_FreeEntity(gentity_t* ed)
 	if (ed->client && ed->NPC && ed->client->NPC_class == CLASS_VEHICLE && ed->m_pVehicle && ed->m_pVehicle->m_pPilot)
 	{
 		EjectAll(ed->m_pVehicle);
+	}
+
+	// Missions: a dead key carrier whose body goes before a player took the key from it (disintegrated, cleared away)
+	// leaves the key where he was - without it the Mission could not go on.
+	if (ed->message && ed->client && ed->s.eType == ET_NPC && ed->health <= 0 && level.gametype == GT_SINGLE_PLAYER)
+	{
+		G_DropKey(ed);
 	}
 
 	trap->UnlinkEntity((sharedEntity_t*)ed); // unlink from world

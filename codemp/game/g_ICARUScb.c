@@ -8729,9 +8729,9 @@ extern void G_SaberModelSetupAll(const gentity_t* ent);
 extern void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, int limb_type);
 extern void Jedi_Cloak(gentity_t* self);
 extern void Jedi_Decloak(gentity_t* self);
-extern qboolean INV_SecurityKeyGive(gentity_t* target, const char* keyname);
+extern qboolean INV_SecurityKeyGive(const gentity_t* target, const char* keyname);
+extern void INV_SecurityKeyTake(const char* keyname);
 extern void Precashe_Key(void);
-extern char KeyPool[];
 
 // an NPC's saber from a script (SET_SABER1 / SET_SABER2, as SP's WP_SetSaber): the cgame reads it from npcSaber1 / 2
 static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saberName)
@@ -8878,7 +8878,7 @@ static void Q3_GiveSecurityKeyMP(gentity_t* ent, const char* keyname)
 	{
 		if (take)
 		{
-			KeyPool[0] = 0;
+			INV_SecurityKeyTake(NULL);
 			return;
 		}
 		INV_SecurityKeyGive(ent, keyname);

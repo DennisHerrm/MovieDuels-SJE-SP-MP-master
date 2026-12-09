@@ -1027,6 +1027,8 @@ void lock_doors(gentity_t* ent)
 Use_BinaryMover
 ================
 */
+extern qboolean INV_GoodieKeyTake(void);
+
 static void Use_BinaryMover(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
 	if (!ent->use)
@@ -1052,6 +1054,37 @@ static void Use_BinaryMover(gentity_t* ent, gentity_t* other, gentity_t* activat
 		//a locked door, unlock it
 		un_lock_doors(ent);
 		return;
+	}
+
+	if (ent->spawnflags & MOVER_GOODIE && level.gametype == GT_SINGLE_PLAYER)
+	{
+		// SP's GOODIE door (Missions - the supply rooms, 28 doors on 11 maps): it wants a supply key from whoever
+		// opens it, takes it, and is an ordinary door from then on. It was never asked for here: every supply room
+		// stood open.
+		const qboolean human = activator && activator->client && activator->s.number < MAX_CLIENTS ? qtrue : qfalse;
+
+		if (ent->fly_sound_debounce_time > level.time)
+		{
+			return;
+		}
+		if (human && INV_GoodieKeyTake())
+		{
+			//activator has a goodie key, remove it
+			G_Sound(activator, CHAN_AUTO, G_SoundIndex("sound/movers/goodie_pass.wav"));
+			// once the goodie mover has been used, it no longer requires a goodie key
+			ent->spawnflags &= ~MOVER_GOODIE;
+		}
+		else
+		{
+			//don't have a goodie key
+			if (human)
+			{
+				G_Sound(activator, CHAN_AUTO, G_SoundIndex("sound/movers/goodie_fail.wav"));
+				ent->fly_sound_debounce_time = level.time + 5000;
+				trap->SendServerCommand(activator - g_entities, "cp @SP_INGAME_NEED_KEY_TO_OPEN");
+			}
+			return;
+		}
 	}
 
 	G_ActivateBehavior(ent, BSET_USE);
@@ -1643,6 +1676,12 @@ void SP_func_door(gentity_t* ent)
 	G_SpawnInt("vehopen", "0", &ent->genericValue14);
 
 	ent->blocked = Blocked_Door;
+
+	if (ent->spawnflags & MOVER_GOODIE && level.gametype == GT_SINGLE_PLAYER)
+	{
+		G_SoundIndex("sound/movers/goodie_fail.wav");
+		G_SoundIndex("sound/movers/goodie_pass.wav");
+	}
 
 	// default speed of 400
 	if (!ent->speed)

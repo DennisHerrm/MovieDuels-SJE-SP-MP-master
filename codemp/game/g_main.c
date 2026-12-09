@@ -160,6 +160,8 @@ sharedBuffer_t gSharedBuffer;
 void WP_SaberLoadParms();
 void BG_VehicleLoadParms(void);
 
+extern void INV_KeysReset(void);
+
 static void G_CacheGametype(void)
 {
 	// check some things
@@ -576,6 +578,8 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	G_LogWeaponInit();
 
 	G_CacheGametype();
+
+	INV_KeysReset(); // (Missions) no key comes along from the map before, as in SP
 
 	G_InitWorldSession();
 

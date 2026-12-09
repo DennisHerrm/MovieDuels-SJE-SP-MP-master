@@ -6124,14 +6124,115 @@ INACTIVE - Start off, has to be activated to be usable
 "target"	thing to use when successfully opened
 "target2"	thing to use when player uses the panel without the key
 */
-// key pool for security keys. (2026-12-07: was 10 chars, and the name was strcpy'd in: t2_rancor's "prisonerKey1" (12 + 1)
-// ran over the end. A panel without a key name opened for an empty pool, and crashed on none.)
-char KeyPool[MAX_QPATH];
+// The players' keys (Missions). SP keeps them on its one player: up to five security keys, each with its name, and
+// any number of supply ("goodie") keys. Here the players hold them together - whoever of them took a key, any of
+// them opens with it. (Until 2026-12-09 the pool was a single name: on kejim_base, where four keys are out at once,
+// every key taken threw the one before away. 2026-12-07: it had been 10 chars with the name strcpy'd in -
+// t2_rancor's "prisonerKey1" ran over the end.)
+#define KEYPOOL_MAX 5 // SP's MAX_SECURITY_KEYS
+static char KeyPool[KEYPOOL_MAX][MAX_QPATH];
+static int GoodieKeys = 0; // supply keys held
+
+void INV_KeysReset(void)
+{
+	// a new map: no key comes along, as in SP
+	memset(KeyPool, 0, sizeof KeyPool);
+	GoodieKeys = 0;
+}
+
+qboolean INV_GoodieKeyGive(const gentity_t* target)
+{
+	if (!target || !target->client)
+	{
+		return qfalse;
+	}
+	GoodieKeys++;
+	return qtrue;
+}
+
+qboolean INV_GoodieKeyTake(void)
+{
+	if (GoodieKeys > 0)
+	{
+		GoodieKeys--;
+		return qtrue;
+	}
+	//had no keys
+	return qfalse;
+}
+
+qboolean INV_SecurityKeyGive(const gentity_t* target, const char* keyname)
+{
+	if (!target || !target->client || !keyname)
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < KEYPOOL_MAX; i++)
+	{
+		if (!KeyPool[i][0])
+		{
+			//fill in the first empty slot we find with this key
+			Q_strncpyz(KeyPool[i], keyname, sizeof KeyPool[i]);
+			return qtrue;
+		}
+	}
+	//couldn't find an empty slot
+	return qfalse;
+}
+
+qboolean INV_SecurityKeyCheck(const char* keyname)
+{
+	if (!keyname || !keyname[0])
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < KEYPOOL_MAX; i++)
+	{
+		if (KeyPool[i][0] && !Q_stricmp(keyname, KeyPool[i]))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the players' keys, for a look from outside (missionents)
+void INV_KeysPrint(void)
+{
+	trap->Print("keys: supply %i, security", GoodieKeys);
+	for (int i = 0; i < KEYPOOL_MAX; i++)
+	{
+		if (KeyPool[i][0])
+		{
+			trap->Print(" \"%s\"", KeyPool[i]);
+		}
+	}
+	trap->Print("\n");
+}
+
+// takes one key of that name away; without a name, every key
+void INV_SecurityKeyTake(const char* keyname)
+{
+	for (int i = 0; i < KEYPOOL_MAX; i++)
+	{
+		if (!keyname)
+		{
+			KeyPool[i][0] = 0;
+		}
+		else if (KeyPool[i][0] && !Q_stricmp(keyname, KeyPool[i]))
+		{
+			KeyPool[i][0] = 0;
+			return;
+		}
+	}
+}
+
+// (not a Mission: the panel as it was here - it opens when a player with the key walks into it)
 static void panel_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 {
 	if (self->genericValue1 < level.time)
 	{
-		if (self->message && KeyPool[0] && Q_stricmp(KeyPool, self->message) == 0)
+		if (INV_SecurityKeyCheck(self->message))
 		{
 			//we have the key to this door.
 			//for now, just unlock when used
@@ -6145,6 +6246,49 @@ static void panel_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		}
 
 		self->genericValue1 = level.time + 5000; //don't use button for 5 seconds.
+	}
+}
+
+// Missions: SP's security_panel_use. A player uses the panel: with its key it fires its targets, the key is used up
+// and the panel is done; without, it says so and fires its target2.
+static void security_panel_use(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	const qboolean human = activator && activator->client && activator->s.number < MAX_CLIENTS ? qtrue : qfalse;
+
+	if (!activator)
+	{
+		return;
+	}
+
+	if (human && INV_SecurityKeyCheck(self->message))
+	{
+		//congrats!
+		trap->SendServerCommand(-1, "cp @SP_INGAME_SECURITY_KEY_UNLOCKEDDOOR");
+		//use targets
+		G_UseTargets(self, activator);
+		//take key
+		INV_SecurityKeyTake(self->message);
+		//play sound
+		G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/movers/sec_panel_pass.mp3"));
+		//unusable
+		self->use = NULL;
+	}
+	else
+	{
+		if (self->genericValue1 > level.time)
+		{
+			return; // (the use key repeats while it is held: not the sound and the text ten times a second)
+		}
+		self->genericValue1 = level.time + 1000;
+
+		//failure sound/display
+		if (human)
+		{
+			trap->SendServerCommand(activator - g_entities, "cp @SP_INGAME_NEED_SECURITY_KEY");
+		}
+		G_UseTargets2(self, activator, self->target2);
+		//play sound
+		G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/movers/sec_panel_fail.mp3"));
 	}
 }
 
@@ -6162,12 +6306,25 @@ void SP_misc_security_panel(gentity_t* self)
 	G_SetAngles(self, self->s.angles);
 	self->s.modelIndex = G_model_index("models/map_objects/kejim/sec_panel.md3");
 	self->r.svFlags |= SVF_PLAYER_USABLE;
-	self->r.contents |= CONTENTS_TRIGGER;
-	VectorSet(self->r.mins, -16, -16, -16);
-	VectorSet(self->r.maxs, 16, 16, 16);
-	self->touch = panel_touch;
-
 	self->genericValue1 = 0; //set initial touch value.
+
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// As SP's: a solid panel on the wall that a player uses. (It opened by walking into it here, never took the
+		// key, said nothing, and worked while it was still INACTIVE.)
+		G_SetOrigin(self, self->s.origin);
+		VectorSet(self->r.mins, -8, -8, -8);
+		VectorSet(self->r.maxs, 8, 8, 8);
+		self->r.contents = CONTENTS_SOLID;
+		self->use = security_panel_use;
+	}
+	else
+	{
+		self->r.contents |= CONTENTS_TRIGGER;
+		VectorSet(self->r.mins, -16, -16, -16);
+		VectorSet(self->r.maxs, 16, 16, 16);
+		self->touch = panel_touch;
+	}
 
 	trap->LinkEntity((sharedEntity_t*)self);
 }
@@ -6182,30 +6339,36 @@ void Precashe_Key(void)
 	G_SoundIndex("sound/weapons/key_pkup.wav");
 }
 
-int GoodieKeys = 0; //number of goodie keys currently held.
-qboolean INV_GoodieKeyGive(gentity_t* target)
-{
-	//add a goodie key to the goodie pool
-	GoodieKeys++;
-	return qtrue;
-}
-
-qboolean INV_SecurityKeyGive(gentity_t* target, const char* keyname)
-{
-	//add this key to the key pool
-	Q_strncpyz(KeyPool, keyname ? keyname : "", sizeof KeyPool);
-	return qtrue;
-}
-
 static void key_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 {
 	//touch code for keys
-	if (other && other->s.number < MAX_CLIENTS)
+	if (!other || !other->client || other->s.number >= MAX_CLIENTS || other->health <= 0)
 	{
-		//we got touched by a player.  Pick up with the key.
-		INV_SecurityKeyGive(other, self->message);
-		G_FreeEntity(self); //remove key from game.
+		return;
 	}
+
+	//we got touched by a player.  Pick up with the key.
+	if (self->message && !Q_stricmp("goodie", self->message))
+	{
+		// a supply key its carrier left behind (G_DropKey)
+		INV_GoodieKeyGive(other);
+		trap->SendServerCommand(-1, "cp @SP_INGAME_YOU_TOOK_SUPPLY_KEY");
+	}
+	else if (self->message)
+	{
+		if (!INV_SecurityKeyGive(other, self->message))
+		{
+			if (self->genericValue1 < level.time)
+			{
+				self->genericValue1 = level.time + 2000;
+				trap->SendServerCommand(other - g_entities, "cp @SP_INGAME_CANT_CARRY_SECURITY_KEY");
+			}
+			return;
+		}
+		trap->SendServerCommand(-1, "cp @SP_INGAME_YOU_TOOK_SECURITY_KEY");
+	}
+	G_Sound(other, CHAN_AUTO, G_SoundIndex("sound/weapons/key_pkup.wav"));
+	G_FreeEntity(self); //remove key from game.
 }
 
 void SP_item_security_key(gentity_t* self)
