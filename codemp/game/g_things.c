@@ -50,6 +50,7 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_CARRY_MAX 256.0f
 #define THING_HOME_TIME 30000 // ms after it was last moved a map's item is back in its place
 #define THING_STACK_MAX 12 // a thing and what stands on it, moved as one
+#define THING_PASSENGERS_MAX 8 // the players and NPCs standing on such a stack that a lift takes along
 #define THING_THROWN_TIME 1500 // ms after a push out of a hand in which no grip takes the thing
 #define THING_PUSH_SPEED 600.0f // units / s: the most a force push or pull gives a thing
 #define THING_PULL_STOP 48.0f // a pulled thing comes to a stop this far in front of the one who pulled
@@ -650,12 +651,65 @@ static void Thing_StackShow(const int* list, const int count)
 	}
 }
 
+// Who stands on one of the things of 'list', or is right over one and in the way of its move up - coming down on it this
+// moment (a player, an NPC). Not who stands on the mover itself: him the mover takes along.
+static int Thing_Passengers(const int* list, const int count, const gentity_t* mover, const vec3_t move, gentity_t** passengers,
+	const int most)
+{
+	int found = 0, i = 0, e = 0, k = 0;
+	for (i = 0; i < count && found < most; i++)
+	{
+		const gentity_t* ent = &g_entities[list[i]];
+		int entity_list[32] = { 0 }, num = 0;
+		vec3_t box_min = { 0 }, box_max = { 0 };
+		float top = 0.0f;
+		VectorAdd(ent->r.currentOrigin, ent->r.mins, box_min);
+		VectorAdd(ent->r.currentOrigin, ent->r.maxs, box_max);
+		top = box_max[2];
+		box_min[2] = top - 1.0f;
+		box_max[2] = top + 4.0f + (move[2] > 0.0f ? move[2] : 0.0f);
+		num = trap->EntitiesInBox(box_min, box_max, entity_list, 32);
+		for (e = 0; e < num && found < most; e++)
+		{
+			gentity_t* other = &g_entities[entity_list[e]];
+			qboolean known = qfalse;
+			if (!other->inuse || !other->client || other->client->ps.groundEntityNum == mover->s.number)
+			{
+				continue;
+			}
+			if (other->client->ps.groundEntityNum != ent->s.number
+				&& (other->r.currentOrigin[2] + other->r.mins[2] < top - 1.0f
+					|| other->r.currentOrigin[0] + other->r.maxs[0] <= box_min[0] + 0.5f
+					|| other->r.currentOrigin[0] + other->r.mins[0] >= box_max[0] - 0.5f
+					|| other->r.currentOrigin[1] + other->r.maxs[1] <= box_min[1] + 0.5f
+					|| other->r.currentOrigin[1] + other->r.mins[1] >= box_max[1] - 0.5f))
+			{
+				continue; // beside it, or in it
+			}
+			for (k = 0; k < found; k++)
+			{
+				if (passengers[k] == other)
+				{
+					known = qtrue;
+				}
+			}
+			if (!known)
+			{
+				passengers[found++] = other;
+			}
+		}
+	}
+	return found;
+}
+
 // A thing that stands on a lift, a platform, a door goes with it, and what stands on the thing too. (The game's movers
 // push players and pick-up items only: the lift went through a crate and left it behind.) qtrue: it was moved.
 static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 {
 	int stack[THING_STACK_MAX] = { 0 }, contents[THING_STACK_MAX] = { 0 }, count = 0, mover_contents = 0;
 	gentity_t* mover = NULL;
+	gentity_t* passengers[THING_PASSENGERS_MAX] = { NULL };
+	int passenger_contents[THING_PASSENGERS_MAX] = { 0 }, passenger_count = 0, p = 0;
 	vec3_t move = { 0 };
 	float room = 0.0f;
 
@@ -684,14 +738,52 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	}
 	stack[0] = ent->s.number;
 	count = Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
+	// Who stands on the stack goes with it. (The lift takes along only who stands on the lift itself: a player on a
+	// crate on it was in the crate's way, the crate could not follow, and the lift broke it under him.)
+	passenger_count = Thing_Passengers(stack, count, mover, move, passengers, THING_PASSENGERS_MAX);
 	Thing_Aside(stack, count, contents, qtrue);
+	for (p = 0; p < passenger_count; p++)
+	{
+		passenger_contents[p] = passengers[p]->r.contents;
+		passengers[p]->r.contents = 0;
+	}
 	mover_contents = mover->r.contents;
 	mover->r.contents = 0;
 	room = Thing_StackRoom(stack, count, move);
+	for (p = 0; p < passenger_count; p++)
+	{
+		const gentity_t* who = passengers[p];
+		trace_t tr = { 0 };
+		vec3_t to = { 0 };
+		VectorAdd(who->r.currentOrigin, move, to);
+		trap->Trace(&tr, who->r.currentOrigin, who->r.mins, who->r.maxs, to, who->s.number, who->clipmask, qfalse, 0, 0);
+		if (!tr.allsolid && tr.fraction < room)
+		{
+			room = tr.fraction; // (where he cannot go, the stack under him cannot)
+		}
+	}
 	if (room > 0.0f)
 	{
 		VectorScale(move, room, move);
 		Thing_StackGo(stack, count, move);
+	}
+	for (p = 0; p < passenger_count; p++)
+	{
+		gentity_t* who = passengers[p];
+		who->r.contents = passenger_contents[p];
+		if (room > 0.0f)
+		{
+			trace_t tr = { 0 };
+			vec3_t to = { 0 };
+			VectorAdd(who->r.currentOrigin, move, to);
+			trap->Trace(&tr, who->r.currentOrigin, who->r.mins, who->r.maxs, to, who->s.number, who->clipmask, qfalse, 0, 0);
+			if (!tr.allsolid)
+			{
+				VectorCopy(tr.endpos, who->client->ps.origin);
+				VectorCopy(tr.endpos, who->r.currentOrigin);
+				trap->LinkEntity((sharedEntity_t*)who);
+			}
+		}
 	}
 	mover->r.contents = mover_contents;
 	Thing_Aside(stack, count, contents, qfalse);
