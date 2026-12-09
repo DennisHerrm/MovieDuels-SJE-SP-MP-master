@@ -1362,6 +1362,35 @@ static void Svcmd_MissionContinue_f(void)
 	}
 }
 
+// "missionplayers": who is in the mission and how he is doing, one line per client - for the host's console and to
+// look at a mission with several players from outside (rcon): loading or in, team, health, down or dead, where he
+// stands and on what
+static void Svcmd_MissionPlayers_f(void)
+{
+	extern qboolean G_MissionIsDowned(int clientNum);
+	static const char* const teamNames[] = { "free", "red", "blue", "spectator" };
+
+	trap->Print("map time %.1f s\n", (level.time - level.startTime) / 1000.0f);
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		if (!ent->client || ent->client->pers.connected == CON_DISCONNECTED)
+		{
+			continue;
+		}
+		const gclient_t* cl = ent->client;
+		const int team = cl->sess.sessionTeam;
+		const char* state = cl->pers.connected != CON_CONNECTED ? "loading"
+			: team == TEAM_SPECTATOR ? "watching"
+			: cl->ps.pm_type == PM_DEAD || ent->health <= 0 ? "dead"
+			: G_MissionIsDowned(i) ? "down" : "up";
+		trap->Print("%2i %-8s %-9s health %3i  at %.0f %.0f %.0f  on %i%s  %s" S_COLOR_WHITE "\n", i, state,
+			team >= 0 && team < (int)ARRAY_LEN(teamNames) ? teamNames[team] : "?", ent->health,
+			cl->ps.origin[0], cl->ps.origin[1], cl->ps.origin[2], cl->ps.groundEntityNum,
+			ent->r.svFlags & SVF_BOT ? "  bot" : "", cl->pers.netname);
+	}
+}
+
 // "runscript [<ent targetname>] <script>": run a script on an entity, as SP's cheat command of the same name (without a
 // targetname: on the first player). Developer command (sv_cheats 1), e.g. to try one set field of a mission script
 static void Svcmd_RunScript_f(void)
@@ -1464,6 +1493,7 @@ static void Svcmd_Use_f(void)
 svcmd_t svcmds[] = {
 	{ "addbot", Svcmd_AddBot_f, qfalse },
 	{ "mission_continue", Svcmd_MissionContinue_f, qfalse },
+	{ "missionplayers", Svcmd_MissionPlayers_f, qfalse },
 	{ "runscript", Svcmd_RunScript_f, qfalse },
 	{ "use", Svcmd_Use_f, qfalse },
 	{ "wp_autogrid", Svcmd_WPAutoGrid_f, qfalse },
