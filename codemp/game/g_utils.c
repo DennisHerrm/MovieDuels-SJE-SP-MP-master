@@ -1661,6 +1661,19 @@ void g_kill_box(gentity_t* ent)
 		if (ent->r.ownerNum == hit->s.number)
 			continue;
 
+		// As SP: an NPC that spawns or is moved kills nothing that is dead already and nothing that is not
+		// solid, and a player does not kill an NPC a script has hidden. Without this a spawning NPC killed
+		// the stand-in a cutscene script had just removed (ns_streets, cinematic 16).
+		if (ent->s.eType == ET_NPC)
+		{
+			if (hit->health <= 0 || !(hit->r.contents & CONTENTS_BODY))
+				continue;
+		}
+		else if (hit->s.number >= MAX_CLIENTS && !(hit->r.contents & ent->r.contents))
+		{
+			continue;
+		}
+
 		G_Damage(hit, ent, ent, NULL, NULL,
 			100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
 	}
