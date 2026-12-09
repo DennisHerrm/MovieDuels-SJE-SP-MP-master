@@ -2196,6 +2196,8 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	// had been written into this field (NPC_ParseParms; SP keeps it in s.radius), so every sand creature had a turf of
 	// its own height, 24 units around its spawn point, and never reached anyone (the team, 2026-12-08).
 	newent->radius = ent->radius;
+	// As SP: the spawner's bounceCount holds AI flags for its NPC ("nodelay", SP_NPC_spawner)
+	newent->NPC->aiFlags |= ent->bounceCount;
 
 	for (int index = BSET_FIRST; index < NUM_BSETS; index++)
 	{
@@ -2800,6 +2802,13 @@ void SP_NPC_spawner(gentity_t* self)
 		if (G_SpawnInt("noExtraSounds", "0", &garbage))
 		{
 			self->r.svFlags |= SVF_NO_EXTRA_SOUNDS;
+		}
+		// As SP: "nodelay" on a Reborn or a cultist - he attacks at once, without the wait before a duel.
+		// (bounceCount goes into the spawned NPC's aiFlags, NPC_Spawn_Do; a map's "bouncecount" key is not for NPCs)
+		self->bounceCount = 0;
+		if (G_SpawnInt("nodelay", "0", &garbage))
+		{
+			self->bounceCount |= NPCAI_NO_JEDI_DELAY;
 		}
 	}
 

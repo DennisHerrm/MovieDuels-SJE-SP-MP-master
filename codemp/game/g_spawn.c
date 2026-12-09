@@ -151,6 +151,7 @@ field_t fields[] = {
 	{ "attackscript", FOFS(behaviorSet[BSET_ATTACK]), F_STRING }, //name of script to run
 	{ "awakescript", FOFS(behaviorSet[BSET_AWAKE]), F_STRING }, //name of script to run
 	{ "blockedscript", FOFS(behaviorSet[BSET_BLOCKED]), F_STRING }, //name of script to run
+	{ "bouncecount", FOFS(bounceCount), F_INT }, //SP's maps: how often a target_counter starts over (-1 = for ever)
 	{ "chunksize", FOFS(mass), F_FLOAT }, //for func_breakables
 	{ "classname", FOFS(classname), F_STRING },
 	{ "closetarget", FOFS(closetarget), F_STRING }, //for doors
@@ -225,6 +226,7 @@ field_t fields[] = {
 	{ "teamnodmg", FOFS(teamnodmg), F_INT },
 	{ "teamowner", FOFS(s.teamowner), F_INT },
 	{ "teamuser", FOFS(alliedTeam), F_INT },
+	{ "turfrange", FOFS(radius), F_FLOAT }, //SP's maps: how far a sand creature goes from where it was put
 	{ "usescript", FOFS(behaviorSet[BSET_USE]), F_STRING }, //name of script to run
 	{ "victoryscript", FOFS(behaviorSet[BSET_VICTORY]), F_STRING }, //name of script to run
 	{ "wait", FOFS(wait), F_FLOAT },
