@@ -880,7 +880,7 @@ static void SandCreature_CheckAlerts(void)
 	}
 }
 #else // MP keeps its own version of this function
-void SandCreature_CheckAlerts(void)
+static void SandCreature_CheckAlerts(void)
 {
 	if (!(NPCS.NPCInfo->scriptFlags & SCF_IGNORE_ALERTS))
 	{

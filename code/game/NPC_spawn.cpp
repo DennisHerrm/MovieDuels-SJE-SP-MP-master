@@ -309,7 +309,7 @@ static void G_ClassSetDontFlee(const gentity_t* self)
 
 extern void Vehicle_Register(gentity_t* ent);
 extern void RT_FlyStart(gentity_t* self);
-extern void SandCreature_ClearTimers();
+extern void SandCreature_ClearTimers(void);
 extern cvar_t* g_noAutoFollow;
 extern qboolean droideka_npc(const gentity_t* ent);
 
