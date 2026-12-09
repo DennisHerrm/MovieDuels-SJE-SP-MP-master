@@ -3455,6 +3455,15 @@ void func_usable_use(gentity_t* self, const gentity_t* other, gentity_t* activat
 	}
 	else
 	{
+		// As SP: going away opens the area portal, coming back (func_wait_return_solid) closes it again.
+		// Only the closing was here, so the second use counted the portal below zero and the server
+		// ended the game (cairn_bay: "r_light2" is used twice).
+		//NOTE: MUST do this BEFORE clearing contents, or you may not open the area portal!!!
+		if (!(self->spawnflags & 1))
+		{
+			//START_OFF doesn't effect area portals
+			trap->AdjustAreaPortalState((sharedEntity_t*)self, qtrue);
+		}
 		self->s.solid = 0;
 		self->r.contents = 0;
 		self->clipmask = 0;
