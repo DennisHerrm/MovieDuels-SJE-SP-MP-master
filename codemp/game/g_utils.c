@@ -2719,6 +2719,33 @@ qboolean G_CheckInSolid(gentity_t* self, const qboolean fix)
 	trap->Trace(&tr, self->r.currentOrigin, mins, self->r.maxs, end,
 		self->s.number, self->clipmask, qfalse, 0, 0);
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// A Mission: SP's check. Who starts in something solid stays where the map put him, and only one who hangs
+		// above the floor is set down on it. The nudging below takes whoever stands against his desk or a wall off
+		// his place: the jailer of doom_detention stood 15 units beside his controls, never got to them (his goal
+		// there is 4 units wide), and the cells stayed shut after the mind trick.
+		if (tr.allsolid || tr.startsolid)
+		{
+			return qtrue;
+		}
+		if (tr.fraction < 1.0f)
+		{
+			if (fix)
+			{
+				vec3_t neworg = { 0 };
+
+				VectorCopy(tr.endpos, neworg);
+				neworg[2] -= self->r.mins[2];
+				G_SetOrigin(self, neworg);
+				trap->LinkEntity((sharedEntity_t*)self);
+				return G_CheckInSolid(self, qfalse);
+			}
+			return qtrue;
+		}
+		return qfalse;
+	}
+
 	if (!tr.allsolid && !tr.startsolid && tr.fraction == 1.0f)
 	{
 		return qfalse; // not in solid
