@@ -1962,22 +1962,33 @@ void SP_target_play_music(gentity_t* self)
 
 static void Use_Secret(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
-	if (!activator || !activator->client)
-	{
-		trap->Error(ERR_DROP, "Error: Non-Player activated target_secret\n.");
-		return;
-	}
+	// (This ended the game with an error when something that is not a player fired it - a script, a breakable
+	// broken by an explosion. An SP map fires it from anything; the secret is then found without a name.)
+	const qboolean byClient = activator && activator->client ? qtrue : qfalse;
 
 	ent->count--;
 
-	trap->SendServerCommand(-1, va("cp \"%s^7 discovered a secret area.\n\"", activator->client->pers.netname));
-	G_Sound(activator, CHAN_AUTO, G_SoundIndex("sound/interface/secret_area"));
+	if (byClient)
+	{
+		trap->SendServerCommand(-1, va("cp \"%s^7 discovered a secret area.\n\"", activator->client->pers.netname));
+	}
+	else
+	{
+		trap->SendServerCommand(-1, "cp \"A secret area has been discovered.\n\"");
+	}
+	G_Sound(byClient ? activator : ent, CHAN_AUTO, G_SoundIndex("sound/interface/secret_area"));
+
+	if (ent->genericValue1 <= 0)
+	{
+		// the map does not say how many there are
+		return;
+	}
 
 	if (ent->count == 1)
 	{
 		trap->SendServerCommand(-1, "cp \"^1One secret remains.\n\"");
 	}
-	else if (!ent->count)
+	else if (ent->count <= 0)
 	{
 		trap->SendServerCommand(-1, "cp \"^1All secrets have been found!\n\"");
 		ent->use = 0;
