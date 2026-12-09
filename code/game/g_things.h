@@ -17,6 +17,8 @@ void G_ThingsReset();
 thingKind_t G_ThingKind(const gentity_t* ent);
 void G_ThingMiddle(const gentity_t* ent, vec3_t middle);
 qboolean G_ThingClaim(gentity_t* ent);
+qboolean G_ThingPushable(const gentity_t* ent, const gentity_t* pusher);
+qboolean G_ThingPushed(gentity_t* ent, const gentity_t* pusher);
 qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to);
 qboolean G_ThingTake(gentity_t* ent, const gentity_t* holder);
 qboolean G_ThingHoldGrip(gentity_t* ent, const gentity_t* holder, const vec3_t hand, const vec3_t dir, const vec3_t lift_to,

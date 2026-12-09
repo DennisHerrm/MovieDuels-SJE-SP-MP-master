@@ -44,6 +44,9 @@ constexpr float THING_HOLD_PULL = 8.0f; // 1 / s: how fast a held thing goes to 
 constexpr float THING_HOLD_SPEED = 500.0f;
 constexpr float THING_MAX_SPEED = 1500.0f;
 constexpr int THING_STACK_MAX = 12; // a thing and what stands on it, moved as one
+constexpr int THING_THROWN_TIME = 1500; // ms after a push out of a hand in which no grip takes the thing
+constexpr float THING_PUSH_SPEED = 600.0f; // units / s: the most a force push or pull gives a thing
+constexpr float THING_PULL_STOP = 48.0f; // a pulled thing comes to a stop this far in front of the one who pulled
 
 struct thing_t
 {
@@ -62,6 +65,8 @@ struct thing_t
 	int soundTime;
 	int rideEnt; // the lift, the platform it stands on (ENTITYNUM_NONE: none)
 	vec3_t rideOrg; // where that was a frame ago
+	int thrownTime; // pushed out of a hand: it flies, no grip takes it before this time
+	int looseTime; // pushed or pulled: what lands on it before this time is not carried along
 };
 
 static thing_t s_things[MAX_GENTITIES];
@@ -761,6 +766,10 @@ qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
 		return qfalse;
 	}
 	thing_t* t = &s_things[ent->s.number];
+	if (t->thrownTime > level.time)
+	{
+		return qfalse; // pushed out of a hand a moment ago: it flies
+	}
 	if (t->holder != ENTITYNUM_NONE && t->holder != holder->s.number)
 	{
 		if (level.time - t->holdTime <= THING_HOLD_TIMEOUT)
@@ -917,6 +926,49 @@ qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder)
 }
 
 // one game frame of a thing. qtrue: it was moved here, the frame's usual run of the entity is left out
+// What force push / pull gave it is limited: the toss goes by mass, and a crate whose mass comes from its size left at up
+// to 1500 units a second (pulled, it hit the one who pulled at that speed and blew up on him). Pulled, it is no faster than
+// lets it come down and slide to a stop a step in front of him (a pick-up item: at his feet). And for a moment it carries
+// nothing along: what lands on a thrown thing is not on a floor.
+static void Thing_Pushed(const gentity_t* ent, thing_t* t)
+{
+	if (ent->forcePushTime <= level.time)
+	{
+		return; // (not the Force: an explosion's toss)
+	}
+	t->looseTime = level.time + THING_THROWN_TIME;
+	if (t->vel[2] > 0.5f * THING_PUSH_SPEED)
+	{
+		t->vel[2] = 0.5f * THING_PUSH_SPEED;
+	}
+	float most = THING_PUSH_SPEED;
+	if (ent->forcePuller >= 0 && ent->forcePuller < ENTITYNUM_WORLD && g_entities[ent->forcePuller].inuse
+		&& g_entities[ent->forcePuller].client)
+	{
+		vec3_t to_him = {};
+		VectorSubtract(g_entities[ent->forcePuller].currentOrigin, ent->currentOrigin, to_him);
+		to_him[2] = 0.0f;
+		const float dist = VectorNormalize(to_him);
+		if (t->vel[0] * to_him[0] + t->vel[1] * to_him[1] > 0.0f)
+		{
+			// pulled
+			const float way = ent->s.eType == ET_ITEM ? dist : dist - THING_PULL_STOP - 0.5f * (ent->maxs[0] - ent->mins[0]);
+			const float air = t->vel[2] > 0.0f && g_gravity->value > 0.0f ? 2.0f * t->vel[2] / g_gravity->value : 0.0f;
+			const float stop = way > 0.0f ? THING_FRICTION * (sqrtf(air * air + 2.0f * way / THING_FRICTION) - air) : 0.0f;
+			if (stop < most)
+			{
+				most = stop;
+			}
+		}
+	}
+	const float speed = sqrtf(t->vel[0] * t->vel[0] + t->vel[1] * t->vel[1]);
+	if (speed > most)
+	{
+		t->vel[0] *= most / speed;
+		t->vel[1] *= most / speed;
+	}
+}
+
 // a model's script goes on while it is ours (its think - the fall the map gave it - does not: that is done here)
 static void Thing_ModelScript(gentity_t* ent)
 {
@@ -997,6 +1049,7 @@ qboolean G_ThingRun(gentity_t* ent)
 		{
 			// somebody else set it going (force push / pull, an explosion's toss)
 			EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+			Thing_Pushed(ent, t);
 			t->awake = qtrue;
 			t->grounded = qfalse;
 			t->groundEnt = ENTITYNUM_NONE;
@@ -1030,13 +1083,29 @@ qboolean G_ThingRun(gentity_t* ent)
 			return qtrue; // (a model's own think would drop it through the things under it)
 		}
 	}
-	else if (t->holder == ENTITYNUM_NONE && ent->s.pos.trType == TR_GRAVITY)
+	else if (ent->s.pos.trType == TR_GRAVITY || !VectorCompare(ent->s.pos.trDelta, t->vel))
 	{
-		// pushed or pulled again while it moved: the speed it was given
-		EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+		// pushed or pulled while it moved or was held (the force code adds to the speed in its trajectory; it makes the
+		// trajectory a fall only if the thing was at rest): out of the hand, with the speed it was given. What stood on
+		// it stays behind and falls.
+		if (t->holder != ENTITYNUM_NONE)
+		{
+			G_ThingLetGo(ent);
+			t->thrownTime = level.time + THING_THROWN_TIME; // (the grip that still reaches for it does not catch it in the air)
+		}
+		if (ent->s.pos.trType == TR_GRAVITY)
+		{
+			EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+		}
+		else
+		{
+			VectorCopy(ent->s.pos.trDelta, t->vel);
+		}
+		Thing_Pushed(ent, t);
 		t->grounded = qfalse;
 		t->groundEnt = ENTITYNUM_NONE;
 		t->quiet = 0;
+		Thing_WakeAbove(ent);
 	}
 
 	gentity_t* holder = nullptr;
@@ -1053,7 +1122,7 @@ qboolean G_ThingRun(gentity_t* ent)
 	// a model takes along what stands on it
 	int stack[THING_STACK_MAX] = {}, stack_contents[THING_STACK_MAX] = {};
 	stack[0] = ent->s.number;
-	const int stack_count = is_item ? 1 : Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
+	const int stack_count = is_item || t->looseTime > level.time ? 1 : Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
 
 	if (holder)
 	{
@@ -1366,6 +1435,19 @@ static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const ve
 	G_ThingMiddle(ent, middle);
 	gi.trace(&tr, eye, vec3_origin, vec3_origin, middle, self->s.number, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
 	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+}
+
+// Force Push and Force Pull reach what Force Grasp lifts: also a model of the map that does not fall by itself (a crate
+// that only stands there). Pushable: the force code lets it through. Pushed: from here on it is a model that falls, and
+// the force code's toss takes it as one. (Who may lift may push: the others move only what moves already.)
+qboolean G_ThingPushable(const gentity_t* ent, const gentity_t* pusher)
+{
+	return G_ThingKind(ent) == THING_PROP && Thing_MayHold(pusher) ? qtrue : qfalse;
+}
+
+qboolean G_ThingPushed(gentity_t* ent, const gentity_t* pusher)
+{
+	return G_ThingPushable(ent, pusher) && G_ThingClaim(ent) ? qtrue : qfalse;
 }
 
 // the thing nearest to where 'self' looks (within about 12 degrees, within 'range' of his eyes, in his sight)

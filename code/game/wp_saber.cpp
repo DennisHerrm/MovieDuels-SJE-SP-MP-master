@@ -26586,7 +26586,7 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 				}
 			}
 		}
-		if (ent->s.eType != ET_ITEM && ent->e_ThinkFunc != thinkF_G_RunObject)
+		if (ent->s.eType != ET_ITEM && ent->e_ThinkFunc != thinkF_G_RunObject && !G_ThingPushable(ent, self))
 		{
 			if (ent->s.eFlags & EF_NODRAW)
 			{
@@ -28349,7 +28349,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 				}
 				else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 					|| push_target[x]->s.eType == ET_ITEM
-					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) ==
+					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) ==
 					0)
 				{
 					//general object, toss it
@@ -30074,7 +30074,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 				}
 				else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 					|| push_target[x]->s.eType == ET_ITEM
-					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) ==
+					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) ==
 					0)
 				{
 					//general object, toss it
@@ -32153,7 +32153,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					}
 					else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 						|| push_target[x]->s.eType == ET_ITEM
-						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname)
+						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname)
 						== 0)
 					{
 						//general object, toss it
@@ -33206,7 +33206,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					}
 					else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 						|| push_target[x]->s.eType == ET_ITEM
-						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname)
+						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname)
 						== 0)
 					{
 						//general object, toss it
@@ -34380,7 +34380,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 			}
 			else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 				|| push_target[x]->s.eType == ET_ITEM
-				|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) == 0)
+				|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) == 0)
 			{
 				//general object, toss it
 				vec3_t push_dir = {}, kvel = {};

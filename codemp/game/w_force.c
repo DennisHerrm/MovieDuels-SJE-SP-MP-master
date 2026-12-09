@@ -6802,9 +6802,9 @@ static qboolean ForceThrow_StaticIsForMe(const gentity_t* stat, const gentity_t*
 
 // SP's ForceThrow (wp_saber.cpp WP_ForceThrowable) also tosses the physics objects (a misc_model_breakable with
 // "gravity", taspir2's crates: think G_RunObject) and breaks glass. MP's filters let neither through (2026-12-07, Missions)
-static qboolean ForceThrow_SPObject(const gentity_t* ent)
+static qboolean ForceThrow_SPObject(const gentity_t* ent, const gentity_t* self)
 {
-	return ent->think == G_RunObject || ent->r.svFlags & SVF_GLASS_BRUSH ? qtrue : qfalse;
+	return ent->think == G_RunObject || G_ThingPushable(ent, self) || ent->r.svFlags & SVF_GLASS_BRUSH ? qtrue : qfalse;
 }
 
 void ForceThrow(gentity_t* self, qboolean pull)
@@ -7369,7 +7369,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 											/*F_PUSH*/) && !(ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 										{
 											//not a force-usable func_static
-											if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
+											if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent, self))
 											{
 												//not a limb
 												continue;
@@ -7532,7 +7532,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 												&& !(ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 											{
 												//not a force-usable func_static
-												if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
+												if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent, self))
 												{
 													//not a limb
 													continue;
@@ -7742,7 +7742,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 										ent->spawnflags & 2) || ent->spawnflags & 32/*SOLITARY*/)
 									{
 										//not a force-usable func_static
-										if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent))
+										if (Q_stricmp("limb", ent->classname) && (!g_limbPhysics.integer || Q_stricmp("playerlimb", ent->classname)) && !ForceThrow_SPObject(ent, self))
 										{
 											//not a limb
 											continue;
@@ -8449,7 +8449,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				VectorScale(glassDir, glassDamage, glassDir);
 				G_Damage(push_target[x], self, self, glassDir, glassTrace.endpos, (int)glassDamage, 0, MOD_UNKNOWN);
 			}
-			else if (push_target[x]->think == G_RunObject)
+			else if (push_target[x]->think == G_RunObject || G_ThingPushed(push_target[x], self))
 			{
 				// SP: a physics object is tossed away / drawn in by its mass; with push 3, at the enemy in front
 				gentity_t* object = push_target[x];
