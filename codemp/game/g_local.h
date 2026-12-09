@@ -80,6 +80,7 @@ extern vec3_t gPainPoint;
 
 // gentity->flags
 #define	FL_GODMODE				0x00000010
+#define FL_NO_SABER_RETURN		0x00000040	// script SET_NO_SABER_RETURN: an NPC's saber that lies on the floor is not pulled back (SP)
 #define	FL_NOTARGET				0x00000020
 #define	FL_TEAMSLAVE			0x00000400	// not the first on the team
 #define FL_NO_KNOCKBACK			0x00000800
@@ -106,6 +107,7 @@ extern vec3_t gPainPoint;
 #define FL_NO_IMPACT_DMG			0x08000000	// Will not take impact damage
 #define	FL_SABERDAMAGE_RESIST		0x10000000	// protected from all damage except lightsabers for 20% of the time
 #define FL_NOFORCE				    0x20000000
+#define FL_BLOCKPOINTMODE			0x40000000	// script SET_ENDLESS_BP: the block points are always full (SP)
 
 #define SABERTWEAK_INTERPOLATE			(0x0001u) // use SP style interpolation, also fix various small issues
 #define SABERTWEAK_PROLONGDAMAGE		(0x0002u) // allow damaging in wind-up and return animations
@@ -1198,6 +1200,8 @@ struct gclient_s
 	int repulseHoverEnd;		// FP_REPULSE: released, he floats on until this time (a moment after the blast), 0 = no
 	int repulseSaberHolster;	// FP_REPULSE: saberHolstered before the charge put it out, -1 = it was not on
 	int deadlySightNextTick;	// FP_DEADLYSIGHT: next damage tick
+
+	qboolean ruleGodMode;		// FL_GODMODE is on only by a rule (typing = chat protection, spawn protection); g_active.c takes it back
 };
 
 //animations
@@ -1471,6 +1475,11 @@ typedef struct level_locals_s
 	// Missions: target_gravity_change GLOBAL (JO doom_shields) sets the gravity for the rest of this map only
 	qboolean missionGravitySet;
 	float missionGravity;
+
+	// Missions: a script's SET_VADERBREATH / SET_VADERDAMAGEDBREATH (SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged,
+	// cleared with every map) - g_active.c G_ScriptVaderBreath
+	qboolean scriptVaderBreath;
+	qboolean scriptVaderBreathDamaged;
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);

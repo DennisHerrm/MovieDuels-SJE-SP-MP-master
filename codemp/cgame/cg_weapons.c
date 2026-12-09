@@ -2524,7 +2524,9 @@ void CG_Weapon_f(void)
 	{
 		if (cg.snap->ps.weaponTime < 1)
 		{
-			if (!cg.snap->ps.saberHolstered && CG_WeaponSelectable(WP_MELEE))
+			// SP: while any blade is on, the saber key takes the fists - also with only one of two sabers lit, or one of
+			// a staff's blades (saberHolstered 1; here that turned the other blade off as well). All off: both on.
+			if (cg.snap->ps.saberHolstered != 2 && CG_WeaponSelectable(WP_MELEE))
 			{
 				num = WP_MELEE;
 

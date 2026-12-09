@@ -861,6 +861,7 @@ typedef enum {
 #define	EF2_HELD_BY_MONSTER		(1<<0)		// Being held by something, like a Rancor or a Wampa
 #define	EF2_USE_ALT_ANIM		(1<<1)		// For certain special runs/stands for creatures like the Rancor and Wampa whose runs/stands are conditional
 #define	EF2_ALERTED				(1<<2)		// For certain special anims, for Rancor: means you've had an enemy, so use the more alert stand
+#define	EF2_NO_ANGLES			EF2_ALERTED	// on any other NPC than the Rancor: script SET_NO_ANGLES, the anim alone poses him (BG_G2PlayerAngles)
 #define	EF2_GENERIC_NPC_FLAG	(1<<3)		// So far, used for Rancor...
 #define	EF2_FLYING				(1<<4)		// Flying FIXME: only used on NPCs doesn't *really* have to be passed over, does it?
 #define	EF2_HYPERSPACE			(1<<5)		// Used to both start the hyperspace effect on the predicted client and to let the vehicle know it can now jump into hyperspace (after turning to face the proper angle)

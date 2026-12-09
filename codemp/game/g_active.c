@@ -3052,7 +3052,7 @@ static void BotDelayedTauntReply(gentity_t* bot)
 // SP g_cmds.cpp G_SetTauntAnim, ported (taunt / bow / meditate / flourish / gloat / surrender / reload / combatstance).
 // MP mapping: saber on/off = ps.saberHolstered (with the saber's on/off sounds), taunt voice = EV_TAUNT (the cgame
 // picks the sound as SP's G_TauntSound does), NPC_class Vader/Desann/Tusken/Mando = the bot class, SP's
-// friendlyfaction FACTION_NEUTRAL branches never apply to players (SP players are FACTION_LIGHT), SP's holster
+// friendlyfaction FACTION_NEUTRAL (the player has it from his character's NPC file) = G_TauntIsNeutral, SP's holster
 // models are drawn by the MP cgame from saberHolstered.
 // ======================================================================
 static qboolean G_TauntIsVaderOrDesann(const gentity_t* ent)
@@ -3085,6 +3085,55 @@ static qboolean G_TauntIsMando(const gentity_t* ent)
 static qboolean G_TauntDualSabers(const gentity_t* ent)
 {
 	return ent->client->saber[1].model[0] ? qtrue : qfalse;
+}
+
+#include "g_neutralmodels.h"
+
+// SP: the character's NPC file says "friendlyfaction FACTION_NEUTRAL" - a fighter without force powers (Grievous, the
+// Praetorian Guards, the Purge Troopers ...), who taunts, flourishes and gloats the basic way whatever his saber style.
+// The SP player gets the faction with the character (playermodel); here the model stands for the character: the exact
+// model string, else its folder.
+static qboolean G_TauntIsNeutral(const gentity_t* ent)
+{
+	char userinfo[MAX_INFO_STRING] = { 0 }, model[MAX_QPATH] = { 0 }, folder[MAX_QPATH] = { 0 };
+	int n = 0;
+
+	if (ent->s.number < 0 || ent->s.number >= MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+	for (const char* s = Info_ValueForKey(userinfo, "model"); *s && n < (int)sizeof model - 1; s++)
+	{
+		if (Q_IsColorString(s))
+		{
+			s++;
+			continue;
+		}
+		model[n++] = *s;
+	}
+	model[n] = 0;
+	Q_strncpyz(folder, model, sizeof folder);
+	{
+		char* slash = strchr(folder, '/');
+		if (slash)
+		{
+			*slash = 0;
+		}
+	}
+	for (int pass = 0; pass < 2; pass++)
+	{
+		const char* wanted = pass == 0 ? model : folder;
+
+		for (int i = 0; i < (int)ARRAY_LEN(neutralModels); i++)
+		{
+			if (!Q_stricmp(neutralModels[i].model, wanted))
+			{
+				return neutralModels[i].neutral;
+			}
+		}
+	}
+	return qfalse;
 }
 
 // SP ps.SaberDeactivate() with the off sound of the saber that was on (second saber first)
@@ -3243,6 +3292,10 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL4);
 				}
 			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the basic taunt
+				G_TauntAnim(ent, SETANIM_TORSO, G_TauntEngageAnim(&flags));
+			}
 			else if (ent->client->saber[0].tauntAnim != -1)
 			{
 				anim = ent->client->saber[0].tauntAnim;
@@ -3367,6 +3420,12 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL2);
 				}
 			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the fast style's flourish on the upper body (the saber stays as it is)
+				G_TauntAnim(ent, SETANIM_TORSO, flags.isBenKenobi ? BOTH_SHOWOFF_FAST_BEN
+					: flags.isObiWanEP3 ? BOTH_SHOWOFF_FAST_OBI3
+					: flags.isKyloRen ? BOTH_SHOWOFF_FAST_REN : BOTH_SHOWOFF_FAST);
+			}
 			else if (ent->client->saber[0].flourishAnim != -1)
 			{
 				anim = ent->client->saber[0].flourishAnim;
@@ -3441,6 +3500,10 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 				{
 					G_TauntAnim(ent, SETANIM_TORSO, TORSO_HANDSIGNAL3);
 				}
+			}
+			else if (G_TauntIsNeutral(ent))
+			{// SP: no force powers, the basic gloat
+				G_TauntAnim(ent, SETANIM_TORSO, BOTH_VICTORY_FAST);
 			}
 			else if (ent->client->saber[0].gloatAnim != -1)
 			{
@@ -4351,6 +4414,11 @@ static void CG_BreathPuffsVader(gentity_t* ent)
 		return;
 	}
 
+	if (level.scriptVaderBreath || level.scriptVaderBreathDamaged)
+	{// SP: while a script has set its breath, the breath of normal play is off
+		return;
+	}
+
 	if (PM_CrouchAnim(client->ps.legsAnim) ||
 		PM_CrouchAnim(client->ps.torsoAnim) ||
 		PM_LungeAnim(client->ps.torsoAnim) ||
@@ -4402,6 +4470,73 @@ static void CG_BreathPuffsVader(gentity_t* ent)
 			client->VaderBreathTime = level.time + 6000; // every 6 seconds.
 		}
 	}
+}
+
+// Missions: a script's SET_VADERBREATH / SET_VADERDAMAGEDBREATH (SP CG_SetVaderBreath / CG_SetVaderBreathDamaged). While
+// a cutscene is shown, a Vader breathes every 4 seconds with the breath of his suit. SP knows its Vaders by their NPC
+// type; a player is one by his class.
+static void G_ScriptVaderBreath(gentity_t* ent, const qboolean damaged)
+{
+	gclient_t* client = ent->client;
+	const char* type = ent->NPC_type ? ent->NPC_type : "";
+	const qboolean sprinting = client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING
+		|| client->ps.PlayerEffectFlags & 1 << PEF_WEAPONSPRINTING ? qtrue : qfalse;
+	const qboolean isSuit = (ent->s.number < MAX_CLIENTS && client->pers.botclass == BCLASS_VADER)
+		|| !Q_stricmp(type, "md_vader") || !Q_stricmp(type, "md_vader_ep3") || !Q_stricmp(type, "md_vader_tv")
+		|| !Q_stricmp(type, "md_vader_anh") || !Q_stricmp(type, "md_vader_ds") || !Q_stricmp(type, "md_vad_vr") ? qtrue : qfalse;
+	const qboolean isTfu = !Q_stricmp(type, "md_vad_tfu") ? qtrue : qfalse;
+	const qboolean isBattleWorn = !Q_stricmp(type, "md_vader_bw") || !Q_stricmp(type, "md_vad2_tfu") ? qtrue : qfalse;
+	const char* sound = NULL;
+
+	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera)
+	{
+		return;
+	}
+
+	if (PM_CrouchAnim(client->ps.legsAnim) ||
+		PM_CrouchAnim(client->ps.torsoAnim) ||
+		PM_LungeAnim(client->ps.torsoAnim) ||
+		PM_RollingAnim(client->ps.legsAnim))
+	{
+		return;
+	}
+
+	if (damaged)
+	{
+		if (isSuit || isTfu)
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath3.mp3";
+		}
+		else if (isBattleWorn)
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath4.mp3";
+		}
+	}
+	else if (isSuit)
+	{
+		if (ent->health <= client->ps.stats[STAT_MAX_HEALTH] / 3)
+		{
+			sound = "sound/chars/darthvader/breath3.mp3";
+		}
+		else
+		{
+			sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath1.mp3";
+		}
+	}
+	else if (isTfu)
+	{
+		sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath2.mp3";
+	}
+	else if (isBattleWorn)
+	{
+		sound = sprinting ? "sound/chars/darthvader/vader_fast_breath.mp3" : "sound/chars/darthvader/breath3.mp3";
+	}
+
+	if (sound)
+	{
+		G_Sound(ent, CHAN_VOICE, G_SoundIndex(sound));
+	}
+	client->VaderBreathTime = level.time + 4000; // (in a cutscene: every 4 seconds)
 }
 
 /*
@@ -4893,6 +5028,14 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		CG_BreathPuffsVader(ent);
 	}
+	if (level.scriptVaderBreath)
+	{
+		G_ScriptVaderBreath(ent, qfalse);
+	}
+	if (level.scriptVaderBreathDamaged)
+	{
+		G_ScriptVaderBreath(ent, qtrue);
+	}
 
 	// sanity check the command time to prevent speedup cheating
 	if (ucmd->serverTime > level.time + 200)
@@ -4967,20 +5110,30 @@ static void ClientThink_real(gentity_t* ent)
 		if (ent->client->invulnerableTimer <= level.time)
 		{
 			ent->client->ps.eFlags &= ~EF_INVULNERABLE;
-			if (ent->flags & FL_GODMODE)
+			if (ent->flags & FL_GODMODE && client->ruleGodMode)
 			{
 				ent->flags &= ~FL_GODMODE;
+				client->ruleGodMode = qfalse;
 			}
 		}
 	}
 
+	// Chat protection: a player who is typing cannot be hurt. The rule takes away only what a rule has given
+	// (ruleGodMode: typing, or the spawn protection's flag, which goes at the next think as it always did). It used to
+	// clear FL_GODMODE of everyone not typing, every frame - players and NPCs - so the god cheat, a script's
+	// SET_INVINCIBLE (the missions protect players and NPCs with it) and the pazaak table never held.
 	if (client->ps.eFlags & EF_TALK)
 	{
-		ent->flags |= FL_GODMODE;
+		if (!(ent->flags & FL_GODMODE))
+		{
+			ent->flags |= FL_GODMODE;
+			client->ruleGodMode = qtrue;
+		}
 	}
-	else
+	else if (client->ruleGodMode)
 	{
 		ent->flags &= ~FL_GODMODE;
+		client->ruleGodMode = qfalse;
 	}
 
 	if (ent && ent->s.eType != ET_NPC)
@@ -5642,7 +5795,11 @@ static void ClientThink_real(gentity_t* ent)
 					if (!(ent->r.svFlags & SVF_BOT))
 					{
 						client->ps.powerups[PW_INVINCIBLE] = level.time + g_spawnInvulnerability.integer;
-						ent->flags |= FL_GODMODE;
+						if (!(ent->flags & FL_GODMODE))
+						{
+							ent->flags |= FL_GODMODE;
+							ent->client->ruleGodMode = qtrue; // (the rule in ClientThink_real takes it back)
+						}
 					}
 
 					client->ps.eFlags |= EF_INVULNERABLE;

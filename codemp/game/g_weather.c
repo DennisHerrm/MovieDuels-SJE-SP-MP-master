@@ -428,24 +428,21 @@ static void G_WeatherUsage(const gentity_t* ent)
 
 /*
 =================
-G_WeatherCommand_f
+G_WeatherSetWord
 
-"weather <type>" from the server console (ent NULL) or a client (g_cmds.c, which checks it is allowed).
-The named types keep their old meaning (sand = wind + sand, fog = heavyrainfog), numbers are the menu's presets.
+The server weather for one word of the "weather" command ("clear", "default", "rain", "2" ...); qfalse when the word is
+no weather. The named types keep their old meaning (sand = wind + sand, fog = heavyrainfog), numbers are the menu's
+presets. Also what a mission script's weather change sets (g_ICARUScb.c, SET_CONSOLE_COMMAND).
 =================
 */
-void G_WeatherCommand_f(const gentity_t* ent)
+qboolean G_WeatherSetWord(const char* arg)
 {
-	char arg[MAX_TOKEN_CHARS] = { 0 };
 	const char* commands[G_WEATHER_MAX_COMMANDS] = { 0 };
 	int num = 0;
 
-	trap->Argv(1, arg, sizeof arg);
-
-	if (!arg[0])
+	if (!arg || !arg[0])
 	{
-		G_WeatherUsage(ent);
-		return;
+		return qfalse;
 	}
 
 	if (!Q_stricmp(arg, "clear") || !Q_stricmp(arg, "none") || !Q_stricmp(arg, "off") || !strcmp(arg, "0"))
@@ -499,13 +496,33 @@ void G_WeatherCommand_f(const gentity_t* ent)
 		const char* command = G_WeatherCommandForWord(arg);
 		if (!command)
 		{
-			G_WeatherUsage(ent);
-			return;
+			return qfalse;
 		}
 		commands[num++] = command;
 	}
 
 	G_SetWeather(commands, num, qtrue);
+	return qtrue;
+}
+
+/*
+=================
+G_WeatherCommand_f
+
+"weather <type>" from the server console (ent NULL) or a client (g_cmds.c, which checks it is allowed).
+=================
+*/
+void G_WeatherCommand_f(const gentity_t* ent)
+{
+	char arg[MAX_TOKEN_CHARS] = { 0 };
+
+	trap->Argv(1, arg, sizeof arg);
+
+	if (!G_WeatherSetWord(arg))
+	{
+		G_WeatherUsage(ent);
+		return;
+	}
 
 	if (ent)
 	{
