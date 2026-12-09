@@ -3751,10 +3751,17 @@ qboolean NPC_AddMissingParms(const char* npc_name)
 	static const char* folders[] = { NPC_SP_FOLDERS };
 	static char npcMissingListBuf[16384];
 	int i = 0, k = 0;
+	const char* sp_name = npc_name; // its name in SP's files
 
 	if (!npc_name || !npc_name[0] || !Q_stricmp(npc_name, "random"))
 	{
 		return qfalse;
+	}
+	if (!Q_stricmp(npc_name, "mouse_sp"))
+	{
+		// SP's mouse droid: NPC_MP_FOLDER's own "mouse" is a Reborn with a red saber, and it has no mouse droid
+		// (NPC_spawn.c NPC_MouseType)
+		sp_name = "mouse";
 	}
 	for (i = 0; i < npcNumMissing; i++)
 	{
@@ -3802,7 +3809,7 @@ qboolean NPC_AddMissingParms(const char* npc_name)
 				{
 					break;
 				}
-				if (Q_stricmp(token, npc_name))
+				if (Q_stricmp(token, sp_name))
 				{
 					SkipBracedSection(&p, 0);
 					continue;
@@ -3902,7 +3909,7 @@ void NPC_PrecacheByClassName(const char* type)
 	{
 		NPC_Gonk_Precache();
 	}
-	else if (!Q_stricmp("mouse", type))
+	else if (!Q_stricmp("mouse", type) || !Q_stricmp("mouse_sp", type))
 	{
 		NPC_Mouse_Precache();
 	}
