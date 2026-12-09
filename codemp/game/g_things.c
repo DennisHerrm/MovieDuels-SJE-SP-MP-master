@@ -49,6 +49,7 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_CARRY_MIN 128.0f // level 3: carried no nearer to the hand than this, and no further than that
 #define THING_CARRY_MAX 256.0f
 #define THING_HOME_TIME 30000 // ms after it was last moved a map's item is back in its place
+#define THING_STACK_MAX 12 // a thing and what stands on it, moved as one
 #define THING_SIGHT_MASK (MASK_OPAQUE | CONTENTS_SOLID)
 
 typedef struct thing_s
@@ -67,16 +68,22 @@ typedef struct thing_s
 	int quiet; // frames it has hardly moved
 	int checkTime; // at rest: the next look under it
 	int soundTime;
+	int rideEnt; // the lift, the platform it stands on (ENTITYNUM_NONE: none)
+	vec3_t rideOrg; // where that was a frame ago
 } thing_t;
 
 static thing_t s_things[MAX_GENTITIES];
 static int s_holds[MAX_GENTITIES]; // by holder: the thing he holds + 1
+static byte s_aside[MAX_GENTITIES]; // for the moment no obstacle to a trace: the things that are moved together
+
+static void Thing_ItemHomeTimer(gentity_t* ent);
 
 // a new map: nothing is known any more
 void G_ThingsReset(void)
 {
 	memset(s_things, 0, sizeof s_things);
 	memset(s_holds, 0, sizeof s_holds);
+	memset(s_aside, 0, sizeof s_aside);
 }
 
 static thing_t* Thing_Get(const gentity_t* ent)
@@ -255,7 +262,8 @@ static void Thing_Trace(trace_t* tr, gentity_t* ent, const vec3_t from, const ve
 		const thing_t* ot = NULL;
 		float top = 0.0f, f = 0.0f;
 		vec3_t at = { 0 };
-		if (other == ent || !other->inuse || other->r.contents & Thing_Mask(ent) || G_ThingKind(other) == THING_NONE)
+		if (other == ent || !other->inuse || s_aside[other->s.number] || other->r.contents & Thing_Mask(ent)
+			|| G_ThingKind(other) == THING_NONE)
 		{
 			continue;
 		}
@@ -352,7 +360,21 @@ qboolean G_ThingClaim(gentity_t* ent)
 	t->stamp = ent->freetime;
 	t->holder = ENTITYNUM_NONE;
 	t->groundEnt = ENTITYNUM_NONE;
+	t->rideEnt = ENTITYNUM_NONE;
 	t->checkTime = level.time + THING_CHECK_TIME;
+	if (ent->s.pos.trType == TR_STATIONARY)
+	{
+		// what it stands on (a lift?)
+		trace_t tr = { 0 };
+		vec3_t below = { 0 };
+		VectorCopy(ent->r.currentOrigin, below);
+		below[2] -= 1.0f;
+		Thing_Trace(&tr, ent, ent->r.currentOrigin, below);
+		if (tr.fraction < 1.0f && !tr.startsolid)
+		{
+			t->groundEnt = tr.entityNum;
+		}
+	}
 	return qtrue;
 }
 
@@ -395,6 +417,200 @@ static void Thing_WakeAbove(const gentity_t* ent, const int depth)
 			}
 		}
 	}
+}
+
+// set going without losing its footing: what is carried, what rides
+static void Thing_Stir(thing_t* t)
+{
+	if (!t->awake)
+	{
+		t->awake = qtrue;
+		t->grounded = qtrue; // (it was at rest: on something)
+		VectorClear(t->vel);
+	}
+	t->quiet = 0;
+}
+
+// What stands on 'ent', and on that, and so on: their numbers go into 'list' after the 'count' it holds already. A
+// model carries what stands on it; a pick-up item carries nothing.
+static int Thing_Riders(const gentity_t* ent, int* list, int count, const int most, const int depth)
+{
+	int entity_list[64] = { 0 };
+	vec3_t box_min = { 0 }, box_max = { 0 };
+	int num = 0, e = 0, k = 0;
+	const float top = ent->r.currentOrigin[2] + ent->r.maxs[2];
+
+	if (ent->s.eType == ET_ITEM || depth > 8)
+	{
+		return count;
+	}
+	VectorAdd(ent->r.currentOrigin, ent->r.mins, box_min);
+	VectorAdd(ent->r.currentOrigin, ent->r.maxs, box_max);
+	box_min[2] = top - 1.0f;
+	box_max[2] = top + 2.0f;
+	num = trap->EntitiesInBox(box_min, box_max, entity_list, 64);
+	for (e = 0; e < num && count < most; e++)
+	{
+		gentity_t* other = &g_entities[entity_list[e]];
+		const thing_t* ot = NULL;
+		const float bottom = other->r.currentOrigin[2] + other->r.mins[2];
+		if (other == ent || bottom < top - 2.0f || bottom > top + 2.0f || G_ThingKind(other) == THING_NONE)
+		{
+			continue;
+		}
+		if (other->r.currentOrigin[0] + other->r.maxs[0] <= box_min[0] + 0.5f
+			|| other->r.currentOrigin[0] + other->r.mins[0] >= box_max[0] - 0.5f
+			|| other->r.currentOrigin[1] + other->r.maxs[1] <= box_min[1] + 0.5f
+			|| other->r.currentOrigin[1] + other->r.mins[1] >= box_max[1] - 0.5f)
+		{
+			continue; // beside it
+		}
+		for (k = 0; k < count && list[k] != other->s.number; k++)
+		{
+		}
+		if (k < count || !G_ThingClaim(other))
+		{
+			continue;
+		}
+		ot = &s_things[other->s.number];
+		if (ot->holder != ENTITYNUM_NONE || (ot->awake && !ot->grounded))
+		{
+			continue; // in somebody's grip, or in the air
+		}
+		list[count++] = other->s.number;
+		count = Thing_Riders(other, list, count, most, depth + 1);
+	}
+	return count;
+}
+
+// the things of 'list' out of the way of a trace, and back
+static void Thing_Aside(const int* list, const int count, int* contents, const qboolean aside)
+{
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* ent = &g_entities[list[i]];
+		if (aside)
+		{
+			contents[i] = ent->r.contents;
+			ent->r.contents = 0;
+			s_aside[list[i]] = 1;
+		}
+		else
+		{
+			ent->r.contents = contents[i];
+			s_aside[list[i]] = 0;
+		}
+	}
+}
+
+// How much of 'move' can the things of 'list' go, all of them? (They are set aside: they do not stop each other.)
+static float Thing_StackRoom(const int* list, const int count, const vec3_t move)
+{
+	float room = 1.0f;
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		const gentity_t* ent = &g_entities[list[i]];
+		trace_t tr = { 0 };
+		vec3_t to = { 0 };
+		VectorAdd(ent->r.currentOrigin, move, to);
+		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
+		if (!tr.allsolid && tr.fraction < room)
+		{
+			room = tr.fraction;
+		}
+	}
+	return room;
+}
+
+// the things of 'list' go by 'move', each as far as it can (set aside still; shown when they are back)
+static void Thing_StackGo(const int* list, const int count, const vec3_t move)
+{
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* ent = &g_entities[list[i]];
+		trace_t tr = { 0 };
+		vec3_t to = { 0 };
+		VectorAdd(ent->r.currentOrigin, move, to);
+		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
+		if (!tr.allsolid)
+		{
+			VectorCopy(tr.endpos, ent->r.currentOrigin);
+		}
+	}
+}
+
+static void Thing_StackShow(const int* list, const int count)
+{
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		gentity_t* ent = &g_entities[list[i]];
+		Thing_Stir(&s_things[list[i]]);
+		Thing_ItemHomeTimer(ent);
+		Thing_Show(ent);
+	}
+}
+
+// A thing that stands on a lift, a platform, a door goes with it, and what stands on the thing too. (The game's movers
+// push players and pick-up items only: the lift went through a crate and left it behind.) qtrue: it was moved.
+static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
+{
+	int stack[THING_STACK_MAX] = { 0 }, contents[THING_STACK_MAX] = { 0 }, count = 0, mover_contents = 0;
+	gentity_t* mover = NULL;
+	vec3_t move = { 0 };
+	float room = 0.0f;
+
+	if (t->groundEnt < 0 || t->groundEnt >= ENTITYNUM_WORLD || t->holder != ENTITYNUM_NONE || (t->awake && !t->grounded))
+	{
+		t->rideEnt = ENTITYNUM_NONE;
+		return qfalse;
+	}
+	mover = &g_entities[t->groundEnt];
+	if (!mover->inuse || mover->s.eType != ET_MOVER)
+	{
+		t->rideEnt = ENTITYNUM_NONE;
+		return qfalse;
+	}
+	if (t->rideEnt != t->groundEnt)
+	{
+		t->rideEnt = t->groundEnt;
+		VectorCopy(mover->r.currentOrigin, t->rideOrg);
+		return qfalse;
+	}
+	VectorSubtract(mover->r.currentOrigin, t->rideOrg, move);
+	VectorCopy(mover->r.currentOrigin, t->rideOrg);
+	if (VectorCompare(move, vec3_origin))
+	{
+		return qfalse;
+	}
+	stack[0] = ent->s.number;
+	count = Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
+	Thing_Aside(stack, count, contents, qtrue);
+	mover_contents = mover->r.contents;
+	mover->r.contents = 0;
+	room = Thing_StackRoom(stack, count, move);
+	if (room > 0.0f)
+	{
+		VectorScale(move, room, move);
+		Thing_StackGo(stack, count, move);
+	}
+	mover->r.contents = mover_contents;
+	Thing_Aside(stack, count, contents, qfalse);
+	Thing_StackShow(stack, count);
+	if (room < 1.0f && ent->takedamage)
+	{
+		// it cannot go on with the lift: caught between it and what is over it, it breaks
+		trace_t tr = { 0 };
+		trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, ent->r.currentOrigin, ent->s.number, mover->r.contents, qfalse, 0, 0);
+		if (tr.startsolid && tr.entityNum == mover->s.number)
+		{
+			G_Damage(ent, mover, mover, NULL, ent->r.currentOrigin, 9999, 0, MOD_CRUSH);
+		}
+	}
+	return qtrue;
 }
 
 static void Thing_Sleep(gentity_t* ent, thing_t* t)
@@ -510,7 +726,10 @@ qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
 	}
 	if (t->holder == ENTITYNUM_NONE)
 	{
-		Thing_WakeAbove(ent, 0); // what stood on it stays behind
+		if (ent->s.eType == ET_ITEM)
+		{
+			Thing_WakeAbove(ent, 0); // what lay on an item stays behind (a model takes along what stands on it)
+		}
 		t->holdDist = 0.0f;
 		VectorCopy(ent->r.currentOrigin, t->holdFrom);
 	}
@@ -735,6 +954,7 @@ qboolean G_ThingRun(gentity_t* ent)
 	qboolean is_item = qfalse;
 	vec3_t old_origin = { 0 };
 	int bump = 0;
+	int stack[THING_STACK_MAX] = { 0 }, stack_contents[THING_STACK_MAX] = { 0 }, stack_count = 1;
 
 	if (!g_thingPhysics.integer || ent->client)
 	{
@@ -789,6 +1009,11 @@ qboolean G_ThingRun(gentity_t* ent)
 	}
 	is_item = ent->s.eType == ET_ITEM ? qtrue : qfalse;
 
+	if (!is_item && Thing_Ride(ent, t) && (!ent->inuse || G_ThingKind(ent) == THING_NONE))
+	{
+		return qtrue; // (crushed)
+	}
+
 	if (!t->awake)
 	{
 		if (ent->s.pos.trType == TR_GRAVITY)
@@ -812,6 +1037,10 @@ qboolean G_ThingRun(gentity_t* ent)
 			if (tr.fraction >= 1.0f && !tr.startsolid && !tr.allsolid && g_gravity.value > 0)
 			{
 				Thing_Wake(ent, t); // its support is gone
+			}
+			else if (tr.fraction < 1.0f && !tr.startsolid)
+			{
+				t->groundEnt = tr.entityNum;
 			}
 		}
 		if (!t->awake)
@@ -843,11 +1072,21 @@ qboolean G_ThingRun(gentity_t* ent)
 		}
 	}
 
+	// a model takes along what stands on it
+	stack[0] = ent->s.number;
+	stack_count = is_item ? 1 : Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
+
 	if (holder)
 	{
-		// to where the holder wants it, the heavier the slower
+		// to where the holder wants it, the heavier the slower (all of the stack weighs)
 		vec3_t want = { 0 };
-		float most = THING_HOLD_SPEED * 100.0f / Thing_Mass(ent), speed = 0.0f;
+		float mass = Thing_Mass(ent), most = 0.0f, speed = 0.0f;
+		int rider = 0;
+		for (rider = 1; rider < stack_count; rider++)
+		{
+			mass += Thing_Mass(&g_entities[stack[rider]]);
+		}
+		most = THING_HOLD_SPEED * 100.0f / mass;
 		VectorSubtract(t->holdTo, ent->r.currentOrigin, want);
 		VectorScale(want, THING_HOLD_PULL, want);
 		most = most > THING_HOLD_SPEED ? THING_HOLD_SPEED : most < 150.0f ? 150.0f : most;
@@ -892,6 +1131,7 @@ qboolean G_ThingRun(gentity_t* ent)
 	// the move, in up to three pieces: stopped by a floor, turned by a wall
 	VectorCopy(ent->r.currentOrigin, old_origin);
 	left = frame;
+	Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qtrue); // (what stands on it does not stop it)
 	for (bump = 0; bump < 3 && left > 0.0f; bump++)
 	{
 		vec3_t to = { 0 };
@@ -943,6 +1183,7 @@ qboolean G_ThingRun(gentity_t* ent)
 				DoImpact(ent, other, !(tr.surfaceFlags & SURF_NODAMAGE) && into >= 400.0f ? qtrue : qfalse);
 				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
 				{
+					Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
 					return qtrue; // it broke (the next frame clears up)
 				}
 			}
@@ -951,6 +1192,7 @@ qboolean G_ThingRun(gentity_t* ent)
 				ent->touch(ent, other, &tr);
 				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
 				{
+					Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
 					return qtrue;
 				}
 			}
@@ -994,6 +1236,50 @@ qboolean G_ThingRun(gentity_t* ent)
 		if (away < 2.0f)
 		{
 			VectorMA(t->vel, 2.0f - away, tr.plane.normal, t->vel);
+		}
+	}
+
+	if (stack_count > 1)
+	{
+		// what stands on it goes with it
+		vec3_t move = { 0 };
+		qboolean moved = qfalse;
+		VectorSubtract(ent->r.currentOrigin, old_origin, move);
+		if (!VectorCompare(move, vec3_origin))
+		{
+			const int own_contents = ent->r.contents;
+			float room = 0.0f;
+			ent->r.contents = 0;
+			room = Thing_StackRoom(stack + 1, stack_count - 1, move);
+			if (room < 1.0f && (holder || move[2] > 0.0f))
+			{
+				// held, or on its way up: the stack is one - where what stands on it cannot go, it cannot go
+				trace_t tr = { 0 };
+				vec3_t to = { 0 };
+				VectorMA(old_origin, room, move, to);
+				trap->Trace(&tr, old_origin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
+				if (tr.allsolid)
+				{
+					VectorCopy(old_origin, ent->r.currentOrigin);
+				}
+				else
+				{
+					VectorCopy(tr.endpos, ent->r.currentOrigin);
+				}
+				VectorSubtract(ent->r.currentOrigin, old_origin, move);
+				if (!holder && t->vel[2] > 0.0f)
+				{
+					t->vel[2] = 0.0f;
+				}
+			}
+			Thing_StackGo(stack + 1, stack_count - 1, move);
+			ent->r.contents = own_contents;
+			moved = qtrue;
+		}
+		Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
+		if (moved)
+		{
+			Thing_StackShow(stack + 1, stack_count - 1);
 		}
 	}
 
