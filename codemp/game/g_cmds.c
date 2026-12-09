@@ -4346,6 +4346,12 @@ static void Cmd_SetViewpos_f(gentity_t* ent)
 	angles[YAW] = atof(buffer);
 
 	TeleportPlayer(ent, origin, angles);
+
+	// The command puts the player exactly there, as in SP. TeleportPlayer throws him out at 400 units a
+	// second like a teleporter does: he landed about 150 units past the place that was asked for.
+	VectorClear(ent->client->ps.velocity);
+	ent->client->ps.pm_time = 0;
+	ent->client->ps.pm_flags &= ~PMF_TIME_KNOCKBACK;
 }
 
 void G_LeaveVehicle(gentity_t* ent, const qboolean con_check)
