@@ -2337,6 +2337,7 @@ void CG_LoadDeferredPlayers(void);
 // cg_events.c
 //
 void CG_CheckEvents(centity_t* cent);
+int CG_EventParmFromNet(int event, int eventParm);
 const char* CG_PlaceString(int rank);
 void CG_EntityEvent(centity_t* cent, vec3_t position);
 void CG_PainEvent(centity_t* cent, int health);
