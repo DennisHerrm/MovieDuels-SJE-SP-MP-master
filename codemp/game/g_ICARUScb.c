@@ -10780,6 +10780,14 @@ static int mission_gather_time; // (below)
 static gentity_t* G_MissionLead(void);
 static void G_MissionIntroLevelStart(void); // (below: the map's intro, g_missionSkipIntro)
 
+static qboolean mission_replay_start; // g_missionReplay as this map start found it (mission_replay: only with a first cutscene on record)
+
+// this map start goes back to a checkpoint / restarts the same mission (g_target.c G_MissionLateStart)
+qboolean G_MissionIsReplay(void)
+{
+	return mission_replay_start;
+}
+
 // at the map start (g_spawn.c): a replay keeps g_missionCutsceneSeen, any other map start forgets it
 void G_MissionCutsceneLevelStart(void)
 {
@@ -10789,6 +10797,7 @@ void G_MissionCutsceneLevelStart(void)
 	mission_replay_skip[0] = 0;
 	mission_replay_restore = 0;
 	mission_replay = trap->Cvar_VariableIntegerValue("g_missionReplay") ? qtrue : qfalse;
+	mission_replay_start = mission_replay;
 	trap->Cvar_Set("g_missionReplay", "0");
 
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);

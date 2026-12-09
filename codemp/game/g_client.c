@@ -8349,9 +8349,20 @@ spawn_done:
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
-		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout)
+		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout).
+		// Not if the map starts again for him (its first player came late): it waits for his spawn in that start.
 		extern void G_MissionApplyLoadout(gentity_t * ent);
-		G_MissionApplyLoadout(ent);
+		extern qboolean G_MissionLateStart(const gentity_t * ent);
+		if (!G_MissionLateStart(ent))
+		{
+			G_MissionApplyLoadout(ent);
+		}
+		else
+		{
+			// (the frame or two until that restart: nothing of the map as it is now hurts him - ns_hideout's start spot
+			// is over the crusher by then, he died in the client frame below)
+			ent->takedamage = qfalse;
+		}
 	}
 
 	// run a client frame to drop exactly to the floor,

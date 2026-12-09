@@ -1374,6 +1374,71 @@ void G_MissionRestartThink(void)
 	trap->SendConsoleCommand(EXEC_APPEND, "map_restart 0\n");
 }
 
+/*
+-------------------------
+Missions: the mission starts with its first player (g_missionStartOnJoin 1, the default)
+
+In SP a map never runs without the player. In MP it runs from its load, also while nobody is in the game: a listen
+server's host is in about a second after the load at the earliest (later if he goes through the join menu), a client of
+a dedicated server when he has loaded the map. By then the map's opening can be over: on ns_hideout the garbage cart
+the players start on leaves within the first second - whoever came later dropped into the crusher below and died,
+at every start of that map.
+
+So when the first human player comes into the game later than MISSION_START_GRACE after the load, the map starts again
+at once (map_restart: quick, nobody loads anything; the players are back in it 0.3 s after its start), with him in it
+from its first frames. His loadout from the last map is not given out before that restart (ClientSpawn), it waits for
+his spawn in it. A map start that goes back to a checkpoint starts again as that (g_missionReplay and the objectives of
+the save, which the first start used up). Once per map start.
+-------------------------
+*/
+#define MISSION_START_GRACE	500
+
+extern qboolean G_MissionIsReplay(void);
+
+// run from ClientSpawn: qtrue if the map starts again because of this spawn (or is about to)
+qboolean G_MissionLateStart(const gentity_t* ent)
+{
+	static int firstLevel = -1, restartLevel = -1; // the map start whose first player has come in / that starts again
+	static char buf[MISSION_SAVE_MAXSIZE];
+	char mapname[MAX_QPATH] = { 0 };
+
+	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->r.svFlags & SVF_BOT
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+	{
+		return qfalse;
+	}
+	if (firstLevel == level.startTime)
+	{
+		return restartLevel == level.startTime ? qtrue : qfalse;
+	}
+	firstLevel = level.startTime;
+	if (!g_missionStartOnJoin.integer || level.time - level.startTime < MISSION_START_GRACE || level.intermissiontime)
+	{
+		return qfalse;
+	}
+	restartLevel = level.startTime;
+	if (G_MissionIsReplay())
+	{
+		// back at a checkpoint again: what that map start used up
+		trap->Cvar_Set("g_missionReplay", "1");
+		trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+		if (G_MissionSaveText(G_MissionCampaign(mapname), buf, sizeof buf))
+		{
+			const char* p = buf;
+			const char* token = COM_ParseExt(&p, qtrue);
+			if (!Q_stricmp(token, "map") && !Q_stricmp(COM_ParseExt(&p, qfalse), mapname))
+			{
+				trap->Cvar_Set("g_missionRestoreMap", mapname); // (the objectives of the save: g_ICARUScb.c)
+			}
+		}
+	}
+	Com_Printf("Missions: the first player comes in %.1f s after the map start, the map starts again with him\n",
+		(level.time - level.startTime) / 1000.0f);
+	trap->SendServerCommand(-1, "cp \"" S_COLOR_CYAN "Starting the mission...\n\"");
+	trap->SendConsoleCommand(EXEC_APPEND, "map_restart 0\n");
+	return qtrue;
+}
+
 // g_missionContinue (1 = this map's campaign, or ja / jo / a save name): at the first player of a mission map, that
 // save is loaded (its map, checkpoint and loadouts); then the cvar goes back to 0
 void G_MissionCheckContinue(void)
