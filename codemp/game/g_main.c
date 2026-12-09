@@ -185,6 +185,7 @@ static void G_CacheGametype(void)
 		level.gametype = atoi(g_gametype.string);
 
 	bg_shotClip = level.gametype == GT_SINGLE_PLAYER ? CONTENTS_SHOTCLIP : 0; // SP's MASK_SHOT (bg_public.h)
+	bg_opaqueMask = level.gametype == GT_SINGLE_PLAYER ? MASK_OPAQUE_SP : MASK_OPAQUE_BASE; // SP's MASK_OPAQUE
 
 	trap->Cvar_Set("g_gametype", va("%i", level.gametype));
 	trap->Cvar_Update(&g_gametype);

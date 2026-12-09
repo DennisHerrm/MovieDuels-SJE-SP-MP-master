@@ -1525,8 +1525,19 @@ qboolean	BG_ItemNeedsUse(int gametype, const entityState_t* ent);
 #define	MASK_NPCSOLID			(CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BODY|CONTENTS_TERRAIN)
 #define	MASK_DEADSOLID			(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_TERRAIN)
 #define	MASK_WATER				(CONTENTS_WATER|CONTENTS_LAVA|CONTENTS_SLIME)
-#define	MASK_OPAQUE				(CONTENTS_SOLID|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
-#define	MASK_SHOT_BASE			(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
+#define	MASK_OPAQUE_BASE		(CONTENTS_SOLID|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
+#define	MASK_OPAQUE_SP			(CONTENTS_OPAQUE|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
+#if defined(_GAME) || defined(_CGAME)
+// SP's MASK_OPAQUE is what cannot be seen through (CONTENTS_OPAQUE), MP's is what is solid: on an SP map nobody saw
+// through a pane of glass or a force field - a guard behind a window never noticed the player, and the mind trick
+// did not reach the jailer of doom_detention behind his pane. bg_opaqueMask is SP's mask on a Mission and MP's in
+// every other gametype (bg_misc.c; set by G_CacheGametype and CG_ParseServerinfo).
+extern int bg_opaqueMask;
+#define	MASK_OPAQUE				bg_opaqueMask
+#else
+#define	MASK_OPAQUE				MASK_OPAQUE_BASE
+#endif
+#define	MASK_SHOT_BASE		(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
 #if defined(_GAME) || defined(_CGAME)
 // SP's MASK_SHOT has CONTENTS_SHOTCLIP and MP's never had it: on an SP map a shot went through the force fields of
 // doom_shields and doom_comm and through the shot-only clip brushes, and whatever "can only be shot" (a breakable

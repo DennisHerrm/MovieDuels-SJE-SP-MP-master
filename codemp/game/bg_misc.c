@@ -230,6 +230,7 @@ int bgForcePowerCost[NUM_FORCE_POWERS][NUM_FORCE_POWER_LEVELS] = //0 == neutral
 
 #if defined(_GAME) || defined(_CGAME)
 int bg_shotClip = 0; // CONTENTS_SHOTCLIP on a Mission: part of MASK_SHOT there, as in SP (bg_public.h)
+int bg_opaqueMask = MASK_OPAQUE_BASE; // MASK_OPAQUE: SP's on a Mission (what cannot be seen through), bg_public.h
 #endif
 
 int forcePowerSorted[NUM_FORCE_POWERS] =
