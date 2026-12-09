@@ -4508,6 +4508,23 @@ qboolean PM_InRollComplete(const playerState_t* ps, const int anim)
 	return qfalse;
 }
 
+// A style's own staff kata that stands in place (Starkiller's BOTH_A7_SOULCAL_GALEN, a Force Unleashed combo,
+// 09.12.2026; SP G_StaffKataInPlace): JKA's push forward, its jump, its kick and its roll out are timed for Raven's clip
+// and have nothing to go with in this one. (A style's copy of the Master set plays NAME_<SET>'s frames for NAME, so the
+// legs hold the base name.)
+qboolean BG_StaffKataInPlace(const animation_t* animations, const int legsAnim)
+{
+	if (!animations || (legsAnim != BOTH_A7_SOULCAL && legsAnim != BOTH_A7_SOULCAL_GALEN))
+	{
+		return qfalse;
+	}
+	return animations[BOTH_A7_SOULCAL_GALEN].numFrames > 0
+		&& animations[legsAnim].numFrames == animations[BOTH_A7_SOULCAL_GALEN].numFrames
+		&& animations[legsAnim].firstFrame == animations[BOTH_A7_SOULCAL_GALEN].firstFrame
+		? qtrue
+		: qfalse;
+}
+
 qboolean PM_CanRollFromSoulCal(const playerState_t* ps)
 {
 	if (ps->legsAnim == BOTH_A7_SOULCAL

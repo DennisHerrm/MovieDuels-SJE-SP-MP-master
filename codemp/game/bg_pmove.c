@@ -24602,6 +24602,13 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 		return;
 	}
 	if (pm->ps->legsAnim == BOTH_A7_SOULCAL
+		&& pm->ps->saberMove == LS_STAFF_SOULCAL
+		&& BG_StaffKataInPlace(pm->animations, pm->ps->legsAnim))
+	{
+		//a style's own staff kata that stands in place: no push forward, no jump, no roll out of it
+		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+	}
+	else if (pm->ps->legsAnim == BOTH_A7_SOULCAL
 		&& pm->ps->saberMove == LS_STAFF_SOULCAL)
 	{
 		//forward spinning staff attack

@@ -11432,7 +11432,9 @@ static void G_KickSomeMofos(gentity_t* ent)
 		{
 		case BOTH_A7_SOULCAL:
 			kick_push = flrand(150.0f, 250.0f);
-			if (elapsed_time >= 1400 && elapsed_time <= 1500)
+			// (a style's own staff kata that stands in place - Starkiller's - has no kick at Raven's time)
+			if (elapsed_time >= 1400 && elapsed_time <= 1500
+				&& !BG_StaffKataInPlace(G_EntAnims(ent), ent->client->ps.legsAnim))
 			{
 				//right leg
 				do_kick = qtrue;

@@ -463,6 +463,7 @@ typedef struct animation_s {
 // the animation style's own version of an anim (bg_panimate.c; animStyle_t above)
 int BG_StyleAnim(int animStyle, const animation_t* animations, int anim);
 animation_t* BG_StyledAnims(animation_t* animations, int animStyle); // a style's copy of the Master set (2026-11-22)
+qboolean BG_StaffKataInPlace(const animation_t* animations, int legsAnim); // a style's own staff kata without JKA's push / jump / kick / roll
 qboolean BG_IsHumanoidAnims(const animation_t* animations);          // the Master set or a style's copy of it
 qboolean BG_StyledAnimIsOwn(const animation_t* animations, int anim); // a style's copy plays its set's own frames for anim (SP G_AnimSetHasOwnVersion)
 void BG_ResetStyledAnims(void);
