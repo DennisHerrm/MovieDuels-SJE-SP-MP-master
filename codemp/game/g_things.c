@@ -1344,26 +1344,46 @@ qboolean G_ThingRun(gentity_t* ent)
 			room = Thing_StackRoom(stack + 1, stack_count - 1, move);
 			if (room < 1.0f && (holder || move[2] > 0.0f))
 			{
-				// held, or on its way up: the stack is one - where what stands on it cannot go, it cannot go
-				trace_t tr = { 0 };
-				vec3_t to = { 0 };
-				VectorMA(old_origin, room, move, to);
-				trap->Trace(&tr, old_origin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
-				if (tr.allsolid)
+				// held, or on its way up: the stack is one - where what stands on it cannot go, it cannot go. Piece by
+				// piece (up or down, then to the sides), each as far as all of them can: held up against a ceiling the
+				// stack still goes along under it. (All of the way or none of it: it hung there and would not turn.)
+				int axis = 0;
+				VectorCopy(old_origin, ent->r.currentOrigin);
+				for (axis = 2; axis >= 0; axis--)
 				{
-					VectorCopy(old_origin, ent->r.currentOrigin);
-				}
-				else
-				{
-					VectorCopy(tr.endpos, ent->r.currentOrigin);
-				}
-				VectorSubtract(ent->r.currentOrigin, old_origin, move);
-				if (!holder && t->vel[2] > 0.0f)
-				{
-					t->vel[2] = 0.0f;
+					trace_t tr = { 0 };
+					vec3_t piece = { 0 }, to = { 0 };
+					float part = 0.0f, riders_part = 0.0f;
+					piece[axis] = move[axis];
+					if (piece[axis] == 0.0f)
+					{
+						continue;
+					}
+					VectorAdd(ent->r.currentOrigin, piece, to);
+					trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
+					part = tr.allsolid ? 0.0f : tr.fraction;
+					riders_part = Thing_StackRoom(stack + 1, stack_count - 1, piece);
+					if (riders_part < part)
+					{
+						part = riders_part;
+					}
+					if (axis == 2 && part < 1.0f && !holder && t->vel[2] > 0.0f)
+					{
+						t->vel[2] = 0.0f;
+					}
+					if (part <= 0.0f)
+					{
+						continue;
+					}
+					VectorScale(piece, part, piece);
+					VectorAdd(ent->r.currentOrigin, piece, ent->r.currentOrigin);
+					Thing_StackGo(stack + 1, stack_count - 1, piece);
 				}
 			}
-			Thing_StackGo(stack + 1, stack_count - 1, move);
+			else
+			{
+				Thing_StackGo(stack + 1, stack_count - 1, move);
+			}
 			ent->r.contents = own_contents;
 			moved = qtrue;
 		}
