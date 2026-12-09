@@ -182,6 +182,10 @@ thingKind_t G_ThingKind(const gentity_t* ent)
 		{
 			return THING_NONE; // (a saber on the floor has rules of its own: how it lies, who calls it back)
 		}
+		if (ent->item->giType == IT_HOLDABLE && (ent->item->giTag == INV_SECURITY_KEY || ent->item->giTag == INV_GOODIE_KEY))
+		{
+			return THING_NONE; // (a key stays the game's: carried off and let fall into a pit it was gone for good. Force Pull fetches it.)
+		}
 		return THING_ITEM;
 	}
 	if (ent->s.eType != ET_GENERAL || !ent->classname || ent->takedamage && ent->health <= 0)
