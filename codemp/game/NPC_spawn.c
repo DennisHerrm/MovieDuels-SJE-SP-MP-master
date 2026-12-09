@@ -353,6 +353,31 @@ static qboolean NPC_SpawnPlayerInGame(const gentity_t* player)
 		&& player->client->sess.sessionTeam != TEAM_SPECTATOR ? qtrue : qfalse;
 }
 
+// The player a companion follows from its spawn on. SP: the player. Here the one nearest to it; when he dies the follow
+// behaviour looks for another one (NPC_BSFollowLeader_UpdateLeader).
+static gentity_t* NPC_SpawnLeader(const gentity_t* ent)
+{
+	gentity_t* nearest = NULL;
+	float nearestDist = 0;
+
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
+
+		if (NPC_SpawnPlayerInGame(player) && player->health > 0)
+		{
+			const float dist = DistanceSquared(player->r.currentOrigin, ent->r.currentOrigin);
+
+			if (!nearest || dist < nearestDist)
+			{
+				nearest = player;
+				nearestDist = dist;
+			}
+		}
+	}
+	return nearest ? nearest : &g_entities[0];
+}
+
 static void NPC_SetMiscDefaultData(gentity_t* ent)
 {
 	if (ent->spawnflags & SFB_CINEMATIC)
@@ -672,7 +697,7 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	else
 	{
 		ent->NPC->defaultBehavior = BS_FOLLOW_LEADER;
-		ent->client->leader = &g_entities[0]; //player
+		ent->client->leader = NPC_SpawnLeader(ent); //player
 	}
 	break;
 
