@@ -2407,6 +2407,20 @@ teamnodmg - if 1, team 1 can't damage this. If 2, team 2 can't damage this.
 */
 void SP_func_breakable(gentity_t* self);
 
+// SP's TOUCH_KILL (func_rotating_touch): who touches it while it turns is dead
+static void func_rotating_touch(gentity_t* self, gentity_t* other, trace_t* trace)
+{
+	if (!other->client || other->health <= 0)
+	{
+		return;
+	}
+	if (self->s.apos.trType != TR_STATIONARY)
+	{
+		G_Sound(other, CHAN_AUTO, G_SoundIndex("sound/effects/energy_crackle.wav"));
+		G_Damage(other, self, self, NULL, NULL, 10000, DAMAGE_NO_KNOCKBACK, MOD_DISRUPTOR_SNIPER);
+	}
+}
+
 void SP_func_rotating(gentity_t* ent)
 {
 	vec3_t spinangles = { 0 };
@@ -2465,7 +2479,12 @@ void SP_func_rotating(gentity_t* ent)
 			ent->s.apos.trDelta[1] = ent->speed;
 		}
 	}
-	if (ent->targetname)
+	// MP: it turns from the start unless something targets it. An SP map (Missions) says it with START_ON, as SP's
+	// SP_func_rotating - the fans of t3_hevil are named and START_ON: they stood still here, and the script that
+	// switches them off started them.
+	if (level.gametype == GT_SINGLE_PLAYER
+		? !(ent->spawnflags & 1) && (VectorCompare(spinangles, vec3_origin) || ent->targetname)
+		: ent->targetname != NULL)
 	{
 		//we're used as a target of another entity, don't move until we're triggered
 		ent->s.apos.trType = TR_STATIONARY;
@@ -2495,7 +2514,13 @@ void SP_func_rotating(gentity_t* ent)
 			ent->damage = 2;
 		}
 	}
-	if (ent->spawnflags & 2) //RADAR
+	if (ent->spawnflags & 2 && level.gametype == GT_SINGLE_PLAYER)
+	{
+		// spawnflag 2 on an SP map is TOUCH_KILL (cairn_reactor, t3_hevil), not RADAR
+		ent->touch = func_rotating_touch;
+		G_SoundIndex("sound/effects/energy_crackle.wav");
+	}
+	else if (ent->spawnflags & 2) //RADAR
 	{
 		//show up on Radar at close range and play impact sound when close...?  Range based on my size
 		ent->s.speed = Distance(ent->r.absmin, ent->r.absmax) * 0.5f;
