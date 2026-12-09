@@ -2496,6 +2496,12 @@ qboolean CG_ConsoleCommand(void);
 void CG_InitConsoleCommands(void);
 
 //
+// cg_credits.c (Missions: the closing credits of a campaign)
+void CG_Credits_Start(qboolean darkSide);
+qboolean CG_Credits_Active(void);
+void CG_Credits_Stop(void);
+void CG_Credits_Frame(void);
+
 // cg_servercmds.c
 //
 void CG_ExecuteNewServerCommands(int latestSequence);

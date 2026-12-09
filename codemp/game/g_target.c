@@ -1809,24 +1809,44 @@ void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activ
 Missions: the end of a campaign
 
 The last map of a campaign has no target_level_change: its last script ends with the closing credits
-(SET_CLOSINGCREDITS; SP rolls them and goes back to the menu). MP has no credits to roll, and the script leaves the
-players locked in front of the credits camera - for good. So that command ends the map here: a note to everybody, and
-a few seconds later the next map of the mission order file (kor2 and yavin_final each go on to the other campaign),
-or the server's map cycle if the file lists none. The other campaign starts fresh, as from the menu: the players'
-loadouts stay behind and its save is not written until its first checkpoint.
+(SET_CLOSINGCREDITS). As in SP they roll over the last shot (g_ICARUScb.c G_MissionCreditsCamera), and when they are
+over the game is back in the main menu (DH 2026-12-09): every client gets "mcredits", rolls them itself and leaves
+when they are over (cgame cg_credits.c) - the host's leaving ends a listen server.
+
+A server that goes on without its players (a dedicated one) would stay on that last shot for ever, the players' places
+locked by the script. When the last player has left - or after MISSION_CREDITS_MAX, should somebody stay - it loads the
+next map of the mission order file (kor2 and yavin_final each go on to the other campaign; no line: the server's map
+cycle). That campaign starts fresh, as from the menu: no loadouts come along and its save is not written until its
+first checkpoint.
 -------------------------
 */
 #define MISSION_CAMPAIGN_END_CLASS	"mission_campaign_end"
-#define MISSION_CAMPAIGN_END_WAIT	6000
+#define MISSION_CREDITS_MAX			900000 // (the credits run a few minutes)
 
 static void G_MissionCampaignEndThink(gentity_t* self)
 {
+	int humans = 0;
+
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		if (level.clients[i].pers.connected != CON_DISCONNECTED && !(g_entities[i].r.svFlags & SVF_BOT))
+		{
+			humans++;
+		}
+	}
+	if (humans && level.time - self->genericValue1 < MISSION_CREDITS_MAX)
+	{
+		self->nextthink = level.time + 1000;
+		return;
+	}
 	self->think = NULL;
 	if (!G_MissionLevelChange(self, qtrue))
 	{
 		ExitLevel();
 	}
 }
+
+extern void G_MissionCreditsCamera(void);
 
 void G_MissionCampaignEnd(void)
 {
@@ -1841,11 +1861,12 @@ void G_MissionCampaignEnd(void)
 	}
 	timer->classname = MISSION_CAMPAIGN_END_CLASS;
 	timer->r.svFlags |= SVF_NOCLIENT;
+	timer->genericValue1 = level.time;
 	timer->think = G_MissionCampaignEndThink;
-	timer->nextthink = level.time + MISSION_CAMPAIGN_END_WAIT;
-	trap->SendServerCommand(-1, "cp \"" S_COLOR_CYAN "The campaign is complete.\n\"");
-	Com_Printf("Missions: the campaign ends here (closing credits), on to the next map in %i s\n",
-		MISSION_CAMPAIGN_END_WAIT / 1000);
+	timer->nextthink = level.time + 1000;
+	G_MissionCreditsCamera(); // (over the last shot of the last cutscene, g_ICARUScb.c)
+	trap->SendServerCommand(-1, "mcredits");
+	Com_Printf("Missions: the campaign ends here: the closing credits, then the main menu\n");
 }
 
 /*QUAKED target_level_change (1 0 0) (-4 -4 -4) (4 4 4)

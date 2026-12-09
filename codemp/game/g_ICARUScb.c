@@ -10135,7 +10135,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 
 	case SET_CLOSINGCREDITS:
-		// (Missions: the last command of a campaign's last script - the map ends, g_target.c)
+		// (Missions: the last command of a campaign's last script - as SP the credits roll, then the main menu: g_target.c)
 		if (G_IsMission())
 		{
 			extern void G_MissionCampaignEnd(void);
@@ -10585,9 +10585,32 @@ qboolean G_IsMission(void)
 // Cutscene camera in co-op (2026-11-16, DH; the JKG cinematics idea): g_missionCutscenes 1 shows a mission's cutscenes to every
 // player through the MP camera (CS_CAMERA, as outside Missions: everyone frozen, any player's skip key skips it for all);
 // 0 = they play out unseen as before. Videos (ROQ) are always skipped in a mission.
+// (Not from a campaign's closing credits on: they roll over its last shot, G_MissionCreditsCamera.)
+static int mission_credits_level = -1; // the map start whose closing credits are on
+
+// what the scripts have done with the camera, shown or not (G_MissionCreditsCamera): on since their ENABLE (the map
+// start it belongs to), and where their last MOVE (1) and PAN (2) put it
+static int mission_script_camera_level = -1, mission_shot_have;
+static vec3_t mission_shot_origin, mission_shot_angles;
+
+// the camera goes off for the players, but not for the scripts: the cutscene's script goes on unseen
+static void G_MissionCameraOffUnseen(void)
+{
+	const int scriptCameraLevel = mission_script_camera_level, have = mission_shot_have;
+
+	ICam_Disable();
+	mission_script_camera_level = scriptCameraLevel;
+	mission_shot_have = have;
+}
+
+static qboolean G_MissionCreditsOn(void)
+{
+	return mission_credits_level == level.startTime ? qtrue : qfalse;
+}
+
 qboolean G_MissionSkipsCutscenes(void)
 {
-	return G_IsMission() && !g_missionCutscenes.integer ? qtrue : qfalse;
+	return G_IsMission() && !g_missionCutscenes.integer && !G_MissionCreditsOn() ? qtrue : qfalse;
 }
 
 // a mission's cutscene is running (unseen)
@@ -10644,7 +10667,7 @@ void G_MissionCutsceneSkip(void)
 	if (level.time - mission_cutscene_start > MISSION_CUTSCENE_MAX_TIME)
 	{
 		Com_Printf(S_COLOR_YELLOW "Missions: a cutscene's camera was not turned off, it is taken as over\n");
-		ICam_Disable();
+		G_MissionCameraOffUnseen();
 	}
 }
 
@@ -11181,7 +11204,7 @@ static int camera_skip_time; // when the skip key was pressed (0 = not skipping)
 
 void G_CameraSkip(gentity_t* ent)
 {
-	if (!in_camera || camera_skip_time)
+	if (!in_camera || camera_skip_time || G_MissionCreditsOn()) // (the closing credits are not skipped, as in SP)
 	{
 		return;
 	}
@@ -11199,7 +11222,7 @@ void G_CameraSkipThink(void)
 	if (in_camera && camera_skip_time
 		&& (level.time - camera_skip_time > CAMERA_SKIP_GRACE || level.time < camera_skip_time))
 	{
-		ICam_Disable();
+		G_MissionCameraOffUnseen();
 		trap->SetConfigstring(CS_CAMERA, "fade 0 0 0 0 0 0 0 0 0"); // (no fade to black left on the screen)
 		camera_skipped = qtrue;
 	}
@@ -11213,6 +11236,11 @@ qboolean G_CameraSkipped(void)
 //server side camera enable
 void ICam_Enable(void)
 {
+	if (mission_script_camera_level != level.startTime)
+	{
+		mission_shot_have = 0; // (a camera of this map: nothing of an earlier one)
+	}
+	mission_script_camera_level = level.startTime;
 	if (G_MissionSkipsCutscenes())
 	{
 		// a mission: unseen, in_camera stays off (above)
@@ -11388,6 +11416,8 @@ void G_MissionGatherThink(void)
 //camera disable
 void ICam_Disable(void)
 {
+	mission_script_camera_level = -1;
+	mission_shot_have = 0;
 	camera_skipped = qfalse;
 	camera_skip_time = 0;
 	if (!G_MissionSkipsCutscenes())
@@ -11418,6 +11448,8 @@ void ICam_Move(vec3_t dest, const float duration)
 	{
 		trap->SetConfigstring(CS_CAMERA, va("move %f %f %f %f", dest[0], dest[1], dest[2], duration));
 	}
+	VectorCopy(dest, mission_shot_origin);
+	mission_shot_have |= 1;
 
 	GCam_Move(dest, duration);
 }
@@ -11429,8 +11461,36 @@ void ICam_Pan(vec3_t dest, vec3_t panDirection, const float duration)
 		trap->SetConfigstring(CS_CAMERA, va("pan %f %f %f %f %f %f %f", dest[0], dest[1],
 			dest[2], panDirection[0], panDirection[1], panDirection[2], duration));
 	}
+	VectorCopy(dest, mission_shot_angles);
+	mission_shot_have |= 2;
 
 	GCam_Pan(dest, panDirection, duration);
+}
+
+/*
+-------------------------
+Missions: the closing credits roll over the last shot of the campaign's last cutscene, as in SP
+
+A campaign's last script has its camera on its last shot when it sets SET_CLOSINGCREDITS (g_target.c
+G_MissionCampaignEnd). Where the players do not see that camera - the cutscenes play out unseen (g_missionCutscenes 0),
+or somebody skipped this one - it comes on for them here, where the script's last MOVE and PAN put it. From here on
+the camera is a shown one on this map, and no key turns it off: the credits are not skipped, as in SP (the menu leads
+out).
+-------------------------
+*/
+void G_MissionCreditsCamera(void)
+{
+	vec3_t noDirection = { 0 };
+
+	mission_credits_level = level.startTime;
+	if (in_camera || mission_script_camera_level != level.startTime || mission_shot_have != 3)
+	{
+		return; // (they see it already, or the scripts have no camera on a shot: the credits roll over what the players see)
+	}
+	mission_cutscene = qfalse;
+	ICam_Enable();
+	ICam_Move(mission_shot_origin, 0);
+	ICam_Pan(mission_shot_angles, noDirection, 0);
 }
 
 void ICam_Zoom(const float FOV, const float duration)

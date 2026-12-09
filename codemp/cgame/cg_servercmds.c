@@ -1078,6 +1078,8 @@ static void CG_MapRestart(void) {
 	trap->R_ClearDecals();
 	//FIXME: trap->FX_Reset?
 
+	CG_Credits_Stop(); // (Missions: the map starts again, its closing credits are off)
+
 	CG_InitLocalEntities();
 	CG_InitMarkPolys();
 	CG_KillCEntityInstances();
@@ -1818,6 +1820,13 @@ static void CG_MissionObjectiveClear_f(void)
 	CG_MissionObjectivesToCvars();
 }
 
+// the server command "mcredits <dark side>": the campaign is over (a mission script set SET_CLOSINGCREDITS), its closing
+// credits start (cg_credits.c)
+static void CG_MissionCredits_f(void)
+{
+	CG_Credits_Start(atoi(CG_Argv(1)) ? qtrue : qfalse);
+}
+
 // the console command "missionobjectives": the objective list menu
 void CG_MissionObjectives_f(void)
 {
@@ -1830,6 +1839,7 @@ static serverCommand_t	commands[] = {
 	{ "chat",				CG_Chat_f },
 	{ "mobj",				CG_MissionObjective_f },
 	{ "mobjclear",			CG_MissionObjectiveClear_f },
+	{ "mcredits",			CG_MissionCredits_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "cp",					CG_CenterPrint_f },
 	{ "cps",				CG_CenterPrintSE_f },

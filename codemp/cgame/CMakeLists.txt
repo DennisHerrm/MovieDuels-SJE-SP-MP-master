@@ -62,6 +62,7 @@ set(MPCGameFiles ${MPCGameFiles} ${MPCGameGameFiles})
 set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_camera.c"
 	"${MPDir}/cgame/cg_consolecmds.c"
+	"${MPDir}/cgame/cg_credits.c"
 	"${MPDir}/cgame/cg_cvar.c"
 	"${MPDir}/cgame/cg_draw.c"
 	"${MPDir}/cgame/cg_drawtools.c"

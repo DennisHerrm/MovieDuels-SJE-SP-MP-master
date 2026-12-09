@@ -16886,6 +16886,19 @@ static void CG_Draw2D(void)
 		return;
 	}
 
+	// Missions: the closing credits of a campaign (cg_credits.c), as SP over the last shot of its last cutscene and
+	// with nothing of the HUD; when they are over the client leaves for the main menu
+	if (CG_Credits_Active())
+	{
+		if (CG_InServerCamera())
+		{
+			CGCam_DoFade();
+			CG_DrawServerCameraBars();
+		}
+		CG_Credits_Frame();
+		return;
+	}
+
 	// a cutscene (the server-side camera, 2026-11-16, DH): no HUD, crosshair, radar or selection; only the letterbox
 	// bars, center prints and chat
 	if (CG_InServerCamera())
