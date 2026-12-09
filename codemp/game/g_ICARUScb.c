@@ -10135,7 +10135,12 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 
 	case SET_CLOSINGCREDITS:
-		//G_DebugPrint( WL_WARNING, "SET_CLOSINGCREDITS: NOT SUPPORTED IN MP\n");
+		// (Missions: the last command of a campaign's last script - the map ends, g_target.c)
+		if (G_IsMission())
+		{
+			extern void G_MissionCampaignEnd(void);
+			G_MissionCampaignEnd();
+		}
 		break;
 
 	case SET_SKILL:

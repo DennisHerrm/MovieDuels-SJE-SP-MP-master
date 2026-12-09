@@ -1661,8 +1661,10 @@ void G_MissionApplyLoadout(gentity_t* ent)
 	}
 }
 
-// Missions: on to the next map of the campaign (see above); qfalse if there is none to go to
-static qboolean G_MissionLevelChange(const gentity_t* self)
+// Missions: on to the next map of the campaign (see above); qfalse if there is none to go to.
+// newCampaign: the campaign is over and the next map starts another one - fresh, as from the menu: no loadout goes
+// along, and that campaign's own save is left as it is.
+static qboolean G_MissionLevelChange(const gentity_t* self, const qboolean newCampaign)
 {
 	char mapname[MAX_QPATH] = { 0 }, next[MAX_QPATH] = { 0 }, spawnTarget[MAX_QPATH] = { 0 };
 
@@ -1682,8 +1684,11 @@ static qboolean G_MissionLevelChange(const gentity_t* self)
 	trap->Cvar_Set("g_missionSpawnMap", next);
 	trap->Cvar_Set("g_missionSpawnTarget", spawnTarget);
 	trap->Cvar_Set("g_missionCheckpointMap", "");
-	G_MissionSaveLoadouts(next);
-	G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget); // (a continue starts the next map)
+	if (!newCampaign)
+	{
+		G_MissionSaveLoadouts(next);
+		G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget); // (a continue starts the next map)
+	}
 	trap->Cvar_Set("nextmap", va("map %s", next));
 	ExitLevel();
 	return qtrue;
@@ -1702,7 +1707,7 @@ void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activ
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// (never a menu in a mission: with no next map, the server's map cycle)
-		if (!G_MissionLevelChange(self))
+		if (!G_MissionLevelChange(self, qfalse))
 		{
 			ExitLevel();
 		}
@@ -1732,6 +1737,50 @@ void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activ
 		//otherwise, just go to the next map in the mapcycle
 		ExitLevel();
 	}
+}
+
+/*
+-------------------------
+Missions: the end of a campaign
+
+The last map of a campaign has no target_level_change: its last script ends with the closing credits
+(SET_CLOSINGCREDITS; SP rolls them and goes back to the menu). MP has no credits to roll, and the script leaves the
+players locked in front of the credits camera - for good. So that command ends the map here: a note to everybody, and
+a few seconds later the next map of the mission order file (kor2 and yavin_final each go on to the other campaign),
+or the server's map cycle if the file lists none. The other campaign starts fresh, as from the menu: the players'
+loadouts stay behind and its save is not written until its first checkpoint.
+-------------------------
+*/
+#define MISSION_CAMPAIGN_END_CLASS	"mission_campaign_end"
+#define MISSION_CAMPAIGN_END_WAIT	6000
+
+static void G_MissionCampaignEndThink(gentity_t* self)
+{
+	self->think = NULL;
+	if (!G_MissionLevelChange(self, qtrue))
+	{
+		ExitLevel();
+	}
+}
+
+void G_MissionCampaignEnd(void)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || G_Find(NULL, FOFS(classname), MISSION_CAMPAIGN_END_CLASS))
+	{
+		return; // (not a mission, or the end is already on its way)
+	}
+	gentity_t* timer = G_Spawn();
+	if (!timer)
+	{
+		return;
+	}
+	timer->classname = MISSION_CAMPAIGN_END_CLASS;
+	timer->r.svFlags |= SVF_NOCLIENT;
+	timer->think = G_MissionCampaignEndThink;
+	timer->nextthink = level.time + MISSION_CAMPAIGN_END_WAIT;
+	trap->SendServerCommand(-1, "cp \"" S_COLOR_CYAN "The campaign is complete.\n\"");
+	Com_Printf("Missions: the campaign ends here (closing credits), on to the next map in %i s\n",
+		MISSION_CAMPAIGN_END_WAIT / 1000);
 }
 
 /*QUAKED target_level_change (1 0 0) (-4 -4 -4) (4 4 4)
