@@ -307,9 +307,8 @@ static void NPC_CheckAttacker(gentity_t* other, const int mod)
 		}
 	}
 
-	//OJKFIXME: clientNum 0
-	//Special case player interactions
-	if (other == &g_entities[0])
+	//Special case player interactions (any player: with client 0 only, the others were ordinary attackers)
+	if (other->s.number < MAX_CLIENTS)
 	{
 		//Account for the skill level to skew the results
 		float luckThreshold = 0.0f;
@@ -671,7 +670,7 @@ static void NPC_ChoosePainAnimation(gentity_t* self, const gentity_t* other, vec
 	}
 	else if (self->client->playerTeam == NPCTEAM_PLAYER &&
 		other != NULL &&
-		other->s.number == 0)
+		other->s.number < MAX_CLIENTS) // (hit by a player - any of them, MP co-op)
 	{
 		pain_chance = 1.1f;
 	}
@@ -1095,7 +1094,7 @@ void NPC_Pain(gentity_t* self, gentity_t* attacker, const int damage)
 				}
 				return;
 			}
-			if (self->NPC && !other->s.number) //should be assumed, but...
+			if (self->NPC && other->s.number < MAX_CLIENTS) //should be assumed, but... (any player, MP co-op)
 			{
 				//dammit, stop that!
 				if (self->NPC->charmedTime)
