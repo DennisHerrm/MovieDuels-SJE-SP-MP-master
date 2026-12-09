@@ -4731,6 +4731,27 @@ gentity_t* G_PlayEffectID(int fxID, vec3_t org, vec3_t ang);
 
 static void PM_GroundTraceMissed(void);
 
+#ifdef _GAME
+/*
+-------------------------
+PM_SPJumpZStart
+
+g_missionSPFall (DH 2026-12-09): SP's ps.jumpZStart for a player - the height his fall is counted from
+(PM_SPFallDamage). SP sets it where he leaves the ground (PM_GroundTraceMissed: walking off an edge, the floor gone
+from under him, put into the air by a teleport), at a jump, the long leap, without gravity, at the kicked flip and
+where a script moves him, and clears it on the ground. It is set at the same places here and stays on the server:
+MP's own fd.forceJumpZStart follows other rules (the double jump and the flips move it, the ground trace leaves it).
+-------------------------
+*/
+void PM_SPJumpZStart(const float z)
+{
+	if (pm->ps->clientNum < MAX_CLIENTS && g_entities[pm->ps->clientNum].client)
+	{
+		g_entities[pm->ps->clientNum].client->spJumpZStart = z;
+	}
+}
+#endif
+
 static void PM_HoverTrace(void)
 {
 	vec3_t vAng = { 0 };
@@ -7189,6 +7210,7 @@ static qboolean pm_check_jump(void)
 				pml.walking = qfalse;
 				pm->ps->groundEntityNum = ENTITYNUM_NONE;
 				pm->ps->fd.forceJumpZStart = pm->ps->origin[2];
+				PM_SPJumpZStart(pm->ps->origin[2]); // (SP: jumpZStart)
 				pm->ps->pm_flags |= PMF_JUMP_HELD;
 				pm->ps->pm_flags |= PMF_JUMPING | PMF_SLOW_MO_FALL;
 				//start force jump
@@ -8134,6 +8156,7 @@ static qboolean pm_check_jump(void)
 	pm->ps->pm_flags |= PMF_JUMP_HELD;
 	pm->ps->groundEntityNum = ENTITYNUM_NONE;
 	PM_SetForceJumpZStart(pm->ps->origin[2]);
+	PM_SPJumpZStart(pm->ps->origin[2]); // (SP: jumpZStart)
 
 	PM_AddEvent(EV_JUMP);
 
@@ -9539,6 +9562,10 @@ static void PM_AirMove(void)
 #endif
 		PM_CheckGrab();
 	}
+	if (pm->ps->gravity <= 0)
+	{
+		PM_SPJumpZStart(pm->ps->origin[2]); // (SP PM_AirMove: so he does not take a lot of damage when the gravity comes back on)
+	}
 	PM_Friction();
 
 	float fmove = pm->cmd.forwardmove;
@@ -10580,6 +10607,81 @@ static float PM_CrashLandDelta(vec3_t prev_vel, int waterlevel)
 
 	return delta;
 }
+
+/*
+-------------------------
+PM_SPFallDamage
+
+g_missionSPFall (DH 2026-12-09): what this landing costs a player by SP's rule (code/game/bg_pmove.cpp PM_CrashLand,
+PM_CrashLandDelta, PM_CrashLandDamage, PM_DamageForDelta). MP's own rule takes the square of the landing speed, times
+1.5, as damage, and SP's maps are built for SP's rule. Measured in both games, the same drops: 315 down costs 75 by
+MP's rule and 0 / 15 / 23 by SP's (force jump level 3 / 2 / 1 and 0); 515 down 123 by MP's, 16 / 40 / 48 by SP's.
+SP: the height he came down counts - from where he left the ground or jumped (PM_SPJumpZStart) - less what his
+force jump level carries (128 at least), halved. Only where that height was never set (thrown off the ground by a
+hit, some special jumps) a tenth of the landing speed counts. A roll and standing water take some off. Under 50 it
+costs nothing, from there a quarter of it (PM_DamageForDelta). Nothing after a push trigger threw him, with a
+jetpack (SP: its classes never take any), in a force fall, or within half a second of his spawn.
+-------------------------
+*/
+static int PM_SPFallDamage(const qboolean didRoll)
+{
+	const gentity_t* self = &g_entities[pm->ps->clientNum];
+	float delta = 0.0f;
+
+	if (pm->ps->clientNum >= MAX_CLIENTS || !self->client || self->flags & FL_NO_IMPACT_DMG)
+	{
+		return 0;
+	}
+	if (self->client->triggerPushed // (SP: PMF_TRIGGER_PUSHED, delta = 21)
+		|| pm->ps->stats[STAT_HOLDABLE_ITEMS] & 1 << HI_JETPACK // (SP: the jetpack classes, delta = 1)
+		|| self->client->respawnTime >= level.time - 500) // just spawned in
+	{
+		return 0;
+	}
+
+	const float z_start = self->client->spJumpZStart;
+
+	if (z_start)
+	{
+		// the height he left the ground at, or jumped from (SP: jumpZStart)
+		int jump_level = pm->ps->fd.forcePowerLevel[FP_LEVITATION];
+		float drop_allow = 0.0f;
+
+		if (pm->ps->origin[2] >= z_start - 1.0f) // (SP: MD_JUMP_SAME_HEIGHT)
+		{
+			return 0; // landed at the height it began at, or higher
+		}
+		jump_level = jump_level < FORCE_LEVEL_0 ? FORCE_LEVEL_0 : jump_level > FORCE_LEVEL_3 ? FORCE_LEVEL_3 : jump_level;
+		drop_allow = forceJumpHeight[jump_level];
+		if (drop_allow < 128.0f)
+		{
+			drop_allow = 128.0f; // always allow a drop from 128, at least
+		}
+		delta = (z_start - pm->ps->origin[2] - drop_allow) / 2.0f;
+		if (delta < 1.0f)
+		{
+			delta = 1.0f;
+		}
+	}
+	else
+	{
+		delta = PM_CrashLandDelta(pml.previous_velocity, pm->waterlevel);
+	}
+
+	if (didRoll)
+	{
+		delta *= 0.5f; // the roll absorbs some impact
+	}
+	if (pm->waterlevel >= 2)
+	{
+		delta *= 0.4f; // he just entered the water
+	}
+	if (delta < 50.0f || PM_CanForceFall())
+	{
+		return 0;
+	}
+	return (int)PM_DamageForDelta((int)delta);
+}
 #endif
 
 /*
@@ -11355,6 +11457,13 @@ static void PM_CrashLand(void)
 					delta_send = (int)(delta_send * 0.75f);
 				}
 			}
+
+			if (pm->ps->clientNum < MAX_CLIENTS && G_SPFallRule())
+			{
+				// g_missionSPFall: what this landing costs by SP's rule - ClientEvents (g_active.c) deals that in place
+				// of MP's own damage for the EV_FALL / EV_ROLL below
+				g_entities[pm->ps->clientNum].client->spFallDamage = PM_SPFallDamage(didRoll);
+			}
 #endif
 
 			if (didRoll == qtrue)
@@ -11727,6 +11836,10 @@ static void PM_GroundTraceMissed(void)
 		pm->ps->inAirAnim = qtrue;
 	}
 
+	if (pm->ps->groundEntityNum != ENTITYNUM_NONE && pm_flying != FLY_HOVER)
+	{
+		PM_SPJumpZStart(pm->ps->origin[2]); // he leaves the ground here (SP: jumpZStart) - PM_SPFallDamage counts from it
+	}
 	pm->ps->groundEntityNum = ENTITYNUM_NONE;
 	pml.groundPlane = qfalse;
 	pml.walking = qfalse;
@@ -26010,6 +26123,7 @@ static void PmoveSingle(pmove_t* pmove)
 	{
 		//on ground
 		pm->ps->fd.forceJumpZStart = 0;
+		PM_SPJumpZStart(0.0f); // (SP: jumpZStart)
 		pm->ps->pm_flags &= ~PMF_SLOW_MO_FALL; // as SP
 	}
 

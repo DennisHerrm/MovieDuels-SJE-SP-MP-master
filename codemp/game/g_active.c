@@ -1952,6 +1952,44 @@ void G_CheapWeaponFire(const int entNum, const int ev)
 
 /*
 ================
+G_SPFallRule
+
+g_missionSPFall (DH 2026-12-09): in this game a player's fall hurts as in SP (bg_pmove.c PM_SPFallDamage) - a mission
+is played on SP's maps, and they are built for SP's rule
+================
+*/
+qboolean G_SPFallRule(void)
+{
+	return g_missionSPFall.integer > 0 && (g_missionSPFall.integer >= 2 || level.gametype == GT_SINGLE_PLAYER);
+}
+
+// g_missionSPFall: deals what this landing costs by SP's rule (worked out as he landed). qfalse: MP's own rule counts.
+static qboolean G_SPFallHurt(gentity_t* ent)
+{
+	int damage = 0;
+
+	if (!G_SPFallRule())
+	{
+		return qfalse;
+	}
+
+	damage = ent->client->spFallDamage;
+	ent->client->spFallDamage = 0;
+	if (damage > 0)
+	{
+		ent->pain_debounce_time = level.time + 200;
+		G_Damage(ent, NULL, NULL, NULL, NULL, damage, DAMAGE_NO_ARMOR, MOD_FALLING);
+
+		if (ent->health < 1)
+		{
+			G_Sound(ent, CHAN_AUTO, G_SoundIndex("sound/player/fallsplat.wav"));
+		}
+	}
+	return qtrue;
+}
+
+/*
+================
 ClientEvents
 
 Events will be passed on to the clients for presentation,
@@ -2007,6 +2045,11 @@ static void ClientEvents(gentity_t* ent, int old_event_sequence)
 				break;
 			}
 
+			if (G_SPFallHurt(ent))
+			{
+				break; // g_missionSPFall: as SP
+			}
+
 			if (PM_InKnockDownOnly(Client->ps.legsAnim))
 			{
 				if (delta <= 14)
@@ -2056,6 +2099,11 @@ static void ClientEvents(gentity_t* ent, int old_event_sequence)
 			if (dmflags.integer & DF_NO_FALLING)
 			{
 				break;
+			}
+
+			if (G_SPFallHurt(ent))
+			{
+				break; // g_missionSPFall: as SP
 			}
 
 			if (PM_InKnockDownOnly(Client->ps.legsAnim))
@@ -7899,6 +7947,13 @@ static void ClientThink_real(gentity_t* ent)
 
 	// execute client events
 	ClientEvents(ent, old_event_sequence);
+
+	if (ent->client->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		// back on the ground: the throw of a push trigger is over (SP clears PMF_TRIGGER_PUSHED at the end of the move) -
+		// before this move's triggers are touched, which may throw him again
+		ent->client->triggerPushed = qfalse;
+	}
 
 	if (pmove.useEvent)
 	{

@@ -7791,6 +7791,7 @@ static void PM_SetJumped(const float height, const qboolean force)
 	if (force)
 	{
 		pm->ps->fd.forceJumpZStart = pm->ps->origin[2];
+		PM_SPJumpZStart(pm->ps->origin[2]); // (SP PM_SetJumped: jumpZStart)
 		pm->ps->pm_flags |= PMF_SLOW_MO_FALL;
 		pm->ps->fd.forcePowersActive |= 1 << FP_LEVITATION;
 	}

@@ -1055,6 +1055,10 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		{
 			return;
 		}
+		if (other->client->ps.pm_type == PM_NORMAL || other->client->ps.pm_type == PM_JETPACK || other->client->ps.pm_type == PM_FLOAT)
+		{
+			other->client->triggerPushed = qtrue; // thrown by a trigger (SP: PMF_TRIGGER_PUSHED): this landing costs nothing
+		}
 		BG_TouchJumpPad(&other->client->ps, &self->s);
 		return;
 	}
@@ -1118,6 +1122,7 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		VectorCopy(self->s.origin2, other->client->ps.velocity);
 	}
 	//so we don't take damage unless we land lower than we start here...
+	other->client->triggerPushed = qtrue; // (SP: PMF_TRIGGER_PUSHED; g_missionSPFall)
 
 	if (self->wait == -1)
 	{
@@ -1254,6 +1259,7 @@ void Use_target_push(gentity_t* self, gentity_t* other, gentity_t* activator)
 	G_ActivateBehavior(self, BSET_USE);
 
 	VectorCopy(self->s.origin2, activator->client->ps.velocity);
+	activator->client->triggerPushed = qtrue; // thrown by a trigger (SP: PMF_TRIGGER_PUSHED): this landing costs nothing
 
 	// play fly sound every 1.5 seconds
 	if (activator->fly_sound_debounce_time < level.time)

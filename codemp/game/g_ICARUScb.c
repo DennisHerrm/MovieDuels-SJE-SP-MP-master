@@ -9056,6 +9056,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		{
 			//clear jump start positions so we don't take damage when we land...
 			ent->client->ps.fd.forceJumpZStart = vector_data[2];
+			ent->client->spJumpZStart = vector_data[2]; // (SP: jumpZStart; g_missionSPFall)
 		}
 		trap->LinkEntity((sharedEntity_t*)ent);
 		break;

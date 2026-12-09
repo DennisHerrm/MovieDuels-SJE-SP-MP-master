@@ -10808,6 +10808,7 @@ qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 			hit_ent->client->ps.pm_flags |= PMF_JUMP_HELD;
 			hit_ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
 			hit_ent->client->ps.fd.forceJumpZStart = hit_ent->client->ps.origin[2];
+			hit_ent->client->spJumpZStart = hit_ent->client->ps.origin[2]; // (SP: jumpZStart; g_missionSPFall)
 			hit_ent->client->ps.velocity[2] = JUMP_VELOCITY;
 			G_AddEvent(hit_ent, EV_JUMP, 0);
 			WP_BlockPointsDrain(hit_ent, FATIGUE_BP_ABSORB);

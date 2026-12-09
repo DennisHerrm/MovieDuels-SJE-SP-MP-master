@@ -1207,6 +1207,11 @@ struct gclient_s
 	usercmd_t viewEntityCmd;	// his keys and mouse of this move: they are the entity's, he himself stands still
 	vec3_t viewEntityAngles;	// where he looked when it began: his body keeps that, and he looks there again afterwards
 	int viewEntityKeysHeld;		// the key he left it with is still down (1 jump, 2 block, 4 use): it does nothing until he lets go
+
+	// g_missionSPFall: a fall hurts as in SP (bg_pmove.c PM_SPFallDamage)
+	int spFallDamage;			// what the landing of this move costs by SP's rule; ClientEvents deals it in place of MP's own
+	qboolean triggerPushed;		// a push trigger threw him (SP: PMF_TRIGGER_PUSHED): the landing after it costs nothing
+	float spJumpZStart;			// SP's ps.jumpZStart: the height his fall counts from (bg_pmove.c PM_SPJumpZStart); 0 on the ground
 };
 
 //animations
@@ -1921,6 +1926,7 @@ void G_CheckClientTimeouts(gentity_t* ent);
 void ClientThink(int clientNum, const usercmd_t* ucmd);
 void ClientEndFrame(gentity_t* ent);
 void G_RunClient(gentity_t* ent);
+qboolean G_SPFallRule(void);
 
 //
 // g_team.c

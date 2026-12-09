@@ -319,6 +319,7 @@ XCVAR_DEF(g_adminLockFails, "5", NULL, CVAR_ARCHIVE, qfalse) // wrong admin pass
 XCVAR_DEF(g_adminLockTime, "120", NULL, CVAR_ARCHIVE, qfalse) // minutes the admin login then stays locked
 XCVAR_DEF(g_adminListFile, "adminbans.txt", NULL, CVAR_ARCHIVE, qfalse) // the admin bans, mutes and login locks (g_svcmds.c)
 XCVAR_DEF(g_missionSPNPCs, "1", NULL, CVAR_ARCHIVE | CVAR_LATCH, qfalse) // NPCs as SP defines them (health, weapons, the real mouse droid ...): 1 in missions, 2 in any game, 0 never (NPC_stats.c)
+XCVAR_DEF(g_missionSPFall, "1", NULL, CVAR_ARCHIVE, qfalse) // a player's fall hurts as in SP (a quarter of what SP counts, nothing under 50): 1 in missions, 2 in any game, 0 never - MP's own, much harder rule (bg_pmove.c PM_SPFallDamage)
 XCVAR_DEF(g_emplacedChair, "1", NULL, CVAR_ARCHIVE, qfalse) // emplaced_gun is SP's chair: 1 on SP maps (no "mp/" in the name) and missions, 2 everywhere, 0 never (2026-11-18)
 XCVAR_DEF(g_AllowWeather, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(com_rend2, "0", NULL, CVAR_ARCHIVE, qtrue)
