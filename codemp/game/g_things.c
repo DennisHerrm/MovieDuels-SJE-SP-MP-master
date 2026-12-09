@@ -234,6 +234,70 @@ thingKind_t G_ThingKind(const gentity_t* ent)
 	return THING_PROP;
 }
 
+// Does the box of 'ent', going from 'from' to 'to', run into the box of 'other'? How far it gets, and the side it meets.
+// (What starts well inside it does not meet it: it is free to leave.)
+static qboolean Thing_BoxSweep(const gentity_t* ent, const vec3_t from, const vec3_t to, const gentity_t* other, float* fraction,
+	vec3_t normal, float* dist)
+{
+	float enter = -1.0e9f, leave = 1.0f, enter_speed = 0.0f, side = 0.0f;
+	int enter_axis = -1, i = 0;
+	for (i = 0; i < 3; i++)
+	{
+		const float own_min = from[i] + ent->r.mins[i], own_max = from[i] + ent->r.maxs[i];
+		const float other_min = other->r.currentOrigin[i] + other->r.mins[i], other_max = other->r.currentOrigin[i] + other->r.maxs[i];
+		const float way = to[i] - from[i];
+		float first = 0.0f, last = 0.0f;
+		if (way == 0.0f)
+		{
+			if (own_max <= other_min + 0.5f || own_min >= other_max - 0.5f)
+			{
+				return qfalse; // beside it all the way
+			}
+			continue;
+		}
+		first = way > 0.0f ? (other_min - own_max) / way : (other_max - own_min) / way;
+		last = way > 0.0f ? (other_max - own_min) / way : (other_min - own_max) / way;
+		if (first > enter)
+		{
+			enter = first;
+			enter_axis = i;
+			enter_speed = way;
+			side = way > 0.0f ? other_min : other_max;
+		}
+		if (last < leave)
+		{
+			leave = last;
+		}
+	}
+	if (enter_axis < 0 || enter >= leave || enter > 1.0f)
+	{
+		return qfalse;
+	}
+	if (enter < 0.0f)
+	{
+		if (-enter * fabsf(enter_speed) > 1.0f)
+		{
+			return qfalse; // in it from the start
+		}
+		enter = 0.0f; // (it lies on it, a hair's breadth in)
+	}
+	for (i = 0; i < 3; i++)
+	{
+		const float at = from[i] + enter * (to[i] - from[i]);
+		if (i != enter_axis && (at + ent->r.maxs[i] <= other->r.currentOrigin[i] + other->r.mins[i] + 0.5f
+			|| at + ent->r.mins[i] >= other->r.currentOrigin[i] + other->r.maxs[i] - 0.5f))
+		{
+			return qfalse; // past its edge
+		}
+	}
+	enter -= THING_EPSILON / fabsf(enter_speed);
+	*fraction = enter < 0.0f ? 0.0f : enter;
+	VectorClear(normal);
+	normal[enter_axis] = enter_speed > 0.0f ? -1.0f : 1.0f;
+	*dist = normal[enter_axis] * side;
+	return qtrue;
+}
+
 // the engine's trace, with the thing itself out of the way ...
 static void Thing_Trace(trace_t* tr, gentity_t* ent, const vec3_t from, const vec3_t to)
 {
@@ -241,13 +305,18 @@ static void Thing_Trace(trace_t* tr, gentity_t* ent, const vec3_t from, const ve
 	vec3_t box_min = { 0 }, box_max = { 0 };
 	int num = 0, e = 0, i = 0;
 	float bottom_from = 0.0f, bottom_to = 0.0f;
+	const int mask = Thing_Mask(ent);
+	const qboolean sees_boxes = mask & CONTENTS_BODY ? qtrue : qfalse;
 
-	trap->Trace(tr, from, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
-	if (tr->allsolid || to[2] >= from[2])
+	trap->Trace(tr, from, ent->r.mins, ent->r.maxs, to, ent->s.number, mask, qfalse, 0, 0);
+	// The engine's trace shows a mask the box of another entity only if the mask has CONTENTS_BODY (the box it builds
+	// for it is a body's). A pick-up item's has not: it fell through every crate. So, by hand: for an item the boxes of
+	// the solid things; and for all, the tops of the things that are not solid (pick-up items) - coming down on one,
+	// it rests on it.
+	if (tr->allsolid || (sees_boxes && to[2] >= from[2]))
 	{
 		return;
 	}
-	// ... and the tops of the things the engine's trace does not see (pick-up items): coming down on one, it rests on it
 	for (i = 0; i < 3; i++)
 	{
 		box_min[i] = (from[i] < to[i] ? from[i] : to[i]) + ent->r.mins[i] - 1.0f;
@@ -262,8 +331,30 @@ static void Thing_Trace(trace_t* tr, gentity_t* ent, const vec3_t from, const ve
 		const thing_t* ot = NULL;
 		float top = 0.0f, f = 0.0f;
 		vec3_t at = { 0 };
-		if (other == ent || !other->inuse || s_aside[other->s.number] || other->r.contents & Thing_Mask(ent)
-			|| G_ThingKind(other) == THING_NONE)
+		if (other == ent || !other->inuse || s_aside[other->s.number] || G_ThingKind(other) == THING_NONE)
+		{
+			continue;
+		}
+		if (other->r.contents & mask)
+		{
+			float box_fraction = 0.0f, box_dist = 0.0f;
+			vec3_t box_normal = { 0 };
+			if (sees_boxes || !Thing_BoxSweep(ent, from, to, other, &box_fraction, box_normal, &box_dist)
+				|| box_fraction >= tr->fraction)
+			{
+				continue; // the engine's trace has done it, or it is not in the way
+			}
+			tr->fraction = box_fraction;
+			VectorSubtract(to, from, tr->endpos);
+			VectorMA(from, box_fraction, tr->endpos, tr->endpos);
+			VectorCopy(box_normal, tr->plane.normal);
+			tr->plane.dist = box_dist;
+			tr->entityNum = other->s.number;
+			tr->surfaceFlags = 0;
+			tr->contents = other->r.contents;
+			continue;
+		}
+		if (to[2] >= from[2])
 		{
 			continue;
 		}
