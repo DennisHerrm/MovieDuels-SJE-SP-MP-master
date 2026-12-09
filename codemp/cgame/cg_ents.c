@@ -3802,14 +3802,43 @@ static void CG_Mover(centity_t* cent)
 	// add the secondary model
 	if (s1->model_index2 && s1->model_index2 < MAX_MODELS)
 	{
+		const qboolean g2_model2 = s1->solid == SOLID_BMODEL && s1->modelGhoul2 ? qtrue : qfalse;
+
+		// The mover itself first, as SP does and MP always did: it had been left out here and the model2 went into
+		// the scene twice instead, so a mover with a model2 never showed its own brushes. (The model2 is added
+		// below, once.)
+		if (g2_model2)
+		{
+			ent.ghoul2 = NULL; // the instance is the model2's
+		}
+		trap->R_AddRefEntityToScene(&ent);
+
 		ent.hModel = cgs.game_models[s1->model_index2];
+		if (g2_model2)
+		{
+			// An SP map's train whose model2 is a ghoul2 model (Missions: the ore carts of artus_mine, the glider of
+			// yavin_swamp - InitMover). Its instance is made here, once.
+			if (!cent->ghoul2)
+			{
+				trap->G2API_InitGhoul2Model(&cent->ghoul2, CG_ConfigString(CS_MODELS + s1->model_index2), 0, 0, 0, 0,
+					0);
+				if (cent->ghoul2 && s1->legsAnim > s1->torsoAnim)
+				{
+					// SP's LOOP train: its animation goes round and round (torsoAnim..legsAnim = its "startframe"
+					// and "endframe", SP_func_train)
+					trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", s1->torsoAnim, s1->legsAnim,
+						BONE_ANIM_OVERRIDE_LOOP, 1.0f, cg.time, -1, -1);
+				}
+			}
+			ent.ghoul2 = cent->ghoul2;
+			ent.radius = s1->g2radius;
+		}
 		if (s1->iModelScale)
 		{
 			//custom model2 scale
 			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = s1->iModelScale / 100.0f;
 			ScaleModelAxis(&ent);
 		}
-		trap->R_AddRefEntityToScene(&ent);
 	}
 
 	ent.skinNum = 0;

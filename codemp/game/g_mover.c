@@ -1136,8 +1136,19 @@ static void InitMover(gentity_t* ent)
 	{
 		if (strstr(ent->model2, ".glm"))
 		{
-			// GLM movers not supported in MP
-			ent->s.model_index2 = 0;
+			if (level.gametype == GT_SINGLE_PLAYER)
+			{
+				// An SP map's mover with a ghoul2 model (Missions: the ore carts of artus_mine, the glider of
+				// yavin_swamp - they were not there at all). The client makes the model's instance (CG_Mover).
+				ent->s.model_index2 = G_model_index(ent->model2);
+				ent->s.modelGhoul2 = 1;
+				ent->s.g2radius = 200;
+			}
+			else
+			{
+				// GLM movers not supported in MP
+				ent->s.model_index2 = 0;
+			}
 		}
 		else
 		{
@@ -1977,6 +1988,31 @@ TRAIN
 #define TRAIN_START_ON		1
 #define TRAIN_TOGGLE		2
 #define TRAIN_BLOCK_STOPS	4
+#define TRAIN_LOOP			32 // Missions: SP's LOOP (a ghoul2 model2 plays its animation round and round)
+#define TRAIN_TIE			2048 // Missions: SP's TIE fighters of doom_detention
+
+// SP's path_corner flags (Missions)
+#define CORNER_TURN_TRAIN	1 // the train turns to face its way within two seconds
+#define CORNER_INVISIBLE	2 // the train is not seen from here until it moves on
+#define CORNER_YAW_TRAIN	4 // it turns about its upright axis only
+#define CORNER_ROLL_TRAIN	8 // (with YAW_TRAIN) and banks into the turn
+
+// Missions: SP hides a train at an INVISIBLE path_corner until it moves on - the TIE fighters of doom_detention wait
+// out of sight below the hangar. SP's client draws no mover that is EF_NODRAW; MP's draws it whatever the flag says,
+// so it is not sent either.
+static void Train_Show(gentity_t* ent, const qboolean show)
+{
+	if (show)
+	{
+		ent->s.eFlags &= ~EF_NODRAW;
+		ent->r.svFlags &= ~SVF_NOCLIENT;
+	}
+	else
+	{
+		ent->s.eFlags |= EF_NODRAW;
+		ent->r.svFlags |= SVF_NOCLIENT;
+	}
+}
 
 /*
 ===============
@@ -1990,6 +2026,17 @@ static void Think_BeginMoving(gentity_t* ent)
 	G_PlayDoorSound(ent, BMS_START);
 	G_PlayDoorLoopSound(ent);
 	ent->s.pos.trTime = level.time;
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// As SP's: a TIE fighter is seen again when it leaves, and a train eases in and out unless its map says
+		// "linear" - after a wait as well.
+		if (ent->spawnflags & TRAIN_TIE)
+		{
+			Train_Show(ent, qtrue);
+		}
+		ent->s.pos.trType = ent->alt_fire ? TR_LINEAR_STOP : TR_NONLINEAR_STOP;
+		return;
+	}
 	ent->s.pos.trType = TR_LINEAR_STOP;
 }
 
@@ -2010,8 +2057,8 @@ static void Reached_Train(gentity_t* ent)
 		return; // just stop
 	}
 
-	// fire all other targets
-	G_UseTargets(next, NULL);
+	// fire all other targets (SP gives them the train as the one who did it)
+	G_UseTargets(next, level.gametype == GT_SINGLE_PLAYER ? ent : NULL);
 
 	// set the new trajectory
 	ent->nextTrain = next->nextTrain;
@@ -2044,6 +2091,39 @@ static void Reached_Train(gentity_t* ent)
 
 	G_PlayDoorSound(ent, BMS_END);
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// SP's path_corner flags. None of them was read here: the ore carts of artus_mine went round their track
+		// without turning, and the TIE fighters of doom_detention flew sideways and waited in plain sight.
+		if (next->spawnflags & (CORNER_TURN_TRAIN | CORNER_YAW_TRAIN))
+		{
+			vec3_t angs;
+
+			vectoangles(move, angs);
+			AnglesSubtract(angs, ent->r.currentAngles, angs);
+			VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
+			if (next->spawnflags & CORNER_TURN_TRAIN)
+			{
+				VectorScale(angs, 0.5f, ent->s.apos.trDelta);
+			}
+			else
+			{
+				ent->s.apos.trDelta[YAW] = angs[YAW] * 0.5f;
+				if (next->spawnflags & CORNER_ROLL_TRAIN)
+				{
+					ent->s.apos.trDelta[ROLL] = angs[YAW] * -0.1f;
+				}
+			}
+			ent->s.apos.trTime = level.time;
+			ent->s.apos.trDuration = 2000;
+			ent->s.apos.trType = ent->alt_fire ? TR_LINEAR_STOP : TR_NONLINEAR_STOP;
+		}
+		if (next->spawnflags & CORNER_INVISIBLE)
+		{
+			Train_Show(ent, qfalse); // until it moves again
+		}
+	}
+
 	// if there is a "wait" value on the target, don't start moving yet
 	if (next->wait)
 	{
@@ -2055,8 +2135,55 @@ static void Reached_Train(gentity_t* ent)
 	}
 	else
 	{
+		if (level.gametype == GT_SINGLE_PLAYER && !(next->spawnflags & CORNER_INVISIBLE))
+		{
+			Train_Show(ent, qtrue); // not waiting to start, so it is seen right away (SP)
+		}
 		G_PlayDoorLoopSound(ent);
 	}
+}
+
+/*
+===============
+TrainUse
+
+Missions: SP's use of a train that has a name - it goes on to its next corner. MP used it like a door instead
+(Use_BinaryMover): a train that waits for its start jumped to the middle of the map for a moment first, and one
+that was on its way turned round.
+===============
+*/
+static void TrainUse(gentity_t* ent, gentity_t* other, gentity_t* activator)
+{
+	Reached_Train(ent);
+}
+
+/*
+===============
+func_train_die
+
+Missions: SP's TIE fighter of doom_detention is shot down - it fires its target3, blows up and is gone
+===============
+*/
+static void func_train_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int mod)
+{
+	vec3_t up = { -90.0f, 0.0f, 0.0f };
+
+	if (self->target3 && self->target3[0])
+	{
+		G_UseTargets2(self, self, self->target3);
+	}
+
+	G_PlayEffectID(G_EffectIndex("explosions/fighter_explosion2"), self->r.currentOrigin, up);
+
+	// (SP frees it on the spot; here G_Damage still has it in its hands, so it goes with the next frame)
+	self->takedamage = qfalse;
+	self->r.contents = 0;
+	self->s.pos.trType = TR_STATIONARY;
+	self->s.apos.trType = TR_STATIONARY;
+	Train_Show(self, qfalse);
+	trap->LinkEntity((sharedEntity_t*)self);
+	self->think = G_FreeEntity;
+	self->nextthink = level.time + FRAMETIME;
 }
 
 /*
@@ -2137,7 +2264,11 @@ static void Think_SetupTrainTargets(gentity_t* ent)
 	}
 }
 
-/*QUAKED path_corner (.5 .3 0) (-8 -8 -8) (8 8 8)
+/*QUAKED path_corner (.5 .3 0) (-8 -8 -8) (8 8 8) TURN_TRAIN INVISIBLE YAW_TRAIN ROLL_TRAIN
+(the flags are SP's and are read on a Mission only - Reached_Train)
+TURN_TRAIN	func_train moving on this path will turn to face the next path_corner within 2 seconds
+INVISIBLE - train will become invisible ( but still solid ) when it reaches this path_corner.
+		It will become visible again at the next path_corner that does not have this option checked
 Train path corners.
 Target: next path corner and other targets to fire
 "speed" speed to move to the next corner
@@ -2196,6 +2327,44 @@ void SP_func_train(gentity_t* self)
 
 	trap->SetBrushModel((sharedEntity_t*)self, self->model);
 	InitMover(self);
+
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// An SP map's train, as SP's SP_func_train makes it
+		if (self->spawnflags & TRAIN_TIE)
+		{
+			// SP's "TIE hack" for the shooting gallery of doom_detention: a TIE fighter that can be shot down
+			self->s.model_index2 = G_model_index("models/map_objects/ships/tie_fighter.md3");
+			G_EffectIndex("explosions/fighter_explosion2");
+
+			self->r.contents = CONTENTS_SHOTCLIP;
+			self->takedamage = qtrue;
+			self->genericValue4 = 1; // a mover with health of its own (G_Damage)
+			VectorSet(self->r.maxs, 112, 112, 112);
+			VectorSet(self->r.mins, -112, -112, -112);
+			self->die = func_train_die;
+			trap->LinkEntity((sharedEntity_t*)self);
+		}
+
+		if (self->targetname)
+		{
+			self->use = TrainUse;
+		}
+
+		if (self->s.modelGhoul2 && self->spawnflags & TRAIN_LOOP)
+		{
+			// SP's LOOP: the ghoul2 model plays "startframe".."endframe" round and round (the glider of
+			// yavin_swamp); the client starts it (CG_Mover). Here 32 is CRUSH_THROUGH, which the map does not mean -
+			// SP takes the flag away as well.
+			int start_frame = 0, end_frame = 0;
+
+			self->spawnflags &= ~TRAIN_LOOP;
+			G_SpawnInt("startframe", "0", &start_frame);
+			G_SpawnInt("endframe", "0", &end_frame);
+			self->s.torsoAnim = start_frame; // (as EF_G2ANIMATING has them: torsoAnim the first frame, legsAnim the last)
+			self->s.legsAnim = end_frame;
+		}
+	}
 
 	self->reached = Reached_Train;
 
