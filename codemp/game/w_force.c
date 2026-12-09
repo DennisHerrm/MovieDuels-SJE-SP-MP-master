@@ -3927,9 +3927,9 @@ void ForceLightning(gentity_t* self)
 	{
 		return;
 	}
-	if (!self->s.number && in_camera)
+	if (self->s.number < MAX_CLIENTS && in_camera)
 	{
-		//can't force lightning when zoomed in or in cinematic
+		//can't force lightning when zoomed in or in cinematic (any player; it was client 0 only)
 		return;
 	}
 
