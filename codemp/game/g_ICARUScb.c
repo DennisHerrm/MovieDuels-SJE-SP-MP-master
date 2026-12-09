@@ -11449,7 +11449,10 @@ void G_MissionPlayerMoved(const gentity_t* ent)
 	}
 }
 
-static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, const int slot)
+// a free spot next to the lead for a body of this size: in rings around him, where he can see it, on the floor
+// (sameGround: only on what the lead stands on himself - the cart he rides, the world's floor)
+static qboolean G_MissionSpotBeside(const gentity_t* lead, const int passEnt, const vec3_t mins, const vec3_t maxs,
+	const int slot, const qboolean sameGround, vec3_t out)
 {
 	static const float radii[] = { 64.0f, 96.0f, 128.0f, 176.0f };
 	vec3_t eye = { 0 };
@@ -11458,18 +11461,20 @@ static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, cons
 
 	for (int r = 0; r < 4; r++)
 	{
-		for (int k = 0; k < 8; k++)
+		// eight directions, turned for each player - then straight along the map's axes: a ledge, a lift or a cart is mostly
+		// built along them, and the free spot beside him on it lies between the turned directions
+		for (int k = 0; k < 12; k++)
 		{
-			const float yaw = DEG2RAD(k * 45.0f + slot * 20.0f);
-			vec3_t spot = { 0 }, down = { 0 };
-			trace_t tr = { 0 };
+			const float yaw = DEG2RAD(k < 8 ? k * 45.0f + slot * 20.0f : (k - 8) * 90.0f);
+			vec3_t spot = { 0 }, down = { 0 }, feet = { 0 };
+			trace_t tr = { 0 }, mid = { 0 };
 			VectorCopy(lead->client->ps.origin, spot);
 			spot[0] += cos(yaw) * radii[r];
 			spot[1] += sin(yaw) * radii[r];
 			spot[2] += 16.0f;
 
 			// room for him there, and the lead can see it
-			trap->Trace(&tr, spot, ent->r.mins, ent->r.maxs, spot, ent->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+			trap->Trace(&tr, spot, mins, maxs, spot, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
 			if (tr.startsolid || tr.allsolid)
 			{
 				continue;
@@ -11482,23 +11487,112 @@ static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, cons
 			// on the floor (not over a drop)
 			VectorCopy(spot, down);
 			down[2] -= 96.0f;
-			trap->Trace(&tr, spot, ent->r.mins, ent->r.maxs, down, ent->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+			trap->Trace(&tr, spot, mins, maxs, down, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
 			if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < 0.7f)
 			{
 				continue;
 			}
-			VectorCopy(tr.endpos, spot);
-
-			ent->client->ps.eFlags ^= EF_TELEPORT_BIT; // no lerp across the map
-			VectorClear(ent->client->ps.velocity);
-			G_SetOrigin(ent, spot);
-			VectorCopy(spot, ent->client->ps.origin);
-			SetClientViewAngle(ent, lead->client->ps.viewangles);
-			trap->LinkEntity((sharedEntity_t*)ent);
+			if (sameGround && tr.entityNum != lead->client->ps.groundEntityNum)
+			{
+				continue;
+			}
+			// ... and under his middle, a step down at most: with only the edge of his box on a ledge he does not stand
+			// (ns_hideout: placed on the rim of the cart his mate rode, he dropped into the crusher under it)
+			VectorCopy(tr.endpos, feet);
+			feet[2] += mins[2] + 1.0f;
+			VectorCopy(feet, down);
+			down[2] -= 1.0f + 18.0f; // (STEPSIZE)
+			trap->Trace(&mid, feet, NULL, NULL, down, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if (mid.fraction >= 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(tr.endpos, out);
 			return qtrue;
 		}
 	}
 	return qfalse;
+}
+
+static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, const int slot)
+{
+	vec3_t spot = { 0 };
+
+	if (!G_MissionSpotBeside(lead, ent->s.number, ent->r.mins, ent->r.maxs, slot, qfalse, spot))
+	{
+		return qfalse;
+	}
+	ent->client->ps.eFlags ^= EF_TELEPORT_BIT; // no lerp across the map
+	VectorClear(ent->client->ps.velocity);
+	G_SetOrigin(ent, spot);
+	VectorCopy(spot, ent->client->ps.origin);
+	SetClientViewAngle(ent, lead->client->ps.viewangles);
+	trap->LinkEntity((sharedEntity_t*)ent);
+	return qtrue;
+}
+
+/*
+-------------------------
+Missions: who comes into a mission that is under way starts with the others (g_missionSpawnAtTeam 1, the default)
+
+A player who joins late, whose computer loads the next map slower than the others', or who comes back after his death
+started at the map's start (or the level change's spawn target) - alone, far behind the others, and on some maps
+at a place that is deadly once the opening is over: on ns_hideout the garbage cart the players start on has left, he
+dropped into the crusher, was dead and stayed there.
+
+So after the map's opening (MISSION_SPAWN_OPENING after its start: by then everyone who starts the map together is in,
+g_target.c G_MissionLateStart) a player comes into the game next to the lead - or, if the lead is not there or is
+himself, next to another player who is alive and on his feet - on a free spot as G_MissionGatherThink finds it, if
+there is one on the very ground that player stands on. With nobody to go to (alone, or all the others dead) he starts
+where the map says. Not a bot: its waypoints place it.
+-------------------------
+*/
+#define MISSION_SPAWN_OPENING	500 // (= MISSION_START_GRACE, g_target.c)
+
+static qboolean G_MissionSpawnMate(const gentity_t* mate, const gentity_t* ent)
+{
+	return mate && mate != ent && mate->inuse && mate->client && mate->s.number < MAX_CLIENTS
+		&& mate->client->pers.connected == CON_CONNECTED && mate->client->sess.sessionTeam != TEAM_SPECTATOR
+		&& mate->health > 0 && !mate->client->ps.m_iVehicleNum && !mate->client->ps.emplacedIndex ? qtrue : qfalse;
+}
+
+// from ClientSpawn, after the map's own spot is chosen: qtrue if he starts next to a team mate instead (origin, angles)
+qboolean G_MissionSpawnBesideTeam(const gentity_t* ent, vec3_t origin, vec3_t angles)
+{
+	static const vec3_t mins = { -15.0f, -15.0f, DEFAULT_MINS_2 }, maxs = { 15.0f, 15.0f, DEFAULT_MAXS_2 };
+	const gentity_t* mate = NULL;
+	vec3_t spot = { 0 };
+
+	if (!G_IsMission() || !g_missionSpawnAtTeam.integer || !ent->client || ent->r.svFlags & SVF_BOT
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || level.time - level.startTime < MISSION_SPAWN_OPENING
+		|| level.intermissiontime)
+	{
+		return qfalse;
+	}
+	mate = G_MissionLead();
+	if (!G_MissionSpawnMate(mate, ent))
+	{
+		mate = NULL;
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			if (G_MissionSpawnMate(&g_entities[i], ent))
+			{
+				mate = &g_entities[i];
+				break;
+			}
+		}
+	}
+	// (first on the very ground his mate stands on: next to the cart or the lift he rides there may be no floor a
+	// player lives on - under ns_hideout's garbage cart is the crusher)
+	if (!mate || !G_MissionSpotBeside(mate, ent->s.number, mins, maxs, ent->s.number, qtrue, spot)
+		&& !G_MissionSpotBeside(mate, ent->s.number, mins, maxs, ent->s.number, qfalse, spot))
+	{
+		return qfalse;
+	}
+	VectorCopy(spot, origin);
+	VectorSet(angles, 0.0f, mate->client->ps.viewangles[YAW], 0.0f);
+	Com_Printf("Missions: %s comes into the game next to %s\n", ent->client->pers.netname, mate->client->pers.netname);
+	return qtrue;
 }
 
 // run from ClientThink: brings the others to the lead when one is due

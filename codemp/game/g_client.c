@@ -5741,6 +5741,11 @@ void ClientSpawn(gentity_t* ent)
 			spawnPoint = SelectSPSpawnPoint(spawn_origin, spawn_angles);
 			G_MissionSpreadSpawn(ent, spawnPoint, spawn_origin);
 		}
+		{
+			// (who comes into a mission under way starts with the others, not at the map's start: g_ICARUScb.c)
+			extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
+			G_MissionSpawnBesideTeam(ent, spawn_origin, spawn_angles);
+		}
 		goto spawn_done;
 	}
 
