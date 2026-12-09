@@ -1034,21 +1034,76 @@ trigger_push
 ==============================================================================
 */
 //trigger_push
+#define PUSH_PLAYERONLY	1		// (an SP map's flag, honoured in Missions)
 #define PUSH_LINEAR		4
+#define PUSH_NPCONLY	8		// (an SP map's flag, honoured in Missions)
 #define PUSH_RELATIVE	16
+#define PUSH_CONVEYOR	32		// (an SP map's flag, honoured in Missions)
 #define PUSH_MULTIPLE	2048
 //target_push
 #define PUSH_CONSTANT	2
 
+void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace);
+
+/*
+The client predicts every push trigger it is sent as a jump pad (cg_predict.c: BG_TouchJumpPad, origin2 is the
+velocity). That is right only for a plain throw that is switched on and meant for players. A trigger that pulls to a
+point or pushes at a constant speed holds a place or a direction in origin2, a conveyor belt carries only who stands
+on it, one for NPCs is not for the player and one that is switched off does nothing - those are the server's alone
+and are not sent. (Sent, a conveyor belt threw the player with its target's coordinates as his speed, and the view
+jumped in an updraft that was switched off.) Called at the spawn and whenever the trigger is switched.
+*/
+void trigger_push_net(gentity_t* self)
+{
+	const qboolean spMap = level.gametype == GT_SINGLE_PLAYER ? qtrue : qfalse;
+
+	if (self->touch == trigger_push_touch && !(self->flags & FL_INACTIVE)
+		&& !(self->spawnflags & (PUSH_LINEAR | PUSH_RELATIVE))
+		&& !(spMap && self->spawnflags & (PUSH_NPCONLY | PUSH_CONVEYOR)))
+	{
+		self->r.svFlags &= ~SVF_NOCLIENT;
+	}
+	else
+	{
+		self->r.svFlags |= SVF_NOCLIENT;
+	}
+}
+
 void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 {
+	// (Missions play SP's maps: their push triggers have SP's flags and count their wait in seconds, as SP's g_trigger.cpp)
+	static int pushedTime[MAX_CLIENTS], pushedBy[MAX_CLIENTS];
+	const qboolean spMap = level.gametype == GT_SINGLE_PLAYER ? qtrue : qfalse;
+	const qboolean isPlayer = other->client && other->s.number < MAX_CLIENTS ? qtrue : qfalse;
+
 	if (self->flags & FL_INACTIVE)
 	{
 		//set by target_deactivate
 		return;
 	}
 
-	if (!(self->spawnflags & PUSH_LINEAR))
+	if (spMap)
+	{
+		if (self->spawnflags & PUSH_PLAYERONLY)
+		{
+			if (!isPlayer)
+			{
+				return;
+			}
+		}
+		else if (self->spawnflags & PUSH_NPCONLY && !other->NPC)
+		{
+			return;
+		}
+		if (self->spawnflags & PUSH_CONVEYOR
+			&& (other->client ? other->client->ps.groundEntityNum : other->s.groundEntityNum) == ENTITYNUM_NONE)
+		{
+			// a conveyor belt carries only who stands on it
+			return;
+		}
+	}
+
+	if (!(self->spawnflags & (PUSH_LINEAR | PUSH_RELATIVE)))
 	{
 		//normal throw
 		if (!other->client)
@@ -1063,8 +1118,19 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		return;
 	}
 
-	//linear
-	if (level.time < self->painDebounceTime + self->wait) // normal 'wait' check
+	// pulled to a point (RELATIVE: origin2 is that point) or pushed at a constant speed (LINEAR: origin2 is the direction)
+	if (spMap && isPlayer)
+	{
+		// each player waits for himself: SP has one player, with the trigger's own wait only the first of several
+		// players on a conveyor belt would be carried
+		const int n = other->s.number;
+		if (self->wait > 0 && pushedBy[n] == self->s.number && level.time >= pushedTime[n]
+			&& level.time < pushedTime[n] + self->wait)
+		{
+			return;
+		}
+	}
+	else if (level.time < self->painDebounceTime + self->wait) // normal 'wait' check
 	{
 		if (self->spawnflags & PUSH_MULTIPLE) // MULTIPLE - allow multiple entities to touch this trigger in one frame
 		{
@@ -1112,14 +1178,10 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		}
 		VectorCopy(dir, other->client->ps.velocity);
 	}
-	else if (self->spawnflags & PUSH_LINEAR)
+	else
 	{
 		//linear dir * speed
 		VectorScale(self->s.origin2, self->speed, other->client->ps.velocity);
-	}
-	else
-	{
-		VectorCopy(self->s.origin2, other->client->ps.velocity);
 	}
 	//so we don't take damage unless we land lower than we start here...
 	other->client->triggerPushed = qtrue; // (SP: PMF_TRIGGER_PUSHED; g_missionSPFall)
@@ -1127,10 +1189,19 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 	if (self->wait == -1)
 	{
 		self->touch = NULL;
+		trigger_push_net(self);
 	}
 	else if (self->wait > 0)
 	{
-		self->painDebounceTime = level.time;
+		if (spMap && isPlayer)
+		{
+			pushedTime[other->s.number] = level.time;
+			pushedBy[other->s.number] = self->s.number;
+		}
+		else
+		{
+			self->painDebounceTime = level.time;
+		}
 	}
 }
 
@@ -1219,8 +1290,10 @@ void SP_trigger_push(gentity_t* self)
 {
 	init_trigger(self);
 
-	// unlike other triggers, we need to send this one to the client
-	self->r.svFlags &= ~SVF_NOCLIENT;
+	if (level.gametype == GT_SINGLE_PLAYER && self->wait > 0)
+	{
+		self->wait *= 1000; // (an SP map counts the wait in seconds, as SP's SP_trigger_push)
+	}
 
 	// make sure the client precaches this sound
 	G_SoundIndex("sound/weapons/force/jump.wav");
@@ -1232,6 +1305,9 @@ void SP_trigger_push(gentity_t* self)
 		//start on
 		self->touch = trigger_push_touch;
 	}
+
+	// unlike other triggers, this one is sent to the client - if it is a throw the client can predict
+	trigger_push_net(self);
 
 	if (self->spawnflags & 4)
 	{

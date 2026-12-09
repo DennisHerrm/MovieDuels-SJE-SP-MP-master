@@ -6125,6 +6125,11 @@ static void Q3_SetInactive(const int entID, const qboolean add)
 	{
 		ent->flags &= ~FL_INACTIVE;
 	}
+	if (ent->s.eType == ET_PUSH_TRIGGER)
+	{
+		extern void trigger_push_net(gentity_t * self);
+		trigger_push_net(ent); // (the client predicts only a push trigger that is on, g_trigger.c)
+	}
 }
 
 /*

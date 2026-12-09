@@ -967,12 +967,18 @@ void SP_target_scriptrunner(gentity_t* self)
 	self->use = target_scriptrunner_use;
 }
 
+extern void trigger_push_net(gentity_t* self);
+
 static void G_SetActiveState(const char* targetstring, const qboolean act_state)
 {
 	gentity_t* target = NULL;
 	while (NULL != (target = G_Find(target, FOFS(targetname), targetstring)))
 	{
 		target->flags = act_state ? target->flags & ~FL_INACTIVE : target->flags | FL_INACTIVE;
+		if (target->s.eType == ET_PUSH_TRIGGER)
+		{
+			trigger_push_net(target); // (the client predicts only a push trigger that is on, g_trigger.c)
+		}
 	}
 }
 
