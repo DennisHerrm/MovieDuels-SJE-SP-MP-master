@@ -1498,7 +1498,8 @@ static void Svcmd_Use_f(void)
 //                                  <nr> may be a text instead: the first entity whose class or name has it
 //   missionents touch <nr> [<cl>]  entity <nr> is touched by that client
 //   missionents hurt <nr> <dmg> [sniper]   damage entity <nr>, from that player ("sniper": as the sniper shot)
-//   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits
+//   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits, and how far he sees
+//   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
 static gentity_t* MissionEnts_Player(const int argNum)
 {
 	char arg[16];
@@ -1548,6 +1549,26 @@ static void MissionEnts_Line(const gentity_t* ent)
 	if (ent->client)
 	{
 		trap->Print("  shield %i", ent->client->ps.stats[STAT_ARMOR]);
+		if (ent->s.eType == ET_NPC)
+		{
+			trap->Print("  team %i/%i", ent->client->playerTeam, ent->client->enemyTeam);
+			if (ent->enemy)
+			{
+				trap->Print("  enemy %i", ent->enemy->s.number);
+			}
+			if (ent->NPC && (ent->NPC->confusionTime > level.time || ent->NPC->charmedTime > level.time))
+			{
+				trap->Print(ent->NPC->charmedTime > level.time ? "  charmed" : "  confused");
+			}
+			if (ent->behaviorSet[BSET_MINDTRICK] && ent->behaviorSet[BSET_MINDTRICK][0])
+			{
+				trap->Print("  mindtrick \"%s\"", ent->behaviorSet[BSET_MINDTRICK]);
+			}
+		}
+		else
+		{
+			trap->Print("  force %i trick %i", ent->client->ps.fd.forcePower, ent->client->ps.fd.forcePowerLevel[FP_TELEPATHY]);
+		}
 	}
 	if (ent->message && ent->message[0])
 	{
@@ -1561,6 +1582,7 @@ static void MissionEnts_Line(const gentity_t* ent)
 static void Svcmd_MissionEnts_f(void)
 {
 	extern void INV_KeysPrint(void);
+	extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 	char arg[MAX_TOKEN_CHARS] = { 0 };
 
 	if (trap->Argc() > 1)
@@ -1687,6 +1709,61 @@ static void Svcmd_MissionEnts_f(void)
 			tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname
 				? g_entities[tr.entityNum].classname
 				: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+		// and how far he sees along it (what the NPCs' eyes and a mind trick go by)
+		trap->Trace(&tr, start, NULL, NULL, end, who->s.number, MASK_OPAQUE | CONTENTS_BODY, qfalse, 0, 0);
+		trap->Print("sight mask %x: %.0f units, hits %i %s, contents %x, at %.0f %.0f %.0f\n", MASK_OPAQUE | CONTENTS_BODY,
+			tr.fraction * 8192.0f, tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname
+				? g_entities[tr.entityNum].classname
+				: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+		return;
+	}
+
+	if (!Q_stricmp(arg, "npc") && trap->Argc() > 2)
+	{
+		// what an NPC is doing: missionents npc <nr>
+		char numArg[16] = { 0 };
+
+		trap->Argv(2, numArg, sizeof numArg);
+		const int num = atoi(numArg);
+		if (trap->Argc() < 3 || num < 0 || num >= level.num_entities || !g_entities[num].inuse || !g_entities[num].client
+			|| !g_entities[num].NPC)
+		{
+			trap->Print("missionents npc: no NPC %s\n", numArg);
+			return;
+		}
+		const gentity_t* ent = &g_entities[num];
+		const playerState_t* ps = &ent->client->ps;
+		const gentity_t* goal = ent->NPC->goalEntity;
+		trace_t tr;
+
+		MissionEnts_Line(ent);
+		trap->Trace(&tr, ps->origin, ent->r.mins, ent->r.maxs, ps->origin, ent->s.number, ent->clipmask, qfalse, 0, 0);
+		trap->Print("     vel %.0f %.0f %.0f  ground %i  pm_type %i  pm_flags %x  in solid %i (ent %i)  clip %x  box %.0f %.0f %.0f / %.0f %.0f %.0f\n",
+			ps->velocity[0], ps->velocity[1], ps->velocity[2], ps->groundEntityNum, ps->pm_type, ps->pm_flags,
+			tr.startsolid, tr.entityNum, ent->clipmask, ent->r.mins[0], ent->r.mins[1], ent->r.mins[2], ent->r.maxs[0],
+			ent->r.maxs[1], ent->r.maxs[2]);
+		trap->Print("     bstate %i  temp %i  default %i  scriptFlags %x  aiFlags %x  weapon %i  legs %s (%i ms)  torso %s (%i ms)  cmd %i %i %i buttons %x\n",
+			ent->NPC->behaviorState, ent->NPC->tempBehavior, ent->NPC->defaultBehavior, ent->NPC->scriptFlags,
+			ent->NPC->aiFlags, ps->weapon, ps->legsAnim >= 0 && ps->legsAnim < MAX_ANIMATIONS ? animTable[ps->legsAnim].name : "?",
+			ps->legsTimer, ps->torsoAnim >= 0 && ps->torsoAnim < MAX_ANIMATIONS ? animTable[ps->torsoAnim].name : "?",
+			ps->torsoTimer, ent->client->pers.cmd.forwardmove, ent->client->pers.cmd.rightmove, ent->client->pers.cmd.upmove,
+			ent->client->pers.cmd.buttons);
+		if (goal)
+		{
+			trap->Print("     goal %i %s \"%s\" at %.0f %.0f %.0f  radius %i  away %.0f\n", goal->s.number,
+				goal->classname ? goal->classname : "?", goal->targetname ? goal->targetname : "", goal->r.currentOrigin[0],
+				goal->r.currentOrigin[1], goal->r.currentOrigin[2], ent->NPC->goalRadius,
+				Distance(goal->r.currentOrigin, ps->origin));
+		}
+		trap->Print("     waiting for:");
+		for (int i = 0; i < NUM_TIDS; i++)
+		{
+			if (ent->taskID[i] != -1)
+			{
+				trap->Print(" task %i", i);
+			}
+		}
+		trap->Print("\n");
 		return;
 	}
 
@@ -1711,7 +1788,8 @@ static void Svcmd_MissionEnts_f(void)
 				continue;
 			}
 		}
-		else if (!(ent->classname && Q_stristr(ent->classname, arg)) && !(ent->targetname && Q_stristr(ent->targetname, arg)))
+		else if (!(ent->classname && Q_stristr(ent->classname, arg)) && !(ent->targetname && Q_stristr(ent->targetname, arg))
+			&& !(ent->script_targetname && Q_stristr(ent->script_targetname, arg)))
 		{
 			continue;
 		}
