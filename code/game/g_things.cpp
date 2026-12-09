@@ -827,6 +827,18 @@ qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder)
 }
 
 // one game frame of a thing. qtrue: it was moved here, the frame's usual run of the entity is left out
+// a model's script goes on while it is ours (its think - the fall the map gave it - does not: that is done here)
+static void Thing_ModelScript(gentity_t* ent)
+{
+	const int next = ent->nextthink;
+	ent->nextthink = 0;
+	G_RunThink(ent);
+	if (ent->inuse && ent->nextthink == 0)
+	{
+		ent->nextthink = next;
+	}
+}
+
 qboolean G_ThingRun(gentity_t* ent)
 {
 	Thing_Cvars();
@@ -924,6 +936,7 @@ qboolean G_ThingRun(gentity_t* ent)
 			{
 				return qfalse; // (G_RunItem: its think)
 			}
+			Thing_ModelScript(ent);
 			return qtrue; // (a model's own think would drop it through the things under it)
 		}
 	}
@@ -1188,6 +1201,10 @@ qboolean G_ThingRun(gentity_t* ent)
 					{
 						G_RunThink(ent);
 					}
+					else
+					{
+						Thing_ModelScript(ent);
+					}
 					return qtrue;
 				}
 			}
@@ -1225,6 +1242,10 @@ qboolean G_ThingRun(gentity_t* ent)
 	if (is_item)
 	{
 		G_RunThink(ent); // (an item's own think goes on: a dropped weapon's time runs out)
+	}
+	else
+	{
+		Thing_ModelScript(ent);
 	}
 	return qtrue;
 }
