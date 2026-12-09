@@ -4282,6 +4282,7 @@ qboolean PM_ForceAnim(const int anim)
 	case BOTH_RESISTPUSH2: //# plant yourself to resist force push/pulls.
 	case BOTH_YODA_RESISTFORCE: //# plant yourself to resist force push/pulls.
 	case BOTH_FORCEPUSH: //# Use off-hand to do force power.
+	case BOTH_DUAL_PUSH: // the push with both hands (fists), as in SP's list
 	case BOTH_FORCEPULL: //# Use off-hand to do force power.
 	case BOTH_MINDTRICK1: //# Use off-hand to do mind trick
 	case BOTH_MINDTRICK2: //# Use off-hand to do distraction
@@ -7851,7 +7852,7 @@ static const char* const bgAnimStyleFamilies[] =
 // the saber pull (catching a thrown saber), the jetpack flamethrower, the ceiling drop (NPC ambush) and the staff
 // blocks (SP PM_UpdateViewAngles). Also the staff draw (SP PM_SetSaberMove: BOTH_S1_S7_GALEN / _CAL / _GRIEV /
 // _MAUL; MP's AMD draws play BOTH_S1_S7_AMD, so this covers where MP plays the plain BOTH_S1_S7), the two-handed push
-// (SP ForceThrow: BOTH_DUAL_PUSH_GALEN; MP plays BOTH_2HANDPUSH there, see PM_TwoHandedPushAnim) and the dual
+// (SP ForceThrow: BOTH_DUAL_PUSH_GALEN; see PM_TwoHandedPushAnim) and the dual
 // pistol ready pose (SP PM_TorsoAnimation: BOTH_READY_DUAL_JANGO).
 static const char* const bgAnimStyleExact[] =
 {

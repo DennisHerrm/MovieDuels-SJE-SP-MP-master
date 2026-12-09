@@ -4225,6 +4225,10 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 	}
 
 	//some of the below called functions use the NPCGlobals, make sure they've been set up.
+	// A script can run in the middle of an NPC's own think - the anger script starts inside G_SetEnemy, and what it
+	// sets through affect() runs at once. That NPC's AI goes on with the globals afterwards, so they are put back as
+	// they were (clearing them here crashed the stormtrooper AI on its next line).
+	const npcStatic_t globals_before = NPCS;
 	SetNPCGlobals(ent);
 
 	const bState_t bSID = GetIDForString(BSTable, bs_name);
@@ -4249,6 +4253,7 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 				{
 					G_DebugPrint(WL_ERROR, "Q3_SetBState: '%s' is not in a valid waypoint to search from!\n",
 						ent->targetname);
+					NPCS = globals_before;
 					return qtrue;
 				}
 			}
@@ -4268,8 +4273,8 @@ static qboolean Q3_SetBState(const int entID, const char* bs_name)
 		}
 	}
 
-	//finished making NPC function calls, don't need globals anymore
-	ClearNPCGlobals();
+	//finished making NPC function calls: the globals go back to what they were
+	NPCS = globals_before;
 	ent->NPC->aiFlags &= ~NPCAI_TOUCHED_GOAL;
 
 	if (bSID == BS_NOCLIP)
@@ -6893,6 +6898,10 @@ static void Q3_SetInvincible(const int entID, const qboolean invincible)
 		return;
 	}
 
+	if (ent->client)
+	{
+		ent->client->ruleGodMode = qfalse; // (the script's now, not a rule's: g_active.c)
+	}
 	if (invincible)
 	{
 		ent->flags |= FL_GODMODE;
@@ -7146,7 +7155,8 @@ static void Q3_SetLockAngle(const int entID, const char* lockAngle)
 			//use current yaw
 			if (ent->NPC) // I need this to work on NPCs, so their locked value
 			{
-				ent->NPC->lockedDesiredYaw = NPCS.NPC->client->ps.viewangles[YAW];
+				// (the yaw of the NPC it is set on: the globals name whichever NPC thinks right now, or none)
+				ent->NPC->lockedDesiredYaw = ent->client->ps.viewangles[YAW];
 				// could also set s.angles[1] and desiredYaw to this value...
 			}
 			else
@@ -8759,6 +8769,78 @@ static void Q3_SetAnimSpeedForced(gentity_t* ent, const float speed, const qbool
 	}
 }
 
+// SET_CONSOLE_COMMAND (SP runs the text on the player's console). MP runs nothing a script names on anybody's console;
+// the two things the mission scripts use it for are done for everybody instead: the weather ("set r_weather 2; r_weather"
+// - the server weather of that number, g_weather.c) and "soundstop" (every client stops its sounds and the music)
+static void Q3_ConsoleCommandMP(const char* text)
+{
+	extern qboolean G_WeatherSetWord(const char* arg);
+	static const char weatherCvar[] = "r_weather ";
+	const char* weather = Q_stristr(text, weatherCvar);
+	qboolean known = qfalse;
+
+	if (weather)
+	{
+		char number[8] = { 0 };
+		size_t length = 0;
+
+		weather += sizeof weatherCvar - 1;
+		while (*weather == ' ')
+		{
+			weather++;
+		}
+		while (weather[length] >= '0' && weather[length] <= '9' && length < sizeof number - 1)
+		{
+			number[length] = weather[length];
+			length++;
+		}
+		if (length)
+		{
+			known = G_WeatherSetWord(number);
+		}
+	}
+	if (Q_stristr(text, "soundstop"))
+	{
+		trap->SendServerCommand(-1, "soundstop");
+		known = qtrue;
+	}
+	if (!known)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_Set: SET_CONSOLE_COMMAND \"%s\" is not run in MP\n", text);
+	}
+}
+
+// SET_BOBA_JET_PACK (SP's Q3_SetBobaJetPack): light or put out the jets of a Boba Fett, Mandalorian or Jango NPC - the
+// flames and their sounds only, he does not start to fly by it (a cutscene moves him itself). The clients draw them as
+// the flames of his flight by EF2_GENERIC_NPC_FLAG, which nothing else uses on these classes (cg_players.c)
+static void Q3_SetBobaJetPack(const int entID, const qboolean add)
+{
+	extern void G_SoundOnEnt(gentity_t* ent, soundChannel_t channel, const char* sound_path);
+	gentity_t* ent = &g_entities[entID];
+
+	if (!ent->NPC || !ent->client)
+	{
+		G_DebugPrint(WL_ERROR, "Q3_SetBobaJetPack: '%s' is not an NPC!\n", ent->targetname);
+		return;
+	}
+	if (ent->client->NPC_class != CLASS_BOBAFETT && ent->client->NPC_class != CLASS_MANDO
+		&& ent->client->NPC_class != CLASS_JANGO && ent->client->NPC_class != CLASS_JANGODUAL)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetBobaJetPack: '%s' is not Boba Fett!\n", ent->targetname);
+		return;
+	}
+	if (add)
+	{
+		ent->client->ps.eFlags2 |= EF2_GENERIC_NPC_FLAG;
+		G_SoundOnEnt(ent, CHAN_ITEM, "sound/chars/boba/bf_blast-off.mp3"); // take-off
+	}
+	else
+	{
+		ent->client->ps.eFlags2 &= ~EF2_GENERIC_NPC_FLAG;
+		G_SoundOnEnt(ent, CHAN_ITEM, "sound/chars/boba/bf_land.mp3");
+	}
+}
+
 // SET_SKIN (SP: G2API_SetSkin with the full path, "models/players/<folder>/model_<name>.skin"): an NPC's server model gets
 // it, and the clients through its model entry - "<model.glm>*<name>" for a skin of its own folder, "<model.glm>*/<folder>
 // /model_<name>" for another one's (the cgame puts it on the NPC it has built: CG_NPCSkinRefresh). Players keep theirs
@@ -8891,9 +8973,20 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 			return qtrue;
 		}
 		// where the player's saber lies (artus_topside's start, yavin_temple's getsaber, where he finds it): mission
-		// players keep their own sabers
+		// players keep their own sabers. An NPC's saber drops there, as in SP (a cutscene's saber on the floor)
 		if (!Q_stricmp(type_name, "SET_SABER_ORIGIN"))
 		{
+			extern void WP_SetSaberOriginNPC(gentity_t* self, vec3_t new_org);
+
+			if (ent->s.eType == ET_NPC)
+			{
+				if (sscanf(data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2]) != 3)
+				{
+					G_DebugPrint(WL_WARNING, "Q3_Set: failed sscanf on SET_SABER_ORIGIN (%s)\n", data);
+					return qtrue;
+				}
+				WP_SetSaberOriginNPC(ent, vector_data);
+			}
 			return qtrue;
 		}
 		if (!Q_stricmp(type_name, "SET_SABER1BLADEON") || !Q_stricmp(type_name, "SET_SABER1BLADEOFF")
@@ -10352,17 +10445,65 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_SetSkinMP(ent, data);
 		break;
 
-		// known, nothing in MP for them yet: saber collisions, no angles, endless block points, no saber return, no autoblock,
-		// Vader's breath cvars, Boba's jetpack flames, console commands (the weather of md_toaj / md_sf, soundstop)
-	case SET_SABERCOLLISIONS:
-	case SET_NO_ANGLES:
-	case SET_ENDLESS_BP:
-	case SET_NO_SABER_RETURN:
-	case SET_AUTOBLOCKING_OFF:
-	case SET_VADERBREATH:
-	case SET_VADERDAMAGEDBREATH:
-	case SET_BOBA_JET_PACK:
+	case SET_ENDLESS_BP: // SP Q3_SetEndlessBP: the block points are always full (w_force.c WP_BlockPointsRegenerate)
+		if (!Q_stricmp("true", data))
+		{
+			ent->flags |= FL_BLOCKPOINTMODE;
+		}
+		else
+		{
+			ent->flags &= ~FL_BLOCKPOINTMODE;
+		}
+		break;
+
 	case SET_CONSOLE_COMMAND:
+		Q3_ConsoleCommandMP(data);
+		break;
+
+	// SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged - Vader's breath in a shown cutscene (g_active.c)
+	case SET_VADERBREATH:
+		level.scriptVaderBreath = !Q_stricmp("true", data) ? qtrue : qfalse;
+		break;
+	case SET_VADERDAMAGEDBREATH:
+		level.scriptVaderBreathDamaged = !Q_stricmp("true", data) ? qtrue : qfalse;
+		break;
+
+	case SET_BOBA_JET_PACK:
+		Q3_SetBobaJetPack(entID, !Q_stricmp("true", data) ? qtrue : qfalse);
+		break;
+
+	case SET_NO_SABER_RETURN: // SP Q3_SetNoSaberReturn: his saber on the floor stays there (w_saber.c DownedSaberThink)
+		if (!Q_stricmp("true", data))
+		{
+			ent->flags |= FL_NO_SABER_RETURN;
+		}
+		else
+		{
+			ent->flags &= ~FL_NO_SABER_RETURN;
+		}
+		break;
+
+	case SET_NO_ANGLES: // SP's FL_NO_ANGLES: the anim alone poses him, no pitch / roll / head and spine turns (BG_G2PlayerAngles)
+		if (ent->s.eType != ET_NPC || !ent->client)
+		{
+			G_DebugPrint(WL_WARNING, "Q3_Set: SET_NO_ANGLES is for NPCs in MP (%s)\n", ent->targetname ? ent->targetname : "");
+		}
+		else if (!Q_stricmp("true", data))
+		{
+			ent->client->ps.eFlags2 |= EF2_NO_ANGLES;
+		}
+		else
+		{
+			ent->client->ps.eFlags2 &= ~EF2_NO_ANGLES;
+		}
+		break;
+
+	// Known, and nothing to do for them in MP. SET_SABERCOLLISIONS (SP: the blades of two NPCs in a choreographed
+	// cutscene duel clash instead of cutting): MP blades that cross clash anyway - measured in the md_afif2 intro
+	// duel, a clash about every 1.7 s in MP and every 1.6 s in SP. SET_AUTOBLOCKING_OFF (SP: an NPC in a cutscene takes
+	// no block stance, parries and dodges nothing): that is the NPC's AI in MP, which does not run in BS_CINEMATIC
+	case SET_SABERCOLLISIONS:
+	case SET_AUTOBLOCKING_OFF:
 		break;
 
 		// t1_rail: the centre track stops sending supports and tunnels, and starts again (g_rail.c)

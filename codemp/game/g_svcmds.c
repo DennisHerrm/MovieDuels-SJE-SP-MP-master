@@ -1361,9 +1361,111 @@ static void Svcmd_MissionContinue_f(void)
 		trap->Print("No saved mission \"%s\" (missions/%s.sav)\n", arg, arg);
 	}
 }
+
+// "runscript [<ent targetname>] <script>": run a script on an entity, as SP's cheat command of the same name (without a
+// targetname: on the first player). Developer command (sv_cheats 1), e.g. to try one set field of a mission script
+static void Svcmd_RunScript_f(void)
+{
+	char first[MAX_QPATH] = { 0 }, second[MAX_QPATH] = { 0 };
+	gentity_t* ent = &g_entities[0];
+	const char* script = first;
+
+	if (!trap->Cvar_VariableIntegerValue("sv_cheats"))
+	{
+		trap->Print("runscript: needs sv_cheats 1\n");
+		return;
+	}
+
+	trap->Argv(1, first, sizeof first);
+	trap->Argv(2, second, sizeof second);
+	if (!first[0])
+	{
+		trap->Print("usage: runscript [<ent targetname>] <scriptname>\n");
+		return;
+	}
+	if (second[0])
+	{
+		ent = G_Find(NULL, FOFS(targetname), first);
+		script = second;
+	}
+	if (!ent || !ent->inuse)
+	{
+		trap->Print("runscript: can't find targetname %s\n", second[0] ? first : "(first player)");
+		return;
+	}
+
+	if (!trap->ICARUS_IsInitialized(ent->s.number))
+	{// as target_scriptrunner does for its activator
+		if (!ent->script_targetname || !ent->script_targetname[0])
+		{
+			ent->script_targetname = G_NewString(va("runscriptEnt%d", ent->s.number));
+		}
+		if (!trap->ICARUS_ValidEnt((sharedEntity_t*)ent))
+		{
+			trap->Print("runscript: %s cannot run scripts\n", second[0] ? first : "the first player");
+			return;
+		}
+		trap->ICARUS_InitEnt((sharedEntity_t*)ent);
+	}
+	trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, script));
+}
+
+// "use <targetname>" as SP has it (cheats): uses every entity of that name as the first player in the game would - a
+// tester's way past a switch, a door or a trigger. "use list" names what can be used.
+static void Svcmd_Use_f(void)
+{
+	char name[MAX_QPATH] = { 0 };
+	gentity_t* player = NULL;
+
+	if (!trap->Cvar_VariableIntegerValue("sv_cheats"))
+	{
+		trap->Print("use: needs sv_cheats 1\n");
+		return;
+	}
+
+	trap->Argv(1, name, sizeof name);
+	if (!name[0])
+	{
+		trap->Print("'use' takes targetname of ent or 'list' (lists all usable ents)\n");
+		return;
+	}
+	if (!Q_stricmp("list", name))
+	{
+		trap->Print("Listing all usable entities:\n");
+		for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+		{
+			const gentity_t* ent = &g_entities[i];
+			if (ent->inuse && ent->targetname && ent->targetname[0] && ent->use)
+			{
+				trap->Print(ent->NPC ? "%s (NPC)\n" : "%s\n", ent->targetname);
+			}
+		}
+		trap->Print("End of list.\n");
+		return;
+	}
+
+	for (int i = 0; i < level.maxclients && !player; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		if (ent->inuse && ent->client && ent->client->pers.connected == CON_CONNECTED
+			&& ent->client->sess.sessionTeam != TEAM_SPECTATOR)
+		{
+			player = ent;
+		}
+	}
+	if (!player)
+	{
+		trap->Print("use: no player in the game\n");
+		return;
+	}
+	G_UseTargets2(player, player, name);
+}
+
 svcmd_t svcmds[] = {
 	{ "addbot", Svcmd_AddBot_f, qfalse },
 	{ "mission_continue", Svcmd_MissionContinue_f, qfalse },
+	{ "runscript", Svcmd_RunScript_f, qfalse },
+	{ "use", Svcmd_Use_f, qfalse },
 	{ "wp_autogrid", Svcmd_WPAutoGrid_f, qfalse },
 	{ "fightertest", G_FighterTest_f, qfalse },
 	{ "animationstyle", Svcmd_AnimationStyle_f, qfalse },
