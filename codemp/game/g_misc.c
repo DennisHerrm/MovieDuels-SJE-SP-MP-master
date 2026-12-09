@@ -5406,9 +5406,13 @@ static void camera_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 			if (!Q_stricmp("misc_camera", next->classname))
 			{
 				//make sure it's another camera
-				camera_use(next, other, activator);
-				//I'm not the camera anymore
+				// SP knows one view entity; here every camera carries its own mark. I'm not the camera anymore before
+				// the next one takes the view, and the next one takes it whatever its own mark says: two cameras that
+				// name each other and both had the mark called each other without end, until the stack was full and the
+				// game closed without a report (kejim_post's security cameras, after the third or fourth use).
 				self->genericValue1 = 0;
+				next->genericValue1 = 0;
+				camera_use(next, other, activator);
 			}
 		}
 		else //if ( self->health > 0 )
@@ -5417,11 +5421,23 @@ static void camera_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 			G_UseTargets2(self, &g_entities[self->genericValue2], self->target4);
 			ICam_Disable();
 			G_AddEvent(self, EV_GLOBAL_SOUND, self->soundPos2);
+			// (SP: G_ClearViewEntity. The mark stayed, so camera_aim backed out a second time - target4 used twice - as
+			// soon as the player moved)
+			self->genericValue1 = 0;
+			self->genericValue2 = 0;
 		}
 	}
 	else
 	{
 		//set me as view entity
+		// (one camera is the view, as SP's one viewEntity: a trigger can use this camera while another one has the view)
+		for (gentity_t* camera = NULL; (camera = G_Find(camera, FOFS(classname), "misc_camera")) != NULL;)
+		{
+			if (camera != self)
+			{
+				camera->genericValue1 = 0;
+			}
+		}
 		G_UseTargets2(self, activator, self->target3);
 		self->s.eFlags |= EF_NODRAW;
 		self->s.modelIndex = 0;
