@@ -25571,7 +25571,18 @@ static void PmoveSingle(pmove_t* pmove)
 		stiffenedUp = qtrue;
 	}
 
-	if (pm->ps->torsoAnim == BOTH_CONSOLE1)
+	if (pm->ps->torsoAnim == BOTH_CONSOLE1 && pm->ps->torsoTimer == 0)
+	{
+		// The hold of the anim has run out: he is free again, and the torso goes with the legs, as SP
+		// (PM_TorsoAnimation). With a weapon in hand its ready pose takes the torso out of the anim; one without a
+		// weapon stayed in it and stood stiff for ever - the ugnaught of bespin_undercity works at his console, and
+		// tricked he could not take the step to its switch (his script takes the hold off the anim first).
+		if (pm->ps->weapon == WP_NONE)
+		{
+			PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		}
+	}
+	else if (pm->ps->torsoAnim == BOTH_CONSOLE1)
 	{
 		stiffenedUp = qtrue;
 		PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
