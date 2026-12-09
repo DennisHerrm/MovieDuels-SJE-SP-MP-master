@@ -2048,7 +2048,8 @@ static void NPC_ApplyScriptFlags(void)
 	// npcs with thermals must calculate distance to enemy and hold fire properly
 	if (NPCS.NPC->client->ps.weapon == WP_THERMAL && NPCS.NPC->enemy)
 	{
-		NPCS.NPCInfo->attackHold = (int)Distance(NPCS.client->ps.origin, NPCS.NPC->enemy->client->ps.origin) * 2;
+		// the enemy can be a thing without a client (a turret, a breakable): its place is in r.currentOrigin
+		NPCS.NPCInfo->attackHold = (int)Distance(NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin) * 2;
 	}
 }
 
