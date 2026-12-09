@@ -16897,6 +16897,24 @@ static void CG_Draw2D(void)
 		return;
 	}
 
+	// through another entity's eyes (ps.viewEntity, a droid the player steers): as SP its overlay, and no HUD of his own
+	if (CG_ViewEntityNum())
+	{
+		if (cg_entities[cg.snap->ps.viewEntity].currentState.eType == ET_NPC)
+		{
+			static qhandle_t droidViewShader = 0;
+
+			if (!droidViewShader)
+			{
+				droidViewShader = trap->R_RegisterShaderNoMip("gfx/2d/droid_view");
+			}
+			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, droidViewShader);
+		}
+		CG_DrawCenterString();
+		CG_ChatBox_DrawStrings();
+		return;
+	}
+
 	if (cg.snap->ps.powerups[PW_CLOAKED])
 	{
 		//draw it as long as it isn't full

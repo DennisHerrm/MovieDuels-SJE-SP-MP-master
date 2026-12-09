@@ -2226,6 +2226,7 @@ void CG_TestModelNextSkin_f(void);
 void CG_TestModelPrevSkin_f(void);
 void CG_AddBufferedSound(sfxHandle_t sfx);
 float CG_CameraBlendAlpha(float alpha);
+int CG_ViewEntityNum(void); // the entity this client looks through (ps.viewEntity, a droid he steers), 0 = none
 
 void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, const qboolean demoPlayback);
 

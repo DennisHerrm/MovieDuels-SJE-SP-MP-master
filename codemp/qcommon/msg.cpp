@@ -1742,7 +1742,8 @@ netField_t playerStateFields[] =
 	{ PSF(SaberSmashStartTime), 32 },
 	{ PSF(SaberSmashLastStartTime), 32 },
 	{ PSF(Smash_Count), 32 },
-	{ PSF(lastShotTime), 32 } // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(lastShotTime), 32 }, // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(viewEntity), GENTITYNUM_BITS } // the entity a player looks through and steers (script SET_VIEWENTITY), as SP
 };
 
 netField_t pilotPlayerStateFields[] =
@@ -1977,7 +1978,8 @@ netField_t pilotPlayerStateFields[] =
 	{ PSF(SaberSmashStartTime), 32 },
 	{ PSF(SaberSmashLastStartTime), 32 },
 	{ PSF(Smash_Count), 32 },
-	{ PSF(lastShotTime), 32 } // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(lastShotTime), 32 }, // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(viewEntity), GENTITYNUM_BITS } // the entity a player looks through and steers (script SET_VIEWENTITY), as SP
 };
 
 netField_t vehPlayerStateFields[] =
@@ -2339,7 +2341,8 @@ netField_t	playerStateFields[] =
 { PSF(SaberSmashStartTime), 32 },
 { PSF(SaberSmashLastStartTime), 32 },
 { PSF(Smash_Count), 32 },
-	{ PSF(lastShotTime), 32 } // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(lastShotTime), 32 }, // the gun holds its aim pose after a shot: the client predicts it too (2026-11-04)
+	{ PSF(viewEntity), GENTITYNUM_BITS } // the entity a player looks through and steers (script SET_VIEWENTITY), as SP
 };
 
 //=====_OPTIMIZED_VEHICLE_NETWORKING=======================================================================

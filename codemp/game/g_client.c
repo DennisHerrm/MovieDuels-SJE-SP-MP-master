@@ -8468,6 +8468,7 @@ void ClientDisconnect(const int clientNum)
 		return;
 	}
 
+	G_ClearViewEntity(ent); // (a droid he steered goes on by itself)
 	G_ForgetAlertOwner(ent); // JA:R fix: drop this client's alerts before the slot is reused
 	{
 		// DH 2026-12-04: the cut-off parts that name him (their sight event, LimbThink) forget him - a new client in this

@@ -5536,7 +5536,6 @@ extern void G_ScriptHeldAnimThink(gentity_t* ent);
 void NPC_Think(gentity_t* self)
 {
 	vec3_t oldMoveDir = { 0 };
-	const int i = 0;
 	static qboolean spreadRegistered = qfalse;
 
 	self->nextthink = level.time + FRAMETIME / 2;
@@ -5632,9 +5631,7 @@ void NPC_Think(gentity_t* self)
 			}
 		}
 	}
-	const gentity_t* player = &g_entities[i];
-
-	if (player->client->ps.viewEntity == self->s.number)
+	if (G_ViewEntityController(self)) // (SP: the one player; here whichever player looks through it, g_active.c)
 	{
 		//being controlled by player
 		if (self->client)

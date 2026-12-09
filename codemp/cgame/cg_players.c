@@ -24908,6 +24908,11 @@ void CG_Player(centity_t* cent)
 			}
 		}
 	}
+	else if (cent->currentState.number == CG_ViewEntityNum())
+	{
+		// the droid this client looks through (ps.viewEntity): its model would be right in front of its own eyes
+		renderfx = RF_THIRD_PERSON; // only draw in mirrors
+	}
 
 	// Update the player's client entity information regarding weapons.
 	// Explanation:  The entitystate has a weapond defined on it.  The cliententity does as well.

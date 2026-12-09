@@ -121,15 +121,207 @@ static void P_SetTwitchInfo(gclient_t* client)
 	client->ps.painDirection ^= 1;
 }
 
+/*
+-------------------------
+Looking through another entity and steering it (the script command SET_VIEWENTITY, SP's G_SetViewEntity)
+
+kejim_base: the console that lets the player drive the mouse droid through the vent to open a door; doom_comm: the R5
+droids. ps.viewEntity is that entity. The client draws the view from it (cg_view.c), the server also sends what can be
+seen from there (sv_snapshot.cpp), and an NPC moves by this player's keys and mouse (ClientThink_real) while he himself
+stands still. As SP: jump or block ends it for a droid (one that cannot jump and does not fly), block for the others.
+
+The mouse: the NPC's view angles are the player's command angles plus the NPC's delta_angles, as for any client. The
+player's own delta_angles are kept the same as the NPC's, so his client can turn the view with the mouse at once, and
+his body keeps looking where it looked (viewEntityAngles) by command angles made for that.
+-------------------------
+*/
+gentity_t* G_ViewEntityController(const gentity_t* self)
+{
+	// the player who looks through this entity (SP: the one player), NULL = nobody
+	if (!self || self->s.number < MAX_CLIENTS)
+	{
+		return NULL;
+	}
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
+
+		if (player->inuse && player->client && player->client->pers.connected == CON_CONNECTED
+			&& player->client->ps.viewEntity == self->s.number)
+		{
+			return player;
+		}
+	}
+	return NULL;
+}
+
+qboolean G_ClearViewEntity(gentity_t* ent)
+{
+	if (!ent || !ent->client || !ent->client->ps.viewEntity)
+	{
+		return qfalse;
+	}
+
+	if (ent->client->ps.viewEntity > 0 && ent->client->ps.viewEntity < ENTITYNUM_WORLD)
+	{
+		gentity_t* viewEntity = &g_entities[ent->client->ps.viewEntity];
+
+		if (viewEntity->inuse && viewEntity->client && viewEntity->NPC)
+		{
+			// it goes on by itself from how it stands now (level again)
+			vec3_t angles = { 0 };
+
+			angles[YAW] = viewEntity->client->ps.viewangles[YAW];
+			viewEntity->NPC->controlledTime = 0;
+			SetClientViewAngle(viewEntity, angles);
+			G_SetAngles(viewEntity, angles);
+			VectorCopy(angles, viewEntity->NPC->lastPathAngles);
+			viewEntity->NPC->desiredYaw = angles[YAW];
+			viewEntity->NPC->desiredPitch = 0;
+		}
+		// he looks where he looked before (the delta was the entity's; viewEntityCmd is his last own command)
+		for (int i = 0; i < 3; i++)
+		{
+			ent->client->ps.delta_angles[i] = ANGLE2SHORT(ent->client->viewEntityAngles[i])
+				- ent->client->viewEntityCmd.angles[i];
+		}
+		VectorCopy(ent->client->viewEntityAngles, ent->s.angles);
+		VectorCopy(ent->client->viewEntityAngles, ent->client->ps.viewangles);
+	}
+	ent->client->ps.viewEntity = 0;
+	return qtrue;
+}
+
+void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity)
+{
+	if (!self || !self->client || self->s.number >= MAX_CLIENTS || !viewEntity || !viewEntity->inuse
+		|| viewEntity->s.number < MAX_CLIENTS || viewEntity->s.number >= ENTITYNUM_WORLD)
+	{
+		return;
+	}
+	if (viewEntity->s.number == self->client->ps.viewEntity)
+	{
+		return;
+	}
+	if (viewEntity->client && G_ViewEntityController(viewEntity))
+	{
+		// another player steers it already
+		return;
+	}
+	//clear old one first
+	G_ClearViewEntity(self);
+
+	// (SP ends the zoom here)
+	self->client->ps.zoomMode = 0;
+	self->client->ps.zoomLocked = qfalse;
+	self->client->ps.zoomTime = 0;
+
+	//set new one
+	self->client->ps.viewEntity = viewEntity->s.number;
+	self->client->viewEntityCmd = self->client->pers.cmd;
+	//remember current angles
+	VectorCopy(self->client->ps.viewangles, self->client->viewEntityAngles);
+
+	if (viewEntity->client)
+	{
+		// his mouse turns it on from how it looks now
+		for (int i = 0; i < 3; i++)
+		{
+			viewEntity->client->ps.delta_angles[i] = ANGLE2SHORT(viewEntity->client->ps.viewangles[i])
+				- self->client->pers.cmd.angles[i];
+			self->client->ps.delta_angles[i] = viewEntity->client->ps.delta_angles[i];
+		}
+	}
+	trap->SendServerCommand(self - g_entities, "cps \"@SP_INGAME_EXIT_VIEW\""); // (SP's hint: Press 'JUMP' to exit.)
+}
+
+// SP bg_pmove PM_GentCantJump: these leave the view by the jump key, too
+static qboolean G_ViewEntityCantJump(const gentity_t* viewEntity)
+{
+	switch (viewEntity->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_GONK:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROBE:
+	case CLASS_PROTOCOL:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_SENTRY:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// a player's command while he looks through another entity (ClientThink_real, as SP's ClientThink)
+static void G_ViewEntityThink(gentity_t* ent, usercmd_t* ucmd)
+{
+	gclient_t* client = ent->client;
+	gentity_t* controlled = client->ps.viewEntity > 0 && client->ps.viewEntity < ENTITYNUM_WORLD
+		? &g_entities[client->ps.viewEntity] : NULL;
+	qboolean leave = qfalse;
+
+	client->viewEntityCmd = *ucmd;
+
+	if (!controlled || !controlled->inuse || ent->health <= 0 || client->ps.pm_type == PM_SPECTATOR
+		|| client->sess.sessionTeam == TEAM_SPECTATOR || controlled->client && controlled->health <= 0)
+	{
+		// it is gone or dead, or he is
+		leave = qtrue;
+	}
+	else if (controlled->client && G_ViewEntityCantJump(controlled) && !(controlled->client->ps.eFlags2 & EF2_FLYING))
+	{
+		//jumping gets you out of it
+		leave = ucmd->upmove > 0 || ucmd->buttons & BUTTON_BLOCK ? qtrue : qfalse;
+	}
+	else
+	{
+		leave = ucmd->buttons & BUTTON_BLOCK ? qtrue : qfalse;
+	}
+
+	if (leave)
+	{
+		// (SP: nothing for half a second. Here: not the jump or the block of the key he left it with)
+		client->viewEntityKeysHeld = (ucmd->upmove > 0 ? 1 : 0) | (ucmd->buttons & BUTTON_BLOCK ? 2 : 0);
+		G_ClearViewEntity(ent);
+		ucmd->upmove = 0;
+		ucmd->buttons = 0;
+		return;
+	}
+
+	// he himself stands still and keeps looking where he looked
+	if (controlled->client)
+	{
+		// (the NPC's move limits the pitch by changing its delta)
+		for (int i = 0; i < 3; i++)
+		{
+			client->ps.delta_angles[i] = controlled->client->ps.delta_angles[i];
+		}
+	}
+	ucmd->forwardmove = 0;
+	ucmd->rightmove = 0;
+	ucmd->upmove = 0;
+	ucmd->buttons = 0;
+	ucmd->generic_cmd = 0;
+	ucmd->weapon = (byte)client->ps.weapon;
+	ucmd->angles[PITCH] = ANGLE2SHORT(client->viewEntityAngles[PITCH]) - client->ps.delta_angles[PITCH];
+	ucmd->angles[YAW] = ANGLE2SHORT(client->viewEntityAngles[YAW]) - client->ps.delta_angles[YAW];
+	ucmd->angles[ROLL] = 0;
+}
+
 qboolean G_ControlledByPlayer(const gentity_t* self)
 {
 	if (self && self->NPC && self->NPC->controlledTime > level.time)
 	{
 		//being controlled
-		const gentity_t* controller = &g_entities[0];
-		if (controller->client && controller->client->ps.viewEntity == self->s.number)
+		if (G_ViewEntityController(self))
 		{
-			//we're the player's viewEntity
+			//we're a player's viewEntity
 			return qtrue;
 		}
 	}
@@ -4747,6 +4939,47 @@ static void ClientThink_real(gentity_t* ent)
 		return;
 	}
 
+	if (isNPC)
+	{
+		const gentity_t* controller = G_ViewEntityController(ent);
+
+		if (controller)
+		{
+			// a player looks through this NPC and steers it (G_SetViewEntity): his keys and mouse move it, as SP
+			const int serverTime = ucmd->serverTime;
+			const byte weapon = ucmd->weapon;
+
+			*ucmd = controller->client->viewEntityCmd;
+			ucmd->serverTime = serverTime;
+			ucmd->weapon = weapon;
+			ucmd->generic_cmd = 0;
+			controlledByPlayer = qtrue;
+		}
+	}
+	else if (client->ps.viewEntity)
+	{
+		G_ViewEntityThink(ent, ucmd);
+	}
+	else if (client->viewEntityKeysHeld)
+	{
+		if (client->viewEntityKeysHeld & 1 && ucmd->upmove > 0)
+		{
+			ucmd->upmove = 0;
+		}
+		else
+		{
+			client->viewEntityKeysHeld &= ~1;
+		}
+		if (client->viewEntityKeysHeld & 2 && ucmd->buttons & BUTTON_BLOCK)
+		{
+			ucmd->buttons &= ~BUTTON_BLOCK;
+		}
+		else
+		{
+			client->viewEntityKeysHeld &= ~2;
+		}
+	}
+
 	if (!isNPC && (G_Pazaak_IsPlaying(ent->s.number) || G_Shop_BotTalkingTo(ent->s.number) >= 0))
 	{
 		// he sits at a Pazaak board (g_pazaak.c), or a bot talks to a player (talk question / shop): no moving, fighting
@@ -5317,7 +5550,16 @@ static void ClientThink_real(gentity_t* ent)
 	if (ent->NPC && ent->s.NPC_class != CLASS_VEHICLE) //vehicles manage their own speed
 	{
 		//FIXME: swoop should keep turning (and moving forward?) for a little bit?
-		if (ent->NPC->combatMove == qfalse)
+		if (controlledByPlayer)
+		{
+			// a player steers it (G_SetViewEntity). As SP, whose player think gives it its walk or run speed: it moves as
+			// his keys say, with none of an NPC's slowing down before a goal or in a turn (its own goal and wish to turn
+			// are from before he took it)
+			ent->NPC->desiredSpeed = ucmd->buttons & BUTTON_WALKING ? NPC_GetWalkSpeed(ent) : NPC_GetRunSpeed(ent);
+			ent->NPC->currentSpeed = ucmd->forwardmove || ucmd->rightmove ? ent->NPC->desiredSpeed : 0;
+			client->ps.speed = ent->NPC->desiredSpeed;
+		}
+		else if (ent->NPC->combatMove == qfalse)
 		{
 			if (!(ucmd->buttons & BUTTON_USE))
 			{

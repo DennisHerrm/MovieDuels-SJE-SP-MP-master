@@ -4839,7 +4839,32 @@ Q3_SetViewEntity
 */
 static void Q3_SetViewEntity(int entID, const char* name)
 {
-	G_DebugPrint(WL_WARNING, "Q3_SetViewEntity currently unsupported in MP, ask if you need it.\n");
+	// as SP: the player looks through the named entity and steers it (G_SetViewEntity, g_active.c). The SP scripts set it
+	// on "player", which is the lead here.
+	gentity_t* self = &g_entities[entID];
+
+	if (entID < 0 || entID >= MAX_CLIENTS || !self->client)
+	{
+		//only valid on player
+		G_DebugPrint(WL_ERROR, "Q3_SetViewEntity: only valid on a player\n");
+		return;
+	}
+
+	if (!name || !name[0] || !Q_stricmp(name, "NULL"))
+	{
+		G_ClearViewEntity(self);
+		return;
+	}
+
+	gentity_t* viewtarget = G_Find(NULL, FOFS(targetname), name);
+
+	if (viewtarget == NULL)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name);
+		return;
+	}
+
+	G_SetViewEntity(self, viewtarget);
 }
 
 /*
