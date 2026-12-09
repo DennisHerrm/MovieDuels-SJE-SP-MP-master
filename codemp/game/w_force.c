@@ -5463,17 +5463,22 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 {
 	qboolean targetLive = qfalse;
 	vec3_t tfrom = { 0 }, tto = { 0 }, fwd = { 0 };
-	const float radius = MAX_TRICK_DISTANCE;
+	// A Mission: SP's reach (WP_ForceTelepathy) - 2048 from the eye, and through what can be seen through. The three
+	// that a Mission needs tricked stand behind a pane or far off (the jailer of doom_detention, the officer of
+	// cairn_assembly, the ugnaught of bespin_undercity): half the trick distance, stopped by glass, never got to them.
+	const qboolean mission = G_IsMission();
+	const float reach = mission ? 2048.0f : MAX_TRICK_DISTANCE / 2;
 
 	//Check for a direct usage on NPCs first
 	VectorCopy(self->client->ps.origin, tfrom);
 	tfrom[2] += self->client->ps.viewheight;
 	AngleVectors(self->client->ps.viewangles, fwd, NULL, NULL);
-	tto[0] = tfrom[0] + fwd[0] * radius / 2;
-	tto[1] = tfrom[1] + fwd[1] * radius / 2;
-	tto[2] = tfrom[2] + fwd[2] * radius / 2;
+	tto[0] = tfrom[0] + fwd[0] * reach;
+	tto[1] = tfrom[1] + fwd[1] * reach;
+	tto[2] = tfrom[2] + fwd[2] * reach;
 
-	trap->Trace(tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+	trap->Trace(tr, tfrom, NULL, NULL, tto, self->s.number, mission ? MASK_OPAQUE | CONTENTS_BODY : MASK_PLAYERSOLID,
+		qfalse, 0, 0);
 
 	if (tr->entityNum == ENTITYNUM_NONE
 		|| tr->fraction == 1.0f
@@ -5522,7 +5527,7 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 		return qfalse;
 	}
 
-	if (targetLive && traceEnt->NPC)
+	if (targetLive && traceEnt->NPC && (!mission || traceEnt->health > 0))
 	{
 		//hit an organic non-player
 		vec3_t eyeDir = { 0 };
