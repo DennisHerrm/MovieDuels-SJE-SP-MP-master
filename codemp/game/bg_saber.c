@@ -6114,6 +6114,13 @@ static void PM_KataAnimationStyle(void)
 			{
 				PM_SetSaberMove(LS_DUAL_SPIN_PROTECT_GRIE);
 			}
+			else if (PM_SaberStyleActive() && PM_SaberStyleFlags().isGalenMarek
+				&& BG_StyledAnimIsOwn(pm->animations, BOTH_A6_SABERPROTECT))
+			{
+				// SP: Starkiller's own dual kata (BOTH_A6_SABERPROTECT_GALEN, 09.12.2026) - also with his backhand hilts,
+				// which would take the staff kata below
+				PM_SetSaberMove(LS_DUAL_SPIN_PROTECT);
+			}
 			else if (saber0 && (saber0->type == SABER_DAGGER ||
 				saber0->type == SABER_SINGLE_BACKHAND ||
 				saber0->type == SABER_SINGLE_ASBACKHAND))
