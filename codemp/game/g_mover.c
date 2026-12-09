@@ -3482,7 +3482,16 @@ void func_usable_use(gentity_t* self, const gentity_t* other, gentity_t* activat
 
 void func_usable_pain(gentity_t* self, gentity_t* attacker, int damage)
 {
-	GlobalUse(self, attacker, attacker);
+	if (self->paintarget && self->paintarget[0])
+	{
+		// As SP: one with a "paintarget" fires that when it is hit and stays as it is (the practice targets of
+		// t2_dpred: here a hit switched the target itself off and its script never ran)
+		G_UseTargets2(self, self->activator ? self->activator : attacker, self->paintarget);
+	}
+	else
+	{
+		GlobalUse(self, attacker, attacker);
+	}
 }
 
 static void func_usable_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int mod)
@@ -3570,6 +3579,14 @@ void SP_func_usable(gentity_t* self)
 		self->takedamage = qtrue;
 		self->die = func_usable_die;
 		self->pain = func_usable_pain;
+		if (level.gametype == GT_SINGLE_PLAYER)
+		{
+			// An SP map's func_usable with "health" has that health, as in SP: a hit takes from it and goes to its
+			// pain (its "paintarget", or a use), and at none it dies - used once more, then it is past hurting. Here a
+			// mover has no health unless it says so (G_Damage): every hit was a plain use, for ever, and the pain
+			// function was never reached.
+			self->genericValue4 = 1;
+		}
 	}
 
 	if (self->genericValue5 > 0)
