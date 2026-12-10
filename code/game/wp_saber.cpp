@@ -77,6 +77,10 @@ static int hit_loc[MAX_SABER_VICTIMS];
 static qboolean hitDismember[MAX_SABER_VICTIMS];
 static int hitDismemberLoc[MAX_SABER_VICTIMS];
 static vec3_t saberHitLocation, saberHitNormal = { 0, 0, 1.0 };
+// this swing's blade hit the world somewhere that is not a floor (a wall, a ceiling): the only kind of world hit that
+// bounces the swing back (saberbounceonwalls / SFL_BOUNCE_ON_WALLS). A swing into the floor goes on as when the bounce
+// is off - each floor hit played the big saber_cut effect and turned the swing round
+static qboolean saberHitWallNotFloor;
 static float saberHitFraction;
 static float sabersCrossed;
 static int saberHitEntity;
@@ -5550,6 +5554,10 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 	// Hit the world
 	if (tr.entityNum == ENTITYNUM_WORLD)
 	{
+		if (tr.plane.normal[2] < MIN_WALK_NORMAL)
+		{
+			saberHitWallNotFloor = qtrue;
+		}
 		if (attacker && attacker->client &&
 			(attacker->client->ps.saber[saberNum].saberFlags & SFL_BOUNCE_ON_WALLS ||
 				g_SaberBounceOnWalls->integer))
@@ -5679,6 +5687,10 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 
 			if (tr.entityNum == ENTITYNUM_WORLD)
 			{
+				if (tr.plane.normal[2] < MIN_WALK_NORMAL)
+				{
+					saberHitWallNotFloor = qtrue;
+				}
 				return qtrue;
 			}
 
@@ -8415,6 +8427,7 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 	numVictims = 0;
 	VectorClear(saberHitLocation);
 	VectorClear(saberHitNormal);
+	saberHitWallNotFloor = qfalse;
 	saberHitFraction = 1.0; // Closest saber hit.  The saber can do no damage past this point.
 	saberHitEntity = ENTITYNUM_NONE;
 	sabersCrossed = -1;
@@ -9724,6 +9737,7 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 	{
 		if (saber_hit_wall
 			&& (ent->client->ps.saber[saberNum].saberFlags & SFL_BOUNCE_ON_WALLS || g_SaberBounceOnWalls->integer)
+			&& saberHitWallNotFloor // a floor does not bounce
 			&& (PM_SaberInAttackPure(ent->client->ps.saberMove) || ent->client->ps.saberMove == LS_A_JUMP_T__B_))
 		{
 			//bounce off walls
@@ -10142,6 +10156,7 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 	numVictims = 0;
 	VectorClear(saberHitLocation);
 	VectorClear(saberHitNormal);
+	saberHitWallNotFloor = qfalse;
 	saberHitFraction = 1.0; // Closest saber hit.  The saber can do no damage past this point.
 	saberHitEntity = ENTITYNUM_NONE;
 	sabersCrossed = -1;
@@ -11380,6 +11395,7 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 		if (saber_hit_wall)
 		{
 			if ((ent->client->ps.saber[saberNum].saberFlags & SFL_BOUNCE_ON_WALLS || g_SaberBounceOnWalls->integer)
+				&& saberHitWallNotFloor // a floor does not bounce
 				&& (PM_SaberInAttackPure(ent->client->ps.saberMove) || ent->client->ps.saberMove == LS_A_JUMP_T__B_))
 			{//bounce off walls
 				ent->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
@@ -11549,6 +11565,7 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 	numVictims = 0;
 	VectorClear(saberHitLocation);
 	VectorClear(saberHitNormal);
+	saberHitWallNotFloor = qfalse;
 	saberHitFraction = 1.0; // Closest saber hit.  The saber can do no damage past this point.
 	saberHitEntity = ENTITYNUM_NONE;
 	sabersCrossed = -1;
@@ -12780,6 +12797,7 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 		if (saber_hit_wall)
 		{
 			if ((ent->client->ps.saber[saberNum].saberFlags & SFL_BOUNCE_ON_WALLS || g_SaberBounceOnWalls->integer)
+				&& saberHitWallNotFloor // a floor does not bounce
 				&& (PM_SaberInAttackPure(ent->client->ps.saberMove) || ent->client->ps.saberMove == LS_A_JUMP_T__B_))
 			{//bounce off walls
 				ent->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
