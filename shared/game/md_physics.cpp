@@ -879,6 +879,8 @@ int MDP_AddBox(const int ent, const float origin[3], const float angles[3], cons
 	settings.mRestitution = 0.15f;
 	settings.mLinearDamping = 0.05f;
 	settings.mAngularDamping = 0.1f;
+	settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (a fast throw does not pass through a wall: Jolt casts it
+	// along its way when it moves more than about 3/4 of its own size in one step)
 	settings.mUserData = static_cast<JPH::uint64>(ent + 16);
 	body.id = Bodies().CreateAndAddBody(settings, dynamic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 	body.dynamic = dynamic != 0;
