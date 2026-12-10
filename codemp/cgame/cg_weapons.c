@@ -5155,7 +5155,9 @@ void CG_DrawMDWheel(void)
 					CG_MDWheel_CenterText(my - 2.0f, 0.13f, grey,
 						va("Ammo: %d", cg.predictedPlayerState.ammo[weaponData[item].ammoIndex]), ax);
 				}
-				if (item != WP_MELEE && item != WP_SABER && item != WP_THERMAL && item != WP_TRIP_MINE && item != WP_DET_PACK)
+				// (the holster mask has 32 bits: the SBD's arm, weapon 32, has no On Person - CG_MDWheel_ToggleOnPerson)
+				if (item != WP_MELEE && item != WP_SABER && item != WP_THERMAL && item != WP_TRIP_MINE && item != WP_DET_PACK
+					&& item < 32)
 				{
 					CG_MDWheel_CenterText(my + 20.0f, 0.13f, grey,
 						hidden & 1u << item ? "Holster: Disabled" : "Holster: Enabled", ax);
