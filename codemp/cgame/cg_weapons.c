@@ -4272,6 +4272,21 @@ static int CG_MDWheel_WeaponGroup(const int weapon)
 	}
 }
 
+// in a type the weapons follow MD SP's weapon numbers (code/game/weapons.h: the saber, the classic guns, melee before
+// the stun baton, the tusken rifle after the bowcaster, then the new guns), not MP's - the same order as SP's wheel.
+// MP's bryar pistol is SP's blaster pistol, its old bryar SP's bryar pistol
+static const int mdWheelWeaponOrder[] =
+{
+	WP_SABER, WP_BRYAR_PISTOL, WP_BLASTER, WP_DISRUPTOR, WP_BOWCASTER, WP_REPEATER, WP_DEMP2, WP_FLECHETTE,
+	WP_ROCKET_LAUNCHER, WP_THERMAL, WP_TRIP_MINE, WP_DET_PACK, WP_CONCUSSION, WP_MELEE, WP_STUN_BATON, WP_BRYAR_OLD,
+	WP_DROIDEKA, WP_TUSKEN_RIFLE, WP_TUSKEN_STAFF, WP_NOGHRI_STICK, WP_BATTLEDROID, WP_THEFIRSTORDER, WP_CLONECARBINE,
+	WP_REBELBLASTER, WP_CLONERIFLE, WP_CLONECOMMANDO, WP_Z6_ROTARY_CANNON, WP_REBELRIFLE, WP_REY, WP_JANGO, WP_BOBA,
+	WP_CLONEPISTOL
+};
+// every selectable weapon once (a new one must go in there too)
+typedef char mdWheelWeaponOrderComplete[ARRAY_LEN(mdWheelWeaponOrder) == LAST_SELECTABLE_WEAPON - FIRST_SELECTABLE_WEAPON + 1
+	? 1 : -1];
+
 // the force ring (MD team 2026-10-29): neutral powers across the top, light side down the right, dark side down the
 // left, each side in the MD SP order (showPowers); the MP-only powers next to their kind
 static const int mdWheelForceOrder[] =
@@ -4346,15 +4361,14 @@ static void CG_MDWheel_BuildItems(void)
 	mdWheel.numItems = 0;
 	if (mdWheel.ring == 0)
 	{
-		// by type; in a type in weapon order, the saber first (straight up)
-		CG_MDWheel_AddWeapon(WP_SABER);
+		// by type; in a type in SP's weapon order (the saber first: straight up)
 		for (int group = 0; group <= 4; group++)
 		{
-			for (int i = FIRST_SELECTABLE_WEAPON; i <= LAST_SELECTABLE_WEAPON; i++)
+			for (int i = 0; i < (int)ARRAY_LEN(mdWheelWeaponOrder); i++)
 			{
-				if (i != WP_SABER && CG_MDWheel_WeaponGroup(i) == group)
+				if (CG_MDWheel_WeaponGroup(mdWheelWeaponOrder[i]) == group)
 				{
-					CG_MDWheel_AddWeapon(i);
+					CG_MDWheel_AddWeapon(mdWheelWeaponOrder[i]);
 				}
 			}
 		}
