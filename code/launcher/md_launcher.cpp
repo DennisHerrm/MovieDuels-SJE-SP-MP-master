@@ -576,6 +576,8 @@ namespace
 		bool search_focus = false;
 		Scroller mod_scroll, faq_scroll, team_scroll, credits_scroll, credits_nav_scroll;
 		Scroller settings_scroll;            // the right column of SETTINGS, when the installation has a lot to report
+		Scroller server_map_scroll;          // SET UP A SERVER: the open First map list
+		bool server_map_open = false;
 		float settings_right_height = 0.0f;  // its content, as the last frame drew it
 
 		// the delayed things (WPF's DispatcherTimers)
@@ -3419,7 +3421,7 @@ namespace
 	{
 		bool moving = false;
 		for (Scroller* s : { &g_launcher.article_scroll, &g_launcher.mod_scroll, &g_launcher.faq_scroll, &g_launcher.team_scroll,
-			&g_launcher.credits_scroll, &g_launcher.credits_nav_scroll, &g_launcher.settings_scroll })
+			&g_launcher.credits_scroll, &g_launcher.credits_nav_scroll, &g_launcher.settings_scroll, &g_launcher.server_map_scroll })
 		{
 			if (s->offset != s->target)
 			{
@@ -6542,6 +6544,311 @@ namespace
 	};
 	constexpr int kServerGametypeCount = static_cast<int>(sizeof(kServerGametypes) / sizeof(kServerGametypes[0]));
 
+	// the maps of each game type (the .arena files of scriptsmp, generated 2026-12-10): map, the name the menu shows
+	struct ServerMap
+	{
+		const wchar_t* map;
+		const wchar_t* name;
+	};
+	const ServerMap kMapsFFA[] = {
+		{ L"pit", L"Training pit" },
+		{ L"duel_dotf", L"Theed Generator Complex" },
+		{ L"duel_theed", L"Naboo Theed" },
+		{ L"duel_tradefed", L"Trade Federation Ship" },
+		{ L"duel_mos_espa", L"mos espa" },
+		{ L"duel_geonosis_hangar", L"geonosis hangar" },
+		{ L"duel_kamino_lp", L"kamino Landing Pad" },
+		{ L"duel_kamino", L"kamino Facility" },
+		{ L"duel_tusken", L"tusken Camp" },
+		{ L"duel_coruscantlp", L"Coruscant Landing Pad" },
+		{ L"duel_coruscantcity", L"coruscantcity" },
+		{ L"duel_invisible_hand", L"The Invisible hand" },
+		{ L"duel_jeditemple", L"jeditemple" },
+		{ L"duel_mus_both", L"mustafar Mining Facility" },
+		{ L"duel_mustafar", L"Mustafar" },
+		{ L"duel_mygeeto", L"Mygeeto" },
+		{ L"duel_senate", L"Senate" },
+		{ L"duel_utapau", L"Utapau" },
+		{ L"duel_jt_training", L"Jedi Training" },
+		{ L"duel_office", L"Senete Office" },
+		{ L"duel_luke", L"Luke Homestead" },
+		{ L"duel_deathstar", L"Deathstar" },
+		{ L"duel_tantiveiv", L"Tantivei IV" },
+		{ L"duel_tatooine_outpost", L"Tatooine Outpost" },
+		{ L"duel_carbon", L"Carbon Chamber" },
+		{ L"duel_cloudcity", L"Cloudcity" },
+		{ L"duel_executor", L"The Executor" },
+		{ L"duel_hoth", L"Hoth" },
+		{ L"duel_emperor", L"Emperor" },
+		{ L"duel_jabba", L"Jabba" },
+		{ L"duel_jabba_night", L"Jabba Night" },
+		{ L"duel_sarlacc", L"Sarlacc" },
+		{ L"duel_dark_palace", L"Dark Palace" },
+		{ L"duel_yavin", L"Yavin" },
+		{ L"duel_sithcatacombs", L"Sith Catacombs" },
+		{ L"duel_starforge", L"Starforge" },
+		{ L"duel_sulon_star", L"Sulon Star" },
+		{ L"duel_vengeance", L"Vengeance" },
+		{ L"duel_crait", L"Crait" },
+		{ L"duel_eravana", L"Eravana" },
+		{ L"duel_exegol", L"Exegol" },
+		{ L"duel_jakku", L"Jakku" },
+		{ L"duel_star_base", L"Star Base" },
+		{ L"duel_star_basef", L"Star Base F" },
+		{ L"duel_khofar", L"khofar" },
+		{ L"mp/ffa1", L"Vjun Sentinel" },
+		{ L"mp/ffa2", L"Korriban Tombs" },
+		{ L"mp/ffa3", L"Tatooine City" },
+		{ L"mp/ffa4", L"Rift Sanctuary" },
+		{ L"mp/ffa5", L"Taspir" },
+		{ L"mp/ctf1", L"Imperial Drop Zone" },
+		{ L"mp/ctf2", L"Hoth Wasteland" },
+		{ L"mp/ctf3", L"Yavin Hilltops" },
+		{ L"mp/ctf4", L"Coruscant Streets" },
+		{ L"mp/ctf5", L"Factory" },
+		{ L"ffa_bespin", L"Bespin Streets" },
+		{ L"ffa_deathstar", L"Death Star" },
+		{ L"ffa_imperial", L"Star Destroyer" },
+		{ L"ffa_ns_hideout", L"Garbage Facility" },
+		{ L"ffa_ns_streets", L"Nar Shaddaa Streets" },
+		{ L"ffa_yavin", L"Massassi Temple" },
+		{ L"ffa_raven", L"Imperial Labs: Raven" },
+		{ L"mp/duel1", L"Bespin Courtyard" },
+		{ L"mp/duel2", L"Generator Room" },
+		{ L"mp/duel3", L"Imperial Shaft" },
+		{ L"mp/duel4", L"Imperial Control Room" },
+		{ L"mp/duel5", L"Taspir Landing" },
+		{ L"mp/duel6", L"Yavin Training Area" },
+		{ L"mp/duel7", L"Rancor Pit" },
+		{ L"mp/duel8", L"Abandoned City" },
+		{ L"mp/duel9", L"Hoth Canyon" },
+		{ L"mp/duel10", L"Vjun Fuel Processing" },
+		{ L"duel_bespin", L"Bespin Air Vanes" },
+		{ L"duel_hangar", L"Hangar Bay 72" },
+		{ L"duel_temple", L"Ceremonial Hall" },
+		{ L"duel_training", L"Lightsaber Training" },
+		{ L"duel_bay", L"Imperial Shuttle Bay" },
+		{ L"duel_jedi", L"Battleground Jedi 2.0" },
+		{ L"ctf_yavin", L"Temple Tournament" },
+		{ L"ctf_ns_streets", L"Warring Factions" },
+		{ L"ctf_imperial", L"Garrison 27-D" },
+		{ L"ctf_bespin", L"Bespin Exhaust Shafts" },
+		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
+		{ L"mp/siege_destroyer2", L"Star Destroyer Assault" },
+	};
+	const ServerMap kMapsTFFA[] = {
+		{ L"pit", L"Training pit" },
+		{ L"duel_dotf", L"Theed Generator Complex" },
+		{ L"duel_theed", L"Naboo Theed" },
+		{ L"duel_tradefed", L"Trade Federation Ship" },
+		{ L"duel_mos_espa", L"mos espa" },
+		{ L"duel_geonosis_hangar", L"geonosis hangar" },
+		{ L"duel_kamino_lp", L"kamino Landing Pad" },
+		{ L"duel_kamino", L"kamino Facility" },
+		{ L"duel_tusken", L"tusken Camp" },
+		{ L"duel_coruscantlp", L"Coruscant Landing Pad" },
+		{ L"duel_coruscantcity", L"coruscantcity" },
+		{ L"duel_invisible_hand", L"The Invisible hand" },
+		{ L"duel_jeditemple", L"jeditemple" },
+		{ L"duel_mus_both", L"mustafar Mining Facility" },
+		{ L"duel_mustafar", L"Mustafar" },
+		{ L"duel_mygeeto", L"Mygeeto" },
+		{ L"duel_senate", L"Senate" },
+		{ L"duel_utapau", L"Utapau" },
+		{ L"duel_jt_training", L"Jedi Training" },
+		{ L"duel_office", L"Senete Office" },
+		{ L"duel_luke", L"Luke Homestead" },
+		{ L"duel_deathstar", L"Deathstar" },
+		{ L"duel_tantiveiv", L"Tantivei IV" },
+		{ L"duel_tatooine_outpost", L"Tatooine Outpost" },
+		{ L"duel_carbon", L"Carbon Chamber" },
+		{ L"duel_cloudcity", L"Cloudcity" },
+		{ L"duel_executor", L"The Executor" },
+		{ L"duel_hoth", L"Hoth" },
+		{ L"duel_emperor", L"Emperor" },
+		{ L"duel_jabba_night", L"Jabba Night" },
+		{ L"duel_sarlacc", L"Sarlacc" },
+		{ L"duel_dark_palace", L"Dark Palace" },
+		{ L"duel_yavin", L"Yavin" },
+		{ L"duel_sithcatacombs", L"Sith Catacombs" },
+		{ L"duel_starforge", L"Starforge" },
+		{ L"duel_sulon_star", L"Sulon Star" },
+		{ L"duel_vengeance", L"Vengeance" },
+		{ L"duel_crait", L"Crait" },
+		{ L"duel_eravana", L"Eravana" },
+		{ L"duel_exegol", L"Exegol" },
+		{ L"duel_jakku", L"Jakku" },
+		{ L"duel_star_base", L"Star Base" },
+		{ L"duel_star_basef", L"Star Base F" },
+		{ L"duel_khofar", L"khofar" },
+		{ L"mp/ffa1", L"Vjun Sentinel" },
+		{ L"mp/ffa2", L"Korriban Tombs" },
+		{ L"mp/ffa3", L"Tatooine City" },
+		{ L"mp/ffa4", L"Rift Sanctuary" },
+		{ L"mp/ffa5", L"Taspir" },
+		{ L"mp/ctf1", L"Imperial Drop Zone" },
+		{ L"mp/ctf2", L"Hoth Wasteland" },
+		{ L"mp/ctf3", L"Yavin Hilltops" },
+		{ L"mp/ctf4", L"Coruscant Streets" },
+		{ L"mp/ctf5", L"Factory" },
+		{ L"ffa_bespin", L"Bespin Streets" },
+		{ L"ffa_deathstar", L"Death Star" },
+		{ L"ffa_imperial", L"Star Destroyer" },
+		{ L"ffa_ns_hideout", L"Garbage Facility" },
+		{ L"ffa_ns_streets", L"Nar Shaddaa Streets" },
+		{ L"ffa_yavin", L"Massassi Temple" },
+		{ L"ffa_raven", L"Imperial Labs: Raven" },
+		{ L"mp/duel1", L"Bespin Courtyard" },
+		{ L"mp/duel2", L"Generator Room" },
+		{ L"mp/duel3", L"Imperial Shaft" },
+		{ L"mp/duel4", L"Imperial Control Room" },
+		{ L"mp/duel5", L"Taspir Landing" },
+		{ L"mp/duel6", L"Yavin Training Area" },
+		{ L"mp/duel7", L"Rancor Pit" },
+		{ L"mp/duel8", L"Abandoned City" },
+		{ L"mp/duel9", L"Hoth Canyon" },
+		{ L"mp/duel10", L"Vjun Fuel Processing" },
+		{ L"duel_bespin", L"Bespin Air Vanes" },
+		{ L"duel_hangar", L"Hangar Bay 72" },
+		{ L"duel_temple", L"Ceremonial Hall" },
+		{ L"duel_training", L"Lightsaber Training" },
+		{ L"duel_bay", L"Imperial Shuttle Bay" },
+		{ L"duel_jedi", L"Battleground Jedi 2.0" },
+		{ L"ctf_yavin", L"Temple Tournament" },
+		{ L"ctf_ns_streets", L"Warring Factions" },
+		{ L"ctf_imperial", L"Garrison 27-D" },
+		{ L"ctf_bespin", L"Bespin Exhaust Shafts" },
+		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
+		{ L"mp/siege_destroyer2", L"Star Destroyer Assault" },
+		{ L"mp/siege_hoth", L"Hoth Attack" },
+		{ L"mp/siege_desert", L"Desert Rescue" },
+		{ L"mp/siege_korriban", L"Korriban Valley" },
+		{ L"mp/siege_destroyer", L"Star Destroyer Assault" },
+	};
+	const ServerMap kMapsCTF[] = {
+		{ L"mp/ctf1", L"Imperial Drop Zone" },
+		{ L"mp/ctf2", L"Hoth Wasteland" },
+		{ L"mp/ctf3", L"Yavin Hilltops" },
+		{ L"mp/ctf4", L"Coruscant Streets" },
+		{ L"mp/ctf5", L"Factory" },
+		{ L"ctf_yavin", L"Temple Tournament" },
+		{ L"ctf_ns_streets", L"Warring Factions" },
+		{ L"ctf_imperial", L"Garrison 27-D" },
+		{ L"ctf_bespin", L"Bespin Exhaust Shafts" },
+		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
+	};
+	const ServerMap kMapsMissions[] = {
+		{ L"pit", L"Training pit" },
+		{ L"t1_danger", L"JA - Danger" },
+		{ L"t1_fatal", L"JA - Fatal" },
+		{ L"t1_rail", L"JA - Rail" },
+		{ L"t1_sour", L"JA - Sour" },
+		{ L"t1_surprise", L"JA - Surprise" },
+		{ L"hoth2", L"JA - Hoth Part 1" },
+		{ L"hoth3", L"JA - Hoth Part 2" },
+		{ L"t2_dpred", L"JA - Dpredicament" },
+		{ L"t2_rancor", L"JA - Rancor" },
+		{ L"t2_rogue", L"Capture Crime Lord - Coruscant" },
+		{ L"t2_trip", L"Investigation" },
+		{ L"t2_wedge", L"JA - Wedge" },
+		{ L"vjun1", L"JA - Vjun 1" },
+		{ L"vjun2", L"JA - Vjun 2" },
+		{ L"vjun3", L"JA - Vjun 3" },
+		{ L"t3_bounty", L"JA - Bounty" },
+		{ L"t3_byss", L"JA - Byss" },
+		{ L"t3_hevil", L"JA - Hevil" },
+		{ L"t3_rift", L"JA - Rift" },
+		{ L"t3_stamp", L"JA - Stamp" },
+		{ L"taspir1", L"JA - Taspir Part 1" },
+		{ L"taspir2", L"JA - Taspir Part 2" },
+		{ L"kor1", L"JA - Korriban 1" },
+		{ L"kor2", L"JA - Korriban 2" },
+		{ L"kejim_post", L"JO - Kejim Post" },
+		{ L"kejim_base", L"JO - Kejim Base" },
+		{ L"artus_mine", L"JO - Artus Mine" },
+		{ L"artus_detention", L"JO - Artus Detention" },
+		{ L"artus_topside", L"JO - Artus Topside" },
+		{ L"yavin_temple", L"JO - Yavin Temple" },
+		{ L"yavin_trial", L"JO - Yavin Trial" },
+		{ L"ns_streets", L"JO - Nar Shaddaa Streets" },
+		{ L"ns_hideout", L"JO - Nar Shaddaa Hideout" },
+		{ L"ns_starpad", L"JO - Nar Shaddaa Starpad" },
+		{ L"bespin_undercity", L"JO - Bespin Undercity" },
+		{ L"bespin_streets", L"JO - Bespin Streets" },
+		{ L"Bespin_Platform", L"Bespin Infiltration 3" },
+		{ L"cairn_bay", L"JO - Cairn Bay" },
+		{ L"cairn_assembly", L"JO - Cairn Assembly" },
+		{ L"cairn_reactor", L"JO -Cairn Infiltration 4" },
+		{ L"cairn_dock1", L"JO - Cairn Dock" },
+		{ L"doom_comm", L"JO - Doomgiver Comms" },
+		{ L"doom_detention", L"Doomgiver Infiltration 2" },
+		{ L"doom_shields", L"JO - Doomgiver Shields" },
+		{ L"yavin_swamp", L"JO - Yavin Swamp" },
+		{ L"yavin_canyon", L"JO - Yavin Canyon" },
+		{ L"yavin_courtyard", L"Yavin Infiltration 3" },
+		{ L"yavin_final", L"JO - Yavin Final" },
+		{ L"valley", L"JO - Valley of the Jedi" },
+	};
+
+	// the maps of each of kServerGametypes, in its order
+	struct ServerMapList
+	{
+		const ServerMap* maps;
+		int count;
+	};
+	const ServerMapList kServerMapLists[] = {
+		{ kMapsFFA, static_cast<int>(sizeof(kMapsFFA) / sizeof(kMapsFFA[0])) },
+		{ kMapsTFFA, static_cast<int>(sizeof(kMapsTFFA) / sizeof(kMapsTFFA[0])) },
+		{ kMapsCTF, static_cast<int>(sizeof(kMapsCTF) / sizeof(kMapsCTF[0])) },
+		{ kMapsMissions, static_cast<int>(sizeof(kMapsMissions) / sizeof(kMapsMissions[0])) },
+	};
+	static_assert(sizeof(kServerMapLists) / sizeof(kServerMapLists[0]) == sizeof(kServerGametypes) / sizeof(kServerGametypes[0]),
+		"a map list for each game type");
+
+	// where the map is in the list of the game type, -1 not in it
+	int ServerMapIndex(const int gametype, const std::wstring& map)
+	{
+		const ServerMapList& list = kServerMapLists[gametype];
+		for (int i = 0; i < list.count; i++)
+		{
+			if (_wcsicmp(list.maps[i].map, map.c_str()) == 0)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	// what First map shows
+	std::wstring ServerMapName(const int gametype, const std::wstring& map)
+	{
+		const int i = map.empty() ? -1 : ServerMapIndex(gametype, map);
+		return i < 0 ? L"Preset map cycle" : std::wstring(kServerMapLists[gametype].maps[i].name);
+	}
+
+	// First map < >: the previous / next of the game type's list (the preset's map cycle first)
+	void StepServerMap(const int dir)
+	{
+		ServerOptions& o = g_launcher.server;
+		const ServerMapList& list = kServerMapLists[o.gametype];
+		const int count = list.count + 1;
+		const int at = o.map.empty() ? 0 : ServerMapIndex(o.gametype, o.map) + 1;
+		const int next = (at + dir + count) % count;
+		o.map = next == 0 ? std::wstring() : std::wstring(list.maps[next - 1].map);
+	}
+
+	// Game type < >: a map that isn't in the new game type's list goes back to the preset's map cycle
+	void StepServerGametype(const int dir)
+	{
+		ServerOptions& o = g_launcher.server;
+		o.gametype = (o.gametype + dir + kServerGametypeCount) % kServerGametypeCount;
+		if (ServerMapIndex(o.gametype, o.map) < 0)
+		{
+			o.map.clear();
+		}
+		g_launcher.server_map_open = false;
+	}
+
 	// the most players the chosen game type allows: Missions (GT_SINGLE_PLAYER) is for up to 4 players together
 	int ServerMaxPlayersLimit()
 	{
@@ -6564,7 +6871,7 @@ namespace
 	const int kServerTimes[] = { -1, 0, 5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 };
 	const int kServerScores[] = { -1, 0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100 };
 
-	enum ServerField { kFieldName, kFieldMotd, kFieldPassword, kFieldAdmin, kFieldMap, kFieldCount };
+	enum ServerField { kFieldName, kFieldMotd, kFieldPassword, kFieldAdmin, kFieldCount };
 
 	std::wstring& ServerText(const int field)
 	{
@@ -6574,14 +6881,13 @@ namespace
 		case kFieldName: return o.hostname;
 		case kFieldMotd: return o.motd;
 		case kFieldPassword: return o.password;
-		case kFieldAdmin: return o.admin_password;
-		default: return o.map;
+		default: return o.admin_password;
 		}
 	}
 
 	size_t ServerTextMax(const int field)
 	{
-		return field == kFieldMotd ? 100 : field == kFieldMap ? 63 : 48;
+		return field == kFieldMotd ? 100 : 48;
 	}
 
 	// what may go into a field: the config writes it between quotes, so no quotes or ; (a new command), no control
@@ -6607,6 +6913,10 @@ namespace
 		GetPrivateProfileStringW(L"Server", L"Map", L"", buf, 256, ini.c_str());
 		o.map = buf;
 		o.gametype = (std::max)(0, (std::min)(kServerGametypeCount - 1, static_cast<int>(GetPrivateProfileIntW(L"Server", L"GameType", 0, ini.c_str()))));
+		if (ServerMapIndex(o.gametype, o.map) < 0)
+		{
+			o.map.clear(); // only a map of the game type's list (the .arena files); else the preset's map cycle
+		}
 		o.internet = GetPrivateProfileIntW(L"Server", L"Internet", 1, ini.c_str()) != 0;
 		o.max_players = (std::max)(2, (std::min)(32, static_cast<int>(GetPrivateProfileIntW(L"Server", L"MaxPlayers", 16, ini.c_str()))));
 		o.bots = static_cast<int>(GetPrivateProfileIntW(L"Server", L"Bots", -1, ini.c_str()));
@@ -6706,7 +7016,11 @@ namespace
 		if (ServerIsMissions())
 		{
 			cfg += "seta bot_minplayers 0\n"; // no bots on the missions
+			cfg += "seta g_missionBots 0\n";  // (nor bots filling the squad)
+			cfg += "seta g_missionMaxPlayers " + std::to_string(ServerMaxPlayers()) + "\n"; // the squad: the players
 			cfg += "seta g_allowNPC " + std::string(o.allow_npc ? "1" : "0") + "\n";
+			cfg += "seta g_missionCutscenes 0\n"; // an online / dedicated mission: no cutscenes,
+			cfg += "seta g_missionSkipIntro 1\n"; // and the map intros skipped
 		}
 		else if (o.bots >= 0)
 		{
@@ -6721,7 +7035,7 @@ namespace
 			cfg += "seta " + NarrowAscii(type.score) + " " + std::to_string(o.score_limit) + "\n";
 		}
 		cfg += "\n// start: the map the host chose, else the preset's map cycle\n";
-		if (!o.map.empty())
+		if (!o.map.empty() && ServerMapIndex(o.gametype, o.map) >= 0)
 		{
 			std::string map = CfgValue(o.map);
 			map = map.substr(1, map.size() - 2); // map takes the name without quotes
@@ -6855,6 +7169,55 @@ namespace
 		}
 	}
 
+	// the open First map list, over the page: the preset's map cycle, then the maps of the game type (the wheel scrolls)
+	void DrawServerMapList(Gdiplus::Graphics& g, const RectF& at)
+	{
+		Launcher& l = g_launcher;
+		const ServerMapList& list = kServerMapLists[l.server.gametype];
+		const int count = list.count + 1;
+		constexpr float row_h = 30.0f;
+		const float view_h = (std::min)(10, count) * row_h;
+		Hot(RectF(-2000.0f, -2000.0f, 6000.0f, 6000.0f), L"srvmapclose", []() { g_launcher.server_map_open = false; }, L"", false);
+		const RectF box(at.X, at.Y, at.Width, view_h + 12.0f);
+		FillRound(g, box, 12.0f, Color(245, 14, 14, 18));
+		StrokeRound(g, box, 12.0f, kLine2);
+		Hot(box, L"srvmapbox", nullptr, L"", false); // the list's edge doesn't close it
+		const int chosen = l.server.map.empty() ? 0 : ServerMapIndex(l.server.gametype, l.server.map) + 1;
+		RectF saved_clip;
+		const RectF view(box.X + 6.0f, box.Y + 6.0f, box.Width - 12.0f, view_h);
+		const float top = BeginScroll(g, l.server_map_scroll, view, count * row_h, saved_clip);
+		for (int i = 0; i < count; i++)
+		{
+			const RectF r(view.X, top + i * row_h, view.Width - 10.0f, row_h);
+			if (r.Y + r.Height < view.Y || r.Y > view.Y + view.Height)
+			{
+				continue;
+			}
+			const bool hover = Hot(r, L"srvmaprow" + std::to_wstring(i), [i]()
+				{
+					PlaySfx(IDR_SND_CLICK);
+					ServerOptions& o = g_launcher.server;
+					o.map = i == 0 ? std::wstring() : std::wstring(kServerMapLists[o.gametype].maps[i - 1].map);
+					g_launcher.server_map_open = false;
+				}, L"", false);
+			if (i == chosen || hover)
+			{
+				FillRound(g, r, 8.0f, i == chosen ? Color(70, 255, 204, 102) : Color(28, 255, 255, 255));
+			}
+			const Color c = i == chosen ? kGoldText : hover ? kWhiteText : Color(255, 200, 200, 204);
+			if (i == 0)
+			{
+				DrawLine(g, L"Preset map cycle", kFontUISemi, 12.5f, c, RectF(r.X + 12.0f, r.Y, r.Width - 24.0f, r.Height));
+				continue;
+			}
+			const ServerMap& map = list.maps[i - 1];
+			const float name_w = (r.Width - 24.0f) * 0.6f;
+			DrawLine(g, map.name, kFontUISemi, 12.5f, c, RectF(r.X + 12.0f, r.Y, name_w, r.Height));
+			DrawLine(g, map.map, kFontUI, 11.0f, kDimText, RectF(r.X + 18.0f + name_w, r.Y, r.Width - 30.0f - name_w, r.Height), 2);
+		}
+		EndScroll(g, l.server_map_scroll, saved_clip, L"srvmap");
+	}
+
 	void DrawServerPage(Gdiplus::Graphics& g)
 	{
 		Launcher& l = g_launcher;
@@ -6893,13 +7256,22 @@ namespace
 		y = 160.0f;
 		SettingRow(g, rx, y, cw, row, L"Game type", type.about, true);
 		ServerStepper(g, rx + cw, y + 10.0f, field_w, type.name, L"srvtype",
-			[]() { int& t = g_launcher.server.gametype; t = (t + kServerGametypeCount - 1) % kServerGametypeCount; },
-			[]() { int& t = g_launcher.server.gametype; t = (t + 1) % kServerGametypeCount; },
+			[]() { StepServerGametype(-1); },
+			[]() { StepServerGametype(1); },
 			std::wstring(L"Preset: ") + type.config);
 		y += row;
-		SettingRow(g, rx, y, cw, row, L"First map", L"Empty: the preset's map cycle", true);
-		ServerTextField(g, RectF(rx + cw - field_w, y + 10.0f, field_w, 34.0f), kFieldMap, L"Map cycle", false,
-			L"A map name, e.g. mp/ffa1. The preset's cycle carries on after it only if the map is in the cycle.");
+		SettingRow(g, rx, y, cw, row, L"First map", L"The maps of this game type", true);
+		ServerStepper(g, rx + cw, y + 10.0f, field_w, ServerMapName(o.gametype, o.map), L"srvmap",
+			[]() { StepServerMap(-1); }, []() { StepServerMap(1); });
+		Hot(RectF(rx + cw - field_w + 30.0f, y + 10.0f, field_w - 60.0f, 34.0f), L"srvmapopen", []()
+			{
+				PlaySfx(IDR_SND_CLICK);
+				Launcher& l = g_launcher;
+				l.server_map_open = true;
+				const int at = l.server.map.empty() ? 0 : ServerMapIndex(l.server.gametype, l.server.map) + 1;
+				l.server_map_scroll.target = l.server_map_scroll.offset = (std::max)(0.0f, (at - 4) * 30.0f); // the chosen one in view
+			}, L"Click for the list. The preset's cycle carries on after the map only if it is in the cycle.", false);
+		const float map_y = y + 10.0f + 34.0f + 4.0f;
 		y += row;
 		if (ServerIsMissions())
 		{
@@ -6953,6 +7325,7 @@ namespace
 		GhostButton(g, RectF(lx, by, back_w, 34.0f), L"Back", L"srvback", []()
 			{
 				g_launcher.server_focus = -1;
+				g_launcher.server_map_open = false;
 				SaveServerOptions();
 				SetPage(Page::Multiplayer);
 			});
@@ -6969,6 +7342,11 @@ namespace
 		GoldButton(g, RectF(rx + cw - start_w, by, start_w, 34.0f), L"Start server", L"srvstart", StartHostedServer);
 		DrawLine(g, std::wstring(L"Preset: ") + type.config, kFontUI, 12.0f, kDimText,
 			RectF(rx, by, cw - start_w - 16.0f, 34.0f), 2);
+
+		if (l.server_map_open)
+		{
+			DrawServerMapList(g, RectF(rx + cw - 400.0f, map_y, 400.0f, 0.0f));
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -7237,7 +7615,7 @@ namespace
 			Scroller* s;
 		} thumbs[] = { { L"articlethumb", &l.article_scroll },{ L"modthumb", &l.mod_scroll },{ L"faqthumb", &l.faq_scroll },
 			{ L"teamthumb", &l.team_scroll },{ L"creditsthumb", &l.credits_scroll },{ L"cnavthumb", &l.credits_nav_scroll },
-			{ L"settingsthumb", &l.settings_scroll } };
+			{ L"settingsthumb", &l.settings_scroll },{ L"srvmapthumb", &l.server_map_scroll } };
 		for (const auto& t : thumbs)
 		{
 			if (key == t.key)
@@ -7483,8 +7861,13 @@ namespace
 		{
 			l.server_focus = -1; // Esc ends the typing first
 		}
+		else if (l.server_map_open)
+		{
+			l.server_map_open = false; // Esc closes the First map list first
+		}
 		else if (l.page == Page::ServerSetup)
 		{
+			l.server_map_open = false;
 			SaveServerOptions();
 			SetPage(Page::Multiplayer);
 		}
@@ -7539,7 +7922,7 @@ namespace
 				{
 					cursor = IDC_IBEAM;
 				}
-				else if (region && region->click)
+				else if (region && region->click && region->key != L"srvmapclose") // off the open First map list
 				{
 					cursor = IDC_HAND;
 				}
