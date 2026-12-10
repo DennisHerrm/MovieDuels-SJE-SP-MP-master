@@ -23540,7 +23540,10 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		}
 
 		//Slight hack for when playing is running backward
-		if (dir == 3 || dir == 5)
+		// (DH 2026-12-10) straight back (4) as well: running back the legs face away from the move, as in SP
+		// (cg_players.cpp CG_PlayerLegsYawFromMovement). Without it a view turn while running straight back swung the
+		// legs to the other side of the move - twice as far as the move lagged behind the view - and the feet slid
+		if (dir == 3 || dir == 4 || dir == 5)
 		{
 			dif = -dif;
 		}
