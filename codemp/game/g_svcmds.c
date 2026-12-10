@@ -1498,10 +1498,12 @@ static void Svcmd_Use_f(void)
 //                                  <nr> may be a text instead: the first entity whose class or name has it
 //   missionents touch <nr> [<cl>]  entity <nr> is touched by that client
 //   missionents hurt <nr> <dmg> [sniper]   damage entity <nr>, from that player ("sniper": as the sniper shot)
+//   missionents hurt <nr> <dmg> <nr2>      ... a blaster hit from entity <nr2> (an NPC hit by another one)
 //   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits, and how far he sees
 //   missionents aim <nr> [<cl> [<dist>]]   turn that client's view at entity <nr> (and say whether he aims at it now);
 //                                  <dist>: first move him that far from it, towards where he stands
 //   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
+//   missionents put <nr> x y z [vx vy vz]   put entity <nr> there (a client with that speed)
 static gentity_t* MissionEnts_Player(const int argNum)
 {
 	char arg[16];
@@ -1686,9 +1688,23 @@ static void Svcmd_MissionEnts_f(void)
 			// ("kill": through any protection - the god cheat, a script's invincibility; "sniper" / "saber": that kind of hit)
 			gentity_t* attacker = num < MAX_CLIENTS ? &g_entities[ENTITYNUM_WORLD] : who;
 			const qboolean kill = !Q_stricmp(modArg, "kill") ? qtrue : qfalse;
-			G_Damage(ent, attacker, attacker, NULL, NULL, atoi(dmgArg), kill ? DAMAGE_NO_PROTECTION : 0,
-				kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER
-				: !Q_stricmp(modArg, "saber") ? MOD_SABER : MOD_UNKNOWN);
+			if (isdigit((unsigned char)modArg[0]))
+			{
+				// a hit from that entity (an NPC shot by another one: a team mate's stray bolt)
+				const int from = atoi(modArg);
+				if (from < 0 || from >= level.num_entities || !g_entities[from].inuse)
+				{
+					trap->Print("missionents hurt: no entity %s\n", modArg);
+					return;
+				}
+				G_Damage(ent, &g_entities[from], &g_entities[from], NULL, NULL, atoi(dmgArg), 0, MOD_BLASTER);
+			}
+			else
+			{
+				G_Damage(ent, attacker, attacker, NULL, NULL, atoi(dmgArg), kill ? DAMAGE_NO_PROTECTION : 0,
+					kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER
+					: !Q_stricmp(modArg, "saber") ? MOD_SABER : MOD_UNKNOWN);
+			}
 		}
 		else if (!Q_stricmp(arg, "touch"))
 		{
@@ -1848,6 +1864,43 @@ static void Svcmd_MissionEnts_f(void)
 			}
 		}
 		trap->Print("\n");
+		return;
+	}
+
+	if (!Q_stricmp(arg, "put") && trap->Argc() > 5)
+	{
+		// put entity <nr> at x y z, a client (NPC, player) with that speed: missionents put <nr> x y z [vx vy vz]
+		// (an NPC thrown over an edge, say)
+		char a[32] = { 0 };
+		vec3_t org = { 0 }, vel = { 0 };
+
+		trap->Argv(2, a, sizeof a);
+		const int num = atoi(a);
+		if (num < 0 || num >= level.num_entities || !g_entities[num].inuse)
+		{
+			trap->Print("missionents put: no entity %s\n", a);
+			return;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			trap->Argv(3 + i, a, sizeof a);
+			org[i] = atof(a);
+			if (trap->Argc() > 6 + i)
+			{
+				trap->Argv(6 + i, a, sizeof a);
+				vel[i] = atof(a);
+			}
+		}
+		gentity_t* ent = &g_entities[num];
+		if (ent->client)
+		{
+			VectorCopy(org, ent->client->ps.origin);
+			VectorCopy(vel, ent->client->ps.velocity);
+			ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
+		G_SetOrigin(ent, org);
+		trap->LinkEntity((sharedEntity_t*)ent);
+		MissionEnts_Line(ent);
 		return;
 	}
 
