@@ -4456,11 +4456,18 @@ static void CG_MDWheel_UpdateHover(void)
 }
 
 // (a menu or the console over it doesn't close it, as SP: it is there again when they go)
+// Not in a cutscene or through another entity's eyes (a droid he steers, a security camera), as SP (in_camera,
+// ps.viewEntity): CG_Draw2D draws neither the HUD nor the wheel then, so it was open unseen and took the attack presses.
+// The move types as SP's "pm_type != PM_NORMAL": MP's jetpack (PM_JETPACK) and a gripped player (PM_FLOAT) are
+// PM_NORMAL in SP, so only noclip, freeze, spectator and the intermissions keep it shut
+extern qboolean CG_InServerCamera(void);
 static qboolean CG_MDWheel_CanOpen(void)
 {
+	const int pmType = cg.predictedPlayerState.pm_type;
+
 	if (!cg.snap || cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || cg.snap->ps.emplacedIndex
-		|| cg.predictedPlayerState.pm_type == PM_SPECTATOR || cg.predictedPlayerState.pm_type == PM_INTERMISSION
-		|| cg.predictedPlayerState.stats[STAT_HEALTH] <= 0)
+		|| (pmType != PM_NORMAL && pmType != PM_JETPACK && pmType != PM_FLOAT)
+		|| cg.predictedPlayerState.stats[STAT_HEALTH] <= 0 || CG_InServerCamera() || CG_ViewEntityNum())
 	{
 		return qfalse;
 	}
