@@ -791,7 +791,11 @@ void WP_InitForcePowers(gentity_t* ent)
 						VectorCopy(level.intermission_origin, ent->client->ps.origin);
 						VectorCopy(level.intermission_angle, ent->client->ps.viewangles);
 
-						trap->LinkEntity((sharedEntity_t*)ent);
+						// (2026-12-10: unlinked, as a spectator always is - SpectatorThink unlinks him every frame. Linked here,
+						// with the box just cleared and r.currentOrigin not yet set, he stood in the world as a point at the
+						// map's origin until his first frame: a mover there found him and, as his spawn spot was taken by
+						// another player, crushed him - a player joining bespin_undercity died in the force powers menu)
+						trap->UnlinkEntity((sharedEntity_t*)ent);
 						// ----------------------------------------------------------
 
 						ent->client->pers.teamState.state = TEAM_BEGIN;
