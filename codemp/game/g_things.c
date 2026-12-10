@@ -1040,13 +1040,62 @@ qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
 }
 
 // Is 'ent' in the holder's sight, from 'eye'?
-static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const vec3_t eye)
+static qboolean Thing_SeenAt(const gentity_t* self, const gentity_t* ent, const vec3_t eye, const vec3_t point)
 {
 	trace_t tr = { 0 };
+	trap->Trace(&tr, eye, NULL, NULL, point, self->s.number, THING_SIGHT_MASK, qfalse, 0, 0);
+	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+}
+
+static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const vec3_t eye)
+{
 	vec3_t middle = { 0 };
 	G_ThingMiddle(ent, middle);
-	trap->Trace(&tr, eye, NULL, NULL, middle, self->s.number, THING_SIGHT_MASK, qfalse, 0, 0);
-	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+	return Thing_SeenAt(self, ent, eye, middle);
+}
+
+// how far along his line of sight ('eye', 'forward' of length 1) it goes into the box of 'ent', within 'range' - or -1:
+// it does not
+static float Thing_LineEnters(const gentity_t* ent, const vec3_t eye, const vec3_t forward, const float range)
+{
+	float enter = 0.0f, leave = range;
+	int i = 0;
+
+	for (i = 0; i < 3; i++)
+	{
+		const float low = ent->r.currentOrigin[i] + ent->r.mins[i] - eye[i], high = ent->r.currentOrigin[i] + ent->r.maxs[i] - eye[i];
+		float near_side = 0.0f, far_side = 0.0f;
+
+		if (fabsf(forward[i]) < 0.0001f)
+		{
+			if (low > 0.0f || high < 0.0f)
+			{
+				return -1.0f; // (beside it all the way)
+			}
+			continue;
+		}
+		near_side = low / forward[i];
+		far_side = high / forward[i];
+		if (near_side > far_side)
+		{
+			const float swap = near_side;
+			near_side = far_side;
+			far_side = swap;
+		}
+		if (near_side > enter)
+		{
+			enter = near_side;
+		}
+		if (far_side < leave)
+		{
+			leave = far_side;
+		}
+		if (enter > leave)
+		{
+			return -1.0f;
+		}
+	}
+	return enter;
 }
 
 // Force Grasp / Force Grip take it (qfalse: no thing, or somebody else has it)
@@ -1862,11 +1911,17 @@ qboolean G_ThingPushed(gentity_t* ent, const gentity_t* pusher)
 	return G_ThingPushable(ent, pusher) && G_ThingClaim(ent) ? qtrue : qfalse;
 }
 
-// the thing nearest to where 'self' looks (within about 12 degrees, within 'range' of his eyes, in his sight)
+// the thing where 'self' looks (within 'range' of his eyes, in his sight): the first his line of sight goes into, else the
+// one nearest to it within about 12 degrees
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, const float range)
 {
 	static int entity_list[MAX_GENTITIES];
 	vec3_t box_min = { 0 }, box_max = { 0 };
+	// The one his line of sight goes into comes before all that are only near it, the nearest of those first: of two crates
+	// on each other he takes the one he looks at. (By the nearest point alone the lower one won as often, its top edge
+	// being as near his line - DH 2026-12-10: "ich waehle die obere aus nimmt er trotzdem beide kisten hoch".)
+	gentity_t* looked_at = NULL;
+	float looked_at_enter = range;
 	gentity_t* best = NULL;
 	float best_dot = 0.978f;
 	int num = 0, e = 0, i = 0;
@@ -1884,15 +1939,14 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 	for (e = 0; e < num; e++)
 	{
 		gentity_t* ent = &g_entities[entity_list[e]];
-		vec3_t middle = { 0 }, dir = { 0 }, on_line = { 0 }, nearest = { 0 };
+		vec3_t middle = { 0 }, dir = { 0 }, on_line = { 0 }, nearest = { 0 }, at = { 0 };
 		const thing_t* t = NULL;
-		float along = 0.0f, dist = 0.0f, dot = 0.0f;
+		float along = 0.0f, dist = 0.0f, dot = 1.0f, enter = -1.0f;
 
 		if (ent == self || !ent->inuse || ent->client || (ent->s.eType != ET_ITEM && ent->s.eType != ET_GENERAL))
 		{
 			continue;
 		}
-		// by the point of its box nearest to his line of sight
 		G_ThingMiddle(ent, middle);
 		VectorSubtract(middle, eye, dir);
 		along = DotProduct(dir, forward);
@@ -1900,20 +1954,40 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		{
 			continue;
 		}
-		VectorMA(eye, along, forward, on_line);
-		for (i = 0; i < 3; i++)
+		enter = Thing_LineEnters(ent, eye, forward, range);
+		if (enter >= 0.0f)
 		{
-			const float low = ent->r.currentOrigin[i] + ent->r.mins[i], high = ent->r.currentOrigin[i] + ent->r.maxs[i];
-			nearest[i] = on_line[i] < low ? low : on_line[i] > high ? high : on_line[i];
+			if (looked_at && enter >= looked_at_enter)
+			{
+				continue; // (behind one he looks at)
+			}
 		}
-		VectorSubtract(nearest, eye, dir);
-		dist = VectorNormalize(dir);
-		if (dist > range || dist < 1.0f)
+		else
 		{
-			continue;
+			if (looked_at)
+			{
+				continue; // (he looks at one: those only near his line do not count)
+			}
+			// by the point of its box nearest to his line of sight
+			VectorMA(eye, along, forward, on_line);
+			for (i = 0; i < 3; i++)
+			{
+				const float low = ent->r.currentOrigin[i] + ent->r.mins[i], high = ent->r.currentOrigin[i] + ent->r.maxs[i];
+				nearest[i] = on_line[i] < low ? low : on_line[i] > high ? high : on_line[i];
+			}
+			VectorSubtract(nearest, eye, dir);
+			dist = VectorNormalize(dir);
+			if (dist > range || dist < 1.0f)
+			{
+				continue;
+			}
+			dot = DotProduct(dir, forward);
+			if (dot <= best_dot)
+			{
+				continue;
+			}
 		}
-		dot = DotProduct(dir, forward);
-		if (dot <= best_dot || G_ThingKind(ent) == THING_NONE)
+		if (G_ThingKind(ent) == THING_NONE)
 		{
 			continue;
 		}
@@ -1922,12 +1996,25 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		{
 			continue; // somebody else has it
 		}
-		if (!Thing_Seen(self, ent, eye))
+		if (enter >= 0.0f)
 		{
-			continue;
+			VectorMA(eye, enter + 1.0f, forward, at);
+			if (!Thing_SeenAt(self, ent, eye, at))
+			{
+				continue;
+			}
+			looked_at = ent;
+			looked_at_enter = enter;
 		}
-		best = ent;
-		best_dot = dot;
+		else
+		{
+			if (!Thing_Seen(self, ent, eye))
+			{
+				continue;
+			}
+			best = ent;
+			best_dot = dot;
+		}
 	}
-	return best;
+	return looked_at ? looked_at : best;
 }

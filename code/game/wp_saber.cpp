@@ -36540,6 +36540,16 @@ void ForceGrip(gentity_t* self)
 		else
 		{
 			traceEnt = &g_entities[tr.entityNum];
+			if (G_ThingKind(traceEnt) != THING_NONE)
+			{
+				// a thing straight ahead of his hand: the one his eyes look at instead (his hand is lower - of two crates on
+				// each other it met the lower one when he looked at the upper; DH 2026-12-10)
+				gentity_t* aimed = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+				if (aimed)
+				{
+					traceEnt = aimed;
+				}
+			}
 		}
 	}
 	if (traceEnt
@@ -45302,6 +45312,16 @@ void ForceGrasp(gentity_t* self)
 		else
 		{
 			traceEnt = &g_entities[tr.entityNum];
+			if (G_ThingKind(traceEnt) != THING_NONE)
+			{
+				// a thing straight ahead of his hand: the one his eyes look at instead (his hand is lower - of two crates on
+				// each other it met the lower one when he looked at the upper; DH 2026-12-10)
+				gentity_t* aimed = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+				if (aimed)
+				{
+					traceEnt = aimed;
+				}
+			}
 		}
 	}
 	if (traceEnt

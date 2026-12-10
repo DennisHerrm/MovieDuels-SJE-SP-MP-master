@@ -1693,13 +1693,57 @@ qboolean G_ThingRun(gentity_t* ent)
 }
 
 // Is 'ent' in the holder's sight, from 'eye'?
-static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const vec3_t eye)
+static qboolean Thing_SeenAt(const gentity_t* self, const gentity_t* ent, const vec3_t eye, const vec3_t point)
 {
 	trace_t tr;
+	gi.trace(&tr, eye, vec3_origin, vec3_origin, point, self->s.number, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
+	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+}
+
+static qboolean Thing_Seen(const gentity_t* self, const gentity_t* ent, const vec3_t eye)
+{
 	vec3_t middle = {};
 	G_ThingMiddle(ent, middle);
-	gi.trace(&tr, eye, vec3_origin, vec3_origin, middle, self->s.number, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
-	return tr.fraction >= 1.0f || tr.entityNum == ent->s.number ? qtrue : qfalse;
+	return Thing_SeenAt(self, ent, eye, middle);
+}
+
+// how far along his line of sight ('eye', 'forward' of length 1) it goes into the box of 'ent', within 'range' - or -1:
+// it does not
+static float Thing_LineEnters(const gentity_t* ent, const vec3_t eye, const vec3_t forward, const float range)
+{
+	float enter = 0.0f, leave = range;
+	for (int i = 0; i < 3; i++)
+	{
+		const float low = ent->currentOrigin[i] + ent->mins[i] - eye[i], high = ent->currentOrigin[i] + ent->maxs[i] - eye[i];
+		if (fabsf(forward[i]) < 0.0001f)
+		{
+			if (low > 0.0f || high < 0.0f)
+			{
+				return -1.0f; // (beside it all the way)
+			}
+			continue;
+		}
+		float near_side = low / forward[i], far_side = high / forward[i];
+		if (near_side > far_side)
+		{
+			const float swap = near_side;
+			near_side = far_side;
+			far_side = swap;
+		}
+		if (near_side > enter)
+		{
+			enter = near_side;
+		}
+		if (far_side < leave)
+		{
+			leave = far_side;
+		}
+		if (enter > leave)
+		{
+			return -1.0f;
+		}
+	}
+	return enter;
 }
 
 // Force Push and Force Pull reach what Force Grasp lifts: also a model of the map that does not fall by itself (a crate
@@ -1715,7 +1759,8 @@ qboolean G_ThingPushed(gentity_t* ent, const gentity_t* pusher)
 	return G_ThingPushable(ent, pusher) && G_ThingClaim(ent) ? qtrue : qfalse;
 }
 
-// the thing nearest to where 'self' looks (within about 12 degrees, within 'range' of his eyes, in his sight)
+// the thing where 'self' looks (within 'range' of his eyes, in his sight): the first his line of sight goes into, else the
+// one nearest to it within about 12 degrees
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, const float range)
 {
 	Thing_Cvars();
@@ -1731,6 +1776,11 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		box_max[i] = eye[i] + range;
 	}
 	const int num = gi.EntitiesInBox(box_min, box_max, entity_list, MAX_GENTITIES);
+	// The one his line of sight goes into comes before all that are only near it, the nearest of those first: of two crates
+	// on each other he takes the one he looks at. (By the nearest point alone the lower one won as often, its top edge
+	// being as near his line - DH 2026-12-10: "ich waehle die obere aus nimmt er trotzdem beide kisten hoch".)
+	gentity_t* looked_at = nullptr;
+	float looked_at_enter = range;
 	gentity_t* best = nullptr;
 	float best_dot = 0.978f;
 	for (int e = 0; e < num; e++)
@@ -1740,8 +1790,7 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		{
 			continue;
 		}
-		// by the point of its box nearest to his line of sight
-		vec3_t middle = {}, dir = {}, on_line = {}, nearest = {};
+		vec3_t middle = {}, dir = {};
 		G_ThingMiddle(ent, middle);
 		VectorSubtract(middle, eye, dir);
 		const float along = DotProduct(dir, forward);
@@ -1749,20 +1798,42 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		{
 			continue;
 		}
-		VectorMA(eye, along, forward, on_line);
-		for (int i = 0; i < 3; i++)
+		const float enter = Thing_LineEnters(ent, eye, forward, range);
+		float dot = 1.0f;
+		if (enter >= 0.0f)
 		{
-			const float low = ent->currentOrigin[i] + ent->mins[i], high = ent->currentOrigin[i] + ent->maxs[i];
-			nearest[i] = on_line[i] < low ? low : on_line[i] > high ? high : on_line[i];
+			if (looked_at && enter >= looked_at_enter)
+			{
+				continue; // (behind one he looks at)
+			}
 		}
-		VectorSubtract(nearest, eye, dir);
-		const float dist = VectorNormalize(dir);
-		if (dist > range || dist < 1.0f)
+		else
 		{
-			continue;
+			if (looked_at)
+			{
+				continue; // (he looks at one: those only near his line do not count)
+			}
+			// by the point of its box nearest to his line of sight
+			vec3_t on_line = {}, nearest = {};
+			VectorMA(eye, along, forward, on_line);
+			for (int i = 0; i < 3; i++)
+			{
+				const float low = ent->currentOrigin[i] + ent->mins[i], high = ent->currentOrigin[i] + ent->maxs[i];
+				nearest[i] = on_line[i] < low ? low : on_line[i] > high ? high : on_line[i];
+			}
+			VectorSubtract(nearest, eye, dir);
+			const float dist = VectorNormalize(dir);
+			if (dist > range || dist < 1.0f)
+			{
+				continue;
+			}
+			dot = DotProduct(dir, forward);
+			if (dot <= best_dot)
+			{
+				continue;
+			}
 		}
-		const float dot = DotProduct(dir, forward);
-		if (dot <= best_dot || G_ThingKind(ent) == THING_NONE)
+		if (G_ThingKind(ent) == THING_NONE)
 		{
 			continue;
 		}
@@ -1771,12 +1842,26 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 		{
 			continue; // somebody else has it
 		}
-		if (!Thing_Seen(self, ent, eye))
+		if (enter >= 0.0f)
 		{
-			continue;
+			vec3_t at = {};
+			VectorMA(eye, enter + 1.0f, forward, at);
+			if (!Thing_SeenAt(self, ent, eye, at))
+			{
+				continue;
+			}
+			looked_at = ent;
+			looked_at_enter = enter;
 		}
-		best = ent;
-		best_dot = dot;
+		else
+		{
+			if (!Thing_Seen(self, ent, eye))
+			{
+				continue;
+			}
+			best = ent;
+			best_dot = dot;
+		}
 	}
-	return best;
+	return looked_at ? looked_at : best;
 }
