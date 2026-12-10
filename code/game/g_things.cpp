@@ -52,6 +52,8 @@ constexpr float THING_STOP_SPEED = 12.0f;
 constexpr float THING_HOLD_PULL = 8.0f; // 1 / s: how fast a held thing goes to its place
 constexpr float THING_HOLD_SPEED = 500.0f;
 constexpr float THING_HOLD_ACCEL = 5000.0f; // g_thingPhysics 2: units / s^2 - the most a hand changes a held thing's speed
+constexpr float THING_STAND_WEIGHT = 80.0f; // g_thingPhysics 2: what one who stands on a thing weighs (a person; a crate the
+// map lets fall, as big as the hangar's, weighs about 100)
 constexpr float THING_MAX_SPEED = 1500.0f;
 constexpr int THING_STACK_MAX = 12; // a thing and what stands on it, lifted together
 constexpr int THING_PASSENGERS_MAX = 8; // the players and NPCs standing on such a stack that a lift takes along
@@ -1438,6 +1440,48 @@ static void Jolt_Hit(const int me, const int other_number, const float speed, co
 	}
 }
 
+// Who stands on a thing presses it down with his weight, where his feet are on it: a crate stood on at its overhang tips
+// over. (His body in the physics is moved by the game, it has no weight of its own there - DH 2026-12-10: "sollten die
+// kisten nicht umfallen weil ich gewicht habe und drauf stehe".)
+static void Jolt_Weights(const float frame)
+{
+	if (frame <= 0.0f)
+	{
+		return;
+	}
+	for (int n = 0; n < globals.num_entities && n < ENTITYNUM_WORLD; n++)
+	{
+		const gentity_t* e = &g_entities[n];
+		if (!e->inuse || !e->client || e->health <= 0)
+		{
+			continue;
+		}
+		const int under = e->client->ps.groundEntityNum;
+		if (under < 0 || under >= ENTITYNUM_WORLD || s_jolt[under].kind != JOLT_THING)
+		{
+			continue;
+		}
+		const gentity_t* thing = &g_entities[under];
+		const thing_t* t = Thing_Get(thing);
+		if (!t || t->holder != ENTITYNUM_NONE)
+		{
+			continue;
+		}
+		// the middle of where his feet overlap its top
+		vec3_t point = {};
+		for (int i = 0; i < 2; i++)
+		{
+			const float low = e->currentOrigin[i] + e->mins[i], high = e->currentOrigin[i] + e->maxs[i];
+			const float its_low = thing->currentOrigin[i] + thing->mins[i], its_high = thing->currentOrigin[i] + thing->maxs[i];
+			const float a = low > its_low ? low : its_low, b = high < its_high ? high : its_high;
+			point[i] = a < b ? 0.5f * (a + b) : 0.5f * (its_low + its_high);
+		}
+		point[2] = e->currentOrigin[2] + e->mins[2];
+		const vec3_t down = { 0.0f, 0.0f, -THING_STAND_WEIGHT / Thing_Mass(thing) * g_gravity->value * frame };
+		MDP_Kick(under, down, point);
+	}
+}
+
 // once a game frame, before the things are run: the world goes on by one frame
 static void Jolt_Frame()
 {
@@ -1454,6 +1498,7 @@ static void Jolt_Frame()
 	}
 	const float frame = (level.time - level.previousTime) * 0.001f;
 	Jolt_Obstacles(frame);
+	Jolt_Weights(frame);
 	MDP_Step(frame, g_gravity->value);
 	mdPhysContact_t hits[64];
 	const int count = MDP_Contacts(hits, 64);
