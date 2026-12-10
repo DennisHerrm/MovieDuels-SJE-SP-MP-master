@@ -22,6 +22,12 @@ hangs over an edge slides off it.
 An item the map placed has its place: 30 seconds after it was last moved it is back there (ResetItem - the rule Force
 Push has for the items it moves), and it respawns there when it was picked up somewhere else.
 
+A stack is not one piece: every thing in it has its own speed. What stands on a thing is lifted with it and goes down
+with it as long as that does not sink faster than a fall; sideways only the friction between them takes it along, as
+far as it reaches - pressed on harder while the one under it is lifted faster and faster, not at all while it falls.
+Carried calmly, a crate on a crate stays on it; set going hard, swung round or stopped short, the upper one slides on
+and may fall off; pulled down faster than a fall, it is left in the air for a moment.
+
 What this is not: the boxes do not turn. Every entity collides as an upright box in this engine, so a thing cannot
 tip over, lean or roll; a stack is boxes standing on boxes.
 
@@ -49,7 +55,7 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_CARRY_MIN 128.0f // level 3: carried no nearer to the hand than this, and no further than that
 #define THING_CARRY_MAX 256.0f
 #define THING_HOME_TIME 30000 // ms after it was last moved a map's item is back in its place
-#define THING_STACK_MAX 12 // a thing and what stands on it, moved as one
+#define THING_STACK_MAX 12 // a thing and what stands on it, lifted together
 #define THING_PASSENGERS_MAX 8 // the players and NPCs standing on such a stack that a lift takes along
 #define THING_THROWN_TIME 1500 // ms after a push out of a hand in which no grip takes the thing
 #define THING_PUSH_SPEED 600.0f // units / s: the most a force push or pull gives a thing
@@ -75,7 +81,8 @@ typedef struct thing_s
 	int rideEnt; // the lift, the platform it stands on (ENTITYNUM_NONE: none)
 	vec3_t rideOrg; // where that was a frame ago
 	int thrownTime; // pushed out of a hand: it flies, no grip takes it before this time
-	int looseTime; // pushed or pulled: what lands on it before this time is not carried along
+	vec3_t went; // how far it went by itself in its last frame, per second (what stands on it: the friction works against this)
+	float rise; // how much its speed up grew in that frame, per second (> 0: it was lifted faster, -gravity: it fell freely)
 } thing_t;
 
 static thing_t s_things[MAX_GENTITIES];
@@ -423,6 +430,8 @@ static void Thing_Wake(gentity_t* ent, thing_t* t)
 		t->awake = qtrue;
 		t->quiet = 0;
 		VectorClear(t->vel);
+		VectorClear(t->went);
+		t->rise = 0.0f;
 	}
 	t->grounded = qfalse;
 	t->groundEnt = ENTITYNUM_NONE;
@@ -524,8 +533,37 @@ static void Thing_Stir(thing_t* t)
 		t->awake = qtrue;
 		t->grounded = qtrue; // (it was at rest: on something)
 		VectorClear(t->vel);
+		VectorClear(t->went);
+		t->rise = 0.0f;
 	}
 	t->quiet = 0;
+}
+
+// What it stands on, if that is a thing in motion (held, sliding, falling): how fast that went sideways, and how hard the
+// one on it presses on it - 1 = with its weight; more while the one under it is lifted faster and faster, nothing while it
+// falls freely. qfalse: it stands on the world, a lift, a thing at rest.
+static qboolean Thing_Under(const thing_t* t, vec3_t speed, float* press)
+{
+	const thing_t* under = NULL;
+	VectorClear(speed);
+	*press = 1.0f;
+	if (t->groundEnt < 0 || t->groundEnt >= ENTITYNUM_WORLD)
+	{
+		return qfalse;
+	}
+	under = Thing_Get(&g_entities[t->groundEnt]);
+	if (!under || !under->awake)
+	{
+		return qfalse;
+	}
+	speed[0] = under->went[0];
+	speed[1] = under->went[1];
+	if (g_gravity.value > 0.0f)
+	{
+		const float weight = 1.0f + under->rise / g_gravity.value;
+		*press = weight < 0.0f ? 0.0f : weight > 2.0f ? 2.0f : weight;
+	}
+	return qtrue;
 }
 
 // What stands on 'ent', and on that, and so on: their numbers go into 'list' after the 'count' it holds already. A
@@ -807,6 +845,8 @@ static void Thing_Sleep(gentity_t* ent, thing_t* t)
 	t->quiet = 0;
 	t->checkTime = level.time + THING_CHECK_TIME;
 	VectorClear(t->vel);
+	VectorClear(t->went);
+	t->rise = 0.0f;
 	G_SetOrigin(ent, ent->r.currentOrigin); // TR_STATIONARY
 	if (ent->s.eType == ET_ITEM)
 	{
@@ -827,11 +867,12 @@ static qboolean Thing_MiddleHeld(gentity_t* ent, vec3_t out)
 	VectorCopy(ent->r.maxs, save_maxs);
 	VectorCopy(ent->r.currentOrigin, below);
 	below[2] -= 2.0f;
-	// the middle third
+	// its middle: an eighth of it round its centre - a box tips over once its centre is past the edge (the middle third
+	// held one that hung far over the edge of the crate under it, sliding on as on a corner)
 	mid_x = 0.5f * (save_mins[0] + save_maxs[0]);
 	mid_y = 0.5f * (save_mins[1] + save_maxs[1]);
-	third_x = (save_maxs[0] - save_mins[0]) / 6.0f;
-	third_y = (save_maxs[1] - save_mins[1]) / 6.0f;
+	third_x = (save_maxs[0] - save_mins[0]) / 16.0f;
+	third_y = (save_maxs[1] - save_mins[1]) / 16.0f;
 	ent->r.mins[0] = mid_x - third_x; ent->r.maxs[0] = mid_x + third_x;
 	ent->r.mins[1] = mid_y - third_y; ent->r.maxs[1] = mid_y + third_y;
 	Thing_Trace(&tr, ent, ent->r.currentOrigin, below);
@@ -1115,8 +1156,8 @@ static void Thing_ItemThink(gentity_t* ent, thing_t* t)
 
 // What force push / pull gave it is limited: the toss goes by mass, and a crate whose mass comes from its size left at up
 // to 1500 units a second (pulled, it hit the one who pulled at that speed and blew up on him). Pulled, it is no faster than
-// lets it come down and slide to a stop a step in front of him (a pick-up item: at his feet). And for a moment it carries
-// nothing along: what lands on a thrown thing is not on a floor.
+// lets it come down and slide to a stop a step in front of him (a pick-up item: at his feet). What stands on it stays on
+// it: lifted with it, taken along by the friction only - pushed out from under it, the upper one tips off behind it.
 static void Thing_Pushed(const gentity_t* ent, thing_t* t)
 {
 	float most = THING_PUSH_SPEED, speed = 0.0f;
@@ -1124,7 +1165,6 @@ static void Thing_Pushed(const gentity_t* ent, thing_t* t)
 	{
 		return; // (not the Force: an explosion's toss)
 	}
-	t->looseTime = level.time + THING_THROWN_TIME;
 	if (t->vel[2] > 0.5f * THING_PUSH_SPEED)
 	{
 		t->vel[2] = 0.5f * THING_PUSH_SPEED;
@@ -1186,9 +1226,9 @@ qboolean G_ThingRun(gentity_t* ent)
 {
 	thing_t* t = NULL;
 	gentity_t* holder = NULL;
-	float frame = 0.0f, left = 0.0f;
+	float frame = 0.0f, left = 0.0f, was_up = 0.0f;
 	qboolean is_item = qfalse;
-	vec3_t old_origin = { 0 };
+	vec3_t old_origin = { 0 }, move = { 0 };
 	int bump = 0;
 	int stack[THING_STACK_MAX] = { 0 }, stack_contents[THING_STACK_MAX] = { 0 }, stack_count = 1;
 
@@ -1270,7 +1310,12 @@ qboolean G_ThingRun(gentity_t* ent)
 			t->grounded = qfalse;
 			t->groundEnt = ENTITYNUM_NONE;
 			t->quiet = 0;
-			Thing_WakeAbove(ent, 0);
+			if (is_item)
+			{
+				// what stood on it stays on it - lifted with it, taken along by the friction between them (it slides off
+				// behind when it is pushed out from under it); what lay on a pick-up item stays behind
+				Thing_WakeAbove(ent, 0);
+			}
 		}
 		else if (level.time >= t->checkTime)
 		{
@@ -1302,8 +1347,8 @@ qboolean G_ThingRun(gentity_t* ent)
 	else if (ent->s.pos.trType == TR_GRAVITY || !VectorCompare(ent->s.pos.trDelta, vec3_origin))
 	{
 		// pushed or pulled while it moved or was held (the force code adds to the speed in its trajectory; it makes the
-		// trajectory a fall only if the thing was at rest): out of the hand, with the speed it was given. What stood on
-		// it stays behind and falls.
+		// trajectory a fall only if the thing was at rest): out of the hand, with the speed it was given. What stands on
+		// it stays on it (only the friction takes it along).
 		if (t->holder != ENTITYNUM_NONE)
 		{
 			G_ThingLetGo(ent);
@@ -1321,7 +1366,12 @@ qboolean G_ThingRun(gentity_t* ent)
 		t->grounded = qfalse;
 		t->groundEnt = ENTITYNUM_NONE;
 		t->quiet = 0;
-		Thing_WakeAbove(ent, 0);
+		if (is_item)
+		{
+			// what stood on it stays on it - lifted with it, taken along by the friction between them (it slides off
+			// behind when it is pushed out from under it); what lay on a pick-up item stays behind
+			Thing_WakeAbove(ent, 0);
+		}
 	}
 
 	if (t->holder != ENTITYNUM_NONE)
@@ -1336,7 +1386,7 @@ qboolean G_ThingRun(gentity_t* ent)
 
 	// a model takes along what stands on it
 	stack[0] = ent->s.number;
-	stack_count = is_item || t->looseTime > level.time ? 1 : Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
+	stack_count = is_item ? 1 : Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
 
 	if (holder)
 	{
@@ -1365,17 +1415,24 @@ qboolean G_ThingRun(gentity_t* ent)
 		float speed = 0.0f;
 		if (t->grounded)
 		{
-			// friction
-			const float less = THING_FRICTION * frame;
-			speed = sqrtf(t->vel[0] * t->vel[0] + t->vel[1] * t->vel[1]);
+			// friction - against the speed of what it stands on: on a thing in motion it is taken along by the friction
+			// between them, as far as it reaches (the rest of the way it slides on it)
+			vec3_t under = { 0 };
+			float press = 1.0f, slide_x = 0.0f, slide_y = 0.0f, less = 0.0f;
+			Thing_Under(t, under, &press);
+			slide_x = t->vel[0] - under[0];
+			slide_y = t->vel[1] - under[1];
+			speed = sqrtf(slide_x * slide_x + slide_y * slide_y);
+			less = THING_FRICTION * press * frame;
 			if (speed <= less)
 			{
-				t->vel[0] = t->vel[1] = 0.0f;
+				t->vel[0] = under[0];
+				t->vel[1] = under[1];
 			}
 			else
 			{
-				t->vel[0] *= (speed - less) / speed;
-				t->vel[1] *= (speed - less) / speed;
+				t->vel[0] = under[0] + slide_x * (speed - less) / speed;
+				t->vel[1] = under[1] + slide_y * (speed - less) / speed;
 			}
 			t->vel[2] = 0.0f;
 		}
@@ -1501,23 +1558,25 @@ qboolean G_ThingRun(gentity_t* ent)
 		}
 	}
 
+	// What stands on it is lifted with it, and goes down with it as long as it does not sink faster than a fall. Sideways it
+	// is not moved with it: it has its own speed, and the friction between them takes it along (above, in its own frame).
+	// (Until 10.12. a stack moved as one, as if glued together - DH: "wie in echt".)
+	was_up = t->went[2];
+	VectorSubtract(ent->r.currentOrigin, old_origin, move);
 	if (stack_count > 1)
 	{
-		// what stands on it goes with it
-		vec3_t move = { 0 };
-		qboolean moved = qfalse;
-		VectorSubtract(ent->r.currentOrigin, old_origin, move);
-		if (!VectorCompare(move, vec3_origin))
+		qboolean left_behind = qfalse;
+		const int own_contents = ent->r.contents;
+		ent->r.contents = 0;
+		if (move[2] > 0.0f)
 		{
-			const int own_contents = ent->r.contents;
-			float room = 0.0f;
-			ent->r.contents = 0;
-			room = Thing_StackRoom(stack + 1, stack_count - 1, move);
-			if (room < 1.0f && (holder || move[2] > 0.0f))
+			vec3_t up = { 0 };
+			up[2] = move[2];
+			if (Thing_StackRoom(stack + 1, stack_count - 1, up) < 1.0f)
 			{
-				// held, or on its way up: the stack is one - where what stands on it cannot go, it cannot go. Piece by
-				// piece (up or down, then to the sides), each as far as all of them can: held up against a ceiling the
-				// stack still goes along under it. (All of the way or none of it: it hung there and would not turn.)
+				// they cannot go up so far (a ceiling over them): it cannot either. Back, and again piece by piece - up as
+				// far as all of them can, then to the sides by itself. (All of the way or none of it: held up against a
+				// ceiling it hung there and would not turn.)
 				int axis = 0;
 				VectorCopy(old_origin, ent->r.currentOrigin);
 				for (axis = 2; axis >= 0; axis--)
@@ -1533,14 +1592,17 @@ qboolean G_ThingRun(gentity_t* ent)
 					VectorAdd(ent->r.currentOrigin, piece, to);
 					trap->Trace(&tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, to, ent->s.number, Thing_Mask(ent), qfalse, 0, 0);
 					part = tr.allsolid ? 0.0f : tr.fraction;
-					riders_part = Thing_StackRoom(stack + 1, stack_count - 1, piece);
-					if (riders_part < part)
+					if (axis == 2)
 					{
-						part = riders_part;
-					}
-					if (axis == 2 && part < 1.0f && !holder && t->vel[2] > 0.0f)
-					{
-						t->vel[2] = 0.0f;
+						riders_part = Thing_StackRoom(stack + 1, stack_count - 1, piece);
+						if (riders_part < part)
+						{
+							part = riders_part;
+						}
+						if (part < 1.0f && !holder && t->vel[2] > 0.0f)
+						{
+							t->vel[2] = 0.0f;
+						}
 					}
 					if (part <= 0.0f)
 					{
@@ -1548,21 +1610,50 @@ qboolean G_ThingRun(gentity_t* ent)
 					}
 					VectorScale(piece, part, piece);
 					VectorAdd(ent->r.currentOrigin, piece, ent->r.currentOrigin);
-					Thing_StackGo(stack + 1, stack_count - 1, piece);
+					if (axis == 2)
+					{
+						Thing_StackGo(stack + 1, stack_count - 1, piece);
+					}
 				}
 			}
 			else
 			{
-				Thing_StackGo(stack + 1, stack_count - 1, move);
+				Thing_StackGo(stack + 1, stack_count - 1, up);
 			}
-			ent->r.contents = own_contents;
-			moved = qtrue;
 		}
-		Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
-		if (moved)
+		else if (move[2] < 0.0f && frame > 0.0f)
 		{
-			Thing_StackShow(stack + 1, stack_count - 1);
+			if (g_gravity.value <= 0.0f || was_up - move[2] / frame > 1.25f * g_gravity.value * frame + 1.0f)
+			{
+				left_behind = qtrue; // pulled down faster than they fall: they are left in the air and fall after it
+			}
+			else
+			{
+				vec3_t down = { 0 };
+				down[2] = move[2];
+				Thing_StackGo(stack + 1, stack_count - 1, down);
+			}
 		}
+		ent->r.contents = own_contents;
+		Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
+		if (!VectorCompare(move, vec3_origin))
+		{
+			int rider = 0;
+			Thing_StackShow(stack + 1, stack_count - 1); // (awake: the friction takes them along)
+			for (rider = 1; left_behind && rider < stack_count; rider++)
+			{
+				thing_t* rt = &s_things[stack[rider]];
+				rt->grounded = qfalse;
+				rt->groundEnt = ENTITYNUM_NONE;
+				rt->vel[2] = was_up; // (they went down with it till now)
+			}
+		}
+		VectorSubtract(ent->r.currentOrigin, old_origin, move); // (what it went in the end)
+	}
+	if (frame > 0.0f)
+	{
+		t->rise = (move[2] / frame - was_up) / frame;
+		VectorScale(move, 1.0f / frame, t->went);
 	}
 
 	if (!holder && t->grounded)
@@ -1581,15 +1672,29 @@ qboolean G_ThingRun(gentity_t* ent)
 		}
 		else
 		{
+			vec3_t under = { 0 }, out = { 0 };
+			float press = 1.0f, slide_x = 0.0f, slide_y = 0.0f;
+			qboolean on_moving = qfalse;
 			t->groundEnt = tr.entityNum;
-			if (t->vel[0] * t->vel[0] + t->vel[1] * t->vel[1] < THING_STOP_SPEED * THING_STOP_SPEED)
+			on_moving = Thing_Under(t, under, &press); // (on a thing in motion it does not come to rest)
+			slide_x = t->vel[0] - under[0];
+			slide_y = t->vel[1] - under[1];
+			if (!Thing_MiddleHeld(ent, out))
 			{
-				vec3_t out = { 0 };
-				if (!Thing_MiddleHeld(ent, out))
+				// its middle hangs over the edge: it goes off it, away from the edge at no less than 90 - also while it
+				// slides (a real box would tip over there; ours cannot turn, it slid on, hanging on the corner)
+				const float off = slide_x * out[0] + slide_y * out[1];
+				if (off < 90.0f)
 				{
-					// its middle hangs over the edge: it slides off
-					t->vel[0] = out[0] * 90.0f;
-					t->vel[1] = out[1] * 90.0f;
+					t->vel[0] += (90.0f - off) * out[0];
+					t->vel[1] += (90.0f - off) * out[1];
+				}
+				t->quiet = 0;
+			}
+			else if (slide_x * slide_x + slide_y * slide_y < THING_STOP_SPEED * THING_STOP_SPEED)
+			{
+				if (on_moving)
+				{
 					t->quiet = 0;
 				}
 				else if (++t->quiet >= 3)
