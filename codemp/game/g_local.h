@@ -1490,6 +1490,10 @@ typedef struct level_locals_s
 	// cleared with every map) - g_active.c G_ScriptVaderBreath
 	qboolean scriptVaderBreath;
 	qboolean scriptVaderBreathDamaged;
+
+	// Missions: the mind trick level this map's scripts gave the player (SET_FORCE_MINDTRICK_LEVEL); every player has at
+	// least this, on top of what he picked (g_ICARUScb.c G_MissionGiveMindTrick)
+	int missionMindTrick;
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);

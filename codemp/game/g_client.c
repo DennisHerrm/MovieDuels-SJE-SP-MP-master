@@ -8373,6 +8373,9 @@ spawn_done:
 			// is over the crusher by then, he died in the client frame below)
 			ent->takedamage = qfalse;
 		}
+		// and the mind trick this map's scripts gave (g_ICARUScb.c), also after a death
+		extern void G_MissionGiveMindTrick(gentity_t * ent);
+		G_MissionGiveMindTrick(ent);
 	}
 
 	// run a client frame to drop exactly to the floor,

@@ -5614,6 +5614,28 @@ static void Q3_SetMusicState(const char* dms)
 	}
 }
 
+/*
+Missions (DH 2026-12-10): SP's campaign gives the player mind trick by script (SET_FORCE_MINDTRICK_LEVEL: Jedi Outcast
+from Bespin on, level 1 to 3) and needs it to go on (bespin_undercity's ugnaught opens the door, cairn_assembly,
+doom_detention: their NPCs' mindtrickscript). So every player in a mission gets it on top of the force powers he picked:
+at least the script's level, from then on and on every spawn of this map; a script's lower level or 0 takes nothing away.
+The next map of the campaign carries it along with his loadout (g_target.c).
+*/
+void G_MissionGiveMindTrick(gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || level.missionMindTrick <= 0 || !ent->inuse || !ent->client || ent->NPC
+		|| ent->client->pers.connected != CON_CONNECTED || ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+	{
+		return;
+	}
+	playerState_t* ps = &ent->client->ps;
+	if (ps->fd.forcePowerLevel[FP_TELEPATHY] < level.missionMindTrick)
+	{
+		ps->fd.forcePowerLevel[FP_TELEPATHY] = level.missionMindTrick;
+	}
+	ps->fd.forcePowersKnown |= 1 << FP_TELEPATHY;
+}
+
 static void SetSpawnForcePower(const int forcePower, const int forceLevel)
 {
 	//sets a new force power level for the default force powers for the clients in CoOp.
@@ -5655,6 +5677,15 @@ static void Q3_SetForcePowerLevel(const int entID, const int forcePower, const i
 
 	if (G_MissionKeepsPlayer(entID))
 	{
+		if (forcePower == FP_TELEPATHY && forceLevel > level.missionMindTrick)
+		{
+			// mind trick is the one the campaign gives on top (G_MissionGiveMindTrick): every player, now and on spawn
+			level.missionMindTrick = forceLevel;
+			for (int i = 0; i < level.maxclients; i++)
+			{
+				G_MissionGiveMindTrick(&g_entities[i]);
+			}
+		}
 		return; // Missions: the players keep the force powers and saber styles they picked (G_MissionKeepsPlayer)
 	}
 
