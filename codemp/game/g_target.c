@@ -2140,15 +2140,20 @@ qboolean CheckforGoodSpawnPoint(vec3_t location, const qboolean playersolidcheck
 
 #define FLAG_TELETOSAVE		1
 extern qboolean SPSpawnpointCheck(vec3_t spawnloc);
+static qboolean G_MissionPlayerUp(const gentity_t* ent);
 
 void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 {
-	// (no activator - a script or a relay fired it: the checkpoint is where the target_autosave stands)
+	// (no activator - a script or a relay fired it: the checkpoint is where the target_autosave stands; in Missions where
+	// the players are, below)
 
 	gentity_t* oldspawn = NULL;
 	vec3_t spawnloc = { 0 };
 	vec3_t spawnang = { 0 };
+	vec3_t nearTo = { 0 };
+	const gentity_t* spotOwner = NULL; // whose place the checkpoint is
 
+	VectorCopy(ent->s.origin, nearTo);
 	if (activator && activator->client && activator->NPC)
 	{
 		if (level.gametype != GT_SINGLE_PLAYER)
@@ -2158,15 +2163,40 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 		}
 		// Missions (2026-12-10): SP saves wherever its autosave is used from - a script's "use" inside an "affect <NPC>"
 		// block (kejim_post enter_lift: Jan, on his way into the lift) or an NPC's death target (doom_shields: Galak's
-		// mech). Turned away here, those two maps never saved their checkpoint: a death went back to the map start. The
-		// spot is the target_autosave's own, as for a script with no activator - not where that NPC stands.
+		// mech). Turned away here, those two maps never saved their checkpoint: a death went back to the map start.
+		VectorCopy(activator->r.currentOrigin, nearTo);
 		activator = NULL;
 	}
 
 	if (activator && activator->client && activator->health > 0)
 	{
-		VectorCopy(activator->client->ps.origin, spawnloc);
-		VectorSet(spawnang, 0, activator->client->ps.viewangles[YAW], 0);
+		spotOwner = activator;
+	}
+	else if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions (DH 2026-12-10): SP's save keeps the player where he stands, not at the target_autosave - kejim_post's
+		// stands at the shuttle, the map start, so a death there sent everyone back to the beginning. Fired by a script
+		// or an NPC, the checkpoint is the place of the player who is up nearest to that NPC (else to the target_autosave)
+		float best = 0.0f;
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			const gentity_t* player = &g_entities[i];
+			if (G_MissionPlayerUp(player))
+			{
+				const float dist = DistanceSquared(player->client->ps.origin, nearTo);
+				if (!spotOwner || dist < best)
+				{
+					spotOwner = player;
+					best = dist;
+				}
+			}
+		}
+	}
+
+	if (spotOwner)
+	{
+		VectorCopy(spotOwner->client->ps.origin, spawnloc);
+		VectorSet(spawnang, 0, spotOwner->client->ps.viewangles[YAW], 0);
 	}
 	else
 	{
@@ -2184,7 +2214,7 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 		up[2] += 8.0f;
 		VectorCopy(spawnloc, down);
 		down[2] -= 512.0f;
-		trap->Trace(&tr, up, box_mins, box_maxs, down, activator ? activator->s.number : ENTITYNUM_NONE,
+		trap->Trace(&tr, up, box_mins, box_maxs, down, spotOwner ? spotOwner->s.number : ENTITYNUM_NONE,
 			MASK_PLAYERSOLID, qfalse, 0, 0);
 		if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f)
 		{
