@@ -1770,39 +1770,94 @@ static void Svcmd_MissionEnts_f(void)
 	if (!Q_stricmp(arg, "fire") && trap->Argc() > 4)
 	{
 		// one shot of weapon <wp> from client <cl>'s eye along pitch / yaw, and the missiles it made (a test with no
-		// one at the keys: does a bolt burst, bounce...): missionents fire <pitch> <yaw> <wp> [<cl>]
+		// one at the keys: does a bolt burst, bounce...): missionents fire <pitch> <yaw> <wp> [<cl> [alt]]
+		// (2026-12-10: <cl> may be an NPC - its number, or the first living one whose name / NPC type has that text -
+		// for its damage; pitch "ziel": aimed at the first player's eyes, or with a name for yaw at that NPC's; each
+		// missile's damage is printed)
 		static qboolean hadMissile[MAX_GENTITIES];
-		char pitchArg[16] = { 0 }, yawArg[16] = { 0 }, wpArg[16] = { 0 };
-		gentity_t* who = MissionEnts_Player(5);
+		char pitchArg[16] = { 0 }, yawArg[16] = { 0 }, wpArg[16] = { 0 }, clArg[MAX_QPATH] = { 0 }, altArg[16] = { 0 };
+		gentity_t* who = NULL;
 		vec3_t angles = { 0 };
 
 		trap->Argv(2, pitchArg, sizeof pitchArg);
 		trap->Argv(3, yawArg, sizeof yawArg);
 		trap->Argv(4, wpArg, sizeof wpArg);
+		trap->Argv(5, clArg, sizeof clArg);
+		trap->Argv(6, altArg, sizeof altArg);
 		const int wp = atoi(wpArg);
+		const qboolean alt = !Q_stricmp(altArg, "alt") ? qtrue : qfalse;
+		if (clArg[0] && (!isdigit((unsigned char)clArg[0]) || atoi(clArg) >= MAX_CLIENTS))
+		{
+			for (int i = MAX_CLIENTS; i < level.num_entities && !who; i++)
+			{
+				gentity_t* e = &g_entities[i];
+				if (e->inuse && e->client && e->NPC && e->health > 0 && (isdigit((unsigned char)clArg[0]) ? i == atoi(clArg)
+					: (e->targetname && Q_stristr(e->targetname, clArg)) || (e->NPC_type && Q_stristr(e->NPC_type, clArg))))
+				{
+					who = e;
+				}
+			}
+		}
+		else
+		{
+			who = MissionEnts_Player(5);
+		}
 		if (!who || who->health <= 0 || wp <= WP_NONE || wp >= WP_NUM_WEAPONS)
 		{
-			trap->Print("missionents fire: no living player or no weapon %s\n", wpArg);
+			trap->Print("missionents fire: no living player / NPC %s or no weapon %s\n", clArg, wpArg);
 			return;
 		}
 		for (int i = 0; i < MAX_GENTITIES; i++)
 		{
 			hadMissile[i] = g_entities[i].inuse && g_entities[i].s.eType == ET_MISSILE ? qtrue : qfalse;
 		}
-		angles[PITCH] = atof(pitchArg);
-		angles[YAW] = atof(yawArg);
+		const gentity_t* target = MissionEnts_Player(99);
+		if (!Q_stricmp(pitchArg, "ziel") && yawArg[0] && !isdigit((unsigned char)yawArg[0]) && yawArg[0] != '-')
+		{
+			// "ziel <name>": at the first living NPC whose name / NPC type has that text
+			target = NULL;
+			for (int i = MAX_CLIENTS; i < level.num_entities && !target; i++)
+			{
+				const gentity_t* e = &g_entities[i];
+				if (e != who && e->inuse && e->client && e->NPC && e->health > 0
+					&& ((e->targetname && Q_stristr(e->targetname, yawArg)) || (e->NPC_type && Q_stristr(e->NPC_type, yawArg))))
+				{
+					target = e;
+				}
+			}
+		}
+		if (!Q_stricmp(pitchArg, "ziel") && target && target != who)
+		{
+			vec3_t from, to, dir;
+
+			VectorCopy(who->client->ps.origin, from);
+			from[2] += who->client->ps.viewheight;
+			VectorCopy(target->client->ps.origin, to);
+			to[2] += target->client->ps.viewheight;
+			VectorSubtract(to, from, dir);
+			vectoangles(dir, angles);
+		}
+		else
+		{
+			angles[PITCH] = atof(pitchArg);
+			angles[YAW] = atof(yawArg);
+		}
 		SetClientViewAngle(who, angles);
 		who->client->ps.weapon = wp;
 		who->s.weapon = wp;
-		FireWeapon(who, qfalse);
+		if (alt && wp == WP_DISRUPTOR)
+		{
+			who->client->ps.zoomMode = 1; // (its alt shot only comes zoomed, WP_FireDisruptor - a sniper NPC zooms too)
+		}
+		FireWeapon(who, alt);
 		for (int i = 0; i < level.num_entities; i++)
 		{
 			const gentity_t* m = &g_entities[i];
 			if (m->inuse && m->s.eType == ET_MISSILE && !hadMissile[i] && m->r.ownerNum == who->s.number)
 			{
 				MissionEnts_Line(m);
-				trap->Print("        speed %.0f %.0f %.0f  bounces %i\n", m->s.pos.trDelta[0], m->s.pos.trDelta[1],
-					m->s.pos.trDelta[2], m->bounceCount);
+				trap->Print("        speed %.0f %.0f %.0f  bounces %i  damage %i  splash %i over %i\n", m->s.pos.trDelta[0],
+					m->s.pos.trDelta[1], m->s.pos.trDelta[2], m->bounceCount, m->damage, m->splashDamage, m->splashRadius);
 			}
 		}
 		return;
@@ -1972,6 +2027,22 @@ static void Svcmd_MissionEnts_f(void)
 			{
 				trap->Print("  path to %i: cost %i  next node %i\n", to, trap->Nav_GetPathCost(node, to),
 					trap->Nav_GetBestNode(node, to, NODE_NONE));
+				// what stands between the two: NAVNEW_TestNodeConnectionBlocked's box (a player's, STEPSIZE up), once against
+				// the world and the bodies, once against bodies only (as it is when it marks an edge failed)
+				const vec3_t boxMins = { -15, -15, DEFAULT_MINS_2 + STEPSIZE }, boxMaxs = { 15, 15, DEFAULT_MAXS_2 };
+				vec3_t toAt = { 0 };
+				trap->Nav_GetNodePosition(node, at);
+				trap->Nav_GetNodePosition(to, toAt);
+				for (int pass = 0; pass < 2; pass++)
+				{
+					trace_t tr;
+					trap->Trace(&tr, at, boxMins, boxMaxs, toAt, ENTITYNUM_NONE, pass ? CONTENTS_BODY : MASK_NPCSOLID | CONTENTS_BOTCLIP,
+						qfalse, 0, 0);
+					const gentity_t* hit = tr.entityNum < ENTITYNUM_MAX_NORMAL ? &g_entities[tr.entityNum] : NULL;
+					trap->Print("  line to %i (%s): %.2f%s  hit %i %s \"%s\" at %.0f %.0f %.0f\n", to, pass ? "bodies" : "world+bodies",
+						tr.fraction, tr.startsolid ? " startsolid" : "", tr.entityNum, hit && hit->classname ? hit->classname : "",
+						hit && hit->targetname ? hit->targetname : "", tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+				}
 			}
 		}
 		return;
