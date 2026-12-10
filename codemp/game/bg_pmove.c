@@ -1972,9 +1972,32 @@ static int PM_SPReadyPoseNPC(void)
 	return PM_SPReadyPoseNPCStance(flags, styleOn && enemyFar ? qtrue : qfalse);
 }
 
+// SP PM_ReadyPoseForSaberAnimLevel's JKA stance table (g_SerenityJediEngineMode 0) for two sabers: the style's own _JKA
+// stance. MP plays SP's AMD poses (DH 2026-11-02), the dual stance as SP's JKA table (DH 2026-12-10, MP as SP): the AMD
+// BOTH_SABERDUAL_STANCE gave Galen BOTH_SABERDUAL_STANCE_GALEN, another pose than the _JKA_GALEN stance his dual kata
+// starts and ends in (38 of 53 bones over 5 degrees apart); the other styles' _JKA stances hold the same pose as their
+// plain one, but play their 100 frames instead of one
+static int PM_SPDualStanceJKA(void)
+{
+	if (PM_ANIMSTYLE_ACTIVE)
+	{
+		const animFlags_t flags = PM_Animationstyletable();
+
+		if (flags.isGalenMarek) return BOTH_SABERDUAL_STANCE_JKA_GALEN;
+		if (flags.isMovieDuels) return BOTH_SABERDUAL_STANCE_JKA_MD;
+		if (flags.isKotor) return BOTH_SABERDUAL_STANCE_JKA_KOTOR;
+		if (flags.isDarkForces2) return BOTH_SABERDUAL_STANCE_JKA_DF2;
+		if (flags.isCalKestis) return BOTH_SABERDUAL_STANCE_JKA_CAL;
+		if (flags.isGrievous) return BOTH_SABERDUAL_STANCE_JKA_GRIEV;
+		if (flags.isPalpatine) return BOTH_SABERDUAL_STANCE_JKA_PAL;
+		if (flags.isMaul) return BOTH_SABERDUAL_STANCE_JKA_MAUL;
+	}
+	return BOTH_SABERDUAL_STANCE_JKA;
+}
+
 // SP PM_ReadyPoseForSaberAnimLevel, AMD mode, for a player: g_RealisticBlockingMode 1 stands in BOTH_STAND1 (Sith lords
 // BOTH_STAND9, Galen's class BOTH_STAND2IDLE2, battle droids with the style on BOTH_STAND1_BDROID); 0 takes the style's
-// stance (SP PM_ReadyPoseForSaberAnimLevelAMD)
+// stance (SP PM_ReadyPoseForSaberAnimLevelAMD), two sabers SP's JKA-table one (PM_SPDualStanceJKA)
 static int PM_SPReadyPosePlayer(void)
 {
 	if (pm->ps->pm_flags & PMF_DUCKED)
@@ -1999,7 +2022,7 @@ static int PM_SPReadyPosePlayer(void)
 	}
 	switch (pm->ps->fd.saberAnimLevel)
 	{
-	case SS_DUAL: return BOTH_SABERDUAL_STANCE;
+	case SS_DUAL: return PM_SPDualStanceJKA();
 	case SS_STAFF: return BOTH_SABERSTAFF_STANCE;
 	case SS_TAVION: return BOTH_SABERTAVION_STANCE;
 	case SS_FAST: return BOTH_SABERFAST_STANCE;
