@@ -4701,14 +4701,32 @@ void CG_MDWheel_Frame(void)
 	}
 }
 
+// the weapon's name as SP's wheel shows it: SP's string (sp_ingame.str, loaded in MP too) of SP's item for that weapon.
+// MP's own names (MD_MP_GAME) only where SP has none; the new guns' MP item names ("battledroid", "Westar_if") have no
+// string at all
 static const char* CG_MDWheel_WeaponName(const int weapon)
 {
+	static const char* spName[WP_NUM_WEAPONS] =
+	{
+		NULL, "WEAPON_STUN_BATON", "WEAPON_MELEE", "WEAPON_SABER", "WEAPON_BLASTER_PISTOL", "WEAPON_BLASTER",
+		"WEAPON_DISRUPTOR", "WEAPON_BOWCASTER", "WEAPON_REPEATER", "WEAPON_DEMP2", "WEAPON_FLECHETTE",
+		"WEAPON_ROCKET_LAUNCHER", "WEAPON_THERMAL", "WEAPON_TRIP_MINE", "WEAPON_DET_PACK", "WEAPON_CONCUSSION_RIFLE",
+		"WEAPON_BATTLEDROID", "WEAPON_THEFIRSTORDER", "WEAPON_CLONECARBINE", "WEAPON_REBELBLASTER", "WEAPON_CLONERIFLE",
+		"WEAPON_CLONECOMMANDO", "WEAPON_Z6ROTARYCANNON", "WEAPON_REBELRIFLE", "WEAPON_REY", "WEAPON_JANGO", "WEAPON_BOBA",
+		"WEAPON_CLONEPISTOL", NULL /* droideka */, "WEAPON_NOGHRI_STICK", "WEAPON_TUSKEN_RIFLE", "WEAPON_TUSKEN_STAFF",
+		NULL /* the SBD's arm */, NULL, NULL
+	};
 	static char text[256];
 	char key[256] = { 0 };
 
-	if (!cg_weapons[weapon].item)
+	if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS || !cg_weapons[weapon].item)
 	{
 		return "";
+	}
+	if (spName[weapon] && (trap->SE_GetStringTextString(va("SP_INGAME_%s", spName[weapon]), text, sizeof text)
+		|| trap->SE_GetStringTextString(va("MD_MP_GAME_%s", spName[weapon]), text, sizeof text)))
+	{
+		return text;
 	}
 	Q_strncpyz(key, cg_weapons[weapon].item->classname, sizeof key);
 	if (trap->SE_GetStringTextString(va("MD_MP_GAME_%s", Q_strupr(key)), text, sizeof text))
@@ -4717,6 +4735,8 @@ static const char* CG_MDWheel_WeaponName(const int weapon)
 	}
 	return cg_weapons[weapon].item->classname;
 }
+// one name (or none) for every weapon
+typedef char mdWheelWeaponNamesComplete[WP_NUM_WEAPONS == 35 ? 1 : -1];
 
 static const char* CG_MDWheel_ForceName(const int fp)
 {
