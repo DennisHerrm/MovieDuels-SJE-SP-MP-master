@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_classmodel.h" // SJE->MD parity (2026-10-13): BG_ClassModelIndex, BG_ModelBlocked (shared with the ui)
 #include "g_animstyles.h" // model -> SP animation style table
 #include "g_saberstyles.h" // model -> the saber styles of its character (start style, styles it may use)
+#include "ui/ui_mdchars.h" // the character menu's table: model -> the character's SP NPC (G_MissionCharacterForce)
 #include "qcommon/md_animstyle_sets.h" // model.glm's humanoid set -> animation style (2026-11-22)
 #include "g_pazaak.h"
 #include "ghoul2/G2.h"
@@ -4040,8 +4041,11 @@ qboolean client_userinfo_changed(const int clientNum)
 				// the first value seen for this client (connecting, new map) is not a selection
 				const qboolean selected = s_mdCharSel[clientNum][0] && char_sel[0] ? qtrue : qfalse;
 
+				int charLevels[NUM_FORCE_POWERS];
+
 				Q_strncpyz(s_mdCharSel[clientNum], char_sel, sizeof s_mdCharSel[clientNum]);
-				if (selected && Bot_Is_Saber_ClassNum(client->pers.nextbotclass))
+				// (not in a mission where his force powers are his character's: the menu would change nothing)
+				if (selected && Bot_Is_Saber_ClassNum(client->pers.nextbotclass) && !G_MissionCharacterForceFor(ent, charLevels))
 				{
 					trap->SendServerCommand(clientNum, "md_charforce");
 				}
@@ -4109,8 +4113,11 @@ qboolean client_userinfo_changed(const int clientNum)
 		const qboolean forceChanged = s_lastForcePowers[clientNum][0] && forcePowers[0] &&
 			Q_stricmp(forcePowers, s_lastForcePowers[clientNum]) ? qtrue : qfalse;
 		const qboolean saberChanged = s_lastSabers[clientNum][0] && Q_stricmp(sabers, s_lastSabers[clientNum]) ? qtrue : qfalse;
+		// Missions (g_missionCharForce): his force powers are his character's, his own setup changes nothing
+		int charLevels[NUM_FORCE_POWERS];
+		const qboolean charForce = G_MissionCharacterForceFor(ent, charLevels);
 
-		if ((forceChanged || saberChanged) &&
+		if (((forceChanged && !charForce) || saberChanged) &&
 			!(ent->r.svFlags & SVF_BOT) &&
 			level.gametype != GT_DUEL && level.gametype != GT_POWERDUEL && level.gametype != GT_SIEGE &&
 			!level.intermissiontime &&
@@ -4127,6 +4134,24 @@ qboolean client_userinfo_changed(const int clientNum)
 		}
 		Q_strncpyz(s_lastForcePowers[clientNum], forcePowers, sizeof s_lastForcePowers[clientNum]);
 		Q_strncpyz(s_lastSabers[clientNum], sabers, sizeof s_lastSabers[clientNum]);
+
+		// Missions (g_missionCharForce): another character picked while he is alive (with the same saber, so not
+		// respawned above) - his force powers go with him at once, not only at his next spawn
+		{
+			static char s_lastCharModel[MAX_CLIENTS][MAX_QPATH];
+			char charModel[MAX_QPATH] = { 0 };
+
+			Q_strncpyz(charModel, Info_ValueForKey(userinfo, "model"), sizeof charModel);
+			if (Q_stricmp(charModel, s_lastCharModel[clientNum]))
+			{
+				if (s_lastCharModel[clientNum][0] && charForce && ent->health > 0 && !level.intermissiontime
+					&& client->pers.connected == CON_CONNECTED && client->sess.sessionTeam != TEAM_SPECTATOR)
+				{
+					G_MissionCharacterForce(ent);
+				}
+				Q_strncpyz(s_lastCharModel[clientNum], charModel, sizeof s_lastCharModel[clientNum]);
+			}
+		}
 	}
 
 	// update our customRGBA for team colors.
@@ -5422,6 +5447,161 @@ static void G_DropUnusableForcePowers(gentity_t* ent)
 	}
 }
 
+/*
+Missions (DH 2026-12-10, g_missionCharForce 1): a player's force powers and their levels are those of the character
+he plays, as SP gives them to its player (G_ChangePlayerModel -> NPC_ParseParms: the FP_ lines of the character's
+NPC), not his own force setup - Anakin blocks by hand (Saber Defense 3) whatever his MP setup says.
+The character: the row of the character menu's table (ui/ui_mdchars.h) his model string comes from ("folder" for
+model_default, "folder/skin"), of two rows with the same model the one with his saber; a skin the menu does not
+have: the folder's default row. Its NPC: SP's definition in a mission (g_missionSPNPCs, NPC_ForceLevelsOf).
+A power the NPC has no line for is not known (his own setup does not mix in); levels above 3 (SP's NPCs may go to
+5) are 3: MP's tables (forcePowerNeeded, bgForcePowerCost, forceJumpHeight ...) end there. The class rules still come
+after it at spawn (a gunner class has no force).
+Not with g_missionStoryGear 1 (the scripts give the powers, as in SP's story) and not for bots; a model no character
+has, or a character whose NPC has no FP_ line (the gunners), keeps the player's own setup.
+*/
+extern qboolean G_MissionStoryGear(void);
+
+// the player model string of a menu character, as the character menu makes it (ui_main.c MD_PlayerModelForCharacter)
+static void G_MenuCharacterModel(const charMD_t* c, char* model, const int modelSize)
+{
+	if (!c->skin[0] || !Q_stricmp(c->skin, "model_default"))
+	{
+		Q_strncpyz(model, c->model, modelSize);
+	}
+	else if (!Q_strncmp(c->skin, "model_", 6))
+	{
+		Com_sprintf(model, modelSize, "%s/%s", c->model, &c->skin[6]);
+	}
+	else if (c->skin[0] == '|')
+	{
+		Com_sprintf(model, modelSize, "%s/%s", c->model, &c->skin[1]);
+	}
+	else
+	{
+		Com_sprintf(model, modelSize, "%s/%s", c->model, c->skin);
+	}
+}
+
+// the menu character a player model string (and first saber) belongs to; NULL: none
+static const charMD_t* G_MenuCharacterForModel(const char* model, const char* saber1)
+{
+	char want[MAX_QPATH] = { 0 };
+	char folder[MAX_QPATH] = { 0 };
+	const charMD_t* first = NULL;
+	const charMD_t* folderRow = NULL;
+
+	Q_strncpyz(want, model, sizeof want);
+	char* slash = strchr(want, '/');
+	if (slash && !Q_stricmp(slash + 1, "default"))
+	{
+		*slash = 0; // "folder/default" is "folder"
+	}
+	Q_strncpyz(folder, want, sizeof folder);
+	slash = strchr(folder, '/');
+	if (slash)
+	{
+		*slash = 0;
+	}
+	if (!want[0])
+	{
+		return NULL;
+	}
+
+	for (int i = 0; i < NO_OF_MD_MODELS_ALL; i++)
+	{
+		const charMD_t* c = &charMDAll[i];
+		char rowModel[MAX_QPATH] = { 0 };
+
+		if (c->era == TOTAL_ERAS || !c->npc[0])
+		{
+			continue;
+		}
+		G_MenuCharacterModel(c, rowModel, sizeof rowModel);
+		if (!Q_stricmp(rowModel, want))
+		{
+			// the menu gives the table's saber, or its "_mp" copy (ui_main.c MD_MPSaberName)
+			if (saber1[0] && c->saber1[0] && (!Q_stricmp(saber1, c->saber1) || !Q_stricmp(saber1, va("%s_mp", c->saber1))))
+			{
+				return c;
+			}
+			if (!first)
+			{
+				first = c;
+			}
+		}
+		else if (!folderRow && !Q_stricmp(rowModel, folder))
+		{
+			folderRow = c; // the folder's default row
+		}
+	}
+	return first ? first : folderRow;
+}
+
+// levels[]: the force power levels (0..3) of the character a player plays in a mission; qfalse: his own setup stays
+qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_POWERS])
+{
+	char userinfo[MAX_INFO_STRING] = { 0 };
+	char model[MAX_QPATH] = { 0 };
+	char saber1[MAX_QPATH] = { 0 };
+
+	if (level.gametype != GT_SINGLE_PLAYER || !g_missionCharForce.integer || G_MissionStoryGear() || !ent
+		|| !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
+	{
+		return qfalse;
+	}
+	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+	Q_strncpyz(model, Info_ValueForKey(userinfo, "model"), sizeof model);
+	Q_strncpyz(saber1, Info_ValueForKey(userinfo, "saber1"), sizeof saber1);
+
+	const charMD_t* c = G_MenuCharacterForModel(model, saber1);
+	if (!c)
+	{
+		return qfalse;
+	}
+	memset(levels, 0, sizeof(int) * NUM_FORCE_POWERS);
+	if (!NPC_ForceLevelsOf(c->npc, levels))
+	{
+		return qfalse;
+	}
+	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+	{
+		if (levels[fp] > FORCE_LEVEL_3)
+		{
+			levels[fp] = FORCE_LEVEL_3;
+		}
+	}
+	return qtrue;
+}
+
+// a player's force powers become his character's (see above): at spawn (WP_InitForcePowers) and when he picks another
+// character; qfalse: his own setup stays
+qboolean G_MissionCharacterForce(gentity_t* ent)
+{
+	int levels[NUM_FORCE_POWERS] = { 0 };
+
+	if (!G_MissionCharacterForceFor(ent, levels))
+	{
+		return qfalse;
+	}
+	gclient_t* client = ent->client;
+	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+	{
+		client->ps.fd.forcePowerLevel[fp] = client->ps.fd.forcePowerBaseLevel[fp] = levels[fp];
+		if (levels[fp])
+		{
+			client->ps.fd.forcePowersKnown |= 1 << fp;
+		}
+		else
+		{
+			client->ps.fd.forcePowersKnown &= ~(1 << fp);
+		}
+	}
+	G_DropUnusableForcePowers(ent); // a power gone is stopped, the selected power is a known one
+	DetermineDodgeMax(ent);
+	return qtrue;
+}
+
 void ClientSpawn(gentity_t* ent)
 {
 	int i = 0, index = 0, savesaber_num = ENTITYNUM_NONE, wDisable = 0, savedSiegeIndex = 0, maxHealth = 100;
@@ -5441,6 +5621,11 @@ void ClientSpawn(gentity_t* ent)
 
 	index = ent - g_entities;
 	G_MissionClearDown(index); // (Missions: a (re)spawned player is up, g_target.c)
+	{
+		// (Missions, g_missionStoryGear 1: his gear as it is, given back below - before anything here changes it)
+		extern void G_MissionStoryGearSave(const gentity_t * ent);
+		G_MissionStoryGearSave(ent);
+	}
 	client = ent->client;
 	client->pers.botclass = client->pers.nextbotclass;  // if you use pers.botclass
 	ent->s.botclass = client->pers.nextbotclass;   // this is what cgame can see
@@ -8251,6 +8436,7 @@ spawn_done:
 	client->ps.pm_flags |= PMF_RESPAWNED;
 
 	trap->GetUsercmd(client - level.clients, &ent->client->pers.cmd);
+	BG_MDWheel_UserCmd(&ent->client->pers.cmd); // (the MD wheel's bits out of the weapon, g_active.c G_MDWheel_Move)
 	SetClientViewAngle(ent, spawn_angles);
 
 	// don't allow full run speed for a bit
@@ -8359,6 +8545,9 @@ spawn_done:
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
+		// g_missionStoryGear 1: SP's start weapons in place of his own, before what he brought is added (g_ICARUScb.c)
+		extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
+		G_MissionStoryGearStart(ent, spawnPoint);
 		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout).
 		// Not if the map starts again for him (its first player came late): it waits for his spawn in that start.
 		extern void G_MissionApplyLoadout(gentity_t * ent);
@@ -8373,6 +8562,12 @@ spawn_done:
 			// is over the crusher by then, he died in the client frame below)
 			ent->takedamage = qfalse;
 		}
+		// g_missionStoryGear 1: the story's gear (g_ICARUScb.c)
+		extern void G_MissionStoryGearSpawn(gentity_t * ent, const gentity_t * spot);
+		G_MissionStoryGearSpawn(ent, spawnPoint);
+		// and the mind trick this map's scripts gave (g_ICARUScb.c), also after a death
+		extern void G_MissionGiveMindTrick(gentity_t * ent);
+		G_MissionGiveMindTrick(ent);
 	}
 
 	// run a client frame to drop exactly to the floor,
@@ -8396,11 +8591,15 @@ spawn_done:
 	if (!level.intermissiontime)
 	{
 		//we want to use all the spawnpoint's triggers if we're not in intermission.
-		G_UseTargets(spawnPoint, ent);
-		if (level.gametype == GT_SINGLE_PLAYER && spawnPoint)
+		// (Missions: not before the map's NPCs are in - g_target.c G_MissionDeferSpawnTargets)
+		if (!G_MissionDeferSpawnTargets(spawnPoint, ent))
 		{
-			//remove the target of the spawnpoint to prevent multiple target firings
-			spawnPoint->target = NULL;
+			G_UseTargets(spawnPoint, ent);
+			if (level.gametype == GT_SINGLE_PLAYER && spawnPoint)
+			{
+				//remove the target of the spawnpoint to prevent multiple target firings
+				spawnPoint->target = NULL;
+			}
 		}
 	}
 

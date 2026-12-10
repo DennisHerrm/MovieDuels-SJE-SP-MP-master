@@ -2001,6 +2001,8 @@ typedef struct cgEffects_s {
 	fxHandle_t lavaSplash;
 	fxHandle_t acidSplash;
 	fxHandle_t breath;
+	fxHandle_t mapBreath;		// an SP map's cold breath (CS_BREATH, CG_MapBreathPuffs)
+	fxHandle_t mapWaterBreath;	// and its bubbles under water
 
 	fxHandle_t destructionProjectile;
 	fxHandle_t destructionHit;
@@ -2198,13 +2200,17 @@ int CG_LastAttacker(void);
 void CG_LoadMenus(const char* menuFile);
 void CG_KeyEvent(int key, qboolean down);
 void CG_MouseEvent(int x, int y);
-void CG_MDWheel_Down_f(void);
-void CG_MDWheel_ForceDown_f(void);
+void CG_MDWheel_Down_f(void);				// +md_wheel / -md_wheel: held, the pick on letting go (as SP)
 void CG_MDWheel_Up_f(void);
+void CG_MDWheel_ForceDown_f(void);			// +md_forcewheel / -md_forcewheel and md_wheel_open: toggles
+void CG_MDWheel_ForceUp_f(void);
 void CG_MDWheel_Open_f(void);
-void CG_MDWheel_Cancel(void);
-qboolean CG_MDWheel_KeyEvent(int key, qboolean down);
-qboolean CG_MDWheel_MouseEvent(int x, int y);
+void CG_MDWheel_Frame(void);				// every frame before SetUserCmdValue (cg_view.c)
+qboolean CG_MDWheel_SwitchRing(void);		// weapnext / weapprev while it is open
+float CG_MDWheel_SensitivityScale(void);
+int CG_MDWheel_CmdFlags(void);				// its MDWHEEL_CMD_ bits for the usercmd's weapon byte
+void CG_MDWheel_Reset(void);
+void CG_MDWheel_ForceLevels_f(void);		// the server command "mdfplv"
 void CG_DrawMDWheel(void);
 qboolean CG_VoipSpeaking(int clientNum); // (DH 2026-12-07) voice chat, cg_draw.c
 void CG_EventHandling(int type);

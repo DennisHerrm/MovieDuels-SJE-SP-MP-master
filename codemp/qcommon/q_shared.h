@@ -1560,6 +1560,7 @@ typedef struct siegePers_s
 #define FLAG_MBLOCKBOUNCE   20
 #define FLAG_PERFECTBLOCK   21
 #define FLAG_SLIGHTFATIGUE  22
+#define FLAG_USEHINT		23	// the use key would do something here - a use trigger he stands in, a panel in reach (g_utils.c G_UseHint): the use icon
 #define FLAG_DARKSTASIS		24	// frozen by Dark Stasis (with FLAG_FROZEN): drawn red
 #define FLAG_TALKHINT		25	// the NPC / bot he faces can be talked to (pazaak / shop, g_pazaak.c): the use icon
 #define FLAG_RIPOSTEREADY	26	// riposte window after a perfect parry (g_saberPerfectParry): the next attack is the riposte (2026-11-09)

@@ -2458,6 +2458,17 @@ static int CG_CalcViewValues(void)
 			CG_OffsetFirstPersonView();
 		}
 	}
+	// the server's weather shakes the view while the player is outside (SP: fx_rain's OUTSIDE_SHAKE, g_main.cpp
+	// WE_IsShaking -> CGCam_Shake(0.45, 100) every frame; t1_rail's ride on the train in the storm), every 50 ms as SP
+	{
+		static int nextOutsideShake = 0;
+		if (cgs.serverWeather.outsideShake && (cg.time >= nextOutsideShake || cg.time < nextOutsideShake - 1000)
+			&& BG_WeatherPointOutside(cg.predictedPlayerState.origin, cg.predictedPlayerState.clientNum))
+		{
+			CGCam_Shake(0.45f, 100);
+			nextOutsideShake = cg.time + 50;
+		}
+	}
 	// shake the camera if necessary
 	CGCam_UpdateSmooth(cg.refdef.vieworg);
 	CGCam_UpdateShake(cg.refdef.vieworg, cg.refdef.viewangles);
@@ -3555,6 +3566,10 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 		return;
 	}
 
+	// the MD wheel (cg_weapons.c): its pointer from this frame's turn, its buttons; while it is open the turn is slow
+	// and the moves carry its state (the weapon byte's top bits)
+	CG_MDWheel_Frame();
+
 	// let the client system know what our weapon and zoom settings are
 	if (cg.snap && cg.snap->ps.saberLockTime > cg.time)
 	{
@@ -3578,7 +3593,7 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 			//mSensitivityOverride = 5.0f;//old default value
 			mSensitivityOverride = 0.0f;
 			bUseFighterPitch = qtrue;
-			trap->SetUserCmdValue(cg.weaponSelect, mSensitivity, mPitchOverride, mYawOverride, mSensitivityOverride, cg.forceSelect, cg.itemSelect, bUseFighterPitch);
+			trap->SetUserCmdValue(cg.weaponSelect | CG_MDWheel_CmdFlags(), mSensitivity * CG_MDWheel_SensitivityScale(),mPitchOverride, mYawOverride, mSensitivityOverride, cg.forceSelect, cg.itemSelect, bUseFighterPitch);
 			isFighter = qtrue;
 		}
 	}
@@ -3602,7 +3617,7 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 				mPitchOverride = 0.08f;
 				mYawOverride = 0.08f;
 			}
-			trap->SetUserCmdValue(cg.weaponSelect, mSensitivity, mPitchOverride, mYawOverride, 0.0f, cg.forceSelect, cg.itemSelect, qtrue);
+			trap->SetUserCmdValue(cg.weaponSelect | CG_MDWheel_CmdFlags(), mSensitivity * CG_MDWheel_SensitivityScale(),mPitchOverride, mYawOverride, 0.0f, cg.forceSelect, cg.itemSelect, qtrue);
 			veh = NULL;
 			//this is done because I don't want an extra assign each frame because I am so perfect and super efficient.
 		}
@@ -3635,7 +3650,7 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 				}
 			}
 
-			trap->SetUserCmdValue(cg.weaponSelect, mSensitivity, mPitchOverride, mYawOverride, 0.0f, cg.forceSelect, cg.itemSelect, qfalse);
+			trap->SetUserCmdValue(cg.weaponSelect | CG_MDWheel_CmdFlags(), mSensitivity * CG_MDWheel_SensitivityScale(),mPitchOverride, mYawOverride, 0.0f, cg.forceSelect, cg.itemSelect, qfalse);
 		}
 	}
 

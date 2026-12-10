@@ -1505,13 +1505,14 @@ static int G_SoundFileMp3Ms(const unsigned char* b, const int n, const int file_
 	return 0;
 }
 
-// the length of a sound in ms (0: not found)
+// the length of a sound in ms (0: its length can't be read, -1: there is no such sound file)
 static int G_SoundFileMs(const char* name)
 {
 	static const char* exts[2] = { ".mp3", ".wav" };
 	static unsigned char buf[8192];
 	char base[MAX_QPATH] = { 0 };
 	int i = 0;
+	qboolean found = qfalse;
 
 	Q_strncpyz(base, name, sizeof base);
 	COM_StripExtension(base, base, sizeof base);
@@ -1525,6 +1526,7 @@ static int G_SoundFileMs(const char* name)
 		{
 			continue;
 		}
+		found = qtrue;
 		if (len <= 0)
 		{
 			trap->FS_Close(f);
@@ -1543,14 +1545,15 @@ static int G_SoundFileMs(const char* name)
 			return ms;
 		}
 	}
-	return 0;
+	return found ? 0 : -1;
 }
 
 static int Icarus_SoundTime(char soundName[MAX_QPATH])
 {
 	char temp[MAX_QPATH] = { 0 };
 	char* sound = Q_strrchr(soundName, '/');
-	int time = G_SoundFileMs(soundName); // the sound's own length, as SP (2026-11-18)
+	const int fileMs = G_SoundFileMs(soundName);
+	int time = fileMs; // the sound's own length, as SP (2026-11-18)
 
 	if (time > 0)
 	{
@@ -1563,6 +1566,13 @@ static int Icarus_SoundTime(char soundName[MAX_QPATH])
 	{
 		//couldn't find it in the original file.  Try looking into COOP's supplimental file.
 		time = GetIDForString(SubtitleTimeTable, va("MD_MP_COOP_%s", sound));
+	}
+	if (time < 0 && fileMs < 0)
+	{
+		// (2026-12-10) a voice line whose file is in no pk3 (109 lines of the campaign scripts, cairn_bay's trooper
+		// before Luke comes in): SP plays nothing and the script goes on at once (its sound system has no voice playing
+		// for it). It waited 5 s here, the players locked in a cutscene that long
+		time = 0;
 	}
 	if (time < 0)
 	{
@@ -2760,7 +2770,7 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		{
 			return 0;
 		}
-		*value = ent->client->ps.powerups[PW_DISINT_4] > level.time;
+		*value = ent->client->ps.powerups[PW_VAMPIRE] > level.time;
 	}
 	break;
 	case SET_FORCE_INVINCIBLE: //## %t="BOOL_TYPES" # Makes an NPC not solid and not visible
@@ -4637,7 +4647,18 @@ Q3_SetVampire
 ============
 */
 static void Q3_SetVampire(int entID, qboolean vampire)
-{}
+{
+	// as SP (Q3_Interface.cpp): a "vampire" is seen only in mirrors - yavin_final's Desann ghost behind Kyle, in the
+	// mirror only (cgame CG_Player: RF_THIRD_PERSON). It was empty here: everyone saw him in the room. (DH 2026-12-10)
+	gentity_t* ent = &g_entities[entID];
+
+	if (!ent->client)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetVampire: entID %d not a client\n", entID);
+		return;
+	}
+	ent->client->ps.powerups[PW_VAMPIRE] = vampire ? Q3_INFINITE : 0;
+}
 
 /*
 ============
@@ -4920,11 +4941,70 @@ Missions (DH 2026-11-02): the players keep what they picked before joining, as i
 Obi-Wan, Qui-Gon and Anakin with their own force powers). A campaign script, written for SP's one player, does not
 change a player's force power levels, the force powers he has on, his saber styles, model or skin, and never takes his
 weapons away (most will play the Jedi Outcast campaign as Jedi from the start). NPCs still get all of it.
+Their force powers (DH 2026-12-10, g_missionCharForce 1): those of the characters they play, from their NPC files as
+in SP (g_client.c G_MissionCharacterForce), not their own force setup.
 */
 static qboolean G_MissionKeepsPlayer(const int entID)
 {
 	return level.gametype == GT_SINGLE_PLAYER && entID >= 0 && entID < MAX_CLIENTS && g_entities[entID].client
 		&& !g_entities[entID].NPC ? qtrue : qfalse;
+}
+
+/*
+Missions, g_missionStoryGear 1 (DH 2026-12-10: a switch, off by default): the players' gear goes as in SP's story - the
+map's start (info_player_start STUN_BATON: stun baton and pistol, no saber; NOWEAPON: nothing), the scripts give and take
+weapons and items, set the force powers, their levels and the saber styles, lock the weapons (SET_LOCK_PLAYER_WEAPONS).
+What a script does to "the player" goes for every player in the game (Q3_Set), who comes in later or back after his
+death gets it too (G_MissionStoryGearSpawn). Model, skin and sabers stay each player's own (G_MissionKeepsPlayer).
+*/
+qboolean G_MissionStoryGear(void)
+{
+	return level.gametype == GT_SINGLE_PLAYER && g_missionStoryGear.integer ? qtrue : qfalse;
+}
+
+// a player's weapons, force powers and styles are his own: no script changes them (not with g_missionStoryGear 1)
+static qboolean G_MissionKeepsGear(const int entID)
+{
+	return G_MissionKeepsPlayer(entID) && !G_MissionStoryGear() ? qtrue : qfalse;
+}
+
+// the set fields that change a player's gear (g_missionStoryGear 1: on every player in the game, Q3_Set)
+static qboolean G_MissionStoryGearSet(const int toSet)
+{
+	switch (toSet)
+	{
+	case SET_WEAPON:
+	case SET_ITEM:
+	case SET_LOCK_PLAYER_WEAPONS:
+	case SET_PLAYER_CLEAR_ALL:
+	case SET_FORCE_HEAL_LEVEL:
+	case SET_FORCE_JUMP_LEVEL:
+	case SET_FORCE_SPEED_LEVEL:
+	case SET_FORCE_PUSH_LEVEL:
+	case SET_FORCE_PULL_LEVEL:
+	case SET_FORCE_MINDTRICK_LEVEL:
+	case SET_FORCE_GRIP_LEVEL:
+	case SET_FORCE_LIGHTNING_LEVEL:
+	case SET_SABER_THROW:
+	case SET_SABER_DEFENSE:
+	case SET_SABER_OFFENSE:
+	case SET_FORCE_RAGE_LEVEL:
+	case SET_FORCE_PROTECT_LEVEL:
+	case SET_FORCE_ABSORB_LEVEL:
+	case SET_FORCE_DRAIN_LEVEL:
+	case SET_FORCE_SIGHT_LEVEL:
+	case SET_FORCE_HEAL:
+	case SET_FORCE_PUSH:
+	case SET_FORCE_PULL:
+	case SET_FORCE_GRIP:
+	case SET_FORCE_LIGHTNING:
+	case SET_FORCE_SABERTHROW:
+	case SET_FORCE_RAGE:
+	case SET_FORCE_PROTECT:
+		return qtrue;
+	default:
+		return qfalse;
+	}
 }
 
 static void G_SetWeapon(gentity_t* self, const int wp)
@@ -4957,8 +5037,9 @@ static void G_SetWeapon(gentity_t* self, const int wp)
 		{
 			//make sure the cgame-side knows this
 			self->client->ps.weapon = WP_MELEE;
-			self->client->ps.stats[STAT_WEAPONS] = WP_MELEE; //remove all the player's weapons.
-			self->client->ps.stats[STAT_WEAPONS2] = 0;
+			// remove all the player's weapons but his fists (a bit mask: "= WP_MELEE" left him the stun baton, bit 1, and
+			// not the fists he held)
+			BG_SetOnlyWeapon(self->client->ps.stats, WP_MELEE);
 			SetSpawnWeapon(WP_MELEE);
 		}
 		else
@@ -5050,9 +5131,9 @@ static void Q3_SetWeapon(const int entID, const char* wp_name)
 		return;
 	}
 
-	if (G_MissionKeepsPlayer(entID) && (wp == WP_NONE || !Q_stricmp("drop", wp_name)))
+	if (G_MissionKeepsGear(entID) && (wp == WP_NONE || !Q_stricmp("drop", wp_name)))
 	{
-		return; // Missions: a script never takes a player's weapons away (G_MissionKeepsPlayer)
+		return; // Missions: a script never takes a player's weapons away (G_MissionKeepsPlayer; g_missionStoryGear 1: as SP)
 	}
 
 	if (ent->NPC)
@@ -5614,6 +5695,28 @@ static void Q3_SetMusicState(const char* dms)
 	}
 }
 
+/*
+Missions (DH 2026-12-10): SP's campaign gives the player mind trick by script (SET_FORCE_MINDTRICK_LEVEL: Jedi Outcast
+from Bespin on, level 1 to 3) and needs it to go on (bespin_undercity's ugnaught opens the door, cairn_assembly,
+doom_detention: their NPCs' mindtrickscript). So every player in a mission gets it on top of the force powers he picked:
+at least the script's level, from then on and on every spawn of this map; a script's lower level or 0 takes nothing away.
+The next map of the campaign carries it along with his loadout (g_target.c).
+*/
+void G_MissionGiveMindTrick(gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || level.missionMindTrick <= 0 || !ent->inuse || !ent->client || ent->NPC
+		|| ent->client->pers.connected != CON_CONNECTED || ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+	{
+		return;
+	}
+	playerState_t* ps = &ent->client->ps;
+	if (ps->fd.forcePowerLevel[FP_TELEPATHY] < level.missionMindTrick)
+	{
+		ps->fd.forcePowerLevel[FP_TELEPATHY] = level.missionMindTrick;
+	}
+	ps->fd.forcePowersKnown |= 1 << FP_TELEPATHY;
+}
+
 static void SetSpawnForcePower(const int forcePower, const int forceLevel)
 {
 	//sets a new force power level for the default force powers for the clients in CoOp.
@@ -5623,7 +5726,7 @@ static void SetSpawnForcePower(const int forcePower, const int forceLevel)
 
 static void Q3_SetForcePowerLevel(const int entID, const int forcePower, const int forceLevel)
 {
-	if (forcePower < FP_FIRST || forceLevel >= NUM_FORCE_POWERS)
+	if (forcePower < FP_FIRST || forcePower >= NUM_FORCE_POWERS) // (was forceLevel: the index went unchecked)
 	{
 		G_DebugPrint(WL_ERROR, "Q3_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n", forcePower,
 			FP_FIRST, NUM_FORCE_POWERS - 1);
@@ -5653,8 +5756,23 @@ static void Q3_SetForcePowerLevel(const int entID, const int forcePower, const i
 		return;
 	}
 
-	if (G_MissionKeepsPlayer(entID))
+	if (G_MissionKeepsPlayer(entID) && G_MissionStoryGear())
 	{
+		// g_missionStoryGear 1: as SP (below), and who spawns later on this map gets it too (G_MissionStoryGearSpawn)
+		level.missionStoryForce[forcePower] = forceLevel;
+		level.missionStoryForceSet |= 1 << forcePower;
+	}
+	else if (G_MissionKeepsPlayer(entID))
+	{
+		if (forcePower == FP_TELEPATHY && forceLevel > level.missionMindTrick)
+		{
+			// mind trick is the one the campaign gives on top (G_MissionGiveMindTrick): every player, now and on spawn
+			level.missionMindTrick = forceLevel;
+			for (int i = 0; i < level.maxclients; i++)
+			{
+				G_MissionGiveMindTrick(&g_entities[i]);
+			}
+		}
 		return; // Missions: the players keep the force powers and saber styles they picked (G_MissionKeepsPlayer)
 	}
 
@@ -6965,6 +7083,25 @@ static void Q3_SetForceInvincible(const int entID, const qboolean forceInv)
 		return;
 	}
 
+	if (G_IsMission() && entID < MAX_CLIENTS)
+	{
+		// Missions: what one player gets, every player gets (DH 2026-12-10). yavin_final's force beam: whoever steps
+		// into it runs yavin_final/invincibility on himself, then the beam is off for 60 s - so the others never got
+		// the 10 s of force invincibility. (sar_sand's sarlacc script as well.)
+		for (int i = 0; i < MAX_CLIENTS; i++)
+		{
+			gentity_t* player = &g_entities[i];
+			if (!player->inuse || !player->client || player->client->pers.connected != CON_CONNECTED
+				|| player->client->sess.sessionTeam == TEAM_SPECTATOR)
+			{
+				continue;
+			}
+			Q3_SetInvincible(i, forceInv);
+			player->client->ps.powerups[PW_INVINCIBLE] = forceInv ? Q3_INFINITE : 0;
+		}
+		return;
+	}
+
 	Q3_SetInvincible(entID, forceInv);
 	if (forceInv)
 	{
@@ -7540,7 +7677,14 @@ static void Q3_SetLockPlayerWeapons(int entID, const qboolean locked)
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
-		return; // Missions: the players keep their weapons in hand (G_MissionKeepsPlayer; SP's no-weapon zones, ns_streets)
+		// Missions: the players keep their weapons in hand (G_MissionKeepsPlayer; SP's no-weapon zones, ns_streets) -
+		// with g_missionStoryGear 1 the player the script names (Q3_Set: every player) is locked as in SP: no weapon
+		// change, no force power (g_active.c, w_force.c)
+		if (!G_MissionStoryGear() || entID < 0 || entID >= MAX_CLIENTS || !g_entities[entID].client)
+		{
+			return;
+		}
+		ent = &g_entities[entID];
 	}
 
 	ent->flags &= ~FL_LOCK_PLAYER_WEAPONS;
@@ -8643,8 +8787,11 @@ int G_MissionObjectivesString(char* buf, const int bufSize)
 /*
 -------------------------
 Missions: the whole team down (DH 2026-11-02): when every player in the game has been dead for 2 s, the mission goes
-back to the last checkpoint (g_target.c G_MissionRestartSoon / G_MissionLoadSave). g_missionWipeRestart 0 turns it off
-(then the players respawn at the checkpoint as before). Run from each player's think (G_MissionGatherThink).
+back to the last checkpoint (g_target.c G_MissionRestartSoon / G_MissionLoadSave), the map fresh. Off since DH
+2026-12-10 ("wenn wir sterben, an den Checkpoints mit dem Stand wieder einsteigen"): the players respawn at the
+checkpoint and the world stays as it is. g_missionTeamDownRestart 1 turns the fresh restart on again. (A new name: the
+old g_missionWipeRestart, default 1, stands archived in every profile, a new default would not have reached anyone.)
+Run from each player's think (G_MissionGatherThink).
 -------------------------
 */
 extern void G_MissionRestartSoon(int delay);
@@ -8659,7 +8806,7 @@ static void G_MissionWipeCheck(void)
 
 	if (!registered)
 	{
-		trap->Cvar_Register(&wipeRestart, "g_missionWipeRestart", "1", CVAR_ARCHIVE);
+		trap->Cvar_Register(&wipeRestart, "g_missionTeamDownRestart", "0", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
 	trap->Cvar_Update(&wipeRestart);
@@ -9060,6 +9207,28 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 
 	//Set this for callbacks
 	const int toSet = GetIDForString(setTable, type_name);
+
+	// Missions, g_missionStoryGear 1: what a script does to the gear of "the player" (SP's one player) it does to every
+	// player in the game (G_MissionStoryGear)
+	if (G_MissionStoryGear() && G_MissionKeepsPlayer(entID) && G_MissionStoryGearSet(toSet))
+	{
+		static qboolean storyMirror = qfalse;
+		if (!storyMirror)
+		{
+			storyMirror = qtrue;
+			for (int i = 0; i < level.maxclients; i++)
+			{
+				const gentity_t* other = &g_entities[i];
+				if (i != entID && other->inuse && other->client && !other->NPC
+					&& other->client->pers.connected == CON_CONNECTED
+					&& other->client->sess.sessionTeam != TEAM_SPECTATOR)
+				{
+					Q3_Set(taskID, i, type_name, data);
+				}
+			}
+			storyMirror = qfalse;
+		}
+	}
 
 	//TODO: Throw in a showscript command that will list each command and what they're doing...
 	//		maybe as simple as printing that line of the script to the console preceeded by the person's name?
@@ -10331,14 +10500,14 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 
 	case SET_FORCE_PULL:
-		if (!G_MissionKeepsPlayer(entID)) // (Missions: not on a player)
+		if (!G_MissionKeepsGear(entID)) // (Missions: not on a player)
 		{
 			Q3_SetForcePower(entID, FP_PULL, Q_stricmp("true", (char*)data) == 0);
 		}
 		break;
 
 	case SET_FORCE_PROTECT:
-		if (!G_MissionKeepsPlayer(entID))
+		if (!G_MissionKeepsGear(entID))
 		{
 			Q3_SetForcePower(entID, FP_PROTECT, Q_stricmp("true", (char*)data) == 0);
 		}
@@ -10494,7 +10663,22 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 
 	case SET_PLAYER_CLEAR_ALL:
-		break; // SP: the player's items, weapons and powers go (a mission's start); Missions: the players keep theirs
+		// SP: the player's items, weapons and powers go (a mission's start); Missions: the players keep theirs - with
+		// g_missionStoryGear 1 they go as in SP (Q3_ClearInventory / Q3_ClearWeapons / Q3_ClearForce), fists left
+		if (G_MissionStoryGear() && G_MissionKeepsPlayer(entID))
+		{
+			playerState_t* ps = &ent->client->ps;
+			ps->stats[STAT_HOLDABLE_ITEMS] = ps->stats[STAT_HOLDABLE_ITEM] = 0;
+			BG_SetOnlyWeapon(ps->stats, WP_MELEE);
+			ps->weapon = WP_MELEE;
+			ps->weaponstate = WEAPON_READY;
+			memset(ps->fd.forcePowerLevel, 0, sizeof ps->fd.forcePowerLevel);
+			ps->fd.forcePowersKnown = 0;
+			ps->fd.forcePowersActive = 0;
+			level.missionStoryForceSet = ~0; // (all of them 0 for who spawns later on this map)
+			memset(level.missionStoryForce, 0, sizeof level.missionStoryForce);
+		}
+		break;
 
 	case SET_SABER1:
 	case SET_SABER2:
@@ -10550,7 +10734,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	case SET_FORCE_LIGHTNING:
 	case SET_FORCE_SABERTHROW:
 	case SET_FORCE_RAGE:
-		if (!G_MissionKeepsPlayer(entID))
+		if (!G_MissionKeepsGear(entID))
 		{
 			static const int powers[] = { FP_HEAL, FP_PUSH, FP_GRIP, FP_LIGHTNING, FP_SABERTHROW, FP_RAGE };
 			const int which = toSet == SET_FORCE_HEAL ? 0 : toSet == SET_FORCE_PUSH ? 1 : toSet == SET_FORCE_GRIP ? 2
@@ -11598,6 +11782,194 @@ qboolean G_MissionSpawnBesideTeam(const gentity_t* ent, vec3_t origin, vec3_t an
 	VectorSet(angles, 0.0f, mate->client->ps.viewangles[YAW], 0.0f);
 	Com_Printf("Missions: %s comes into the game next to %s\n", ent->client->pers.netname, mate->client->pers.netname);
 	return qtrue;
+}
+
+/*
+-------------------------
+Missions, g_missionStoryGear 1 (G_MissionStoryGear): who spawns on a map gets the story's gear
+-------------------------
+- back after his death (or a team change): what he had then (G_MissionStoryGearSave, from ClientSpawn before it clears
+  him) - SP has no respawn, its player goes on with what he has;
+- coming into the mission under way (after its opening, MISSION_SPAWN_OPENING): what the lead has, else another
+  living player - the story gave it to all of them (Q3_Set);
+- at the map's start: what SP's start spot gives (STUN_BATON: the stun baton and the pistol, not the saber - Kejim;
+  NOWEAPON: nothing at all - ns_streets), and the force power levels the map's scripts have set so far.
+-------------------------
+*/
+static void G_MissionGearGet(missionStoryGear_t* gear, const gentity_t* ent)
+{
+	const playerState_t* ps = &ent->client->ps;
+	gear->weapons = ps->stats[STAT_WEAPONS];
+	gear->weapons2 = ps->stats[STAT_WEAPONS2];
+	gear->weapon = ps->weapon;
+	gear->items = ps->stats[STAT_HOLDABLE_ITEMS];
+	gear->item = ps->stats[STAT_HOLDABLE_ITEM];
+	gear->known = ps->fd.forcePowersKnown;
+	gear->saberAnimLevel = ps->fd.saberAnimLevel;
+	gear->locked = ent->flags & FL_LOCK_PLAYER_WEAPONS ? qtrue : qfalse;
+	memcpy(gear->ammo, ps->ammo, sizeof gear->ammo);
+	memcpy(gear->levels, ps->fd.forcePowerLevel, sizeof gear->levels);
+}
+
+static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
+{
+	gclient_t* client = ent->client;
+	playerState_t* ps = &client->ps;
+	ps->stats[STAT_WEAPONS] = gear->weapons;
+	ps->stats[STAT_WEAPONS2] = gear->weapons2;
+	ps->stats[STAT_HOLDABLE_ITEMS] = gear->items;
+	ps->stats[STAT_HOLDABLE_ITEM] = gear->item;
+	ps->fd.forcePowersKnown = gear->known;
+	memcpy(ps->ammo, gear->ammo, sizeof gear->ammo);
+	memcpy(ps->fd.forcePowerLevel, gear->levels, sizeof gear->levels);
+	if (gear->saberAnimLevel > SS_NONE)
+	{
+		ps->fd.saberAnimLevel = ps->fd.saber_anim_levelBase = ps->fd.saberDrawAnimLevel = client->saberCycleQueue =
+			gear->saberAnimLevel;
+	}
+	ps->weapon = gear->weapon > WP_NONE && gear->weapon < WP_NUM_WEAPONS && BG_HasWeapon(ps->stats, gear->weapon)
+		? gear->weapon : WP_NONE;
+	if (ps->weapon == WP_NONE)
+	{
+		// (dead, he held none: the saber, a pistol, a rifle, the stun baton, his fists - else any he has)
+		static const int pick[] = { WP_SABER, WP_BRYAR_PISTOL, WP_BLASTER, WP_STUN_BATON, WP_MELEE };
+		for (int i = 0; i < (int)ARRAY_LEN(pick) && ps->weapon == WP_NONE; i++)
+		{
+			if (BG_HasWeapon(ps->stats, pick[i]))
+			{
+				ps->weapon = pick[i];
+			}
+		}
+		for (int w = WP_NONE + 1; w < WP_NUM_WEAPONS && ps->weapon == WP_NONE; w++)
+		{
+			if (BG_HasWeapon(ps->stats, w))
+			{
+				ps->weapon = w;
+			}
+		}
+	}
+	ps->weaponstate = WEAPON_READY;
+	if (gear->locked)
+	{
+		ent->flags |= FL_LOCK_PLAYER_WEAPONS;
+	}
+	else
+	{
+		ent->flags &= ~FL_LOCK_PLAYER_WEAPONS;
+	}
+}
+
+// from ClientSpawn, before it clears the client: his gear as it is (he died, or changes team)
+void G_MissionStoryGearSave(const gentity_t* ent)
+{
+	const int n = ent->s.number;
+	if (!G_MissionStoryGear() || n < 0 || n >= MAX_CLIENTS || !ent->client || !level.missionStoryGear[n].spawned
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+	{
+		return;
+	}
+	G_MissionGearGet(&level.missionStoryGear[n], ent);
+	level.missionStoryGear[n].saved = qtrue;
+}
+
+// an SP start spot (info_player_start / _deathmatch), whose flags give the story's start
+static qboolean G_MissionStoryStartSpot(const gentity_t* spot)
+{
+	return spot && spot->classname && !Q_stricmpn(spot->classname, "info_player", 11) ? qtrue : qfalse;
+}
+
+// from ClientSpawn, after his own weapons are set up and before the last map's loadout is given back: at the map's start
+// SP's start weapons in place of his (STUN_BATON: fists, stun baton, pistol - no saber; the loadout adds what he brought)
+void G_MissionStoryGearStart(gentity_t* ent, const gentity_t* spot)
+{
+	const int n = ent->s.number;
+	if (!G_MissionStoryGear() || n < 0 || n >= MAX_CLIENTS || !ent->client || ent->r.svFlags & SVF_BOT
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || level.missionStoryGear[n].saved
+		|| level.time - level.startTime >= MISSION_SPAWN_OPENING || !G_MissionStoryStartSpot(spot) || !(spot->spawnflags & 32))
+	{
+		return;
+	}
+	static const int give[] = { WP_MELEE, WP_STUN_BATON, WP_BRYAR_PISTOL };
+	playerState_t* ps = &ent->client->ps;
+	BG_ClearWeapons(ps->stats);
+	for (int i = 0; i < (int)ARRAY_LEN(give); i++)
+	{
+		RegisterItem(BG_FindItemForWeapon(give[i]));
+		BG_GiveWeapon(ps->stats, give[i]);
+		ps->ammo[weaponData[give[i]].ammoIndex] = ammoData[weaponData[give[i]].ammoIndex].max;
+	}
+	ps->weapon = WP_STUN_BATON;
+	ps->weaponstate = WEAPON_READY;
+}
+
+// from ClientSpawn, after his weapons and force powers are set up (and the last map's loadout given back)
+void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
+{
+	const int n = ent->s.number;
+	if (!G_MissionStoryGear() || n < 0 || n >= MAX_CLIENTS || !ent->client || ent->r.svFlags & SVF_BOT)
+	{
+		return;
+	}
+	missionStoryGear_t* gear = &level.missionStoryGear[n];
+	if (ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+	{
+		gear->spawned = gear->saved = qfalse; // (back in the game he gets the others' gear, not a spectator's)
+		return;
+	}
+	const qboolean opening = level.time - level.startTime < MISSION_SPAWN_OPENING ? qtrue : qfalse;
+	gear->spawned = qtrue;
+
+	if (gear->saved)
+	{
+		G_MissionGearGive(ent, gear);
+		return;
+	}
+	if (!opening)
+	{
+		const gentity_t* mate = G_MissionLead();
+		if (!G_MissionSpawnMate(mate, ent))
+		{
+			mate = NULL;
+			for (int i = 0; i < level.maxclients && !mate; i++)
+			{
+				if (G_MissionSpawnMate(&g_entities[i], ent))
+				{
+					mate = &g_entities[i];
+				}
+			}
+		}
+		if (mate)
+		{
+			missionStoryGear_t theirs;
+			G_MissionGearGet(&theirs, mate);
+			G_MissionGearGive(ent, &theirs);
+			return;
+		}
+	}
+
+	playerState_t* ps = &ent->client->ps;
+	if (G_MissionStoryStartSpot(spot) && spot->spawnflags & 64)
+	{
+		// NOWEAPON: nothing at all, also not what he brought from the last map (SP: after Player_RestoreFromPrevLevel)
+		BG_ClearWeapons(ps->stats);
+		ps->weapon = WP_NONE;
+		ps->weaponstate = WEAPON_READY;
+	}
+	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+	{
+		if (level.missionStoryForceSet & 1 << fp)
+		{
+			ps->fd.forcePowerLevel[fp] = level.missionStoryForce[fp];
+			if (level.missionStoryForce[fp])
+			{
+				ps->fd.forcePowersKnown |= 1 << fp;
+			}
+			else
+			{
+				ps->fd.forcePowersKnown &= ~(1 << fp);
+			}
+		}
+	}
 }
 
 // run from ClientThink: brings the others to the lead when one is due

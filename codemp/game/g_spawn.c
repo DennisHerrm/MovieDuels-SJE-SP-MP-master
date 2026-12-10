@@ -1975,6 +1975,11 @@ static void SP_worldspawn(void)
 
 	G_SpawnString("enableBreath", "0", &text);
 
+	// SP's "breath" (SP sets cg_drawBreath from it): cold breath at the mouths on hoth2, hoth3, t3_rift, bubbles under
+	// water on yavin2. The clients draw it (cg_players.c CG_MapBreathPuffs).
+	G_SpawnString("breath", "0", &text);
+	trap->SetConfigstring(CS_BREATH, text);
+
 	G_SpawnString("soundSet", "default", &text);
 	trap->SetConfigstring(CS_GLOBAL_AMBIENT_SET, text);
 

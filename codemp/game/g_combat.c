@@ -4581,6 +4581,16 @@ void PlayerPain(gentity_t* self, const int damage)
 	}
 }
 
+// g_missionSPShield (DH 2026-12-10): in this game shields stop damage as in SP - at half shield or less 40 % of a hit
+// (SP's ARMOR_PROTECTION, code/game/bg_public.h) in place of MP's half. A mission (GT_SINGLE_PLAYER) with 1, any game
+// with 2, never with 0. For every character, as SP's CheckArmor.
+#define SP_ARMOR_PROTECTION 0.40
+
+static qboolean G_SPShieldRule(void)
+{
+	return g_missionSPShield.integer > 0 && (g_missionSPShield.integer >= 2 || level.gametype == GT_SINGLE_PLAYER);
+}
+
 /*
 ================
 CheckArmor
@@ -4716,7 +4726,7 @@ static int CheckArmor(const gentity_t* ent, const int damage, const int dflags, 
 		}
 		else
 		{
-			save = ceil((float)damage * ARMOR_PROTECTION);
+			save = ceil((float)damage * (G_SPShieldRule() ? SP_ARMOR_PROTECTION : ARMOR_PROTECTION));
 		}
 	}
 
@@ -9174,7 +9184,9 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
-	if (targ->flags & FL_BBRUSH)
+	// (Missions, 2026-12-10: not there - SP has no such rule. kejim_post's computer columns are breakables whose
+	//  "paintarget" switches their shield on when they are hit; with the pistol of the mission's start nothing happened.)
+	if (targ->flags & FL_BBRUSH && level.gametype != GT_SINGLE_PLAYER)
 	{
 		if (mod == MOD_DEMP2 ||
 			mod == MOD_DEMP2_ALT ||
@@ -9290,6 +9302,14 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
+	// SP's AT-ST (an NPC of SP's class CLASS_ATST, e.g. "atst"; MP's own walkers are vehicles): the disruptor, also its
+	// sniper shot, and the concussion rifle's alt fire do not hurt it (SP g_combat.cpp G_Damage)
+	if (targ->client && targ->client->NPC_class == CLASS_ATST
+		&& (mod == MOD_DISRUPTOR || mod == MOD_DISRUPTOR_SNIPER || mod == MOD_CONC_ALT))
+	{
+		return;
+	}
+
 	if (targ->client
 		&& targ->client->NPC_class == CLASS_RANCOR
 		&& (!attacker || !attacker->client || attacker->client->NPC_class != CLASS_RANCOR))
@@ -9303,6 +9323,15 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		else if (damage >= 10)
 		{
 			damage = 10;
+		}
+	}
+	else if (mod == MOD_SABER && targ->client
+		&& (targ->client->NPC_class == CLASS_ATST || targ->client->NPC_class == CLASS_MARK1))
+	{
+		// as SP: a saber does at most 5 points of damage to an AT-ST or a Mark I droid
+		if (damage > 5)
+		{
+			damage = 5;
 		}
 	}
 
@@ -10307,6 +10336,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			G_SetOnFire(targ, attacker);
 		}
 
+		const qboolean alive_before = targ->health > 0 ? qtrue : qfalse;	// (the death script below)
 		targ->health = targ->health - take;
 
 		if (targ->flags & FL_UNDYING)
@@ -10347,6 +10377,40 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		{
 			targ->health = 1;
 			targ->client->ps.stats[STAT_HEALTH] = 1;
+		}
+
+		// as SP (G_Damage "player look at enemy"): a player hit by an NPC, or hitting one, has it as his enemy - keeping a
+		// saber user over a shooter, never one of his own team. NPCs read it: a civilian or a beaten trooper surrenders
+		// when the one he fears is after HIM (NPC_CheckSurrender: enemy->enemy == NPC). MP set it only when a player's
+		// saber deflected a shot. Players among themselves: no.
+		if (targ->client && attacker && attacker->client && targ != attacker)
+		{
+			if (targ->s.number < MAX_CLIENTS && attacker->NPC)
+			{
+				if (!targ->enemy || targ->enemy->s.weapon != WP_SABER || attacker->s.weapon == WP_SABER)
+				{
+					if (attacker->enemy == targ || attacker->client->playerTeam != targ->client->playerTeam)
+					{
+						targ->enemy = attacker;
+					}
+				}
+			}
+			else if (attacker->s.number < MAX_CLIENTS && targ->NPC && !targ->NPC->timeOfDeath
+				&& (mod == MOD_SABER || attacker->s.weapon != WP_SABER || !attacker->enemy || attacker->enemy->s.weapon != WP_SABER)
+				&& targ->client->playerTeam != attacker->client->playerTeam)
+			{
+				attacker->enemy = targ;
+			}
+		}
+
+		// as SP: an NPC who is surrendering (NPC_Surrender) goes down with one hit - not Boba Fett or Jango (SP also
+		// leaves out its Mandalorian class, which MP does not have)
+		if (targ->health > 0 && targ->NPC && targ->NPC->surrenderTime > level.time && targ->client
+			&& targ->client->NPC_class != CLASS_BOBAFETT && targ->client->NPC_class != CLASS_JANGO
+			&& targ->client->NPC_class != CLASS_JANGODUAL)
+		{
+			targ->health = 0;
+			targ->client->ps.stats[STAT_HEALTH] = 0;
 		}
 
 		//We want to go ahead and set gPainHitLoc regardless of if we have a pain func,
@@ -10500,15 +10564,24 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			}
 			s_die_gun_shot = gun_shot;
 			{
+				extern int g_deathScriptEnt;	// (shared/game/NPC_utils.c G_ActivateBehavior)
 				const qboolean killed_now = targ->client && targ->client->ps.pm_type != PM_DEAD ? qtrue : qfalse;
+				g_deathScriptEnt = -1;
 				targ->die(targ, inflictor, attacker, take, mod);
 				if (killed_now)
 				{
 					G_DeathImpulse(targ, inflictor, dir, take, dflags, mod); // impact-driven death (2026-11-04)
 				}
+				s_die_gun_shot = GUN_SHOT_NONE;
+				// the death script once, as SP (which runs it only from the die functions): not again when the die
+				// function ran it already (player_die - an NPC's death script ran twice: lando_death said "mission
+				// failed" twice), and not for a hit on a corpse or wreck (every shot at dead Lando ran it once more; a
+				// death script that counts counted on). 2026-12-10
+				if (alive_before && targ->inuse && g_deathScriptEnt != targ->s.number)
+				{
+					G_ActivateBehavior(targ, BSET_DEATH);
+				}
 			}
-			s_die_gun_shot = GUN_SHOT_NONE;
-			G_ActivateBehavior(targ, BSET_DEATH);
 			return;
 		}
 		if (targ->pain)

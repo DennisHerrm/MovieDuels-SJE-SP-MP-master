@@ -3715,6 +3715,40 @@ static const char* NPC_ParmsFor(const char* npc_name)
 	return p;
 }
 
+// The force power levels an NPC type's definition gives (its FP_ lines, read as NPC_ParseParms reads them: capped to
+// 0..5) put in levels[]; a power it has no line for is left as it is. Returns how many FP_ lines it has (0: none, or
+// no such NPC type). Missions: a player's force powers are his character's (G_MissionCharacterForce).
+int NPC_ForceLevelsOf(const char* npc_name, int levels[NUM_FORCE_POWERS])
+{
+	const char* p = npc_name && npc_name[0] ? NPC_ParmsFor(npc_name) : NULL;
+	int count = 0;
+
+	COM_BeginParseSession("NPC_ForceLevelsOf");
+	if (!p || BG_ParseLiteral(&p, "{"))
+	{
+		return 0;
+	}
+	while (1)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+		int n = 0;
+
+		if (!token[0] || !Q_stricmp(token, "}"))
+		{
+			break;
+		}
+		const int fp = GetIDForString(FPTable, token);
+		if (fp < FP_FIRST || fp >= NUM_FORCE_POWERS || COM_ParseInt(&p, &n))
+		{
+			SkipRestOfLine(&p); // another key and its value(s)
+			continue;
+		}
+		levels[fp] = n > 5 ? 5 : n < 0 ? 0 : n;
+		count++;
+	}
+	return count;
+}
+
 // an NPC type NPCParms doesn't have, looked for in SP's NPC folders and added to NPCParms; qtrue: it's there now
 qboolean NPC_AddMissingParms(const char* npc_name)
 {

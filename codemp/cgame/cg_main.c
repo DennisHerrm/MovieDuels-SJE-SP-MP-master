@@ -1496,6 +1496,8 @@ static void CG_RegisterEffects(void)
 	cgs.effects.acidSplash = trap->FX_RegisterEffect("env/acid_splash");
 	cgs.effects.breath = trap->FX_RegisterEffect("misc/breath");
 	cgs.effects.breath = trap->FX_RegisterEffect("misc/breathSith");
+	cgs.effects.mapBreath = trap->FX_RegisterEffect("misc/breath");
+	cgs.effects.mapWaterBreath = trap->FX_RegisterEffect("misc/waterbreath");
 }
 
 //===================================================================================
@@ -3122,11 +3124,14 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	//	CG_LoadFonts();
 	cgDC.Assets.qhSmallFont = trap->R_RegisterFont("ocr_a");
 	cgDC.Assets.qhMediumFont = trap->R_RegisterFont("ergoec");
-	cgs.media.qhFontMenu = trap->R_RegisterFont("albertus_bold"); // menu font: overhead names (as MD8 / SP)
 	cgDC.Assets.qhBigFont = cgDC.Assets.qhMediumFont;
 
 	memset(&cgs, 0, sizeof cgs);
 	memset(cg_weapons, 0, sizeof cg_weapons);
+
+	// menu font: overhead names and the weapon / force wheel (as MD8 / SP). After the memset: set before it, it was
+	// always 0 and both fell back to the small fonts
+	cgs.media.qhFontMenu = trap->R_RegisterFont("albertus_bold");
 
 	cg.clientNum = clientNum;
 
@@ -3323,6 +3328,7 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	CG_RegisterCvars();
 
 	CG_InitConsoleCommands();
+	CG_MDWheel_Reset();
 
 	cg.renderingThirdPerson = cg_thirdPerson.integer;
 
@@ -3476,6 +3482,7 @@ Called before every level change or subsystem restart
 */
 void CG_Shutdown(void)
 {
+	CG_MDWheel_Reset();
 	BG_ClearAnimsets(); //free all dynamic allocations made through the engine
 
 	CG_DestroyAllGhoul2();

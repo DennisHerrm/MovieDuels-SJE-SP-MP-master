@@ -1135,9 +1135,10 @@ One save per campaign in the mod's home folder: missions/<campaign>.sav (ja, jo,
 Written at every checkpoint (target_autosave) and at every level change: the map, the checkpoint spot (none: the map
 start / the level change's spawn target), each player's loadout by client slot and the map's objectives. A checkpoint
 restarts its map fresh at that spot (doors / kills before it are not replayed), each player with the loadout he had
-there: when the mission fails (SET_MISSIONFAILED), when the whole team is down (g_missionWipeRestart 1, the default),
-or to continue a saved mission (g_missionContinue 1 / ja / jo, then start any mission map). ICARUS variables are not
-saved: the map starts fresh, its scripts set their own variables again.
+there: when the mission fails (SET_MISSIONFAILED), when the whole team is down (only with g_missionTeamDownRestart 1;
+by default, DH 2026-12-10, they respawn at the checkpoint and the world stays), or to continue a saved mission
+(g_missionContinue 1 / ja / jo, then start any mission map). ICARUS variables are not saved: the map starts fresh, its
+scripts set their own variables again.
 -------------------------
 */
 #define MISSION_SAVE_MAXSIZE	16384
@@ -1457,6 +1458,74 @@ qboolean G_MissionLateStart(const gentity_t* ent)
 	return qtrue;
 }
 
+/*
+-------------------------
+Missions: a start spot's targets fire once the map's NPCs are in, as in SP
+
+In SP the player comes in when the map has loaded, in the frame in which the NPCs placed in it begin (spawn scripts):
+when his start spot's targets fire, those NPCs are there. kejim_post/kejim_start makes the two guards at the shuttle
+see and hear little and keep quiet, so they talk, walk to the shuttle and only then look out. In MP the first player of
+a mission is in 0.3 s after the map start (G_MissionLateStart) and an NPC placed in the map begins at 0.45 s
+(NPC_spawner: START_TIME_REMOVE_ENTS + 50, NPC_Begin a frame later): the start script's "affect" found none of them
+("invalid affect() target"), the guards saw the player at once from 1200 units and their anger script took the talk
+away. So in a mission the targets of a spot a player comes in at before MISSION_SPAWN_TARGETS_TIME fire at that time
+(G_MissionSpawnTargetsThink), with him as their activator.
+-------------------------
+*/
+#define MISSION_SPAWN_TARGETS_TIME	(START_TIME_REMOVE_ENTS + 50 + FRAMETIME * 2)
+
+static int mission_spawnTargetsLevel = -1;			  // the map start the spots below belong to
+static int mission_spawnTargetsSpot[MAX_CLIENTS];	  // per player: the spot whose targets wait, -1 none
+
+// from ClientSpawn: qtrue if the spot's targets wait for the map's NPCs
+qboolean G_MissionDeferSpawnTargets(const gentity_t* spot, const gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !spot || !spot->target || !ent->client || ent->s.number >= MAX_CLIENTS
+		|| level.time - level.startTime >= MISSION_SPAWN_TARGETS_TIME)
+	{
+		return qfalse;
+	}
+	if (mission_spawnTargetsLevel != level.startTime)
+	{
+		mission_spawnTargetsLevel = level.startTime;
+		for (int i = 0; i < MAX_CLIENTS; i++)
+		{
+			mission_spawnTargetsSpot[i] = -1;
+		}
+	}
+	mission_spawnTargetsSpot[ent->s.number] = spot->s.number;
+	return qtrue;
+}
+
+// every frame (G_RunFrame)
+void G_MissionSpawnTargetsThink(void)
+{
+	if (mission_spawnTargetsLevel != level.startTime || level.time - level.startTime < MISSION_SPAWN_TARGETS_TIME)
+	{
+		return;
+	}
+	mission_spawnTargetsLevel = -1;
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		gentity_t* spot;
+
+		if (mission_spawnTargetsSpot[i] < 0)
+		{
+			continue;
+		}
+		spot = &g_entities[mission_spawnTargetsSpot[i]];
+		mission_spawnTargetsSpot[i] = -1;
+		if (!spot->inuse || !spot->target || level.intermissiontime || !ent->inuse || !ent->client
+			|| ent->client->pers.connected != CON_CONNECTED || ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+		{
+			continue; // (he left: the spot fires for whoever comes in at it next, as before)
+		}
+		G_UseTargets(spot, ent);
+		spot->target = NULL; // (once, as ClientSpawn does in a mission)
+	}
+}
+
 // g_missionContinue (1 = this map's campaign, or ja / jo / a save name): at the first player of a mission map, that
 // save is loaded (its map, checkpoint and loadouts); then the cvar goes back to 0
 void G_MissionCheckContinue(void)
@@ -1708,9 +1777,16 @@ void G_MissionApplyLoadout(gentity_t* ent)
 	{
 		v[i] = atoi(COM_ParseExt(&p, qfalse));
 	}
+	// (g_missionCharForce: his force powers are his character's, not the ones he had on the last map)
+	int charLevels[NUM_FORCE_POWERS];
+	const qboolean charForce = G_MissionCharacterForceFor(ent, charLevels);
+
 	ps->stats[STAT_WEAPONS] |= v[0];
 	ps->stats[STAT_WEAPONS2] |= v[1];
-	ps->fd.forcePowersKnown |= v[2];
+	if (!charForce)
+	{
+		ps->fd.forcePowersKnown |= v[2];
+	}
 	if (v[3] > 0)
 	{
 		ent->health = ps->stats[STAT_HEALTH] = v[3] > ps->stats[STAT_MAX_HEALTH] ? ps->stats[STAT_MAX_HEALTH] : v[3];
@@ -1732,7 +1808,7 @@ void G_MissionApplyLoadout(gentity_t* ent)
 	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
 	{
 		const int n = atoi(COM_ParseExt(&p, qfalse));
-		if (n > ps->fd.forcePowerLevel[fp])
+		if (n > ps->fd.forcePowerLevel[fp] && !charForce)
 		{
 			ps->fd.forcePowerLevel[fp] = n;
 		}
@@ -2065,25 +2141,63 @@ qboolean CheckforGoodSpawnPoint(vec3_t location, const qboolean playersolidcheck
 
 #define FLAG_TELETOSAVE		1
 extern qboolean SPSpawnpointCheck(vec3_t spawnloc);
+static qboolean G_MissionPlayerUp(const gentity_t* ent);
 
 void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 {
-	// (no activator - a script or a relay fired it: the checkpoint is where the target_autosave stands)
+	// (no activator - a script or a relay fired it: the checkpoint is where the target_autosave stands; in Missions where
+	// the players are, below)
 
 	gentity_t* oldspawn = NULL;
 	vec3_t spawnloc = { 0 };
 	vec3_t spawnang = { 0 };
+	vec3_t nearTo = { 0 };
+	const gentity_t* spotOwner = NULL; // whose place the checkpoint is
 
+	VectorCopy(ent->s.origin, nearTo);
 	if (activator && activator->client && activator->NPC)
 	{
-		// NPCs should not trigger autosaves
-		return;
+		if (level.gametype != GT_SINGLE_PLAYER)
+		{
+			// NPCs should not trigger autosaves
+			return;
+		}
+		// Missions (2026-12-10): SP saves wherever its autosave is used from - a script's "use" inside an "affect <NPC>"
+		// block (kejim_post enter_lift: Jan, on his way into the lift) or an NPC's death target (doom_shields: Galak's
+		// mech). Turned away here, those two maps never saved their checkpoint: a death went back to the map start.
+		VectorCopy(activator->r.currentOrigin, nearTo);
+		activator = NULL;
 	}
 
 	if (activator && activator->client && activator->health > 0)
 	{
-		VectorCopy(activator->client->ps.origin, spawnloc);
-		VectorSet(spawnang, 0, activator->client->ps.viewangles[YAW], 0);
+		spotOwner = activator;
+	}
+	else if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions (DH 2026-12-10): SP's save keeps the player where he stands, not at the target_autosave - kejim_post's
+		// stands at the shuttle, the map start, so a death there sent everyone back to the beginning. Fired by a script
+		// or an NPC, the checkpoint is the place of the player who is up nearest to that NPC (else to the target_autosave)
+		float best = 0.0f;
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			const gentity_t* player = &g_entities[i];
+			if (G_MissionPlayerUp(player))
+			{
+				const float dist = DistanceSquared(player->client->ps.origin, nearTo);
+				if (!spotOwner || dist < best)
+				{
+					spotOwner = player;
+					best = dist;
+				}
+			}
+		}
+	}
+
+	if (spotOwner)
+	{
+		VectorCopy(spotOwner->client->ps.origin, spawnloc);
+		VectorSet(spawnang, 0, spotOwner->client->ps.viewangles[YAW], 0);
 	}
 	else
 	{
@@ -2101,7 +2215,7 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 		up[2] += 8.0f;
 		VectorCopy(spawnloc, down);
 		down[2] -= 512.0f;
-		trap->Trace(&tr, up, box_mins, box_maxs, down, activator ? activator->s.number : ENTITYNUM_NONE,
+		trap->Trace(&tr, up, box_mins, box_maxs, down, spotOwner ? spotOwner->s.number : ENTITYNUM_NONE,
 			MASK_PLAYERSOLID, qfalse, 0, 0);
 		if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f)
 		{
@@ -2240,8 +2354,8 @@ A lethal hit puts a player down instead of killing him, while another player in 
 ground at 1 health, damage can't finish him, enemies leave him, he can't move or fight. A teammate who stands next to
 him and holds USE for 3 s brings him back with 40 % of his max health. Unhelped for 60 s (or holding JUMP for 2 s to
 give up) he really dies and respawns at the checkpoint as before. Falls, crushers, drowning, lava, trigger_hurt and
-suicide still kill at once. When nobody is up any more, everyone down really dies, so G_MissionWipeCheck (whole team
-down) takes the mission back to the last checkpoint as before.
+suicide still kill at once. When nobody is up any more, everyone down really dies and respawns at the checkpoint (with
+g_missionTeamDownRestart 1, G_MissionWipeCheck takes the mission back to the last checkpoint, the map fresh).
 ============================================================================
 */
 #define MISSION_DOWN_BLEED		60000	// ms down before he dies

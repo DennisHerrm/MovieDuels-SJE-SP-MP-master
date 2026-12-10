@@ -3860,12 +3860,83 @@ ACID    create acid rain
 
 MISTY_FOG      causes clouds of misty fog to float through the level
 */
+/*
+Missions: the lightning and thunder of an SP map's storm (fx_rain LIGHTNING 64, which HEAVY sets), as SP's
+fx_rain_think: every 1 s - "flashdelay" near a player who is outside, maybe distant thunder, maybe a bolt of lightning
+in the sky with close thunder ("chanceeffect", "chancesound", "chanceflicker": one in so many). SP also flashes the
+sky's fog with "flashcolor" - MP's renderers cannot do that; a flicker still brings its thunder.
+*/
+static void fx_rain_think(gentity_t* ent)
+{
+	gentity_t* outside[MAX_CLIENTS] = { 0 };
+	vec3_t dir = { 0 }, pos = { 0 };
+	int n = 0;
+
+	ent->nextthink = level.time + Q_irand(1000, ent->delay > 1000 ? ent->delay : 1000);
+	for (int i = 0; i < level.maxclients && n < MAX_CLIENTS; i++)
+	{
+		gentity_t* pl = &g_entities[i];
+		if (pl->inuse && pl->client && pl->client->pers.connected == CON_CONNECTED
+			&& pl->client->sess.sessionTeam != TEAM_SPECTATOR && pl->health > 0
+			&& BG_WeatherPointOutside(pl->r.currentOrigin, i))
+		{
+			outside[n++] = pl;
+		}
+	}
+	if (!n)
+	{
+		return;
+	}
+	gentity_t* pl = outside[Q_irand(0, n - 1)];
+
+	dir[0] = Q_flrand(-1.0f, 1.0f);
+	dir[1] = Q_flrand(-1.0f, 1.0f);
+	const qboolean play_effect = Q_irand(1, ent->aimDebounceTime) == 1 ? qtrue : qfalse;
+	const qboolean play_flicker = Q_irand(1, ent->attackDebounceTime) == 1 ? qtrue : qfalse;
+	const qboolean play_sound = play_effect || play_flicker || Q_irand(1, ent->genericValue5) == 1 ? qtrue : qfalse;
+
+	if (play_sound && !play_effect)
+	{
+		VectorMA(pl->r.currentOrigin, 250.0f, dir, pos);
+		G_SoundAtLoc(pos, CHAN_AUTO, G_SoundIndex(va("sound/ambience/thunder%d", Q_irand(1, 4))));
+	}
+	if (play_effect)
+	{
+		VectorMA(pl->r.currentOrigin, 400.0f, dir, pos);
+		if (play_sound)
+		{
+			G_Sound(pl, CHAN_AUTO, G_SoundIndex(va("sound/ambience/thunder_close%d", Q_irand(1, 2))));
+		}
+		pos[2] += Q_flrand(600.0f, 1000.0f); // up into the sky
+		VectorSet(dir, 0.0f, 0.0f, -1.0f);
+		gentity_t* te = G_PlayEffectID(G_EffectIndex("env/huge_lightning"), pos, dir);
+		if (te)
+		{
+			te->r.svFlags |= SVF_BROADCAST; // (up in the sky it may be outside every player's view)
+		}
+		ent->nextthink = level.time + Q_irand(100, 200);
+	}
+}
+
 //----------------------------------------------------------
 void SP_CreateRain(gentity_t* ent)
 {
+	// Missions (2026-12-10): an SP map's rain as SP has it (SP g_fx.cpp SP_CreateRain). MP had no outside shake
+	// (t1_rail's storm on the train), no lightning (HEAVY brings it) and made a plain fx_rain medium rain, where SP
+	// has light rain with wind (yavin_swamp). Other game types keep MP's own rain.
+	const qboolean asSP = level.gametype == GT_SINGLE_PLAYER ? qtrue : qfalse;
+
 	if (ent->spawnflags == 0)
 	{
-		G_EffectIndex("*rain");
+		if (asSP)
+		{
+			G_EffectIndex("*lightrain");
+			G_EffectIndex("*wind");
+		}
+		else
+		{
+			G_EffectIndex("*rain");
+		}
 		return;
 	}
 
@@ -3886,6 +3957,11 @@ void SP_CreateRain(gentity_t* ent)
 		// Automatically Get Heavy Fog
 		//-----------------------------
 		G_EffectIndex("*heavyrainfog");
+
+		if (asSP)
+		{
+			ent->spawnflags |= 64; // and lightning, as SP
+		}
 	}
 	else if (ent->spawnflags & 8)
 	{
@@ -3893,11 +3969,37 @@ void SP_CreateRain(gentity_t* ent)
 		G_EffectIndex("*acidrain");
 	}
 
+	// OUTSIDE SHAKE: the view shakes while the player is outside (cg_view.c, bg_weather.c outsideShake)
+	//===============
+	if (asSP && ent->spawnflags & 16)
+	{
+		G_EffectIndex("*outsideShake");
+	}
+
 	// MISTY FOG
 	//===========
 	if (ent->spawnflags & 32)
 	{
 		G_EffectIndex("*fog");
+	}
+
+	// LIGHTNING
+	//===========
+	if (asSP && ent->spawnflags & 64)
+	{
+		for (int i = 1; i <= 4; i++)
+		{
+			G_SoundIndex(va("sound/ambience/thunder%d", i));
+		}
+		G_SoundIndex("sound/ambience/thunder_close1");
+		G_SoundIndex("sound/ambience/thunder_close2");
+		G_EffectIndex("env/huge_lightning");
+		G_SpawnInt("flashdelay", "12000", &ent->delay);
+		G_SpawnInt("chanceflicker", "2", &ent->attackDebounceTime);
+		G_SpawnInt("chancesound", "3", &ent->genericValue5); // (SP: pushDebounceTime)
+		G_SpawnInt("chanceeffect", "4", &ent->aimDebounceTime);
+		ent->think = fx_rain_think;
+		ent->nextthink = level.time + Q_irand(4000, 8000);
 	}
 }
 
@@ -4878,22 +4980,16 @@ void CreateLaserTrap(gentity_t* laser_trap, vec3_t start, gentity_t* owner);
 void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal);
 gitem_t* BG_FindItemForAmmo(ammo_t ammo);
 
+extern void G_MapTripMineSpawn(gentity_t* ent);
+
 void SP_misc_trip_mine(gentity_t* ent)
 {
-	gentity_t* laserTrap = G_Spawn();
-	vec3_t fwd = { 0 };
-
 	//pre load the tripmine effects.
 	RegisterItem(BG_FindItemForWeapon(WP_TRIP_MINE));
 
-	CreateLaserTrap(laserTrap, ent->s.origin, &g_entities[ENTITYNUM_WORLD]);
-	laserTrap->count = 1;
-	trap->LinkEntity((sharedEntity_t*)laserTrap);
-
-	AngleVectors(ent->s.angles, fwd, NULL, NULL);
-	VectorScale(fwd, -1, fwd);
-	laserTrapStick(laserTrap, ent->s.origin, fwd);
-	laserTrap->r.svFlags |= SVF_BROADCAST; // these should show up through areaportals
+	// the map entity itself becomes the mine, as in SP: on the surface it points at; with a targetname off at the
+	// start (START_ON: on, START_OFF: hidden) and turned on and off by being used (g_weapon.c G_MapTripMineSpawn)
+	G_MapTripMineSpawn(ent);
 }
 
 #define RACK_BLASTER	1

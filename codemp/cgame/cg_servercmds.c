@@ -1866,6 +1866,7 @@ static serverCommand_t	commands[] = {
 	{ "ltchat",				CG_Chat_f },
 	{ "map_restart",		CG_MapRestart },
 	{ "md_charforce",		CG_MDCharForce_f },
+	{ "mdfplv",				CG_MDWheel_ForceLevels_f }, // his force levels for the wheel (cg_weapons.c)
 	{ "nfr",				CG_NewForceRank_f },
 	{ "print",				CG_Print_f },
 	{ "rcg",				CG_RestoreClientGhoul_f },
