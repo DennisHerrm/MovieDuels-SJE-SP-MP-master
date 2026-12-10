@@ -8233,6 +8233,37 @@ static void G_MDWheel_Move(gclient_t* client)
 
 /*
 ==================
+G_MDWheel_SendForceLevels
+
+The levels of his force powers for his wheel's "Level: N" (cgame cg_weapons.c CG_MDWheel_ForceLevels_f, the server
+command "mdfplv <one digit per power>"): the snapshots carry only levitation's, sight's and speed's (msg.cpp). Sent when
+they change, and again when his cgame asks ("mdfplv", g_cmds.c: a vid_restart)
+==================
+*/
+static void G_MDWheel_SendForceLevels(gentity_t* ent)
+{
+	gclient_t* client = ent->client;
+	char levels[NUM_FORCE_POWERS + 1];
+
+	if (client->pers.connected != CON_CONNECTED)
+	{
+		return;
+	}
+	for (int i = 0; i < NUM_FORCE_POWERS; i++)
+	{
+		const int level = client->ps.fd.forcePowerLevel[i];
+		levels[i] = (char)('0' + (level < 0 ? 0 : level > 9 ? 9 : level));
+	}
+	levels[NUM_FORCE_POWERS] = 0;
+	if (strcmp(levels, client->mdForceLevelsSent))
+	{
+		Q_strncpyz(client->mdForceLevelsSent, levels, sizeof client->mdForceLevelsSent);
+		trap->SendServerCommand(ent - g_entities, va("mdfplv %s", levels));
+	}
+}
+
+/*
+==================
 ClientThink
 
 A new command has arrived from the client
@@ -8397,6 +8428,7 @@ void ClientEndFrame(gentity_t* ent)
 	if (!isNPC && !(ent->r.svFlags & SVF_BOT) && ent->s.number < MAX_CLIENTS)
 	{
 		G_Shop_PlayerThink(ent); // the shop (2026-11-01, g_pazaak.c): the starting credits, the open menu
+		G_MDWheel_SendForceLevels(ent);
 	}
 
 	if (ent->client->sess.sessionTeam == TEAM_SPECTATOR)

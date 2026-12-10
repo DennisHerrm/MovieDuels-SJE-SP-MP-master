@@ -1217,6 +1217,7 @@ struct gclient_s
 	qboolean mdWheelOpen;		// open in his last move
 	int mdWheelPitch;			// his view's pitch (short units) before it opened: it goes back there when the wheel closes
 	int mdWheelLastPitch;		// his last move's pitch
+	char mdForceLevelsSent[NUM_FORCE_POWERS + 1];	// his force levels as his wheel was told last ("mdfplv", g_active.c)
 };
 
 //animations

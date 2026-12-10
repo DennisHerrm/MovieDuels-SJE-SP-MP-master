@@ -4215,7 +4215,37 @@ static struct
 	qboolean blockButtons;	// attack / alt attack belong to the wheel (also the press that closed it, until let go)
 	qhandle_t panelShader, sliceShader;
 	sfxHandle_t clickSound;
+	qboolean forceLevelsKnown;	// the server told his force levels (CG_MDWheel_ForceLevels_f)
+	int forceLevels[NUM_FORCE_POWERS];
+	int forceLevelsAsked;		// cg.time when they may be asked for again (CG_MDWheel_Open)
 } mdWheel;
+
+// the server command "mdfplv <one digit per force power>" (g_active.c G_MDWheel_SendForceLevels): his force levels, for
+// "Level: N" - the snapshots carry only levitation's, sight's and speed's
+void CG_MDWheel_ForceLevels_f(void)
+{
+	const char* levels = CG_Argv(1);
+
+	for (int i = 0; i < NUM_FORCE_POWERS; i++)
+	{
+		mdWheel.forceLevels[i] = levels[0] >= '0' && levels[0] <= '9' ? levels[0] - '0' : 0;
+		if (levels[0])
+		{
+			levels++;
+		}
+	}
+	mdWheel.forceLevelsKnown = qtrue;
+}
+
+// a force power's level: the server's (above), else the snapshot's
+static int CG_MDWheel_ForceLevel(const int fp)
+{
+	if (fp < 0 || fp >= NUM_FORCE_POWERS)
+	{
+		return 0;
+	}
+	return mdWheel.forceLevelsKnown ? mdWheel.forceLevels[fp] : cg.predictedPlayerState.fd.forcePowerLevel[fp];
+}
 
 // a force power with a slot on the wheel: the passive ones are never selected (as ForcePower_Valid, cg_draw.c)
 static qboolean CG_MDWheel_ForceSlot(const int fp)
@@ -4524,6 +4554,13 @@ static void CG_MDWheel_Open(const int holdKey, const int ring)
 		mdWheel.sliceShader = trap->R_RegisterShaderNoMip("gfx/menus/weaponwheel/slice");
 		mdWheel.clickSound = trap->S_RegisterSound("sound/interface/button1.wav");
 	}
+	// his force levels: the server sends them when they change; a cgame started again (vid_restart) has missed them, so it
+	// asks (not more often: a dedicated server ignores a second client command within a second, sv_floodProtect)
+	if (!mdWheel.forceLevelsKnown && cg.time >= mdWheel.forceLevelsAsked)
+	{
+		trap->SendClientCommand("mdfplv");
+		mdWheel.forceLevelsAsked = cg.time + 3000;
+	}
 	// its angles / buttons from the move made this frame (CG_MDWheel_Frame): the last one without the wheel's bits, the
 	// server takes the pitch from the same move
 	mdWheel.fresh = qtrue;
@@ -4613,6 +4650,8 @@ void CG_MDWheel_Reset(void)
 	mdWheel.open = qfalse;
 	mdWheel.fresh = qfalse;
 	mdWheel.blockButtons = qfalse;
+	mdWheel.forceLevelsKnown = qfalse;
+	mdWheel.forceLevelsAsked = 0;
 	mdWheel.panelShader = 0; // registered again (a vid_restart can change the renderer's handles)
 }
 
@@ -5173,7 +5212,7 @@ void CG_DrawMDWheel(void)
 			}
 			else
 			{
-				CG_MDWheel_CenterText(my - 2.0f, 0.13f, grey, va("Level: %d", cg.predictedPlayerState.fd.forcePowerLevel[item]), ax);
+				CG_MDWheel_CenterText(my - 2.0f, 0.13f, grey, va("Level: %d", CG_MDWheel_ForceLevel(item)), ax);
 			}
 		}
 	}

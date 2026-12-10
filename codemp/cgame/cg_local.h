@@ -2209,6 +2209,7 @@ qboolean CG_MDWheel_SwitchRing(void);		// weapnext / weapprev while it is open
 float CG_MDWheel_SensitivityScale(void);
 int CG_MDWheel_CmdFlags(void);				// its MDWHEEL_CMD_ bits for the usercmd's weapon byte
 void CG_MDWheel_Reset(void);
+void CG_MDWheel_ForceLevels_f(void);		// the server command "mdfplv"
 void CG_DrawMDWheel(void);
 qboolean CG_VoipSpeaking(int clientNum); // (DH 2026-12-07) voice chat, cg_draw.c
 void CG_EventHandling(int type);
