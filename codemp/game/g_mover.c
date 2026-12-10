@@ -1187,6 +1187,16 @@ static void InitMover(gentity_t* ent)
 		{
 			ent->s.model_index2 = G_model_index(ent->model2);
 		}
+
+		// SP's "modelAngles": the model2's own rotation on top of the brush entity's (SP CG_Mover). It was not read,
+		// so SP maps' model2s stood turned the wrong way (t2_rancor: the cell gates stood across the corridor instead
+		// of in its walls; kor1's beam statues, t1_danger's ship parts, t1_surprise's crane). The client adds
+		// s.angles2 to the mover's angles for the model2 (cg_ents.c CG_Mover); a mover does not use s.angles2 else.
+		// Only while the map spawns: a func_usable that comes back (func_wait_return_solid) keeps what it got then.
+		if (level.spawning)
+		{
+			G_SpawnVector("modelAngles", "0 0 0", ent->s.angles2);
+		}
 	}
 
 	// ----------------------------------------------------------------------

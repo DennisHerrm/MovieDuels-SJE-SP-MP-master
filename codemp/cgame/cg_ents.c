@@ -3833,6 +3833,13 @@ static void CG_Mover(centity_t* cent)
 			ent.ghoul2 = cent->ghoul2;
 			ent.radius = s1->g2radius;
 		}
+		if (!VectorCompare(s1->angles2, vec3_origin))
+		{
+			// the model2's own rotation on top of the mover's (an SP map's "modelAngles", InitMover), as SP's CG_Mover
+			vec3_t model_angles = { 0 };
+			VectorAdd(cent->lerpAngles, s1->angles2, model_angles);
+			AnglesToAxis(model_angles, ent.axis);
+		}
 		if (s1->iModelScale)
 		{
 			//custom model2 scale
