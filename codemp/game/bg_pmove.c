@@ -622,6 +622,33 @@ static qboolean PM_InEmplacedChair(void)
 	return gun && gun->s.origin2[1] > 0.5f ? qtrue : qfalse;
 }
 
+// the same for a player state that need not be pm's (the cgame's view angle updates, cg_predict.c)
+static qboolean PM_StateInEmplacedChair(const playerState_t* ps)
+{
+	const bgEntity_t* gun = NULL;
+
+	if (!pm || !pm->baseEnt || !ps || ps->emplacedIndex <= 0 || ps->emplacedIndex >= ENTITYNUM_WORLD
+		|| ps->weapon != WP_EMPLACED_GUN)
+	{
+		return qfalse;
+	}
+	gun = PM_BGEntForNum(ps->emplacedIndex);
+	return gun && gun->s.origin2[1] > 0.5f ? qtrue : qfalse;
+}
+
+// The emplaced gun's torso anim. MP's stand-behind gun restarts BOTH_GUNSIT1 at every call (PM_StartTorsoAnim flips the
+// torso). In an SP chair the whole body sits in it and holds its last frame, as SP: it is set once (the chair's
+// SETANIM_BOTH in PmoveSingle) and not restarted. The restarts kept the upper body in the clip's first frames, blended
+// from what he did before: leaned back, the hands at his lap (DH 2026-12-10)
+static void PM_EmplacedTorsoAnim(void)
+{
+	if (PM_InEmplacedChair())
+	{
+		return;
+	}
+	PM_StartTorsoAnim(BOTH_GUNSIT1);
+}
+
 qboolean PM_WalkingAnim(int anim);
 qboolean PM_RunningAnim(int anim);
 
@@ -11253,7 +11280,7 @@ static void PM_CrashLand(void)
 		{
 			if (pm->ps->weapon == WP_EMPLACED_GUN)
 			{
-				PM_StartTorsoAnim(BOTH_GUNSIT1);
+				PM_EmplacedTorsoAnim();
 			}
 			else
 			{ // set the weapon anims
@@ -19037,7 +19064,7 @@ static void PM_Weapon(void)
 			{
 				if (pm->ps->weapon == WP_EMPLACED_GUN)
 				{
-					PM_StartTorsoAnim(BOTH_GUNSIT1);
+					PM_EmplacedTorsoAnim();
 				}
 				else
 				{
@@ -19683,7 +19710,7 @@ static void PM_Weapon(void)
 	if (pm->ps->weapon == WP_EMPLACED_GUN && pm->ps->emplacedIndex)
 	{
 		pm->cmd.weapon = WP_EMPLACED_GUN; //No switch for you!
-		PM_StartTorsoAnim(BOTH_GUNSIT1);
+		PM_EmplacedTorsoAnim();
 	}
 
 	if (pm->ps->isJediMaster || pm->ps->duelInProgress)
@@ -19931,7 +19958,7 @@ static void PM_Weapon(void)
 				{
 					if (pm->ps->weapon == WP_EMPLACED_GUN)
 					{
-						PM_StartTorsoAnim(BOTH_GUNSIT1);
+						PM_EmplacedTorsoAnim();
 					}
 					else
 					{ // set the weapon anims
@@ -20073,7 +20100,7 @@ static void PM_Weapon(void)
 	{
 		if (pm->ps->weapon == WP_EMPLACED_GUN)
 		{
-			PM_StartTorsoAnim(BOTH_GUNSIT1);
+			PM_EmplacedTorsoAnim();
 		}
 		else
 		{
@@ -21196,6 +21223,7 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 	}
 
 	// circularly clamp the angles with deltas
+	const qboolean in_chair = PM_StateInEmplacedChair(ps);
 	for (i = 0; i < 3; i++)
 	{
 		temp = cmd->angles[i] + ps->delta_angles[i];
@@ -21253,16 +21281,19 @@ void PM_UpdateViewAngles(int saberAnimLevel, playerState_t* ps, const usercmd_t*
 		{
 			if (i == PITCH)
 			{
-				// don't let the player look up or down more than 90 degrees
-				if (temp > 16000)
+				// don't let the player look up or down more than 90 degrees; in an SP emplaced gun chair 35 up and 30
+				// down, as SP (bg_pangles.cpp PM_UpdateViewAngles): the chair and he in it pitch with the view
+				const short pitch_up = in_chair ? (short)(-35.0f * 65536.0f / 360.0f) : -16000;
+				const short pitch_down = in_chair ? (short)(30.0f * 65536.0f / 360.0f) : 16000;
+				if (temp > pitch_down)
 				{
-					ps->delta_angles[i] = 16000 - cmd->angles[i];
-					temp = 16000;
+					ps->delta_angles[i] = pitch_down - cmd->angles[i];
+					temp = pitch_down;
 				}
-				else if (temp < -16000)
+				else if (temp < pitch_up)
 				{
-					ps->delta_angles[i] = -16000 - cmd->angles[i];
-					temp = -16000;
+					ps->delta_angles[i] = pitch_up - cmd->angles[i];
+					temp = pitch_up;
 				}
 			}
 		}
@@ -23678,8 +23709,11 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 
 	if (cent->weapon == WP_EMPLACED_GUN && emplaced && emplaced->origin2[1] > 0.5f)
 	{
-		// sitting in an SP emplaced gun chair (2026-11-18): he faces the way the chair (and he) looks, spine straight
-		VectorSet(legsAngles, 0, cent_lerpAngles[YAW], 0);
+		// sitting in an SP emplaced gun chair (2026-11-18): he faces the way the chair (and he) looks, spine straight.
+		// The whole body also takes the view's pitch, as SP draws him (cg_players.cpp: the axis of lerpAngles): the chair's
+		// seat pitches with it (swivel_bone, cg_ents.c) and he stays in it - upright, looking up the chair lay back
+		// without him and his legs went through its seat (DH 2026-12-10)
+		VectorSet(legsAngles, AngleNormalize180(cent_lerpAngles[PITCH]), cent_lerpAngles[YAW], 0);
 		*lYawAngle = legsAngles[YAW];
 		VectorCopy(legsAngles, turAngles);
 		AnglesToAxis(legsAngles, legs);
