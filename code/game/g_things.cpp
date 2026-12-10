@@ -51,6 +51,7 @@ constexpr float THING_FRICTION = 600.0f; // units / s^2 on the ground
 constexpr float THING_STOP_SPEED = 12.0f;
 constexpr float THING_HOLD_PULL = 8.0f; // 1 / s: how fast a held thing goes to its place
 constexpr float THING_HOLD_SPEED = 500.0f;
+constexpr float THING_HOLD_ACCEL = 5000.0f; // g_thingPhysics 2: units / s^2 - the most a hand changes a held thing's speed
 constexpr float THING_MAX_SPEED = 1500.0f;
 constexpr int THING_STACK_MAX = 12; // a thing and what stands on it, lifted together
 constexpr int THING_PASSENGERS_MAX = 8; // the players and NPCs standing on such a stack that a lift takes along
@@ -1555,6 +1556,19 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 			VectorScale(want, most / speed, want);
 		}
 		VectorMA(want, THING_WIND_HELD, wind, want); // (it sways in the hand)
+		// A hand has a most force: its speed changes by at most THING_HOLD_ACCEL a second. (Set outright every frame it was
+		// driven into a wall with up to 500 units / s each frame and pressed there it shook and knocked - DH 2026-12-10:
+		// "wenn ich dauerhaft die kiste dagegen druecke dann shaked sie ... und gibt dauerhaft sound von sich".)
+		vec3_t place = {}, had = {}, change = {};
+		MDP_Get(n, place, nullptr, had);
+		VectorSubtract(want, had, change);
+		const float most_change = THING_HOLD_ACCEL * (level.time - level.previousTime) * 0.001f;
+		const float change_length = VectorLength(change);
+		if (change_length > most_change)
+		{
+			VectorScale(change, most_change / change_length, change);
+		}
+		VectorAdd(had, change, want);
 		MDP_SetGravityFactor(n, 0.0f);
 		MDP_SetVelocity(n, want);
 		MDP_ScaleSpin(n, 0.7f);

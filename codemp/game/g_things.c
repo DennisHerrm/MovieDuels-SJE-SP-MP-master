@@ -52,6 +52,7 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_STOP_SPEED 12.0f
 #define THING_HOLD_PULL 8.0f // 1 / s: how fast a held thing goes to its place
 #define THING_HOLD_SPEED 500.0f
+#define THING_HOLD_ACCEL 5000.0f // g_thingPhysics 2: units / s^2 - the most a hand changes a held thing's speed
 #define THING_MAX_SPEED 1500.0f
 #define THING_LIFT 48.0f // levels 1 and 2: this far over where it lay (single player's forceGripOrg)
 #define THING_CARRY_MIN 128.0f // level 3: carried no nearer to the hand than this, and no further than that
@@ -1755,6 +1756,21 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 			VectorScale(want, most / speed, want);
 		}
 		VectorMA(want, THING_WIND_HELD, wind, want); // (it sways in the hand)
+		// A hand has a most force: its speed changes by at most THING_HOLD_ACCEL a second. (Set outright every frame it was
+		// driven into a wall with up to 500 units / s each frame and pressed there it shook and knocked - DH 2026-12-10.)
+		{
+			vec3_t had = { 0 }, change = { 0 };
+			const float most_change = THING_HOLD_ACCEL * (level.time - level.previousTime) * 0.001f;
+			float change_length = 0.0f;
+			MDP_Get(n, origin, NULL, had);
+			VectorSubtract(want, had, change);
+			change_length = VectorLength(change);
+			if (change_length > most_change)
+			{
+				VectorScale(change, most_change > 0.0f ? most_change / change_length : 0.0f, change);
+			}
+			VectorAdd(had, change, want);
+		}
 		MDP_SetGravityFactor(n, 0.0f);
 		MDP_SetVelocity(n, want);
 		MDP_ScaleSpin(n, 0.7f);
