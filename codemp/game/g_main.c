@@ -1506,7 +1506,9 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		}
 		else if (Q_stricmp(sje_mapname, "t2_trip") == 0)
 		{
-			if (!g_allowNPC.integer)
+			// (the race mode's clean-up, not in a mission: there g_allowNPC does nothing since DH 2026-12-10, and this took
+			// the mission's doors and the swoop at its end away)
+			if (!g_allowNPC.integer && level.gametype != GT_SINGLE_PLAYER)
 			{
 				gentity_t* ent = NULL;
 				int i2 = 0;

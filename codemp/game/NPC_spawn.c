@@ -2543,95 +2543,6 @@ extern void Precashe_Key(void);
 
 /*
 -------------------------
-Missions (GT_SINGLE_PLAYER) and g_allowNPC (DH 2026-11-02)
-
-g_allowNPC 0: only the NPCs the level needs spawn. Needed: a spawner whose killing fires something (deathtarget /
-target / target2: kill objectives, door counters, the mission waves of ext_data/mission_ents), or whose name is listed
-for the map in ext_data/mission_npcs.dat (its NPC_targetname, or "@" + its targetname when it has none: the map's scripts
-affect, kill, remove, use it or make it an enemy / leader / view target; built from the campaign scripts, DH may add
-names). The old list of NPC types stays allowed too. g_allowNPC 1: every NPC of the level (the old per-map crash bans
-were removed 2026-11-25).
--------------------------
-*/
-#define MISSION_NPCS_FILE		"ext_data/mission_npcs.dat"
-#define MISSION_NPCS_MAXSIZE	65536
-
-static qboolean NPC_MissionNeeded(const gentity_t* self)
-{
-	static char buf[MISSION_NPCS_MAXSIZE];
-	static int loadedLevel = -1;
-	char mapname[MAX_QPATH] = { 0 };
-	char* s = NULL;
-
-	if (level.gametype != GT_SINGLE_PLAYER)
-	{
-		return qfalse;
-	}
-	if (G_SpawnString("deathtarget", "", &s) && s[0] || self->target && self->target[0]
-		|| self->target2 && self->target2[0]
-		// (2026-12-10) npc_target: what the spawned NPC fires when it dies (NPC_Spawn_Do: its target). Not asked
-		// before - kejim_post's gate counter (target_counter st_death, 7 deaths) is fed only that way: st_alert1-3 and
-		// the three "outside" troopers never spawned at g_allowNPC 0, the counter could not be reached
-		|| self->NPC_target && self->NPC_target[0])
-	{
-		return qtrue;
-	}
-
-	if (loadedLevel != level.startTime)
-	{
-		fileHandle_t f = 0;
-		const int len = trap->FS_Open(MISSION_NPCS_FILE, &f, FS_READ);
-		loadedLevel = level.startTime;
-		buf[0] = 0;
-		if (f)
-		{
-			if (len > 0 && len < (int)sizeof buf)
-			{
-				trap->FS_Read(buf, len, f);
-				buf[len] = 0;
-			}
-			trap->FS_Close(f);
-		}
-	}
-	if (!buf[0])
-	{
-		return qfalse;
-	}
-
-	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	const char* p = buf;
-	while (1)
-	{
-		const char* token = COM_ParseExt(&p, qtrue);
-		if (!token[0])
-		{
-			return qfalse;
-		}
-		if (Q_stricmp(token, mapname))
-		{
-			SkipRestOfLine(&p);
-			continue;
-		}
-		while ((token = COM_ParseExt(&p, qfalse))[0])
-		{
-			if (token[0] == '@')
-			{
-				if (self->targetname && !Q_stricmp(token + 1, self->targetname))
-				{
-					return qtrue;
-				}
-			}
-			else if (self->NPC_targetname && !Q_stricmp(token, self->NPC_targetname))
-			{
-				return qtrue;
-			}
-		}
-		return qfalse;
-	}
-}
-
-/*
--------------------------
 Missions: cutscene-only actors never spawn (DH 2026-11-03)
 
 A cutscene in a mission is not shown (g_ICARUScb.c), so the NPCs that only play in a map's start cutscene (Kyle and the
@@ -2710,7 +2621,6 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 void SP_NPC_spawner(gentity_t* self)
 {
 	int t = 0;
-	const qboolean needed = NPC_MissionNeeded(self); // (Missions: the level needs this NPC, above)
 
 	if (NPC_MissionCutsceneActor(self))
 	{
@@ -2720,65 +2630,16 @@ void SP_NPC_spawner(gentity_t* self)
 		return;
 	}
 
-	if (level.gametype == GT_SINGLE_PLAYER && !g_allowNPC.integer) //singleplayer npcs turned off
+	// (Missions, DH 2026-12-10: every NPC of the map spawns, as in SP - g_allowNPC 0 kept only the ones a script or a
+	// counter needs, 39 of kejim_post's 128, half the level was empty. That g_allowNPC 0 stood in his MP profile.)
+	if (level.gametype != GT_SINGLE_PLAYER) //not single player so no npcs
 	{
-		// exceptions so scripts can run
-		if (!needed && !(Q_stricmp(self->NPC_type, "ImpOfficer") == 0
-			|| Q_stricmp(self->NPC_type, "ImpOfficer2") == 0
-			|| Q_stricmp(self->NPC_type, "ImpCommander") == 0
-			|| Q_stricmp(self->NPC_type, "Imperial") == 0
-			|| Q_stricmp(self->NPC_type, "Imperial2") == 0
-			|| Q_stricmp(self->NPC_type, "ImperialJK2") == 0
-			|| Q_stricmp(self->NPC_type, "kyle") == 0
-			|| Q_stricmp(self->NPC_type, "Kyle2") == 0
-			|| Q_stricmp(self->NPC_type, "Kyle_boss") == 0
-			|| Q_stricmp(self->NPC_type, "KyleJK2") == 0
-			|| Q_stricmp(self->NPC_type, "KyleJK2noforce") == 0
-			|| Q_stricmp(self->NPC_type, "Kyle_JKA") == 0
-			|| Q_stricmp(self->NPC_type, "outcast_jedi") == 0
-			|| Q_stricmp(self->NPC_type, "Player") == 0
-			|| Q_stricmp(self->NPC_type, "Player1") == 0
-			|| Q_stricmp(self->NPC_type, "Player2") == 0
-			|| Q_stricmp(self->NPC_type, "Player3") == 0
-			|| Q_stricmp(self->NPC_type, "Jan") == 0
-			|| Q_stricmp(self->NPC_type, "Jan2") == 0
-			|| Q_stricmp(self->NPC_type, "JanJK2") == 0
-			|| Q_stricmp(self->NPC_type, "sand_creature") == 0
-			|| Q_stricmp(self->NPC_type, "sand_creature_fast") == 0
-			|| Q_stricmp(self->NPC_type, "mutant_rancor") == 0
-			|| Q_stricmp(self->NPC_type, "wampa") == 0
-			|| Q_stricmp(self->NPC_type, "Prisoner") == 0
-			|| Q_stricmp(self->NPC_type, "Prisoner2") == 0
-			|| Q_stricmp(self->NPC_type, "Prisoner3") == 0
-			|| Q_stricmp(self->NPC_type, "rancor") == 0
-			|| Q_stricmp(self->NPC_type, "rancor2") == 0
-			|| Q_stricmp(self->NPC_type, "probe") == 0
-			|| Q_stricmp(self->NPC_type, "mark1") == 0
-			|| Q_stricmp(self->NPC_type, "mark2") == 0
-			|| Q_stricmp(self->NPC_type, "Luke") == 0
-			|| Q_stricmp(self->NPC_type, "LukeJK2") == 0
-			|| Q_stricmp(self->NPC_type, "lannik_racto") == 0
-			|| Q_stricmp(self->NPC_type, "interrogator") == 0
-			|| Q_stricmp(self->NPC_type, "gonk") == 0
-			|| Q_stricmp(self->NPC_type, "gonk2") == 0
-			|| Q_stricmp(self->NPC_type, "wampa") == 0))
-		{
-			self->think = G_FreeEntity;
-			self->nextthink = level.time;
-			return;
-		}
+		self->think = G_FreeEntity;
+		self->nextthink = level.time;
+		return;
 	}
-	else
-	{
-		if (level.gametype != GT_SINGLE_PLAYER) //not single player so no npcs
-		{
-			self->think = G_FreeEntity;
-			self->nextthink = level.time;
-			return;
-		}
-		// (2026-11-25, Jace: the per-map NPC bans here - t1_fatal, t3_hevil, vjun3, t3_rift, t1_rail, t1_sour, t2_rouge,
-		// t3_byss - were old crash workarounds for problems that no longer exist: gone, every NPC of the map spawns)
-	}
+	// (2026-11-25, Jace: the per-map NPC bans here - t1_fatal, t3_hevil, vjun3, t3_rift, t1_rail, t1_sour, t2_rouge,
+	// t3_byss - were old crash workarounds for problems that no longer exist: gone, every NPC of the map spawns)
 
 	if (!self->fullName || !self->fullName[0])
 	{
