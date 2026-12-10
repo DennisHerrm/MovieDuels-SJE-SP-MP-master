@@ -99,6 +99,12 @@ qboolean PM_SaberStanceAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -402,6 +408,12 @@ qboolean PM_InSaberStandAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -2552,6 +2564,12 @@ qboolean PM_StandingAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -2588,6 +2606,12 @@ qboolean PM_StandingAtReadyAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -8699,6 +8723,12 @@ qboolean manual_saberreadyanim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
