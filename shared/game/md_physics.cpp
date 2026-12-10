@@ -875,7 +875,8 @@ int MDP_AddBox(const int ent, const float origin[3], const float angles[3], cons
 	settings.mAllowDynamicOrKinematic = true;
 	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
 	settings.mMassPropertiesOverride.mMass = mass > 1.0f ? mass : 1.0f;
-	settings.mFriction = 0.6f;
+	settings.mFriction = 0.9f; // (DH 2026-12-10: with the floor's 0.7 that is 0.79 - a crate 48 wide, 64 tall thrown upright
+	// tips over when it lands sliding instead of sliding on; a box tips once the friction is over its width / height)
 	settings.mRestitution = 0.15f;
 	settings.mLinearDamping = 0.05f;
 	settings.mAngularDamping = 0.1f;
