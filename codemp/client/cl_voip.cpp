@@ -1304,11 +1304,25 @@ static void CL_VoipOpenCapture(void)
 	{
 		if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
 		{
-			Com_Printf(S_COLOR_YELLOW "Voice chat: no audio (%s)\n", SDL_GetError());
+			Com_DPrintf("Voice chat: no audio (%s)\n", SDL_GetError()); // (DH 2026-12-10: developer only)
 			voip.devRetryTime = cls.realtime + 10000;
 			return;
 		}
 		voip.sdlAudioStarted = qtrue;
+	}
+	// (DH 2026-12-10) Is there a recording device at all? SDL keeps that list itself (Windows tells it when one is plugged
+	// in or out), so asking costs nothing. Opening a device when there is none made Windows search for one, on this
+	// thread, for up to a few seconds: the game stood still (0 - 1 fps) every time it looked again. Now it only looks
+	// at the list until a microphone is there.
+	if (SDL_GetNumAudioDevices(1) <= 0)
+	{
+		if (!voip.devFailPrinted)
+		{
+			Com_DPrintf("Voice chat: no microphone connected\n");
+			voip.devFailPrinted = qtrue;
+		}
+		voip.devRetryTime = cls.realtime + 2000;
+		return;
 	}
 	SDL_AudioSpec want = {};
 	SDL_AudioSpec have = {};
@@ -1321,12 +1335,14 @@ static void CL_VoipOpenCapture(void)
 	voip.dev = SDL_OpenAudioDevice(name, 1, &want, &have, 0); // SDL converts to what we asked for
 	if (!voip.dev)
 	{
+		// (DH 2026-12-10) no microphone (off, unplugged, no device): the game goes on with its normal sound and the
+		// other players' voices, quietly - the reason is told with developer 1 only, and it is looked for again now and then
 		if (!voip.devFailPrinted)
 		{
-			Com_Printf(S_COLOR_YELLOW "Voice chat: the microphone could not be opened (%s)\n", SDL_GetError());
+			Com_DPrintf("Voice chat: no microphone (%s)\n", SDL_GetError());
 			voip.devFailPrinted = qtrue;
 		}
-		voip.devRetryTime = cls.realtime + 5000;
+		voip.devRetryTime = cls.realtime + 60000; // (a device that is there but will not open: not tried again so soon)
 		return;
 	}
 	voip.devFailPrinted = qfalse;
@@ -1338,6 +1354,16 @@ static void CL_VoipReadCapture(void)
 {
 	if (!voip.dev)
 	{
+		return;
+	}
+	// (DH 2026-12-10) the microphone was switched off or unplugged: Windows removes it and SDL stops the device for good
+	// - nothing more came in, also after it was switched on again (only a new map, which opens it again, brought the
+	// voice back). Closed here; CL_VoipOpenCapture looks for one again (SDL's device list, every 2 s).
+	if (SDL_GetAudioDeviceStatus(voip.dev) == SDL_AUDIO_STOPPED)
+	{
+		Com_DPrintf("Voice chat: the microphone is gone\n");
+		CL_VoipCloseCapture();
+		voip.devRetryTime = cls.realtime + 2000;
 		return;
 	}
 	static float buf[VOIP_BLOCK * 16];

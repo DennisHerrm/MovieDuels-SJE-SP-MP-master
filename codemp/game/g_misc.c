@@ -5368,7 +5368,9 @@ his commands (G_MiscCameraPlayerCmd; SP's camera_aim asked the one player's keys
 // at full volume. Here his ears are at the camera meanwhile, so it is played to him alone and from nowhere.)
 static void camera_sound(const gentity_t* player, const int soundIndex)
 {
-	gentity_t* te = G_TempEntity(player->r.currentOrigin, EV_GLOBAL_SOUND);
+	vec3_t org;
+	VectorCopy(player->r.currentOrigin, org); // (G_TempEntity takes a non-const origin, C4090)
+	gentity_t* te = G_TempEntity(org, EV_GLOBAL_SOUND);
 
 	te->s.eventParm = soundIndex;
 	te->r.svFlags |= SVF_BROADCAST | SVF_SINGLECLIENT;

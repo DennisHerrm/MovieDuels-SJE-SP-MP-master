@@ -7410,7 +7410,7 @@ static void CG_PlayerSprites(const centity_t* cent)
 	// third person camera sits right behind his head, the icon would fill the middle of the screen; the list on the
 	// left shows him)
 	if (cent->vChatTime > cg.time
-		|| cent->currentState.eType != ET_NPC && cent->currentState.number != cg.snap->ps.clientNum
+		|| cent->currentState.eType != ET_NPC && cg.snap && cent->currentState.number != cg.snap->ps.clientNum
 		&& CG_VoipSpeaking(cent->currentState.number))
 	{
 		CG_PlayerFloatSprite(cent, cgs.media.vchatShader);

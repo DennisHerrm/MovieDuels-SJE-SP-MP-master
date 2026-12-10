@@ -2377,10 +2377,7 @@ void UI_LoadMenus(const char* menuFile, const qboolean reset)
 	Com_Printf("-------------------------- Lightsaber ---------------------------\n");
 	Com_Printf("---------- An elegant weapon for a more civilized age -----------\n");
 	Com_Printf("-----------------------------------------------------------------\n");
-
-	//Com_Printf("------Type (seta cl_noprint 0) to see text------\n");	//
-	//Com_Printf("------Type (helpdebug) to open debug command list------\n");
-	//Com_Printf("------Type (Adminlogin <password>) to log in as admin------\n");
+	Com_Printf("---------Type (Adminlogin <password>) to log in as admin---------\n"); // (2026-12-10: the other two are for admins only, g_cmds.c Admin_PrintHelp)
 
 	trap->PC_FreeSource(handle);
 

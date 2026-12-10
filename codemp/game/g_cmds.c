@@ -3415,7 +3415,7 @@ static void Admin_CleanText(char* text)
 	Q_strstrip(text, "\"\n\r;%", "'    ");
 }
 
-static void Admin_PrintHelp(const gentity_t* ent)
+void Admin_PrintHelp(const gentity_t* ent)
 {
 	trap->SendServerCommand(ent - g_entities, "print \""
 		"^3Admin commands (^7Adminmenu^3 opens the admin menu):\n"
@@ -3428,7 +3428,11 @@ static void Admin_PrintHelp(const gentity_t* ent)
 		"^7Adminstatus ^5- players, IPs, admins and mutes\n"
 		"^7Adminnoclip   Admingoto <player>   Adminbring <player>\n"
 		"^7Adminchangemap <gametype number> <map>\n"
-		"^7Adminnpc spawn <NPC> / kill ^5- with g_cheatoverride 1\n\"");
+		"^7Adminnpc spawn <NPC> / kill ^5- with g_cheatoverride 1\n"
+		// (2026-12-10: these were printed to everybody by the ui at start-up, ui_main.c; now admins only)
+		"------Type (seta cl_noprint 0) to see text------\n"
+		"------Type (helpdebug) to open debug command list------\n"
+		"------Type (Adminlogin <password>) to log in as admin------\n\"");
 }
 
 // "Adminban <player> [time] [reason]"

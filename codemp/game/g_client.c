@@ -3942,8 +3942,10 @@ qboolean client_userinfo_changed(const int clientNum)
 		if (G_AdminLoginLocked(client->sess.IP) <= 0)
 		{
 			G_AdminLoginGood(client->sess.IP);
+			extern void Admin_PrintHelp(const gentity_t* ent); // g_cmds.c
 			ent->client->pers.iamanadmin = 1;
 			ent->r.svFlags |= SVF_ADMIN;
+			Admin_PrintHelp(ent); // the admin help and commands go to him only (2026-12-10)
 			strcpy(ent->client->pers.login, g_adminlogin_saying.string);
 			strcpy(ent->client->pers.logout, g_adminlogout_saying.string);
 		}
