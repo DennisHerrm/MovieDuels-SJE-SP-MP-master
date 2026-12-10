@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this file holds commands that can be executed by the server console, but not remote clients
 
 #include "g_local.h"
+#include "g_nav.h"	// (missionents npc: the waypoint net)
 
 /*
 ==============================================================================
@@ -1896,6 +1897,26 @@ static void Svcmd_MissionEnts_f(void)
 				goal->classname ? goal->classname : "?", goal->targetname ? goal->targetname : "", goal->r.currentOrigin[0],
 				goal->r.currentOrigin[1], goal->r.currentOrigin[2], ent->NPC->goalRadius,
 				Distance(goal->r.currentOrigin, ps->origin));
+			// the waypoint net (NAVNEW_MoveToGoal): his node and the goal's, the nearest ones now, the path between them
+			const int nearMe = trap->Nav_GetNearestNode((sharedEntity_t*)ent, ent->waypoint, NF_CLEAR_PATH, WAYPOINT_NONE);
+			const int nearGoal = goal->client ? trap->Nav_GetNearestNode((sharedEntity_t*)goal, goal->waypoint, NF_CLEAR_PATH, WAYPOINT_NONE)
+				: trap->Nav_GetNearestNode((sharedEntity_t*)goal, WAYPOINT_NONE, 0, WAYPOINT_NONE);	// (the clear-path test, also
+			// the one from its last node, needs a client: a navgoal crashed it)
+			vec3_t at = { 0 };
+			trap->Print("     nav: %i nodes  his node %i (nearest %i", trap->Nav_GetNumNodes(), ent->waypoint, nearMe);
+			if (nearMe >= 0)
+			{
+				trap->Nav_GetNodePosition(nearMe, at);
+				trap->Print(" at %.0f %.0f %.0f, %i edges", at[0], at[1], at[2], trap->Nav_GetNodeNumEdges(nearMe));
+			}
+			trap->Print(")  goal node %i (nearest %i", goal->waypoint, nearGoal);
+			if (nearGoal >= 0)
+			{
+				trap->Nav_GetNodePosition(nearGoal, at);
+				trap->Print(" at %.0f %.0f %.0f", at[0], at[1], at[2]);
+			}
+			trap->Print(")  path cost %i  no-node wait %i / %i ms\n", nearMe >= 0 && nearGoal >= 0 ? trap->Nav_GetPathCost(nearMe, nearGoal) : -1,
+				ent->noWaypointTime - level.time, goal->noWaypointTime - level.time);
 		}
 		trap->Print("     waiting for:");
 		for (int i = 0; i < NUM_TIDS; i++)
