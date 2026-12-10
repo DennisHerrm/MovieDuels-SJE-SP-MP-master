@@ -1672,11 +1672,12 @@ static void Svcmd_MissionEnts_f(void)
 			trap->Argv(3, dmgArg, sizeof dmgArg);
 			trap->Argv(4, modArg, sizeof modArg);
 			// (a player is hurt by the world: from a team mate the missions' friendly fire rule would stop it)
-			// ("kill": through any protection - a player who has not moved since his spawn is still invulnerable)
+			// ("kill": through any protection - the god cheat, a script's invincibility; "sniper" / "saber": that kind of hit)
 			gentity_t* attacker = num < MAX_CLIENTS ? &g_entities[ENTITYNUM_WORLD] : who;
 			const qboolean kill = !Q_stricmp(modArg, "kill") ? qtrue : qfalse;
 			G_Damage(ent, attacker, attacker, NULL, NULL, atoi(dmgArg), kill ? DAMAGE_NO_PROTECTION : 0,
-				kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER : MOD_UNKNOWN);
+				kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER
+				: !Q_stricmp(modArg, "saber") ? MOD_SABER : MOD_UNKNOWN);
 		}
 		else if (!Q_stricmp(arg, "touch"))
 		{
