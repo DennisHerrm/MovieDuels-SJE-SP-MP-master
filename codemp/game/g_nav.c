@@ -1090,6 +1090,20 @@ qboolean NAV_AvoidCollision(gentity_t* self, gentity_t* goal, navInfo_t* info)
 	return qtrue;
 }
 
+// a door standing open, not moving: its open place is pos1 for a START_OPEN door (SP_func_door swaps them), else pos2.
+// Its panel can still be in the way of an NPC's straight line to the next waypoint (he brushes the edge of it), but
+// the doorway is open: that must not mark the edge failed. ns_starpad (DH 2026-12-10): the cockpit doors start open
+// and are used only by the end cinematic; Lando inside_ship3 -> t164 grazed one panel, the edge through the doorway
+// was failed for good and he never found his way back in to the console (inside_ship4), so the fuel panels stayed off.
+static qboolean NAV_DoorStandsOpen(const gentity_t* door)
+{
+	if (door->spawnflags & 1)
+	{
+		return door->moverState == MOVER_POS1 ? qtrue : qfalse;
+	}
+	return door->moverState == MOVER_POS2 ? qtrue : qfalse;
+}
+
 /*
 -------------------------
 NAV_TestBestNode
@@ -1174,7 +1188,8 @@ int NAV_TestBestNode(const gentity_t* self, const int startID, const int endID, 
 			{
 				//a locked door!
 				//path is blocked by a locked door, mark it as such if instructed to do so
-				if (failEdge)
+				// (not one standing open: the way through it is free, we only brush its panel - NAV_DoorStandsOpen)
+				if (failEdge && !NAV_DoorStandsOpen(blocker))
 				{
 					trap->Nav_AddFailedEdge(self->s.number, startID, endID);
 				}
