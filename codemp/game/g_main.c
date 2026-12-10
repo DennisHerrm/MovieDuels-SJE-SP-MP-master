@@ -4833,10 +4833,13 @@ void G_RunFrame(const int levelTime)
 
 	if (level.gametype == GT_SINGLE_PLAYER) // (DH 2026-11-02: also at g_allowNPC 0, the needed NPCs walk)
 	{
-		if (d_altRoutes.integer)
-		{
-			trap->Nav_CheckAllFailedEdges();
-		}
+		// Missions: blocked edges are checked again always, not only at d_altRoutes (DH 2026-12-10). An edge through a
+		// door locked at map load (CheckBlockedEdges) or one a door / breakable / usable blocked (NAV_TestBestNode) kept
+		// Q3_INFINITE for good otherwise - kejim_post: Jan never got to control_booth1 through tripmines_door2 (nodes 3-5)
+		// even with that door standing open. CheckFailedEdge frees such an edge once nothing blocks it or the door in the
+		// way is one an NPC may open (G_EntIsUnlockedDoor) - a door behind a player-only switch stays blocked until the
+		// switch unlocks it.
+		trap->Nav_CheckAllFailedEdges();
 		trap->Nav_ClearCheckedNodes();
 
 		//remember last waypoint, clear current one
