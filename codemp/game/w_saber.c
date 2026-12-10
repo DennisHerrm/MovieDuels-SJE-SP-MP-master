@@ -10808,6 +10808,7 @@ qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 			hit_ent->client->ps.pm_flags |= PMF_JUMP_HELD;
 			hit_ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
 			hit_ent->client->ps.fd.forceJumpZStart = hit_ent->client->ps.origin[2];
+			hit_ent->client->spJumpZStart = hit_ent->client->ps.origin[2]; // (SP: jumpZStart; g_missionSPFall)
 			hit_ent->client->ps.velocity[2] = JUMP_VELOCITY;
 			G_AddEvent(hit_ent, EV_JUMP, 0);
 			WP_BlockPointsDrain(hit_ent, FATIGUE_BP_ABSORB);
@@ -11431,7 +11432,9 @@ static void G_KickSomeMofos(gentity_t* ent)
 		{
 		case BOTH_A7_SOULCAL:
 			kick_push = flrand(150.0f, 250.0f);
-			if (elapsed_time >= 1400 && elapsed_time <= 1500)
+			// (a style's own staff kata that stands in place - Starkiller's - has no kick at Raven's time)
+			if (elapsed_time >= 1400 && elapsed_time <= 1500
+				&& !BG_StaffKataInPlace(G_EntAnims(ent), ent->client->ps.legsAnim))
 			{
 				//right leg
 				do_kick = qtrue;

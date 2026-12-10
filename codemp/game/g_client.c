@@ -5741,6 +5741,11 @@ void ClientSpawn(gentity_t* ent)
 			spawnPoint = SelectSPSpawnPoint(spawn_origin, spawn_angles);
 			G_MissionSpreadSpawn(ent, spawnPoint, spawn_origin);
 		}
+		{
+			// (who comes into a mission under way starts with the others, not at the map's start: g_ICARUScb.c)
+			extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
+			G_MissionSpawnBesideTeam(ent, spawn_origin, spawn_angles);
+		}
 		goto spawn_done;
 	}
 
@@ -8346,12 +8351,28 @@ spawn_done:
 		client->playerTeam = ent->s.teamowner = NPCTEAM_PLAYER;
 		client->enemyTeam = NPCTEAM_ENEMY;
 	}
+	{
+		// (Missions: on the dark side he is nobody's friend, as SP G_CheckPlayerDarkSide: g_ICARUScb.c)
+		extern void G_MissionDarkSidePlayer(gentity_t * ent);
+		G_MissionDarkSidePlayer(ent);
+	}
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
-		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout)
+		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout).
+		// Not if the map starts again for him (its first player came late): it waits for his spawn in that start.
 		extern void G_MissionApplyLoadout(gentity_t * ent);
-		G_MissionApplyLoadout(ent);
+		extern qboolean G_MissionLateStart(const gentity_t * ent);
+		if (!G_MissionLateStart(ent))
+		{
+			G_MissionApplyLoadout(ent);
+		}
+		else
+		{
+			// (the frame or two until that restart: nothing of the map as it is now hurts him - ns_hideout's start spot
+			// is over the crusher by then, he died in the client frame below)
+			ent->takedamage = qfalse;
+		}
 	}
 
 	// run a client frame to drop exactly to the floor,
@@ -8468,6 +8489,7 @@ void ClientDisconnect(const int clientNum)
 		return;
 	}
 
+	G_ClearViewEntity(ent); // (a droid he steered goes on by itself)
 	G_ForgetAlertOwner(ent); // JA:R fix: drop this client's alerts before the slot is reused
 	{
 		// DH 2026-12-04: the cut-off parts that name him (their sight event, LimbThink) forget him - a new client in this

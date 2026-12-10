@@ -82,20 +82,42 @@ extern void ScalePlayer(gentity_t* self, int scale);
 
 extern void SP_item_security_key(gentity_t* self);
 
-static void G_DropKey(gentity_t* self)
+// A key carrier's key as a thing to pick up, lying where he was (Missions). SP drops it when he is killed with the
+// sniper shot (player_die): his body may be gone then, and the key would go with it. Here it is also what is left
+// when a dead carrier's body goes any other way before a player has taken the key from it (G_FreeEntity). (This
+// stood here unused, and made the dead man himself into the key instead of the new entity.)
+void G_DropKey(gentity_t* self)
 {
-	//drop whatever security key I was holding
+	trace_t tr;
+	vec3_t org, down;
+
+	if (!self->message || !self->message[0])
+	{
+		return;
+	}
+
+	VectorCopy(self->client ? self->client->ps.origin : self->r.currentOrigin, org);
+	VectorCopy(org, down);
+	down[2] -= 4096.0f;
+	trap->Trace(&tr, org, NULL, NULL, down, self->s.number, MASK_SOLID, qfalse, 0, 0);
+	if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
+	{
+		VectorCopy(tr.endpos, org);
+		org[2] += 16.0f;
+	}
+
+	//drop whatever security key I was holding ("goodie" = a supply key, key_touch)
 	gentity_t* dropped = G_Spawn();
 
-	G_SetOrigin(dropped, self->client->ps.origin);
-
-	//set up the ent
-	SP_item_security_key(self);
-
-	//Don't throw the key
-	VectorClear(dropped->s.pos.trDelta);
+	dropped->classname = "item_security_key";
 	dropped->message = self->message;
 	self->message = NULL;
+	VectorCopy(org, dropped->s.origin);
+
+	//set up the ent
+	SP_item_security_key(dropped);
+	G_SetOrigin(dropped, org);
+	trap->LinkEntity((sharedEntity_t*)dropped);
 }
 
 void ObjectDie(gentity_t* self, gentity_t* attacker)
@@ -2981,7 +3003,8 @@ static void G_BroadcastObit(gentity_t* self, const gentity_t* inflictor, const g
 	const int was_in_vehicle, const qboolean was_jedi_master)
 {
 	// broadcast the death event to everyone
-	if (self->s.eType != ET_NPC && !g_noPDuelCheck)
+	// (only for a player: an NPC a script has removed is ET_INVISIBLE, not ET_NPC, until it is freed)
+	if (self->s.number < MAX_CLIENTS && self->s.eType != ET_NPC && !g_noPDuelCheck)
 	{
 		gentity_t* ent = G_TempEntity(self->r.currentOrigin, EV_OBITUARY);
 		ent->s.eventParm = means_of_death;
@@ -3823,7 +3846,9 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	}
 
 	// broadcast the death event to everyone
-	if (self->s.eType != ET_NPC && !g_noPDuelCheck)
+	// (only for a player: an NPC a script has removed is ET_INVISIBLE, not ET_NPC, until it is freed -
+	// its obituary made every client leave with "CG_Obituary: target out of range")
+	if (self->s.number < MAX_CLIENTS && self->s.eType != ET_NPC && !g_noPDuelCheck)
 	{
 		gentity_t* ent = G_TempEntity(self->r.currentOrigin, EV_OBITUARY);
 		ent->s.eventParm = means_of_death;
@@ -4048,6 +4073,12 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	if (!(contents & CONTENTS_NODROP) && !self->client->ps.fallingToDeath && self->client->NPC_class != CLASS_GALAKMECH)
 	{
 		TossClientItems(self);
+	}
+
+	if (means_of_death == MOD_DISRUPTOR_SNIPER && self->s.eType == ET_NPC && self->message
+		&& level.gametype == GT_SINGLE_PLAYER)
+	{
+		G_DropKey(self); // SP: a key carrier killed with the sniper shot drops his key
 	}
 	else
 	{

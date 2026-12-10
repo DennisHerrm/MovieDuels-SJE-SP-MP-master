@@ -160,6 +160,8 @@ sharedBuffer_t gSharedBuffer;
 void WP_SaberLoadParms();
 void BG_VehicleLoadParms(void);
 
+extern void INV_KeysReset(void);
+
 static void G_CacheGametype(void)
 {
 	// check some things
@@ -181,6 +183,9 @@ static void G_CacheGametype(void)
 	}
 	else
 		level.gametype = atoi(g_gametype.string);
+
+	bg_shotClip = level.gametype == GT_SINGLE_PLAYER ? CONTENTS_SHOTCLIP : 0; // SP's MASK_SHOT (bg_public.h)
+	bg_opaqueMask = level.gametype == GT_SINGLE_PLAYER ? MASK_OPAQUE_SP : MASK_OPAQUE_BASE; // SP's MASK_OPAQUE
 
 	trap->Cvar_Set("g_gametype", va("%i", level.gametype));
 	trap->Cvar_Update(&g_gametype);
@@ -574,6 +579,8 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	G_LogWeaponInit();
 
 	G_CacheGametype();
+
+	INV_KeysReset(); // (Missions) no key comes along from the map before, as in SP
 
 	G_InitWorldSession();
 
@@ -5470,10 +5477,15 @@ static int G_ICARUS_PlaySound(void)
 	return Q3_PlaySound(sharedMem->taskID, sharedMem->entID, sharedMem->name, sharedMem->channel);
 }
 
+// The engine hands a script command's text over in the one shared buffer. What a command does can start another script
+// at once (the use script of a used entity, an NPC's anger script), and the first get() or set() of that script puts its
+// own text into the same buffer. So set, use, kill and remove work on a copy. (kejim_base: use( "dangerblocks" ) reached
+// the first of 90 floor blocks only - that block's script asked for a variable, and the name was gone for the other 89.
+// SP passes pointers and never had this.)
 static qboolean G_ICARUS_Set(void)
 {
-	const T_G_ICARUS_SET* sharedMem = &gSharedBuffer.set;
-	return Q3_Set(sharedMem->taskID, sharedMem->entID, sharedMem->type_name, sharedMem->data);
+	const T_G_ICARUS_SET command = gSharedBuffer.set;
+	return Q3_Set(command.taskID, command.entID, command.type_name, command.data);
 }
 
 static void G_ICARUS_Lerp2Pos(void)
@@ -5515,20 +5527,20 @@ static void G_ICARUS_Lerp2End(void)
 
 static void G_ICARUS_Use(void)
 {
-	const T_G_ICARUS_USE* sharedMem = &gSharedBuffer.use;
-	Q3_Use(sharedMem->entID, sharedMem->target);
+	const T_G_ICARUS_USE command = gSharedBuffer.use; // (a copy, see G_ICARUS_Set)
+	Q3_Use(command.entID, command.target);
 }
 
 static void G_ICARUS_Kill(void)
 {
-	const T_G_ICARUS_KILL* sharedMem = &gSharedBuffer.kill;
-	Q3_Kill(sharedMem->entID, sharedMem->name);
+	const T_G_ICARUS_KILL command = gSharedBuffer.kill; // (a copy, see G_ICARUS_Set)
+	Q3_Kill(command.entID, command.name);
 }
 
 static void G_ICARUS_Remove(void)
 {
-	const T_G_ICARUS_REMOVE* sharedMem = &gSharedBuffer.remove;
-	Q3_Remove(sharedMem->entID, sharedMem->name);
+	const T_G_ICARUS_REMOVE command = gSharedBuffer.remove; // (a copy, see G_ICARUS_Set)
+	Q3_Remove(command.entID, command.name);
 }
 
 static void G_ICARUS_Play(void)

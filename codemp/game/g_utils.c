@@ -1402,6 +1402,8 @@ extern qboolean EjectAll(Vehicle_t* p_veh);
 
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
+extern void G_DropKey(gentity_t* self);
+
 void G_FreeEntity(gentity_t* ed)
 {
 	if (ed->isSaberEntity)
@@ -1416,6 +1418,13 @@ void G_FreeEntity(gentity_t* ed)
 	if (ed->client && ed->NPC && ed->client->NPC_class == CLASS_VEHICLE && ed->m_pVehicle && ed->m_pVehicle->m_pPilot)
 	{
 		EjectAll(ed->m_pVehicle);
+	}
+
+	// Missions: a dead key carrier whose body goes before a player took the key from it (disintegrated, cleared away)
+	// leaves the key where he was - without it the Mission could not go on.
+	if (ed->message && ed->client && ed->s.eType == ET_NPC && ed->health <= 0 && level.gametype == GT_SINGLE_PLAYER)
+	{
+		G_DropKey(ed);
 	}
 
 	trap->UnlinkEntity((sharedEntity_t*)ed); // unlink from world
@@ -1660,6 +1669,19 @@ void g_kill_box(gentity_t* ent)
 
 		if (ent->r.ownerNum == hit->s.number)
 			continue;
+
+		// As SP: an NPC that spawns or is moved kills nothing that is dead already and nothing that is not
+		// solid, and a player does not kill an NPC a script has hidden. Without this a spawning NPC killed
+		// the stand-in a cutscene script had just removed (ns_streets, cinematic 16).
+		if (ent->s.eType == ET_NPC)
+		{
+			if (hit->health <= 0 || !(hit->r.contents & CONTENTS_BODY))
+				continue;
+		}
+		else if (hit->s.number >= MAX_CLIENTS && !(hit->r.contents & ent->r.contents))
+		{
+			continue;
+		}
 
 		G_Damage(hit, ent, ent, NULL, NULL,
 			100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
@@ -2696,6 +2718,33 @@ qboolean G_CheckInSolid(gentity_t* self, const qboolean fix)
 	// First trace (your original logic)
 	trap->Trace(&tr, self->r.currentOrigin, mins, self->r.maxs, end,
 		self->s.number, self->clipmask, qfalse, 0, 0);
+
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// A Mission: SP's check. Who starts in something solid stays where the map put him, and only one who hangs
+		// above the floor is set down on it. The nudging below takes whoever stands against his desk or a wall off
+		// his place: the jailer of doom_detention stood 15 units beside his controls, never got to them (his goal
+		// there is 4 units wide), and the cells stayed shut after the mind trick.
+		if (tr.allsolid || tr.startsolid)
+		{
+			return qtrue;
+		}
+		if (tr.fraction < 1.0f)
+		{
+			if (fix)
+			{
+				vec3_t neworg = { 0 };
+
+				VectorCopy(tr.endpos, neworg);
+				neworg[2] -= self->r.mins[2];
+				G_SetOrigin(self, neworg);
+				trap->LinkEntity((sharedEntity_t*)self);
+				return G_CheckInSolid(self, qfalse);
+			}
+			return qtrue;
+		}
+		return qfalse;
+	}
 
 	if (!tr.allsolid && !tr.startsolid && tr.fraction == 1.0f)
 	{

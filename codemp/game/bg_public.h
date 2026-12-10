@@ -463,6 +463,7 @@ typedef struct animation_s {
 // the animation style's own version of an anim (bg_panimate.c; animStyle_t above)
 int BG_StyleAnim(int animStyle, const animation_t* animations, int anim);
 animation_t* BG_StyledAnims(animation_t* animations, int animStyle); // a style's copy of the Master set (2026-11-22)
+qboolean BG_StaffKataInPlace(const animation_t* animations, int legsAnim); // a style's own staff kata without JKA's push / jump / kick / roll
 qboolean BG_IsHumanoidAnims(const animation_t* animations);          // the Master set or a style's copy of it
 qboolean BG_StyledAnimIsOwn(const animation_t* animations, int anim); // a style's copy plays its set's own frames for anim (SP G_AnimSetHasOwnVersion)
 void BG_ResetStyledAnims(void);
@@ -1525,8 +1526,30 @@ qboolean	BG_ItemNeedsUse(int gametype, const entityState_t* ent);
 #define	MASK_NPCSOLID			(CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BODY|CONTENTS_TERRAIN)
 #define	MASK_DEADSOLID			(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_TERRAIN)
 #define	MASK_WATER				(CONTENTS_WATER|CONTENTS_LAVA|CONTENTS_SLIME)
-#define	MASK_OPAQUE				(CONTENTS_SOLID|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
-#define	MASK_SHOT				(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
+#define	MASK_OPAQUE_BASE		(CONTENTS_SOLID|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
+#define	MASK_OPAQUE_SP			(CONTENTS_OPAQUE|CONTENTS_SLIME|CONTENTS_LAVA|CONTENTS_TERRAIN)
+#if defined(_GAME) || defined(_CGAME)
+// SP's MASK_OPAQUE is what cannot be seen through (CONTENTS_OPAQUE), MP's is what is solid: on an SP map nobody saw
+// through a pane of glass or a force field - a guard behind a window never noticed the player, and the mind trick
+// did not reach the jailer of doom_detention behind his pane. bg_opaqueMask is SP's mask on a Mission and MP's in
+// every other gametype (bg_misc.c; set by G_CacheGametype and CG_ParseServerinfo).
+extern int bg_opaqueMask;
+#define	MASK_OPAQUE				bg_opaqueMask
+#else
+#define	MASK_OPAQUE				MASK_OPAQUE_BASE
+#endif
+#define	MASK_SHOT_BASE		(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_TERRAIN)
+#if defined(_GAME) || defined(_CGAME)
+// SP's MASK_SHOT has CONTENTS_SHOTCLIP and MP's never had it: on an SP map a shot went through the force fields of
+// doom_shields and doom_comm and through the shot-only clip brushes, and whatever "can only be shot" (a breakable
+// model that is not solid, the TIE fighters of doom_detention) could not be hit at all. bg_shotClip is
+// CONTENTS_SHOTCLIP on a Mission and 0 in every other gametype (bg_misc.c; set by G_CacheGametype and
+// CG_ParseServerinfo). The engine keeps the plain mask and leaves the bit out when it compares (sv_world.cpp).
+extern int bg_shotClip;
+#define	MASK_SHOT				(MASK_SHOT_BASE|bg_shotClip)
+#else
+#define	MASK_SHOT				MASK_SHOT_BASE
+#endif
 
 // ET_FX States (stored in model_index2)
 

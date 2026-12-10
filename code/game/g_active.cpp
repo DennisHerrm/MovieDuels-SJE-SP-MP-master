@@ -3714,6 +3714,24 @@ extern void Noghri_StickTracenew(gentity_t* self);
 #include "game/combo_root_motion.h"
 extern qboolean ValidAnimFileIndex(int index);
 
+// A style's own staff kata that stands in place (Starkiller's BOTH_A7_SOULCAL_GALEN, a Force Unleashed combo,
+// 09.12.2026): JKA's push forward, its jump, its kick and its roll out are timed for Raven's clip and have nothing to
+// go with in this one. (A style's copy of the Master set plays NAME_<SET>'s frames for NAME.)
+static qboolean G_StaffKataInPlace(const gentity_t* ent)
+{
+	const gclient_t* client = ent->client;
+	if (!client || client->ps.legsAnim != BOTH_A7_SOULCAL || !ValidAnimFileIndex(client->clientInfo.animFileIndex))
+	{
+		return qfalse;
+	}
+	const animation_t* anims = level.knownAnimFileSets[client->clientInfo.animFileIndex].animations;
+	return anims[BOTH_A7_SOULCAL_GALEN].numFrames > 0
+		&& anims[BOTH_A7_SOULCAL].numFrames == anims[BOTH_A7_SOULCAL_GALEN].numFrames
+		&& anims[BOTH_A7_SOULCAL].firstFrame == anims[BOTH_A7_SOULCAL_GALEN].firstFrame
+		? qtrue
+		: qfalse;
+}
+
 // The BF2 combo specials (a style's own BOTH_A1/A2/A3_SPECIAL, 07.12.2026): the clips hold the body in place where the
 // original travelled. Move the body by the clip's own table (combo_root_motion.h, per animation frame) instead of
 // JKA's fixed pushes, which are timed for Raven's 2.5 s specials. g_comboRootMotionDebug 1 prints it.
@@ -4124,6 +4142,17 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 	}
 
 	if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
+		&& ent->client->ps.saberMove == LS_STAFF_SOULCAL
+		&& G_StaffKataInPlace(ent))
+	{
+		//a style's own staff kata that stands in place: no push forward, no jump, no roll out of it
+		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		if (ent->NPC)
+		{
+			VectorClear(ent->client->ps.moveDir);
+		}
+	}
+	else if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
 		&& ent->client->ps.saberMove == LS_STAFF_SOULCAL)
 	{
 		//forward spinning staff attack
@@ -4633,7 +4662,8 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			{
 			case BOTH_A7_SOULCAL:
 				kick_push = Q_flrand(150.0f, 250.0f);
-				if (elapsed_time >= 1400 && elapsed_time <= 1500)
+				if (elapsed_time >= 1400 && elapsed_time <= 1500
+					&& !G_StaffKataInPlace(ent)) // (a style's own kata without Raven's kick)
 				{
 					//right leg
 					do_kick = qtrue;

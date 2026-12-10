@@ -250,7 +250,7 @@ static void CG_CheckPlayerstateEvents(const playerState_t* ps, const playerState
 	{
 		cent = &cg_entities[ps->clientNum];
 		cent->currentState.event = ps->externalEvent;
-		cent->currentState.eventParm = ps->externalEventParm;
+		cent->currentState.eventParm = CG_EventParmFromNet(ps->externalEvent, ps->externalEventParm);
 		CG_EntityEvent(cent, cent->lerpOrigin);
 	}
 

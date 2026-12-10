@@ -9726,7 +9726,11 @@ static qboolean CG_TeamColorForEnt(const centity_t* cent, vec4_t colour)
 		{
 			return qfalse;
 		}
-		switch (cent->currentState.teamowner)
+		if (cg_missionDarkSide && cgs.gametype == GT_SINGLE_PLAYER)
+		{
+			c = COLOR_RED; // (as SP's crosshair: "evil player: everyone is red")
+		}
+		else switch (cent->currentState.teamowner)
 		{
 		case NPCTEAM_PLAYER:
 			c = COLOR_GREEN;
@@ -16886,12 +16890,58 @@ static void CG_Draw2D(void)
 		return;
 	}
 
+	// Missions: the closing credits of a campaign (cg_credits.c), as SP over the last shot of its last cutscene and
+	// with nothing of the HUD; when they are over the client leaves for the main menu
+	if (CG_Credits_Active())
+	{
+		if (CG_InServerCamera())
+		{
+			CGCam_DoFade();
+			CG_DrawServerCameraBars();
+		}
+		CG_Credits_Frame();
+		return;
+	}
+
 	// a cutscene (the server-side camera, 2026-11-16, DH): no HUD, crosshair, radar or selection; only the letterbox
 	// bars, center prints and chat
 	if (CG_InServerCamera())
 	{
 		CGCam_DoFade(); // (the cutscene's fades, SJE)
 		CG_DrawServerCameraBars();
+		CG_DrawCenterString();
+		CG_ChatBox_DrawStrings();
+		return;
+	}
+
+	// through another entity's eyes (ps.viewEntity, a droid the player steers): as SP its overlay, and no HUD of his own
+	if (CG_ViewEntityNum())
+	{
+		if (cg_entities[cg.snap->ps.viewEntity].currentState.eType == ET_NPC)
+		{
+			static qhandle_t droidViewShader = 0;
+
+			if (!droidViewShader)
+			{
+				droidViewShader = trap->R_RegisterShaderNoMip("gfx/2d/droid_view");
+			}
+			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, droidViewShader);
+		}
+		else
+		{
+			// a security camera (misc_camera), as SP: its frame, or the broken picture of a destroyed one (the game
+			// draws that one no more, g_misc.c camera_die)
+			static qhandle_t workingCameraShader = 0, brokenCameraShader = 0;
+
+			if (!workingCameraShader)
+			{
+				workingCameraShader = trap->R_RegisterShaderNoMip("gfx/2d/workingCamera");
+				brokenCameraShader = trap->R_RegisterShaderNoMip("gfx/2d/brokenCamera");
+			}
+			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT,
+				cg_entities[cg.snap->ps.viewEntity].currentState.eFlags & EF_NODRAW
+				? brokenCameraShader : workingCameraShader);
+		}
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;

@@ -346,6 +346,38 @@ extern void Boba_SetBolts(const gentity_t* ent);
 void DetermineDodgeMax(const gentity_t* ent);
 extern void Saboteur_Cloak(gentity_t* self);
 
+// a player who is in the game (not just connecting, not a spectator)
+static qboolean NPC_SpawnPlayerInGame(const gentity_t* player)
+{
+	return player->inuse && player->client && player->client->pers.connected == CON_CONNECTED
+		&& player->client->sess.sessionTeam != TEAM_SPECTATOR ? qtrue : qfalse;
+}
+
+// The player a companion follows from its spawn on. SP: the player. Here the one nearest to it; when he dies the follow
+// behaviour looks for another one (NPC_BSFollowLeader_UpdateLeader).
+static gentity_t* NPC_SpawnLeader(const gentity_t* ent)
+{
+	gentity_t* nearest = NULL;
+	float nearestDist = 0;
+
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
+
+		if (NPC_SpawnPlayerInGame(player) && player->health > 0)
+		{
+			const float dist = DistanceSquared(player->r.currentOrigin, ent->r.currentOrigin);
+
+			if (!nearest || dist < nearestDist)
+			{
+				nearest = player;
+				nearestDist = dist;
+			}
+		}
+	}
+	return nearest ? nearest : &g_entities[0];
+}
+
 static void NPC_SetMiscDefaultData(gentity_t* ent)
 {
 	if (ent->spawnflags & SFB_CINEMATIC)
@@ -665,7 +697,7 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	else
 	{
 		ent->NPC->defaultBehavior = BS_FOLLOW_LEADER;
-		ent->client->leader = &g_entities[0]; //player
+		ent->client->leader = NPC_SpawnLeader(ent); //player
 	}
 	break;
 
@@ -2164,6 +2196,8 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	// had been written into this field (NPC_ParseParms; SP keeps it in s.radius), so every sand creature had a turf of
 	// its own height, 24 units around its spawn point, and never reached anyone (the team, 2026-12-08).
 	newent->radius = ent->radius;
+	// As SP: the spawner's bounceCount holds AI flags for its NPC ("nodelay", SP_NPC_spawner)
+	newent->NPC->aiFlags |= ent->bounceCount;
 
 	for (int index = BSET_FIRST; index < NUM_BSETS; index++)
 	{
@@ -2347,13 +2381,23 @@ void NPC_ShySpawn(gentity_t* ent)
 	ent->nextthink = level.time + SHY_THINK_TIME;
 	ent->think = NPC_ShySpawn;
 
-	//rwwFIXMEFIXME: Care about other clients not just 0?
-	if (DistanceSquared(g_entities[0].r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR)
-		return;
+	// (SP: the player. Here every player in the game: it appears neither next to one of them nor before his eyes.
+	// It asked client 0 only - a slot that can be empty - so it could pop up in front of the other players.)
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
 
-	if (InFOV(ent, &g_entities[0], 80, 64)) // FIXME: hardcoded fov
-		if (NPC_ClearLOS2(&g_entities[0], ent->r.currentOrigin))
+		if (!NPC_SpawnPlayerInGame(player))
+		{
+			continue;
+		}
+		if (DistanceSquared(player->r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR)
 			return;
+
+		if (InFOV(ent, player, 80, 64)) // FIXME: hardcoded fov
+			if (NPC_ClearLOS2(player, ent->r.currentOrigin))
+				return;
+	}
 
 	ent->think = 0;
 	ent->nextthink = 0;
@@ -2758,6 +2802,13 @@ void SP_NPC_spawner(gentity_t* self)
 		if (G_SpawnInt("noExtraSounds", "0", &garbage))
 		{
 			self->r.svFlags |= SVF_NO_EXTRA_SOUNDS;
+		}
+		// As SP: "nodelay" on a Reborn or a cultist - he attacks at once, without the wait before a duel.
+		// (bounceCount goes into the spawned NPC's aiFlags, NPC_Spawn_Do; a map's "bouncecount" key is not for NPCs)
+		self->bounceCount = 0;
+		if (G_SpawnInt("nodelay", "0", &garbage))
+		{
+			self->bounceCount |= NPCAI_NO_JEDI_DELAY;
 		}
 	}
 
@@ -4984,6 +5035,8 @@ NOTARGET by default
 */
 void SP_NPC_Droid_Mouse(gentity_t* self)
 {
+	// (In a mission "mouse" is SP's mouse droid - NPC_stats.c NPC_ParmsFor. MP's own "mouse" is a Reborn with a red
+	// saber; the SP maps have one that drives round - kejim_post, t1_fatal - and kejim_base one the player steers.)
 	self->NPC_type = "mouse";
 
 	SP_NPC_spawner(self);

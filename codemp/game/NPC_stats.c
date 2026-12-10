@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern qboolean NPCsPrecached;
 qboolean NPC_AddMissingParms(const char* npc_name); // (2026-11-18)
+static const char* NPC_ParmsFor(const char* npc_name);
 
 extern qboolean WP_SaberParseParms(const char* SaberName, saberInfo_t* saber);
 extern void WP_RemoveSaber(saberInfo_t* sabers, int saberNum);
@@ -558,7 +559,6 @@ void NPC_Precache(gentity_t* spawner)
 	char playerModel[MAX_QPATH] = { 0 };
 	char customSkin[MAX_QPATH] = { 0 };
 	char sessionName[MAX_QPATH + 15] = { 0 };
-	qboolean added = qfalse;
 
 	if (!Q_stricmp("random", spawner->NPC_type))
 	{
@@ -567,34 +567,10 @@ void NPC_Precache(gentity_t* spawner)
 	}
 	strcpy(customSkin, "default");
 
-	p = NPCParms;
+	// look for the right NPC (in a mission SP's definition of it first)
 	Com_sprintf(sessionName, sizeof sessionName, "NPC_Precache(%s)", spawner->NPC_type);
+	p = NPC_ParmsFor(spawner->NPC_type);
 	COM_BeginParseSession(sessionName);
-
-	// look for the right NPC
-	while (p)
-	{
-		token = COM_ParseExt(&p, qtrue);
-		if (token[0] == 0)
-		{
-			// not in NPCParms: maybe in SP's NPCs (2026-11-18)
-			if (!added && NPC_AddMissingParms(spawner->NPC_type))
-			{
-				added = qtrue;
-				p = NPCParms;
-				COM_BeginParseSession(sessionName);
-				continue;
-			}
-			return;
-		}
-
-		if (!Q_stricmp(token, spawner->NPC_type))
-		{
-			break;
-		}
-
-		SkipBracedSection(&p, 0);
-	}
 
 	if (!p)
 	{
@@ -968,36 +944,11 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 		char* patch = NULL;
 		const char* token = NULL;
 		int fp = 0;
-		qboolean added = qfalse;
 
-		p = NPCParms;
+		// look for the right NPC (in a mission SP's definition of it first)
 		Com_sprintf(session_name, sizeof session_name, "NPC_ParseParms(%s)", npc_name);
+		p = NPC_ParmsFor(npc_name);
 		COM_BeginParseSession(session_name);
-
-		// look for the right NPC
-		while (p)
-		{
-			token = COM_ParseExt(&p, qtrue);
-			if (token[0] == 0)
-			{
-				// not in NPCParms: maybe in SP's NPCs (2026-11-18)
-				if (!added && NPC_AddMissingParms(npc_name))
-				{
-					added = qtrue;
-					p = NPCParms;
-					COM_BeginParseSession(session_name);
-					continue;
-				}
-				return qfalse;
-			}
-
-			if (!Q_stricmp(token, npc_name))
-			{
-				break;
-			}
-
-			SkipBracedSection(&p, 0);
-		}
 		if (!p)
 		{
 			return qfalse;
@@ -3484,6 +3435,17 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				continue;
 			}
 
+			// Keys of systems only SP has (factions, gun bash, KOTOR weapons, beskar ...): SP's .npc files, which a
+			// mission reads, carry them on most types. MP has nothing to set for them.
+			if (!Q_stricmp(token, "friendlyfaction") || !Q_stricmp(token, "enemyfaction")
+				|| !Q_stricmp(token, "gunBash") || !Q_stricmp(token, "kotorWeapons") || !Q_stricmp(token, "beskar")
+				|| !Q_stricmp(token, "dualPistols") || !Q_stricmp(token, "forceUser") || !Q_stricmp(token, "noKnockback")
+				|| !Q_stricmp(token, "blockPointsMax") || !Q_stricmp(token, "blockPointRegenAmount"))
+			{
+				SkipRestOfLine(&p);
+				continue;
+			}
+
 			if (!parsingPlayer)
 			{
 				Com_Printf("WARNING: unknown keyword '%s' while parsing '%s'\n", token, npc_name);
@@ -3605,30 +3567,38 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 }
 
 #define NPC_MP_FOLDER "ext_data/MD_MP_NPC"
-#define NPC_SP_OUTCAST_FOLDER "" // (MD SP plays Jedi Outcast with ext_data/npcs' _jk2 NPCs: NPC_spawn.c picks them)
 #define NPC_SP_FOLDERS "ext_data/npcs"
 char npcParseBuffer[MAX_NPC_DATA_SIZE];
 
 /*
 -------------------------
-SP's NPC definitions in MP (2026-11-18, DH: kejim_post as it plays in SP)
+SP's NPC definitions in MP (2026-11-18; all of them in a mission since 2026-12-09, DH: "as in SP")
 
-MP's NPCs come from NPC_MP_FOLDER only. On a Jedi Outcast map in a mission (g_missionSPNPCs 1; 2: in any game on
-those maps; 0: never) NPC_SP_OUTCAST_FOLDER, the folder SP plays Jedi Outcast with, is read first, so its NPCs are
-SP's (the first one of a name is the one used): SJE's mpnpcs stormtroopers have 10 health (SP's 60), its "mouse" is a
-red saber Reborn (the kejim_post mouse droid), its imperials and probes have other guns and voices. NPC_MP_FOLDER keeps
-its room: what of the SP folder doesn't fit is left out. An NPC type not in NPCParms at all (an SP cutscene actor,
-MD's _jk2 troopers) is looked for in NPC_SP_FOLDERS when one is spawned, and added (NPC_AddMissingParms).
+MP's NPCs come from NPC_MP_FOLDER. Its values are made for MP's fights: SJE's stormtroopers have 10 health (SP's 60),
+Alora 10 (SP 300), the Galak mech 100 (SP 1000), its "mouse" is a Reborn with a red saber, imperials and probes have
+other guns and voices. A mission is played as SP plays it, so in a mission (g_missionSPNPCs 1; 2: in any game;
+0: never) SP's folder is read into a buffer of its own and an NPC type is looked for there first. Outside missions
+nothing changes: MP's folder only, and a type it does not have (an SP cutscene actor, MD's _jk2 troopers) is looked
+for in SP's folder when one is spawned, and added (NPC_AddMissingParms).
 -------------------------
 */
-// one folder's .npc files added to NPCParms[totallen], up to room bytes (must_fit: an error if one doesn't fit, as
+static char npcSPParms[MAX_NPC_DATA_SIZE]; // SP's NPC definitions, read in a mission only
+static int npcSPParmsLen;
+
+// qtrue: this game takes its NPCs as SP defines them
+qboolean NPC_UseSPParms(void)
+{
+	return g_missionSPNPCs.integer > 0 && (g_missionSPNPCs.integer >= 2 || level.gametype == GT_SINGLE_PLAYER);
+}
+
+// one folder's .npc files added to dest[totallen], up to room bytes (must_fit: an error if one doesn't fit, as
 // before; else it is left out); returns the new length
-static int NPC_LoadParmsFolder(const char* folder, int totallen, const int room, const qboolean must_fit)
+static int NPC_LoadParmsFolder(char* dest, const char* folder, int totallen, const int room, const qboolean must_fit)
 {
 	// static: too big for the stack, and BG_Alloc is never freed: asked for on every call, this ran the pool dry
 	static char npcExtensionListBuf[16384];
 	int npcExtFNLen = 0;
-	char* marker = NPCParms + totallen;
+	char* marker = dest + totallen;
 	char* holdChar = npcExtensionListBuf;
 	const int fileCnt = trap->FS_GetFileList(folder, ".npc", npcExtensionListBuf, sizeof npcExtensionListBuf);
 	int i = 0;
@@ -3670,79 +3640,79 @@ static int NPC_LoadParmsFolder(const char* folder, int totallen, const int room,
 		// Compress
 		len = COM_Compress(npcParseBuffer);
 
-		// Append to NPCParms
+		// Append to dest
 		strcat(marker, npcParseBuffer);
 		strcat(marker, "\n");
 		len++;
 
 		totallen += len;
-		marker = NPCParms + totallen;
+		marker = dest + totallen;
 	}
 	return totallen;
-}
-
-// the space a folder's .npc files take (uncompressed)
-static int NPC_ParmsFolderSize(const char* folder)
-{
-	static char npcSizeListBuf[16384];
-	int npcExtFNLen = 0, size = 0, i = 0;
-	char* holdChar = npcSizeListBuf;
-	const int fileCnt = trap->FS_GetFileList(folder, ".npc", npcSizeListBuf, sizeof npcSizeListBuf);
-
-	for (i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1)
-	{
-		fileHandle_t f = 0;
-		const int len = trap->FS_Open(va("%s/%s", folder, holdChar), &f, FS_READ);
-
-		npcExtFNLen = strlen(holdChar);
-		if (f)
-		{
-			trap->FS_Close(f);
-		}
-		if (len > 0)
-		{
-			size += len + 1;
-		}
-	}
-	return size;
-}
-
-extern qboolean G_IsOutcastSPMap(const char* mapname);
-
-// the SP folder whose NPCs come first on this map (NULL: none)
-static const char* NPC_MissionSPFolder(void)
-{
-	char mapname[MAX_QPATH] = { 0 };
-
-	if (!NPC_SP_OUTCAST_FOLDER[0] || g_missionSPNPCs.integer <= 0
-		|| (g_missionSPNPCs.integer < 2 && level.gametype != GT_SINGLE_PLAYER))
-	{
-		return NULL;
-	}
-	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	return G_IsOutcastSPMap(mapname) ? NPC_SP_OUTCAST_FOLDER : NULL;
 }
 
 static int npcParmsLen; // NPCParms' length
 static char npcMissing[64][MAX_QPATH]; // types not found in NPC_SP_FOLDERS either
 static int npcNumMissing;
 
-// Load NPC extension files from NPC_MP_FOLDER (after SP's on a Jedi Outcast mission) into NPCParms.
+// Load NPC extension files from NPC_MP_FOLDER into NPCParms, and in a mission SP's into npcSPParms.
 void NPC_LoadParms(void)
 {
-	const char* sp_folder = NPC_MissionSPFolder();
-	int totallen = 0;
-
 	NPCParms[0] = 0;
+	npcSPParms[0] = 0;
+	npcSPParmsLen = 0;
 	npcNumMissing = 0;
-	if (sp_folder)
+	if (NPC_UseSPParms())
 	{
-		const int room = MAX_NPC_DATA_SIZE - NPC_ParmsFolderSize(NPC_MP_FOLDER) - 1;
-
-		totallen = NPC_LoadParmsFolder(sp_folder, 0, room, qfalse);
-		Com_Printf("NPC_LoadParms: a Jedi Outcast mission: %s's NPCs first (g_missionSPNPCs)\n", sp_folder);
+		npcSPParmsLen = NPC_LoadParmsFolder(npcSPParms, NPC_SP_FOLDERS, 0, MAX_NPC_DATA_SIZE, qfalse);
+		Com_Printf("NPC_LoadParms: NPCs as SP defines them (%s, %d bytes; g_missionSPNPCs)\n", NPC_SP_FOLDERS,
+			npcSPParmsLen);
 	}
-	npcParmsLen = NPC_LoadParmsFolder(NPC_MP_FOLDER, totallen, MAX_NPC_DATA_SIZE, qtrue);
+	npcParmsLen = NPC_LoadParmsFolder(NPCParms, NPC_MP_FOLDER, 0, MAX_NPC_DATA_SIZE, qtrue);
+}
+
+// the block of an NPC type in a buffer of .npc text: points behind its name, at the "{" (NULL: not in there)
+static const char* NPC_FindParms(const char* buffer, const char* npc_name)
+{
+	const char* p = buffer;
+
+	COM_BeginParseSession("NPC_FindParms");
+	while (p)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+
+		if (token[0] == 0)
+		{
+			return NULL;
+		}
+		if (!Q_stricmp(token, npc_name))
+		{
+			return p;
+		}
+		SkipBracedSection(&p, 0);
+	}
+	return NULL;
+}
+
+// where an NPC type is defined: in a mission SP's definition first, then MP's own, then (a type MP does not have)
+// SP's file, added to NPCParms. The caller begins its own parse session after this.
+static const char* NPC_ParmsFor(const char* npc_name)
+{
+	const char* p = NULL;
+
+	if (npcSPParmsLen > 0)
+	{
+		p = NPC_FindParms(npcSPParms, npc_name);
+	}
+	if (!p)
+	{
+		p = NPC_FindParms(NPCParms, npc_name);
+	}
+	if (!p && NPC_AddMissingParms(npc_name))
+	{
+		p = NPC_FindParms(NPCParms, npc_name);
+	}
+	return p;
 }
 
 // an NPC type NPCParms doesn't have, looked for in SP's NPC folders and added to NPCParms; qtrue: it's there now

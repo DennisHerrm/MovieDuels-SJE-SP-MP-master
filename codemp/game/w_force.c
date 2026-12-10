@@ -3927,9 +3927,9 @@ void ForceLightning(gentity_t* self)
 	{
 		return;
 	}
-	if (!self->s.number && in_camera)
+	if (self->s.number < MAX_CLIENTS && in_camera)
 	{
-		//can't force lightning when zoomed in or in cinematic
+		//can't force lightning when zoomed in or in cinematic (any player; it was client 0 only)
 		return;
 	}
 
@@ -5463,17 +5463,22 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 {
 	qboolean targetLive = qfalse;
 	vec3_t tfrom = { 0 }, tto = { 0 }, fwd = { 0 };
-	const float radius = MAX_TRICK_DISTANCE;
+	// A Mission: SP's reach (WP_ForceTelepathy) - 2048 from the eye, and through what can be seen through. The three
+	// that a Mission needs tricked stand behind a pane or far off (the jailer of doom_detention, the officer of
+	// cairn_assembly, the ugnaught of bespin_undercity): half the trick distance, stopped by glass, never got to them.
+	const qboolean mission = G_IsMission();
+	const float reach = mission ? 2048.0f : MAX_TRICK_DISTANCE / 2;
 
 	//Check for a direct usage on NPCs first
 	VectorCopy(self->client->ps.origin, tfrom);
 	tfrom[2] += self->client->ps.viewheight;
 	AngleVectors(self->client->ps.viewangles, fwd, NULL, NULL);
-	tto[0] = tfrom[0] + fwd[0] * radius / 2;
-	tto[1] = tfrom[1] + fwd[1] * radius / 2;
-	tto[2] = tfrom[2] + fwd[2] * radius / 2;
+	tto[0] = tfrom[0] + fwd[0] * reach;
+	tto[1] = tfrom[1] + fwd[1] * reach;
+	tto[2] = tfrom[2] + fwd[2] * reach;
 
-	trap->Trace(tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+	trap->Trace(tr, tfrom, NULL, NULL, tto, self->s.number, mission ? MASK_OPAQUE | CONTENTS_BODY : MASK_PLAYERSOLID,
+		qfalse, 0, 0);
 
 	if (tr->entityNum == ENTITYNUM_NONE
 		|| tr->fraction == 1.0f
@@ -5522,7 +5527,7 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 		return qfalse;
 	}
 
-	if (targetLive && traceEnt->NPC)
+	if (targetLive && traceEnt->NPC && (!mission || traceEnt->health > 0))
 	{
 		//hit an organic non-player
 		vec3_t eyeDir = { 0 };
@@ -6682,6 +6687,22 @@ static void WP_NPCForceThrowShove(gentity_t* self, gentity_t* target, const qboo
 }
 
 extern void G_LimbForceMP(const gentity_t* self, gentity_t* limb, qboolean pull); // g_combat.c (g_limbPhysics)
+// As SP: a func_static that is used by a force push / pull and has an NPC_targetname is for that one alone - the
+// steps of kor1 and the pillar of kor2 are named for "player", so that a cultist's push does not work them. SP's
+// player is the one "player"; in a Mission that name is the lead's, and every player may.
+static qboolean ForceThrow_StaticIsForMe(const gentity_t* stat, const gentity_t* self)
+{
+	if (!stat->NPC_targetname || !stat->NPC_targetname[0])
+	{
+		return qtrue;
+	}
+	if (self->s.number < MAX_CLIENTS && !Q_stricmp(stat->NPC_targetname, "player"))
+	{
+		return qtrue;
+	}
+	return self->targetname && !Q_stricmp(stat->NPC_targetname, self->targetname) ? qtrue : qfalse;
+}
+
 // SP's ForceThrow (wp_saber.cpp WP_ForceThrowable) also tosses the physics objects (a misc_model_breakable with
 // "gravity", taspir2's crates: think G_RunObject) and breaks glass. MP's filters let neither through (2026-12-07, Missions)
 static qboolean ForceThrow_SPObject(const gentity_t* ent)
@@ -7733,7 +7754,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 	// and then nothing else is (it's left out of the lists above). NPC_targetname: only that one may
 	if (forwardEnt && !forwardEnt->client && forwardEnt->classname && !Q_stricmp("func_static", forwardEnt->classname)
 		&& forwardEnt->spawnflags & (1 | 2) && forwardEnt->spawnflags & 32
-		&& (!forwardEnt->NPC_targetname || self->targetname && !Q_stricmp(forwardEnt->NPC_targetname, self->targetname)))
+		&& ForceThrow_StaticIsForMe(forwardEnt, self))
 	{
 		push_target[0] = forwardEnt;
 		ent_count = 1;
@@ -8489,7 +8510,11 @@ void ForceThrow(gentity_t* self, qboolean pull)
 			else if (!Q_stricmp("func_static", push_target[x]->classname))
 			{
 				//force-usable func_static
-				if (!pull && push_target[x]->spawnflags & 1/*F_PUSH*/)
+				if (!ForceThrow_StaticIsForMe(push_target[x], self))
+				{
+					// not for me
+				}
+				else if (!pull && push_target[x]->spawnflags & 1/*F_PUSH*/)
 				{
 					GEntity_UseFunc(push_target[x], self, self);
 				}

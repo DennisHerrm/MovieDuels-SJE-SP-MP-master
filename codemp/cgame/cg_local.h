@@ -2226,6 +2226,7 @@ void CG_TestModelNextSkin_f(void);
 void CG_TestModelPrevSkin_f(void);
 void CG_AddBufferedSound(sfxHandle_t sfx);
 float CG_CameraBlendAlpha(float alpha);
+int CG_ViewEntityNum(void); // the entity this client looks through (ps.viewEntity, a droid he steers), 0 = none
 
 void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, const qboolean demoPlayback);
 
@@ -2336,6 +2337,7 @@ void CG_LoadDeferredPlayers(void);
 // cg_events.c
 //
 void CG_CheckEvents(centity_t* cent);
+int CG_EventParmFromNet(int event, int eventParm);
 const char* CG_PlaceString(int rank);
 void CG_EntityEvent(centity_t* cent, vec3_t position);
 void CG_PainEvent(centity_t* cent, int health);
@@ -2494,6 +2496,13 @@ qboolean CG_ConsoleCommand(void);
 void CG_InitConsoleCommands(void);
 
 //
+// cg_credits.c (Missions: the closing credits of a campaign)
+extern qboolean cg_missionDarkSide; // (Missions: the players are on the dark side, cg_servercmds.c "mdark")
+void CG_Credits_Start(qboolean darkSide);
+qboolean CG_Credits_Active(void);
+void CG_Credits_Stop(void);
+void CG_Credits_Frame(void);
+
 // cg_servercmds.c
 //
 void CG_ExecuteNewServerCommands(int latestSequence);
