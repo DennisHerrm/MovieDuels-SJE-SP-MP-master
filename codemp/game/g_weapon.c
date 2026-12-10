@@ -4294,6 +4294,42 @@ void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal)
 	}
 }
 
+/*
+A map's trip mine (misc_trip_mine, g_misc.c) turned on or off, as SP's misc_trip_mine_activate. Off: no beam, the mine
+stays where it is (a START_OFF one stays hidden). On: the beam again, and a hidden one is seen, solid and shootable.
+*/
+void G_MapTripMineSwitch(gentity_t* ent, const qboolean on)
+{
+	if (on)
+	{
+		ent->r.svFlags &= ~SVF_NOCLIENT;
+		ent->s.eFlags &= ~EF_NODRAW;
+		ent->r.contents = MASK_SHOT;
+		ent->takedamage = qtrue;
+		ent->think = laserTrapThink;
+		ent->nextthink = level.time + FRAMETIME;
+	}
+	else
+	{
+		ent->s.eFlags &= ~EF_FIRING;
+		ent->s.time = 0; // (the client draws the beam only while s.time is -1)
+		ent->s.loopSound = 0;
+		ent->think = NULL;
+		ent->nextthink = 0;
+	}
+	trap->LinkEntity((sharedEntity_t*)ent);
+}
+
+// using a map's trip mine turns it on or off (SP: misc_trip_mine_activate); not once it is going off
+void G_MapTripMineUse(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	if (self->think == laserTrapExplode || !self->inuse)
+	{
+		return;
+	}
+	G_MapTripMineSwitch(self, self->think == laserTrapThink ? qfalse : qtrue);
+}
+
 static void TrapThink(gentity_t* ent)
 {
 	//laser trap think
@@ -4356,6 +4392,59 @@ void CreateLaserTrap(gentity_t* laser_trap, vec3_t start, gentity_t* owner)
 	laser_trap->touch = touchLaserTrap;
 	laser_trap->think = TrapThink;
 	laser_trap->nextthink = level.time + 50;
+}
+
+/*
+A map's trip mine (misc_trip_mine, g_misc.c), as SP's SP_misc_trip_mine: it sits on the surface it points at (up to 128
+ahead) and its beam goes out from there. With a targetname it starts off (the mine, no beam) unless START_ON (1);
+START_OFF (4) hides it completely; using it turns it on and off (G_MapTripMineUse). MP had armed every map mine from the
+start, whatever its flags, where the map entity stood, and using it did nothing: on t2_rancor the six hidden mines of
+the bar fight were there and armed before the fight; the ones scripts turn on later (cairn_assembly 11, bespin_streets
+12, kejim_base 1) were on from the start.
+*/
+void G_MapTripMineSpawn(gentity_t* ent)
+{
+	vec3_t fwd = { 0 }, end = { 0 }, spot = { 0 }, normal = { 0 };
+	trace_t tr = { 0 };
+
+	AngleVectors(ent->s.angles, fwd, NULL, NULL);
+	VectorMA(ent->s.origin, 128, fwd, end);
+	trap->Trace(&tr, ent->s.origin, NULL, NULL, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+	if (!tr.allsolid && !tr.startsolid && tr.fraction < 1.0f)
+	{
+		VectorCopy(tr.plane.normal, normal);
+		VectorMA(tr.endpos, LT_SIZE, normal, spot); // (laserTrapStick moves it LT_SIZE back, onto the surface)
+	}
+	else
+	{
+		// no surface ahead (SP stops the game there): where it stands, its beam out backwards, as MP had it
+		VectorScale(fwd, -1, normal);
+		VectorCopy(ent->s.origin, spot);
+	}
+
+	CreateLaserTrap(ent, spot, &g_entities[ENTITYNUM_WORLD]);
+	ent->count = 1; // a tripwire
+	laserTrapStick(ent, spot, normal);
+	ent->r.svFlags |= SVF_BROADCAST; // these should show up through areaportals
+	trap->LinkEntity((sharedEntity_t*)ent);
+
+	if (ent->targetname && ent->targetname[0])
+	{
+		ent->use = G_MapTripMineUse;
+		if (!(ent->spawnflags & 1))
+		{
+			G_MapTripMineSwitch(ent, qfalse);
+			if (ent->spawnflags & 4)
+			{
+				// START_OFF: not there at all until it is used
+				ent->r.svFlags |= SVF_NOCLIENT;
+				ent->s.eFlags |= EF_NODRAW;
+				ent->r.contents = 0;
+				ent->takedamage = qfalse;
+				trap->LinkEntity((sharedEntity_t*)ent);
+			}
+		}
+	}
 }
 
 static void WP_PlaceLaserTrap(gentity_t* ent, const qboolean alt_fire)

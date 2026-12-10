@@ -4878,22 +4878,16 @@ void CreateLaserTrap(gentity_t* laser_trap, vec3_t start, gentity_t* owner);
 void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal);
 gitem_t* BG_FindItemForAmmo(ammo_t ammo);
 
+extern void G_MapTripMineSpawn(gentity_t* ent);
+
 void SP_misc_trip_mine(gentity_t* ent)
 {
-	gentity_t* laserTrap = G_Spawn();
-	vec3_t fwd = { 0 };
-
 	//pre load the tripmine effects.
 	RegisterItem(BG_FindItemForWeapon(WP_TRIP_MINE));
 
-	CreateLaserTrap(laserTrap, ent->s.origin, &g_entities[ENTITYNUM_WORLD]);
-	laserTrap->count = 1;
-	trap->LinkEntity((sharedEntity_t*)laserTrap);
-
-	AngleVectors(ent->s.angles, fwd, NULL, NULL);
-	VectorScale(fwd, -1, fwd);
-	laserTrapStick(laserTrap, ent->s.origin, fwd);
-	laserTrap->r.svFlags |= SVF_BROADCAST; // these should show up through areaportals
+	// the map entity itself becomes the mine, as in SP: on the surface it points at; with a targetname off at the
+	// start (START_ON: on, START_OFF: hidden) and turned on and off by being used (g_weapon.c G_MapTripMineSpawn)
+	G_MapTripMineSpawn(ent);
 }
 
 #define RACK_BLASTER	1
