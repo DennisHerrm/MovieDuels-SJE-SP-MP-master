@@ -1500,6 +1500,7 @@ static void Svcmd_Use_f(void)
 //   missionents hurt <nr> <dmg> [sniper]   damage entity <nr>, from that player ("sniper": as the sniper shot)
 //   missionents hurt <nr> <dmg> <nr2>      ... a blaster hit from entity <nr2> (an NPC hit by another one)
 //   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits, and how far he sees
+//   missionents fire <pitch> <yaw> <wp> [<cl>]   that client fires weapon <wp> along pitch / yaw (and its missiles)
 //   missionents aim <nr> [<cl> [<dist>]]   turn that client's view at entity <nr> (and say whether he aims at it now);
 //                                  <dist>: first move him that far from it, towards where he stands
 //   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
@@ -1757,6 +1758,47 @@ static void Svcmd_MissionEnts_f(void)
 			tr.fraction * 8192.0f, tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname
 				? g_entities[tr.entityNum].classname
 				: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+		return;
+	}
+
+	if (!Q_stricmp(arg, "fire") && trap->Argc() > 4)
+	{
+		// one shot of weapon <wp> from client <cl>'s eye along pitch / yaw, and the missiles it made (a test with no
+		// one at the keys: does a bolt burst, bounce...): missionents fire <pitch> <yaw> <wp> [<cl>]
+		static qboolean hadMissile[MAX_GENTITIES];
+		char pitchArg[16] = { 0 }, yawArg[16] = { 0 }, wpArg[16] = { 0 };
+		gentity_t* who = MissionEnts_Player(5);
+		vec3_t angles = { 0 };
+
+		trap->Argv(2, pitchArg, sizeof pitchArg);
+		trap->Argv(3, yawArg, sizeof yawArg);
+		trap->Argv(4, wpArg, sizeof wpArg);
+		const int wp = atoi(wpArg);
+		if (!who || who->health <= 0 || wp <= WP_NONE || wp >= WP_NUM_WEAPONS)
+		{
+			trap->Print("missionents fire: no living player or no weapon %s\n", wpArg);
+			return;
+		}
+		for (int i = 0; i < MAX_GENTITIES; i++)
+		{
+			hadMissile[i] = g_entities[i].inuse && g_entities[i].s.eType == ET_MISSILE ? qtrue : qfalse;
+		}
+		angles[PITCH] = atof(pitchArg);
+		angles[YAW] = atof(yawArg);
+		SetClientViewAngle(who, angles);
+		who->client->ps.weapon = wp;
+		who->s.weapon = wp;
+		FireWeapon(who, qfalse);
+		for (int i = 0; i < level.num_entities; i++)
+		{
+			const gentity_t* m = &g_entities[i];
+			if (m->inuse && m->s.eType == ET_MISSILE && !hadMissile[i] && m->r.ownerNum == who->s.number)
+			{
+				MissionEnts_Line(m);
+				trap->Print("        speed %.0f %.0f %.0f  bounces %i\n", m->s.pos.trDelta[0], m->s.pos.trDelta[1],
+					m->s.pos.trDelta[2], m->bounceCount);
+			}
+		}
 		return;
 	}
 
