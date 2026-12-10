@@ -128,6 +128,13 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_BRYAR_OLD),
 	ENUM2STRING(WP_EMPLACED_GUN),
 	ENUM2STRING(WP_TURRET),
+	// SP weapons MP does not have, by the weapon MP's own definition of the same NPCs carries (SP's .npc files
+	// are read in a mission, NPC_stats.c; kept behind the real names, so a number still gives the real name)
+	{ "WP_DUAL_CLONEPISTOL", WP_CLONEPISTOL },
+	{ "WP_DUAL_PISTOL", WP_BRYAR_PISTOL },
+	{ "WP_JAWA", WP_BRYAR_PISTOL },
+	{ "WP_RAPID_FIRE_CONC", WP_CONCUSSION },
+	{ "WP_SBD_BLASTER", WP_BRYAR_OLD },
 	{ "", 0 }
 };
 

@@ -993,7 +993,9 @@ void CG_PredictPlayerState(void)
 
 	// demo playback just copies the moves
 	// (also in a cutscene: the server holds the players on its camera, 2026-11-16)
-	if (cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || CG_InServerCamera())
+	// (and while he looks through another entity and steers it, ps.viewEntity: the server holds him still, g_active.c)
+	if (cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || CG_InServerCamera()
+		|| cg.snap->ps.viewEntity > 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD)
 	{
 		CG_InterpolatePlayerState(qfalse);
 		if (CG_Piloting(cg.predictedPlayerState.m_iVehicleNum))

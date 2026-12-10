@@ -5244,3 +5244,8 @@ ANIM_VARIANT(BOTH_A3_SPECIAL_REN)
 // _humanoid_rey
 ANIM_VARIANT(BOTH_A1_SPECIAL_REY)
 ANIM_VARIANT(BOTH_A3_SPECIAL_REY)
+
+// the MD team's Master: more versions of its own (entered at the end: every id above keeps its number)
+// _humanoid_galen
+ANIM_VARIANT(BOTH_A6_SABERPROTECT_GALEN)
+ANIM_VARIANT(BOTH_A7_SOULCAL_GALEN)

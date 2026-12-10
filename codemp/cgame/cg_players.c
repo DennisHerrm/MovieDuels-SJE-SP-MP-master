@@ -18508,11 +18508,67 @@ static void CG_NPCSkinRefresh(centity_t* cent)
 	}
 }
 
+/*
+-------------------------
+An NPC with an old one-piece model instead of a Ghoul2 one: the mouse droid
+
+SP's NPC "mouse" has "legsmodel mouse" and no playerModel: models/players/mouse/lower.md3, one frame, no skeleton. The
+game gives such an NPC the model index of that file (NPC_stats.c). No Ghoul2 instance can be made of it, so nothing
+was drawn of it here (which is why SJE's own "mouse" is a Reborn). It is drawn as it is, at the NPC's place, turned by
+its yaw. qtrue: this NPC is one of these.
+-------------------------
+*/
+static qboolean CG_NPCOnePieceModel(centity_t* cent)
+{
+	const char* modelName = CG_ConfigString(CS_MODELS + cent->currentState.modelIndex);
+	const int len = modelName ? (int)strlen(modelName) : 0;
+	refEntity_t ent;
+	vec3_t angles = { 0 };
+
+	if (len < 5 || Q_stricmp(modelName + len - 4, ".md3"))
+	{
+		return qfalse;
+	}
+	if (cent->currentState.eFlags & EF_NODRAW)
+	{
+		return qtrue;
+	}
+	if (!cgs.game_models[cent->currentState.modelIndex])
+	{
+		cgs.game_models[cent->currentState.modelIndex] = trap->R_RegisterModel(modelName);
+	}
+
+	memset(&ent, 0, sizeof ent);
+	ent.hModel = cgs.game_models[cent->currentState.modelIndex];
+	if (!ent.hModel)
+	{
+		return qtrue;
+	}
+	VectorCopy(cent->lerpOrigin, ent.origin);
+	VectorCopy(cent->lerpOrigin, ent.oldorigin);
+	VectorCopy(cent->lerpOrigin, ent.lightingOrigin);
+	ent.renderfx = RF_LIGHTING_ORIGIN;
+	if (cent->currentState.number == CG_ViewEntityNum())
+	{
+		// this client looks through it (ps.viewEntity): its model would be right in front of its own eyes
+		ent.renderfx |= RF_THIRD_PERSON; // only draw in mirrors
+	}
+	angles[YAW] = cent->lerpAngles[YAW];
+	AnglesToAxis(angles, ent.axis);
+	trap->R_AddRefEntityToScene(&ent);
+	return qtrue;
+}
+
 void CG_G2Animated(centity_t* cent)
 {
 #ifdef SMOOTH_G2ANIM_LERPANGLES
 	const float angSmoothFactor = 0.7f;
 #endif
+
+	if (!cent->ghoul2 && CG_NPCOnePieceModel(cent))
+	{
+		return;
+	}
 
 	if (!cent->ghoul2)
 	{
@@ -24907,6 +24963,11 @@ void CG_Player(centity_t* cent)
 				return;
 			}
 		}
+	}
+	else if (cent->currentState.number == CG_ViewEntityNum())
+	{
+		// the droid this client looks through (ps.viewEntity): its model would be right in front of its own eyes
+		renderfx = RF_THIRD_PERSON; // only draw in mirrors
 	}
 
 	// Update the player's client entity information regarding weapons.

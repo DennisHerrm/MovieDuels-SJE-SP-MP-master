@@ -2309,6 +2309,8 @@ Q3_GetFloat
   Argument		: float *value
 ============
 */
+extern int G_MissionLightSide(void);
+
 int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 {
 	const gentity_t* ent = &g_entities[entID];
@@ -2904,7 +2906,9 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		*value = ent->s.eFlags & EF_SHADER_ANIM;
 		break;
 	case SET_OBJECTIVE_LIGHTSIDE:
-		return 0;
+		// (Missions: the campaign's light side objective, as SP: 0 pending, 1 succeeded, 2 failed = the dark side)
+		*value = (float)G_MissionLightSide();
+		break;
 
 	default:
 		/*if (trap->ICARUS_VariableDeclared(name) != VTYPE_FLOAT)
@@ -4839,7 +4843,32 @@ Q3_SetViewEntity
 */
 static void Q3_SetViewEntity(int entID, const char* name)
 {
-	G_DebugPrint(WL_WARNING, "Q3_SetViewEntity currently unsupported in MP, ask if you need it.\n");
+	// as SP: the player looks through the named entity and steers it (G_SetViewEntity, g_active.c). The SP scripts set it
+	// on "player", which is the lead here.
+	gentity_t* self = &g_entities[entID];
+
+	if (entID < 0 || entID >= MAX_CLIENTS || !self->client)
+	{
+		//only valid on player
+		G_DebugPrint(WL_ERROR, "Q3_SetViewEntity: only valid on a player\n");
+		return;
+	}
+
+	if (!name || !name[0] || !Q_stricmp(name, "NULL"))
+	{
+		G_ClearViewEntity(self);
+		return;
+	}
+
+	gentity_t* viewtarget = G_Find(NULL, FOFS(targetname), name);
+
+	if (viewtarget == NULL)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name);
+		return;
+	}
+
+	G_SetViewEntity(self, viewtarget);
 }
 
 /*
@@ -6095,6 +6124,11 @@ static void Q3_SetInactive(const int entID, const qboolean add)
 	else
 	{
 		ent->flags &= ~FL_INACTIVE;
+	}
+	if (ent->s.eType == ET_PUSH_TRIGGER)
+	{
+		extern void trigger_push_net(gentity_t * self);
+		trigger_push_net(ent); // (the client predicts only a push trigger that is on, g_trigger.c)
 	}
 }
 
@@ -7477,13 +7511,17 @@ Q3_SetPlayerLocked
 */
 static void Q3_SetPlayerLocked(int entID, const qboolean locked)
 {
-	const gentity_t* ent = &g_entities[0];
-
 	player_locked = locked;
-	if (ent && ent->client)
+	// (the lock holds every player, g_active.c; SP: the player. Only client 0 was stopped, the others slid on)
+	for (int i = 0; i < level.maxclients; i++)
 	{
-		//stop him too
-		VectorClear(ent->client->ps.velocity);
+		const gentity_t* ent = &g_entities[i];
+
+		if (ent->inuse && ent->client)
+		{
+			//stop him too
+			VectorClear(ent->client->ps.velocity);
+		}
 	}
 }
 
@@ -8211,10 +8249,10 @@ static void Q3_SetCleanDamagingEnts(void)
 				// check for a client, otherwise we could remove someone holding this weapon
 				G_FreeEntity(ent);
 			}
-			else if (ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number == 0 && !Q_stricmp(
+			else if (ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number < MAX_CLIENTS && !Q_stricmp(
 				"PAS", ent->classname))
 			{
-				// is a player owner personal assault sentry gun.
+				// is a player owner personal assault sentry gun. (any player's, SP: the player's)
 				G_FreeEntity(ent);
 			}
 			else if (ent->client && ent->client->NPC_class == CLASS_SEEKER)
@@ -8434,6 +8472,113 @@ static missionObjective_t* G_MissionObjective(const char* name, const qboolean a
 	return obj;
 }
 
+/*
+-------------------------
+Missions: the light side objective (LIGHTSIDE_OBJ) - the Jedi Academy campaign's choice between the light and the dark
+side
+
+SP keeps the status of this one objective in the player's session, over the maps of the campaign: pending (0),
+succeeded (1: he spared Rosh on taspir2) or failed (2: he struck him down). It is never shown in the objective list.
+The scripts of taspir2, kor1 and kor2 ask for it - get(FLOAT, "SET_OBJECTIVE_LIGHTSIDE") - and take their dark branch
+at 2; and a dark side player is nobody's friend any more (SP G_CheckPlayerDarkSide): his team and his enemy team are
+"free", so every NPC takes him for an enemy, the Jedi too (NPC_ValidEnemy "an evil player").
+
+MP: the status belongs to the campaign the players play together. It goes along to the next map as the loadouts do
+(the cvar holds "<map> <status>", g_target.c G_MissionLevelChange) and into the campaign's save (a line "lightside
+<status>"), so a restart at a checkpoint before the choice takes it back. g_darkkorriban 1 is SP's test switch: the
+dark side on any map.
+-------------------------
+*/
+#define MISSION_LIGHTSIDE_OBJ	"LIGHTSIDE_OBJ"
+#define MISSION_LIGHTSIDE_CVAR	"g_missionLightSide"
+#define MISSION_LIGHTSIDE_DARK	2
+
+static int mission_lightside, mission_lightside_level = -1;
+
+// the status on this map: what came along with the level change or the save, then what its scripts set
+int G_MissionLightSide(void)
+{
+	if (level.gametype != GT_SINGLE_PLAYER)
+	{
+		return 0;
+	}
+	if (mission_lightside_level != level.startTime)
+	{
+		char buf[MAX_CVAR_VALUE_STRING] = { 0 }, mapname[MAX_QPATH] = { 0 };
+		const char* p = buf;
+
+		mission_lightside_level = level.startTime;
+		mission_lightside = 0;
+		trap->Cvar_VariableStringBuffer(MISSION_LIGHTSIDE_CVAR, buf, sizeof buf);
+		trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+		if (!Q_stricmp(COM_ParseExt(&p, qfalse), mapname))
+		{
+			mission_lightside = atoi(COM_ParseExt(&p, qfalse));
+		}
+	}
+	return trap->Cvar_VariableIntegerValue("g_darkkorriban") ? MISSION_LIGHTSIDE_DARK : mission_lightside;
+}
+
+qboolean G_MissionDarkSide(void)
+{
+	return G_MissionLightSide() == MISSION_LIGHTSIDE_DARK ? qtrue : qfalse;
+}
+
+// the status goes along to the next map (g_target.c G_MissionLevelChange; no map: a new campaign starts without one)
+void G_MissionLightSideCarry(const char* nextMap)
+{
+	trap->Cvar_Set(MISSION_LIGHTSIDE_CVAR, nextMap && nextMap[0] ? va("%s %i", nextMap, G_MissionLightSide()) : "");
+}
+
+// a dark side player is nobody's friend (called when he comes into the world, g_client.c ClientSpawn, and at the
+// moment of the choice); he is told, for his crosshair and his radar ("mdark", cgame)
+void G_MissionDarkSidePlayer(gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->s.number >= MAX_CLIENTS)
+	{
+		return;
+	}
+	const qboolean dark = G_MissionDarkSide();
+	if (dark)
+	{
+		ent->client->playerTeam = NPCTEAM_FREE;
+		ent->client->enemyTeam = NPCTEAM_FREE;
+	}
+	if (ent->client->pers.connected == CON_CONNECTED && !(ent->r.svFlags & SVF_BOT))
+	{
+		trap->SendServerCommand(ent->s.number, va("mdark %i", dark));
+	}
+}
+
+// qtrue: this objective is the light side one - no line of the list, and no message. A script set its status
+// (status < 0: it only showed or hid it, which SP does not show either).
+static qboolean G_MissionLightSideObjective(const char* name, const int status)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !name || Q_stricmp(name, MISSION_LIGHTSIDE_OBJ))
+	{
+		return qfalse;
+	}
+	if (status < 0 || status == G_MissionLightSide())
+	{
+		return qtrue;
+	}
+	mission_lightside = status;
+	Com_Printf("Missions: the light side objective is %s\n", status == MISSION_LIGHTSIDE_DARK
+		? "failed: the players are on the dark side now" : status ? "succeeded" : "pending");
+	if (status == MISSION_LIGHTSIDE_DARK)
+	{
+		// (as SP only at the turn itself: turning back does not make them friends again before they come in anew)
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			if (g_entities[i].inuse && g_entities[i].client && g_entities[i].client->pers.connected == CON_CONNECTED)
+			{
+				G_MissionDarkSidePlayer(&g_entities[i]);
+			}
+		}
+	}
+	return qtrue;
+}
+
 // a script changed an objective (name NULL: all of them, SET_OBJECTIVE_CLEARALL)
 static void G_MissionSetObjective(const char* name, const int state)
 {
@@ -8444,6 +8589,8 @@ static void G_MissionSetObjective(const char* name, const int state)
 	G_MissionObjectivesInit();
 	if (!name)
 	{
+		G_MissionLightSide();
+		mission_lightside = 0; // (SP clears this one with the others)
 		for (int i = 0; i < numMissionObjectives; i++)
 		{
 			missionObjectives[i].state = 0;
@@ -8582,9 +8729,9 @@ extern void G_SaberModelSetupAll(const gentity_t* ent);
 extern void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, int limb_type);
 extern void Jedi_Cloak(gentity_t* self);
 extern void Jedi_Decloak(gentity_t* self);
-extern qboolean INV_SecurityKeyGive(gentity_t* target, const char* keyname);
+extern qboolean INV_SecurityKeyGive(const gentity_t* target, const char* keyname);
+extern void INV_SecurityKeyTake(const char* keyname);
 extern void Precashe_Key(void);
-extern char KeyPool[];
 
 // an NPC's saber from a script (SET_SABER1 / SET_SABER2, as SP's WP_SetSaber): the cgame reads it from npcSaber1 / 2
 static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saberName)
@@ -8731,7 +8878,7 @@ static void Q3_GiveSecurityKeyMP(gentity_t* ent, const char* keyname)
 	{
 		if (take)
 		{
-			KeyPool[0] = 0;
+			INV_SecurityKeyTake(NULL);
 			return;
 		}
 		INV_SecurityKeyGive(ent, keyname);
@@ -9027,6 +9174,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		{
 			//clear jump start positions so we don't take damage when we land...
 			ent->client->ps.fd.forceJumpZStart = vector_data[2];
+			ent->client->spJumpZStart = vector_data[2]; // (SP: jumpZStart; g_missionSPFall)
 		}
 		trap->LinkEntity((sharedEntity_t*)ent);
 		break;
@@ -10031,6 +10179,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// the mission's objectives: the objective's text (strings OBJECTIVES_<name>, as the SP datapad) is looked up by
 		// each client in his own language ("@@@" in a centre print, CG_CheckSVStringEdRef)
 	case SET_OBJECTIVE_SHOW:
+		if (G_MissionLightSideObjective(data, -1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 1); // (Missions: the objective list)
 		if (data && data[0])
 		{
@@ -10043,9 +10195,17 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 	case SET_OBJECTIVE_HIDE:
+		if (G_MissionLightSideObjective(data, -1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 0);
 		break;
 	case SET_OBJECTIVE_SUCCEEDED:
+		if (G_MissionLightSideObjective(data, 1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 2);
 		if (data && data[0])
 		{
@@ -10058,6 +10218,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 	case SET_OBJECTIVE_FAILED:
+		if (G_MissionLightSideObjective(data, MISSION_LIGHTSIDE_DARK))
+		{
+			break; // (the turn to the dark side)
+		}
 		G_MissionSetObjective(data, 3);
 		if (data && data[0])
 		{
@@ -10105,7 +10269,12 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 
 	case SET_CLOSINGCREDITS:
-		//G_DebugPrint( WL_WARNING, "SET_CLOSINGCREDITS: NOT SUPPORTED IN MP\n");
+		// (Missions: the last command of a campaign's last script - as SP the credits roll, then the main menu: g_target.c)
+		if (G_IsMission())
+		{
+			extern void G_MissionCampaignEnd(void);
+			G_MissionCampaignEnd();
+		}
 		break;
 
 	case SET_SKILL:
@@ -10435,6 +10604,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_GiveSecurityKeyMP(ent, data);
 		break;
 	case SET_OBJECTIVE_SUCCEEDED_NO_UPDATE:
+		if (G_MissionLightSideObjective(data, 1))
+		{
+			break;
+		}
 		G_MissionSetObjective(data, 2); // (SET_OBJECTIVE_SUCCEEDED without its message)
 		break;
 	case SET_MORELIGHT_PLAYER:
@@ -10550,9 +10723,32 @@ qboolean G_IsMission(void)
 // Cutscene camera in co-op (2026-11-16, DH; the JKG cinematics idea): g_missionCutscenes 1 shows a mission's cutscenes to every
 // player through the MP camera (CS_CAMERA, as outside Missions: everyone frozen, any player's skip key skips it for all);
 // 0 = they play out unseen as before. Videos (ROQ) are always skipped in a mission.
+// (Not from a campaign's closing credits on: they roll over its last shot, G_MissionCreditsCamera.)
+static int mission_credits_level = -1; // the map start whose closing credits are on
+
+// what the scripts have done with the camera, shown or not (G_MissionCreditsCamera): on since their ENABLE (the map
+// start it belongs to), and where their last MOVE (1) and PAN (2) put it
+static int mission_script_camera_level = -1, mission_shot_have;
+static vec3_t mission_shot_origin, mission_shot_angles;
+
+// the camera goes off for the players, but not for the scripts: the cutscene's script goes on unseen
+static void G_MissionCameraOffUnseen(void)
+{
+	const int scriptCameraLevel = mission_script_camera_level, have = mission_shot_have;
+
+	ICam_Disable();
+	mission_script_camera_level = scriptCameraLevel;
+	mission_shot_have = have;
+}
+
+static qboolean G_MissionCreditsOn(void)
+{
+	return mission_credits_level == level.startTime ? qtrue : qfalse;
+}
+
 qboolean G_MissionSkipsCutscenes(void)
 {
-	return G_IsMission() && !g_missionCutscenes.integer ? qtrue : qfalse;
+	return G_IsMission() && !g_missionCutscenes.integer && !G_MissionCreditsOn() ? qtrue : qfalse;
 }
 
 // a mission's cutscene is running (unseen)
@@ -10609,7 +10805,7 @@ void G_MissionCutsceneSkip(void)
 	if (level.time - mission_cutscene_start > MISSION_CUTSCENE_MAX_TIME)
 	{
 		Com_Printf(S_COLOR_YELLOW "Missions: a cutscene's camera was not turned off, it is taken as over\n");
-		ICam_Disable();
+		G_MissionCameraOffUnseen();
 	}
 }
 
@@ -10745,6 +10941,14 @@ static int mission_gather_time; // (below)
 static gentity_t* G_MissionLead(void);
 static void G_MissionIntroLevelStart(void); // (below: the map's intro, g_missionSkipIntro)
 
+static qboolean mission_replay_start; // g_missionReplay as this map start found it (mission_replay: only with a first cutscene on record)
+
+// this map start goes back to a checkpoint / restarts the same mission (g_target.c G_MissionLateStart)
+qboolean G_MissionIsReplay(void)
+{
+	return mission_replay_start;
+}
+
 // at the map start (g_spawn.c): a replay keeps g_missionCutsceneSeen, any other map start forgets it
 void G_MissionCutsceneLevelStart(void)
 {
@@ -10754,6 +10958,7 @@ void G_MissionCutsceneLevelStart(void)
 	mission_replay_skip[0] = 0;
 	mission_replay_restore = 0;
 	mission_replay = trap->Cvar_VariableIntegerValue("g_missionReplay") ? qtrue : qfalse;
+	mission_replay_start = mission_replay;
 	trap->Cvar_Set("g_missionReplay", "0");
 
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
@@ -11137,7 +11342,7 @@ static int camera_skip_time; // when the skip key was pressed (0 = not skipping)
 
 void G_CameraSkip(gentity_t* ent)
 {
-	if (!in_camera || camera_skip_time)
+	if (!in_camera || camera_skip_time || G_MissionCreditsOn()) // (the closing credits are not skipped, as in SP)
 	{
 		return;
 	}
@@ -11155,7 +11360,7 @@ void G_CameraSkipThink(void)
 	if (in_camera && camera_skip_time
 		&& (level.time - camera_skip_time > CAMERA_SKIP_GRACE || level.time < camera_skip_time))
 	{
-		ICam_Disable();
+		G_MissionCameraOffUnseen();
 		trap->SetConfigstring(CS_CAMERA, "fade 0 0 0 0 0 0 0 0 0"); // (no fade to black left on the screen)
 		camera_skipped = qtrue;
 	}
@@ -11169,6 +11374,11 @@ qboolean G_CameraSkipped(void)
 //server side camera enable
 void ICam_Enable(void)
 {
+	if (mission_script_camera_level != level.startTime)
+	{
+		mission_shot_have = 0; // (a camera of this map: nothing of an earlier one)
+	}
+	mission_script_camera_level = level.startTime;
 	if (G_MissionSkipsCutscenes())
 	{
 		// a mission: unseen, in_camera stays off (above)
@@ -11244,7 +11454,10 @@ void G_MissionPlayerMoved(const gentity_t* ent)
 	}
 }
 
-static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, const int slot)
+// a free spot next to the lead for a body of this size: in rings around him, where he can see it, on the floor
+// (sameGround: only on what the lead stands on himself - the cart he rides, the world's floor)
+static qboolean G_MissionSpotBeside(const gentity_t* lead, const int passEnt, const vec3_t mins, const vec3_t maxs,
+	const int slot, const qboolean sameGround, vec3_t out)
 {
 	static const float radii[] = { 64.0f, 96.0f, 128.0f, 176.0f };
 	vec3_t eye = { 0 };
@@ -11253,18 +11466,20 @@ static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, cons
 
 	for (int r = 0; r < 4; r++)
 	{
-		for (int k = 0; k < 8; k++)
+		// eight directions, turned for each player - then straight along the map's axes: a ledge, a lift or a cart is mostly
+		// built along them, and the free spot beside him on it lies between the turned directions
+		for (int k = 0; k < 12; k++)
 		{
-			const float yaw = DEG2RAD(k * 45.0f + slot * 20.0f);
-			vec3_t spot = { 0 }, down = { 0 };
-			trace_t tr = { 0 };
+			const float yaw = DEG2RAD(k < 8 ? k * 45.0f + slot * 20.0f : (k - 8) * 90.0f);
+			vec3_t spot = { 0 }, down = { 0 }, feet = { 0 };
+			trace_t tr = { 0 }, mid = { 0 };
 			VectorCopy(lead->client->ps.origin, spot);
 			spot[0] += cos(yaw) * radii[r];
 			spot[1] += sin(yaw) * radii[r];
 			spot[2] += 16.0f;
 
 			// room for him there, and the lead can see it
-			trap->Trace(&tr, spot, ent->r.mins, ent->r.maxs, spot, ent->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+			trap->Trace(&tr, spot, mins, maxs, spot, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
 			if (tr.startsolid || tr.allsolid)
 			{
 				continue;
@@ -11277,23 +11492,112 @@ static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, cons
 			// on the floor (not over a drop)
 			VectorCopy(spot, down);
 			down[2] -= 96.0f;
-			trap->Trace(&tr, spot, ent->r.mins, ent->r.maxs, down, ent->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+			trap->Trace(&tr, spot, mins, maxs, down, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
 			if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < 0.7f)
 			{
 				continue;
 			}
-			VectorCopy(tr.endpos, spot);
-
-			ent->client->ps.eFlags ^= EF_TELEPORT_BIT; // no lerp across the map
-			VectorClear(ent->client->ps.velocity);
-			G_SetOrigin(ent, spot);
-			VectorCopy(spot, ent->client->ps.origin);
-			SetClientViewAngle(ent, lead->client->ps.viewangles);
-			trap->LinkEntity((sharedEntity_t*)ent);
+			if (sameGround && tr.entityNum != lead->client->ps.groundEntityNum)
+			{
+				continue;
+			}
+			// ... and under his middle, a step down at most: with only the edge of his box on a ledge he does not stand
+			// (ns_hideout: placed on the rim of the cart his mate rode, he dropped into the crusher under it)
+			VectorCopy(tr.endpos, feet);
+			feet[2] += mins[2] + 1.0f;
+			VectorCopy(feet, down);
+			down[2] -= 1.0f + 18.0f; // (STEPSIZE)
+			trap->Trace(&mid, feet, NULL, NULL, down, passEnt, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if (mid.fraction >= 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(tr.endpos, out);
 			return qtrue;
 		}
 	}
 	return qfalse;
+}
+
+static qboolean G_MissionPlaceBeside(const gentity_t* lead, gentity_t* ent, const int slot)
+{
+	vec3_t spot = { 0 };
+
+	if (!G_MissionSpotBeside(lead, ent->s.number, ent->r.mins, ent->r.maxs, slot, qfalse, spot))
+	{
+		return qfalse;
+	}
+	ent->client->ps.eFlags ^= EF_TELEPORT_BIT; // no lerp across the map
+	VectorClear(ent->client->ps.velocity);
+	G_SetOrigin(ent, spot);
+	VectorCopy(spot, ent->client->ps.origin);
+	SetClientViewAngle(ent, lead->client->ps.viewangles);
+	trap->LinkEntity((sharedEntity_t*)ent);
+	return qtrue;
+}
+
+/*
+-------------------------
+Missions: who comes into a mission that is under way starts with the others (g_missionSpawnAtTeam 1, the default)
+
+A player who joins late, whose computer loads the next map slower than the others', or who comes back after his death
+started at the map's start (or the level change's spawn target) - alone, far behind the others, and on some maps
+at a place that is deadly once the opening is over: on ns_hideout the garbage cart the players start on has left, he
+dropped into the crusher, was dead and stayed there.
+
+So after the map's opening (MISSION_SPAWN_OPENING after its start: by then everyone who starts the map together is in,
+g_target.c G_MissionLateStart) a player comes into the game next to the lead - or, if the lead is not there or is
+himself, next to another player who is alive and on his feet - on a free spot as G_MissionGatherThink finds it, if
+there is one on the very ground that player stands on. With nobody to go to (alone, or all the others dead) he starts
+where the map says. Not a bot: its waypoints place it.
+-------------------------
+*/
+#define MISSION_SPAWN_OPENING	500 // (= MISSION_START_GRACE, g_target.c)
+
+static qboolean G_MissionSpawnMate(const gentity_t* mate, const gentity_t* ent)
+{
+	return mate && mate != ent && mate->inuse && mate->client && mate->s.number < MAX_CLIENTS
+		&& mate->client->pers.connected == CON_CONNECTED && mate->client->sess.sessionTeam != TEAM_SPECTATOR
+		&& mate->health > 0 && !mate->client->ps.m_iVehicleNum && !mate->client->ps.emplacedIndex ? qtrue : qfalse;
+}
+
+// from ClientSpawn, after the map's own spot is chosen: qtrue if he starts next to a team mate instead (origin, angles)
+qboolean G_MissionSpawnBesideTeam(const gentity_t* ent, vec3_t origin, vec3_t angles)
+{
+	static const vec3_t mins = { -15.0f, -15.0f, DEFAULT_MINS_2 }, maxs = { 15.0f, 15.0f, DEFAULT_MAXS_2 };
+	const gentity_t* mate = NULL;
+	vec3_t spot = { 0 };
+
+	if (!G_IsMission() || !g_missionSpawnAtTeam.integer || !ent->client || ent->r.svFlags & SVF_BOT
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || level.time - level.startTime < MISSION_SPAWN_OPENING
+		|| level.intermissiontime)
+	{
+		return qfalse;
+	}
+	mate = G_MissionLead();
+	if (!G_MissionSpawnMate(mate, ent))
+	{
+		mate = NULL;
+		for (int i = 0; i < level.maxclients; i++)
+		{
+			if (G_MissionSpawnMate(&g_entities[i], ent))
+			{
+				mate = &g_entities[i];
+				break;
+			}
+		}
+	}
+	// (first on the very ground his mate stands on: next to the cart or the lift he rides there may be no floor a
+	// player lives on - under ns_hideout's garbage cart is the crusher)
+	if (!mate || !G_MissionSpotBeside(mate, ent->s.number, mins, maxs, ent->s.number, qtrue, spot)
+		&& !G_MissionSpotBeside(mate, ent->s.number, mins, maxs, ent->s.number, qfalse, spot))
+	{
+		return qfalse;
+	}
+	VectorCopy(spot, origin);
+	VectorSet(angles, 0.0f, mate->client->ps.viewangles[YAW], 0.0f);
+	Com_Printf("Missions: %s comes into the game next to %s\n", ent->client->pers.netname, mate->client->pers.netname);
+	return qtrue;
 }
 
 // run from ClientThink: brings the others to the lead when one is due
@@ -11344,6 +11648,8 @@ void G_MissionGatherThink(void)
 //camera disable
 void ICam_Disable(void)
 {
+	mission_script_camera_level = -1;
+	mission_shot_have = 0;
 	camera_skipped = qfalse;
 	camera_skip_time = 0;
 	if (!G_MissionSkipsCutscenes())
@@ -11374,6 +11680,8 @@ void ICam_Move(vec3_t dest, const float duration)
 	{
 		trap->SetConfigstring(CS_CAMERA, va("move %f %f %f %f", dest[0], dest[1], dest[2], duration));
 	}
+	VectorCopy(dest, mission_shot_origin);
+	mission_shot_have |= 1;
 
 	GCam_Move(dest, duration);
 }
@@ -11385,8 +11693,36 @@ void ICam_Pan(vec3_t dest, vec3_t panDirection, const float duration)
 		trap->SetConfigstring(CS_CAMERA, va("pan %f %f %f %f %f %f %f", dest[0], dest[1],
 			dest[2], panDirection[0], panDirection[1], panDirection[2], duration));
 	}
+	VectorCopy(dest, mission_shot_angles);
+	mission_shot_have |= 2;
 
 	GCam_Pan(dest, panDirection, duration);
+}
+
+/*
+-------------------------
+Missions: the closing credits roll over the last shot of the campaign's last cutscene, as in SP
+
+A campaign's last script has its camera on its last shot when it sets SET_CLOSINGCREDITS (g_target.c
+G_MissionCampaignEnd). Where the players do not see that camera - the cutscenes play out unseen (g_missionCutscenes 0),
+or somebody skipped this one - it comes on for them here, where the script's last MOVE and PAN put it. From here on
+the camera is a shown one on this map, and no key turns it off: the credits are not skipped, as in SP (the menu leads
+out).
+-------------------------
+*/
+void G_MissionCreditsCamera(void)
+{
+	vec3_t noDirection = { 0 };
+
+	mission_credits_level = level.startTime;
+	if (in_camera || mission_script_camera_level != level.startTime || mission_shot_have != 3)
+	{
+		return; // (they see it already, or the scripts have no camera on a shot: the credits roll over what the players see)
+	}
+	mission_cutscene = qfalse;
+	ICam_Enable();
+	ICam_Move(mission_shot_origin, 0);
+	ICam_Pan(mission_shot_angles, noDirection, 0);
 }
 
 void ICam_Zoom(const float FOV, const float duration)
