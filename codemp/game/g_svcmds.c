@@ -1506,6 +1506,7 @@ static void Svcmd_Use_f(void)
 //                                  <dist>: first move him that far from it, towards where he stands
 //   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
 //   missionents put <nr> x y z [vx vy vz]   put entity <nr> there (a client with that speed)
+//   missionents node <n> [<n2>]    waypoint node <n>: where, its edges (cost, failed); <n2>: path cost and next node to it
 static gentity_t* MissionEnts_Player(const int argNum)
 {
 	char arg[16];
@@ -1927,6 +1928,48 @@ static void Svcmd_MissionEnts_f(void)
 			}
 		}
 		trap->Print("\n");
+		return;
+	}
+
+	if (!Q_stricmp(arg, "node") && trap->Argc() > 2)
+	{
+		// a waypoint node and its edges: missionents node <n> [<n2>]
+		char numArg[16] = { 0 };
+		vec3_t at = { 0 };
+
+		trap->Argv(2, numArg, sizeof numArg);
+		const int node = atoi(numArg);
+		if (node < 0 || node >= trap->Nav_GetNumNodes())
+		{
+			trap->Print("missionents node: no node %s (%i nodes)\n", numArg, trap->Nav_GetNumNodes());
+			return;
+		}
+		trap->Nav_GetNodePosition(node, at);
+		const int edges = trap->Nav_GetNodeNumEdges(node);
+		trap->Print("node %i at %.0f %.0f %.0f  radius %i  %i edges\n", node, at[0], at[1], at[2], trap->Nav_GetNodeRadius(node),
+			edges);
+		for (int i = 0; i < edges; i++)
+		{
+			const int other = trap->Nav_GetNodeEdge(node, i);
+			if (other < 0 || other >= trap->Nav_GetNumNodes())
+			{
+				trap->Print("  -> %i (not a node)\n", other);
+				continue;
+			}
+			trap->Nav_GetNodePosition(other, at);
+			trap->Print("  -> %i at %.0f %.0f %.0f  cost %i  failed %i\n", other, at[0], at[1], at[2],
+				trap->Nav_GetEdgeCost(node, other), trap->Nav_EdgeFailed(node, other));
+		}
+		if (trap->Argc() > 3)
+		{
+			trap->Argv(3, numArg, sizeof numArg);
+			const int to = atoi(numArg);
+			if (to >= 0 && to < trap->Nav_GetNumNodes())
+			{
+				trap->Print("  path to %i: cost %i  next node %i\n", to, trap->Nav_GetPathCost(node, to),
+					trap->Nav_GetBestNode(node, to, NODE_NONE));
+			}
+		}
 		return;
 	}
 
