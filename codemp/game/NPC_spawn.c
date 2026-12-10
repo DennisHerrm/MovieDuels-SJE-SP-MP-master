@@ -2568,7 +2568,11 @@ static qboolean NPC_MissionNeeded(const gentity_t* self)
 		return qfalse;
 	}
 	if (G_SpawnString("deathtarget", "", &s) && s[0] || self->target && self->target[0]
-		|| self->target2 && self->target2[0])
+		|| self->target2 && self->target2[0]
+		// (2026-12-10) npc_target: what the spawned NPC fires when it dies (NPC_Spawn_Do: its target). Not asked
+		// before - kejim_post's gate counter (target_counter st_death, 7 deaths) is fed only that way: st_alert1-3 and
+		// the three "outside" troopers never spawned at g_allowNPC 0, the counter could not be reached
+		|| self->NPC_target && self->NPC_target[0])
 	{
 		return qtrue;
 	}
