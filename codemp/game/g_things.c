@@ -1003,6 +1003,35 @@ static void Thing_ItemHomeTimer(gentity_t* ent)
 	}
 }
 
+// Does 'holder' stand on 'ent', or on what stands on it? Nobody lifts the crate under his own feet (he would ride it up).
+static qboolean Thing_UnderFeet(const gentity_t* ent, const gentity_t* holder)
+{
+	int list[32] = { 0 };
+	int count = 0, k = 0, ground = 0;
+	if (!holder->client)
+	{
+		return qfalse;
+	}
+	ground = holder->client->ps.groundEntityNum;
+	if (ground == ent->s.number)
+	{
+		return qtrue;
+	}
+	if (ground < 0 || ground >= ENTITYNUM_WORLD)
+	{
+		return qfalse;
+	}
+	count = Thing_Riders(ent, list, 0, 32, 0);
+	for (k = 0; k < count; k++)
+	{
+		if (list[k] == ground)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 // every frame a thing is held: 'to' is where the holder wants its middle. qfalse: he cannot have it.
 qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
 {
@@ -1016,6 +1045,14 @@ qboolean G_ThingHold(gentity_t* ent, const gentity_t* holder, const vec3_t to)
 	if (t->thrownTime > level.time)
 	{
 		return qfalse; // pushed out of a hand a moment ago: it flies
+	}
+	if (Thing_UnderFeet(ent, holder))
+	{
+		if (t->holder == holder->s.number)
+		{
+			G_ThingLetGo(ent); // (he stepped onto what he held: it falls)
+		}
+		return qfalse;
 	}
 	if (t->holder != ENTITYNUM_NONE && t->holder != holder->s.number)
 	{
