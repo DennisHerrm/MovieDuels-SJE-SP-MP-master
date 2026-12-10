@@ -4920,6 +4920,8 @@ Missions (DH 2026-11-02): the players keep what they picked before joining, as i
 Obi-Wan, Qui-Gon and Anakin with their own force powers). A campaign script, written for SP's one player, does not
 change a player's force power levels, the force powers he has on, his saber styles, model or skin, and never takes his
 weapons away (most will play the Jedi Outcast campaign as Jedi from the start). NPCs still get all of it.
+Their force powers (DH 2026-12-10, g_missionCharForce 1): those of the characters they play, from their NPC files as
+in SP (g_client.c G_MissionCharacterForce), not their own force setup.
 */
 static qboolean G_MissionKeepsPlayer(const int entID)
 {

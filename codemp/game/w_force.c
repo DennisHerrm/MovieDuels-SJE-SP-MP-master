@@ -819,6 +819,10 @@ void WP_InitForcePowers(gentity_t* ent)
 		// the server has one or more force powers disabled and the client is using them in his config
 	}
 
+	// Missions (g_missionCharForce): a player has the force powers of the character he plays, as in SP - not his own
+	// setup (g_client.c G_MissionCharacterForce)
+	G_MissionCharacterForce(ent);
+
 	for (i = 0; i < NUM_FORCE_POWERS; i++)
 	{
 		if (ent->client->ps.fd.forcePowersKnown & 1 << i && !ent->client->ps.fd.forcePowerLevel[i])

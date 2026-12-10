@@ -2207,6 +2207,10 @@ void G_MissionSquadThink(void);
 // g_target.c: a start spot's targets wait until the map's NPCs are in (as SP)
 qboolean G_MissionDeferSpawnTargets(const gentity_t* spot, const gentity_t* ent);
 void G_MissionSpawnTargetsThink(void);
+// g_client.c: a player's force powers in a mission are his character's (g_missionCharForce; NPC_stats.c reads them)
+qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_POWERS]);
+qboolean G_MissionCharacterForce(gentity_t* ent);
+int NPC_ForceLevelsOf(const char* npc_name, int levels[NUM_FORCE_POWERS]);
 void G_UpdateCvars(void);
 
 extern gameImport_t* trap;

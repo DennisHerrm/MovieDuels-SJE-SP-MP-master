@@ -324,6 +324,7 @@ XCVAR_DEF(g_missionStartOnJoin, "1", NULL, CVAR_ARCHIVE, qfalse) // a mission ma
 XCVAR_DEF(g_missionSPFall, "1", NULL, CVAR_ARCHIVE, qfalse) // a player's fall hurts as in SP (a quarter of what SP counts, nothing under 50): 1 in missions, 2 in any game, 0 never - MP's own, much harder rule (bg_pmove.c PM_SPFallDamage)
 XCVAR_DEF(g_missionSPShield, "1", NULL, CVAR_ARCHIVE, qfalse) // shields stop damage as in SP (at half shield or less 40 % of a hit, MP's own rule half of it; above half both stop all of it): 1 in missions, 2 in any game, 0 never (g_combat.c CheckArmor)
 XCVAR_DEF(g_missionStoryGear, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions: 1 = the players' weapons and force powers go as in SP's story, for all of them (the map's start STUN_BATON / NOWEAPON, the scripts give and take weapons, set force powers and styles, lock the weapons); their looks stay their own (g_ICARUScb.c). 0 = each keeps what he picked (DH 2026-11-02)
+XCVAR_DEF(g_missionCharForce, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions (DH 2026-12-10): 1 = a player's force powers and their levels are those of the character he plays, from its NPC file as SP gives them (g_client.c G_MissionCharacterForce); 0 = his own force setup. Not with g_missionStoryGear 1 (the scripts give them)
 XCVAR_DEF(g_emplacedChair, "1", NULL, CVAR_ARCHIVE, qfalse) // emplaced_gun is SP's chair: 1 on SP maps (no "mp/" in the name) and missions, 2 everywhere, 0 never (2026-11-18)
 XCVAR_DEF(g_AllowWeather, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(com_rend2, "0", NULL, CVAR_ARCHIVE, qtrue)

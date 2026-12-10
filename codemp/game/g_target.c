@@ -1776,9 +1776,16 @@ void G_MissionApplyLoadout(gentity_t* ent)
 	{
 		v[i] = atoi(COM_ParseExt(&p, qfalse));
 	}
+	// (g_missionCharForce: his force powers are his character's, not the ones he had on the last map)
+	int charLevels[NUM_FORCE_POWERS];
+	const qboolean charForce = G_MissionCharacterForceFor(ent, charLevels);
+
 	ps->stats[STAT_WEAPONS] |= v[0];
 	ps->stats[STAT_WEAPONS2] |= v[1];
-	ps->fd.forcePowersKnown |= v[2];
+	if (!charForce)
+	{
+		ps->fd.forcePowersKnown |= v[2];
+	}
 	if (v[3] > 0)
 	{
 		ent->health = ps->stats[STAT_HEALTH] = v[3] > ps->stats[STAT_MAX_HEALTH] ? ps->stats[STAT_MAX_HEALTH] : v[3];
@@ -1800,7 +1807,7 @@ void G_MissionApplyLoadout(gentity_t* ent)
 	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
 	{
 		const int n = atoi(COM_ParseExt(&p, qfalse));
-		if (n > ps->fd.forcePowerLevel[fp])
+		if (n > ps->fd.forcePowerLevel[fp] && !charForce)
 		{
 			ps->fd.forcePowerLevel[fp] = n;
 		}
