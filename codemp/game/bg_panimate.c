@@ -7194,10 +7194,25 @@ static void BG_StartTorsoAnim(playerState_t* ps, int anim)
 	ps->torsoAnim = anim;
 }
 
+// SP's PM_TorsoAnimation does nothing for an NPC a script makes march with his hands up (SET_FORCED_MARCH, the warden
+// on artus_detention): his torso keeps TORSO_SURRENDER_START, which his AI sets (AI_Default.c NPC_BSDefault). MP has no
+// PM_TorsoAnimation - pmove's torso anims come through PM_StartTorsoAnim / PM_SetAnim - so these leave his torso alone;
+// the game's NPC_SetAnim (BG_SetAnim) still plays a script's anims on it, as in SP.
+static qboolean PM_ForcedMarchTorso(void)
+{
+#ifdef _GAME
+	const gentity_t* self = pm->ps->clientNum >= MAX_CLIENTS && pm->ps->clientNum < ENTITYNUM_WORLD
+		? &g_entities[pm->ps->clientNum] : NULL;
+	return self && self->NPC && (self->NPC->scriptFlags & SCF_FORCED_MARCH) ? qtrue : qfalse;
+#else
+	return qfalse;
+#endif
+}
+
 extern qboolean pm_gunStanceLock;
 void PM_StartTorsoAnim(int anim)
 {
-	if (pm_gunStanceLock)
+	if (pm_gunStanceLock || PM_ForcedMarchTorso())
 	{
 		return;
 	}
@@ -8409,6 +8424,10 @@ void PM_SetAnim(const int setAnimParts, const int anim, const int setAnimFlags)
 {
 	if (pm_gunStanceLock)
 	{
+		return;
+	}
+	if ((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && PM_ForcedMarchTorso())
+	{// forced to march: his torso keeps its surrender pose (above)
 		return;
 	}
 	if ((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && PM_DekaRolling())

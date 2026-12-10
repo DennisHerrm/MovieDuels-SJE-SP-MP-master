@@ -1847,6 +1847,7 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 // Missions downed / revive (g_target.c)
 qboolean G_MissionDownPlayer(gentity_t* targ, int mod);
 qboolean G_MissionIsDowned(int clientNum);
+qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)
 void G_MissionClearDown(int clientNum);
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd);
 void G_DroidVanishThink(gentity_t* ent);

@@ -1499,6 +1499,8 @@ static void Svcmd_Use_f(void)
 //   missionents touch <nr> [<cl>]  entity <nr> is touched by that client
 //   missionents hurt <nr> <dmg> [sniper]   damage entity <nr>, from that player ("sniper": as the sniper shot)
 //   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits, and how far he sees
+//   missionents aim <nr> [<cl> [<dist>]]   turn that client's view at entity <nr> (and say whether he aims at it now);
+//                                  <dist>: first move him that far from it, towards where he stands
 //   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
 static gentity_t* MissionEnts_Player(const int argNum)
 {
@@ -1733,6 +1735,63 @@ static void Svcmd_MissionEnts_f(void)
 		return;
 	}
 
+	if (!Q_stricmp(arg, "aim") && trap->Argc() > 2)
+	{
+		// turn client <cl>'s view at the middle of entity <nr>: missionents aim <nr> [<cl>]
+		char numArg[16] = { 0 };
+		gentity_t* who = MissionEnts_Player(3);
+		vec3_t eye, mid, dir, angles;
+
+		trap->Argv(2, numArg, sizeof numArg);
+		const int num = atoi(numArg);
+		if (num < 0 || num >= level.num_entities || !g_entities[num].inuse || !who)
+		{
+			trap->Print("missionents aim: no entity %s or no player\n", numArg);
+			return;
+		}
+		const gentity_t* ent = &g_entities[num];
+		VectorAdd(ent->r.absmin, ent->r.absmax, mid);
+		VectorScale(mid, 0.5f, mid);
+		if (trap->Argc() > 4)
+		{
+			// "missionents aim <nr> <cl> <dist>": first put him <dist> units behind it - away from the NPC's goal, else
+			// on the line back to where he stands (short of walls) - to follow someone a script walks
+			char distArg[16] = { 0 };
+			trace_t tr;
+			vec3_t away, dest;
+
+			trap->Argv(4, distArg, sizeof distArg);
+			if (ent->NPC && ent->NPC->goalEntity)
+			{
+				VectorSubtract(ent->r.currentOrigin, ent->NPC->goalEntity->r.currentOrigin, away);
+			}
+			else
+			{
+				VectorSubtract(who->client->ps.origin, ent->r.currentOrigin, away);
+			}
+			away[2] = 0.0f;
+			VectorNormalize(away);
+			VectorMA(ent->r.currentOrigin, (float)atof(distArg), away, dest);
+			dest[2] = ent->r.currentOrigin[2] + 8.0f;
+			trap->UnlinkEntity((sharedEntity_t*)who); // (his own body would stop the trace)
+			trap->Trace(&tr, ent->r.currentOrigin, who->r.mins, who->r.maxs, dest, num, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if (!tr.startsolid)
+			{
+				VectorCopy(tr.endpos, who->client->ps.origin);
+				VectorCopy(tr.endpos, who->r.currentOrigin);
+			}
+			trap->LinkEntity((sharedEntity_t*)who);
+		}
+		VectorCopy(who->client->ps.origin, eye);
+		eye[2] += who->client->ps.viewheight;
+		VectorSubtract(mid, eye, dir);
+		vectoangles(dir, angles);
+		SetClientViewAngle(who, angles);
+		trap->Print("missionents aim: client %i looks at %i (%.0f units), aimed at: %s\n", who->s.number, num,
+			VectorLength(dir), G_PlayerAimsAt(num) ? "yes" : "no");
+		return;
+	}
+
 	if (!Q_stricmp(arg, "npc") && trap->Argc() > 2)
 	{
 		// what an NPC is doing: missionents npc <nr>
@@ -1757,8 +1816,9 @@ static void Svcmd_MissionEnts_f(void)
 			ps->velocity[0], ps->velocity[1], ps->velocity[2], ps->groundEntityNum, ps->pm_type, ps->pm_flags,
 			tr.startsolid, tr.entityNum, ent->clipmask, ent->r.mins[0], ent->r.mins[1], ent->r.mins[2], ent->r.maxs[0],
 			ent->r.maxs[1], ent->r.maxs[2]);
-		trap->Print("     bstate %i  temp %i  default %i  scriptFlags %x  aiFlags %x  weapon %i  legs %s (%i ms)  torso %s (%i ms)  cmd %i %i %i buttons %x\n",
+		trap->Print("     bstate %i  temp %i  default %i  scriptFlags %x%s  aiFlags %x  weapon %i  legs %s (%i ms)  torso %s (%i ms)  cmd %i %i %i buttons %x\n",
 			ent->NPC->behaviorState, ent->NPC->tempBehavior, ent->NPC->defaultBehavior, ent->NPC->scriptFlags,
+			G_PlayerAimsAt(num) ? " (aimed at)" : "",
 			ent->NPC->aiFlags, ps->weapon, ps->legsAnim >= 0 && ps->legsAnim < MAX_ANIMATIONS ? animTable[ps->legsAnim].name : "?",
 			ps->legsTimer, ps->torsoAnim >= 0 && ps->torsoAnim < MAX_ANIMATIONS ? animTable[ps->torsoAnim].name : "?",
 			ps->torsoTimer, ent->client->pers.cmd.forwardmove, ent->client->pers.cmd.rightmove, ent->client->pers.cmd.upmove,

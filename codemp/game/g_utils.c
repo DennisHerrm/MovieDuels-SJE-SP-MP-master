@@ -3058,3 +3058,34 @@ gentity_t* ViewTarget(const gentity_t* ent, const int length, vec3_t* target, cp
 		return NULL;
 	return &g_entities[tr.entityNum];
 }
+
+// As SP's crosshair (cg_draw.cpp CG_ScanForCrosshairEntity sets g_crosshairEntNum, which MP never set): is a player
+// looking at entity entNum - from his eyes along his view, up to 4096 units, through glass, onto bodies and items. SP
+// has one player; here any player in the game counts (not a spectator, the dead or a downed one). For the scripts'
+// "forced march": an NPC who walks only while he is aimed at (the warden on artus_detention, AI_Default.c NPC_BSDefault).
+qboolean G_PlayerAimsAt(const int entNum)
+{
+	for (int i = 0; i < level.maxclients && i < MAX_CLIENTS; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		trace_t tr;
+		vec3_t start, fwd, end;
+
+		if (!ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED
+			|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || ent->health <= 0 || G_MissionIsDowned(i))
+		{
+			continue;
+		}
+		VectorCopy(ent->client->ps.origin, start);
+		start[2] += ent->client->ps.viewheight;
+		AngleVectors(ent->client->ps.viewangles, fwd, NULL, NULL);
+		VectorMA(start, 4096.0f, fwd, end);
+		trap->Trace(&tr, start, vec3_origin, vec3_origin, end, i,
+			MASK_OPAQUE | CONTENTS_TERRAIN | CONTENTS_SHOTCLIP | CONTENTS_BODY | CONTENTS_ITEM, qfalse, 0, 0);
+		if (!tr.startsolid && !tr.allsolid && tr.entityNum == entNum)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
