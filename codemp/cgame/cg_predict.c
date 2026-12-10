@@ -1165,8 +1165,9 @@ void CG_PredictPlayerState(void)
 	qboolean moved = qfalse;
 	for (cmd_num = current - CMD_BACKUP + 1; cmd_num <= current; cmd_num++)
 	{
-		// get the command
+		// get the command (the MD wheel's state out of it, as the server: bg_misc.c)
 		trap->GetUserCmd(cmd_num, &cg_pmove.cmd);
+		BG_MDWheel_UserCmd(&cg_pmove.cmd);
 
 		if (cg_pmove.pmove_fixed)
 		{
@@ -1394,6 +1395,7 @@ void CG_PredictPlayerState(void)
 				veh->m_pVehicle->m_iRemovedSurfaces = cg.predictedVehicleState.vehSurfaces;
 
 				trap->GetUserCmd(cmd_num, &veh->m_pVehicle->m_ucmd);
+				BG_MDWheel_UserCmd(&veh->m_pVehicle->m_ucmd);
 
 				if (veh->m_pVehicle->m_ucmd.buttons & BUTTON_TALK)
 				{

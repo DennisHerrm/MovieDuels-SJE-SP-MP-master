@@ -8204,6 +8204,35 @@ void G_CheckClientTimeouts(gentity_t* ent)
 
 /*
 ==================
+G_MDWheel_Move
+
+The MD weapon / force wheel's state in his move (cgame cg_weapons.c): taken out of it, with attack / alt attack while
+they are the wheel's (bg_misc.c BG_MDWheel_UserCmd). When the wheel closes his view's pitch goes back to where it was
+when it opened, as MD SP (the client gives the yaw back itself; it has no way to set the pitch)
+==================
+*/
+static void G_MDWheel_Move(gclient_t* client)
+{
+	const qboolean open = BG_MDWheel_UserCmd(&client->pers.cmd) & MDWHEEL_CMD_OPEN ? qtrue : qfalse;
+
+	if (open && !client->mdWheelOpen)
+	{
+		// the view's pitch of his last move (bg_pmove.c PM_UpdateViewAngles: his move plus delta_angles; its clamp at
+		// straight up / down moves delta_angles, so the view is kept, not his move's angle)
+		client->mdWheelPitch = (client->mdWheelLastPitch + client->ps.delta_angles[PITCH]) & 0xffff;
+	}
+	else if (!open && client->mdWheelOpen && client->ps.stats[STAT_HEALTH] > 0 && client->ps.pm_type != PM_SPECTATOR
+		&& client->ps.pm_type != PM_INTERMISSION)
+	{
+		// this move turns on from there
+		client->ps.delta_angles[PITCH] = (client->mdWheelPitch - client->mdWheelLastPitch) & 0xffff;
+	}
+	client->mdWheelOpen = open;
+	client->mdWheelLastPitch = client->pers.cmd.angles[PITCH];
+}
+
+/*
+==================
 ClientThink
 
 A new command has arrived from the client
@@ -8224,6 +8253,10 @@ void ClientThink(const int clientNum, const usercmd_t* ucmd)
 	if (ucmd)
 	{
 		ent->client->pers.cmd = *ucmd;
+	}
+	if (clientNum < MAX_CLIENTS)
+	{
+		G_MDWheel_Move(ent->client);
 	}
 
 	if (ent->s.eType == ET_PLAYER)
@@ -8263,6 +8296,7 @@ void G_RunClient(gentity_t* ent)
 		g_forceClientUpdateRate.integer)
 	{
 		trap->GetUsercmd(ent - g_entities, &ent->client->pers.cmd);
+		BG_MDWheel_UserCmd(&ent->client->pers.cmd); // (the wheel's bits; G_MDWheel_Move had that move already)
 
 		ent->client->lastCmdTime = level.time;
 

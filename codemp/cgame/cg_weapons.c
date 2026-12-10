@@ -2292,6 +2292,10 @@ void CG_NextWeapon_f(void)
 	int i = 0;
 	const int original = cg.weaponSelect;
 
+	if (CG_MDWheel_SwitchRing())
+	{
+		return;
+	}
 	if (!cg.snap)
 	{
 		return;
@@ -2387,6 +2391,10 @@ void CG_PrevWeapon_f(void)
 	int i = 0;
 	const int original = cg.weaponSelect;
 
+	if (CG_MDWheel_SwitchRing())
+	{
+		return;
+	}
 	if (!cg.snap)
 	{
 		return;
@@ -4155,11 +4163,15 @@ void CG_CheckPlayerG2Weapons(const playerState_t* ps, centity_t* cent)
 ===============================================================================
 MovieDuels weapon / force wheel (MD team request)
 
-Press the "Weapon Wheel" key (or "Force Wheel"): a radial overlay of the weapons the player carries, or (mouse wheel / middle click) the
-force powers he knows. Point with the mouse (the view stays put); the key again or a click takes it, escape cancels (as MD SP). Right click
-toggles a gun's "On Person" (cg_holsterHide, as the old menu wheel; red = not on the body). No slowdown in MP.
-The key's existing bind ("ui_openmenu ingameWeaponWheelMenu") opens this wheel (CG_IncomingConsoleCommand), and
-+md_wheel can be bound too.
+Press the "Weapon Wheel" key (or "Force Wheel"): a radial overlay of the weapons the player carries, or (weapnext /
+weapprev, the mouse wheel) the force powers he knows. As MD SP (cg_main.cpp) it does not take the keys: he keeps
+moving, jumping, using the force. The mouse turn moves its pointer (the view turns only a little and is given back on
+close); the key again or attack takes the pointed one, alt attack toggles a gun's "On Person" (cg_holsterHide). His
+attack / alt attack are the wheel's while it is open and until let go after it closed. The server learns that from
+his moves themselves (the top bits of the usercmd's weapon byte, CG_MDWheel_CmdFlags; bg_misc.c BG_MDWheel_UserCmd
+takes them out of the move there and in the prediction), not from a client command: a dedicated server ignores a
+client's second command within a second (sv_floodProtect). No slowdown in MP (the server's time is everyone's). The
+key's old bind ("ui_openmenu ingameWeaponWheelMenu") opens this wheel too (CG_IncomingConsoleCommand).
 ===============================================================================
 */
 #define MDW_MAX_ITEMS	40
@@ -4177,6 +4189,11 @@ The key's existing bind ("ui_openmenu ingameWeaponWheelMenu") opens this wheel (
 #define MDW_DEADZONE	30.0f	// pointer this close to the centre = nothing picked
 #define MDW_POINTER_MAX	175.0f
 #define MDW_SCENE_DIST	100.0f	// the slice polygons: a small 3D scene in front of a 90 degree camera
+#define MDW_SENSITIVITY		0.15f	// the mouse sensitivity while the wheel is open (as SP)
+#define MDW_POINTER_SCALE	20.0f	// pointer units per degree of that (reduced) turn (as SP)
+
+// the wheel's bits sit above every weapon number in the usercmd's weapon byte
+typedef char mdWheelWeaponsFit[WP_NUM_WEAPONS <= MDWHEEL_CMD_OPEN ? 1 : -1];
 
 extern char* showPowersName[];
 
@@ -4191,6 +4208,11 @@ static struct
 	int items[MDW_MAX_ITEMS];
 	qboolean avail[MDW_MAX_ITEMS];	// carried / known (the others are shown faded and can't be picked)
 	int numItems;
+	qboolean fresh;		// opened since the last frame: the angles below not read yet
+	int openAngles[3];	// the usercmd angles of the last move before it opened: the view is given back on close
+	int lastAngles[3];
+	int lastButtons;
+	qboolean blockButtons;	// attack / alt attack belong to the wheel (also the press that closed it, until let go)
 	qhandle_t panelShader, sliceShader;
 	sfxHandle_t clickSound;
 } mdWheel;
@@ -4389,6 +4411,7 @@ static void CG_MDWheel_UpdateHover(void)
 	mdWheel.hover = (int)((a + step * 0.5f) / step) % mdWheel.numItems;
 }
 
+// (a menu or the console over it doesn't close it, as SP: it is there again when they go)
 static qboolean CG_MDWheel_CanOpen(void)
 {
 	if (!cg.snap || cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || cg.snap->ps.emplacedIndex
@@ -4397,8 +4420,21 @@ static qboolean CG_MDWheel_CanOpen(void)
 	{
 		return qfalse;
 	}
-	// not over the console, a menu or the chat line
-	return trap->Key_GetCatcher() & ~KEYCATCH_CGAME ? qfalse : qtrue;
+	return qtrue;
+}
+
+static void CG_MDWheel_GetCmd(usercmd_t* cmd)
+{
+	memset(cmd, 0, sizeof * cmd);
+	trap->GetUserCmd(trap->GetCurrentCmdNumber(), cmd);
+}
+
+// the wheel's state for the server, in every move from the next one on (cg_view.c, the weapon of SetUserCmdValue):
+// open, and whether attack / alt attack are the wheel's. The server and the prediction take it out of the move again
+// (bg_misc.c BG_MDWheel_UserCmd), so both drop the same presses; the server gives the view's pitch back when it closes
+int CG_MDWheel_CmdFlags(void)
+{
+	return (mdWheel.open ? MDWHEEL_CMD_OPEN : 0) | (mdWheel.blockButtons ? MDWHEEL_CMD_BUTTONS : 0);
 }
 
 static void CG_MDWheel_PickWeapon(const int num)
@@ -4446,7 +4482,19 @@ static void CG_MDWheel_Close(const qboolean pick)
 			cg.forceSelectTime = cg.time;
 		}
 	}
-	trap->Key_SetCatcher(trap->Key_GetCatcher() & ~KEYCATCH_CGAME);
+
+	// the view where it was when the wheel opened (as SP): the yaw here (the engine's forced view angle; it takes the
+	// world yaw), the pitch by the server (the client has no way to set it; g_active.c G_MDWheel_Move). Not when he
+	// died or became a spectator: the spawn / the camera sets his view
+	if (!mdWheel.fresh && cg.snap && cg.predictedPlayerState.stats[STAT_HEALTH] > 0
+		&& cg.predictedPlayerState.pm_type != PM_SPECTATOR && cg.predictedPlayerState.pm_type != PM_INTERMISSION)
+	{
+		vec3_t angles;
+
+		VectorCopy(cg.predictedPlayerState.viewangles, angles);
+		angles[YAW] = AngleNormalize360(SHORT2ANGLE(mdWheel.openAngles[YAW]) + SHORT2ANGLE(cg.snap->ps.delta_angles[YAW]));
+		trap->SetClientForceAngle(cg.time + 1000, angles);
+	}
 }
 
 static void CG_MDWheel_Open(const int holdKey, const int ring)
@@ -4462,55 +4510,96 @@ static void CG_MDWheel_Open(const int holdKey, const int ring)
 		mdWheel.sliceShader = trap->R_RegisterShaderNoMip("gfx/menus/weaponwheel/slice");
 		mdWheel.clickSound = trap->S_RegisterSound("sound/interface/button1.wav");
 	}
+	// its angles / buttons from the move made this frame (CG_MDWheel_Frame): the last one without the wheel's bits, the
+	// server takes the pitch from the same move
+	mdWheel.fresh = qtrue;
 	mdWheel.open = qtrue;
 	mdWheel.ring = ring;
 	mdWheel.holdKey = holdKey;
 	mdWheel.keyLetGo = qfalse;
 	mdWheel.px = mdWheel.py = 0.0f;
 	mdWheel.hover = -1;
-	trap->Key_SetCatcher(trap->Key_GetCatcher() | KEYCATCH_CGAME);
+	mdWheel.blockButtons = qtrue;
+}
+
+// the same key (letters in either case: a bind names the capital, the key sends the small letter)
+static qboolean CG_MDWheel_SameKey(const int a, const int b)
+{
+	if (a <= 0 || b <= 0)
+	{
+		return qfalse;
+	}
+	return a == b || (a < 128 && b < 128 && tolower(a) == tolower(b)) ? qtrue : qfalse;
+}
+
+// a wheel key pressed: as MD SP's wheel keys (the "uimenu ingame...wheelMenu" binds) a press opens it and the next
+// press of a wheel key takes the pick. Held down, the key's auto-repeat comes as more presses: they don't count until
+// it was let go once
+static void CG_MDWheel_KeyPress(const int key, const int ring)
+{
+	if (!mdWheel.open)
+	{
+		CG_MDWheel_Open(key, ring);
+	}
+	else if (mdWheel.keyLetGo || !CG_MDWheel_SameKey(key, mdWheel.holdKey))
+	{
+		CG_MDWheel_Close(qtrue);
+	}
 }
 
 // "+md_wheel" / "+md_forcewheel" (the Controls rows "Weapon Wheel" / "Force Wheel"; a key's +command passes its key
 // number), their "-" commands, and "md_wheel_open" (what an old "ui_openmenu ingameWeaponWheelMenu" bind is turned into,
-// CG_IncomingConsoleCommand). As MD SP: a press opens it, the key again, attack or escape closes it (attack / key take the pick)
+// CG_IncomingConsoleCommand). The wheel stays open when the key is let go (DH 2026-10-13: "the same as the sp system")
 void CG_MDWheel_Down_f(void)
 {
-	if (mdWheel.open)
-	{
-		CG_MDWheel_Close(qtrue);
-		return;
-	}
-	CG_MDWheel_Open(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 0);
+	CG_MDWheel_KeyPress(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 0);
 }
 
 // the same wheel opening on the force powers
 void CG_MDWheel_ForceDown_f(void)
 {
-	if (mdWheel.open)
-	{
-		CG_MDWheel_Close(qtrue);
-		return;
-	}
-	CG_MDWheel_Open(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 1);
+	CG_MDWheel_KeyPress(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 1);
 }
 
 void CG_MDWheel_Up_f(void)
 {
-	// as MD SP the wheel stays open when the key is let go (DH 2026-10-13: "the same as the sp system"); the second
-	// press (CG_MDWheel_KeyEvent: the open wheel takes the keys, so the bind doesn't run), attack or escape close it
-	// (the engine's made-up release when the wheel takes the keys - Key_SetCatcher / Key_ClearStates - is ignored too)
+	if (mdWheel.open && trap->Cmd_Argc() > 1 && CG_MDWheel_SameKey(atoi(CG_Argv(1)), mdWheel.holdKey))
+	{
+		mdWheel.keyLetGo = qtrue;
+	}
 }
 
 void CG_MDWheel_Open_f(void)
 {
-	CG_MDWheel_Open(trap->Key_GetKey("ui_openmenu ingameWeaponWheelMenu"), 0);
+	CG_MDWheel_KeyPress(trap->Key_GetKey("ui_openmenu ingameWeaponWheelMenu"), 0);
 }
 
-// escape (CG_EventHandling) closes it without a pick
-void CG_MDWheel_Cancel(void)
+// weapnext / weapprev (the mouse wheel) switch the rings while the wheel is open (as SP)
+qboolean CG_MDWheel_SwitchRing(void)
 {
-	CG_MDWheel_Close(qfalse);
+	if (!mdWheel.open)
+	{
+		return qfalse;
+	}
+	mdWheel.ring ^= 1;
+	mdWheel.hover = -1;
+	trap->S_StartLocalSound(mdWheel.clickSound, CHAN_LOCAL_SOUND);
+	return qtrue;
+}
+
+// the mouse sensitivity scale while the wheel is open (cg_view.c, SetUserCmdValue)
+float CG_MDWheel_SensitivityScale(void)
+{
+	return mdWheel.open ? MDW_SENSITIVITY : 1.0f;
+}
+
+// a new map / the cgame closing (vid_restart too): the wheel is gone
+void CG_MDWheel_Reset(void)
+{
+	mdWheel.open = qfalse;
+	mdWheel.fresh = qfalse;
+	mdWheel.blockButtons = qfalse;
+	mdWheel.panelShader = 0; // registered again (a vid_restart can change the renderer's handles)
 }
 
 static void CG_MDWheel_ToggleOnPerson(const int weapon)
@@ -4527,86 +4616,75 @@ static void CG_MDWheel_ToggleOnPerson(const int weapon)
 	trap->S_StartLocalSound(mdWheel.clickSound, CHAN_LOCAL_SOUND);
 }
 
-// the same key (letters in either case: a bind names the capital, the key sends the small letter)
-static qboolean CG_MDWheel_SameKey(const int a, const int b)
+// every frame, before the usercmd values are sent (cg_view.c): the turn moves the pointer, the attack buttons pick /
+// toggle On Person (as SP's CG_MDWheel_Frame)
+void CG_MDWheel_Frame(void)
 {
-	if (a <= 0 || b <= 0)
-	{
-		return qfalse;
-	}
-	return a == b || (a < 128 && b < 128 && tolower(a) == tolower(b)) ? qtrue : qfalse;
-}
+	usercmd_t cmd;
 
-qboolean CG_MDWheel_KeyEvent(const int key, const qboolean down)
-{
 	if (!mdWheel.open)
 	{
-		return qfalse;
-	}
-	if (key & K_CHAR_FLAG)
-	{
-		return qtrue;
-	}
-	// a key that opens a wheel (the one that opened it, or the other wheel's) pressed again takes the pick, as MD SP's
-	// wheel keys; the opening press's auto-repeat doesn't count until that key has been let go once
-	const qboolean wheelKey = CG_MDWheel_SameKey(key, mdWheel.holdKey) || CG_MDWheel_SameKey(key, trap->Key_GetKey("+md_wheel"))
-		|| CG_MDWheel_SameKey(key, trap->Key_GetKey("+md_forcewheel"))
-		|| CG_MDWheel_SameKey(key, trap->Key_GetKey("ui_openmenu ingameWeaponWheelMenu")) ? qtrue : qfalse;
-	if (!down)
-	{
-		if (wheelKey)
+		if (mdWheel.blockButtons)
 		{
-			mdWheel.keyLetGo = qtrue;
+			// the attack press that closed the wheel doesn't fire: the buttons stay the wheel's until let go
+			CG_MDWheel_GetCmd(&cmd);
+			if (!(cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)))
+			{
+				mdWheel.blockButtons = qfalse;
+			}
 		}
-		return qtrue;
+		return;
 	}
-	if (wheelKey)
+	if (!CG_MDWheel_CanOpen())
 	{
-		if (mdWheel.keyLetGo || !CG_MDWheel_SameKey(key, mdWheel.holdKey))
-		{
-			CG_MDWheel_Close(qtrue);
-		}
-		return qtrue;
+		CG_MDWheel_Close(qfalse);
+		return;
 	}
-	switch (key)
-	{
-	case A_MOUSE1:
-		CG_MDWheel_Close(qtrue);
-		break;
-	case A_MOUSE2:
-		if (mdWheel.ring == 0 && mdWheel.hover >= 0 && mdWheel.hover < mdWheel.numItems && mdWheel.avail[mdWheel.hover])
-		{
-			CG_MDWheel_ToggleOnPerson(mdWheel.items[mdWheel.hover]);
-		}
-		break;
-	case A_MOUSE3:
-	case A_MWHEELUP:
-	case A_MWHEELDOWN:
-		mdWheel.ring ^= 1;
-		mdWheel.hover = -1;
-		trap->S_StartLocalSound(mdWheel.clickSound, CHAN_LOCAL_SOUND);
-		break;
-	default:
-		break;
-	}
-	return qtrue;
-}
 
-qboolean CG_MDWheel_MouseEvent(const int x, const int y)
-{
-	if (!mdWheel.open)
+	CG_MDWheel_GetCmd(&cmd);
+	if (mdWheel.fresh)
 	{
-		return qfalse;
+		mdWheel.fresh = qfalse;
+		for (int i = 0; i < 3; i++)
+		{
+			mdWheel.openAngles[i] = mdWheel.lastAngles[i] = cmd.angles[i];
+		}
+		mdWheel.lastButtons = cmd.buttons;
 	}
-	mdWheel.px += (float)x * 0.5f;
-	mdWheel.py += (float)y * 0.5f;
+
+	// the wheel key let go (the "-" command doesn't come when a menu took the key)
+	if (mdWheel.holdKey > 0 && !trap->Key_IsDown(mdWheel.holdKey))
+	{
+		mdWheel.keyLetGo = qtrue;
+	}
+
+	mdWheel.px -= AngleSubtract(SHORT2ANGLE(cmd.angles[YAW]), SHORT2ANGLE(mdWheel.lastAngles[YAW])) * MDW_POINTER_SCALE;
+	mdWheel.py += AngleSubtract(SHORT2ANGLE(cmd.angles[PITCH]), SHORT2ANGLE(mdWheel.lastAngles[PITCH])) * MDW_POINTER_SCALE;
+	for (int i = 0; i < 3; i++)
+	{
+		mdWheel.lastAngles[i] = cmd.angles[i];
+	}
 	const float d = sqrtf(mdWheel.px * mdWheel.px + mdWheel.py * mdWheel.py);
 	if (d > MDW_POINTER_MAX)
 	{
 		mdWheel.px *= MDW_POINTER_MAX / d;
 		mdWheel.py *= MDW_POINTER_MAX / d;
 	}
-	return qtrue;
+
+	CG_MDWheel_BuildItems();
+	CG_MDWheel_UpdateHover();
+
+	const int pressed = cmd.buttons & ~mdWheel.lastButtons;
+	mdWheel.lastButtons = cmd.buttons;
+	if (pressed & BUTTON_ATTACK)
+	{
+		CG_MDWheel_Close(qtrue);
+	}
+	else if (pressed & BUTTON_ALT_ATTACK && mdWheel.ring == 0 && mdWheel.hover >= 0 && mdWheel.hover < mdWheel.numItems
+		&& mdWheel.avail[mdWheel.hover])
+	{
+		CG_MDWheel_ToggleOnPerson(mdWheel.items[mdWheel.hover]);
+	}
 }
 
 static const char* CG_MDWheel_WeaponName(const int weapon)
@@ -4930,15 +5008,9 @@ void CG_DrawMDWheel(void)
 	static vec4_t grey = { 0.7f, 0.7f, 0.7f, 0.9f };
 	static vec4_t greyed = { 0.5f, 0.5f, 0.5f, 0.85f };
 
-	if (!mdWheel.open)
+	// (CG_MDWheel_Frame closes it when he dies; a menu or the console over it doesn't, as SP)
+	if (!mdWheel.open || mdWheel.fresh)
 	{
-		return;
-	}
-	// escape / a menu took the keys, or he died (letting go of the wheel key: CG_MDWheel_Up_f / CG_MDWheel_KeyEvent -
-	// not Key_IsDown, the engine cleared the key states when the wheel took the keys)
-	if (!(trap->Key_GetCatcher() & KEYCATCH_CGAME) || !CG_MDWheel_CanOpen())
-	{
-		CG_MDWheel_Close(qfalse);
 		return;
 	}
 
@@ -5052,7 +5124,7 @@ void CG_DrawMDWheel(void)
 	CG_MDWheel_CenterText(my + 64.0f, 0.11f, grey, mdWheel.ring == 0 ? "Mouse Wheel: Force Powers" : "Mouse Wheel: Weapons", ax);
 	if (mdWheel.ring == 0)
 	{
-		CG_MDWheel_CenterText(my + 78.0f, 0.11f, grey, "Right Click: Holster", ax);
+		CG_MDWheel_CenterText(my + 78.0f, 0.11f, grey, "Alt Attack: Holster", ax);
 	}
 
 	// the pointer

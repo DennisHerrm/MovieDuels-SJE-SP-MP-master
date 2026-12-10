@@ -3325,6 +3325,7 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	CG_RegisterCvars();
 
 	CG_InitConsoleCommands();
+	CG_MDWheel_Reset();
 
 	cg.renderingThirdPerson = cg_thirdPerson.integer;
 
@@ -3478,6 +3479,7 @@ Called before every level change or subsystem restart
 */
 void CG_Shutdown(void)
 {
+	CG_MDWheel_Reset();
 	BG_ClearAnimsets(); //free all dynamic allocations made through the engine
 
 	CG_DestroyAllGhoul2();

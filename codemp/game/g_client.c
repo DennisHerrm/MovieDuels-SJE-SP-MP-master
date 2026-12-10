@@ -8436,6 +8436,7 @@ spawn_done:
 	client->ps.pm_flags |= PMF_RESPAWNED;
 
 	trap->GetUsercmd(client - level.clients, &ent->client->pers.cmd);
+	BG_MDWheel_UserCmd(&ent->client->pers.cmd); // (the MD wheel's bits out of the weapon, g_active.c G_MDWheel_Move)
 	SetClientViewAngle(ent, spawn_angles);
 
 	// don't allow full run speed for a bit

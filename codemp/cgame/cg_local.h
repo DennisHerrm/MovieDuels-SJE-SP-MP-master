@@ -2204,9 +2204,11 @@ void CG_MDWheel_Down_f(void);
 void CG_MDWheel_ForceDown_f(void);
 void CG_MDWheel_Up_f(void);
 void CG_MDWheel_Open_f(void);
-void CG_MDWheel_Cancel(void);
-qboolean CG_MDWheel_KeyEvent(int key, qboolean down);
-qboolean CG_MDWheel_MouseEvent(int x, int y);
+void CG_MDWheel_Frame(void);				// every frame before SetUserCmdValue (cg_view.c)
+qboolean CG_MDWheel_SwitchRing(void);		// weapnext / weapprev while it is open
+float CG_MDWheel_SensitivityScale(void);
+int CG_MDWheel_CmdFlags(void);				// its MDWHEEL_CMD_ bits for the usercmd's weapon byte
+void CG_MDWheel_Reset(void);
 void CG_DrawMDWheel(void);
 qboolean CG_VoipSpeaking(int clientNum); // (DH 2026-12-07) voice chat, cg_draw.c
 void CG_EventHandling(int type);

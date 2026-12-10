@@ -1212,6 +1212,11 @@ struct gclient_s
 	int spFallDamage;			// what the landing of this move costs by SP's rule; ClientEvents deals it in place of MP's own
 	qboolean triggerPushed;		// a push trigger threw him (SP: PMF_TRIGGER_PUSHED): the landing after it costs nothing
 	float spJumpZStart;			// SP's ps.jumpZStart: the height his fall counts from (bg_pmove.c PM_SPJumpZStart); 0 on the ground
+
+	// the MD weapon / force wheel (its state comes in his moves, bg_misc.c BG_MDWheel_UserCmd; g_active.c G_MDWheel_Move)
+	qboolean mdWheelOpen;		// open in his last move
+	int mdWheelPitch;			// his view's pitch (short units) before it opened: it goes back there when the wheel closes
+	int mdWheelLastPitch;		// his last move's pitch
 };
 
 //animations

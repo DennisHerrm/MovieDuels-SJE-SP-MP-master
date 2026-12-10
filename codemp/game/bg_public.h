@@ -2276,6 +2276,13 @@ void	BG_AddPredictableEventToPlayerstate(int new_event, int event_parm, playerSt
 void	BG_TouchJumpPad(playerState_t* ps, const entityState_t* jumppad);
 qboolean BG_ClothBlastSize(int weapon, qboolean altFire, float* radius, float* strength);	// a missile's blast on mesh cloth
 
+// the MD weapon / force wheel's state in a usercmd (cgame cg_weapons.c CG_MDWheel_CmdFlags): the top bits of its weapon
+// byte, above every weapon number (WP_NUM_WEAPONS must stay at most 64). BG_MDWheel_UserCmd takes them out again
+#define MDWHEEL_CMD_OPEN	0x40	// the wheel is open: when it closes the server gives the view's pitch back (g_active.c)
+#define MDWHEEL_CMD_BUTTONS	0x80	// attack / alt attack are the wheel's: they are taken out of the move
+#define MDWHEEL_CMD_FLAGS	(MDWHEEL_CMD_OPEN | MDWHEEL_CMD_BUTTONS)
+int BG_MDWheel_UserCmd(usercmd_t* cmd);
+
 void	BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean snap);
 void	BG_PlayerStateToEntityStateExtraPolate(playerState_t* ps, entityState_t* s, int time, qboolean snap);
 
