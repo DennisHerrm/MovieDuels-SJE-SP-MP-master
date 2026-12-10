@@ -5643,6 +5643,14 @@ void ClientCommand(const int clientNum)
 		return;
 	}
 
+	if (Q_stricmp(cmd, "mdfplv") == 0)
+	{
+		// his cgame started again (vid_restart): his force levels for the wheel once more (g_active.c
+		// G_MDWheel_SendForceLevels, next frame)
+		ent->client->mdForceLevelsSent[0] = 0;
+		return;
+	}
+
 	if (Q_stricmp(cmd, "addholocron") == 0)
 	{
 		if (Holocron_AdminCheck(ent) == qfalse)

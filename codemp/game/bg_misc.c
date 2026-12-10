@@ -3978,6 +3978,28 @@ qboolean BG_ClothBlastSize(const int weapon, const qboolean altFire, float* radi
 
 /*
 =================
+BG_MDWheel_UserCmd
+
+The MD weapon / force wheel's state rides in every move of the player (the top bits of the usercmd's weapon byte, set
+by the cgame, cg_weapons.c CG_MDWheel_CmdFlags): taken out of the move before anything uses it, by the server
+(g_active.c) and the prediction (cg_predict.c) alike. While the wheel has the attack buttons, attack / alt attack are
+taken out too: the press that picks doesn't fire (as SP's wheel, g_active.cpp ClientThink). Returns the bits.
+=================
+*/
+int BG_MDWheel_UserCmd(usercmd_t* cmd)
+{
+	const int flags = cmd->weapon & MDWHEEL_CMD_FLAGS;
+
+	cmd->weapon = (byte)(cmd->weapon & ~MDWHEEL_CMD_FLAGS);
+	if (flags & MDWHEEL_CMD_BUTTONS)
+	{
+		cmd->buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	}
+	return flags;
+}
+
+/*
+=================
 BG_EmplacedView
 
 Shared code for emplaced angle gun constriction

@@ -193,6 +193,10 @@ void BG_WeatherParseCommand(bgWeatherState_t* ws, const char* command)
 	{
 		ws->acidPain = ws->acidPain ? qfalse : qtrue;
 	}
+	else if (!Q_stricmp(token, "outsideshake")) // (a toggle, as in the renderers)
+	{
+		ws->outsideShake = ws->outsideShake ? qfalse : qtrue;
+	}
 	else if (!Q_stricmp(token, "lava"))
 	{
 		ws->lava = qtrue;

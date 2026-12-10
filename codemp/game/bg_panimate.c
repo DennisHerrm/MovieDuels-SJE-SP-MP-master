@@ -99,6 +99,12 @@ qboolean PM_SaberStanceAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -402,6 +408,12 @@ qboolean PM_InSaberStandAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -2552,6 +2564,12 @@ qboolean PM_StandingAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -2588,6 +2606,12 @@ qboolean PM_StandingAtReadyAnim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style
@@ -7170,10 +7194,25 @@ static void BG_StartTorsoAnim(playerState_t* ps, int anim)
 	ps->torsoAnim = anim;
 }
 
+// SP's PM_TorsoAnimation does nothing for an NPC a script makes march with his hands up (SET_FORCED_MARCH, the warden
+// on artus_detention): his torso keeps TORSO_SURRENDER_START, which his AI sets (AI_Default.c NPC_BSDefault). MP has no
+// PM_TorsoAnimation - pmove's torso anims come through PM_StartTorsoAnim / PM_SetAnim - so these leave his torso alone;
+// the game's NPC_SetAnim (BG_SetAnim) still plays a script's anims on it, as in SP.
+static qboolean PM_ForcedMarchTorso(void)
+{
+#ifdef _GAME
+	const gentity_t* self = pm->ps->clientNum >= MAX_CLIENTS && pm->ps->clientNum < ENTITYNUM_WORLD
+		? &g_entities[pm->ps->clientNum] : NULL;
+	return self && self->NPC && (self->NPC->scriptFlags & SCF_FORCED_MARCH) ? qtrue : qfalse;
+#else
+	return qfalse;
+#endif
+}
+
 extern qboolean pm_gunStanceLock;
 void PM_StartTorsoAnim(int anim)
 {
-	if (pm_gunStanceLock)
+	if (pm_gunStanceLock || PM_ForcedMarchTorso())
 	{
 		return;
 	}
@@ -8387,6 +8426,10 @@ void PM_SetAnim(const int setAnimParts, const int anim, const int setAnimFlags)
 	{
 		return;
 	}
+	if ((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && PM_ForcedMarchTorso())
+	{// forced to march: his torso keeps its surrender pose (above)
+		return;
+	}
 	if ((setAnimParts & SETANIM_TORSO) && !(setAnimParts & SETANIM_LEGS) && PM_DekaRolling())
 	{// rolling droideka: the torso stays on the legs anim
 		PM_DekaSyncTorso();
@@ -8699,6 +8742,12 @@ qboolean manual_saberreadyanim(const int anim)
 	case BOTH_SABERDUAL_STANCE_IDLE: //dual saber style
 	case BOTH_SABERTAVION_STANCE: //tavion saberstyle
 	case BOTH_SABERDESANN_STANCE: //desann saber style
+	case BOTH_SABERFAST_STANCE_JKA: // SP's JKA-table stances (SP lists them next to the plain ones; their style
+	case BOTH_SABERSLOW_STANCE_JKA: // versions count as these through BG_UnstyleAnim)
+	case BOTH_SABERSTAFF_STANCE_JKA:
+	case BOTH_SABERDUAL_STANCE_JKA:
+	case BOTH_SABERTAVION_STANCE_JKA:
+	case BOTH_SABERDESANN_STANCE_JKA:
 	case BOTH_SABERSTANCE_STANCE: //similar to stand2
 	case BOTH_SABERYODA_STANCE: //YODA saber style
 	case BOTH_SABERBACKHAND_STANCE: //BACKHAND saber style

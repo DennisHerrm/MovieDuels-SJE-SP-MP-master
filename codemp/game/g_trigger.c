@@ -2634,6 +2634,13 @@ extern qboolean InFOV3(vec3_t spot, vec3_t from, vec3_t fromAngles, int hFOV, in
 
 static void trigger_visible_think(gentity_t* self)
 {
+	if (self->flags & FL_INACTIVE)
+	{
+		// INACTIVE (128, init_trigger) waits for its target_activate, as SP: yavin_final's mirror (vis_portal) showed
+		// the Desann ghost before Kyle was in front of it (DH 2026-12-10)
+		self->nextthink = level.time + 100;
+		return;
+	}
 	for (int i = 0; i < MAX_CLIENTS; i++)
 	{
 		gentity_t* player = &g_entities[i];
@@ -2658,7 +2665,20 @@ static void trigger_visible_think(gentity_t* self)
 			}
 		}
 
-		if (self->genericValue1)
+		if (level.gametype == GT_SINGLE_PLAYER)
+		{
+			// a Mission: SP's cone - the dot of view and direction above 1 - FOV / 90, no FOV: 0.7 (about 45 degrees)
+			vec3_t dir = { 0 }, forward = { 0 };
+
+			VectorSubtract(self->s.origin, player->client->renderInfo.eyePoint, dir);
+			VectorNormalize(dir);
+			AngleVectors(player->client->ps.viewangles, forward, NULL, NULL);
+			if (DotProduct(forward, dir) <= (self->genericValue1 > 0 ? 1.0f - self->genericValue1 / 90.0f : 0.7f))
+			{
+				continue;
+			}
+		}
+		else if (self->genericValue1)
 		{
 			//FOV check
 			if (!InFOV3(self->s.origin, player->client->renderInfo.eyePoint, player->client->ps.viewangles,
@@ -2694,6 +2714,10 @@ void SP_trigger_visible(gentity_t* self)
 	init_trigger(self);
 
 	G_SpawnInt("FOV", "0", &self->genericValue1);
+	if (level.gametype == GT_SINGLE_PLAYER && self->radius <= 0)
+	{
+		self->radius = 512; // (SP: no radius is 512, not "any distance")
+	}
 
 	if (self->spawnflags & 1)
 	{

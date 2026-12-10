@@ -5004,6 +5004,17 @@ static void ClientThink_real(gentity_t* ent)
 		return;
 	}
 
+	if (!isNPC && ent->flags & FL_LOCK_PLAYER_WEAPONS && ent->s.number < MAX_CLIENTS)
+	{
+		// Missions, g_missionStoryGear 1: a script locked his weapons (SET_LOCK_PLAYER_WEAPONS, g_ICARUScb.c) - as SP's
+		// cgame (CG_NextWeapon_f ...), no weapon change: he keeps the one in hand
+		extern qboolean G_MissionStoryGear(void);
+		if (G_MissionStoryGear())
+		{
+			ucmd->weapon = client->ps.weapon;
+		}
+	}
+
 	if (isNPC)
 	{
 		const gentity_t* controller = G_ViewEntityController(ent);
@@ -7977,6 +7988,11 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		G_TouchTriggers(ent);
 	}
+	if (ent->s.number < MAX_CLIENTS)
+	{
+		extern void G_UseHint(gentity_t* ent);
+		G_UseHint(ent); // the use icon, as SP (g_utils.c)
+	}
 
 	// NOTE: now copy the exact origin over otherwise clients can be snapped into solid
 	VectorCopy(ent->client->ps.origin, ent->r.currentOrigin);
@@ -8188,6 +8204,66 @@ void G_CheckClientTimeouts(gentity_t* ent)
 
 /*
 ==================
+G_MDWheel_Move
+
+The MD weapon / force wheel's state in his move (cgame cg_weapons.c): taken out of it, with attack / alt attack while
+they are the wheel's (bg_misc.c BG_MDWheel_UserCmd). When the wheel closes his view's pitch goes back to where it was
+when it opened, as MD SP (the client gives the yaw back itself; it has no way to set the pitch)
+==================
+*/
+static void G_MDWheel_Move(gclient_t* client)
+{
+	const qboolean open = BG_MDWheel_UserCmd(&client->pers.cmd) & MDWHEEL_CMD_OPEN ? qtrue : qfalse;
+
+	if (open && !client->mdWheelOpen)
+	{
+		// the view's pitch of his last move (bg_pmove.c PM_UpdateViewAngles: his move plus delta_angles; its clamp at
+		// straight up / down moves delta_angles, so the view is kept, not his move's angle)
+		client->mdWheelPitch = (client->mdWheelLastPitch + client->ps.delta_angles[PITCH]) & 0xffff;
+	}
+	else if (!open && client->mdWheelOpen && client->ps.stats[STAT_HEALTH] > 0 && client->ps.pm_type != PM_SPECTATOR
+		&& client->ps.pm_type != PM_INTERMISSION)
+	{
+		// this move turns on from there
+		client->ps.delta_angles[PITCH] = (client->mdWheelPitch - client->mdWheelLastPitch) & 0xffff;
+	}
+	client->mdWheelOpen = open;
+	client->mdWheelLastPitch = client->pers.cmd.angles[PITCH];
+}
+
+/*
+==================
+G_MDWheel_SendForceLevels
+
+The levels of his force powers for his wheel's "Level: N" (cgame cg_weapons.c CG_MDWheel_ForceLevels_f, the server
+command "mdfplv <one digit per power>"): the snapshots carry only levitation's, sight's and speed's (msg.cpp). Sent when
+they change, and again when his cgame asks ("mdfplv", g_cmds.c: a vid_restart)
+==================
+*/
+static void G_MDWheel_SendForceLevels(gentity_t* ent)
+{
+	gclient_t* client = ent->client;
+	char levels[NUM_FORCE_POWERS + 1];
+
+	if (client->pers.connected != CON_CONNECTED)
+	{
+		return;
+	}
+	for (int i = 0; i < NUM_FORCE_POWERS; i++)
+	{
+		const int level = client->ps.fd.forcePowerLevel[i];
+		levels[i] = (char)('0' + (level < 0 ? 0 : level > 9 ? 9 : level));
+	}
+	levels[NUM_FORCE_POWERS] = 0;
+	if (strcmp(levels, client->mdForceLevelsSent))
+	{
+		Q_strncpyz(client->mdForceLevelsSent, levels, sizeof client->mdForceLevelsSent);
+		trap->SendServerCommand(ent - g_entities, va("mdfplv %s", levels));
+	}
+}
+
+/*
+==================
 ClientThink
 
 A new command has arrived from the client
@@ -8208,6 +8284,10 @@ void ClientThink(const int clientNum, const usercmd_t* ucmd)
 	if (ucmd)
 	{
 		ent->client->pers.cmd = *ucmd;
+	}
+	if (clientNum < MAX_CLIENTS)
+	{
+		G_MDWheel_Move(ent->client);
 	}
 
 	if (ent->s.eType == ET_PLAYER)
@@ -8247,6 +8327,7 @@ void G_RunClient(gentity_t* ent)
 		g_forceClientUpdateRate.integer)
 	{
 		trap->GetUsercmd(ent - g_entities, &ent->client->pers.cmd);
+		BG_MDWheel_UserCmd(&ent->client->pers.cmd); // (the wheel's bits; G_MDWheel_Move had that move already)
 
 		ent->client->lastCmdTime = level.time;
 
@@ -8347,6 +8428,7 @@ void ClientEndFrame(gentity_t* ent)
 	if (!isNPC && !(ent->r.svFlags & SVF_BOT) && ent->s.number < MAX_CLIENTS)
 	{
 		G_Shop_PlayerThink(ent); // the shop (2026-11-01, g_pazaak.c): the starting credits, the open menu
+		G_MDWheel_SendForceLevels(ent);
 	}
 
 	if (ent->client->sess.sessionTeam == TEAM_SPECTATOR)

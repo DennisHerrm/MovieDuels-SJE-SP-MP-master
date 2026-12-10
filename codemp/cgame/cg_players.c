@@ -24270,6 +24270,60 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	}
 }
 
+/*
+An SP map's breath (its worldspawn "breath", CS_BREATH), as SP's CG_BreathPuffs: a puff of cold breath at the mouth
+every 3 seconds (every 300 ms while talking), bubbles instead under water - hoth2, hoth3 and t3_rift have cold breath,
+yavin2 bubbles. MP did not draw it at all. Not for the dead, not for one's own player in first person (SP: not while
+its body is not drawn).
+*/
+static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
+{
+	mdxaBone_t bolt_matrix = { 0 };
+	vec3_t mouth = { 0 };
+
+	if (!ci || ci->breathPuffTime > cg.time || !cent->ghoul2
+		|| cent->currentState.eFlags & (EF_DEAD | EF_NODRAW))
+	{
+		return;
+	}
+	const int breath = atoi(CG_ConfigString(CS_BREATH));
+	if (breath <= 0 || breath > 3)
+	{
+		return;
+	}
+	if (cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson
+		&& !(cg_trueguns.integer || cent->currentState.weapon == WP_MELEE || cent->currentState.weapon == WP_SABER))
+	{
+		return;
+	}
+
+	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "*head_front");
+	if (bolt == -1
+		|| !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &bolt_matrix, cent->turAngles, cent->lerpOrigin, cg.time,
+			cgs.game_models, cent->modelScale))
+	{
+		return;
+	}
+	BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, mouth);
+
+	const int contents = CG_PointContents(mouth, -1);
+	if (contents & (CONTENTS_SLIME | CONTENTS_LAVA))
+	{
+		return;
+	}
+	if (contents & CONTENTS_WATER && (breath == 1 || breath == 3))
+	{
+		trap->FX_PlayBoltedEffectID(cgs.effects.mapWaterBreath, mouth, cent->ghoul2, bolt, cent->currentState.number, 0,
+			0, qtrue);
+	}
+	else if (!(contents & CONTENTS_WATER) && (breath == 1 || breath == 2))
+	{
+		trap->FX_PlayBoltedEffectID(cgs.effects.mapBreath, mouth, cent->ghoul2, bolt, cent->currentState.number, 0, 0,
+			qtrue);
+	}
+	ci->breathPuffTime = cg.time + (trap->S_GetVoiceVolume(cent->currentState.number) > 0 ? 300 : 3000);
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = NULL;
@@ -24969,6 +25023,11 @@ void CG_Player(centity_t* cent)
 		// the droid this client looks through (ps.viewEntity): its model would be right in front of its own eyes
 		renderfx = RF_THIRD_PERSON; // only draw in mirrors
 	}
+	if (cent->currentState.powerups & 1 << PW_VAMPIRE)
+	{
+		// SET_VAMPIRE, a ghost (yavin_final's Desann): only in mirrors, as SP cg_players.cpp
+		renderfx |= RF_THIRD_PERSON;
+	}
 
 	// Update the player's client entity information regarding weapons.
 	// Explanation:  The entitystate has a weapond defined on it.  The cliententity does as well.
@@ -25429,6 +25488,8 @@ void CG_Player(centity_t* cent)
 		cg.time,
 		cgs.game_models, cent->modelScale);
 	got_l_hand_matrix = qtrue;
+
+	CG_MapBreathPuffs(cent, ci); // (an SP map's cold breath / bubbles, as SP)
 
 	//Restrict True View Model changes to the player and do the True View camera view work.
 	if (cent->currentState.number == cg.snap->ps.clientNum && cg_truebobbing.integer)

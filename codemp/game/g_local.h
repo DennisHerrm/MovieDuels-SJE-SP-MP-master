@@ -1212,6 +1212,12 @@ struct gclient_s
 	int spFallDamage;			// what the landing of this move costs by SP's rule; ClientEvents deals it in place of MP's own
 	qboolean triggerPushed;		// a push trigger threw him (SP: PMF_TRIGGER_PUSHED): the landing after it costs nothing
 	float spJumpZStart;			// SP's ps.jumpZStart: the height his fall counts from (bg_pmove.c PM_SPJumpZStart); 0 on the ground
+
+	// the MD weapon / force wheel (its state comes in his moves, bg_misc.c BG_MDWheel_UserCmd; g_active.c G_MDWheel_Move)
+	qboolean mdWheelOpen;		// open in his last move
+	int mdWheelPitch;			// his view's pitch (short units) before it opened: it goes back there when the wheel closes
+	int mdWheelLastPitch;		// his last move's pitch
+	char mdForceLevelsSent[NUM_FORCE_POWERS + 1];	// his force levels as his wheel was told last ("mdfplv", g_active.c)
 };
 
 //animations
@@ -1309,6 +1315,17 @@ typedef struct
 	int cs_index;
 	vec3_t origin;
 } locationData_t;
+
+// Missions, g_missionStoryGear 1: a player's gear (weapons, items, force powers, style) between his death and respawn
+typedef struct
+{
+	qboolean spawned; // he came into this map's game (saved / given back from then on)
+	qboolean saved;   // what follows is his, kept at his respawn
+	qboolean locked;  // FL_LOCK_PLAYER_WEAPONS
+	int weapons, weapons2, weapon, items, item, known, saberAnimLevel;
+	int ammo[AMMO_MAX];
+	int levels[NUM_FORCE_POWERS];
+} missionStoryGear_t;
 
 typedef struct level_locals_s
 {
@@ -1490,6 +1507,17 @@ typedef struct level_locals_s
 	// cleared with every map) - g_active.c G_ScriptVaderBreath
 	qboolean scriptVaderBreath;
 	qboolean scriptVaderBreathDamaged;
+
+	// Missions: the mind trick level this map's scripts gave the player (SET_FORCE_MINDTRICK_LEVEL); every player has at
+	// least this, on top of what he picked (g_ICARUScb.c G_MissionGiveMindTrick)
+	int missionMindTrick;
+
+	// Missions, g_missionStoryGear 1 (g_ICARUScb.c G_MissionStoryGearSpawn): the force power levels this map's scripts
+	// set for the player (a bit per power in missionStoryForceSet), and each player's weapons and force powers as he had
+	// them before his respawn, given back to him
+	int missionStoryForceSet;
+	int missionStoryForce[NUM_FORCE_POWERS];
+	missionStoryGear_t missionStoryGear[MAX_CLIENTS];
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);
@@ -1825,6 +1853,7 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 // Missions downed / revive (g_target.c)
 qboolean G_MissionDownPlayer(gentity_t* targ, int mod);
 qboolean G_MissionIsDowned(int clientNum);
+qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)
 void G_MissionClearDown(int clientNum);
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd);
 void G_DroidVanishThink(gentity_t* ent);
@@ -2181,6 +2210,13 @@ int G_MissionSquadCount(int ignore, int* bots);
 void G_MissionQueueAdd(const gentity_t* ent);
 void G_MissionQueueRemove(int clientNum);
 void G_MissionSquadThink(void);
+// g_target.c: a start spot's targets wait until the map's NPCs are in (as SP)
+qboolean G_MissionDeferSpawnTargets(const gentity_t* spot, const gentity_t* ent);
+void G_MissionSpawnTargetsThink(void);
+// g_client.c: a player's force powers in a mission are his character's (g_missionCharForce; NPC_stats.c reads them)
+qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_POWERS]);
+qboolean G_MissionCharacterForce(gentity_t* ent);
+int NPC_ForceLevelsOf(const char* npc_name, int levels[NUM_FORCE_POWERS]);
 void G_UpdateCvars(void);
 
 extern gameImport_t* trap;

@@ -791,7 +791,11 @@ void WP_InitForcePowers(gentity_t* ent)
 						VectorCopy(level.intermission_origin, ent->client->ps.origin);
 						VectorCopy(level.intermission_angle, ent->client->ps.viewangles);
 
-						trap->LinkEntity((sharedEntity_t*)ent);
+						// (2026-12-10: unlinked, as a spectator always is - SpectatorThink unlinks him every frame. Linked here,
+						// with the box just cleared and r.currentOrigin not yet set, he stood in the world as a point at the
+						// map's origin until his first frame: a mover there found him and, as his spawn spot was taken by
+						// another player, crushed him - a player joining bespin_undercity died in the force powers menu)
+						trap->UnlinkEntity((sharedEntity_t*)ent);
 						// ----------------------------------------------------------
 
 						ent->client->pers.teamState.state = TEAM_BEGIN;
@@ -814,6 +818,10 @@ void WP_InitForcePowers(gentity_t* ent)
 
 		// the server has one or more force powers disabled and the client is using them in his config
 	}
+
+	// Missions (g_missionCharForce): a player has the force powers of the character he plays, as in SP - not his own
+	// setup (g_client.c G_MissionCharacterForce)
+	G_MissionCharacterForce(ent);
 
 	for (i = 0; i < NUM_FORCE_POWERS; i++)
 	{
@@ -1276,6 +1284,17 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t forcePow
 	{
 		//don't know this power
 		return qfalse;
+	}
+
+	if (self->flags & FL_LOCK_PLAYER_WEAPONS && self->s.number < MAX_CLIENTS)
+	{
+		// Missions, g_missionStoryGear 1: his weapons locked by a script lock his force powers too, as SP
+		// (WP_ForcePowerUsable there: "this locked weapons check also includes force powers")
+		extern qboolean G_MissionStoryGear(void);
+		if (G_MissionStoryGear())
+		{
+			return qfalse;
+		}
 	}
 
 	if (self->client->ps.fd.forcePowersActive & 1 << forcePower)

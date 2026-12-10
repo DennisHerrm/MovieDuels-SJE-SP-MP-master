@@ -278,7 +278,8 @@ Ghoul2 Insert End
 
 #define CS_CAMERA				(CS_BSP_MODELS + MAX_SUB_BSP)
 #define CS_CLOTH_ZONES			(CS_CAMERA + 1)	// the map's active pushers as boxes of moving air for mesh cloth (cg_clothFans)
-#define CS_MAX					(CS_CLOTH_ZONES + 1)
+#define CS_BREATH				(CS_CLOTH_ZONES + 1)	// an SP map's "breath" (worldspawn): 0 none, 1 cold breath + bubbles under water, 2 cold breath, 3 bubbles
+#define CS_MAX					(CS_BREATH + 1)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
@@ -931,6 +932,7 @@ typedef enum {
 	PW_FORCE_PUSH_RHAND,
 	PW_FORCE_PROJECTILE,
 	PW_SPHERESHIELDED,
+	PW_VAMPIRE, // SET_VAMPIRE (SP: PW_DISINT_2): the body is drawn only in mirrors / portals
 
 	PW_NUM_POWERUPS
 } powerup_t;
@@ -2274,6 +2276,13 @@ void	BG_AddPredictableEventToPlayerstate(int new_event, int event_parm, playerSt
 void	BG_TouchJumpPad(playerState_t* ps, const entityState_t* jumppad);
 qboolean BG_ClothBlastSize(int weapon, qboolean altFire, float* radius, float* strength);	// a missile's blast on mesh cloth
 
+// the MD weapon / force wheel's state in a usercmd (cgame cg_weapons.c CG_MDWheel_CmdFlags): the top bits of its weapon
+// byte, above every weapon number (WP_NUM_WEAPONS must stay at most 64). BG_MDWheel_UserCmd takes them out again
+#define MDWHEEL_CMD_OPEN	0x40	// the wheel is open: when it closes the server gives the view's pitch back (g_active.c)
+#define MDWHEEL_CMD_BUTTONS	0x80	// attack / alt attack are the wheel's: they are taken out of the move
+#define MDWHEEL_CMD_FLAGS	(MDWHEEL_CMD_OPEN | MDWHEEL_CMD_BUTTONS)
+int BG_MDWheel_UserCmd(usercmd_t* cmd);
+
 void	BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean snap);
 void	BG_PlayerStateToEntityStateExtraPolate(playerState_t* ps, entityState_t* s, int time, qboolean snap);
 
@@ -2445,6 +2454,7 @@ typedef struct bgWeatherState_s
 	float saberFizzChance; // chance per 50 ms (one SP server frame) that a lit saber blade fizzes in the rain (as SP)
 	qboolean acidPain; // standing outside hurts: set by "acidrain", toggled by "outsidepain" (as SP vanilla)
 	qboolean lava; // lava weather
+	qboolean outsideShake; // the view shakes outside: toggled by "outsideshake" (SP: fx_rain's OUTSIDE_SHAKE, t1_rail)
 
 	// the winds, in the order they came (constantwind, wind, gustingwind, swirlingwind, windzone), as the renderers keep
 	// them: the changing ones from the server time (qcommon/q_windgust.h), so the server and every client agree

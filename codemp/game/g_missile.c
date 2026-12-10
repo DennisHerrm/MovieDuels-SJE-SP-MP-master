@@ -1151,6 +1151,35 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 		is_knocked_saber = qtrue;
 	}
 
+	// Missions (2026-12-10): as SP's G_MissileImpact, every shot without splash bounces off a forcefield surface, with
+	// SP's deflect effect and the alert - however often it has bounced already. The MP block below lets a shot bounce
+	// only while its bounce count lasts (a bolt 8 times) and shows nothing, so the bolts went back unseen from the
+	// shields of kejim_post's computer columns (textures/kejim/redfield1, surfaceparm forcefield) and burst at the
+	// ninth one. Not the heavy weapons, not the DEMP2 or the noghri stick, as in SP.
+	if (level.gametype == GT_SINGLE_PLAYER &&
+		(trace->surfaceFlags & SURF_FORCEFIELD) &&
+		!ent->splashDamage &&
+		!ent->splashRadius &&
+		!(ent->dflags & DAMAGE_HEAVY_WEAP_CLASS) &&
+		ent->s.weapon != WP_DEMP2 &&
+		ent->s.weapon != WP_NOGHRI_STICK)
+	{
+		int bounces = ent->bounceCount;
+		if (bounces > 0 && !--bounces)
+		{
+			ent->flags &= ~(FL_BOUNCE | FL_BOUNCE_HALF);
+		}
+		G_BounceMissile(ent, trace);
+		ent->bounceCount = bounces; // (SP counts a bounce once; G_BounceMissile would count this one again)
+
+		if (ent->owner)
+		{
+			G_MissileAddAlerts(ent);
+		}
+		G_Missile_Bounce_Effect(ent, trace->endpos, trace->plane.normal, trace->entityNum == ENTITYNUM_WORLD);
+		return qtrue;
+	}
+
 	//
 	// Forcefield bounce (non‑splash, non‑radius, limited bounces)
 	//

@@ -642,6 +642,12 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	// commented line above. Was taking a lot of time to load some maps, example mp/duel7 and mp/siege_desert in FFA Mode
 	// now it will always force calculating paths
 	navCalculatePaths = qtrue;
+	// Nav_Load also emptied the server's waypoint graph first; without it the nodes of every map and map_restart were
+	// kept: ns_starpad had 384 nodes for its 192 waypoints, and after a map change the old map's nodes (at their old
+	// places) were still there for "the nearest node". So: an empty graph, and no stored waypoints, for each map.
+	// (DH 2026-12-10)
+	trap->Nav_Init();
+	NAV_ClearStoredWaypoints();
 
 	// getting mapname
 	Q_strncpyz(sje_mapname, Info_ValueForKey(serverinfo, "mapname"), sizeof sje_mapname);
@@ -1506,7 +1512,9 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		}
 		else if (Q_stricmp(sje_mapname, "t2_trip") == 0)
 		{
-			if (!g_allowNPC.integer)
+			// (the race mode's clean-up, not in a mission: there g_allowNPC does nothing since DH 2026-12-10, and this took
+			// the mission's doors and the swoop at its end away)
+			if (!g_allowNPC.integer && level.gametype != GT_SINGLE_PLAYER)
 			{
 				gentity_t* ent = NULL;
 				int i2 = 0;
@@ -4825,10 +4833,13 @@ void G_RunFrame(const int levelTime)
 
 	if (level.gametype == GT_SINGLE_PLAYER) // (DH 2026-11-02: also at g_allowNPC 0, the needed NPCs walk)
 	{
-		if (d_altRoutes.integer)
-		{
-			trap->Nav_CheckAllFailedEdges();
-		}
+		// Missions: blocked edges are checked again always, not only at d_altRoutes (DH 2026-12-10). An edge through a
+		// door locked at map load (CheckBlockedEdges) or one a door / breakable / usable blocked (NAV_TestBestNode) kept
+		// Q3_INFINITE for good otherwise - kejim_post: Jan never got to control_booth1 through tripmines_door2 (nodes 3-5)
+		// even with that door standing open. CheckFailedEdge frees such an edge once nothing blocks it or the door in the
+		// way is one an NPC may open (G_EntIsUnlockedDoor) - a door behind a player-only switch stays blocked until the
+		// switch unlocks it.
+		trap->Nav_CheckAllFailedEdges();
 		trap->Nav_ClearCheckedNodes();
 
 		//remember last waypoint, clear current one
@@ -5384,6 +5395,7 @@ void G_RunFrame(const int levelTime)
 	CheckTournament();
 
 	G_MissionSquadThink(); // Missions: the squad's queue (g_cmds.c)
+	G_MissionSpawnTargetsThink(); // Missions: start spot targets that waited for the map's NPCs (g_target.c)
 
 	// see if it is time to end the level
 	CheckExitRules();

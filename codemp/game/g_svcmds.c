@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this file holds commands that can be executed by the server console, but not remote clients
 
 #include "g_local.h"
+#include "g_nav.h"	// (missionents npc: the waypoint net)
 
 /*
 ==============================================================================
@@ -1498,8 +1499,14 @@ static void Svcmd_Use_f(void)
 //                                  <nr> may be a text instead: the first entity whose class or name has it
 //   missionents touch <nr> [<cl>]  entity <nr> is touched by that client
 //   missionents hurt <nr> <dmg> [sniper]   damage entity <nr>, from that player ("sniper": as the sniper shot)
+//   missionents hurt <nr> <dmg> <nr2>      ... a blaster hit from entity <nr2> (an NPC hit by another one)
 //   missionents shot [<cl>]        what a shot from client <cl>'s eye along his view hits, and how far he sees
+//   missionents fire <pitch> <yaw> <wp> [<cl>]   that client fires weapon <wp> along pitch / yaw (and its missiles)
+//   missionents aim <nr> [<cl> [<dist>]]   turn that client's view at entity <nr> (and say whether he aims at it now);
+//                                  <dist>: first move him that far from it, towards where he stands
 //   missionents npc <nr>           what NPC <nr> is doing: movement, behaviour, goal, the script tasks he waits for
+//   missionents put <nr> x y z [vx vy vz]   put entity <nr> there (a client with that speed)
+//   missionents node <n> [<n2>]    waypoint node <n>: where, its edges (cost, failed); <n2>: path cost and next node to it
 static gentity_t* MissionEnts_Player(const int argNum)
 {
 	char arg[16];
@@ -1549,6 +1556,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 	if (ent->client)
 	{
 		trap->Print("  shield %i", ent->client->ps.stats[STAT_ARMOR]);
+		if (ent->s.powerups)
+		{
+			trap->Print("  powerups %x", ent->s.powerups); // (bits: 1 << PW_...)
+		}
 		if (ent->s.eType == ET_NPC)
 		{
 			trap->Print("  team %i/%i", ent->client->playerTeam, ent->client->enemyTeam);
@@ -1568,6 +1579,24 @@ static void MissionEnts_Line(const gentity_t* ent)
 		else
 		{
 			trap->Print("  force %i trick %i", ent->client->ps.fd.forcePower, ent->client->ps.fd.forcePowerLevel[FP_TELEPATHY]);
+			if (ent->enemy)
+			{
+				trap->Print("  enemy %i", ent->enemy->s.number);
+			}
+			// (his gear: weapon in hand, owned weapons, the levels of all force powers in forcePowers_t order - heal,
+			// levitation ... sight, saber offense, saber defense, saber throw, stasis ...)
+			char levels[NUM_FORCE_POWERS + 1] = { 0 };
+			for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+			{
+				levels[fp] = (char)('0' + Com_Clampi(0, 9, ent->client->ps.fd.forcePowerLevel[fp]));
+			}
+			trap->Print("  wp %i weapons %x/%x known %x levels %s%s%s", ent->client->ps.weapon,
+				ent->client->ps.stats[STAT_WEAPONS], ent->client->ps.stats[STAT_WEAPONS2], ent->client->ps.fd.forcePowersKnown,
+				levels, ent->flags & FL_LOCK_PLAYER_WEAPONS ? "  locked" : "",
+				ent->client->ps.userInt3 & 1 << FLAG_USEHINT ? "  usehint" : "");
+			// (the gravity he has (a script's target_gravity_change), a script's lock on all players: SET_PLAYER_LOCKED)
+			extern qboolean player_locked;
+			trap->Print("  grav %i%s", ent->client->ps.gravity, player_locked ? "  playerlocked" : "");
 		}
 	}
 	if (ent->message && ent->message[0])
@@ -1662,7 +1691,27 @@ static void Svcmd_MissionEnts_f(void)
 
 			trap->Argv(3, dmgArg, sizeof dmgArg);
 			trap->Argv(4, modArg, sizeof modArg);
-			G_Damage(ent, who, who, NULL, NULL, atoi(dmgArg), 0, !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER : MOD_UNKNOWN);
+			// (a player is hurt by the world: from a team mate the missions' friendly fire rule would stop it)
+			// ("kill": through any protection - the god cheat, a script's invincibility; "sniper" / "saber": that kind of hit)
+			gentity_t* attacker = num < MAX_CLIENTS ? &g_entities[ENTITYNUM_WORLD] : who;
+			const qboolean kill = !Q_stricmp(modArg, "kill") ? qtrue : qfalse;
+			if (isdigit((unsigned char)modArg[0]))
+			{
+				// a hit from that entity (an NPC shot by another one: a team mate's stray bolt)
+				const int from = atoi(modArg);
+				if (from < 0 || from >= level.num_entities || !g_entities[from].inuse)
+				{
+					trap->Print("missionents hurt: no entity %s\n", modArg);
+					return;
+				}
+				G_Damage(ent, &g_entities[from], &g_entities[from], NULL, NULL, atoi(dmgArg), 0, MOD_BLASTER);
+			}
+			else
+			{
+				G_Damage(ent, attacker, attacker, NULL, NULL, atoi(dmgArg), kill ? DAMAGE_NO_PROTECTION : 0,
+					kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER
+					: !Q_stricmp(modArg, "saber") ? MOD_SABER : MOD_UNKNOWN);
+			}
 		}
 		else if (!Q_stricmp(arg, "touch"))
 		{
@@ -1718,6 +1767,159 @@ static void Svcmd_MissionEnts_f(void)
 		return;
 	}
 
+	if (!Q_stricmp(arg, "fire") && trap->Argc() > 4)
+	{
+		// one shot of weapon <wp> from client <cl>'s eye along pitch / yaw, and the missiles it made (a test with no
+		// one at the keys: does a bolt burst, bounce...): missionents fire <pitch> <yaw> <wp> [<cl> [alt]]
+		// (2026-12-10: <cl> may be an NPC - its number, or the first living one whose name / NPC type has that text -
+		// for its damage; pitch "ziel": aimed at the first player's eyes, or with a name for yaw at that NPC's; each
+		// missile's damage is printed)
+		static qboolean hadMissile[MAX_GENTITIES];
+		char pitchArg[16] = { 0 }, yawArg[16] = { 0 }, wpArg[16] = { 0 }, clArg[MAX_QPATH] = { 0 }, altArg[16] = { 0 };
+		gentity_t* who = NULL;
+		vec3_t angles = { 0 };
+
+		trap->Argv(2, pitchArg, sizeof pitchArg);
+		trap->Argv(3, yawArg, sizeof yawArg);
+		trap->Argv(4, wpArg, sizeof wpArg);
+		trap->Argv(5, clArg, sizeof clArg);
+		trap->Argv(6, altArg, sizeof altArg);
+		const int wp = atoi(wpArg);
+		const qboolean alt = !Q_stricmp(altArg, "alt") ? qtrue : qfalse;
+		if (clArg[0] && (!isdigit((unsigned char)clArg[0]) || atoi(clArg) >= MAX_CLIENTS))
+		{
+			for (int i = MAX_CLIENTS; i < level.num_entities && !who; i++)
+			{
+				gentity_t* e = &g_entities[i];
+				if (e->inuse && e->client && e->NPC && e->health > 0 && (isdigit((unsigned char)clArg[0]) ? i == atoi(clArg)
+					: (e->targetname && Q_stristr(e->targetname, clArg)) || (e->NPC_type && Q_stristr(e->NPC_type, clArg))))
+				{
+					who = e;
+				}
+			}
+		}
+		else
+		{
+			who = MissionEnts_Player(5);
+		}
+		if (!who || who->health <= 0 || wp <= WP_NONE || wp >= WP_NUM_WEAPONS)
+		{
+			trap->Print("missionents fire: no living player / NPC %s or no weapon %s\n", clArg, wpArg);
+			return;
+		}
+		for (int i = 0; i < MAX_GENTITIES; i++)
+		{
+			hadMissile[i] = g_entities[i].inuse && g_entities[i].s.eType == ET_MISSILE ? qtrue : qfalse;
+		}
+		const gentity_t* target = MissionEnts_Player(99);
+		if (!Q_stricmp(pitchArg, "ziel") && yawArg[0] && !isdigit((unsigned char)yawArg[0]) && yawArg[0] != '-')
+		{
+			// "ziel <name>": at the first living NPC whose name / NPC type has that text
+			target = NULL;
+			for (int i = MAX_CLIENTS; i < level.num_entities && !target; i++)
+			{
+				const gentity_t* e = &g_entities[i];
+				if (e != who && e->inuse && e->client && e->NPC && e->health > 0
+					&& ((e->targetname && Q_stristr(e->targetname, yawArg)) || (e->NPC_type && Q_stristr(e->NPC_type, yawArg))))
+				{
+					target = e;
+				}
+			}
+		}
+		if (!Q_stricmp(pitchArg, "ziel") && target && target != who)
+		{
+			vec3_t from, to, dir;
+
+			VectorCopy(who->client->ps.origin, from);
+			from[2] += who->client->ps.viewheight;
+			VectorCopy(target->client->ps.origin, to);
+			to[2] += target->client->ps.viewheight;
+			VectorSubtract(to, from, dir);
+			vectoangles(dir, angles);
+		}
+		else
+		{
+			angles[PITCH] = atof(pitchArg);
+			angles[YAW] = atof(yawArg);
+		}
+		SetClientViewAngle(who, angles);
+		who->client->ps.weapon = wp;
+		who->s.weapon = wp;
+		if (alt && wp == WP_DISRUPTOR)
+		{
+			who->client->ps.zoomMode = 1; // (its alt shot only comes zoomed, WP_FireDisruptor - a sniper NPC zooms too)
+		}
+		FireWeapon(who, alt);
+		for (int i = 0; i < level.num_entities; i++)
+		{
+			const gentity_t* m = &g_entities[i];
+			if (m->inuse && m->s.eType == ET_MISSILE && !hadMissile[i] && m->r.ownerNum == who->s.number)
+			{
+				MissionEnts_Line(m);
+				trap->Print("        speed %.0f %.0f %.0f  bounces %i  damage %i  splash %i over %i\n", m->s.pos.trDelta[0],
+					m->s.pos.trDelta[1], m->s.pos.trDelta[2], m->bounceCount, m->damage, m->splashDamage, m->splashRadius);
+			}
+		}
+		return;
+	}
+
+	if (!Q_stricmp(arg, "aim") && trap->Argc() > 2)
+	{
+		// turn client <cl>'s view at the middle of entity <nr>: missionents aim <nr> [<cl>]
+		char numArg[16] = { 0 };
+		gentity_t* who = MissionEnts_Player(3);
+		vec3_t eye, mid, dir, angles;
+
+		trap->Argv(2, numArg, sizeof numArg);
+		const int num = atoi(numArg);
+		if (num < 0 || num >= level.num_entities || !g_entities[num].inuse || !who)
+		{
+			trap->Print("missionents aim: no entity %s or no player\n", numArg);
+			return;
+		}
+		const gentity_t* ent = &g_entities[num];
+		VectorAdd(ent->r.absmin, ent->r.absmax, mid);
+		VectorScale(mid, 0.5f, mid);
+		if (trap->Argc() > 4)
+		{
+			// "missionents aim <nr> <cl> <dist>": first put him <dist> units behind it - away from the NPC's goal, else
+			// on the line back to where he stands (short of walls) - to follow someone a script walks
+			char distArg[16] = { 0 };
+			trace_t tr;
+			vec3_t away, dest;
+
+			trap->Argv(4, distArg, sizeof distArg);
+			if (ent->NPC && ent->NPC->goalEntity)
+			{
+				VectorSubtract(ent->r.currentOrigin, ent->NPC->goalEntity->r.currentOrigin, away);
+			}
+			else
+			{
+				VectorSubtract(who->client->ps.origin, ent->r.currentOrigin, away);
+			}
+			away[2] = 0.0f;
+			VectorNormalize(away);
+			VectorMA(ent->r.currentOrigin, (float)atof(distArg), away, dest);
+			dest[2] = ent->r.currentOrigin[2] + 8.0f;
+			trap->UnlinkEntity((sharedEntity_t*)who); // (his own body would stop the trace)
+			trap->Trace(&tr, ent->r.currentOrigin, who->r.mins, who->r.maxs, dest, num, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if (!tr.startsolid)
+			{
+				VectorCopy(tr.endpos, who->client->ps.origin);
+				VectorCopy(tr.endpos, who->r.currentOrigin);
+			}
+			trap->LinkEntity((sharedEntity_t*)who);
+		}
+		VectorCopy(who->client->ps.origin, eye);
+		eye[2] += who->client->ps.viewheight;
+		VectorSubtract(mid, eye, dir);
+		vectoangles(dir, angles);
+		SetClientViewAngle(who, angles);
+		trap->Print("missionents aim: client %i looks at %i (%.0f units), aimed at: %s\n", who->s.number, num,
+			VectorLength(dir), G_PlayerAimsAt(num) ? "yes" : "no");
+		return;
+	}
+
 	if (!Q_stricmp(arg, "npc") && trap->Argc() > 2)
 	{
 		// what an NPC is doing: missionents npc <nr>
@@ -1742,8 +1944,9 @@ static void Svcmd_MissionEnts_f(void)
 			ps->velocity[0], ps->velocity[1], ps->velocity[2], ps->groundEntityNum, ps->pm_type, ps->pm_flags,
 			tr.startsolid, tr.entityNum, ent->clipmask, ent->r.mins[0], ent->r.mins[1], ent->r.mins[2], ent->r.maxs[0],
 			ent->r.maxs[1], ent->r.maxs[2]);
-		trap->Print("     bstate %i  temp %i  default %i  scriptFlags %x  aiFlags %x  weapon %i  legs %s (%i ms)  torso %s (%i ms)  cmd %i %i %i buttons %x\n",
+		trap->Print("     bstate %i  temp %i  default %i  scriptFlags %x%s  aiFlags %x  weapon %i  legs %s (%i ms)  torso %s (%i ms)  cmd %i %i %i buttons %x\n",
 			ent->NPC->behaviorState, ent->NPC->tempBehavior, ent->NPC->defaultBehavior, ent->NPC->scriptFlags,
+			G_PlayerAimsAt(num) ? " (aimed at)" : "",
 			ent->NPC->aiFlags, ps->weapon, ps->legsAnim >= 0 && ps->legsAnim < MAX_ANIMATIONS ? animTable[ps->legsAnim].name : "?",
 			ps->legsTimer, ps->torsoAnim >= 0 && ps->torsoAnim < MAX_ANIMATIONS ? animTable[ps->torsoAnim].name : "?",
 			ps->torsoTimer, ent->client->pers.cmd.forwardmove, ent->client->pers.cmd.rightmove, ent->client->pers.cmd.upmove,
@@ -1754,6 +1957,26 @@ static void Svcmd_MissionEnts_f(void)
 				goal->classname ? goal->classname : "?", goal->targetname ? goal->targetname : "", goal->r.currentOrigin[0],
 				goal->r.currentOrigin[1], goal->r.currentOrigin[2], ent->NPC->goalRadius,
 				Distance(goal->r.currentOrigin, ps->origin));
+			// the waypoint net (NAVNEW_MoveToGoal): his node and the goal's, the nearest ones now, the path between them
+			const int nearMe = trap->Nav_GetNearestNode((sharedEntity_t*)ent, ent->waypoint, NF_CLEAR_PATH, WAYPOINT_NONE);
+			const int nearGoal = goal->client ? trap->Nav_GetNearestNode((sharedEntity_t*)goal, goal->waypoint, NF_CLEAR_PATH, WAYPOINT_NONE)
+				: trap->Nav_GetNearestNode((sharedEntity_t*)goal, WAYPOINT_NONE, 0, WAYPOINT_NONE);	// (the clear-path test, also
+			// the one from its last node, needs a client: a navgoal crashed it)
+			vec3_t at = { 0 };
+			trap->Print("     nav: %i nodes  his node %i (nearest %i", trap->Nav_GetNumNodes(), ent->waypoint, nearMe);
+			if (nearMe >= 0)
+			{
+				trap->Nav_GetNodePosition(nearMe, at);
+				trap->Print(" at %.0f %.0f %.0f, %i edges", at[0], at[1], at[2], trap->Nav_GetNodeNumEdges(nearMe));
+			}
+			trap->Print(")  goal node %i (nearest %i", goal->waypoint, nearGoal);
+			if (nearGoal >= 0)
+			{
+				trap->Nav_GetNodePosition(nearGoal, at);
+				trap->Print(" at %.0f %.0f %.0f", at[0], at[1], at[2]);
+			}
+			trap->Print(")  path cost %i  no-node wait %i / %i ms\n", nearMe >= 0 && nearGoal >= 0 ? trap->Nav_GetPathCost(nearMe, nearGoal) : -1,
+				ent->noWaypointTime - level.time, goal->noWaypointTime - level.time);
 		}
 		trap->Print("     waiting for:");
 		for (int i = 0; i < NUM_TIDS; i++)
@@ -1764,6 +1987,101 @@ static void Svcmd_MissionEnts_f(void)
 			}
 		}
 		trap->Print("\n");
+		return;
+	}
+
+	if (!Q_stricmp(arg, "node") && trap->Argc() > 2)
+	{
+		// a waypoint node and its edges: missionents node <n> [<n2>]
+		char numArg[16] = { 0 };
+		vec3_t at = { 0 };
+
+		trap->Argv(2, numArg, sizeof numArg);
+		const int node = atoi(numArg);
+		if (node < 0 || node >= trap->Nav_GetNumNodes())
+		{
+			trap->Print("missionents node: no node %s (%i nodes)\n", numArg, trap->Nav_GetNumNodes());
+			return;
+		}
+		trap->Nav_GetNodePosition(node, at);
+		const int edges = trap->Nav_GetNodeNumEdges(node);
+		trap->Print("node %i at %.0f %.0f %.0f  radius %i  %i edges\n", node, at[0], at[1], at[2], trap->Nav_GetNodeRadius(node),
+			edges);
+		for (int i = 0; i < edges; i++)
+		{
+			const int other = trap->Nav_GetNodeEdge(node, i);
+			if (other < 0 || other >= trap->Nav_GetNumNodes())
+			{
+				trap->Print("  -> %i (not a node)\n", other);
+				continue;
+			}
+			trap->Nav_GetNodePosition(other, at);
+			trap->Print("  -> %i at %.0f %.0f %.0f  cost %i  failed %i\n", other, at[0], at[1], at[2],
+				trap->Nav_GetEdgeCost(node, other), trap->Nav_EdgeFailed(node, other));
+		}
+		if (trap->Argc() > 3)
+		{
+			trap->Argv(3, numArg, sizeof numArg);
+			const int to = atoi(numArg);
+			if (to >= 0 && to < trap->Nav_GetNumNodes())
+			{
+				trap->Print("  path to %i: cost %i  next node %i\n", to, trap->Nav_GetPathCost(node, to),
+					trap->Nav_GetBestNode(node, to, NODE_NONE));
+				// what stands between the two: NAVNEW_TestNodeConnectionBlocked's box (a player's, STEPSIZE up), once against
+				// the world and the bodies, once against bodies only (as it is when it marks an edge failed)
+				const vec3_t boxMins = { -15, -15, DEFAULT_MINS_2 + STEPSIZE }, boxMaxs = { 15, 15, DEFAULT_MAXS_2 };
+				vec3_t toAt = { 0 };
+				trap->Nav_GetNodePosition(node, at);
+				trap->Nav_GetNodePosition(to, toAt);
+				for (int pass = 0; pass < 2; pass++)
+				{
+					trace_t tr;
+					trap->Trace(&tr, at, boxMins, boxMaxs, toAt, ENTITYNUM_NONE, pass ? CONTENTS_BODY : MASK_NPCSOLID | CONTENTS_BOTCLIP,
+						qfalse, 0, 0);
+					const gentity_t* hit = tr.entityNum < ENTITYNUM_MAX_NORMAL ? &g_entities[tr.entityNum] : NULL;
+					trap->Print("  line to %i (%s): %.2f%s  hit %i %s \"%s\" at %.0f %.0f %.0f\n", to, pass ? "bodies" : "world+bodies",
+						tr.fraction, tr.startsolid ? " startsolid" : "", tr.entityNum, hit && hit->classname ? hit->classname : "",
+						hit && hit->targetname ? hit->targetname : "", tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+				}
+			}
+		}
+		return;
+	}
+
+	if (!Q_stricmp(arg, "put") && trap->Argc() > 5)
+	{
+		// put entity <nr> at x y z, a client (NPC, player) with that speed: missionents put <nr> x y z [vx vy vz]
+		// (an NPC thrown over an edge, say)
+		char a[32] = { 0 };
+		vec3_t org = { 0 }, vel = { 0 };
+
+		trap->Argv(2, a, sizeof a);
+		const int num = atoi(a);
+		if (num < 0 || num >= level.num_entities || !g_entities[num].inuse)
+		{
+			trap->Print("missionents put: no entity %s\n", a);
+			return;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			trap->Argv(3 + i, a, sizeof a);
+			org[i] = atof(a);
+			if (trap->Argc() > 6 + i)
+			{
+				trap->Argv(6 + i, a, sizeof a);
+				vel[i] = atof(a);
+			}
+		}
+		gentity_t* ent = &g_entities[num];
+		if (ent->client)
+		{
+			VectorCopy(org, ent->client->ps.origin);
+			VectorCopy(vel, ent->client->ps.velocity);
+			ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
+		G_SetOrigin(ent, org);
+		trap->LinkEntity((sharedEntity_t*)ent);
+		MissionEnts_Line(ent);
 		return;
 	}
 

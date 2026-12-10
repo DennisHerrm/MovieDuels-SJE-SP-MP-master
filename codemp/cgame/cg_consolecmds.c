@@ -435,9 +435,9 @@ static consoleCommand_t commands[] = {
 	{ "-force_deadlysight", CG_ForceBind_Up },
 	{ "-force_blast", CG_ForceBind_Up },
 	{ "-force_strike", CG_ForceBind_Up },
-	{ "+md_wheel", CG_MDWheel_Down_f }, // the radial weapon / force wheel (cg_weapons.c), held
+	{ "+md_wheel", CG_MDWheel_Down_f }, // the radial weapon / force wheel (cg_weapons.c), held: the pick on letting go
 	{ "+scores", CG_ScoresDown_f },
-	{ "-md_forcewheel", CG_MDWheel_Up_f },
+	{ "-md_forcewheel", CG_MDWheel_ForceUp_f },
 	{ "-md_wheel", CG_MDWheel_Up_f },
 	{ "-scores", CG_ScoresUp_f },
 	{ "briefing", CG_SiegeBriefing_f },
