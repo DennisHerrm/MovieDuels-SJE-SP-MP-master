@@ -2001,6 +2001,8 @@ typedef struct cgEffects_s {
 	fxHandle_t lavaSplash;
 	fxHandle_t acidSplash;
 	fxHandle_t breath;
+	fxHandle_t mapBreath;		// an SP map's cold breath (CS_BREATH, CG_MapBreathPuffs)
+	fxHandle_t mapWaterBreath;	// and its bubbles under water
 
 	fxHandle_t destructionProjectile;
 	fxHandle_t destructionHit;

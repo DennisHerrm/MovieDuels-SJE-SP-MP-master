@@ -278,7 +278,8 @@ Ghoul2 Insert End
 
 #define CS_CAMERA				(CS_BSP_MODELS + MAX_SUB_BSP)
 #define CS_CLOTH_ZONES			(CS_CAMERA + 1)	// the map's active pushers as boxes of moving air for mesh cloth (cg_clothFans)
-#define CS_MAX					(CS_CLOTH_ZONES + 1)
+#define CS_BREATH				(CS_CLOTH_ZONES + 1)	// an SP map's "breath" (worldspawn): 0 none, 1 cold breath + bubbles under water, 2 cold breath, 3 bubbles
+#define CS_MAX					(CS_BREATH + 1)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS

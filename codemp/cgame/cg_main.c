@@ -1496,6 +1496,8 @@ static void CG_RegisterEffects(void)
 	cgs.effects.acidSplash = trap->FX_RegisterEffect("env/acid_splash");
 	cgs.effects.breath = trap->FX_RegisterEffect("misc/breath");
 	cgs.effects.breath = trap->FX_RegisterEffect("misc/breathSith");
+	cgs.effects.mapBreath = trap->FX_RegisterEffect("misc/breath");
+	cgs.effects.mapWaterBreath = trap->FX_RegisterEffect("misc/waterbreath");
 }
 
 //===================================================================================
