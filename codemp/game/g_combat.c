@@ -9300,6 +9300,14 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
+	// SP's AT-ST (an NPC of SP's class CLASS_ATST, e.g. "atst"; MP's own walkers are vehicles): the disruptor, also its
+	// sniper shot, and the concussion rifle's alt fire do not hurt it (SP g_combat.cpp G_Damage)
+	if (targ->client && targ->client->NPC_class == CLASS_ATST
+		&& (mod == MOD_DISRUPTOR || mod == MOD_DISRUPTOR_SNIPER || mod == MOD_CONC_ALT))
+	{
+		return;
+	}
+
 	if (targ->client
 		&& targ->client->NPC_class == CLASS_RANCOR
 		&& (!attacker || !attacker->client || attacker->client->NPC_class != CLASS_RANCOR))
@@ -9313,6 +9321,15 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		else if (damage >= 10)
 		{
 			damage = 10;
+		}
+	}
+	else if (mod == MOD_SABER && targ->client
+		&& (targ->client->NPC_class == CLASS_ATST || targ->client->NPC_class == CLASS_MARK1))
+	{
+		// as SP: a saber does at most 5 points of damage to an AT-ST or a Mark I droid
+		if (damage > 5)
+		{
+			damage = 5;
 		}
 	}
 
