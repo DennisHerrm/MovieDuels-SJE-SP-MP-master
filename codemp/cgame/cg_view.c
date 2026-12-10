@@ -2458,6 +2458,17 @@ static int CG_CalcViewValues(void)
 			CG_OffsetFirstPersonView();
 		}
 	}
+	// the server's weather shakes the view while the player is outside (SP: fx_rain's OUTSIDE_SHAKE, g_main.cpp
+	// WE_IsShaking -> CGCam_Shake(0.45, 100) every frame; t1_rail's ride on the train in the storm), every 50 ms as SP
+	{
+		static int nextOutsideShake = 0;
+		if (cgs.serverWeather.outsideShake && (cg.time >= nextOutsideShake || cg.time < nextOutsideShake - 1000)
+			&& BG_WeatherPointOutside(cg.predictedPlayerState.origin, cg.predictedPlayerState.clientNum))
+		{
+			CGCam_Shake(0.45f, 100);
+			nextOutsideShake = cg.time + 50;
+		}
+	}
 	// shake the camera if necessary
 	CGCam_UpdateSmooth(cg.refdef.vieworg);
 	CGCam_UpdateShake(cg.refdef.vieworg, cg.refdef.viewangles);

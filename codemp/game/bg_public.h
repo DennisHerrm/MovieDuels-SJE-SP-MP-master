@@ -2446,6 +2446,7 @@ typedef struct bgWeatherState_s
 	float saberFizzChance; // chance per 50 ms (one SP server frame) that a lit saber blade fizzes in the rain (as SP)
 	qboolean acidPain; // standing outside hurts: set by "acidrain", toggled by "outsidepain" (as SP vanilla)
 	qboolean lava; // lava weather
+	qboolean outsideShake; // the view shakes outside: toggled by "outsideshake" (SP: fx_rain's OUTSIDE_SHAKE, t1_rail)
 
 	// the winds, in the order they came (constantwind, wind, gustingwind, swirlingwind, windzone), as the renderers keep
 	// them: the changing ones from the server time (qcommon/q_windgust.h), so the server and every client agree
