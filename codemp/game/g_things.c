@@ -1561,7 +1561,11 @@ qboolean G_ThingRun(gentity_t* ent)
 		into = DotProduct(other_speed, tr.plane.normal) - DotProduct(t->vel, tr.plane.normal);
 		if (into > 0.0f)
 		{
-			Thing_HitSound(ent, t, into);
+			// The knock with the speed it really came with in its last frame: held or pushed against a wall it is driven into
+			// it every frame but does not move into it - no knock then. (By the speed it was given it knocked five times a
+			// second - DH 2026-12-10: "wenn man die gegen eine Wand drueckt, spielt dauerhaft der sound ab".)
+			const float knock = DotProduct(other_speed, tr.plane.normal) - DotProduct(t->went, tr.plane.normal);
+			Thing_HitSound(ent, t, knock < into ? knock : into);
 			if (!is_item && !holder && other && ((other->takedamage && into >= 150.0f) || into >= 400.0f))
 			{
 				// a thrown model hurts whom it hits, and itself when it hits hard (as a falling model always did)
