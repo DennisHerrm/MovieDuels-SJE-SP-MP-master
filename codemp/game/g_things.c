@@ -566,6 +566,35 @@ static qboolean Thing_Under(const thing_t* t, vec3_t speed, float* press)
 	return qtrue;
 }
 
+// How fast 'other' goes: a thing meets what it hits with the difference of their speeds
+static void Thing_OtherSpeed(const gentity_t* other, vec3_t speed)
+{
+	const thing_t* ot = NULL;
+	VectorClear(speed);
+	if (!other)
+	{
+		return; // (the world)
+	}
+	if (other->client)
+	{
+		VectorCopy(other->client->ps.velocity, speed);
+		return;
+	}
+	ot = Thing_Get(other);
+	if (ot)
+	{
+		if (ot->awake)
+		{
+			VectorCopy(ot->went, speed);
+		}
+		return;
+	}
+	if (other->s.pos.trType != TR_STATIONARY && other->s.pos.trType != TR_INTERPOLATE)
+	{
+		BG_EvaluateTrajectoryDelta(&other->s.pos, level.time, speed); // (a lift, a door, a missile)
+	}
+}
+
 // What stands on 'ent', and on that, and so on: their numbers go into 'list' after the 'count' it holds already. A
 // model carries what stands on it; a pick-up item carries nothing.
 static int Thing_Riders(const gentity_t* ent, int* list, int count, const int most, const int depth)
@@ -747,8 +776,9 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	int stack[THING_STACK_MAX] = { 0 }, contents[THING_STACK_MAX] = { 0 }, count = 0, mover_contents = 0;
 	gentity_t* mover = NULL;
 	gentity_t* passengers[THING_PASSENGERS_MAX] = { NULL };
-	int passenger_contents[THING_PASSENGERS_MAX] = { 0 }, passenger_count = 0, p = 0;
-	vec3_t move = { 0 };
+	int passenger_contents[THING_PASSENGERS_MAX] = { 0 }, passenger_count = 0, p = 0, on_thing = 0, upper_count = 0, u = 0;
+	gentity_t* upper[THING_PASSENGERS_MAX] = { NULL };
+	vec3_t move = { 0 }, up = { 0 };
 	float room = 0.0f;
 
 	if (t->groundEnt < 0 || t->groundEnt >= ENTITYNUM_WORLD || t->holder != ENTITYNUM_NONE || (t->awake && !t->grounded))
@@ -776,9 +806,30 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	}
 	stack[0] = ent->s.number;
 	count = Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
-	// Who stands on the stack goes with it. (The lift takes along only who stands on the lift itself: a player on a
-	// crate on it was in the crate's way, the crate could not follow, and the lift broke it under him.)
-	passenger_count = Thing_Passengers(stack, count, mover, move, passengers, THING_PASSENGERS_MAX);
+	// The lift takes the thing standing on it along as it takes a player standing on it. What stands on that thing it lifts
+	// and lowers with it; sideways only the friction between them takes it along (Thing_Under - the speed of the thing
+	// under it counts the lift's way). Who stands on the stack goes with what he stands on. (The lift takes along only
+	// who stands on the lift itself: a player on a crate on it was in the crate's way, the crate could not follow, and
+	// the lift broke it under him.)
+	up[2] = move[2];
+	passenger_count = Thing_Passengers(stack, 1, mover, move, passengers, THING_PASSENGERS_MAX);
+	on_thing = passenger_count; // (these all of the way; who stands on what stands on it, up and down only)
+	if (count > 1)
+	{
+		upper_count = Thing_Passengers(stack + 1, count - 1, mover, up, upper, THING_PASSENGERS_MAX);
+		for (u = 0; u < upper_count && passenger_count < THING_PASSENGERS_MAX; u++)
+		{
+			int k = 0;
+			while (k < passenger_count && passengers[k] != upper[u])
+			{
+				k++;
+			}
+			if (k == passenger_count)
+			{
+				passengers[passenger_count++] = upper[u];
+			}
+		}
+	}
 	Thing_Aside(stack, count, contents, qtrue);
 	for (p = 0; p < passenger_count; p++)
 	{
@@ -787,13 +838,21 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	}
 	mover_contents = mover->r.contents;
 	mover->r.contents = 0;
-	room = Thing_StackRoom(stack, count, move);
+	room = Thing_StackRoom(stack, 1, move);
+	if (count > 1)
+	{
+		const float upper_room = Thing_StackRoom(stack + 1, count - 1, up);
+		if (upper_room < room)
+		{
+			room = upper_room;
+		}
+	}
 	for (p = 0; p < passenger_count; p++)
 	{
 		const gentity_t* who = passengers[p];
 		trace_t tr = { 0 };
 		vec3_t to = { 0 };
-		VectorAdd(who->r.currentOrigin, move, to);
+		VectorAdd(who->r.currentOrigin, p < on_thing ? move : up, to);
 		trap->Trace(&tr, who->r.currentOrigin, who->r.mins, who->r.maxs, to, who->s.number, who->clipmask, qfalse, 0, 0);
 		if (!tr.allsolid && tr.fraction < room)
 		{
@@ -803,7 +862,9 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	if (room > 0.0f)
 	{
 		VectorScale(move, room, move);
-		Thing_StackGo(stack, count, move);
+		VectorScale(up, room, up);
+		Thing_StackGo(stack, 1, move);
+		Thing_StackGo(stack + 1, count - 1, up);
 	}
 	for (p = 0; p < passenger_count; p++)
 	{
@@ -813,7 +874,7 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 		{
 			trace_t tr = { 0 };
 			vec3_t to = { 0 };
-			VectorAdd(who->r.currentOrigin, move, to);
+			VectorAdd(who->r.currentOrigin, p < on_thing ? move : up, to);
 			trap->Trace(&tr, who->r.currentOrigin, who->r.mins, who->r.maxs, to, who->s.number, who->clipmask, qfalse, 0, 0);
 			if (!tr.allsolid)
 			{
@@ -1228,7 +1289,7 @@ qboolean G_ThingRun(gentity_t* ent)
 	gentity_t* holder = NULL;
 	float frame = 0.0f, left = 0.0f, was_up = 0.0f;
 	qboolean is_item = qfalse;
-	vec3_t old_origin = { 0 }, move = { 0 };
+	vec3_t old_origin = { 0 }, move = { 0 }, ride_from = { 0 };
 	int bump = 0;
 	int stack[THING_STACK_MAX] = { 0 }, stack_contents[THING_STACK_MAX] = { 0 }, stack_count = 1;
 
@@ -1294,6 +1355,7 @@ qboolean G_ThingRun(gentity_t* ent)
 	}
 	is_item = ent->s.eType == ET_ITEM ? qtrue : qfalse;
 
+	VectorCopy(ent->r.currentOrigin, ride_from); // (its speed - for what stands on it - counts the way a lift takes it)
 	if (!is_item && Thing_Ride(ent, t) && (!ent->inuse || G_ThingKind(ent) == THING_NONE))
 	{
 		return qtrue; // (crushed)
@@ -1457,6 +1519,7 @@ qboolean G_ThingRun(gentity_t* ent)
 		trace_t tr = { 0 };
 		float into = 0.0f, away = 0.0f;
 		gentity_t* other = NULL;
+		vec3_t other_speed = { 0 };
 
 		VectorMA(ent->r.currentOrigin, left, t->vel, to);
 		if (VectorCompare(to, ent->r.currentOrigin))
@@ -1490,21 +1553,26 @@ qboolean G_ThingRun(gentity_t* ent)
 			break;
 		}
 		left *= 1.0f - tr.fraction;
-		into = -DotProduct(t->vel, tr.plane.normal);
 		other = tr.entityNum < ENTITYNUM_WORLD ? &g_entities[tr.entityNum] : NULL;
+		// It meets what it hits with the difference of their speeds - a crate brushing a crate that goes the same way
+		// hits it softly, one thrown at a player running at it hard. (Its own speed alone hurt: a crate sliding off the
+		// one it stood on hurt that one.)
+		Thing_OtherSpeed(other, other_speed);
+		into = DotProduct(other_speed, tr.plane.normal) - DotProduct(t->vel, tr.plane.normal);
 		if (into > 0.0f)
 		{
 			Thing_HitSound(ent, t, into);
 			if (!is_item && !holder && other && ((other->takedamage && into >= 150.0f) || into >= 400.0f))
 			{
 				// a thrown model hurts whom it hits, and itself when it hits hard (as a falling model always did)
-				VectorCopy(t->vel, ent->s.pos.trDelta);
+				VectorSubtract(t->vel, other_speed, ent->s.pos.trDelta); // (DoImpact reads the speed here)
 				DoImpact(ent, other, !(tr.surfaceFlags & SURF_NODAMAGE) && into >= 400.0f ? qtrue : qfalse);
 				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
 				{
 					Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
 					return qtrue; // it broke (the next frame clears up)
 				}
+				VectorClear(ent->s.pos.trDelta);
 			}
 			if (!is_item && !holder && other && ent->touch)
 			{
@@ -1551,7 +1619,7 @@ qboolean G_ThingRun(gentity_t* ent)
 		// Never left going INTO what it has just touched, not by a rounding error either: a box that lies closer to a
 		// wall than the trace's own margin is stopped dead by the slightest move towards it, and what slid along a
 		// wall stayed hanging on it.
-		away = DotProduct(t->vel, tr.plane.normal);
+		away = DotProduct(t->vel, tr.plane.normal) - DotProduct(other_speed, tr.plane.normal);
 		if (away < 2.0f)
 		{
 			VectorMA(t->vel, 2.0f - away, tr.plane.normal, t->vel);
@@ -1648,12 +1716,13 @@ qboolean G_ThingRun(gentity_t* ent)
 				rt->vel[2] = was_up; // (they went down with it till now)
 			}
 		}
-		VectorSubtract(ent->r.currentOrigin, old_origin, move); // (what it went in the end)
 	}
 	if (frame > 0.0f)
 	{
-		t->rise = (move[2] / frame - was_up) / frame;
-		VectorScale(move, 1.0f / frame, t->went);
+		vec3_t went = { 0 };
+		VectorSubtract(ent->r.currentOrigin, ride_from, went);
+		t->rise = (went[2] / frame - was_up) / frame;
+		VectorScale(went, 1.0f / frame, t->went);
 	}
 
 	if (!holder && t->grounded)

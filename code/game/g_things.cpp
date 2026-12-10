@@ -548,6 +548,34 @@ static qboolean Thing_Under(const thing_t* t, vec3_t speed, float* press)
 	return qtrue;
 }
 
+// How fast 'other' goes: a thing meets what it hits with the difference of their speeds
+static void Thing_OtherSpeed(const gentity_t* other, vec3_t speed)
+{
+	VectorClear(speed);
+	if (!other)
+	{
+		return; // (the world)
+	}
+	if (other->client)
+	{
+		VectorCopy(other->client->ps.velocity, speed);
+		return;
+	}
+	const thing_t* ot = Thing_Get(other);
+	if (ot)
+	{
+		if (ot->awake)
+		{
+			VectorCopy(ot->went, speed);
+		}
+		return;
+	}
+	if (other->s.pos.trType != TR_STATIONARY && other->s.pos.trType != TR_INTERPOLATE)
+	{
+		EvaluateTrajectoryDelta(&other->s.pos, level.time, speed); // (a lift, a door, a missile)
+	}
+}
+
 // What stands on 'ent', and on that, and so on: their numbers go into 'list' after the 'count' it holds already. A
 // model carries what stands on it; a pick-up item carries nothing.
 static int Thing_Riders(const gentity_t* ent, int* list, int count, const int most, const int depth)
@@ -750,11 +778,33 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	int stack[THING_STACK_MAX] = {}, contents[THING_STACK_MAX] = {};
 	stack[0] = ent->s.number;
 	const int count = Thing_Riders(ent, stack, 1, THING_STACK_MAX, 0);
-	// Who stands on the stack goes with it. (The lift takes along only who stands on the lift itself: the player on a
-	// crate on it was in the crate's way, the crate could not follow, and the lift broke it under him.)
+	// The lift takes the thing standing on it along as it takes a player standing on it. What stands on that thing it lifts
+	// and lowers with it; sideways only the friction between them takes it along (Thing_Under - the speed of the thing
+	// under it counts the lift's way). Who stands on the stack goes with what he stands on. (The lift takes along only
+	// who stands on the lift itself: the player on a crate on it was in the crate's way, the crate could not follow, and
+	// the lift broke it under him.)
+	vec3_t up = { 0.0f, 0.0f, move[2] };
 	gentity_t* passengers[THING_PASSENGERS_MAX] = {};
 	int passenger_contents[THING_PASSENGERS_MAX] = {};
-	const int passenger_count = Thing_Passengers(stack, count, mover, move, passengers, THING_PASSENGERS_MAX);
+	int passenger_count = Thing_Passengers(stack, 1, mover, move, passengers, THING_PASSENGERS_MAX);
+	const int on_thing = passenger_count; // (these all of the way; who stands on what stands on it, up and down only)
+	if (count > 1)
+	{
+		gentity_t* upper[THING_PASSENGERS_MAX] = {};
+		const int upper_count = Thing_Passengers(stack + 1, count - 1, mover, up, upper, THING_PASSENGERS_MAX);
+		for (int u = 0; u < upper_count && passenger_count < THING_PASSENGERS_MAX; u++)
+		{
+			int k = 0;
+			while (k < passenger_count && passengers[k] != upper[u])
+			{
+				k++;
+			}
+			if (k == passenger_count)
+			{
+				passengers[passenger_count++] = upper[u];
+			}
+		}
+	}
 	Thing_Aside(stack, count, contents, qtrue);
 	for (int p = 0; p < passenger_count; p++)
 	{
@@ -763,13 +813,21 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	}
 	const int mover_contents = mover->contents;
 	mover->contents = 0;
-	float room = Thing_StackRoom(stack, count, move);
+	float room = Thing_StackRoom(stack, 1, move);
+	if (count > 1)
+	{
+		const float upper_room = Thing_StackRoom(stack + 1, count - 1, up);
+		if (upper_room < room)
+		{
+			room = upper_room;
+		}
+	}
 	for (int p = 0; p < passenger_count; p++)
 	{
 		const gentity_t* who = passengers[p];
 		trace_t tr;
 		vec3_t to = {};
-		VectorAdd(who->currentOrigin, move, to);
+		VectorAdd(who->currentOrigin, p < on_thing ? move : up, to);
 		gi.trace(&tr, who->currentOrigin, who->mins, who->maxs, to, who->s.number, who->clipmask, static_cast<EG2_Collision>(0), 0);
 		if (!tr.allsolid && tr.fraction < room)
 		{
@@ -779,7 +837,9 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	if (room > 0.0f)
 	{
 		VectorScale(move, room, move);
-		Thing_StackGo(stack, count, move);
+		VectorScale(up, room, up);
+		Thing_StackGo(stack, 1, move);
+		Thing_StackGo(stack + 1, count - 1, up);
 	}
 	for (int p = 0; p < passenger_count; p++)
 	{
@@ -789,7 +849,7 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 		{
 			trace_t tr;
 			vec3_t to = {};
-			VectorAdd(who->currentOrigin, move, to);
+			VectorAdd(who->currentOrigin, p < on_thing ? move : up, to);
 			gi.trace(&tr, who->currentOrigin, who->mins, who->maxs, to, who->s.number, who->clipmask, static_cast<EG2_Collision>(0), 0);
 			if (!tr.allsolid)
 			{
@@ -1168,6 +1228,8 @@ qboolean G_ThingRun(gentity_t* ent)
 	const float frame = (level.time - level.previousTime) * 0.001f;
 	const qboolean is_item = ent->s.eType == ET_ITEM ? qtrue : qfalse;
 
+	vec3_t ride_from = {};
+	VectorCopy(ent->currentOrigin, ride_from); // (its speed - for what stands on it - counts the way a lift takes it)
 	if (!is_item && Thing_Ride(ent, t) && (!ent->inuse || G_ThingKind(ent) == THING_NONE))
 	{
 		return qtrue; // (crushed)
@@ -1361,21 +1423,27 @@ qboolean G_ThingRun(gentity_t* ent)
 			break;
 		}
 		left *= 1.0f - tr.fraction;
-		const float into = -DotProduct(t->vel, tr.plane.normal);
 		gentity_t* other = tr.entityNum < ENTITYNUM_WORLD ? &g_entities[tr.entityNum] : nullptr;
+		// It meets what it hits with the difference of their speeds - a crate brushing a crate that goes the same way
+		// hits it softly, one thrown at a player running at it hard. (Its own speed alone hurt: a crate sliding off the
+		// one it stood on hurt that one.)
+		vec3_t other_speed = {};
+		Thing_OtherSpeed(other, other_speed);
+		const float into = DotProduct(other_speed, tr.plane.normal) - DotProduct(t->vel, tr.plane.normal);
 		if (into > 0.0f)
 		{
 			Thing_HitSound(ent, t, into);
 			if (!is_item && !holder && other && (other->takedamage && into >= 150.0f || into >= 400.0f))
 			{
 				// a thrown model hurts whom it hits, and itself when it hits hard (as a falling model always did)
-				VectorCopy(t->vel, ent->s.pos.trDelta);
+				VectorSubtract(t->vel, other_speed, ent->s.pos.trDelta); // (DoImpact reads the speed here)
 				DoImpact(ent, other, static_cast<qboolean>(!(tr.surfaceFlags & SURF_NODAMAGE) && into >= 400.0f), &tr);
 				if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
 				{
 					Thing_Aside(stack + 1, stack_count - 1, stack_contents + 1, qfalse);
 					return qtrue; // it broke (the next frame clears up)
 				}
+				VectorCopy(t->vel, ent->s.pos.trDelta);
 			}
 			if (!is_item && !holder && other && ent->e_TouchFunc != touchF_NULL)
 			{
@@ -1422,7 +1490,7 @@ qboolean G_ThingRun(gentity_t* ent)
 		// Never left going INTO what it has just touched, not by a rounding error either: a box that lies closer to a
 		// wall than the trace's own margin is stopped dead by the slightest move towards it, and what slid along a
 		// wall stayed hanging on it (the carried shield item, let go at a slanted wall: it did not fall).
-		const float away = DotProduct(t->vel, tr.plane.normal);
+		const float away = DotProduct(t->vel, tr.plane.normal) - DotProduct(other_speed, tr.plane.normal);
 		if (away < 2.0f)
 		{
 			VectorMA(t->vel, 2.0f - away, tr.plane.normal, t->vel);
@@ -1515,12 +1583,13 @@ qboolean G_ThingRun(gentity_t* ent)
 				rt->vel[2] = was_up; // (they went down with it till now)
 			}
 		}
-		VectorSubtract(ent->currentOrigin, old_origin, move); // (what it went in the end)
 	}
 	if (frame > 0.0f)
 	{
-		t->rise = (move[2] / frame - was_up) / frame;
-		VectorScale(move, 1.0f / frame, t->went);
+		vec3_t went = {};
+		VectorSubtract(ent->currentOrigin, ride_from, went);
+		t->rise = (went[2] / frame - was_up) / frame;
+		VectorScale(went, 1.0f / frame, t->went);
 	}
 
 	if (!holder && t->grounded)
