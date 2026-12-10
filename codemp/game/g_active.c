@@ -5004,6 +5004,17 @@ static void ClientThink_real(gentity_t* ent)
 		return;
 	}
 
+	if (!isNPC && ent->flags & FL_LOCK_PLAYER_WEAPONS && ent->s.number < MAX_CLIENTS)
+	{
+		// Missions, g_missionStoryGear 1: a script locked his weapons (SET_LOCK_PLAYER_WEAPONS, g_ICARUScb.c) - as SP's
+		// cgame (CG_NextWeapon_f ...), no weapon change: he keeps the one in hand
+		extern qboolean G_MissionStoryGear(void);
+		if (G_MissionStoryGear())
+		{
+			ucmd->weapon = client->ps.weapon;
+		}
+	}
+
 	if (isNPC)
 	{
 		const gentity_t* controller = G_ViewEntityController(ent);

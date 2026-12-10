@@ -1310,6 +1310,17 @@ typedef struct
 	vec3_t origin;
 } locationData_t;
 
+// Missions, g_missionStoryGear 1: a player's gear (weapons, items, force powers, style) between his death and respawn
+typedef struct
+{
+	qboolean spawned; // he came into this map's game (saved / given back from then on)
+	qboolean saved;   // what follows is his, kept at his respawn
+	qboolean locked;  // FL_LOCK_PLAYER_WEAPONS
+	int weapons, weapons2, weapon, items, item, known, saberAnimLevel;
+	int ammo[AMMO_MAX];
+	int levels[NUM_FORCE_POWERS];
+} missionStoryGear_t;
+
 typedef struct level_locals_s
 {
 	struct gclient_s* clients; // [maxclients]
@@ -1494,6 +1505,13 @@ typedef struct level_locals_s
 	// Missions: the mind trick level this map's scripts gave the player (SET_FORCE_MINDTRICK_LEVEL); every player has at
 	// least this, on top of what he picked (g_ICARUScb.c G_MissionGiveMindTrick)
 	int missionMindTrick;
+
+	// Missions, g_missionStoryGear 1 (g_ICARUScb.c G_MissionStoryGearSpawn): the force power levels this map's scripts
+	// set for the player (a bit per power in missionStoryForceSet), and each player's weapons and force powers as he had
+	// them before his respawn, given back to him
+	int missionStoryForceSet;
+	int missionStoryForce[NUM_FORCE_POWERS];
+	missionStoryGear_t missionStoryGear[MAX_CLIENTS];
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);

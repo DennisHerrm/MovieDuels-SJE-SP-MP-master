@@ -5441,6 +5441,11 @@ void ClientSpawn(gentity_t* ent)
 
 	index = ent - g_entities;
 	G_MissionClearDown(index); // (Missions: a (re)spawned player is up, g_target.c)
+	{
+		// (Missions, g_missionStoryGear 1: his gear as it is, given back below - before anything here changes it)
+		extern void G_MissionStoryGearSave(const gentity_t * ent);
+		G_MissionStoryGearSave(ent);
+	}
 	client = ent->client;
 	client->pers.botclass = client->pers.nextbotclass;  // if you use pers.botclass
 	ent->s.botclass = client->pers.nextbotclass;   // this is what cgame can see
@@ -8359,6 +8364,9 @@ spawn_done:
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
+		// g_missionStoryGear 1: SP's start weapons in place of his own, before what he brought is added (g_ICARUScb.c)
+		extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
+		G_MissionStoryGearStart(ent, spawnPoint);
 		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout).
 		// Not if the map starts again for him (its first player came late): it waits for his spawn in that start.
 		extern void G_MissionApplyLoadout(gentity_t * ent);
@@ -8373,6 +8381,9 @@ spawn_done:
 			// is over the crusher by then, he died in the client frame below)
 			ent->takedamage = qfalse;
 		}
+		// g_missionStoryGear 1: the story's gear (g_ICARUScb.c)
+		extern void G_MissionStoryGearSpawn(gentity_t * ent, const gentity_t * spot);
+		G_MissionStoryGearSpawn(ent, spawnPoint);
 		// and the mind trick this map's scripts gave (g_ICARUScb.c), also after a death
 		extern void G_MissionGiveMindTrick(gentity_t * ent);
 		G_MissionGiveMindTrick(ent);
