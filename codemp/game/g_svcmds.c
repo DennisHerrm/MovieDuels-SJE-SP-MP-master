@@ -1556,6 +1556,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 	if (ent->client)
 	{
 		trap->Print("  shield %i", ent->client->ps.stats[STAT_ARMOR]);
+		if (ent->s.powerups)
+		{
+			trap->Print("  powerups %x", ent->s.powerups); // (bits: 1 << PW_...)
+		}
 		if (ent->s.eType == ET_NPC)
 		{
 			trap->Print("  team %i/%i", ent->client->playerTeam, ent->client->enemyTeam);
