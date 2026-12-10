@@ -552,12 +552,12 @@ G_RunMover
 
 ================
 */
-// a vector with no NaN / infinite / absurd component
-static qboolean G_VecSane(const vec3_t v)
+// a vector with no NaN / infinite / absurd component (a place: 1.0e7; a speed: G_DELTA_MAX)
+static qboolean G_VecSaneMax(const vec3_t v, const float most)
 {
 	for (int i = 0; i < 3; i++)
 	{
-		if (v[i] != v[i] || v[i] > 1.0e7f || v[i] < -1.0e7f)
+		if (v[i] != v[i] || v[i] > most || v[i] < -most)
 		{
 			return qfalse;
 		}
@@ -565,12 +565,22 @@ static qboolean G_VecSane(const vec3_t v)
 	return qtrue;
 }
 
+static qboolean G_VecSane(const vec3_t v)
+{
+	return G_VecSaneMax(v, 1.0e7f);
+}
+
+// a script's instant move ("move <tag> 0": Q3_Lerp2Pos makes it 1 ms) has the whole way as its speed per second - ns_starpad's
+// fly-over ships jump 11000 units back to their start, 1.1e7 a second. Only a speed beyond any map (2 * 65536 units in
+// 1 ms = 1.3e8) is broken. (DH 2026-12-10: the 1.0e7 place limit stopped those ships at the far end for good)
+#define G_DELTA_MAX 1.0e12f
+
 // DH 2026-11-02: a mover whose trajectory went non-finite (a bad script / ROFF move: t1_rail's transports) stops at its
 // last good spot, so it never reaches the clients ("RE_AddRefEntityToScene passed a refEntity which has an origin with
 // a NaN component")
 static void G_MoverSanityCheck(gentity_t* ent)
 {
-	if (!G_VecSane(ent->s.pos.trBase) || !G_VecSane(ent->s.pos.trDelta))
+	if (!G_VecSane(ent->s.pos.trBase) || !G_VecSaneMax(ent->s.pos.trDelta, G_DELTA_MAX))
 	{
 		vec3_t good = { 0 };
 		VectorCopy(G_VecSane(ent->r.currentOrigin) ? ent->r.currentOrigin : ent->s.origin, good);
@@ -589,7 +599,7 @@ static void G_MoverSanityCheck(gentity_t* ent)
 		VectorCopy(good, ent->r.currentOrigin);
 		trap->LinkEntity((sharedEntity_t*)ent);
 	}
-	if (!G_VecSane(ent->s.apos.trBase) || !G_VecSane(ent->s.apos.trDelta))
+	if (!G_VecSane(ent->s.apos.trBase) || !G_VecSaneMax(ent->s.apos.trDelta, G_DELTA_MAX))
 	{
 		ent->s.apos.trType = TR_STATIONARY;
 		VectorCopy(G_VecSane(ent->r.currentAngles) ? ent->r.currentAngles : vec3_origin, ent->s.apos.trBase);
