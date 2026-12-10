@@ -38,7 +38,8 @@ typedef struct mdPhysContact_s
 int MDP_Start(const mdPhysImport_t* imp);
 void MDP_Stop(void);
 
-// the map's solid brushes (those with one of 'solid_contents') as the ground and walls; the bodies are kept.
+// the map's solid brushes and curved surfaces (those with one of 'solid_contents') as the ground and walls; the bodies
+// are kept.
 // The number of brushes taken (< 0: the map could not be read).
 int MDP_LoadMap(const char* bsp_path, int solid_contents);
 void MDP_ClearAll(void); // the map and every body gone (a new level)

@@ -22,6 +22,7 @@ Runs on the game's thread (one job system without threads): it is small - tens o
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -159,6 +160,13 @@ namespace
 	struct BspModel
 	{
 		int firstBrush, numBrushes;
+		int firstSurface, numSurfaces;
+	};
+	struct BspPatch // a curved surface of the map (round pillars, arches, pipes): not a brush, its control grid
+	{
+		int surface; // (its number: the model it belongs to has it among its surfaces)
+		int width, height; // control points across / up, each odd
+		std::vector<double> points; // x y z of each, row by row
 	};
 
 	struct Body
@@ -184,6 +192,7 @@ namespace
 	std::vector<int> s_sidePlanes; // by brush side: its plane
 	std::vector<BspBrush> s_brushes;
 	std::vector<BspModel> s_models;
+	std::vector<BspPatch> s_patches; // the solid ones
 	int s_solidContents = 0;
 
 	JPH::BodyInterface& Bodies()
@@ -436,10 +445,123 @@ namespace
 		return true;
 	}
 
-	// the solid brushes of model 'model' as one shape (nullptr: none of them could be made)
-	JPH::RefConst<JPH::Shape> ModelShape(const int model, int* taken)
+	// how many steps a quadratic piece of a curved surface is cut into, from its bend (|a - 2b + c| of its three control
+	// points): a chord of a piece cut in n is at most bend / (4 n^2) from the curve - here within about a unit
+	int CurveSteps(const double bend)
+	{
+		const int steps = static_cast<int>(ceil(sqrt(bend / 4.0)));
+		return steps < 1 ? 1 : steps > 16 ? 16 : steps;
+	}
+
+	// a curved surface as triangles, each way round: the game's own collision has it solid from both sides (a thin
+	// slab, cm_patch "add opposite plane"), Jolt has a triangle solid from its front only
+	void PatchTriangles(const BspPatch& p, JPH::VertexList& verts, JPH::IndexedTriangleList& front,
+		JPH::IndexedTriangleList& back)
+	{
+		auto at = [&](const int col, const int row) { return &p.points[(row * p.width + col) * 3]; };
+		auto bend = [](const double* a, const double* b, const double* c)
+		{
+			const double x = a[0] - 2.0 * b[0] + c[0], y = a[1] - 2.0 * b[1] + c[1], z = a[2] - 2.0 * b[2] + c[2];
+			return sqrt(x * x + y * y + z * z);
+		};
+		double most_across = 0.0, most_up = 0.0;
+		for (int row = 0; row < p.height; row++)
+		{
+			for (int col = 0; col + 2 < p.width; col += 2)
+			{
+				const double b = bend(at(col, row), at(col + 1, row), at(col + 2, row));
+				most_across = b > most_across ? b : most_across;
+			}
+		}
+		for (int col = 0; col < p.width; col++)
+		{
+			for (int row = 0; row + 2 < p.height; row += 2)
+			{
+				const double b = bend(at(col, row), at(col, row + 1), at(col, row + 2));
+				most_up = b > most_up ? b : most_up;
+			}
+		}
+		const int steps_across = CurveSteps(most_across), steps_up = CurveSteps(most_up);
+		const int pieces_across = (p.width - 1) / 2, pieces_up = (p.height - 1) / 2;
+		const int cols = pieces_across * steps_across + 1, rows = pieces_up * steps_up + 1;
+		const JPH::uint32 first = static_cast<JPH::uint32>(verts.size());
+		for (int j = 0; j < rows; j++)
+		{
+			const int piece_up = j / steps_up < pieces_up ? j / steps_up : pieces_up - 1;
+			const double v = static_cast<double>(j - piece_up * steps_up) / steps_up;
+			const double wv[3] = { (1.0 - v) * (1.0 - v), 2.0 * v * (1.0 - v), v * v };
+			for (int i = 0; i < cols; i++)
+			{
+				const int piece_across = i / steps_across < pieces_across ? i / steps_across : pieces_across - 1;
+				const double u = static_cast<double>(i - piece_across * steps_across) / steps_across;
+				const double wu[3] = { (1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u), u * u };
+				double point[3] = { 0.0, 0.0, 0.0 };
+				for (int a = 0; a < 3; a++)
+				{
+					for (int b = 0; b < 3; b++)
+					{
+						const double* q = at(piece_across * 2 + a, piece_up * 2 + b);
+						const double w = wu[a] * wv[b];
+						point[0] += w * q[0];
+						point[1] += w * q[1];
+						point[2] += w * q[2];
+					}
+				}
+				verts.push_back(JPH::Float3(static_cast<float>(point[0] * U2M), static_cast<float>(point[1] * U2M),
+					static_cast<float>(point[2] * U2M)));
+			}
+		}
+		for (int j = 0; j + 1 < rows; j++)
+		{
+			for (int i = 0; i + 1 < cols; i++)
+			{
+				const JPH::uint32 a = first + j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+				front.push_back(JPH::IndexedTriangle(a, b, d));
+				front.push_back(JPH::IndexedTriangle(a, d, c));
+				back.push_back(JPH::IndexedTriangle(a, d, b));
+				back.push_back(JPH::IndexedTriangle(a, c, d));
+			}
+		}
+	}
+
+	// the solid curved surfaces of model 'model' into 'compound' (as two meshes, one for each side); how many
+	int AddModelPatches(const int model, JPH::StaticCompoundShapeSettings& compound)
+	{
+		const BspModel& m = s_models[model];
+		JPH::VertexList verts;
+		JPH::IndexedTriangleList front, back;
+		int taken = 0;
+		for (const BspPatch& p : s_patches)
+		{
+			if (p.surface >= m.firstSurface && p.surface < m.firstSurface + m.numSurfaces)
+			{
+				PatchTriangles(p, verts, front, back);
+				taken++;
+			}
+		}
+		if (front.empty())
+		{
+			return 0;
+		}
+		for (const JPH::IndexedTriangleList* side : { &front, &back })
+		{
+			JPH::MeshShapeSettings mesh(verts, *side);
+			JPH::ShapeSettings::ShapeResult made = mesh.Create();
+			if (made.HasError())
+			{
+				Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
+				return 0;
+			}
+			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
+		}
+		return taken;
+	}
+
+	// the solid brushes and curved surfaces of model 'model' as one shape (nullptr: none of them could be made)
+	JPH::RefConst<JPH::Shape> ModelShape(const int model, int* taken, int* curves)
 	{
 		*taken = 0;
+		*curves = 0;
 		if (model < 0 || model >= static_cast<int>(s_models.size()))
 		{
 			return nullptr;
@@ -473,7 +595,8 @@ namespace
 			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
 			(*taken)++;
 		}
-		if (*taken == 0)
+		*curves = AddModelPatches(model, compound);
+		if (*taken == 0 && *curves == 0)
 		{
 			return nullptr;
 		}
@@ -585,6 +708,7 @@ void MDP_ClearAll(void)
 	s_sidePlanes.clear();
 	s_brushes.clear();
 	s_models.clear();
+	s_patches.clear();
 	std::lock_guard<std::mutex> lock(s_contactLock);
 	s_contacts.clear();
 }
@@ -634,12 +758,14 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 		*count = len / size;
 		return ofs;
 	};
-	int num_shaders = 0, num_planes = 0, num_models = 0, num_brushes = 0, num_sides = 0;
+	int num_shaders = 0, num_planes = 0, num_models = 0, num_brushes = 0, num_sides = 0, num_verts = 0, num_surfaces = 0;
 	const int shaders = lump(1, 64 + 8, &num_shaders);
 	const int planes = lump(2, 16, &num_planes);
 	const int models = lump(7, 40, &num_models);
 	const int brushes = lump(8, 12, &num_brushes);
 	const int sides = lump(9, 12, &num_sides);
+	const int verts = lump(10, 80, &num_verts); // (a vertex: xyz first)
+	const int surfaces = lump(13, 148, &num_surfaces);
 	s_planes.resize(num_planes);
 	for (int p = 0; p < num_planes; p++)
 	{
@@ -665,13 +791,39 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	s_models.resize(num_models);
 	for (int m = 0; m < num_models; m++)
 	{
+		s_models[m].firstSurface = read_int(models + m * 40 + 24);
+		s_models[m].numSurfaces = read_int(models + m * 40 + 28);
 		s_models[m].firstBrush = read_int(models + m * 40 + 32);
 		s_models[m].numBrushes = read_int(models + m * 40 + 36);
 	}
+	for (int s = 0; s < num_surfaces; s++)
+	{
+		const int at = surfaces + s * 148;
+		const int shader = read_int(at), type = read_int(at + 8), first_vert = read_int(at + 12);
+		const int width = read_int(at + 140), height = read_int(at + 144);
+		if (type != 2 || shader < 0 || shader >= num_shaders || !(read_int(shaders + shader * 72 + 68) & s_solidContents))
+		{
+			continue; // (2: a patch; not solid ones the game does not collide with either)
+		}
+		if (width < 3 || height < 3 || !(width & 1) || !(height & 1) || first_vert < 0 || first_vert + width * height > num_verts)
+		{
+			continue;
+		}
+		BspPatch patch;
+		patch.surface = s;
+		patch.width = width;
+		patch.height = height;
+		patch.points.resize(static_cast<size_t>(width) * height * 3);
+		for (int k = 0; k < width * height * 3; k++)
+		{
+			patch.points[k] = read_float(verts + (first_vert + k / 3) * 80 + (k % 3) * 4);
+		}
+		s_patches.push_back(std::move(patch));
+	}
 	s_imp->FreeFile(buffer);
 
-	int taken = 0;
-	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken);
+	int taken = 0, curves = 0;
+	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, &curves);
 	if (!shape)
 	{
 		Say("^3physics: %s: no solid brushes\n", bsp_path);
@@ -683,7 +835,8 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	settings.mUserData = 0;
 	s_mapBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
 	s_system->OptimizeBroadPhase();
-	Say("physics: %s - %d of %d brushes solid\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes);
+	Say("physics: %s - %d of %d brushes solid, %d curved surfaces\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes,
+		curves);
 	return taken;
 }
 
@@ -741,8 +894,8 @@ int MDP_AddBrushModel(const int ent, const int model, const float origin[3], con
 	}
 	Body& body = s_bodies[ent];
 	RemoveBody(body);
-	int taken = 0;
-	const JPH::RefConst<JPH::Shape> shape = ModelShape(model, &taken);
+	int taken = 0, curves = 0;
+	const JPH::RefConst<JPH::Shape> shape = ModelShape(model, &taken, &curves);
 	if (!shape)
 	{
 		return 0;
