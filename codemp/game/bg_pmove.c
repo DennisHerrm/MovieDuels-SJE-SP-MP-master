@@ -133,6 +133,7 @@ float pm_Laddeeraccelerate = 1.0f;
 
 float pm_vehicleaccelerate = 36.0f;
 float pm_accelerate = 10.0f;
+static const float pm_npcAccelerate = 12.0f; // NPCs on the ground: SP's pm_accelerate (PM_WalkMove)
 float pm_airaccelerate = 1.0f;
 float pm_wateraccelerate = 4.0f;
 float pm_flyaccelerate = 8.0f;
@@ -10396,7 +10397,10 @@ static void PM_WalkMove(void)
 	}
 	else
 	{
-		accelerate = pm_accelerate;
+		// NPCs: SP's acceleration (12; players in MP have 10). The ground's friction takes at least pm_stopspeed * 6 a
+		// second, and 10 only makes up for that at a wished speed of 60 or more: an NPC walking at its file's walkSpeed
+		// (stormtrooper 51) moved at about 26, half as fast as in SP, with its walk anim slowed to match.
+		accelerate = pm->ps->clientNum >= MAX_CLIENTS ? pm_npcAccelerate : pm_accelerate;
 
 		// Wind Affects Acceleration
 		//===================================================
