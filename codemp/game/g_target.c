@@ -1135,9 +1135,10 @@ One save per campaign in the mod's home folder: missions/<campaign>.sav (ja, jo,
 Written at every checkpoint (target_autosave) and at every level change: the map, the checkpoint spot (none: the map
 start / the level change's spawn target), each player's loadout by client slot and the map's objectives. A checkpoint
 restarts its map fresh at that spot (doors / kills before it are not replayed), each player with the loadout he had
-there: when the mission fails (SET_MISSIONFAILED), when the whole team is down (g_missionWipeRestart 1, the default),
-or to continue a saved mission (g_missionContinue 1 / ja / jo, then start any mission map). ICARUS variables are not
-saved: the map starts fresh, its scripts set their own variables again.
+there: when the mission fails (SET_MISSIONFAILED), when the whole team is down (only with g_missionTeamDownRestart 1;
+by default, DH 2026-12-10, they respawn at the checkpoint and the world stays), or to continue a saved mission
+(g_missionContinue 1 / ja / jo, then start any mission map). ICARUS variables are not saved: the map starts fresh, its
+scripts set their own variables again.
 -------------------------
 */
 #define MISSION_SAVE_MAXSIZE	16384
@@ -2353,8 +2354,8 @@ A lethal hit puts a player down instead of killing him, while another player in 
 ground at 1 health, damage can't finish him, enemies leave him, he can't move or fight. A teammate who stands next to
 him and holds USE for 3 s brings him back with 40 % of his max health. Unhelped for 60 s (or holding JUMP for 2 s to
 give up) he really dies and respawns at the checkpoint as before. Falls, crushers, drowning, lava, trigger_hurt and
-suicide still kill at once. When nobody is up any more, everyone down really dies, so G_MissionWipeCheck (whole team
-down) takes the mission back to the last checkpoint as before.
+suicide still kill at once. When nobody is up any more, everyone down really dies and respawns at the checkpoint (with
+g_missionTeamDownRestart 1, G_MissionWipeCheck takes the mission back to the last checkpoint, the map fresh).
 ============================================================================
 */
 #define MISSION_DOWN_BLEED		60000	// ms down before he dies

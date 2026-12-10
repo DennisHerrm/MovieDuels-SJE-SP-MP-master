@@ -8757,8 +8757,11 @@ int G_MissionObjectivesString(char* buf, const int bufSize)
 /*
 -------------------------
 Missions: the whole team down (DH 2026-11-02): when every player in the game has been dead for 2 s, the mission goes
-back to the last checkpoint (g_target.c G_MissionRestartSoon / G_MissionLoadSave). g_missionWipeRestart 0 turns it off
-(then the players respawn at the checkpoint as before). Run from each player's think (G_MissionGatherThink).
+back to the last checkpoint (g_target.c G_MissionRestartSoon / G_MissionLoadSave), the map fresh. Off since DH
+2026-12-10 ("wenn wir sterben, an den Checkpoints mit dem Stand wieder einsteigen"): the players respawn at the
+checkpoint and the world stays as it is. g_missionTeamDownRestart 1 turns the fresh restart on again. (A new name: the
+old g_missionWipeRestart, default 1, stands archived in every profile, a new default would not have reached anyone.)
+Run from each player's think (G_MissionGatherThink).
 -------------------------
 */
 extern void G_MissionRestartSoon(int delay);
@@ -8773,7 +8776,7 @@ static void G_MissionWipeCheck(void)
 
 	if (!registered)
 	{
-		trap->Cvar_Register(&wipeRestart, "g_missionWipeRestart", "1", CVAR_ARCHIVE);
+		trap->Cvar_Register(&wipeRestart, "g_missionTeamDownRestart", "0", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
 	trap->Cvar_Update(&wipeRestart);
