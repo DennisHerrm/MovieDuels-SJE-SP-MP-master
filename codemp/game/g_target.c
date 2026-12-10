@@ -2151,8 +2151,16 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 
 	if (activator && activator->client && activator->NPC)
 	{
-		// NPCs should not trigger autosaves
-		return;
+		if (level.gametype != GT_SINGLE_PLAYER)
+		{
+			// NPCs should not trigger autosaves
+			return;
+		}
+		// Missions (2026-12-10): SP saves wherever its autosave is used from - a script's "use" inside an "affect <NPC>"
+		// block (kejim_post enter_lift: Jan, on his way into the lift) or an NPC's death target (doom_shields: Galak's
+		// mech). Turned away here, those two maps never saved their checkpoint: a death went back to the map start. The
+		// spot is the target_autosave's own, as for a script with no activator - not where that NPC stands.
+		activator = NULL;
 	}
 
 	if (activator && activator->client && activator->health > 0)
