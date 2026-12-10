@@ -3124,11 +3124,14 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	//	CG_LoadFonts();
 	cgDC.Assets.qhSmallFont = trap->R_RegisterFont("ocr_a");
 	cgDC.Assets.qhMediumFont = trap->R_RegisterFont("ergoec");
-	cgs.media.qhFontMenu = trap->R_RegisterFont("albertus_bold"); // menu font: overhead names (as MD8 / SP)
 	cgDC.Assets.qhBigFont = cgDC.Assets.qhMediumFont;
 
 	memset(&cgs, 0, sizeof cgs);
 	memset(cg_weapons, 0, sizeof cg_weapons);
+
+	// menu font: overhead names and the weapon / force wheel (as MD8 / SP). After the memset: set before it, it was
+	// always 0 and both fell back to the small fonts
+	cgs.media.qhFontMenu = trap->R_RegisterFont("albertus_bold");
 
 	cg.clientNum = clientNum;
 
