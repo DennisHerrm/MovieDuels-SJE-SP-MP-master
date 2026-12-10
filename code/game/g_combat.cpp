@@ -12023,6 +12023,8 @@ void G_RadiusDamage(const vec3_t origin, gentity_t* attacker, const float damage
 			}
 
 			G_Damage(ent, nullptr, attacker, dir, origin, static_cast<int>(points), dflags, mod);
+			extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points); // g_things.cpp
+			G_ThingBlast(ent, origin, points); // (a crate is thrown and turned - g_thingPhysics 2)
 		}
 	}
 }

@@ -91,6 +91,8 @@ set(MPGameGameFiles
 	"${MPDir}/game/g_target.c"
 	"${MPDir}/game/g_things.c"
 	"${MPDir}/game/g_things.h"
+	"${SharedDir}/game/md_physics.cpp"
+	"${SharedDir}/game/md_physics.h"
 	"${MPDir}/game/g_team.c"
 	"${MPDir}/game/g_timer.c"
 	"${MPDir}/game/g_trigger.c"
@@ -310,3 +312,5 @@ set_target_properties(${MPGame} PROPERTIES PROJECT_LABEL "MP Game Library")
 if(MPGameLibraries)
 	target_link_libraries(${MPGame} ${MPGameLibraries})
 endif(MPGameLibraries)
+# the rigid body physics of the things (shared/game/md_physics.cpp, lib/JoltPhysics)
+target_link_libraries(${MPGame} Jolt)

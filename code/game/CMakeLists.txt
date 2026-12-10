@@ -69,6 +69,8 @@ set(SPGameGameFiles
 	"${SPDir}/game/g_target.cpp"
 	"${SPDir}/game/g_things.cpp"
 	"${SPDir}/game/g_things.h"
+	"${SharedDir}/game/md_physics.cpp"
+	"${SharedDir}/game/md_physics.h"
 	"${SPDir}/game/G_Timer.cpp"
 	"${SPDir}/game/g_trigger.cpp"
 	"${SPDir}/game/g_turret.cpp"
@@ -433,3 +435,5 @@ set_target_properties(${SPGame} PROPERTIES PROJECT_LABEL "SP Game Library")
 if(SPGameLibraries)
 	target_link_libraries(${SPGame} ${SPGameLibraries})
 endif(SPGameLibraries)
+# the rigid body physics of the things (shared/game/md_physics.cpp, lib/JoltPhysics)
+target_link_libraries(${SPGame} Jolt)

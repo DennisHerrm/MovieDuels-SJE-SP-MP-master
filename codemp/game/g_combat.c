@@ -10881,6 +10881,11 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 					G_Damage(ent, missile, attacker, dir, origin, (int)points, DAMAGE_RADIUS, mod);
 				}
 			}
+			if (mod != MOD_GAS)
+			{
+				extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points); // g_things.c
+				G_ThingBlast(ent, origin, points); // (a crate is thrown and turned - g_thingPhysics 2)
+			}
 		}
 	}
 

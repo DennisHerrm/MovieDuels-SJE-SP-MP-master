@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "../../shared/game/md_physics.h"
 #include "q_profile.h"
 #include "g_pazaak.h"
 #include "g_functions.h"
@@ -1295,6 +1296,7 @@ static void ShutdownGame()
 Ghoul2 Insert End
 */
 	G_ASPreCacheFree();
+	MDP_Stop(); // (the things' physics world: shared/game/md_physics.cpp)
 }
 
 //===================================================================

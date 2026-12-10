@@ -251,6 +251,32 @@ extern void bg_vehicle_adjust_b_box_for_orientation(const Vehicle_t* veh, vec3_t
 		int pass_entity_num,
 		int content_mask)); // bg_pmove.c
 
+// a crate the physics turned (game g_things.c, g_thingPhysics 2): its box as it lies goes in s.origin2 (mins) and
+// s.angles2 (maxs) - the one packed in s.solid is as wide as long round the origin. Taken only if it packs to that same
+// s.solid (as the server packs it, sv_world.cpp SV_LinkEntity): what else these fields hold never does.
+static qboolean CG_ThingBox(const entityState_t* s, vec3_t bmins, vec3_t bmaxs)
+{
+	int x = 0, zd = 0, zu = 0;
+	if (s->eType != ET_GENERAL || s->origin2[0] >= s->angles2[0] || s->origin2[1] >= s->angles2[1]
+		|| s->origin2[2] >= s->angles2[2])
+	{
+		return qfalse;
+	}
+	x = (int)s->angles2[0];
+	zd = (int)-s->origin2[2];
+	zu = (int)(s->angles2[2] + 32);
+	x = x < 1 ? 1 : x > 255 ? 255 : x;
+	zd = zd < 1 ? 1 : zd > 255 ? 255 : zd;
+	zu = zu < 1 ? 1 : zu > 255 ? 255 : zu;
+	if ((zu << 16 | zd << 8 | x) != s->solid && (zu << 16 | zd << 8 | (x - 1)) != s->solid)
+	{
+		return qfalse;
+	}
+	VectorCopy(s->origin2, bmins);
+	VectorCopy(s->angles2, bmaxs);
+	return qtrue;
+}
+
 static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
 	int skip_number, int mask, trace_t* tr, qboolean g2_check)
 {
@@ -317,6 +343,7 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 			bmaxs[0] = bmaxs[1] = x;
 			bmins[2] = -zd;
 			bmaxs[2] = zu;
+			CG_ThingBox(ent, bmins, bmaxs); // (a crate lying aslant: its own box)
 
 			if (ent->eType == ET_NPC && ent->NPC_class == CLASS_VEHICLE &&
 				cent->m_pVehicle)

@@ -23,11 +23,13 @@ far as it reaches - pressed on harder while the one under it is lifted faster an
 Carried calmly, a crate on a crate stays on it; set going hard, swung round or stopped short, the upper one slides on
 and may fall off; pulled down faster than a fall, it is left in the air for a moment.
 
-What this is not: the boxes do not turn. Every entity collides as an upright box in this engine, so a thing cannot
-tip over, lean or roll; a stack is boxes standing on boxes.
+With g_thingPhysics 1 the boxes do not turn: every entity collides as an upright box in this engine, so a thing
+cannot tip over, lean or roll; a stack is boxes standing on boxes. g_thingPhysics 2 makes the things that are not
+pick-up items rigid bodies that do (Jolt Physics: the part before G_ThingRun).
 
 Drawn through TR_INTERPOLATE (from one game frame to the next, never through anything); at rest TR_STATIONARY.
-The table is not saved: after a load a thing that was in the air is taken up again where it is and falls.
+The table is not saved: after a load a thing that was in the air is taken up again where it is and falls (with
+g_thingPhysics 2 a thing that lay aslant gets the upright box round it as its body).
 ===========================================================================
 */
 #include "g_local.h"
@@ -35,6 +37,7 @@ The table is not saved: after a load a thing that was in the air is taken up aga
 #include "b_local.h"
 #include "wp_saber.h"
 #include "g_things.h"
+#include "../../shared/game/md_physics.h"
 
 extern void misc_model_breakable_gravity_init(gentity_t* ent, qboolean drop_to_floor);
 extern void DoImpact(gentity_t* self, gentity_t* other, qboolean damage_self, const trace_t* trace);
@@ -54,6 +57,9 @@ constexpr int THING_PASSENGERS_MAX = 8; // the players and NPCs standing on such
 constexpr int THING_THROWN_TIME = 1500; // ms after a push out of a hand in which no grip takes the thing
 constexpr float THING_PUSH_SPEED = 600.0f; // units / s: the most a force push or pull gives a thing
 constexpr float THING_PULL_STOP = 48.0f; // a pulled thing comes to a stop this far in front of the one who pulled
+constexpr float THING_BLAST_SPEED = 700.0f; // units / s: the most an explosion gives a thing (g_thingPhysics 2)
+constexpr float THING_WIND = 4.0f; // g_thingPhysics 2: what the wind does to a thing in the air, by its weight (units / s^2 per unit of wind speed and mass)
+constexpr float THING_WIND_HELD = 8.0f; // and to a held one (units / s per unit of wind speed and mass: it sways in the hand)
 
 struct thing_t
 {
@@ -83,6 +89,7 @@ static byte s_aside[MAX_GENTITIES]; // for the moment no obstacle to a trace: th
 static cvar_t* g_thingPhysics = nullptr;
 static cvar_t* g_thingProps = nullptr;
 static cvar_t* g_thingMaxSize = nullptr;
+static void Jolt_Reset(); // (g_thingPhysics 2, below)
 
 static void Thing_Cvars()
 {
@@ -101,6 +108,7 @@ void G_ThingsReset()
 	memset(s_holds, 0, sizeof s_holds);
 	memset(s_aside, 0, sizeof s_aside);
 	Thing_Cvars();
+	Jolt_Reset();
 }
 
 static thing_t* Thing_Get(const gentity_t* ent)
@@ -1171,9 +1179,444 @@ static void Thing_ModelScript(gentity_t* ent)
 	}
 }
 
+// --- g_thingPhysics 2: the things as rigid bodies (Jolt Physics, shared/game/md_physics.cpp; DH 2026-12-10: "echte
+// Physik-Engine") ---
+// A crate tips over, rolls, lies aslant, stands on another as far as its weight lets it. The physics has the map's
+// brushes as ground and walls; every other solid entity - players, NPCs, lifts, doors, the crates nobody has touched
+// yet - is kept in it as an obstacle that goes where the game puts it (and pushes what is in its way). A thing that is
+// taken, pushed, pulled or hit becomes a body the physics moves; the entity shows where it is and how it is turned.
+// The engine still lets players and traces meet an entity as an upright box: as a crate turns, that box is the one
+// round it as it lies. Pick-up items keep the rules above (they are no obstacle to anyone).
+
+enum joltKind_t : byte
+{
+	JOLT_NONE,
+	JOLT_OBSTACLE, // a box that goes where the entity is
+	JOLT_MODEL, // a brush model (lift, door) that goes where the entity is
+	JOLT_THING, // a thing the physics moves
+	JOLT_FAILED // could not be made (a model with no solid brush): not tried again
+};
+
+struct joltMirror_t
+{
+	joltKind_t kind;
+	int stamp; // the entity's 'freetime' when it was made: the same through one life of the entity number
+	qboolean moving;
+	vec3_t origin, angles, mins, maxs;
+};
+
+static joltMirror_t s_jolt[MAX_GENTITIES];
+static int s_joltFrameTime = -1;
+static qboolean s_joltMapTried = qfalse;
+
+static void Jolt_Print(const char* text)
+{
+	gi.Printf("%s", text);
+}
+
+static int Jolt_ReadFile(const char* path, void** buffer)
+{
+	return static_cast<int>(gi.FS_ReadFile(path, buffer));
+}
+
+static void Jolt_FreeFile(void* buffer)
+{
+	gi.FS_FreeFile(buffer);
+}
+
+static qboolean Jolt_On()
+{
+	Thing_Cvars();
+	return g_thingPhysics->integer == 2 && MDP_MapLoaded() ? qtrue : qfalse;
+}
+
+// a new map, a loaded game: no body is left
+static void Jolt_Reset()
+{
+	MDP_ClearAll();
+	memset(s_jolt, 0, sizeof s_jolt);
+	s_joltFrameTime = -1;
+	s_joltMapTried = qfalse;
+}
+
+static void Jolt_Forget(const int n)
+{
+	if (s_jolt[n].kind != JOLT_NONE)
+	{
+		MDP_Remove(n);
+	}
+	memset(&s_jolt[n], 0, sizeof s_jolt[n]);
+}
+
+// is 'e' something a crate meets (and that the physics does not move)?
+static qboolean Jolt_Obstacle(const gentity_t* e)
+{
+	if (!e->inuse || !e->linked || e->s.number >= ENTITYNUM_WORLD || !(e->contents & (CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_PLAYERCLIP)))
+	{
+		return qfalse;
+	}
+	if (e->s.eType == ET_ITEM || e->s.eType == ET_MISSILE || e->svFlags & SVF_BROKEN)
+	{
+		return qfalse;
+	}
+	if (e->client && e->health <= 0)
+	{
+		return qfalse; // (a body on the floor: no wall)
+	}
+	return qtrue;
+}
+
+// keep every obstacle where its entity is
+static void Jolt_Obstacles(const float frame)
+{
+	for (int n = 0; n < globals.num_entities && n < ENTITYNUM_WORLD; n++)
+	{
+		gentity_t* e = &g_entities[n];
+		joltMirror_t* m = &s_jolt[n];
+		if (m->kind != JOLT_NONE && (!e->inuse || m->stamp != e->freetime))
+		{
+			Jolt_Forget(n); // gone, or the number has a new life
+		}
+		if (m->kind == JOLT_THING)
+		{
+			continue; // (Jolt_Run)
+		}
+		const thing_t* t = e->inuse ? Thing_Get(e) : nullptr;
+		if (t && e->s.eType != ET_ITEM)
+		{
+			continue; // (claimed: Jolt_Run makes it a body the physics moves)
+		}
+		if (t || !Jolt_Obstacle(e))
+		{
+			if (m->kind != JOLT_NONE && m->kind != JOLT_FAILED)
+			{
+				Jolt_Forget(n);
+			}
+			else if (m->kind == JOLT_FAILED && !e->inuse)
+			{
+				Jolt_Forget(n);
+			}
+			continue;
+		}
+		const joltKind_t kind = e->bmodel ? JOLT_MODEL : JOLT_OBSTACLE;
+		vec3_t angles = {};
+		if (!e->client)
+		{
+			VectorCopy(e->currentAngles, angles);
+		}
+		if (m->kind == JOLT_FAILED)
+		{
+			continue;
+		}
+		if (m->kind != kind || kind == JOLT_OBSTACLE && (!VectorCompare(m->mins, e->mins) || !VectorCompare(m->maxs, e->maxs)))
+		{
+			int made = 0;
+			if (kind == JOLT_MODEL)
+			{
+				made = e->model && e->model[0] == '*' ? MDP_AddBrushModel(n, atoi(e->model + 1), e->currentOrigin, angles) : 0;
+			}
+			else
+			{
+				made = MDP_AddBox(n, e->currentOrigin, angles, e->mins, e->maxs, Thing_Mass(e), 0);
+				if (made && e->client)
+				{
+					MDP_SetFriction(n, 0.0f); // (he does not drag the crate he walks on)
+				}
+			}
+			m->kind = made ? kind : JOLT_FAILED;
+			m->stamp = e->freetime;
+			m->moving = qfalse;
+			VectorCopy(e->currentOrigin, m->origin);
+			VectorCopy(angles, m->angles);
+			VectorCopy(e->mins, m->mins);
+			VectorCopy(e->maxs, m->maxs);
+			continue;
+		}
+		if (!VectorCompare(m->origin, e->currentOrigin) || !VectorCompare(m->angles, angles))
+		{
+			MDP_MoveTo(n, e->currentOrigin, angles, frame);
+			VectorCopy(e->currentOrigin, m->origin);
+			VectorCopy(angles, m->angles);
+			m->moving = qtrue;
+		}
+		else if (m->moving)
+		{
+			MDP_MoveTo(n, e->currentOrigin, angles, frame); // (it stopped: so does its body)
+			m->moving = qfalse;
+		}
+	}
+}
+
+// a hit the physics found: the knock, and what it does to the one it hits (as DoImpact always did: only the one that came
+// at the other hurts - 'impact' -, and the map is hurt by nobody nor hurts)
+static void Jolt_Hit(const int me, const int other_number, const float speed, const vec3_t point, const vec3_t normal_to_other,
+	const qboolean impact)
+{
+	if (me < 0 || me >= ENTITYNUM_WORLD || s_jolt[me].kind != JOLT_THING)
+	{
+		return;
+	}
+	gentity_t* ent = &g_entities[me];
+	thing_t* t = Thing_Get(ent);
+	if (!t)
+	{
+		return;
+	}
+	Thing_HitSound(ent, t, speed);
+	gentity_t* other = other_number == MDP_WORLD ? &g_entities[ENTITYNUM_WORLD]
+		: other_number >= 0 && other_number < ENTITYNUM_WORLD ? &g_entities[other_number] : nullptr;
+	if (!other || !other->inuse && other->s.number != ENTITYNUM_WORLD)
+	{
+		return;
+	}
+	if (s_jolt[other->s.number].kind != JOLT_THING && other->s.number != ENTITYNUM_WORLD && speed >= 30.0f
+		&& G_ThingKind(other) == THING_PROP)
+	{
+		G_ThingClaim(other); // (a crate the map put down, hit: from now on it is a body too)
+	}
+	if (t->holder != ENTITYNUM_NONE)
+	{
+		return;
+	}
+	trace_t tr = {};
+	tr.entityNum = other->s.number;
+	tr.fraction = 0.0f;
+	VectorCopy(point, tr.endpos);
+	VectorScale(normal_to_other, -1.0f, tr.plane.normal);
+	if (impact && other->s.number != ENTITYNUM_WORLD && (other->takedamage && speed >= 150.0f || speed >= 400.0f))
+	{
+		vec3_t kept = {};
+		VectorCopy(ent->s.pos.trDelta, kept);
+		VectorScale(normal_to_other, speed, ent->s.pos.trDelta); // (DoImpact reads the speed here)
+		DoImpact(ent, other, speed >= 400.0f ? qtrue : qfalse, &tr);
+		if (!ent->inuse || G_ThingKind(ent) == THING_NONE)
+		{
+			return; // it broke (its body goes in the next frame)
+		}
+		VectorCopy(kept, ent->s.pos.trDelta);
+	}
+	if (ent->e_TouchFunc != touchF_NULL && other->s.number != ENTITYNUM_WORLD)
+	{
+		GEntity_TouchFunc(ent, other, &tr);
+	}
+}
+
+// once a game frame, before the things are run: the world goes on by one frame
+static void Jolt_Frame()
+{
+	if (!s_joltMapTried)
+	{
+		s_joltMapTried = qtrue;
+		static const mdPhysImport_t imports = { Jolt_Print, Jolt_ReadFile, Jolt_FreeFile };
+		MDP_Start(&imports);
+		MDP_LoadMap(va("maps/%s.bsp", level.mapname), CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
+	}
+	if (!MDP_MapLoaded())
+	{
+		return;
+	}
+	const float frame = (level.time - level.previousTime) * 0.001f;
+	Jolt_Obstacles(frame);
+	MDP_Step(frame, g_gravity->value);
+	mdPhysContact_t hits[64];
+	const int count = MDP_Contacts(hits, 64);
+	for (int h = 0; h < count; h++)
+	{
+		vec3_t back = {};
+		VectorScale(hits[h].normal, -1.0f, back);
+		const bool a_body = hits[h].entA >= 0 && hits[h].entA < ENTITYNUM_WORLD && s_jolt[hits[h].entA].kind == JOLT_THING;
+		const bool b_body = hits[h].entB >= 0 && hits[h].entB < ENTITYNUM_WORLD && s_jolt[hits[h].entB].kind == JOLT_THING;
+		Jolt_Hit(hits[h].entA, hits[h].entB, hits[h].speed, hits[h].point, hits[h].normal, !b_body || hits[h].lead == 0 ? qtrue : qfalse);
+		Jolt_Hit(hits[h].entB, hits[h].entA, hits[h].speed, hits[h].point, back, !a_body || hits[h].lead == 1 ? qtrue : qfalse);
+	}
+}
+
+// one game frame of a thing that is a body. qtrue: done here
+static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
+{
+	const int n = ent->s.number;
+	joltMirror_t* m = &s_jolt[n];
+	if (m->kind != JOLT_THING)
+	{
+		// from now on the physics moves it (an obstacle until now - with the mass the claim gave it now - or not in it
+		// yet); what the map put on it is woken too, or it would hang in the air when this one goes
+		MDP_Remove(n);
+		if (!MDP_AddBox(n, ent->currentOrigin, ent->currentAngles, ent->mins, ent->maxs, Thing_Mass(ent), 1))
+		{
+			m->kind = JOLT_NONE;
+			return qfalse;
+		}
+		Thing_WakeAbove(ent);
+		m->kind = JOLT_THING;
+		m->stamp = ent->freetime;
+		VectorCopy(ent->s.pos.trDelta, t->vel);
+		if (ent->s.pos.trType == TR_STATIONARY)
+		{
+			VectorClear(t->vel);
+			VectorClear(ent->s.pos.trDelta);
+		}
+		MDP_SetVelocity(n, t->vel); // (in the air after a loaded game: it flies on as it flew)
+	}
+
+	// set going from outside (force push / pull, an explosion's toss): out of the hand, with the speed it was given
+	if (ent->s.pos.trType == TR_GRAVITY || !VectorCompare(ent->s.pos.trDelta, t->vel))
+	{
+		if (t->holder != ENTITYNUM_NONE)
+		{
+			G_ThingLetGo(ent);
+			t->thrownTime = level.time + THING_THROWN_TIME;
+		}
+		if (ent->s.pos.trType == TR_GRAVITY)
+		{
+			EvaluateTrajectoryDelta(&ent->s.pos, level.time, t->vel);
+		}
+		else
+		{
+			VectorCopy(ent->s.pos.trDelta, t->vel);
+		}
+		Thing_Pushed(ent, t);
+		MDP_SetVelocity(n, t->vel);
+	}
+
+	gentity_t* holder = nullptr;
+	if (t->holder != ENTITYNUM_NONE)
+	{
+		holder = &g_entities[t->holder];
+		if (level.time - t->holdTime > THING_HOLD_TIMEOUT || !holder->inuse || !holder->client || holder->health <= 0)
+		{
+			G_ThingLetGo(ent);
+			holder = nullptr;
+		}
+	}
+	// the wind (outside) takes along what flies or is held, the lighter the more. The engine gives its direction and whether
+	// it gusts (over 1000), not its speed: a wind 400, a gust 1200.
+	vec3_t wind = {};
+	if ((holder || t->awake) && gi.WE_GetWindVector(wind, ent->currentOrigin) && VectorLengthSquared(wind) > 0.01f
+		&& gi.WE_IsOutside(ent->currentOrigin))
+	{
+		VectorScale(wind, (gi.WE_GetWindGusting(ent->currentOrigin) ? 1200.0f : 400.0f) / Thing_Mass(ent), wind);
+	}
+	else
+	{
+		VectorClear(wind);
+	}
+	if (holder)
+	{
+		// to where the holder wants it, the heavier the slower; it does not fall and hardly turns while held
+		vec3_t centre = {}, to = {}, want = {};
+		MDP_GetCentre(n, centre);
+		for (int i = 0; i < 3; i++)
+		{
+			to[i] = t->holdTo[i] + 0.5f * (ent->mins[i] + ent->maxs[i]);
+		}
+		VectorSubtract(to, centre, want);
+		VectorScale(want, THING_HOLD_PULL, want);
+		float most = THING_HOLD_SPEED * 100.0f / Thing_Mass(ent);
+		most = most > THING_HOLD_SPEED ? THING_HOLD_SPEED : most < 150.0f ? 150.0f : most;
+		const float speed = VectorLength(want);
+		if (speed > most)
+		{
+			VectorScale(want, most / speed, want);
+		}
+		VectorMA(want, THING_WIND_HELD, wind, want); // (it sways in the hand)
+		MDP_SetGravityFactor(n, 0.0f);
+		MDP_SetVelocity(n, want);
+		MDP_ScaleSpin(n, 0.7f);
+	}
+	else
+	{
+		MDP_SetGravityFactor(n, 1.0f);
+		if (!VectorCompare(wind, vec3_origin))
+		{
+			VectorScale(wind, THING_WIND * (level.time - level.previousTime) * 0.001f, wind);
+			MDP_AddVelocity(n, wind);
+		}
+	}
+
+	// where it is now, how it is turned, the box round it
+	vec3_t origin = {}, angles = {}, vel = {}, mins = {}, maxs = {};
+	MDP_Get(n, origin, angles, vel);
+	MDP_GetBounds(n, mins, maxs);
+	if (origin[2] < -65536.0f)
+	{
+		MDP_MakeDynamic(n, 0); // (out of the world: it stays where it fell to)
+	}
+	VectorCopy(origin, ent->currentOrigin);
+	VectorCopy(angles, ent->currentAngles);
+	VectorCopy(mins, ent->mins);
+	VectorCopy(maxs, ent->maxs);
+	t->awake = holder || MDP_Awake(n) ? qtrue : qfalse;
+	if (t->awake)
+	{
+		VectorCopy(vel, t->vel);
+		VectorCopy(origin, ent->s.pos.trBase);
+		VectorCopy(vel, ent->s.pos.trDelta); // (not drawn from; what it hits reads its speed here)
+		ent->s.pos.trType = TR_INTERPOLATE;
+		ent->s.pos.trTime = level.time;
+		ent->s.pos.trDuration = 0;
+		VectorCopy(angles, ent->s.apos.trBase);
+		VectorClear(ent->s.apos.trDelta);
+		ent->s.apos.trType = TR_INTERPOLATE;
+		ent->s.apos.trTime = level.time;
+		ent->s.apos.trDuration = 0;
+	}
+	else
+	{
+		VectorClear(t->vel);
+		G_SetOrigin(ent, origin);
+		G_SetAngles(ent, angles);
+	}
+	gi.linkentity(ent);
+	Thing_ModelScript(ent);
+	return qtrue;
+}
+
+// an explosion near a thing (G_RadiusDamage, after its damage): with g_thingPhysics 2 the thing is thrown - harder the
+// nearer and the lighter, as a player's knockback - and turned, as the blast takes it at the side that faces it. (The
+// engine's knockback does not move a thing at rest; the speed it gave one in motion is this one.)
+void G_ThingBlast(gentity_t* ent, const vec3_t origin, const float points)
+{
+	if (!ent || !ent->inuse || ent->client || ent->s.eType == ET_ITEM || points <= 0.0f || !Jolt_On() || !G_ThingClaim(ent))
+	{
+		return;
+	}
+	thing_t* t = &s_things[ent->s.number];
+	if (s_jolt[ent->s.number].kind != JOLT_THING && !Jolt_Run(ent, t))
+	{
+		return;
+	}
+	if (t->holder != ENTITYNUM_NONE)
+	{
+		G_ThingLetGo(ent); // (torn out of the hand)
+		t->thrownTime = level.time + THING_THROWN_TIME;
+	}
+	vec3_t middle = {}, dir = {}, hit = {};
+	G_ThingMiddle(ent, middle);
+	for (int i = 0; i < 3; i++)
+	{
+		const float low = ent->currentOrigin[i] + ent->mins[i], high = ent->currentOrigin[i] + ent->maxs[i];
+		hit[i] = origin[i] < low ? low : origin[i] > high ? high : origin[i]; // (the point of it nearest to the blast)
+	}
+	VectorSubtract(middle, origin, dir);
+	dir[2] += 24.0f; // (as G_RadiusDamage: a little up)
+	VectorNormalize(dir);
+	float speed = g_knockback->value * points / Thing_Mass(ent) * 0.8f;
+	speed = speed > THING_BLAST_SPEED ? THING_BLAST_SPEED : speed;
+	VectorScale(dir, speed, dir);
+	MDP_Kick(ent->s.number, dir, hit);
+	VectorCopy(t->vel, ent->s.pos.trDelta); // (not a push for Jolt_Run: the knockback's speed is left out)
+	ent->s.pos.trType = TR_INTERPOLATE;
+	Thing_WakeAbove(ent);
+}
+
 qboolean G_ThingRun(gentity_t* ent)
 {
 	Thing_Cvars();
+	if (g_thingPhysics->integer == 2 && !ent->client && s_joltFrameTime != level.time)
+	{
+		s_joltFrameTime = level.time;
+		Jolt_Frame(); // (once a frame, before the first thing: the physics world goes on)
+	}
 	if (!g_thingPhysics->integer || ent->client)
 	{
 		return qfalse;
@@ -1182,9 +1625,11 @@ qboolean G_ThingRun(gentity_t* ent)
 	if (!t)
 	{
 		// thrown by force push / pull (wp_saber.cpp gives it a speed and TR_GRAVITY): from here on it is ours. And after a
-		// loaded game: what was in the air when it was saved.
+		// loaded game: what was in the air when it was saved - and, with g_thingPhysics 2, every thing the physics had
+		// turned (its angles are still drawn from one frame to the next): its own fall (G_RunObject) would stand it up.
 		if ((ent->forcePushTime > level.time && ent->s.pos.trType == TR_GRAVITY || ent->s.pos.trType == TR_INTERPOLATE
-			&& ent->s.eType != ET_MISSILE) && G_ThingClaim(ent))
+			&& ent->s.eType != ET_MISSILE || ent->s.apos.trType == TR_INTERPOLATE && ent->s.eType != ET_MISSILE
+			&& ent->s.eType != ET_ITEM && Jolt_On()) && G_ThingClaim(ent))
 		{
 			t = &s_things[ent->s.number];
 			if (ent->s.pos.trType == TR_INTERPOLATE)
@@ -1223,10 +1668,18 @@ qboolean G_ThingRun(gentity_t* ent)
 			gi.linkentity(ent);
 		}
 		memset(t, 0, sizeof * t); // (the holder's note stays: his grip ends on something that was a thing - G_ThingGripEnd)
+		if (s_jolt[ent->s.number].kind == JOLT_THING)
+		{
+			Jolt_Forget(ent->s.number);
+		}
 		return qfalse;
 	}
 	const float frame = (level.time - level.previousTime) * 0.001f;
 	const qboolean is_item = ent->s.eType == ET_ITEM ? qtrue : qfalse;
+	if (!is_item && Jolt_On() && Jolt_Run(ent, t))
+	{
+		return qtrue; // (g_thingPhysics 2: a rigid body)
+	}
 
 	vec3_t ride_from = {};
 	VectorCopy(ent->currentOrigin, ride_from); // (its speed - for what stands on it - counts the way a lift takes it)
