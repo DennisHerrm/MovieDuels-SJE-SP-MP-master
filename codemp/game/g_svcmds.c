@@ -1585,6 +1585,9 @@ static void MissionEnts_Line(const gentity_t* ent)
 				ent->client->ps.stats[STAT_WEAPONS], ent->client->ps.stats[STAT_WEAPONS2], ent->client->ps.fd.forcePowersKnown,
 				levels, ent->flags & FL_LOCK_PLAYER_WEAPONS ? "  locked" : "",
 				ent->client->ps.userInt3 & 1 << FLAG_USEHINT ? "  usehint" : "");
+			// (the gravity he has (a script's target_gravity_change), a script's lock on all players: SET_PLAYER_LOCKED)
+			extern qboolean player_locked;
+			trap->Print("  grav %i%s", ent->client->ps.gravity, player_locked ? "  playerlocked" : "");
 		}
 	}
 	if (ent->message && ent->message[0])
