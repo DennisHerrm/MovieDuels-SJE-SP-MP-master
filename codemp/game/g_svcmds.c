@@ -1568,6 +1568,15 @@ static void MissionEnts_Line(const gentity_t* ent)
 		else
 		{
 			trap->Print("  force %i trick %i", ent->client->ps.fd.forcePower, ent->client->ps.fd.forcePowerLevel[FP_TELEPATHY]);
+			// (his gear: weapon in hand, owned weapons, the levels of the first 16 force powers - heal to sight)
+			char levels[17] = { 0 };
+			for (int fp = 0; fp < 16 && fp < NUM_FORCE_POWERS; fp++)
+			{
+				levels[fp] = (char)('0' + Com_Clampi(0, 9, ent->client->ps.fd.forcePowerLevel[fp]));
+			}
+			trap->Print("  wp %i weapons %x/%x known %x levels %s%s", ent->client->ps.weapon,
+				ent->client->ps.stats[STAT_WEAPONS], ent->client->ps.stats[STAT_WEAPONS2], ent->client->ps.fd.forcePowersKnown,
+				levels, ent->flags & FL_LOCK_PLAYER_WEAPONS ? "  locked" : "");
 		}
 	}
 	if (ent->message && ent->message[0])
@@ -1662,7 +1671,12 @@ static void Svcmd_MissionEnts_f(void)
 
 			trap->Argv(3, dmgArg, sizeof dmgArg);
 			trap->Argv(4, modArg, sizeof modArg);
-			G_Damage(ent, who, who, NULL, NULL, atoi(dmgArg), 0, !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER : MOD_UNKNOWN);
+			// (a player is hurt by the world: from a team mate the missions' friendly fire rule would stop it)
+			// ("kill": through any protection - a player who has not moved since his spawn is still invulnerable)
+			gentity_t* attacker = num < MAX_CLIENTS ? &g_entities[ENTITYNUM_WORLD] : who;
+			const qboolean kill = !Q_stricmp(modArg, "kill") ? qtrue : qfalse;
+			G_Damage(ent, attacker, attacker, NULL, NULL, atoi(dmgArg), kill ? DAMAGE_NO_PROTECTION : 0,
+				kill ? MOD_SUICIDE : !Q_stricmp(modArg, "sniper") ? MOD_DISRUPTOR_SNIPER : MOD_UNKNOWN);
 		}
 		else if (!Q_stricmp(arg, "touch"))
 		{
