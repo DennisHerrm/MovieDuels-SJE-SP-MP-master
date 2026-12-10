@@ -25023,6 +25023,11 @@ void CG_Player(centity_t* cent)
 		// the droid this client looks through (ps.viewEntity): its model would be right in front of its own eyes
 		renderfx = RF_THIRD_PERSON; // only draw in mirrors
 	}
+	if (cent->currentState.powerups & 1 << PW_VAMPIRE)
+	{
+		// SET_VAMPIRE, a ghost (yavin_final's Desann): only in mirrors, as SP cg_players.cpp
+		renderfx |= RF_THIRD_PERSON;
+	}
 
 	// Update the player's client entity information regarding weapons.
 	// Explanation:  The entitystate has a weapond defined on it.  The cliententity does as well.

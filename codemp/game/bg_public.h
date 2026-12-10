@@ -932,6 +932,7 @@ typedef enum {
 	PW_FORCE_PUSH_RHAND,
 	PW_FORCE_PROJECTILE,
 	PW_SPHERESHIELDED,
+	PW_VAMPIRE, // SET_VAMPIRE (SP: PW_DISINT_2): the body is drawn only in mirrors / portals
 
 	PW_NUM_POWERUPS
 } powerup_t;

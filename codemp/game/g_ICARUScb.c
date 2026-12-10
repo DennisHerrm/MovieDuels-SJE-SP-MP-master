@@ -2770,7 +2770,7 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		{
 			return 0;
 		}
-		*value = ent->client->ps.powerups[PW_DISINT_4] > level.time;
+		*value = ent->client->ps.powerups[PW_VAMPIRE] > level.time;
 	}
 	break;
 	case SET_FORCE_INVINCIBLE: //## %t="BOOL_TYPES" # Makes an NPC not solid and not visible
@@ -4647,7 +4647,18 @@ Q3_SetVampire
 ============
 */
 static void Q3_SetVampire(int entID, qboolean vampire)
-{}
+{
+	// as SP (Q3_Interface.cpp): a "vampire" is seen only in mirrors - yavin_final's Desann ghost behind Kyle, in the
+	// mirror only (cgame CG_Player: RF_THIRD_PERSON). It was empty here: everyone saw him in the room. (DH 2026-12-10)
+	gentity_t* ent = &g_entities[entID];
+
+	if (!ent->client)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetVampire: entID %d not a client\n", entID);
+		return;
+	}
+	ent->client->ps.powerups[PW_VAMPIRE] = vampire ? Q3_INFINITE : 0;
+}
 
 /*
 ============
