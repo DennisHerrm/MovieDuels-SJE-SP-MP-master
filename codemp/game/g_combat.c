@@ -4581,6 +4581,16 @@ void PlayerPain(gentity_t* self, const int damage)
 	}
 }
 
+// g_missionSPShield (DH 2026-12-10): in this game shields stop damage as in SP - at half shield or less 40 % of a hit
+// (SP's ARMOR_PROTECTION, code/game/bg_public.h) in place of MP's half. A mission (GT_SINGLE_PLAYER) with 1, any game
+// with 2, never with 0. For every character, as SP's CheckArmor.
+#define SP_ARMOR_PROTECTION 0.40
+
+static qboolean G_SPShieldRule(void)
+{
+	return g_missionSPShield.integer > 0 && (g_missionSPShield.integer >= 2 || level.gametype == GT_SINGLE_PLAYER);
+}
+
 /*
 ================
 CheckArmor
@@ -4716,7 +4726,7 @@ static int CheckArmor(const gentity_t* ent, const int damage, const int dflags, 
 		}
 		else
 		{
-			save = ceil((float)damage * ARMOR_PROTECTION);
+			save = ceil((float)damage * (G_SPShieldRule() ? SP_ARMOR_PROTECTION : ARMOR_PROTECTION));
 		}
 	}
 
