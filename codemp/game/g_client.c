@@ -8410,11 +8410,15 @@ spawn_done:
 	if (!level.intermissiontime)
 	{
 		//we want to use all the spawnpoint's triggers if we're not in intermission.
-		G_UseTargets(spawnPoint, ent);
-		if (level.gametype == GT_SINGLE_PLAYER && spawnPoint)
+		// (Missions: not before the map's NPCs are in - g_target.c G_MissionDeferSpawnTargets)
+		if (!G_MissionDeferSpawnTargets(spawnPoint, ent))
 		{
-			//remove the target of the spawnpoint to prevent multiple target firings
-			spawnPoint->target = NULL;
+			G_UseTargets(spawnPoint, ent);
+			if (level.gametype == GT_SINGLE_PLAYER && spawnPoint)
+			{
+				//remove the target of the spawnpoint to prevent multiple target firings
+				spawnPoint->target = NULL;
+			}
 		}
 	}
 

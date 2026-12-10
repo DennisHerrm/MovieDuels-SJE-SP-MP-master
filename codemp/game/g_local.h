@@ -2204,6 +2204,9 @@ int G_MissionSquadCount(int ignore, int* bots);
 void G_MissionQueueAdd(const gentity_t* ent);
 void G_MissionQueueRemove(int clientNum);
 void G_MissionSquadThink(void);
+// g_target.c: a start spot's targets wait until the map's NPCs are in (as SP)
+qboolean G_MissionDeferSpawnTargets(const gentity_t* spot, const gentity_t* ent);
+void G_MissionSpawnTargetsThink(void);
 void G_UpdateCvars(void);
 
 extern gameImport_t* trap;

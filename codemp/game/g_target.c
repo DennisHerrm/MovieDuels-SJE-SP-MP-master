@@ -1457,6 +1457,74 @@ qboolean G_MissionLateStart(const gentity_t* ent)
 	return qtrue;
 }
 
+/*
+-------------------------
+Missions: a start spot's targets fire once the map's NPCs are in, as in SP
+
+In SP the player comes in when the map has loaded, in the frame in which the NPCs placed in it begin (spawn scripts):
+when his start spot's targets fire, those NPCs are there. kejim_post/kejim_start makes the two guards at the shuttle
+see and hear little and keep quiet, so they talk, walk to the shuttle and only then look out. In MP the first player of
+a mission is in 0.3 s after the map start (G_MissionLateStart) and an NPC placed in the map begins at 0.45 s
+(NPC_spawner: START_TIME_REMOVE_ENTS + 50, NPC_Begin a frame later): the start script's "affect" found none of them
+("invalid affect() target"), the guards saw the player at once from 1200 units and their anger script took the talk
+away. So in a mission the targets of a spot a player comes in at before MISSION_SPAWN_TARGETS_TIME fire at that time
+(G_MissionSpawnTargetsThink), with him as their activator.
+-------------------------
+*/
+#define MISSION_SPAWN_TARGETS_TIME	(START_TIME_REMOVE_ENTS + 50 + FRAMETIME * 2)
+
+static int mission_spawnTargetsLevel = -1;			  // the map start the spots below belong to
+static int mission_spawnTargetsSpot[MAX_CLIENTS];	  // per player: the spot whose targets wait, -1 none
+
+// from ClientSpawn: qtrue if the spot's targets wait for the map's NPCs
+qboolean G_MissionDeferSpawnTargets(const gentity_t* spot, const gentity_t* ent)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !spot || !spot->target || !ent->client || ent->s.number >= MAX_CLIENTS
+		|| level.time - level.startTime >= MISSION_SPAWN_TARGETS_TIME)
+	{
+		return qfalse;
+	}
+	if (mission_spawnTargetsLevel != level.startTime)
+	{
+		mission_spawnTargetsLevel = level.startTime;
+		for (int i = 0; i < MAX_CLIENTS; i++)
+		{
+			mission_spawnTargetsSpot[i] = -1;
+		}
+	}
+	mission_spawnTargetsSpot[ent->s.number] = spot->s.number;
+	return qtrue;
+}
+
+// every frame (G_RunFrame)
+void G_MissionSpawnTargetsThink(void)
+{
+	if (mission_spawnTargetsLevel != level.startTime || level.time - level.startTime < MISSION_SPAWN_TARGETS_TIME)
+	{
+		return;
+	}
+	mission_spawnTargetsLevel = -1;
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		gentity_t* spot;
+
+		if (mission_spawnTargetsSpot[i] < 0)
+		{
+			continue;
+		}
+		spot = &g_entities[mission_spawnTargetsSpot[i]];
+		mission_spawnTargetsSpot[i] = -1;
+		if (!spot->inuse || !spot->target || level.intermissiontime || !ent->inuse || !ent->client
+			|| ent->client->pers.connected != CON_CONNECTED || ent->client->sess.sessionTeam == TEAM_SPECTATOR)
+		{
+			continue; // (he left: the spot fires for whoever comes in at it next, as before)
+		}
+		G_UseTargets(spot, ent);
+		spot->target = NULL; // (once, as ClientSpawn does in a mission)
+	}
+}
+
 // g_missionContinue (1 = this map's campaign, or ja / jo / a save name): at the first player of a mission map, that
 // save is loaded (its map, checkpoint and loadouts); then the cvar goes back to 0
 void G_MissionCheckContinue(void)
