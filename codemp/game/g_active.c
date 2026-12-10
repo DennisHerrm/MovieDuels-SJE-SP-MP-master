@@ -7988,6 +7988,11 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		G_TouchTriggers(ent);
 	}
+	if (ent->s.number < MAX_CLIENTS)
+	{
+		extern void G_UseHint(gentity_t* ent);
+		G_UseHint(ent); // the use icon, as SP (g_utils.c)
+	}
 
 	// NOTE: now copy the exact origin over otherwise clients can be snapped into solid
 	VectorCopy(ent->client->ps.origin, ent->r.currentOrigin);

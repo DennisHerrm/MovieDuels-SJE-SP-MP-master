@@ -14181,10 +14181,11 @@ static void CG_DrawWeaponUseHint(void)
 }
 
 // The use icon on an NPC / bot the player can talk to now (pazaak / shop): the server decides by the pazaak rules
-// (g_pazaak.c Shop_TalkHint, FLAG_TALKHINT in ps.userInt3)
+// (g_pazaak.c Shop_TalkHint, FLAG_TALKHINT in ps.userInt3); and, as SP's CG_UseIcon, while the use key would do
+// something - a use trigger he stands in, a panel in reach (g_utils.c G_UseHint, FLAG_USEHINT)
 static void CG_DrawTalkHint(void)
 {
-	if (in_camera || !cg.snap || !(cg.snap->ps.userInt3 & 1 << FLAG_TALKHINT))
+	if (in_camera || !cg.snap || !(cg.snap->ps.userInt3 & (1 << FLAG_TALKHINT | 1 << FLAG_USEHINT)))
 	{
 		return;
 	}

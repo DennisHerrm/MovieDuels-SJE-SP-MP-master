@@ -1576,9 +1576,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 			{
 				levels[fp] = (char)('0' + Com_Clampi(0, 9, ent->client->ps.fd.forcePowerLevel[fp]));
 			}
-			trap->Print("  wp %i weapons %x/%x known %x levels %s%s", ent->client->ps.weapon,
+			trap->Print("  wp %i weapons %x/%x known %x levels %s%s%s", ent->client->ps.weapon,
 				ent->client->ps.stats[STAT_WEAPONS], ent->client->ps.stats[STAT_WEAPONS2], ent->client->ps.fd.forcePowersKnown,
-				levels, ent->flags & FL_LOCK_PLAYER_WEAPONS ? "  locked" : "");
+				levels, ent->flags & FL_LOCK_PLAYER_WEAPONS ? "  locked" : "",
+				ent->client->ps.userInt3 & 1 << FLAG_USEHINT ? "  usehint" : "");
 		}
 	}
 	if (ent->message && ent->message[0])
