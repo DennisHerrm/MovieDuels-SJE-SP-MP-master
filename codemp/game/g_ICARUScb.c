@@ -7083,6 +7083,25 @@ static void Q3_SetForceInvincible(const int entID, const qboolean forceInv)
 		return;
 	}
 
+	if (G_IsMission() && entID < MAX_CLIENTS)
+	{
+		// Missions: what one player gets, every player gets (DH 2026-12-10). yavin_final's force beam: whoever steps
+		// into it runs yavin_final/invincibility on himself, then the beam is off for 60 s - so the others never got
+		// the 10 s of force invincibility. (sar_sand's sarlacc script as well.)
+		for (int i = 0; i < MAX_CLIENTS; i++)
+		{
+			gentity_t* player = &g_entities[i];
+			if (!player->inuse || !player->client || player->client->pers.connected != CON_CONNECTED
+				|| player->client->sess.sessionTeam == TEAM_SPECTATOR)
+			{
+				continue;
+			}
+			Q3_SetInvincible(i, forceInv);
+			player->client->ps.powerups[PW_INVINCIBLE] = forceInv ? Q3_INFINITE : 0;
+		}
+		return;
+	}
+
 	Q3_SetInvincible(entID, forceInv);
 	if (forceInv)
 	{
