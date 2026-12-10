@@ -1505,13 +1505,14 @@ static int G_SoundFileMp3Ms(const unsigned char* b, const int n, const int file_
 	return 0;
 }
 
-// the length of a sound in ms (0: not found)
+// the length of a sound in ms (0: its length can't be read, -1: there is no such sound file)
 static int G_SoundFileMs(const char* name)
 {
 	static const char* exts[2] = { ".mp3", ".wav" };
 	static unsigned char buf[8192];
 	char base[MAX_QPATH] = { 0 };
 	int i = 0;
+	qboolean found = qfalse;
 
 	Q_strncpyz(base, name, sizeof base);
 	COM_StripExtension(base, base, sizeof base);
@@ -1525,6 +1526,7 @@ static int G_SoundFileMs(const char* name)
 		{
 			continue;
 		}
+		found = qtrue;
 		if (len <= 0)
 		{
 			trap->FS_Close(f);
@@ -1543,14 +1545,15 @@ static int G_SoundFileMs(const char* name)
 			return ms;
 		}
 	}
-	return 0;
+	return found ? 0 : -1;
 }
 
 static int Icarus_SoundTime(char soundName[MAX_QPATH])
 {
 	char temp[MAX_QPATH] = { 0 };
 	char* sound = Q_strrchr(soundName, '/');
-	int time = G_SoundFileMs(soundName); // the sound's own length, as SP (2026-11-18)
+	const int fileMs = G_SoundFileMs(soundName);
+	int time = fileMs; // the sound's own length, as SP (2026-11-18)
 
 	if (time > 0)
 	{
@@ -1563,6 +1566,13 @@ static int Icarus_SoundTime(char soundName[MAX_QPATH])
 	{
 		//couldn't find it in the original file.  Try looking into COOP's supplimental file.
 		time = GetIDForString(SubtitleTimeTable, va("MD_MP_COOP_%s", sound));
+	}
+	if (time < 0 && fileMs < 0)
+	{
+		// (2026-12-10) a voice line whose file is in no pk3 (109 lines of the campaign scripts, cairn_bay's trooper
+		// before Luke comes in): SP plays nothing and the script goes on at once (its sound system has no voice playing
+		// for it). It waited 5 s here, the players locked in a cutscene that long
+		time = 0;
 	}
 	if (time < 0)
 	{
