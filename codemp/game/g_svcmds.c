@@ -1570,6 +1570,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 		else
 		{
 			trap->Print("  force %i trick %i", ent->client->ps.fd.forcePower, ent->client->ps.fd.forcePowerLevel[FP_TELEPATHY]);
+			if (ent->enemy)
+			{
+				trap->Print("  enemy %i", ent->enemy->s.number);
+			}
 			// (his gear: weapon in hand, owned weapons, the levels of all force powers in forcePowers_t order - heal,
 			// levitation ... sight, saber offense, saber defense, saber throw, stasis ...)
 			char levels[NUM_FORCE_POWERS + 1] = { 0 };

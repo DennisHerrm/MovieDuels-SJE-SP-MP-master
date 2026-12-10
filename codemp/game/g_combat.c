@@ -10376,6 +10376,40 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			targ->client->ps.stats[STAT_HEALTH] = 1;
 		}
 
+		// as SP (G_Damage "player look at enemy"): a player hit by an NPC, or hitting one, has it as his enemy - keeping a
+		// saber user over a shooter, never one of his own team. NPCs read it: a civilian or a beaten trooper surrenders
+		// when the one he fears is after HIM (NPC_CheckSurrender: enemy->enemy == NPC). MP set it only when a player's
+		// saber deflected a shot. Players among themselves: no.
+		if (targ->client && attacker && attacker->client && targ != attacker)
+		{
+			if (targ->s.number < MAX_CLIENTS && attacker->NPC)
+			{
+				if (!targ->enemy || targ->enemy->s.weapon != WP_SABER || attacker->s.weapon == WP_SABER)
+				{
+					if (attacker->enemy == targ || attacker->client->playerTeam != targ->client->playerTeam)
+					{
+						targ->enemy = attacker;
+					}
+				}
+			}
+			else if (attacker->s.number < MAX_CLIENTS && targ->NPC && !targ->NPC->timeOfDeath
+				&& (mod == MOD_SABER || attacker->s.weapon != WP_SABER || !attacker->enemy || attacker->enemy->s.weapon != WP_SABER)
+				&& targ->client->playerTeam != attacker->client->playerTeam)
+			{
+				attacker->enemy = targ;
+			}
+		}
+
+		// as SP: an NPC who is surrendering (NPC_Surrender) goes down with one hit - not Boba Fett or Jango (SP also
+		// leaves out its Mandalorian class, which MP does not have)
+		if (targ->health > 0 && targ->NPC && targ->NPC->surrenderTime > level.time && targ->client
+			&& targ->client->NPC_class != CLASS_BOBAFETT && targ->client->NPC_class != CLASS_JANGO
+			&& targ->client->NPC_class != CLASS_JANGODUAL)
+		{
+			targ->health = 0;
+			targ->client->ps.stats[STAT_HEALTH] = 0;
+		}
+
 		//We want to go ahead and set gPainHitLoc regardless of if we have a pain func,
 		//so we can adjust the location damage too.
 		if (targ->client && targ->ghoul2 && targ->client->g2LastSurfaceTime == level.time)
