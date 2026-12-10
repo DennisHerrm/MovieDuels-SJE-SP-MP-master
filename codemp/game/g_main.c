@@ -642,6 +642,12 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	// commented line above. Was taking a lot of time to load some maps, example mp/duel7 and mp/siege_desert in FFA Mode
 	// now it will always force calculating paths
 	navCalculatePaths = qtrue;
+	// Nav_Load also emptied the server's waypoint graph first; without it the nodes of every map and map_restart were
+	// kept: ns_starpad had 384 nodes for its 192 waypoints, and after a map change the old map's nodes (at their old
+	// places) were still there for "the nearest node". So: an empty graph, and no stored waypoints, for each map.
+	// (DH 2026-12-10)
+	trap->Nav_Init();
+	NAV_ClearStoredWaypoints();
 
 	// getting mapname
 	Q_strncpyz(sje_mapname, Info_ValueForKey(serverinfo, "mapname"), sizeof sje_mapname);
