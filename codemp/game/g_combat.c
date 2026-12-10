@@ -9184,7 +9184,9 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
-	if (targ->flags & FL_BBRUSH)
+	// (Missions, 2026-12-10: not there - SP has no such rule. kejim_post's computer columns are breakables whose
+	//  "paintarget" switches their shield on when they are hit; with the pistol of the mission's start nothing happened.)
+	if (targ->flags & FL_BBRUSH && level.gametype != GT_SINGLE_PLAYER)
 	{
 		if (mod == MOD_DEMP2 ||
 			mod == MOD_DEMP2_ALT ||
