@@ -4201,7 +4201,7 @@ static struct
 {
 	qboolean open;
 	int ring;		// 0 weapons, 1 force powers
-	int holdKey;	// the key that opened the wheel (-1 none): pressed again it takes the pick, as MD SP
+	int holdKey;	// the key that opened the wheel (-1 none): a toggle key pressed again takes the pick, as MD SP
 	qboolean keyLetGo;	// that key was let go since the wheel opened (its auto-repeat must not count as the second press)
 	float px, py;	// the pointer, relative to the centre
 	int hover;		// index in items[], -1 none
@@ -4605,21 +4605,31 @@ static void CG_MDWheel_KeyPress(const int key, const int ring)
 	}
 }
 
-// "+md_wheel" / "+md_forcewheel" (the Controls rows "Weapon Wheel" / "Force Wheel"; a key's +command passes its key
-// number), their "-" commands, and "md_wheel_open" (what an old "ui_openmenu ingameWeaponWheelMenu" bind is turned into,
-// CG_IncomingConsoleCommand). The wheel stays open when the key is let go (DH 2026-10-13: "the same as the sp system")
+// "+md_wheel" / "-md_wheel" (the Controls row "Weapon Wheel"; a key's +command passes its key number), as SP's: held
+// open, the pick on letting go (DH 2026-12-10). Pressed while the wheel is open already (another key opened it) it does
+// nothing, and letting it go takes the pick, as SP
 void CG_MDWheel_Down_f(void)
 {
-	CG_MDWheel_KeyPress(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 0);
+	if (!mdWheel.open)
+	{
+		CG_MDWheel_Open(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 0);
+	}
 }
 
-// the same wheel opening on the force powers
+void CG_MDWheel_Up_f(void)
+{
+	CG_MDWheel_Close(qtrue);
+}
+
+// "+md_forcewheel" / "-md_forcewheel" (the Controls row "Force Wheel", MP's own) and "md_wheel_open" (what an old
+// "ui_openmenu ingameWeaponWheelMenu" bind is turned into, CG_IncomingConsoleCommand) stay toggles, as SP's wheel menu
+// binds: the wheel stays open when the key is let go (DH 2026-10-13: "the same as the sp system")
 void CG_MDWheel_ForceDown_f(void)
 {
 	CG_MDWheel_KeyPress(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 1);
 }
 
-void CG_MDWheel_Up_f(void)
+void CG_MDWheel_ForceUp_f(void)
 {
 	if (mdWheel.open && trap->Cmd_Argc() > 1 && CG_MDWheel_SameKey(atoi(CG_Argv(1)), mdWheel.holdKey))
 	{
