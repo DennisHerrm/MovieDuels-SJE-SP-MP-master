@@ -10336,6 +10336,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			G_SetOnFire(targ, attacker);
 		}
 
+		const qboolean alive_before = targ->health > 0 ? qtrue : qfalse;	// (the death script below)
 		targ->health = targ->health - take;
 
 		if (targ->flags & FL_UNDYING)
@@ -10563,15 +10564,24 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 			}
 			s_die_gun_shot = gun_shot;
 			{
+				extern int g_deathScriptEnt;	// (shared/game/NPC_utils.c G_ActivateBehavior)
 				const qboolean killed_now = targ->client && targ->client->ps.pm_type != PM_DEAD ? qtrue : qfalse;
+				g_deathScriptEnt = -1;
 				targ->die(targ, inflictor, attacker, take, mod);
 				if (killed_now)
 				{
 					G_DeathImpulse(targ, inflictor, dir, take, dflags, mod); // impact-driven death (2026-11-04)
 				}
+				s_die_gun_shot = GUN_SHOT_NONE;
+				// the death script once, as SP (which runs it only from the die functions): not again when the die
+				// function ran it already (player_die - an NPC's death script ran twice: lando_death said "mission
+				// failed" twice), and not for a hit on a corpse or wreck (every shot at dead Lando ran it once more; a
+				// death script that counts counted on). 2026-12-10
+				if (alive_before && targ->inuse && g_deathScriptEnt != targ->s.number)
+				{
+					G_ActivateBehavior(targ, BSET_DEATH);
+				}
 			}
-			s_die_gun_shot = GUN_SHOT_NONE;
-			G_ActivateBehavior(targ, BSET_DEATH);
 			return;
 		}
 		if (targ->pain)
