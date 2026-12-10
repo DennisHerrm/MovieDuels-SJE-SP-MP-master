@@ -4762,8 +4762,8 @@ static void CG_MDWheel_CenterText(const float y, float scale, vec4_t color, cons
 			const float scaleDifference = cgs.media.qhFontMenu ? originalScale - scale : 0.0f;
 			const float adjustedY = y + scaleDifference * 70.0f;
 
-			trap->R_Font_DrawString((int)(320.0f - width * 0.5f), (int)adjustedY, text, color, (int)STYLE_DROPSHADOW | font,
-				-1, scale);
+			trap->R_Font_DrawString((int)(320.0f - width * 0.5f), (int)adjustedY, text, color, font, -1,
+				scale);
 		}
 	}
 }
@@ -5092,10 +5092,10 @@ void CG_DrawMDWheel(void)
 	CG_MDWheel_GreyUnknownForce(iconSize);
 
 	// the centre: ring name, the pointed item, its ammo / On Person (or why it can't be picked), the controls
-	CG_MDWheel_CenterText(my - 78.0f, 0.15f, gold, mdWheel.ring == 0 ? "WEAPONS" : "FORCE POWERS", ax);
+	CG_MDWheel_CenterText(my - 86.0f, 0.15f, gold, mdWheel.ring == 0 ? "WEAPONS" : "FORCE POWERS", ax);
 	if (mdWheel.numItems == 0)
 	{
-		CG_MDWheel_CenterText(my - 18.0f, 0.15f, grey, mdWheel.ring == 0 ? "No Weapons" : "No Force Powers", ax);
+		CG_MDWheel_CenterText(my - 26.0f, 0.15f, grey, mdWheel.ring == 0 ? "No Weapons" : "No Force Powers", ax);
 	}
 	else if (mdWheel.hover >= 0)
 	{
@@ -5103,42 +5103,42 @@ void CG_DrawMDWheel(void)
 		const qboolean avail = mdWheel.avail[mdWheel.hover];
 		if (mdWheel.ring == 0)
 		{
-			CG_MDWheel_CenterText(my - 18.0f, 0.15f, avail ? white : greyed, CG_MDWheel_WeaponName(item), ax);
+			CG_MDWheel_CenterText(my - 26.0f, 0.15f, avail ? white : greyed, CG_MDWheel_WeaponName(item), ax);
 			if (!avail)
 			{
-				CG_MDWheel_CenterText(my + 6.0f, 0.13f, greyed, "Not Carried", ax);
+				CG_MDWheel_CenterText(my - 2.0f, 0.13f, greyed, "Not Carried", ax);
 			}
 			else
 			{
 				if (weaponData[item].ammoIndex != AMMO_NONE)
 				{
-					CG_MDWheel_CenterText(my + 6.0f, 0.13f, grey,
+					CG_MDWheel_CenterText(my - 2.0f, 0.13f, grey,
 						va("Ammo: %d", cg.predictedPlayerState.ammo[weaponData[item].ammoIndex]), ax);
 				}
 				if (item != WP_MELEE && item != WP_SABER && item != WP_THERMAL && item != WP_TRIP_MINE && item != WP_DET_PACK)
 				{
-					CG_MDWheel_CenterText(my + 28.0f, 0.13f, grey,
+					CG_MDWheel_CenterText(my + 20.0f, 0.13f, grey,
 						hidden & 1u << item ? "Holster: Disabled" : "Holster: Enabled", ax);
 				}
 			}
 		}
 		else
 		{
-			CG_MDWheel_CenterText(my - 18.0f, 0.15f, avail ? white : greyed, CG_MDWheel_ForceName(item), ax);
+			CG_MDWheel_CenterText(my - 26.0f, 0.15f, avail ? white : greyed, CG_MDWheel_ForceName(item), ax);
 			if (!avail)
 			{
-				CG_MDWheel_CenterText(my + 6.0f, 0.13f, greyed, "Not Known", ax);
+				CG_MDWheel_CenterText(my - 2.0f, 0.13f, greyed, "Not Known", ax);
 			}
 			else
 			{
-				CG_MDWheel_CenterText(my + 6.0f, 0.13f, grey, va("Level: %d", cg.predictedPlayerState.fd.forcePowerLevel[item]), ax);
+				CG_MDWheel_CenterText(my - 2.0f, 0.13f, grey, va("Level: %d", cg.predictedPlayerState.fd.forcePowerLevel[item]), ax);
 			}
 		}
 	}
-	CG_MDWheel_CenterText(my + 64.0f, 0.11f, grey, mdWheel.ring == 0 ? "Mouse Wheel: Force Powers" : "Mouse Wheel: Weapons", ax);
+	CG_MDWheel_CenterText(my + 56.0f, 0.11f, grey, mdWheel.ring == 0 ? "Mouse Wheel: Force Powers" : "Mouse Wheel: Weapons", ax);
 	if (mdWheel.ring == 0)
 	{
-		CG_MDWheel_CenterText(my + 78.0f, 0.11f, grey, "Alt Attack: Holster", ax);
+		CG_MDWheel_CenterText(my + 70.0f, 0.11f, grey, "Alt Attack: Holster", ax);
 	}
 
 	// the pointer
