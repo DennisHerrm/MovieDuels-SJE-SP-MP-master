@@ -1206,12 +1206,15 @@ static void WP_FireJangoPistolMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 		JANGO_NPC_DAMAGE_HARD);
 
 	gentity_t* missile = CreateMissile(muzzle, forward, JANGO_VELOCITY, 10000, ent, alt_fire);
-	gentity_t* missile2 = CreateMissile(muzzle2, forward, JANGO_VELOCITY, 10000, ent, alt_fire);
+	// the second pistol's bolt only with two pistols (2026-12-10: it was made with every shot - with one pistol an empty
+	// missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
+	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
+		? CreateMissile(muzzle2, forward, JANGO_VELOCITY, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_JANGO;
 
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
+	if (missile2)
 	{
 		missile2->classname = "bryar_proj";
 		missile2->s.weapon = WP_JANGO;
@@ -1224,12 +1227,13 @@ static void WP_FireJangoPistolMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 	// we don't want it to bounce forever
 	missile->bounceCount = 8;
 
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
+	if (missile2)
 	{
+		// (the second bolt's knockback and kind of death: these two lines set the first bolt's again)
 		missile2->damage = damage;
-		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
+		missile2->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
 
-		missile->methodOfDeath = MOD_JANGO;
+		missile2->methodOfDeath = MOD_JANGO;
 		missile2->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 		// we don't want it to bounce forever
 		missile2->bounceCount = 8;
