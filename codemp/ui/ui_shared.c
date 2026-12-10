@@ -65,7 +65,7 @@ const char* HolocronIcons[NUM_FORCE_POWERS] = {
 	"gfx/mp/f_icon_dk_destruction", //FP_DESTRUCTION
 	"gfx/mp/f_icon_lt_grasp", //FP_GRASP
 	"gfx/mp/f_icon_lt_repulse", //FP_REPULSE (light side, MD team 2026-11-02)
-	"gfx/mp/f_icon_lt_lightning_strike", //FP_LIGHTNING_STRIKE
+	"gfx/mp/f_icon_dk_lightning_strike", //FP_LIGHTNING_STRIKE (SP's icon, the dark side's; DH 2026-12-10)
 	"gfx/mp/f_icon_dk_fear", //FP_FEAR
 	"gfx/mp/f_icon_dk_deadlysight", //FP_DEADLYSIGHT
 	"gfx/mp/f_icon_lt_blast", //FP_BLAST
