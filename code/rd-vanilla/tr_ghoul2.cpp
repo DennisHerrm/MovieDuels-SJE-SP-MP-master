@@ -4953,7 +4953,7 @@ static void MC_BreezeInside(const trRefEntity_t* ent, mcParams_t& prm)
 // with or without wind. The radii are scaled with the model where it is drawn more than MC_SHAPE_SCALE_OFF off its
 // size; the main characters (Vader 113 %, Dooku 107 %, Kylo 105 %, Sidious 96 %) keep their shapes as tuned.
 static const float MC_SHAPE_SCALE_OFF = 0.2f;
-static cvar_t* s_mcShapeScaleCv = nullptr;	// r_meshClothShapeScale (made by MC_ShapeScale, read by the nearby-characters list)
+static cvar_t* s_mcShapeScaleCv = nullptr;	// r_meshClothShapeScale (made by MC_ShapeScaleCvar, read by MC_ShapeScale and the nearby-characters list)
 // the factor itself: the size the entity is drawn at where it is more than MC_SHAPE_SCALE_OFF off, else 1
 static float MC_ShapeScaleOf(const trRefEntity_t* ent)
 {
@@ -4962,13 +4962,20 @@ static float MC_ShapeScaleOf(const trRefEntity_t* ent)
 	if (ent->e.modelScale[2] > s) s = ent->e.modelScale[2];
 	return s <= 0.0f || fabsf(s - 1.0f) <= MC_SHAPE_SCALE_OFF ? 1.0f : s;
 }
+// made on the main thread (RB_MeshClothPrepare): MC_ShapeScale runs on the job workers, and two of them making the
+// cvar at once (the first frame with two caped characters) took the same free cvar slot twice - the cvar list then
+// ran in a circle: the game hung, and the next config write (Cvar_Sort) crashed. 2026-12-10
+static void MC_ShapeScaleCvar()
+{
+	if (!s_mcShapeScaleCv)
+	{
+		s_mcShapeScaleCv = ri.Cvar_Get("r_meshClothShapeScale", "1", CVAR_ARCHIVE_ND);
+	}
+}
+
 static void MC_ShapeScale(const trRefEntity_t* ent, mcCapsule_t* c, const int n)
 {
-	cvar_t*& ss = s_mcShapeScaleCv;
-	if (!ss)
-	{
-		ss = ri.Cvar_Get("r_meshClothShapeScale", "1", CVAR_ARCHIVE_ND);
-	}
+	const cvar_t* ss = s_mcShapeScaleCv;	// (made by MC_ShapeScaleCvar: this runs on the job workers)
 	if (!ss || ss->value <= 0.0f || n <= 0)
 	{
 		return;
@@ -5873,6 +5880,7 @@ static bool RB_MeshClothPrepare(CBoneCache* bones, const mdxmSurface_t* surface,
 	vec3_t hips;
 	const bool hipsOk = MC_HipsWorld(bones, ent, cp.lk, hips);
 	MC_FloorUnder(ent, timeMs, prm, hipsOk ? hips : nullptr);	// DH r_meshClothFloorBody: where the body is drawn
+	MC_ShapeScaleCvar();	// here, on the main thread: RB_MeshClothRun's MC_ShapeScale only reads it
 	cp.numOthers = MC_OthersNear(ent, cp.others);
 	cp.numBlades = MC_BladesNear(ent, cp.blades);
 	MC_AirAround(ent, bones, timeMs, prm, cp.blades, cp.numBlades);	// SJE r_meshClothTurbulence / BladeAir / Lee
