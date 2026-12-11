@@ -1302,6 +1302,20 @@ void MDP_Kick(const int ent, const float dv[3], const float point[3])
 	Bodies().AddImpulse(body.id, impulse, Metres(point)); // (off its middle: it turns too)
 }
 
+void MDP_Press(const int ent, const float force[3], const float point[3], const int wake)
+{
+	if (!Valid(ent) || !s_bodies[ent].dynamic)
+	{
+		return;
+	}
+	const Body& body = s_bodies[ent];
+	if (!wake && !Bodies().IsActive(body.id))
+	{
+		return; // (it rests under it as it is: a force on a sleeping body would wait there, summed, until it woke)
+	}
+	Bodies().AddForce(body.id, JPH::Vec3(force[0], force[1], force[2]) * U2M, Metres(point), JPH::EActivation::Activate);
+}
+
 void MDP_Shove(const int ent, const float dv[3], const float point[3], const float most_turn)
 {
 	if (!Valid(ent) || !s_bodies[ent].dynamic)

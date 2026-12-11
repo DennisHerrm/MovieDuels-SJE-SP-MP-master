@@ -70,6 +70,9 @@ void MDP_Wake(int ent);
 void MDP_SetVelocity(int ent, const float vel[3]);
 void MDP_AddVelocity(int ent, const float vel[3]);
 void MDP_Kick(int ent, const float dv[3], const float point[3]); // a speed change (units / s) as of a blow at 'point'
+// a steady force (kg units / s^2) at 'point' through the next MDP_Step - all its steps, as its own weight - such as a weight
+// standing on it. Asleep, it is woken by it only with 'wake' (else it rests as it is).
+void MDP_Press(int ent, const float force[3], const float point[3], int wake);
 // the same, a shove rather than a blow: it turns faster by it as far as 'most_turn' (degrees / s), no further
 void MDP_Shove(int ent, const float dv[3], const float point[3], float most_turn);
 void MDP_ScaleSpin(int ent, float scale); // its turning slowed (held things)

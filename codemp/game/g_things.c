@@ -1437,6 +1437,8 @@ typedef struct
 	int stamp; // the entity's 'freetime' when it was made: the same through one life of the entity number
 	qboolean moving;
 	vec3_t origin, angles, mins, maxs;
+	vec3_t pressAt; // a body: where the weight of who stands on it pressed last (Jolt_Weights)
+	int pressTime; // ... and when
 } joltMirror_t;
 
 static joltMirror_t s_jolt[MAX_GENTITIES];
@@ -1694,6 +1696,8 @@ static void Jolt_Weights(const float frame)
 		vec3_t point = { 0 }, down = { 0 };
 		int under = 0;
 		float mass = 0.0f;
+		joltMirror_t* m = NULL;
+		qboolean wake = qfalse;
 		if (!e->inuse || !e->client || e->health <= 0)
 		{
 			continue;
@@ -1723,8 +1727,16 @@ static void Jolt_Weights(const float frame)
 		{
 			continue;
 		}
-		down[2] = -THING_STAND_WEIGHT * g_gravity.value * frame / mass;
-		MDP_Kick(under, down, point);
+		// as a steady weight through the frame's steps, as its own: given as one blow a frame (1.7 m/s down for a crate of 48
+		// kg, 20 times a second) it bounced off the floor at every blow, rocked by a degree and walked away from under him at
+		// 2 - 4 units / s (DH 2026-12-11: "auf der Kiste rutsche ich auch langsam wenn ich stehe", "die kiste shaked"). It
+		// wakes the crate when he steps on or moves on it; one that came to rest under him rests.
+		m = &s_jolt[under];
+		wake = m->pressTime < level.previousTime || DistanceSquared(point, m->pressAt) > 1.0f ? qtrue : qfalse;
+		VectorCopy(point, m->pressAt);
+		m->pressTime = level.time;
+		down[2] = -THING_STAND_WEIGHT * g_gravity.value;
+		MDP_Press(under, down, point, wake);
 	}
 }
 
