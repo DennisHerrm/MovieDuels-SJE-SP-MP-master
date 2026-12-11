@@ -23750,6 +23750,14 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		// (the box as the server links it: x | z down << 8 | z up + 32 << 16)
 		fig.bottom = es->solid && es->solid != SOLID_BMODEL ? -(float)((es->solid >> 8) & 255) : MINS_Z;
 	}
+	// A figure of its own size (iModelScale: Yoda 2/3) is drawn 24 * (scale - 1) lower - higher when bigger - so that its
+	// feet stand where a normal one's would (CG_Player moved lerpOrigin so): its box's bottom is that much nearer to the
+	// origin it is drawn at. (DH 2026-12-10: "warum sind yodas beine nicht auf dem boden sondern schwebt?" - his feet were
+	// sought 8 under the floor, and both were lifted 8.4 onto it. SP moves only the drawn origin: there it was right.)
+	if (es->iModelScale && es->NPC_class != CLASS_VEHICLE && cent->modelScale[2] && cent->modelScale[2] != 1.0f)
+	{
+		fig.bottom -= 24.0f * (cent->modelScale[2] - 1.0f);
+	}
 	if (fig.ground != ENTITYNUM_NONE)
 	{
 		st->groundTime = cg.time;
