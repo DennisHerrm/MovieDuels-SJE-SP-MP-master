@@ -3581,10 +3581,11 @@ static void G_CorpseTouchPush(gentity_t* corpse)
 		}
 		corpse->client->ps.velocity[0] += move[0] * along;
 		corpse->client->ps.velocity[1] += move[1] * along;
-		if (!other->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE)
+		if (corpse->client->ps.groundEntityNum != ENTITYNUM_NONE)
 		{
-			// a crate's push: the body slides over the floor. (Lifted off it, as for one who walks into it, it is on the
-			// floor again in the same pmove - and a landing stops it dead, PM_CrashLand: it did not move by a hair.)
+			// a body on the floor slides over it, a bit, whoever pushes it - one who walks into it or a crate (DH 2026-12-11:
+			// "dass die Leiche wirklich ein Stück mitrutscht"). Lifted off it, it was on the floor again in the same pmove,
+			// and a landing stops it dead (PM_CrashLand): it did not move by a hair.
 		}
 		else
 		{

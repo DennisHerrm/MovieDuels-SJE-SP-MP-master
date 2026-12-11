@@ -3240,9 +3240,10 @@ void G_CorpseTouchPush(gentity_t* corpse)
 			continue; // already going along with him
 		}
 		VectorScale(move, along, push);
-		// a crate's push: a body on the floor slides over it. (Lifted off it, as for one who walks into it, it is on the floor
-		// again in the same pmove - and a landing stops it dead, PM_CrashLand: it did not move by a hair.)
-		push[2] = !other->client && corpse->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE ? 0.0f : 60.0f;
+		// a body on the floor slides over it, a bit, whoever pushes it - one who walks into it or a crate (DH 2026-12-11: "dass
+		// die Leiche wirklich ein Stück mitrutscht"). Lifted off it, it was on the floor again in the same pmove, and a landing
+		// stops it dead (PM_CrashLand): it did not move by a hair. (The body que copy is no client: it flies its arc.)
+		push[2] = corpse->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE ? 0.0f : 60.0f;
 		G_PushCorpse(corpse, push);
 		corpse->corpseTouchTime = level.time + 100;
 		return;
