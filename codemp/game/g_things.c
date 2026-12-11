@@ -74,6 +74,9 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 // this part of the lever (a shove, not a blow: the hangar's crate pushed near its top goes over forwards in the air, at its
 // foot it leans back, at its middle it does not turn)
 #define THING_PUSH_TURN 460.0f // degrees / s: the most a push makes a thing turn (a small one is not spun round)
+#define THING_FEET_FREE 12.0f // g_thingPhysics 2: a player's body in the physics starts this far over his feet: it does not
+// touch what he stands on (his weight is Jolt_Weights; pressed by both, a crate he stood still on crept away under him at
+// 2 units / s and rocked)
 #define THING_PUSH_SLACK 8.0f // a line of sight this close by a thing counts as on it (one it misses: pushed at its middle)
 #define THING_SIGHT_MASK (MASK_OPAQUE | CONTENTS_SOLID)
 #define THING_BLAST_SPEED 700.0f // units / s: the most an explosion gives a thing (g_thingPhysics 2)
@@ -1572,7 +1575,13 @@ static void Jolt_Obstacles(const float frame)
 			}
 			else
 			{
-				made = MDP_AddBox(n, e->r.currentOrigin, angles, e->r.mins, e->r.maxs, Thing_Mass(e), 0);
+				vec3_t low;
+				VectorCopy(e->r.mins, low);
+				if (e->client)
+				{
+					low[2] += THING_FEET_FREE;
+				}
+				made = MDP_AddBox(n, e->r.currentOrigin, angles, low, e->r.maxs, Thing_Mass(e), 0);
 				if (made && e->client)
 				{
 					MDP_SetFriction(n, 0.0f); // (he does not drag the crate he walks on)

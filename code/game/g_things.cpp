@@ -69,6 +69,9 @@ constexpr float THING_PUSH_LEVER = 0.25f; // g_thingPhysics 2: a push or pull tu
 // looked, with this part of the lever (a shove, not a blow: the hangar's crate pushed near its top goes over forwards in the
 // air, at its foot it leans back, at its middle it does not turn)
 constexpr float THING_PUSH_TURN = 460.0f; // degrees / s: the most a push makes a thing turn (a small one is not spun round)
+constexpr float THING_FEET_FREE = 12.0f; // g_thingPhysics 2: a player's body in the physics starts this far over his feet: it
+// does not touch what he stands on (his weight is Jolt_Weights; pressed by both, a crate he stood still on crept away under
+// him at 2 units / s and rocked)
 constexpr float THING_PUSH_SLACK = 8.0f; // a line of sight this close by a thing counts as on it (one it misses: pushed at its middle)
 constexpr float THING_BLAST_SPEED = 700.0f; // units / s: the most an explosion gives a thing (g_thingPhysics 2)
 constexpr float THING_WIND = 4.0f; // g_thingPhysics 2: what the wind does to a thing in the air, by its weight (units / s^2 per unit of wind speed and mass)
@@ -1383,7 +1386,13 @@ static void Jolt_Obstacles(const float frame)
 			}
 			else
 			{
-				made = MDP_AddBox(n, e->currentOrigin, angles, e->mins, e->maxs, Thing_Mass(e), 0);
+				vec3_t low = {};
+				VectorCopy(e->mins, low);
+				if (e->client)
+				{
+					low[2] += THING_FEET_FREE;
+				}
+				made = MDP_AddBox(n, e->currentOrigin, angles, low, e->maxs, Thing_Mass(e), 0);
 				if (made && e->client)
 				{
 					MDP_SetFriction(n, 0.0f); // (he does not drag the crate he walks on)
