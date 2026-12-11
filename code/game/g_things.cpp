@@ -65,6 +65,11 @@ constexpr int THING_PASSENGERS_MAX = 8; // the players and NPCs standing on such
 constexpr int THING_THROWN_TIME = 1500; // ms after a push out of a hand in which no grip takes the thing
 constexpr float THING_PUSH_SPEED = 600.0f; // units / s: the most a force push or pull gives a thing
 constexpr float THING_PULL_STOP = 48.0f; // a pulled thing comes to a stop this far in front of the one who pulled
+constexpr float THING_PUSH_LEVER = 0.25f; // g_thingPhysics 2: a push or pull turns a thing as a blow would where its sender
+// looked, with this part of the lever (a shove, not a blow: the hangar's crate pushed near its top goes over forwards in the
+// air, at its foot it leans back, at its middle it does not turn)
+constexpr float THING_PUSH_TURN = 460.0f; // degrees / s: the most a push makes a thing turn (a small one is not spun round)
+constexpr float THING_PUSH_SLACK = 8.0f; // a line of sight this close by a thing counts as on it (one it misses: pushed at its middle)
 constexpr float THING_BLAST_SPEED = 700.0f; // units / s: the most an explosion gives a thing (g_thingPhysics 2)
 constexpr float THING_WIND = 4.0f; // g_thingPhysics 2: what the wind does to a thing in the air, by its weight (units / s^2 per unit of wind speed and mass)
 constexpr float THING_WIND_HELD = 8.0f; // and to a held one (units / s per unit of wind speed and mass: it sways in the hand)
@@ -89,6 +94,7 @@ struct thing_t
 	int thrownTime; // pushed out of a hand: it flies, no grip takes it before this time
 	vec3_t went; // how far it went by itself in its last frame, per second (what stands on it: the friction works against this)
 	float rise; // how much its speed up grew in that frame, per second (> 0: it was lifted faster, -gravity: it fell freely)
+	int aimedPush; // the forcePushTime of the last push that turned it (each push turns it once)
 };
 
 static thing_t s_things[MAX_GENTITIES];
@@ -1145,6 +1151,7 @@ void G_ThingLetGo(gentity_t* ent)
 	}
 	ent->forcePuller = t->holder; // (it does not hurt the one who threw it, DoImpact)
 	ent->forcePushTime = level.time + 600;
+	t->aimedPush = ent->forcePushTime; // (out of a hand it flies as it went: where he looks does not turn it)
 	t->holder = ENTITYNUM_NONE;
 	t->holdDist = 0.0f;
 	t->grounded = qfalse;
@@ -1655,6 +1662,76 @@ static void Jolt_Frame()
 	}
 }
 
+// A Force push or pull of a body: it goes as the Force sends it ('t->vel') and turns as its sender looked at it - over its
+// middle it tips away from him, under it towards him, at its side it turns round; looked at its middle, it does not turn.
+// qfalse: no such push, one whose sender did not look at it (one of the others in the push's cone, a script's throw) or one
+// that turned it already: its speed is to be set as it is.
+static qboolean Jolt_AimedPush(const gentity_t* ent, thing_t* t)
+{
+	const int n = ent->s.number;
+	if (ent->forcePushTime <= level.time || ent->forcePushTime == t->aimedPush || ent->forcePuller < 0
+		|| ent->forcePuller >= ENTITYNUM_WORLD || !g_entities[ent->forcePuller].inuse || !g_entities[ent->forcePuller].client)
+	{
+		return qfalse;
+	}
+	const gentity_t* sender = &g_entities[ent->forcePuller];
+	t->aimedPush = ent->forcePushTime;
+	vec3_t eye = {}, forward = {}, middle = {}, origin = {}, now = {}, dv = {}, off = {}, point = {}, low = {}, high = {};
+	VectorCopy(sender->client->renderInfo.eyePoint, eye);
+	AngleVectors(sender->client->ps.viewangles, forward, nullptr, nullptr);
+	MDP_GetCentre(n, middle);
+	MDP_Get(n, origin, nullptr, now);
+	VectorSubtract(t->vel, now, dv);
+	VectorSubtract(middle, eye, off);
+	const float ahead = DotProduct(off, forward), size = VectorLength(dv);
+	if (ahead <= 0.0f || size <= 1.0f)
+	{
+		return qfalse;
+	}
+	// does his line of sight go through it (its box, a little wider)?
+	float enter = 0.0f, leave = 1.0e9f;
+	for (int i = 0; i < 3; i++)
+	{
+		low[i] = ent->currentOrigin[i] + ent->mins[i];
+		high[i] = ent->currentOrigin[i] + ent->maxs[i];
+		if (fabsf(forward[i]) < 1.0e-6f)
+		{
+			if (eye[i] < low[i] - THING_PUSH_SLACK || eye[i] > high[i] + THING_PUSH_SLACK)
+			{
+				return qfalse;
+			}
+			continue;
+		}
+		float a = (low[i] - THING_PUSH_SLACK - eye[i]) / forward[i], b = (high[i] + THING_PUSH_SLACK - eye[i]) / forward[i];
+		if (a > b)
+		{
+			const float swap = a;
+			a = b;
+			b = swap;
+		}
+		enter = a > enter ? a : enter;
+		leave = b < leave ? b : leave;
+	}
+	if (enter > leave)
+	{
+		return qfalse;
+	}
+	// how far off its middle he looked: the point of his line of sight nearest the middle, within the box - across the push
+	// only (along it a push turns nothing)
+	for (int i = 0; i < 3; i++)
+	{
+		const float at = eye[i] + forward[i] * ahead;
+		off[i] = (at < low[i] ? low[i] : at > high[i] ? high[i] : at) - middle[i];
+	}
+	const float along = DotProduct(off, dv) / size;
+	for (int i = 0; i < 3; i++)
+	{
+		point[i] = middle[i] + THING_PUSH_LEVER * (off[i] - along * dv[i] / size);
+	}
+	MDP_Shove(n, dv, point, THING_PUSH_TURN);
+	return qtrue;
+}
+
 // one game frame of a thing that is a body. qtrue: done here
 static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 {
@@ -1679,7 +1756,12 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 			VectorClear(t->vel);
 			VectorClear(ent->s.pos.trDelta);
 		}
-		MDP_SetVelocity(n, t->vel); // (in the air after a loaded game: it flies on as it flew)
+		if (ent->s.pos.trType != TR_GRAVITY)
+		{
+			MDP_SetVelocity(n, t->vel);
+		}
+		// (one thrown - by a push just now, or in the air after a loaded game - gets its speed below, as a push: from rest,
+		// so that where its sender looked turns it by all of the push)
 	}
 
 	// set going from outside (force push / pull, an explosion's toss): out of the hand, with the speed it was given
@@ -1699,7 +1781,10 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 			VectorCopy(ent->s.pos.trDelta, t->vel);
 		}
 		Thing_Pushed(ent, t);
-		MDP_SetVelocity(n, t->vel);
+		if (!Jolt_AimedPush(ent, t))
+		{
+			MDP_SetVelocity(n, t->vel);
+		}
 	}
 
 	gentity_t* holder = nullptr;

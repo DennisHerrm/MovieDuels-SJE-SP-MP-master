@@ -1284,6 +1284,23 @@ void MDP_Kick(const int ent, const float dv[3], const float point[3])
 	Bodies().AddImpulse(body.id, impulse, Metres(point)); // (off its middle: it turns too)
 }
 
+void MDP_Shove(const int ent, const float dv[3], const float point[3], const float most_turn)
+{
+	if (!Valid(ent) || !s_bodies[ent].dynamic)
+	{
+		return;
+	}
+	const Body& body = s_bodies[ent];
+	const float before = Bodies().GetAngularVelocity(body.id).Length();
+	Bodies().AddImpulse(body.id, JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * body.mass), Metres(point));
+	const float most = before + most_turn * JPH::JPH_PI / 180.0f;
+	const JPH::Vec3 spin = Bodies().GetAngularVelocity(body.id);
+	if (spin.Length() > most)
+	{
+		Bodies().SetAngularVelocity(body.id, spin * (most / spin.Length()));
+	}
+}
+
 void MDP_ScaleSpin(const int ent, const float scale)
 {
 	if (Valid(ent) && s_bodies[ent].dynamic)

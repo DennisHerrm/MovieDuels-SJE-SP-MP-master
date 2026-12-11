@@ -67,6 +67,8 @@ void MDP_Wake(int ent);
 void MDP_SetVelocity(int ent, const float vel[3]);
 void MDP_AddVelocity(int ent, const float vel[3]);
 void MDP_Kick(int ent, const float dv[3], const float point[3]); // a speed change (units / s) as of a blow at 'point'
+// the same, a shove rather than a blow: it turns faster by it as far as 'most_turn' (degrees / s), no further
+void MDP_Shove(int ent, const float dv[3], const float point[3], float most_turn);
 void MDP_ScaleSpin(int ent, float scale); // its turning slowed (held things)
 void MDP_SetGravityFactor(int ent, float factor);
 void MDP_SetFriction(int ent, float friction); // (a player's box: 0 - he does not drag the crate he walks on)
