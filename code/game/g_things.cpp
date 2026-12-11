@@ -1758,7 +1758,8 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 		VectorAdd(had, change, want);
 		MDP_SetGravityFactor(n, 0.0f);
 		MDP_SetVelocity(n, want);
-		MDP_ScaleSpin(n, 0.7f);
+		MDP_ScaleSpin(n, powf(0.7f, (level.time - level.previousTime) * 0.06f)); // (to 0.7 each 60th of a second: by the frame
+		// it was a turn stopped twice as fast at 120 fps as at 60, and in MP by the server's frames)
 	}
 	else
 	{
