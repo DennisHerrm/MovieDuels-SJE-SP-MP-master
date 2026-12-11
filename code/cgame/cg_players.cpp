@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_holster.h"
 #include "FxScheduler.h"
 #include "../game/ghoul2_shared.h"
+#include "../ghoul2/ghoul2_gore.h" // (CRagDollParams: the ragdoll points a cut took off, G_RagGoneEffectors)
 #include "../game/anims.h"
 #include "../game/wp_saber.h"
 #include "../game/g_vehicles.h"
@@ -18045,16 +18046,25 @@ constexpr int FOOTIK_BODY_PIECES = 13;
 static const char* const cg_footIkBodyBone[FOOTIK_BODY_BONES] = {
 	"pelvis", "thoracic", "cranium", "rhumerus", "rradius", "rhand", "lhumerus", "lradius", "lhand",
 	"rfemurYZ", "rtibia", "rtalus", "lfemurYZ", "ltibia", "ltalus" };
+// what is cut off: the ragdoll's own judgement of a body's cuts (g_main.cpp G_RagGoneEffectors - by the saber slices'
+// own cuts, else by the classic dismemberment), as in MP. Not by the hit location the blow was booked on: a saber slice
+// books the blow's (very often not the cut's - a neck cut booked on the right arm), and with saber damage Low / Medium
+// mostly none at all. The feet stood on a cut-off head or forearm that was not drawn any more (DH 2026-12-11).
+extern int G_RagGoneEffectors(const gentity_t* ent);
+static const int cg_footIkBodyEffector[FOOTIK_BODY_BONES] = {
+	CRagDollParams::RE_PELVIS, CRagDollParams::RE_THORACIC, CRagDollParams::RE_CRANIUM, CRagDollParams::RE_RHUMEROUS,
+	CRagDollParams::RE_RRADIUS, CRagDollParams::RE_RHAND, CRagDollParams::RE_LHUMEROUS, CRagDollParams::RE_LRADIUS,
+	CRagDollParams::RE_LHAND, CRagDollParams::RE_RFEMURYZ, CRagDollParams::RE_RTIBIA, CRagDollParams::RE_RTALUS,
+	CRagDollParams::RE_LFEMURYZ, CRagDollParams::RE_LTIBIA, CRagDollParams::RE_LTALUS };
 static const struct
 {
-	int from, to;	// bones (cg_footIkBodyBone)
+	int from, to;	// bones (cg_footIkBodyBone); a piece is gone with either
 	float radius;	// at a model scale of 1
-	int limb;		// the hit location whose loss takes the piece away (-1: it goes with none of its own)
 } cg_footIkBodyPiece[FOOTIK_BODY_PIECES] = {
-	{ 0, 1, 6.0f, HL_WAIST }, { 1, 2, 5.5f, HL_HEAD }, { 3, 6, 4.5f, HL_WAIST },
-	{ 3, 4, 3.0f, HL_ARM_RT }, { 4, 5, 2.5f, HL_ARM_RT }, { 6, 7, 3.0f, HL_ARM_LT }, { 7, 8, 2.5f, HL_ARM_LT },
-	{ 9, 10, 4.5f, HL_LEG_RT }, { 10, 11, 3.0f, HL_LEG_RT }, { 12, 13, 4.5f, HL_LEG_LT }, { 13, 14, 3.0f, HL_LEG_LT },
-	{ 0, 9, 5.0f, -1 }, { 0, 12, 5.0f, -1 } };
+	{ 0, 1, 6.0f }, { 1, 2, 5.5f }, { 3, 6, 4.5f },
+	{ 3, 4, 3.0f }, { 4, 5, 2.5f }, { 6, 7, 3.0f }, { 7, 8, 2.5f },
+	{ 9, 10, 4.5f }, { 10, 11, 3.0f }, { 12, 13, 4.5f }, { 13, 14, 3.0f },
+	{ 0, 9, 5.0f }, { 0, 12, 5.0f } };
 
 struct cgFootIKBody_t
 {
@@ -18109,10 +18119,11 @@ static void CG_FootIKBodyBuild(cgFootIKBody_t& b)
 	gentity_t* body = &g_entities[b.num];
 	vec3_t bone[FOOTIK_BODY_BONES] = {};
 	qboolean have[FOOTIK_BODY_BONES] = {};
+	const int gone = G_RagGoneEffectors(body);
 	for (int i = 0; i < FOOTIK_BODY_BONES; i++)
 	{
 		const int bolt = gi.G2API_AddBolt(&body->ghoul2[body->playerModel], cg_footIkBodyBone[i]);
-		if (bolt < 0)
+		if (bolt < 0 || gone & cg_footIkBodyEffector[i])
 		{
 			continue;
 		}
@@ -18123,11 +18134,9 @@ static void CG_FootIKBodyBuild(cgFootIKBody_t& b)
 		have[i] = qtrue;
 	}
 	const float scale = body->s.modelScale[2] > 0.0f ? body->s.modelScale[2] : 1.0f;
-	const qboolean waist_gone = body->locationDamage[HL_WAIST] >= Q3_INFINITE ? qtrue : qfalse;
 	for (const auto& p : cg_footIkBodyPiece)
 	{
-		if (!have[p.from] || !have[p.to]
-			|| p.limb >= 0 && (body->locationDamage[p.limb] >= Q3_INFINITE || waist_gone && p.limb != HL_LEG_RT && p.limb != HL_LEG_LT))
+		if (!have[p.from] || !have[p.to])
 		{
 			continue;
 		}

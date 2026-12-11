@@ -2017,7 +2017,7 @@ static qboolean G_RagGripped(const gentity_t* ent)
 		&& player->client->ps.forceGripEntityNum == ent->s.number);
 }
 
-static int G_RagGoneEffectors(const gentity_t* ent);
+int G_RagGoneEffectors(const gentity_t* ent);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A HELD BODY SWINGS (DH 2026-12-02; g_ragGripSwing 1, 0 = as before)
@@ -2601,7 +2601,7 @@ extern qboolean WP_SaberBodyNoCut(const gentity_t* body);
 // off is not drawn any more, but the body still lay on it. By the cut slot of each saber slice (the far side of the
 // cut is gone) and by the classic dismemberment's locationDamage. Named to the solver with RP_DISABLE_EFFECTORS.
 extern qboolean G_SaberSliceBoneModes(gentity_t* ent, int cut, const char* const* bones, int count, signed char* modes); // g_combat.cpp
-static int G_RagGoneEffectors(const gentity_t* ent)
+int G_RagGoneEffectors(const gentity_t* ent)
 {
 	constexpr int head = CRagDollParams::RE_CRANIUM | CRagDollParams::RE_CEYEBROW;
 	constexpr int arm_r = CRagDollParams::RE_RRADIUS | CRagDollParams::RE_RHAND | CRagDollParams::RE_RRADIUSX;
