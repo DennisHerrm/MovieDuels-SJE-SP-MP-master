@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_things.h"
 #include "../../shared/game/md_physics.h"
 #include "q_profile.h"
 #include "g_pazaak.h"
@@ -3481,13 +3482,54 @@ static void G_ApplyPlayerAnimationStyle()
 }
 
 // Corpse interaction (Jace 2026-11-04, as SJE MP): walking or running into a dead body pushes it along (at most once per
-// 100 ms). A body thrown by an impact death starts its ragdoll even when slower than the 400 the air check wants.
+// 100 ms) - and so does a crate that moves into it (DH 2026-12-11). A body thrown by an impact death starts its ragdoll even
+// when slower than the 400 the air check wants.
 static int s_corpseTouchTime[MAX_GENTITIES];
+
+// A crate that moves - thrown, pushed, carried, sliding - pushes a body as one who walks into it does, a little faster than
+// itself, so that the body goes ahead of it (DH 2026-12-11: "die müssen besser auf die Kisten reagieren"). In the physics
+// a crate goes through a body (no wall, Jolt_Obstacle): once in it, the body is stuck in the crate's box and cannot be
+// pushed out - so it is pushed a step before, where the crate will be in CORPSE_THING_AHEAD seconds (G_ThingVelocity).
+// qtrue: it comes into the box 'mins' 'maxs' (round the body), its speed on the floor in 'move'.
+static constexpr float CORPSE_THING_AHEAD = 0.15f;
+static constexpr float CORPSE_THING_LOOK = 96.0f; // (a crate at 600 units / s, the most a push gives)
+
+static qboolean G_CorpseThingAhead(const gentity_t* thing, const vec3_t mins, const vec3_t maxs, const gentity_t* corpse,
+	vec3_t move)
+{
+	vec3_t vel = {};
+	if (thing->client || thing->s.eType == ET_ITEM || !G_ThingVelocity(thing, vel))
+	{
+		return qfalse;
+	}
+	VectorSet(move, vel[0], vel[1], 0.0f);
+	vec3_t to_body = {};
+	for (int i = 0; i < 2; i++)
+	{
+		to_body[i] = (corpse->absmin[i] + corpse->absmax[i] - thing->absmin[i] - thing->absmax[i]) * 0.5f;
+	}
+	if (DotProduct(move, to_body) <= 0.0f)
+	{
+		return qfalse; // (going away from it)
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		// its box now and where it will be, together
+		const float ahead = vel[i] * CORPSE_THING_AHEAD;
+		const float low = thing->absmin[i] + (ahead < 0.0f ? ahead : 0.0f);
+		const float high = thing->absmax[i] + (ahead > 0.0f ? ahead : 0.0f);
+		if (low > maxs[i] || high < mins[i])
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
 
 static void G_CorpseTouchPush(gentity_t* corpse)
 {
 	static gentity_t* touch[MAX_GENTITIES]; // static: too big for the stack
-	vec3_t mins = {}, maxs = {};
+	vec3_t mins = {}, maxs = {}, look_mins = {}, look_maxs = {};
 
 	if (!corpse->client || corpse->health > 0 || s_corpseTouchTime[corpse->s.number] > level.time
 		|| corpse->client->NPC_class == CLASS_VEHICLE || G_RagDollDisallowedClass(corpse->client->NPC_class))
@@ -3496,31 +3538,59 @@ static void G_CorpseTouchPush(gentity_t* corpse)
 	}
 	VectorSet(mins, corpse->absmin[0] - 8, corpse->absmin[1] - 8, corpse->absmin[2]);
 	VectorSet(maxs, corpse->absmax[0] + 8, corpse->absmax[1] + 8, corpse->absmax[2] + 8);
-	const int num = gi.EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+	// (a crate is looked for further out: G_CorpseThingAhead)
+	VectorSet(look_mins, mins[0] - CORPSE_THING_LOOK, mins[1] - CORPSE_THING_LOOK, mins[2] - CORPSE_THING_LOOK);
+	VectorSet(look_maxs, maxs[0] + CORPSE_THING_LOOK, maxs[1] + CORPSE_THING_LOOK, maxs[2]);
+	const int num = gi.EntitiesInBox(look_mins, look_maxs, touch, MAX_GENTITIES);
 	for (int i = 0; i < num; i++)
 	{
 		const gentity_t* other = touch[i];
 		vec3_t move = {};
+		float along = 0.6f; // (of his speed the body gets)
 
-		if (!other || other == corpse || !other->client || other->health <= 0)
+		if (!other || other == corpse)
 		{
 			continue;
 		}
-		VectorSet(move, other->client->ps.velocity[0], other->client->ps.velocity[1], 0.0f);
+		if (other->client && other->health > 0)
+		{
+			if (other->absmin[0] > maxs[0] || other->absmin[1] > maxs[1] || other->absmin[2] > maxs[2]
+				|| other->absmax[0] < mins[0] || other->absmax[1] < mins[1] || other->absmax[2] < mins[2])
+			{
+				continue; // (not at it: only a crate is looked for further out)
+			}
+			VectorSet(move, other->client->ps.velocity[0], other->client->ps.velocity[1], 0.0f);
+		}
+		else if (G_CorpseThingAhead(other, mins, maxs, corpse, move))
+		{
+			along = 1.1f;
+		}
+		else
+		{
+			continue;
+		}
 		const float speed = VectorLength(move);
 		if (speed < 60.0f)
 		{
 			continue;
 		}
 		const float* cur = corpse->client->ps.velocity;
-		if ((cur[0] * move[0] + cur[1] * move[1]) / speed >= speed * 0.6f)
+		if ((cur[0] * move[0] + cur[1] * move[1]) / speed >= speed * along)
 		{
 			continue; // already going along with him
 		}
-		corpse->client->ps.velocity[0] += move[0] * 0.6f;
-		corpse->client->ps.velocity[1] += move[1] * 0.6f;
-		corpse->client->ps.velocity[2] += 60.0f;
-		corpse->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		corpse->client->ps.velocity[0] += move[0] * along;
+		corpse->client->ps.velocity[1] += move[1] * along;
+		if (!other->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE)
+		{
+			// a crate's push: the body slides over the floor. (Lifted off it, as for one who walks into it, it is on the
+			// floor again in the same pmove - and a landing stops it dead, PM_CrashLand: it did not move by a hair.)
+		}
+		else
+		{
+			corpse->client->ps.velocity[2] += 60.0f;
+			corpse->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
 		g_deathImpulseRagTime[corpse->s.number] = level.time + 300;
 		s_corpseTouchTime[corpse->s.number] = level.time + 100;
 		return;

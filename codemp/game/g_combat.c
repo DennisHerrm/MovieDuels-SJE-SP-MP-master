@@ -41,6 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "rd-common/tr_types.h" // saber slice helpers (SaberSlice_*)
 #include "bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnersDecide)
 #include "g_public.h"
+#include "g_things.h"
 #include "bg_weapons.h"
 #include "teams.h"
 #include <stdlib.h>
@@ -3130,12 +3131,54 @@ void G_PushCorpse(gentity_t* ent, const vec3_t push)
 	}
 }
 
-// somebody walking or running into the body pushes it along (at most once per 100 ms)
+// A crate that moves - thrown, pushed, carried, sliding - pushes a body as one who walks into it does, a little faster than
+// itself, so that the body goes ahead of it (DH 2026-12-11: "die müssen besser auf die Kisten reagieren"). In the physics
+// a crate goes through a body (no wall, Jolt_Obstacle): once in it, the body is stuck in the crate's box and cannot be
+// pushed out - so it is pushed a step before, where the crate will be in CORPSE_THING_AHEAD seconds (G_ThingVelocity).
+// qtrue: it comes into the box 'mins' 'maxs' (round the body), its speed on the floor in 'move'.
+// (As single player g_main.cpp.)
+#define CORPSE_THING_AHEAD 0.15f
+#define CORPSE_THING_LOOK 96.0f // (a crate at 600 units / s, the most a push gives)
+
+static qboolean G_CorpseThingAhead(const gentity_t* thing, const vec3_t mins, const vec3_t maxs, const gentity_t* corpse,
+	vec3_t move)
+{
+	vec3_t to_body = { 0 }, vel = { 0 };
+	int i = 0;
+	if (thing->client || thing->s.eType == ET_ITEM || !G_ThingVelocity(thing, vel))
+	{
+		return qfalse;
+	}
+	VectorSet(move, vel[0], vel[1], 0.0f);
+	for (i = 0; i < 2; i++)
+	{
+		to_body[i] = (corpse->r.absmin[i] + corpse->r.absmax[i] - thing->r.absmin[i] - thing->r.absmax[i]) * 0.5f;
+	}
+	if (DotProduct(move, to_body) <= 0.0f)
+	{
+		return qfalse; // (going away from it)
+	}
+	for (i = 0; i < 3; i++)
+	{
+		// its box now and where it will be, together
+		const float ahead = vel[i] * CORPSE_THING_AHEAD;
+		const float low = thing->r.absmin[i] + (ahead < 0.0f ? ahead : 0.0f);
+		const float high = thing->r.absmax[i] + (ahead > 0.0f ? ahead : 0.0f);
+		if (low > maxs[i] || high < mins[i])
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// somebody walking or running into the body pushes it along (at most once per 100 ms) - and so does a crate that moves into
+// it (DH 2026-12-11, G_CorpseThingAhead)
 void G_CorpseTouchPush(gentity_t* corpse)
 {
 	// static: too big for the stack (C6262); filled by EntitiesInBox before it is read
 	static int touch[MAX_GENTITIES];
-	vec3_t mins = { 0 }, maxs = { 0 }, cur = { 0 };
+	vec3_t mins = { 0 }, maxs = { 0 }, look_mins = { 0 }, look_maxs = { 0 }, cur = { 0 };
 	int i = 0, num = 0;
 
 	if (!G_CorpsePushable(corpse) || corpse->corpseTouchTime > level.time)
@@ -3144,6 +3187,9 @@ void G_CorpseTouchPush(gentity_t* corpse)
 	}
 	VectorSet(mins, corpse->r.absmin[0] - 8, corpse->r.absmin[1] - 8, corpse->r.absmin[2]);
 	VectorSet(maxs, corpse->r.absmax[0] + 8, corpse->r.absmax[1] + 8, corpse->r.absmax[2] + 8);
+	// (a crate is looked for further out: G_CorpseThingAhead)
+	VectorSet(look_mins, mins[0] - CORPSE_THING_LOOK, mins[1] - CORPSE_THING_LOOK, mins[2] - CORPSE_THING_LOOK);
+	VectorSet(look_maxs, maxs[0] + CORPSE_THING_LOOK, maxs[1] + CORPSE_THING_LOOK, maxs[2]);
 	if (corpse->client)
 	{
 		VectorCopy(corpse->client->ps.velocity, cur);
@@ -3156,29 +3202,47 @@ void G_CorpseTouchPush(gentity_t* corpse)
 	{
 		BG_EvaluateTrajectoryDelta(&corpse->s.pos, level.time, cur);
 	}
-	num = trap->EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+	num = trap->EntitiesInBox(look_mins, look_maxs, touch, MAX_GENTITIES);
 	for (i = 0; i < num; i++)
 	{
 		gentity_t* other = &g_entities[touch[i]];
 		vec3_t move = { 0 }, push = { 0 };
-		float speed = 0.0f;
+		float speed = 0.0f, along = 0.6f; // (of his speed the body gets)
 
-		if (other == corpse || !other->client || other->health <= 0)
+		if (other == corpse)
 		{
 			continue;
 		}
-		VectorSet(move, other->client->ps.velocity[0], other->client->ps.velocity[1], 0.0f);
+		if (other->client && other->health > 0)
+		{
+			if (other->r.absmin[0] > maxs[0] || other->r.absmin[1] > maxs[1] || other->r.absmin[2] > maxs[2]
+				|| other->r.absmax[0] < mins[0] || other->r.absmax[1] < mins[1] || other->r.absmax[2] < mins[2])
+			{
+				continue; // (not at it: only a crate is looked for further out)
+			}
+			VectorSet(move, other->client->ps.velocity[0], other->client->ps.velocity[1], 0.0f);
+		}
+		else if (G_CorpseThingAhead(other, mins, maxs, corpse, move))
+		{
+			along = 1.1f;
+		}
+		else
+		{
+			continue;
+		}
 		speed = VectorLength(move);
 		if (speed < 60.0f)
 		{
 			continue;
 		}
-		if ((cur[0] * move[0] + cur[1] * move[1]) / speed >= speed * 0.6f)
+		if ((cur[0] * move[0] + cur[1] * move[1]) / speed >= speed * along)
 		{
 			continue; // already going along with him
 		}
-		VectorScale(move, 0.6f, push);
-		push[2] = 60.0f;
+		VectorScale(move, along, push);
+		// a crate's push: a body on the floor slides over it. (Lifted off it, as for one who walks into it, it is on the floor
+		// again in the same pmove - and a landing stops it dead, PM_CrashLand: it did not move by a hair.)
+		push[2] = !other->client && corpse->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE ? 0.0f : 60.0f;
 		G_PushCorpse(corpse, push);
 		corpse->corpseTouchTime = level.time + 100;
 		return;
