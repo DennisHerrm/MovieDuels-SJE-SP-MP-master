@@ -27,6 +27,7 @@ Runs on the game's thread (one job system without threads): it is small - tens o
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 
 #include <cmath>
 #include <cstdarg>
@@ -110,10 +111,18 @@ namespace
 	std::mutex s_contactLock;
 	std::vector<mdPhysContact_t> s_contacts;
 
+	bool InnerEdgeContact(const JPH::Body& one, const JPH::Body& two, JPH::RVec3Arg base, const JPH::CollideShapeResult& hit);
+
 	// the hits: every contact that begins, with how fast the two came together there
 	class Contacts final : public JPH::ContactListener
 	{
 	public:
+		JPH::ValidateResult OnContactValidate(const JPH::Body& one, const JPH::Body& two, const JPH::RVec3Arg base,
+			const JPH::CollideShapeResult& hit) override
+		{
+			return InnerEdgeContact(one, two, base, hit) ? JPH::ValidateResult::RejectContact : JPH::ValidateResult::AcceptContact;
+		}
+
 		void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
 		{
 			if (a.IsStatic() && b.IsStatic() || manifold.mRelativeContactPointsOn1.empty())
@@ -193,6 +202,7 @@ namespace
 	std::vector<BspBrush> s_brushes;
 	std::vector<BspModel> s_models;
 	std::vector<BspPatch> s_patches; // the solid ones
+	std::vector<float> s_brushBounds; // by brush: the box round it (lo xyz, hi xyz, units) - the world model's solid ones
 	int s_solidContents = 0;
 
 	JPH::BodyInterface& Bodies()
@@ -575,11 +585,19 @@ namespace
 			{
 				continue;
 			}
+			// (each part knows its brush: InnerEdgeContact)
+			const JPH::uint32 tag = static_cast<JPH::uint32>(b + 1);
+			float* bounds = model == 0 && b * 6 + 6 <= static_cast<int>(s_brushBounds.size()) ? &s_brushBounds[b * 6] : nullptr;
 			JPH::Vec3 middle, half;
 			if (BrushBox(s_brushes[b], middle, half) && half.ReduceMin() > 0.005f)
 			{
-				compound.AddShape(middle, JPH::Quat::sIdentity(), new JPH::BoxShape(half, 0.005f));
+				compound.AddShape(middle, JPH::Quat::sIdentity(), new JPH::BoxShape(half, 0.005f), tag);
 				(*taken)++;
+				for (int i = 0; bounds && i < 3; i++)
+				{
+					bounds[i] = (middle[i] - half[i]) * M2U;
+					bounds[i + 3] = (middle[i] + half[i]) * M2U;
+				}
 				continue;
 			}
 			if (!BrushCorners(s_brushes[b], corners))
@@ -592,8 +610,16 @@ namespace
 			{
 				continue;
 			}
-			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
+			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get(), tag);
 			(*taken)++;
+			for (const JPH::Vec3& corner : corners)
+			{
+				for (int i = 0; bounds && i < 3; i++)
+				{
+					bounds[i] = corner[i] * M2U < bounds[i] ? corner[i] * M2U : bounds[i];
+					bounds[i + 3] = corner[i] * M2U > bounds[i + 3] ? corner[i] * M2U : bounds[i + 3];
+				}
+			}
 		}
 		*curves = AddModelPatches(model, compound);
 		if (*taken == 0 && *curves == 0)
@@ -607,6 +633,111 @@ namespace
 			return nullptr;
 		}
 		return made.Get();
+	}
+
+	// is 'p' (units) inside a solid brush of the world, at least 'margin' in from its faces?
+	bool InWorldSolid(const double p[3], const double margin)
+	{
+		if (s_models.empty())
+		{
+			return false;
+		}
+		const BspModel& m = s_models[0];
+		for (int b = m.firstBrush; b < m.firstBrush + m.numBrushes && b * 6 + 6 <= static_cast<int>(s_brushBounds.size()); b++)
+		{
+			const float* bounds = &s_brushBounds[b * 6];
+			if (b < 0 || p[0] < bounds[0] || p[1] < bounds[1] || p[2] < bounds[2] || p[0] > bounds[3] || p[1] > bounds[4] || p[2] > bounds[5]
+				|| !(s_brushes[b].contents & s_solidContents))
+			{
+				continue;
+			}
+			bool inside = true;
+			for (int s = s_brushes[b].firstSide; s < s_brushes[b].firstSide + s_brushes[b].numSides && inside; s++)
+			{
+				const int plane = s >= 0 && s < static_cast<int>(s_sidePlanes.size()) ? s_sidePlanes[s] : -1;
+				if (plane < 0 || plane >= static_cast<int>(s_planes.size()))
+				{
+					inside = false;
+					break;
+				}
+				const BspPlane& pl = s_planes[plane];
+				inside = pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2] - pl.dist <= -margin;
+			}
+			if (inside)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// A body against the map, at an edge where two of the map's brushes meet flush (two pieces of floor, of a wall): not a
+	// real edge. A crate resting on the floor is in it by a little (the penetration slop); sliding from one piece onto the
+	// next it met the next one's top edge, and that contact pushed it back and up - it tipped over on flat floor (hangar,
+	// y 396: upright at 300 / s). Jolt's own remedy (mEnhancedInternalEdgeRemoval) needs the two to share their corners,
+	// which brushes seldom do. So: a contact at an edge of a brush (square on none of its faces) is left out when, just
+	// past one face of that edge and just in from the other, the map is solid still - the edge is inside its surface.
+	bool InnerEdgeContact(const JPH::Body& one, const JPH::Body& two, const JPH::RVec3Arg base, const JPH::CollideShapeResult& hit)
+	{
+		(void)one;
+		if (two.GetID() != s_mapBody || two.GetShape()->GetSubType() != JPH::EShapeSubType::StaticCompound)
+		{
+			return false; // (body 2 is the one that moves least: the map, when it is in the pair)
+		}
+		const JPH::StaticCompoundShape* map = static_cast<const JPH::StaticCompoundShape*>(two.GetShape());
+		JPH::SubShapeID rest;
+		const JPH::uint part = map->GetSubShapeIndexFromID(hit.mSubShapeID2, rest);
+		const int brush = static_cast<int>(map->GetCompoundUserData(part)) - 1;
+		if (brush < 0 || brush >= static_cast<int>(s_brushes.size()) || hit.mPenetrationAxis.LengthSq() < 1.0e-12f)
+		{
+			return false; // (a curved surface)
+		}
+		const JPH::Vec3 normal = -hit.mPenetrationAxis.Normalized(); // (from the map to the body)
+		const JPH::RVec3 at = base + hit.mContactPointOn2;
+		const double p[3] = { at.GetX() * M2U, at.GetY() * M2U, at.GetZ() * M2U };
+		const BspPlane* through[8]; // the brush's faces the point is on
+		int count = 0;
+		for (int s = s_brushes[brush].firstSide; s < s_brushes[brush].firstSide + s_brushes[brush].numSides; s++)
+		{
+			const int plane = s >= 0 && s < static_cast<int>(s_sidePlanes.size()) ? s_sidePlanes[s] : -1;
+			if (plane < 0 || plane >= static_cast<int>(s_planes.size()))
+			{
+				return false;
+			}
+			const BspPlane& pl = s_planes[plane];
+			if (fabs(pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2] - pl.dist) > 0.5)
+			{
+				continue;
+			}
+			if (pl.normal[0] * normal.GetX() + pl.normal[1] * normal.GetY() + pl.normal[2] * normal.GetZ() > 0.998)
+			{
+				return false; // square on a face: a real contact
+			}
+			if (count < 8)
+			{
+				through[count++] = &pl;
+			}
+		}
+		for (int a = 0; a < count; a++)
+		{
+			for (int b = 0; b < count; b++)
+			{
+				if (a == b)
+				{
+					continue;
+				}
+				double q[3];
+				for (int i = 0; i < 3; i++)
+				{
+					q[i] = p[i] + through[b]->normal[i] - through[a]->normal[i]; // (a unit past face b, a unit in from face a)
+				}
+				if (InWorldSolid(q, 0.25))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	void RemoveBody(Body& body)
@@ -709,6 +840,7 @@ void MDP_ClearAll(void)
 	s_brushes.clear();
 	s_models.clear();
 	s_patches.clear();
+	s_brushBounds.clear();
 	std::lock_guard<std::mutex> lock(s_contactLock);
 	s_contacts.clear();
 }
@@ -822,6 +954,15 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	}
 	s_imp->FreeFile(buffer);
 
+	s_brushBounds.assign(static_cast<size_t>(num_brushes) * 6, 0.0f);
+	for (int b = 0; b < num_brushes; b++)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			s_brushBounds[b * 6 + i] = 1.0e30f; // (none: ModelShape fills those of the world)
+			s_brushBounds[b * 6 + 3 + i] = -1.0e30f;
+		}
+	}
 	int taken = 0, curves = 0;
 	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, &curves);
 	if (!shape)
