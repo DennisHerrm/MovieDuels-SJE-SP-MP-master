@@ -155,6 +155,15 @@ namespace
 				s_contacts.push_back(c);
 			}
 		}
+
+		// A contact that goes on rests: it does not bounce, only a new one does. (Jolt deciding on a bounce takes back the push
+		// the step's forces gave, not the turn: the weight of one who stood off a crate's middle turned its corner under him
+		// into the floor faster than the bounce limit every step, the corner bounced and the crate tipped up at the side he
+		// stood on, 2 degrees a second, into his feet - DH 2026-12-11: "die kiste shaked auch wenn ich so auf ihr stehe".)
+		void OnContactPersisted(const JPH::Body&, const JPH::Body&, const JPH::ContactManifold&, JPH::ContactSettings& settings) override
+		{
+			settings.mCombinedRestitution = 0.0f;
+		}
 	};
 
 	// the map as read from its .bsp
