@@ -18548,7 +18548,7 @@ static qboolean CG_NPCOnePieceModel(centity_t* cent)
 	VectorCopy(cent->lerpOrigin, ent.oldorigin);
 	VectorCopy(cent->lerpOrigin, ent.lightingOrigin);
 	ent.renderfx = RF_LIGHTING_ORIGIN;
-	if (cent->currentState.number == CG_ViewEntityNum())
+	if (CG_ViewEntityNum() && cent->currentState.number == CG_ViewEntityNum()) // (0 = none)
 	{
 		// this client looks through it (ps.viewEntity): its model would be right in front of its own eyes
 		ent.renderfx |= RF_THIRD_PERSON; // only draw in mirrors
@@ -25018,7 +25018,7 @@ void CG_Player(centity_t* cent)
 			}
 		}
 	}
-	else if (cent->currentState.number == CG_ViewEntityNum())
+	else if (CG_ViewEntityNum() && cent->currentState.number == CG_ViewEntityNum()) // (0 = none)
 	{
 		// the droid this client looks through (ps.viewEntity): its model would be right in front of its own eyes
 		renderfx = RF_THIRD_PERSON; // only draw in mirrors

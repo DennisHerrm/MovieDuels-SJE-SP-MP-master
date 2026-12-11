@@ -7802,9 +7802,11 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		{
 			if (saber_hit_wall)
 			{
-				// Bounce on wall if allowed
+				// Bounce on wall if allowed - a floor does not bounce (as SP: a swing into the floor goes on as when the
+				// bounce is off)
 				if ((hasBounceFlag || cvarBounce == 1) &&
-					(inAttackPure || isJumpMove))
+					(inAttackPure || isJumpMove) &&
+					(tr.startsolid || tr.plane.normal[2] < MIN_WALK_NORMAL))
 				{
 					WP_SaberBounceOnWallSound(self, rSaberNum, rBladeNum);
 					self->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;

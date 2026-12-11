@@ -1517,7 +1517,7 @@ static void CG_General(centity_t* cent)
 		return;
 	}
 
-	if (s1->number == CG_ViewEntityNum())
+	if (CG_ViewEntityNum() && s1->number == CG_ViewEntityNum()) // (0 = none)
 	{
 		// this client looks through it (ps.viewEntity, a security camera): its model would be around its own eyes.
 		// (SP's game hides the camera meanwhile; here the other players still see it.)

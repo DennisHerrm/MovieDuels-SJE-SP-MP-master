@@ -1613,21 +1613,52 @@ static void CG_Pazaak_f(void)
 	trap->SendConsoleCommand(buf);
 }
 
+// A centre print that is one whole StringEd key after a single '@' - SP's way ("cp @SP_INGAME_YOU_TOOK_SUPPLY_KEY" from
+// the game, an ICARUS print "@<MAP>_<REF>" the engine sends as "cp", a map's target_print): looked up as SP does
+// (cg_text.cpp CG_CenterPrint). MP's own "@@@<ref>" inside a text stays CG_CheckSVStringEdRef's. A key no string file
+// has is shown as it is, as in SP (DH 2026-12-10: "@SP_INGAME_TOOK_IMPERIAL_GOODIE_KEY" came on screen as it was)
+static qboolean CG_CenterPrintKey(const char* str, char* out, const int outSize)
+{
+	char key[256];
+	int len;
+
+	if (!str || str[0] != '@' || str[1] == '@' || !str[1])
+	{
+		return qfalse;
+	}
+	Q_strncpyz(key, str + 1, sizeof key);
+	len = (int)strlen(key);
+	while (len > 0 && (key[len - 1] == '\n' || key[len - 1] == '\r' || key[len - 1] == ' '))
+	{
+		key[--len] = '\0'; // ("centersay @KEY" and other senders put a line end after it)
+	}
+	if (!len || !trap->SE_GetStringTextString(key, out, outSize) || !out[0])
+	{
+		Com_Printf(S_COLOR_YELLOW "centre print: no string for '%s'\n", str);
+		Q_strncpyz(out, str, outSize);
+	}
+	return qtrue;
+}
+
 static void CG_CenterPrint_f(void) {
 	char strEd[MAX_STRINGED_SV_STRING] = { 0 };
 
-	CG_CheckSVStringEdRef(strEd, CG_Argv(1));
+	if (!CG_CenterPrintKey(CG_Argv(1), strEd, sizeof strEd))
+	{
+		CG_CheckSVStringEdRef(strEd, CG_Argv(1));
+	}
 	CG_CenterPrint(strEd, SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH);
 }
 
 static void CG_CenterPrintSE_f(void) {
 	char strEd[MAX_STRINGED_SV_STRING] = { 0 };
-	char* x = (char*)CG_Argv(1);
+	const char* x = CG_Argv(1);
 
-	if (x[0] == '@')
-		x++;
-
-	trap->SE_GetStringTextString(x, strEd, MAX_STRINGED_SV_STRING);
+	if (!CG_CenterPrintKey(x, strEd, sizeof strEd)
+		&& (!trap->SE_GetStringTextString(x[0] == '@' ? x + 1 : x, strEd, sizeof strEd) || !strEd[0]))
+	{
+		Q_strncpyz(strEd, x, sizeof strEd); // (a key no string file has: shown as it is, not as "??")
+	}
 	CG_CenterPrint(strEd, SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH);
 }
 
