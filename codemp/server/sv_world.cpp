@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "ghoul2/ghoul2_shared.h"
 #include "qcommon/cm_public.h"
+#include "qcommon/q_turnedbox.h"
 
 /*
 ================
@@ -519,19 +520,29 @@ void SV_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 	}
 
 	// might intersect, so do an exact clip
-	const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
-
-	const float* origin = touch->r.currentOrigin;
-	const float* angles = touch->r.currentAngles;
-
-	if (!touch->r.bmodel)
+	turnedBox_t turned;
+	if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
+		touch->s.userVec2))
 	{
-		angles = vec3_origin; // boxes don't rotate
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		TB_Trace(trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, contentmask);
 	}
+	else
+	{
+		const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
 
-	CM_TransformedBoxTrace(trace, start, end,
-		mins, maxs, clip_handle, contentmask,
-		origin, angles, capsule);
+		const float* origin = touch->r.currentOrigin;
+		const float* angles = touch->r.currentAngles;
+
+		if (!touch->r.bmodel)
+		{
+			angles = vec3_origin; // boxes don't rotate
+		}
+
+		CM_TransformedBoxTrace(trace, start, end,
+			mins, maxs, clip_handle, contentmask,
+			origin, angles, capsule);
+	}
 
 	if (trace->fraction < 1)
 	{
@@ -645,19 +656,30 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		}
 
 		// might intersect, so do an exact clip
-		const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
-
-		float* origin = touch->r.currentOrigin;
-		float* angles = touch->r.currentAngles;
-
-		if (!touch->r.bmodel)
+		turnedBox_t turned;
+		if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
+			touch->s.userVec2))
 		{
-			angles = vec3_origin; // boxes don't rotate
+			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+			Com_Memset(&trace, 0, sizeof trace);
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, clip->contentmask);
 		}
+		else
+		{
+			const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
 
-		CM_TransformedBoxTrace(&trace, clip->start, clip->end,
-			clip->mins, clip->maxs, clip_handle, clip->contentmask,
-			origin, angles, clip->capsule);
+			float* origin = touch->r.currentOrigin;
+			float* angles = touch->r.currentAngles;
+
+			if (!touch->r.bmodel)
+			{
+				angles = vec3_origin; // boxes don't rotate
+			}
+
+			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
+				clip->mins, clip->maxs, clip_handle, clip->contentmask,
+				origin, angles, clip->capsule);
+		}
 
 		if (clip->traceFlags & G2TRFLAG_DOGHOULTRACE)
 		{
@@ -957,6 +979,16 @@ int SV_PointContents(const vec3_t p, const int pass_entity_num)
 			continue;
 		}
 		const sharedEntity_t* hit = SV_GentityNum(touch[i]);
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		turnedBox_t turned;
+		if (!hit->r.bmodel && TB_Make(&turned, hit->r.currentOrigin, hit->r.mins, hit->r.maxs, hit->s.userVec1, hit->s.userVec2))
+		{
+			if (TB_Inside(&turned, p))
+			{
+				contents |= CONTENTS_BODY; // (as a box entity's: CM_TempBoxModel)
+			}
+			continue;
+		}
 		// might intersect, so do an exact clip
 		const clipHandle_t clip_handle = SV_clip_handleForEntity(hit);
 

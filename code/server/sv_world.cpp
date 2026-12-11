@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../server/exe_headers.h"
 #include "../qcommon/cm_local.h"
+#include "qcommon/q_turnedbox.h"
 
 /*
 Ghoul2 Insert Start
@@ -700,28 +701,39 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		// --------------------------------------------------------------------
 		// Exact box trace against this entity
 		// --------------------------------------------------------------------
-		const clipHandle_t clip_handle = SV_ClipHandleForEntity(touch);
-
-		const float* origin = touch->currentOrigin;
-		const float* angles = touch->currentAngles;
-
-		// Non-bmodels do not rotate
-		if (touch->bmodel == qfalse)
+		turnedBox_t turned;
+		if (touch->bmodel == qfalse && TB_Make(&turned, touch->currentOrigin, touch->mins, touch->maxs, touch->s.userVec1,
+			touch->s.userVec2))
 		{
-			angles = vec3_origin;
+			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+			trace = trace_t();
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, clip->contentmask);
 		}
+		else
+		{
+			const clipHandle_t clip_handle = SV_ClipHandleForEntity(touch);
+
+			const float* origin = touch->currentOrigin;
+			const float* angles = touch->currentAngles;
+
+			// Non-bmodels do not rotate
+			if (touch->bmodel == qfalse)
+			{
+				angles = vec3_origin;
+			}
 
 #ifdef __MACOS__
-		CM_TransformedBoxTrace(&trace, (float*)clip->start, (float*)clip->end,
-			(float*)clip->mins, (float*)clip->maxs,
-			clip_handle, clip->contentmask,
-			origin, angles);
+			CM_TransformedBoxTrace(&trace, (float*)clip->start, (float*)clip->end,
+				(float*)clip->mins, (float*)clip->maxs,
+				clip_handle, clip->contentmask,
+				origin, angles);
 #else
-		CM_TransformedBoxTrace(&trace, clip->start, clip->end,
-			clip->mins, clip->maxs,
-			clip_handle, clip->contentmask,
-			origin, angles);
+			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
+				clip->mins, clip->maxs,
+				clip_handle, clip->contentmask,
+				origin, angles);
 #endif
+		}
 
 		old_trace = clip->trace;
 
@@ -1032,6 +1044,17 @@ int SV_PointContents(const vec3_t p, const int passEntityNum)
 		// Skip the pass entity
 		if (hit->s.number == passEntityNum)
 		{
+			continue;
+		}
+
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		turnedBox_t turned;
+		if (hit->bmodel == qfalse && TB_Make(&turned, hit->currentOrigin, hit->mins, hit->maxs, hit->s.userVec1, hit->s.userVec2))
+		{
+			if (TB_Inside(&turned, p))
+			{
+				contents |= CONTENTS_BODY; // (as a box entity's: CM_TempBoxModel)
+			}
 			continue;
 		}
 

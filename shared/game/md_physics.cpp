@@ -186,6 +186,7 @@ namespace
 		JPH::Quat look; // how the entity was drawn when the body was made unturned (a crate the map turned by its yaw)
 		bool dynamic;
 		float mass; // (a box: what it weighs)
+		float half[3]; // a box: half its length, width, height, in units (0: no box - a brush model)
 	};
 
 	bool s_started = false;
@@ -1053,6 +1054,7 @@ int MDP_AddBox(const int ent, const float origin[3], const float angles[3], cons
 			half[i] = 0.01f; // (a flat thing is a thin box)
 		}
 		smallest = half[i] < smallest ? half[i] : smallest;
+		body.half[i] = half[i] * M2U;
 	}
 	body.local = JPH::Vec3(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
 	const float rounding = smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f;
@@ -1099,6 +1101,7 @@ int MDP_AddBrushModel(const int ent, const int model, const float origin[3], con
 	}
 	body.local = JPH::Vec3::sZero();
 	body.look = JPH::Quat::sIdentity();
+	body.half[0] = body.half[1] = body.half[2] = 0.0f;
 	const JPH::Quat turn = TurnOf(angles);
 	JPH::BodyCreationSettings settings(shape, Metres(origin), turn, JPH::EMotionType::Kinematic, LAYER_MOVING);
 	settings.mFriction = 0.7f;
@@ -1223,6 +1226,21 @@ void MDP_GetBounds(const int ent, float mins[3], float maxs[3])
 		mins[i] = box.mMin[i] * M2U - origin[i];
 		maxs[i] = box.mMax[i] * M2U - origin[i];
 	}
+}
+
+int MDP_GetBox(const int ent, float half[3], float angles[3])
+{
+	if (!Valid(ent) || s_bodies[ent].half[0] <= 0.0f)
+	{
+		return 0;
+	}
+	const Body& body = s_bodies[ent];
+	AnglesOf(Bodies().GetRotation(body.id), angles); // (its own turn: not the drawn one, which has the map's look in it)
+	for (int i = 0; i < 3; i++)
+	{
+		half[i] = body.half[i];
+	}
+	return 1;
 }
 
 void MDP_GetCentre(const int ent, float centre[3])

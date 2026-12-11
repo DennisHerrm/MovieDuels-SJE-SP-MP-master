@@ -1414,11 +1414,11 @@ g_thingPhysics 2 (DH 2026-12-10): the things as rigid bodies (shared/game/md_phy
 over, rolls, lies aslant, stacks. The physics world has the map's solid brushes as ground and walls; every other solid
 entity - players, NPCs, lifts, doors, the crates nobody has touched yet - is kept in it as an obstacle that goes where
 the game puts it (and pushes what is in its way). A thing that is taken, pushed, pulled or hit becomes a body the
-physics moves; the entity shows where it is and how it is turned. The engine still lets players and traces meet an
-entity as an upright box: as a crate turns, that box is the one round it as it lies. The clients predict their moves
-against the box packed in s.solid, which is as wide as long round the origin: so a body's box goes to them as it is,
-in s.origin2 (mins) and s.angles2 (maxs) - cg_predict.c CG_ThingBox. Pick-up items keep the rules above (they are no
-obstacle to anyone).
+physics moves; the entity shows where it is and how it is turned. It is linked and found by the upright box round it as it
+lies (r.mins / r.maxs); players and traces meet its box as it lies, turned (s.userVec1: its angles, s.userVec2: half its
+size - qcommon/q_turnedbox.h, the server's and the clients' traces). The clients get the upright box as it is, too (the one
+packed in s.solid is as wide as long round the origin): in s.origin2 (mins) and s.angles2 (maxs) - cg_predict.c
+CG_ThingBox. Pick-up items keep the rules above (they are no obstacle to anyone).
 ---------------------------------------------------------------------------
 */
 
@@ -1496,6 +1496,8 @@ static void Jolt_Forget(const int n)
 		VectorClear(g_entities[n].s.origin2); // (its box as it lay: no more)
 		VectorClear(g_entities[n].s.angles2);
 	}
+	VectorClear(g_entities[n].s.userVec1); // (traced upright again - Jolt_Run)
+	VectorClear(g_entities[n].s.userVec2);
 	if (s_jolt[n].kind != JOLT_NONE)
 	{
 		MDP_Remove(n);
@@ -1539,6 +1541,12 @@ static void Jolt_Obstacles(const float frame)
 		if (m->kind == JOLT_THING)
 		{
 			continue; // (Jolt_Run)
+		}
+		if (e->s.userVec2[0] != 0.0f)
+		{
+			// no body: traced upright, as its body is
+			VectorClear(e->s.userVec1);
+			VectorClear(e->s.userVec2);
 		}
 		t = e->inuse ? Thing_Get(e) : NULL;
 		if (t && e->s.eType != ET_ITEM)
@@ -1954,6 +1962,50 @@ static qboolean Jolt_AimedPush(const gentity_t* ent, thing_t* t)
 	return qtrue;
 }
 
+// Who a body moved into - its top rising under his feet as it tips, a low one sliding in under them (his body in the physics
+// starts THING_FEET_FREE over his feet) - is put up onto it, as a lift takes who stands on it: he stood in it, could not
+// move and did not fall (DH 2026-12-11: "wenn Kiste auf Kiste steht und ich drauf stehe dann stuck ich"). Not by more than
+// a step: one it went deeper into stays as he is.
+static void Jolt_LiftOut(const gentity_t* ent)
+{
+	int entity_list[32];
+	vec3_t box_min = { 0 }, box_max = { 0 };
+	int i = 0, e = 0, num = 0;
+	for (i = 0; i < 3; i++)
+	{
+		box_min[i] = ent->r.currentOrigin[i] + ent->r.mins[i] - 1.0f;
+		box_max[i] = ent->r.currentOrigin[i] + ent->r.maxs[i] + 1.0f;
+	}
+	num = trap->EntitiesInBox(box_min, box_max, entity_list, 32);
+	for (e = 0; e < num; e++)
+	{
+		gentity_t* who = &g_entities[entity_list[e]];
+		trace_t tr = { 0 };
+		vec3_t above = { 0 };
+		int mask = 0;
+		if (who == ent || !who->inuse || !who->client || who->health <= 0)
+		{
+			continue;
+		}
+		mask = who->clipmask ? who->clipmask : MASK_PLAYERSOLID;
+		trap->Trace(&tr, who->r.currentOrigin, who->r.mins, who->r.maxs, who->r.currentOrigin, who->s.number, mask, qfalse, 0, 0);
+		if (!tr.startsolid || tr.entityNum != ent->s.number)
+		{
+			continue; // (not in it)
+		}
+		VectorCopy(who->r.currentOrigin, above);
+		above[2] += STEPSIZE;
+		trap->Trace(&tr, above, who->r.mins, who->r.maxs, who->r.currentOrigin, who->s.number, mask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f)
+		{
+			continue; // (no room over him, or in it deeper than a step)
+		}
+		VectorCopy(tr.endpos, who->client->ps.origin);
+		VectorCopy(tr.endpos, who->r.currentOrigin);
+		trap->LinkEntity((sharedEntity_t*)who);
+	}
+}
+
 // one server frame of a thing that is a body. qtrue: done here
 static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 {
@@ -2089,6 +2141,14 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 	VectorCopy(maxs, ent->r.maxs);
 	VectorCopy(mins, ent->s.origin2);
 	VectorCopy(maxs, ent->s.angles2);
+	// and its box as it lies, for the traces of the server and of the clients' prediction (qcommon/q_turnedbox.h): who
+	// stands on it stands on its top aslant, not on the upright box round it - that grew over his feet when it tipped by a
+	// hair, and he stuck in it
+	if (!MDP_GetBox(n, ent->s.userVec2, ent->s.userVec1))
+	{
+		VectorClear(ent->s.userVec1);
+		VectorClear(ent->s.userVec2);
+	}
 	t->awake = holder || MDP_Awake(n) ? qtrue : qfalse;
 	VectorCopy(vel, t->vel);
 	if (t->awake)
@@ -2116,6 +2176,10 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 	if (ent->r.linked)
 	{
 		trap->LinkEntity((sharedEntity_t*)ent);
+		if (t->awake)
+		{
+			Jolt_LiftOut(ent);
+		}
 	}
 	Thing_ModelScript(ent);
 	return qtrue;

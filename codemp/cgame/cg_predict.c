@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // It also handles local physics interaction, like fragments bouncing off walls
 
 #include "cg_local.h"
+#include "qcommon/q_turnedbox.h"
 
 static pmove_t cg_pmove;
 
@@ -308,6 +309,8 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 	{
 		vec3_t angles = { 0 };
 		vec3_t origin = { 0 };
+		turnedBox_t turned;
+		qboolean is_turned = qfalse;
 		cent = cg_solidEntities[i];
 		ent = &cent->currentState;
 
@@ -343,7 +346,11 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 			bmaxs[0] = bmaxs[1] = x;
 			bmins[2] = -zd;
 			bmaxs[2] = zu;
-			CG_ThingBox(ent, bmins, bmaxs); // (a crate lying aslant: its own box)
+			if (CG_ThingBox(ent, bmins, bmaxs)) // (a crate lying aslant: its own box)
+			{
+				// and that box as it lies, as the server traces it (qcommon/q_turnedbox.h)
+				is_turned = TB_Make(&turned, cent->lerpOrigin, bmins, bmaxs, ent->userVec1, ent->userVec2);
+			}
 
 			if (ent->eType == ET_NPC && ent->NPC_class == CLASS_VEHICLE &&
 				cent->m_pVehicle)
@@ -373,7 +380,15 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 			VectorCopy(cent->lerpOrigin, origin);
 		}
 
-		trap->CM_TransformedTrace(&trace, start, end, mins, maxs, cmodel, mask, origin, angles, 0);
+		if (is_turned)
+		{
+			memset(&trace, 0, sizeof trace);
+			TB_Trace(&trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, mask);
+		}
+		else
+		{
+			trap->CM_TransformedTrace(&trace, start, end, mins, maxs, cmodel, mask, origin, angles, 0);
+		}
 		trace.entityNum = trace.fraction != 1.0 ? ent->number : ENTITYNUM_NONE;
 
 		if (g2_check || ignored && ignored->currentState.m_iVehicleNum)

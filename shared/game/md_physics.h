@@ -61,6 +61,9 @@ void MDP_Teleport(int ent, const float origin[3], const float angles[3]);
 void MDP_Get(int ent, float origin[3], float angles[3], float vel[3]); // (any but origin may be 0)
 void MDP_GetBounds(int ent, float mins[3], float maxs[3]); // the box round it as it lies, around its origin
 void MDP_GetCentre(int ent, float centre[3]);
+// a box's own size and turn: half its length, width, height (units) and its angles as it lies - without the look the map gave
+// it (MDP_Get's angles are how it is drawn). 0: no box. Its middle is the middle of MDP_GetBounds' box.
+int MDP_GetBox(int ent, float half[3], float angles[3]);
 float MDP_Mass(int ent); // what a body the physics moves weighs (kg; 0: none)
 int MDP_Awake(int ent);
 void MDP_Wake(int ent);
