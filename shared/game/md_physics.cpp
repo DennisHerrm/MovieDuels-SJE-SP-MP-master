@@ -1215,6 +1215,11 @@ void MDP_AddVelocity(const int ent, const float vel[3])
 	}
 }
 
+float MDP_Mass(const int ent)
+{
+	return Valid(ent) && s_bodies[ent].dynamic ? s_bodies[ent].mass : 0.0f;
+}
+
 void MDP_Kick(const int ent, const float dv[3], const float point[3])
 {
 	if (!Valid(ent) || !s_bodies[ent].dynamic)

@@ -53,8 +53,10 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_HOLD_PULL 8.0f // 1 / s: how fast a held thing goes to its place
 #define THING_HOLD_SPEED 500.0f
 #define THING_HOLD_ACCEL 5000.0f // g_thingPhysics 2: units / s^2 - the most a hand changes a held thing's speed
-#define THING_STAND_WEIGHT 80.0f // g_thingPhysics 2: what one who stands on a thing weighs (a person; a crate the map lets
-// fall, as big as the hangar's, weighs about 100)
+#define THING_STAND_WEIGHT 80.0f // g_thingPhysics 2: what one who stands on a thing weighs (kg: a person)
+#define THING_DENSITY 20.0f // g_thingPhysics 2: kg a cubic metre of a thing's box weighs - the hangar's crate (48 x 48 x 64
+// units: 1.2 x 1.2 x 1.6 m) 48 kg, as an empty wooden crate that size
+#define THING_LEAST_MASS 2.0f
 #define THING_MAX_SPEED 1500.0f
 #define THING_LIFT 48.0f // levels 1 and 2: this far over where it lay (single player's forceGripOrg)
 #define THING_CARRY_MIN 128.0f // level 3: carried no nearer to the hand than this, and no further than that
@@ -141,6 +143,21 @@ static float Thing_Mass(const gentity_t* ent)
 		return 20.0f;
 	}
 	return ent->mass < 20.0f ? 20.0f : ent->mass;
+}
+
+// g_thingPhysics 2: what a thing weighs in the physics - by the size of its box, so two alike weigh alike and a big one more
+// than a small one. (The game's mass goes by kind and stays what pushes, throws and the wind go by.)
+static float Thing_BodyMass(const gentity_t* ent)
+{
+	const float metres = 0.0254f; // (a unit)
+	float volume = 1.0f, mass = 0.0f;
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		volume *= (ent->r.maxs[i] - ent->r.mins[i]) * metres;
+	}
+	mass = THING_DENSITY * volume;
+	return mass > THING_LEAST_MASS ? mass : THING_LEAST_MASS;
 }
 
 void G_ThingMiddle(const gentity_t* ent, vec3_t middle)
@@ -1649,6 +1666,7 @@ static void Jolt_Weights(const float frame)
 		const thing_t* t = NULL;
 		vec3_t point = { 0 }, down = { 0 };
 		int under = 0;
+		float mass = 0.0f;
 		if (!e->inuse || !e->client || e->health <= 0)
 		{
 			continue;
@@ -1673,7 +1691,12 @@ static void Jolt_Weights(const float frame)
 			point[i] = a < b ? 0.5f * (a + b) : 0.5f * (its_low + its_high);
 		}
 		point[2] = e->r.currentOrigin[2] + e->r.mins[2];
-		down[2] = -THING_STAND_WEIGHT / Thing_Mass(thing) * g_gravity.value * frame;
+		mass = MDP_Mass(under);
+		if (mass <= 0.0f)
+		{
+			continue;
+		}
+		down[2] = -THING_STAND_WEIGHT * g_gravity.value * frame / mass;
 		MDP_Kick(under, down, point);
 	}
 }
@@ -1727,7 +1750,7 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 		// from now on the physics moves it (an obstacle until now - with the mass the claim gave it now - or not in it
 		// yet); what the map put on it is woken too, or it would hang in the air when this one goes
 		MDP_Remove(n);
-		if (!MDP_AddBox(n, ent->r.currentOrigin, ent->r.currentAngles, ent->r.mins, ent->r.maxs, Thing_Mass(ent), 1))
+		if (!MDP_AddBox(n, ent->r.currentOrigin, ent->r.currentAngles, ent->r.mins, ent->r.maxs, Thing_BodyMass(ent), 1))
 		{
 			m->kind = JOLT_NONE;
 			return qfalse;
