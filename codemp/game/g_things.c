@@ -57,6 +57,9 @@ extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 #define THING_DENSITY 20.0f // g_thingPhysics 2: kg a cubic metre of a thing's box weighs - the hangar's crate (48 x 48 x 64
 // units: 1.2 x 1.2 x 1.6 m) 48 kg, as an empty wooden crate that size
 #define THING_LEAST_MASS 2.0f
+#define THING_PUSH_GRIP 0.6f // g_thingPhysics 2: walking into a thing one pushes it with at most this times his weight (what
+// his soles hold on the floor): the hangar's crate slides off slowly, two stacked do not move
+#define THING_PUSH_WALK 120.0f // g_thingPhysics 2: units / s - pushing a thing one walks, no faster (3 m/s)
 #define THING_MAX_SPEED 1500.0f
 #define THING_LIFT 48.0f // levels 1 and 2: this far over where it lay (single player's forceGripOrg)
 #define THING_CARRY_MIN 128.0f // level 3: carried no nearer to the hand than this, and no further than that
@@ -1701,6 +1704,126 @@ static void Jolt_Weights(const float frame)
 	}
 }
 
+// Who walks into a thing pushes it, as a person can: with at most THING_PUSH_GRIP times his weight, at his hips, and no faster
+// than he walks. (The game stops him at the thing's box and his body in the physics never touches it: he stood at a crate as
+// at a wall - DH 2026-12-11.) Players and bots only: an NPC on his way does not shove the map's crates about. A crate the map
+// put down becomes a body when he leans on it.
+static void Jolt_Pushes(const float frame)
+{
+	int n = 0;
+	if (frame <= 0.0f)
+	{
+		return;
+	}
+	for (n = 0; n < MAX_CLIENTS && n < level.num_entities; n++)
+	{
+		const gentity_t* e = &g_entities[n];
+		const usercmd_t* cmd = NULL;
+		vec3_t wish = { 0 }, low = { 0 }, high = { 0 }, near_low = { 0 }, near_high = { 0 };
+		float yaw = 0.0f, keys = 0.0f, speed = 0.0f, reach = 0.0f;
+		int list[16] = { 0 };
+		int num = 0, k = 0, i = 0;
+		if (!e->inuse || !e->client || e->health <= 0 || e->client->ps.groundEntityNum == ENTITYNUM_NONE)
+		{
+			continue;
+		}
+		cmd = &e->client->pers.cmd;
+		if (!cmd->forwardmove && !cmd->rightmove)
+		{
+			continue;
+		}
+		// where he wants to go, and how fast
+		yaw = DEG2RAD(e->client->ps.viewangles[YAW]);
+		wish[0] = cosf(yaw) * cmd->forwardmove + sinf(yaw) * cmd->rightmove;
+		wish[1] = sinf(yaw) * cmd->forwardmove - cosf(yaw) * cmd->rightmove;
+		keys = VectorNormalize(wish);
+		speed = e->client->ps.speed * (keys < 127.0f ? keys / 127.0f : 1.0f);
+		reach = 2.0f + speed * frame; // (it went on by a frame since the game stopped him at it)
+		VectorAdd(e->r.currentOrigin, e->r.mins, low);
+		VectorAdd(e->r.currentOrigin, e->r.maxs, high);
+		VectorCopy(low, near_low);
+		VectorCopy(high, near_high);
+		for (i = 0; i < 2; i++)
+		{
+			near_low[i] -= reach;
+			near_high[i] += reach;
+		}
+		num = trap->EntitiesInBox(near_low, near_high, list, 16);
+		for (k = 0; k < num; k++)
+		{
+			gentity_t* thing = &g_entities[list[k]];
+			const thing_t* t = NULL;
+			thingKind_t kind = THING_NONE;
+			vec3_t its_low = { 0 }, its_high = { 0 }, at = { 0 }, vel = { 0 }, kick = { 0 }, point = { 0 };
+			int axis = -1, j = 0;
+			float side = 0.0f, mass = 0.0f, want = 0.0f, most = 0.0f;
+			if (thing == e || thing->s.number == e->client->ps.groundEntityNum)
+			{
+				continue;
+			}
+			kind = G_ThingKind(thing);
+			if (kind != THING_OBJECT && kind != THING_PROP)
+			{
+				continue;
+			}
+			VectorAdd(thing->r.currentOrigin, thing->r.mins, its_low);
+			VectorAdd(thing->r.currentOrigin, thing->r.maxs, its_high);
+			if (its_high[2] <= low[2] + STEPSIZE || its_low[2] >= high[2])
+			{
+				continue; // (so low he steps onto it, or above his head)
+			}
+			// the side of it he is at: close to it that way, beside it the other way
+			for (i = 0; i < 2; i++)
+			{
+				j = 1 - i;
+				if (low[j] >= its_high[j] || high[j] <= its_low[j])
+				{
+					continue;
+				}
+				if (its_low[i] - high[i] > -1.0f && its_low[i] - high[i] < reach)
+				{
+					axis = i;
+					side = 1.0f;
+				}
+				else if (low[i] - its_high[i] > -1.0f && low[i] - its_high[i] < reach)
+				{
+					axis = i;
+					side = -1.0f;
+				}
+			}
+			if (axis < 0 || wish[axis] * side < 0.3f)
+			{
+				continue; // (not at a side of it, or he goes along it or away)
+			}
+			if (s_jolt[thing->s.number].kind != JOLT_THING)
+			{
+				G_ThingClaim(thing); // (a body from the next frame)
+				continue;
+			}
+			t = Thing_Get(thing);
+			mass = MDP_Mass(thing->s.number);
+			if (!t || t->holder != ENTITYNUM_NONE || mass <= 0.0f)
+			{
+				continue;
+			}
+			MDP_Get(thing->s.number, at, NULL, vel);
+			want = (speed < THING_PUSH_WALK ? speed : THING_PUSH_WALK) * wish[axis] * side - vel[axis] * side;
+			if (want <= 0.0f)
+			{
+				continue; // (it goes as fast as he does)
+			}
+			most = THING_PUSH_GRIP * THING_STAND_WEIGHT * g_gravity.value * frame / mass;
+			kick[axis] = side * (want < most ? want : most);
+			j = 1 - axis;
+			point[axis] = side > 0.0f ? its_low[axis] : its_high[axis];
+			point[j] = 0.5f * ((low[j] > its_low[j] ? low[j] : its_low[j]) + (high[j] < its_high[j] ? high[j] : its_high[j]));
+			point[2] = e->r.currentOrigin[2] < its_low[2] + 1.0f ? its_low[2] + 1.0f
+				: e->r.currentOrigin[2] > its_high[2] - 1.0f ? its_high[2] - 1.0f : e->r.currentOrigin[2];
+			MDP_Kick(thing->s.number, kick, point);
+		}
+	}
+}
+
 // once a server frame, before the things are run: the world goes on by one frame
 static void Jolt_Frame(void)
 {
@@ -1725,6 +1848,7 @@ static void Jolt_Frame(void)
 	}
 	Jolt_Obstacles(frame);
 	Jolt_Weights(frame);
+	Jolt_Pushes(frame);
 	MDP_Step(frame, g_gravity.value);
 	count = MDP_Contacts(hits, 64);
 	for (h = 0; h < count; h++)
