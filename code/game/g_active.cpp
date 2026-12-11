@@ -12154,7 +12154,7 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 	pm.ps = &client->ps;
 	pm.cmd = *ucmd;
 	//	pm.tracemask = MASK_PLAYERSOLID;	// used differently for navgen
-	pm.tracemask = ent->clipmask;
+	pm.tracemask = ent->clipmask | CONTENTS_FIGUREMOVE; // (his own movement: the living and the dead do not block each other, DH 2026-12-11)
 	pm.trace = gi.trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.debugLevel = g_debugMove->integer;

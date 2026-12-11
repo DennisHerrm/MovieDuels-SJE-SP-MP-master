@@ -56,7 +56,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // solid thing (a crate, a model one can move: no figure, no brush model) as it meets the world - the ragdolls' traces ask for
 // it (RAG_MASK), so a body lies on a crate instead of in it. Without it such a box is met by a mask with CONTENTS_BODY only, as
 // ever: the camera and the looks whether one sees another go through it (server sv_world SV_ClipMoveToEntities).
-#define CONTENTS_UNUSED00800000	(0x00800000u)	//
+#define CONTENTS_FIGUREMOVE		(0x00800000u)	// in a trace mask only, never on a brush (DH 2026-12-11): a figure's own movement
+// (Pmove) - a living figure and a body do not block each other: the living walk through the dead, their feet step onto the
+// body (cg_players.cpp foot IK), as in multiplayer and in today's games. Shots, sabers, crates and all other traces still meet
+// the body (server sv_world SV_ClipMoveToEntities).
 #define CONTENTS_UNUSED01000000	(0x01000000u)	//
 #define CONTENTS_UNUSED02000000	(0x02000000u)	//
 #define CONTENTS_UNUSED04000000	(0x04000000u)	//

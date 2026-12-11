@@ -638,14 +638,18 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 	const int num = SV_AreaEntities(clip->boxmins, clip->boxmaxs, touchlist, MAX_GENTITIES);
 
 	// Resolve owner of the pass entity, if any
+	gentity_t* passEnt = NULL;
 	if (clip->passEntityNum != ENTITYNUM_NONE)
 	{
-		gentity_t* passEnt = SV_GentityNum(clip->passEntityNum);
+		passEnt = SV_GentityNum(clip->passEntityNum);
 		if (passEnt != NULL)
 		{
 			owner = passEnt->owner;
 		}
 	}
+	// a figure's own movement (CONTENTS_FIGUREMOVE in the mask): is the figure that moves alive (1) or a body (0)?
+	const int moverAlive = clip->contentmask & CONTENTS_FIGUREMOVE && passEnt != NULL && passEnt->client != NULL
+		? (passEnt->client->stats[STAT_HEALTH] > 0 ? 1 : 0) : -1;
 
 	for (int i = 0; i < num; i++)
 	{
@@ -694,6 +698,14 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		// Content mask filter
 		// --------------------------------------------------------------------
 		if ((clip->contentmask & touch->contents) == 0)
+		{
+			continue;
+		}
+
+		// a living figure and a body do not block each other's movement (CONTENTS_FIGUREMOVE, DH 2026-12-11): the living
+		// walk through the dead, as in multiplayer - their feet step onto the body (foot IK). Two bodies, two living figures:
+		// as ever.
+		if (moverAlive >= 0 && touch->client != NULL && (touch->client->stats[STAT_HEALTH] > 0 ? 1 : 0) != moverAlive)
 		{
 			continue;
 		}
