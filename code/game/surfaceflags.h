@@ -52,7 +52,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define CONTENTS_TELEPORTER		(0x00080000u)	// ""
 #define CONTENTS_ITEM			(0x00100000u)	// ""
 #define CONTENTS_UNUSED00200000	(0x00200000u)	//
-#define CONTENTS_UNUSED00400000	(0x00400000u)	//
+#define CONTENTS_THINGBOX		(0x00400000u)	// in a trace mask only, never on a brush (DH 2026-12-11): the trace meets the box of a
+// solid thing (a crate, a model one can move: no figure, no brush model) as it meets the world - the ragdolls' traces ask for
+// it (RAG_MASK), so a body lies on a crate instead of in it. Without it such a box is met by a mask with CONTENTS_BODY only, as
+// ever: the camera and the looks whether one sees another go through it (server sv_world SV_ClipMoveToEntities).
 #define CONTENTS_UNUSED00800000	(0x00800000u)	//
 #define CONTENTS_UNUSED01000000	(0x01000000u)	//
 #define CONTENTS_UNUSED02000000	(0x02000000u)	//

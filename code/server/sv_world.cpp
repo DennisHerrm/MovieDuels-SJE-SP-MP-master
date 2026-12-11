@@ -701,13 +701,20 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		// --------------------------------------------------------------------
 		// Exact box trace against this entity
 		// --------------------------------------------------------------------
+		// (an entity's box counts as CONTENTS_BODY; a trace that asks for CONTENTS_THINGBOX - a ragdoll's - meets the box
+		// of a solid thing that is no figure as solid: a body lies on a crate)
+		int box_mask = clip->contentmask;
+		if (box_mask & CONTENTS_THINGBOX && touch->bmodel == qfalse && touch->client == NULL && touch->contents & CONTENTS_SOLID)
+		{
+			box_mask |= CONTENTS_BODY;
+		}
 		turnedBox_t turned;
 		if (touch->bmodel == qfalse && TB_Make(&turned, touch->currentOrigin, touch->mins, touch->maxs, touch->s.userVec1,
 			touch->s.userVec2))
 		{
 			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
 			trace = trace_t();
-			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, clip->contentmask);
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, box_mask);
 		}
 		else
 		{
@@ -725,12 +732,12 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 #ifdef __MACOS__
 			CM_TransformedBoxTrace(&trace, (float*)clip->start, (float*)clip->end,
 				(float*)clip->mins, (float*)clip->maxs,
-				clip_handle, clip->contentmask,
+				clip_handle, box_mask,
 				origin, angles);
 #else
 			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
 				clip->mins, clip->maxs,
-				clip_handle, clip->contentmask,
+				clip_handle, box_mask,
 				origin, angles);
 #endif
 		}

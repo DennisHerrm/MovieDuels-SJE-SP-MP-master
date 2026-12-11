@@ -4841,6 +4841,17 @@ static void CG_Rag_Trace(trace_t* result, const vec3_t start, const vec3_t mins,
 {
 	trap->CM_Trace(result, start, end, mins, maxs, 0, mask, 0);
 	result->entityNum = result->fraction != 1.0 ? ENTITYNUM_WORLD : ENTITYNUM_NONE;
+	if (result->fraction == 1.0f && !result->startsolid && !result->allsolid)
+	{
+		// and the boxes of crates (CONTENTS_THINGBOX, DH 2026-12-11): a body that dies on a crate or falls over one ragdolls,
+		// as over a wall. The mask holds nothing else: no world brush, no mover, no figure is met twice.
+		trace_t thing_tr;
+		CG_Trace(&thing_tr, start, mins, maxs, end, ENTITYNUM_NONE, CONTENTS_THINGBOX);
+		if (thing_tr.fraction != 1.0f || thing_tr.startsolid || thing_tr.allsolid)
+		{
+			*result = thing_tr;
+		}
+	}
 }
 
 //#define _RAG_BOLT_TESTING
@@ -5844,6 +5855,19 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 				}
 
 				i++;
+			}
+
+			// 1.5b: dead on a crate (the box of a solid thing that is no figure, as CONTENTS_THINGBOX): after the death anim
+			// the body goes limp and hangs over its edges - stiff, its head and legs stuck out into the air (DH 2026-12-11:
+			// "die ragdolls legen sich nicht gescheit über die Kisten")
+			if (!in_something && death_done && cent->currentState.groundEntityNum >= 0
+				&& cent->currentState.groundEntityNum < ENTITYNUM_WORLD)
+			{
+				const entityState_t* under = &cg_entities[cent->currentState.groundEntityNum].currentState;
+				if (under->eType == ET_GENERAL && under->solid && under->solid != SOLID_BMODEL)
+				{
+					in_something = qtrue;
+				}
 			}
 		}
 

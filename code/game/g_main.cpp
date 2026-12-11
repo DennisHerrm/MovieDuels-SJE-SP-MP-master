@@ -2795,6 +2795,19 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 			inSomething = qtrue;
 		}
 
+		// dead on a crate (the box of a solid thing that is no figure, as CONTENTS_THINGBOX): after the death anim the body
+		// goes limp and hangs over its edges - stiff, its head and legs stuck out into the air (DH 2026-12-11: "die ragdolls
+		// legen sich nicht gescheit über die Kisten")
+		if (ent->client->ps.legsAnimTimer <= 0 && ent->client->ps.groundEntityNum >= 0
+			&& ent->client->ps.groundEntityNum < ENTITYNUM_WORLD)
+		{
+			const gentity_t* under = &g_entities[ent->client->ps.groundEntityNum];
+			if (under->inuse && !under->client && !under->bmodel && under->contents & CONTENTS_SOLID)
+			{
+				inSomething = qtrue;
+			}
+		}
+
 		// Broadsword > 1: always rag on death (except disallowed classes)
 		if (g_broadsword->integer > 1 &&
 			!G_RagDollDisallowedClass(ent->client->NPC_class))
@@ -2869,8 +2882,9 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 					VectorCopy(ent->client->ps.origin, trEnd);
 				}
 
+				// (CONTENTS_THINGBOX, DH 2026-12-11: a body that dies on a crate or falls over one ragdolls, as over a wall)
 				gi.trace(&tr, trStart, NULL, NULL, trEnd,
-					ent->s.number, MASK_SOLID,
+					ent->s.number, MASK_SOLID | CONTENTS_THINGBOX,
 					static_cast<EG2_Collision>(0), 0);
 
 				if (tr.fraction != 1.0f || tr.startsolid || tr.allsolid)

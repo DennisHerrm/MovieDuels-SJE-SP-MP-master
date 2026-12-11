@@ -26661,6 +26661,9 @@ static void PmoveSingle(pmove_t* pmove)
 	if (pm->ps->stats[STAT_HEALTH] <= 0)
 	{
 		pm->tracemask &= ~CONTENTS_BODY; // corpses can fly through bodies
+		// but not through crates (CONTENTS_THINGBOX: the box of a solid thing that is no figure - DH 2026-12-11, one who died
+		// on a crate fell through it to the floor, his ragdoll inside it)
+		pm->tracemask |= CONTENTS_THINGBOX;
 	}
 
 	// make sure walking button is clear if they are running, to avoid

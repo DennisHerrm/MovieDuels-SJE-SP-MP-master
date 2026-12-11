@@ -334,8 +334,9 @@ static int CG_RagCallback(const int callType)
 	{
 		ragCallbackTraceLine_t* callData = &cg.sharedBuffer.rcbTraceLine;
 
+		// (CONTENTS_THINGBOX, DH 2026-12-11: a body lies on a crate - the box of a solid thing that is no figure is solid to it)
 		CG_Trace(&callData->tr, callData->start, callData->mins, callData->maxs,
-			callData->end, callData->ignore, callData->mask);
+			callData->end, callData->ignore, callData->mask | CONTENTS_THINGBOX);
 	}
 	break;
 	default:

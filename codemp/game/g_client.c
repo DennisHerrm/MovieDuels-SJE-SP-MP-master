@@ -1711,7 +1711,7 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 	body->s.customRGBA[3] = ent->client->ps.customRGBA[3];
 
 	/* Collision properties */
-	body->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+	body->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_THINGBOX; // (and lies on crates, DH 2026-12-11)
 	body->r.contents = CONTENTS_CORPSE;
 	body->r.ownerNum = ent->s.number;
 

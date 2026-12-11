@@ -498,6 +498,15 @@ using moveclip_t = struct moveclip_s
 	*/
 };
 
+// The mask an entity's box is traced with. Its box counts as CONTENTS_BODY; a trace that asks for CONTENTS_THINGBOX meets the
+// box of a solid thing that is no figure as solid (DH 2026-12-11: a body lies on a crate - the client's ragdolls, cg_predict.c
+// CG_ClipMoveToEntities, which goes by the same eType).
+static int SV_BoxMask(const sharedEntity_t* touch, const int contentmask)
+{
+	return contentmask & CONTENTS_THINGBOX && !touch->r.bmodel && touch->s.eType == ET_GENERAL ? contentmask | CONTENTS_BODY
+		: contentmask;
+}
+
 /*
 ====================
 SV_ClipToEntity
@@ -520,12 +529,13 @@ void SV_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 	}
 
 	// might intersect, so do an exact clip
+	const int box_mask = SV_BoxMask(touch, contentmask);
 	turnedBox_t turned;
 	if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
 		touch->s.userVec2))
 	{
 		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
-		TB_Trace(trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, contentmask);
+		TB_Trace(trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, box_mask);
 	}
 	else
 	{
@@ -540,7 +550,7 @@ void SV_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 		}
 
 		CM_TransformedBoxTrace(trace, start, end,
-			mins, maxs, clip_handle, contentmask,
+			mins, maxs, clip_handle, box_mask,
 			origin, angles, capsule);
 	}
 
@@ -656,13 +666,14 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		}
 
 		// might intersect, so do an exact clip
+		const int box_mask = SV_BoxMask(touch, clip->contentmask);
 		turnedBox_t turned;
 		if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
 			touch->s.userVec2))
 		{
 			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
 			Com_Memset(&trace, 0, sizeof trace);
-			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, clip->contentmask);
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, box_mask);
 		}
 		else
 		{
@@ -677,7 +688,7 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 			}
 
 			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
-				clip->mins, clip->maxs, clip_handle, clip->contentmask,
+				clip->mins, clip->maxs, clip_handle, box_mask,
 				origin, angles, clip->capsule);
 		}
 

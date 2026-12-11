@@ -380,14 +380,17 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 			VectorCopy(cent->lerpOrigin, origin);
 		}
 
+		// (an entity's box counts as CONTENTS_BODY; a trace that asks for CONTENTS_THINGBOX - a ragdoll's - meets the box of a
+		// solid thing that is no figure as solid, as the server does: a body lies on a crate)
+		const int box_mask = mask & CONTENTS_THINGBOX && ent->solid != SOLID_BMODEL && ent->eType == ET_GENERAL ? mask | CONTENTS_BODY : mask;
 		if (is_turned)
 		{
 			memset(&trace, 0, sizeof trace);
-			TB_Trace(&trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, mask);
+			TB_Trace(&trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, box_mask);
 		}
 		else
 		{
-			trap->CM_TransformedTrace(&trace, start, end, mins, maxs, cmodel, mask, origin, angles, 0);
+			trap->CM_TransformedTrace(&trace, start, end, mins, maxs, cmodel, box_mask, origin, angles, 0);
 		}
 		trace.entityNum = trace.fraction != 1.0 ? ent->number : ENTITYNUM_NONE;
 
