@@ -210,6 +210,7 @@ XCVAR_DEF(g_teamForceBalance, "0", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_thingMaxSize, "96", NULL, CVAR_ARCHIVE, qfalse) // g_thingProps: no model wider, deeper or higher than this is taken
 XCVAR_DEF(g_thingPhysics, "1", NULL, CVAR_ARCHIVE, qfalse) // Force Grasp / Grip lift what lies or stands in a map; it falls, rests and stacks (g_things.c); 2 = as rigid bodies that tip over and roll (Jolt); 0 = as before
 XCVAR_DEF(g_thingProps, "1", NULL, CVAR_ARCHIVE, qfalse) // the small solid models of a map are things too: 1 = by the model's name (crate, barrel, chair ...), 2 = every one, 0 = none
+XCVAR_DEF(g_thingRagFall, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC a heavy thing knocks down falls as a ragdoll and gets up again (g_combat.c); 0 = his knockdown animation
 XCVAR_DEF(g_timeouttospec, "70", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_userinfoValidate, "25165823", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_useWhileThrowing, "1", NULL, CVAR_NONE, qtrue)

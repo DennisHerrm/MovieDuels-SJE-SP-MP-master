@@ -1707,6 +1707,48 @@ void G2_SetRagDoll(CGhoul2Info_v& ghoul2_v, CRagDollParams* parms)
 		}
 		return;
 	}
+	case CRagDollParams::RP_END_RAGDOLL:
+	{
+		// DH 2026-12-11: the ragdoll ends - one knocked down as a ragdoll gets up again (the game's G_RagFall). Only what the
+		// ragdoll put on the bones is taken off: their ragdoll and IK flags and angles (the game sets its own angles again every
+		// frame), the frozen frames its start put on the bones it took over (above: G2_Set_Bone_Anim_No_BS) - the game sets its
+		// animations again -, the goals and speeds the game gave it, and the model's ragdoll flags. Unlike G2_ResetRagDoll the
+		// bone list stays as it is: the game keeps the places of bones in it (gentity_t rootBone, lowerLumbarBone ...).
+		if (!(ghoul2.mFlags & GHOUL2_RAG_STARTED))
+		{
+			return;
+		}
+		static const char* const frozen[] = { "upper_lumbar", "lower_lumbar", "Motion", "lfemurYZ", "rfemurYZ", "rhumerus",
+			"lhumerus" };
+		const auto skel_offsets = reinterpret_cast<const mdxaSkelOffsets_t*>(reinterpret_cast<const byte*>(mod_a) + sizeof(mdxaHeader_t));
+		for (auto& rag_bone : blist)
+		{
+			if (rag_bone.boneNumber < 0 || rag_bone.boneNumber >= mod_a->numBones)
+			{
+				continue;
+			}
+			if (rag_bone.flags & (BONE_ANGLES_RAGDOLL | BONE_ANGLES_IK))
+			{
+				rag_bone.flags &= ~(BONE_ANGLES_RAGDOLL | BONE_ANGLES_IK | BONE_ANGLES_TOTAL);
+				rag_bone.RagFlags = 0;
+				rag_bone.hasOverGoal = false;
+				rag_bone.overGradSpeed = 0.0f;
+			}
+			const auto skel_bone = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(mod_a) + sizeof(mdxaHeader_t)
+				+ skel_offsets->offsets[rag_bone.boneNumber]);
+			for (const char* name : frozen)
+			{
+				if (Q_stricmp(skel_bone->name, name) == 0)
+				{
+					rag_bone.flags &= ~BONE_ANIM_TOTAL;
+					break;
+				}
+			}
+		}
+		ghoul2.mFlags &= ~(GHOUL2_RAG_PENDING | GHOUL2_RAG_DONE | GHOUL2_RAG_STARTED | GHOUL2_RAG_COLLISION_DURING_DEATH
+			| GHOUL2_RAG_COLLISION_SLIDE | GHOUL2_RAG_FORCESOLVE);
+		return;
+	}
 	default:
 #ifdef _DEBUG
 		//Com_Printf("Debug: G2_SetRagDoll - unknown RagPhase %d\n", parms->RagPhase);

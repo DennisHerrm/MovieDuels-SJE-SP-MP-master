@@ -28,5 +28,6 @@ void G_ThingLetGo(gentity_t* ent);
 qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder);
 qboolean G_ThingRun(gentity_t* ent);
 qboolean G_ThingVelocity(const gentity_t* ent, vec3_t vel); // a thing held or in motion: its speed (qfalse: none, or at rest)
+qboolean G_ThingsShoveFrom(const gentity_t* who, const vec3_t mins, const vec3_t maxs); // one getting up shoves a thing off his place (qtrue: none there)
 void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points); // an explosion's push (g_thingPhysics 2)
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, float range);

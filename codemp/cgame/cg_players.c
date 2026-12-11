@@ -5828,6 +5828,126 @@ static void CG_RagStepPush(centity_t* cent, const vec3_t angles, const vec3_t or
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// ONE KNOCKED DOWN WHO LIES AS A RAGDOLL (DH 2026-12-11; the server's part g_combat.c G_RagFall*): a crate knocked down a
+// living NPC, the server holds him down and has him ragdolled (EF_RAG). The server does not see how the ragdoll lies: when
+// it has come to rest, this client tells it ("ragrest"): face up or down - the way the front of the body looks, its spine
+// across its hips and shoulders (not the crotch's axis: a ragdoll's pelvis lies about level whichever way) - and the way he
+// must face to get up from it: face down his head is ahead of him, face up behind him (as single player G_RagFallGetUp).
+// Once a fall. While he lies, his ragdoll keeps the yaw it began with: the server turns him the way he gets up in the same
+// frame his ragdoll ends, and the snapshot in between would turn the ragdoll halfway.
+// ---------------------------------------------------------------------------------------------------------------------
+#define RAGFALL_WATCH_LEAST_MS 1200 // ms: the server gets him up no sooner
+#define RAGFALL_WATCH_STILL_MS 600 // ms: his ragdoll's pelvis this long ...
+#define RAGFALL_WATCH_STILL_SPEED 30.0f // ... no faster (units / s)
+
+typedef struct ragFallWatch_s
+{
+	int start; // cg.time his ragdoll began (0: not one knocked down)
+	int seen; // when his ragdoll was last looked at ...
+	vec3_t pelvis; // ... its pelvis then
+	int still; // since when it lies still (0: it does not)
+	float yaw; // the yaw his ragdoll began with
+	qboolean told; // the server has been told
+} ragFallWatch_t;
+
+static ragFallWatch_t s_ragFallWatch[MAX_GENTITIES];
+
+// one knocked down who lies as a ragdoll: an NPC, alive, ragdolled by the server's word
+static qboolean CG_RagFallen(const centity_t* cent)
+{
+	return cent->currentState.eType == ET_NPC && cent->currentState.number >= MAX_CLIENTS
+		&& cent->currentState.number < MAX_GENTITIES && !(cent->currentState.eFlags & EF_DEAD)
+		&& cent->currentState.eFlags & EF_RAG ? qtrue : qfalse;
+}
+
+void CG_RagFallForget(const int n)
+{
+	if (n >= 0 && n < MAX_GENTITIES)
+	{
+		memset(&s_ragFallWatch[n], 0, sizeof s_ragFallWatch[n]);
+	}
+}
+
+// his ragdoll has ended (the server's word: EF_RAG is gone): if he was one knocked down, the server turned him the way his
+// ragdoll lay as it got him up - his body is drawn so at once, not swung round from the yaw the ragdoll had
+static void CG_RagFallEnded(centity_t* cent)
+{
+	if (cent->currentState.eType != ET_NPC || cent->currentState.number >= MAX_GENTITIES
+		|| !s_ragFallWatch[cent->currentState.number].start)
+	{
+		return;
+	}
+	CG_RagFallForget(cent->currentState.number);
+	cent->pe.legs.yawAngle = cent->pe.torso.yawAngle = cent->lerpAngles[YAW];
+	cent->pe.legs.yawing = cent->pe.torso.yawing = qfalse;
+}
+
+// the yaw his ragdoll is given: the one it began with
+static float CG_RagFallYaw(const centity_t* cent, const float yaw)
+{
+	ragFallWatch_t* w = &s_ragFallWatch[cent->currentState.number];
+	if (!w->start || cg.time < w->seen || cg.time - w->seen > 500)
+	{
+		memset(w, 0, sizeof * w); // (a new fall - or one not drawn for a while)
+		w->start = cg.time;
+		w->seen = cg.time;
+		w->yaw = yaw;
+	}
+	return w->yaw;
+}
+
+static void CG_RagFallWatch(const centity_t* cent, const vec3_t angles, const vec3_t origin)
+{
+	ragFallWatch_t* w = &s_ragFallWatch[cent->currentState.number];
+	vec3_t pelvis = { 0 }, chest = { 0 }, right_hip = { 0 }, left_hip = { 0 }, right_shoulder = { 0 }, left_shoulder = { 0 };
+	vec3_t spine = { 0 }, across = { 0 }, front = { 0 }, head = { 0 };
+	qboolean face_up = qfalse;
+	float yaw = 0.0f;
+	int i = 0;
+	if (!w->start || !CG_RagSwingBolt(cent, "pelvis", angles, origin, pelvis))
+	{
+		return;
+	}
+	if (w->seen && cg.time > w->seen && !VectorCompare(w->pelvis, vec3_origin))
+	{
+		const float most = RAGFALL_WATCH_STILL_SPEED * (float)(cg.time - w->seen) * 0.001f;
+		if (Distance(pelvis, w->pelvis) >= most)
+		{
+			w->still = 0;
+		}
+		else if (!w->still)
+		{
+			w->still = cg.time;
+		}
+	}
+	w->seen = cg.time;
+	VectorCopy(pelvis, w->pelvis);
+	if (w->told || cg.demoPlayback || cg.time - w->start < RAGFALL_WATCH_LEAST_MS || !w->still
+		|| cg.time - w->still < RAGFALL_WATCH_STILL_MS)
+	{
+		return;
+	}
+	if (!CG_RagSwingBolt(cent, "thoracic", angles, origin, chest) || !CG_RagSwingBolt(cent, "rfemurYZ", angles, origin, right_hip)
+		|| !CG_RagSwingBolt(cent, "lfemurYZ", angles, origin, left_hip)
+		|| !CG_RagSwingBolt(cent, "rhumerus", angles, origin, right_shoulder)
+		|| !CG_RagSwingBolt(cent, "lhumerus", angles, origin, left_shoulder))
+	{
+		return;
+	}
+	VectorSubtract(chest, pelvis, spine);
+	for (i = 0; i < 3; i++)
+	{
+		across[i] = right_hip[i] - left_hip[i] + right_shoulder[i] - left_shoulder[i];
+	}
+	CrossProduct(spine, across, front);
+	face_up = front[2] > 0.0f ? qtrue : qfalse;
+	VectorSet(head, spine[0], spine[1], 0.0f);
+	yaw = AngleNormalize360(vectoyaw(head) + (face_up ? 180.0f : 0.0f));
+	trap->SendClientCommand(va("ragrest %d %d %.0f", cent->currentState.number, face_up ? 1 : 0, yaw));
+	w->told = qtrue;
+}
+
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 {
 	vec3_t   used_org = { 0 };
@@ -5902,6 +6022,11 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 				return qfalse;
 			}
 		}
+	}
+
+	if (CG_RagFallen(cent))
+	{
+		forced_angles[YAW] = CG_RagFallYaw(cent, forced_angles[YAW]); // (one knocked down: the yaw his ragdoll began with)
 	}
 
 	// Working origin for ragdoll
@@ -6210,7 +6335,14 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		// DH 2026-12-03 (as single player b811e6f + ff4e2e2): a body held by Force Grip or Grasp hangs by the head
 		CG_RagGripHang(cent, forced_angles);
 		CG_FootIKBodyKeep(cent->currentState.number, forced_angles, used_org); // the feet of the living stand on the body (CG_FootIKBodyTop)
-		CG_RagStepPush(cent, forced_angles, used_org); // the living step through it: its limbs give (DH 2026-12-11)
+		if (CG_RagFallen(cent))
+		{
+			CG_RagFallWatch(cent, forced_angles, used_org); // one knocked down: the server is told when his ragdoll lies still
+		}
+		else
+		{
+			CG_RagStepPush(cent, forced_angles, used_org); // the living step through it: its limbs give (DH 2026-12-11)
+		}
 
 		// Keep yaw in sync with forced_angles
 		cent->turAngles[YAW] =
@@ -7153,6 +7285,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 	{
 		cent->isRagging = qfalse;
 		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+		CG_RagFallEnded(cent); // (one knocked down gets up)
 	}
 
 	if (cent->currentState.eType == ET_NPC)
@@ -25385,6 +25518,7 @@ void CG_Player(centity_t* cent)
 		//make sure we don't ragdoll ever while alive unless directly told to with eFlags
 		cent->isRagging = qfalse;
 		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+		CG_RagFallEnded(cent); // (one knocked down gets up)
 	}
 
 	if (cent->ghoul2 && cent->torsoBolt && (cent->torsoBolt & RARMBIT || cent->torsoBolt & RHANDBIT || cent->torsoBolt &

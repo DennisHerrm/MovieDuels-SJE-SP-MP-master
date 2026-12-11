@@ -505,6 +505,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	BG_InitAnimsets(); //clear it out
 
 	B_InitAlloc(); //make sure everything is clean
+	G_RagFallClear(); // the knocked down who lay as ragdolls in the last level (g_combat.c)
 
 	trap->SV_RegisterSharedMemory(gSharedBuffer.raw);
 
@@ -4983,8 +4984,12 @@ void G_RunFrame(const int levelTime)
 
 		G_CheckSpecialPersistentEvents(ent);
 
-		if (ent->corpsePushUntil)
-		{// ragdoll: walking into the body pushes it (any time, Jace 2026-11-04)
+		if (ent->client && ent->health > 0)
+		{// one knocked down as a ragdoll: held down, and got up when it lies still (DH 2026-12-11)
+			G_RagFallFrame(ent);
+		}
+		if (ent->corpsePushUntil || G_RagFalling(ent))
+		{// ragdoll: walking into the body pushes it (any time, Jace 2026-11-04) - and the knocked down's
 			G_CorpseTouchPush(ent);
 		}
 

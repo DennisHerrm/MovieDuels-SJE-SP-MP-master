@@ -3181,7 +3181,7 @@ void G_CorpseTouchPush(gentity_t* corpse)
 	vec3_t mins = { 0 }, maxs = { 0 }, look_mins = { 0 }, look_maxs = { 0 }, cur = { 0 };
 	int i = 0, num = 0;
 
-	if (!G_CorpsePushable(corpse) || corpse->corpseTouchTime > level.time)
+	if (!G_CorpsePushable(corpse) && !G_RagFalling(corpse) || corpse->corpseTouchTime > level.time)
 	{
 		return;
 	}
@@ -3244,10 +3244,202 @@ void G_CorpseTouchPush(gentity_t* corpse)
 		// die Leiche wirklich ein Stück mitrutscht"). Lifted off it, it was on the floor again in the same pmove, and a landing
 		// stops it dead (PM_CrashLand): it did not move by a hair. (The body que copy is no client: it flies its arc.)
 		push[2] = corpse->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE ? 0.0f : 60.0f;
-		G_PushCorpse(corpse, push);
+		if (G_RagFalling(corpse))
+		{
+			// one knocked down who lies as a ragdoll is pushed as a body (a crate that comes on does not go into him)
+			VectorAdd(corpse->client->ps.velocity, push, corpse->client->ps.velocity);
+			if (push[2] > 0.0f)
+			{
+				corpse->client->ps.groundEntityNum = ENTITYNUM_NONE;
+			}
+		}
+		else
+		{
+			G_PushCorpse(corpse, push);
+		}
 		corpse->corpseTouchTime = level.time + 100;
 		return;
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ONE KNOCKED DOWN BY A HEAVY THING FALLS AS A RAGDOLL AND GETS UP AGAIN (DH 2026-12-11: "ich dachte wenn ich ein model mit
+// der box anstoße das die ragdollt. Selbst wenn sie noch lebt"; as single player g_main.cpp G_RagFall*)
+// An NPC a crate knocks down (g_things.c Jolt_KnockDown) keeps his knockdown, held, while his body lies as a ragdoll
+// (EF_RAG: the clients ragdoll him). The ragdoll is the clients' - the server does not see how it lies: a client tells it
+// when the ragdoll has come to rest ("ragrest", cgame CG_RagFallWatch: face up or down, and the way he must face to get up
+// from it). He is turned so, put in the last frame of the knockdown that lies so, and pmove gets him up from it with the
+// get-up that belongs to it. No word from any client: he gets up after RAGFALL_MOST_MS, face down, his head the way he
+// fell. A thing that lies where he will stand he shoves off first (G_ThingsShoveFrom). The player is not one of them.
+// ---------------------------------------------------------------------------------------------------------------------
+#define RAGFALL_LEAST_MS 1200 // ms: he lies at least so long
+#define RAGFALL_MOST_MS 4500 // ... and at most so long without a word from a client
+#define RAGFALL_SHOVE_MS 1500 // ms: he shoves what lies where he will stand at most so long, then gets up anyway
+#define RAGFALL_HOLD 1500 // ms: his knockdown is held at least so long while he is a ragdoll (pmove gets one up when less
+// is left than its least get-up time - up to 1000)
+
+typedef struct ragFall_s
+{
+	int start; // level.time he fell (0: he does not)
+	int life; // his entity's freetime then: the same through one life of the number (not one spawned after, nor on the next map)
+	float fallYaw; // the way he fell: his head went so
+	int restTime; // when a client told how his ragdoll lies (0: no word yet) ...
+	qboolean restFaceUp; // ... face up
+	float restYaw; // ... and the way he must face to get up from it
+} ragFall_t;
+
+static ragFall_t s_ragFall[MAX_GENTITIES];
+
+void G_RagFallClear(void)
+{
+	memset(s_ragFall, 0, sizeof s_ragFall);
+}
+
+qboolean G_RagFalling(const gentity_t* ent)
+{
+	const ragFall_t* f = NULL;
+	if (!ent || !ent->client || ent->s.number < 0 || ent->s.number >= MAX_GENTITIES)
+	{
+		return qfalse;
+	}
+	f = &s_ragFall[ent->s.number];
+	return f->start && f->start <= level.time && f->life == ent->freetime ? qtrue : qfalse;
+}
+
+// a heavy thing knocked him down (G_Knockdown has put him down): his body falls as a ragdoll. qfalse: it does not (a
+// knockdown as before) - the player, a creature or vehicle (not of the humanoid skeleton), no knockdown.
+qboolean G_RagFallStart(gentity_t* ent)
+{
+	ragFall_t* f = NULL;
+	float speed = 0.0f;
+	if (!g_thingRagFall.integer || !ent || !ent->client || !ent->NPC || ent->health <= 0 || ent->s.number < MAX_CLIENTS
+		|| ent->s.NPC_class == CLASS_VEHICLE
+		|| !BG_AnimSetIsHumanoid(ent->localAnimIndex) || ent->client->ps.eFlags & (EF_RAG | EF_DEAD)
+		|| !PM_InKnockDown(&ent->client->ps))
+	{
+		return qfalse;
+	}
+	f = &s_ragFall[ent->s.number];
+	memset(f, 0, sizeof * f);
+	f->start = level.time;
+	f->life = ent->freetime;
+	speed = sqrtf(ent->client->ps.velocity[0] * ent->client->ps.velocity[0]
+		+ ent->client->ps.velocity[1] * ent->client->ps.velocity[1]);
+	f->fallYaw = speed > 1.0f ? vectoyaw(ent->client->ps.velocity) : AngleNormalize360(ent->client->ps.viewangles[YAW] + 180.0f);
+	ent->client->ps.eFlags |= EF_RAG;
+	return qtrue;
+}
+
+// a client's word how his ragdoll lies, now it is at rest ("ragrest <entity> <face up> <yaw>"; the first word counts)
+static void G_RagFallRest(const int n, const qboolean face_up, const float yaw)
+{
+	ragFall_t* f = NULL;
+	if (n < MAX_CLIENTS || n >= ENTITYNUM_WORLD || !G_RagFalling(&g_entities[n]))
+	{
+		return;
+	}
+	f = &s_ragFall[n];
+	if (f->restTime)
+	{
+		return;
+	}
+	f->restTime = level.time;
+	f->restFaceUp = face_up;
+	f->restYaw = AngleNormalize360(yaw);
+}
+
+void Cmd_RagRest_f(gentity_t* ent)
+{
+	char arg[MAX_TOKEN_CHARS] = { 0 };
+	int n = 0, face_up = 0;
+	float yaw = 0.0f;
+	if (!ent || !ent->client || trap->Argc() < 4)
+	{
+		return;
+	}
+	trap->Argv(1, arg, sizeof arg);
+	n = atoi(arg);
+	trap->Argv(2, arg, sizeof arg);
+	face_up = atoi(arg);
+	trap->Argv(3, arg, sizeof arg);
+	yaw = (float)atof(arg);
+	G_RagFallRest(n, face_up ? qtrue : qfalse, yaw);
+}
+
+// his ragdoll ends: he is turned the way he lies and put in the end of the knockdown that lies so - pmove gets him up
+static void G_RagFallGetUp(gentity_t* ent)
+{
+	ragFall_t* f = &s_ragFall[ent->s.number];
+	const qboolean face_up = f->restTime ? f->restFaceUp : qfalse;
+	const float yaw = f->restTime ? f->restYaw : f->fallYaw;
+	const int knock = face_up ? BOTH_KNOCKDOWN1 : BOTH_KNOCKDOWN3;
+	vec3_t angles = { 0 };
+	angles[YAW] = yaw;
+	SetClientViewAngle(ent, angles);
+	if (ent->NPC)
+	{
+		ent->NPC->desiredYaw = ent->NPC->lockedDesiredYaw = yaw;
+	}
+	G_SetAnim(ent, NULL, SETANIM_BOTH, knock, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	ent->client->ps.legsTimer = ent->client->ps.torsoTimer = 0;
+	ent->client->ps.eFlags &= ~EF_RAG;
+	memset(f, 0, sizeof * f);
+}
+
+// every frame, before he thinks: hold him down while he is a ragdoll, and get him up when it has come to rest
+void G_RagFallFrame(gentity_t* ent)
+{
+	ragFall_t* f = NULL;
+	int down = 0, ready = 0;
+	vec3_t stand_maxs = { 0 };
+	if (!ent || !ent->client || ent->s.number >= MAX_GENTITIES)
+	{
+		return;
+	}
+	f = &s_ragFall[ent->s.number];
+	if (!f->start)
+	{
+		return;
+	}
+	if (!G_RagFalling(ent))
+	{
+		memset(f, 0, sizeof * f); // (of an earlier life of the number, or the last map)
+		return;
+	}
+	if (ent->health <= 0)
+	{
+		memset(f, 0, sizeof * f); // dead: a body as any other (EF_DEAD keeps the ragdoll)
+		return;
+	}
+	if (!(ent->client->ps.eFlags & EF_RAG) || !PM_InKnockDown(&ent->client->ps))
+	{
+		ent->client->ps.eFlags &= ~EF_RAG; // something else got him up (a script, a force power)
+		memset(f, 0, sizeof * f);
+		return;
+	}
+	if (ent->client->ps.legsTimer < RAGFALL_HOLD)
+	{
+		ent->client->ps.legsTimer = RAGFALL_HOLD;
+	}
+	if (ent->client->ps.torsoTimer < RAGFALL_HOLD)
+	{
+		ent->client->ps.torsoTimer = RAGFALL_HOLD;
+	}
+	down = level.time - f->start;
+	if (down < RAGFALL_LEAST_MS || !f->restTime && down < RAGFALL_MOST_MS)
+	{
+		return;
+	}
+	// a thing where he will stand (the crate that knocked him down, fallen by him): he shoves it off and rises when it is
+	// gone - or would lie under it for good (pmove does not get one up into something solid)
+	VectorSet(stand_maxs, ent->r.maxs[0], ent->r.maxs[1],
+		ent->client->ps.standheight > 0 ? (float)ent->client->ps.standheight : (float)DEFAULT_MAXS_2);
+	ready = !f->restTime ? RAGFALL_MOST_MS : f->restTime - f->start > RAGFALL_LEAST_MS ? f->restTime - f->start : RAGFALL_LEAST_MS;
+	if (!G_ThingsShoveFrom(ent, ent->r.mins, stand_maxs) && down < ready + RAGFALL_SHOVE_MS)
+	{
+		return;
+	}
+	G_RagFallGetUp(ent);
 }
 
 // force push / pull on the bodies in their ragdoll window: in the push arc (narrow for the aimed level 1 push), in
