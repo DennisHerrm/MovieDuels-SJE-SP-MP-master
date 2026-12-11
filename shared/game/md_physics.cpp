@@ -197,7 +197,8 @@ namespace
 	ObjectPairs s_objPairs;
 	Contacts s_contactListener;
 	Body s_bodies[MAX_ENTS];
-	JPH::BodyID s_mapBody;
+	JPH::BodyID s_mapBody; // the world's brushes
+	JPH::BodyID s_curveBody; // its curved surfaces
 	std::vector<BspPlane> s_planes;
 	std::vector<int> s_sidePlanes; // by brush side: its plane
 	std::vector<BspBrush> s_brushes;
@@ -534,44 +535,61 @@ namespace
 		}
 	}
 
-	// the solid curved surfaces of model 'model' into 'compound' (as two meshes, one for each side); how many
+	// the solid curved surfaces of model 'model' into 'compound', a lot of whole surfaces at a time as two meshes (one for
+	// each side); how many. (A part of a shape is known by 32 bits - which part of the compound, which triangle of its
+	// mesh: one mesh with every curve of a big map took too many with its brushes, the map was not made - t3_bounty.)
 	int AddModelPatches(const int model, JPH::StaticCompoundShapeSettings& compound)
 	{
+		const size_t lot = 1024; // triangles a side
 		const BspModel& m = s_models[model];
 		JPH::VertexList verts;
 		JPH::IndexedTriangleList front, back;
 		int taken = 0;
+		auto add = [&]()
+		{
+			for (const JPH::IndexedTriangleList* side : { &front, &back })
+			{
+				JPH::MeshShapeSettings mesh(verts, *side);
+				JPH::ShapeSettings::ShapeResult made = mesh.Create();
+				if (made.HasError())
+				{
+					Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
+					break;
+				}
+				compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
+			}
+			verts.clear();
+			front.clear();
+			back.clear();
+		};
 		for (const BspPatch& p : s_patches)
 		{
 			if (p.surface >= m.firstSurface && p.surface < m.firstSurface + m.numSurfaces)
 			{
 				PatchTriangles(p, verts, front, back);
 				taken++;
+				if (front.size() >= lot)
+				{
+					add();
+				}
 			}
 		}
-		if (front.empty())
+		if (!front.empty())
 		{
-			return 0;
-		}
-		for (const JPH::IndexedTriangleList* side : { &front, &back })
-		{
-			JPH::MeshShapeSettings mesh(verts, *side);
-			JPH::ShapeSettings::ShapeResult made = mesh.Create();
-			if (made.HasError())
-			{
-				Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
-				return 0;
-			}
-			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
+			add();
 		}
 		return taken;
 	}
 
-	// the solid brushes and curved surfaces of model 'model' as one shape (nullptr: none of them could be made)
+	// the solid brushes and curved surfaces of model 'model' as one shape (nullptr: none of them could be made); 'curves'
+	// 0: the brushes alone
 	JPH::RefConst<JPH::Shape> ModelShape(const int model, int* taken, int* curves)
 	{
 		*taken = 0;
-		*curves = 0;
+		if (curves)
+		{
+			*curves = 0;
+		}
 		if (model < 0 || model >= static_cast<int>(s_models.size()))
 		{
 			return nullptr;
@@ -607,8 +625,11 @@ namespace
 			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get(), tag);
 			(*taken)++;
 		}
-		*curves = AddModelPatches(model, compound);
-		if (*taken == 0 && *curves == 0)
+		if (curves)
+		{
+			*curves = AddModelPatches(model, compound);
+		}
+		if (compound.mSubShapes.empty())
 		{
 			return nullptr;
 		}
@@ -616,6 +637,31 @@ namespace
 		if (made.HasError())
 		{
 			Say("^3physics: model %d: %s\n", model, made.GetError().c_str());
+			return nullptr;
+		}
+		return made.Get();
+	}
+
+	// the solid curved surfaces of model 'model' as a shape of their own (nullptr: none). (The world's: in one shape with
+	// its brushes they would share the 32 bits that tell its parts apart with 10000 brushes and more - too few.)
+	JPH::RefConst<JPH::Shape> CurveShape(const int model, int* curves)
+	{
+		*curves = 0;
+		if (model < 0 || model >= static_cast<int>(s_models.size()))
+		{
+			return nullptr;
+		}
+		JPH::StaticCompoundShapeSettings compound;
+		*curves = AddModelPatches(model, compound);
+		if (compound.mSubShapes.empty())
+		{
+			return nullptr;
+		}
+		JPH::ShapeSettings::ShapeResult made = compound.Create();
+		if (made.HasError())
+		{
+			Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
+			*curves = 0;
 			return nullptr;
 		}
 		return made.Get();
@@ -803,6 +849,7 @@ int MDP_Start(const mdPhysImport_t* imp)
 		body.dynamic = false;
 	}
 	s_mapBody = JPH::BodyID();
+	s_curveBody = JPH::BodyID();
 	s_started = true;
 	return 1;
 }
@@ -836,11 +883,14 @@ void MDP_ClearAll(void)
 	{
 		RemoveBody(body);
 	}
-	if (!s_mapBody.IsInvalid())
+	for (JPH::BodyID* world : { &s_mapBody, &s_curveBody })
 	{
-		Bodies().RemoveBody(s_mapBody);
-		Bodies().DestroyBody(s_mapBody);
-		s_mapBody = JPH::BodyID();
+		if (!world->IsInvalid())
+		{
+			Bodies().RemoveBody(*world);
+			Bodies().DestroyBody(*world);
+			*world = JPH::BodyID();
+		}
 	}
 	s_planes.clear();
 	s_sidePlanes.clear();
@@ -961,7 +1011,7 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	s_imp->FreeFile(buffer);
 
 	int taken = 0, curves = 0;
-	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, &curves);
+	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, nullptr);
 	if (!shape)
 	{
 		Say("^3physics: %s: no solid brushes\n", bsp_path);
@@ -970,8 +1020,14 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	JPH::BodyCreationSettings settings(shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, LAYER_STATIC);
 	settings.mFriction = 0.7f;
 	settings.mRestitution = 0.1f;
-	settings.mUserData = 0;
+	settings.mUserData = 0; // (the world: the curves' body too)
 	s_mapBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+	const JPH::RefConst<JPH::Shape> curved = CurveShape(0, &curves);
+	if (curved)
+	{
+		settings.SetShape(curved);
+		s_curveBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+	}
 	s_system->OptimizeBroadPhase();
 	Say("physics: %s - %d of %d brushes solid, %d curved surfaces\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes,
 		curves);
