@@ -7657,6 +7657,64 @@ static void PM_GroundTraceMissed()
 PM_GroundTrace
 =============
 */
+// The edge of a crate (DH 2026-12-11: "ich kann immer noch auf den boxen neben denen stehen"). A figure is a square box 30
+// wide: with one unit of it over the edge of a crate it stood on the crate, its feet up to 15 units beside it in the air. As
+// in today's games (the perch radius of Unreal's character movement) one stands on a box only with the middle under his feet
+// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP; with only the rim of his box
+// on it he slides off its edge, pushed off at PM_PERCH_PUSH. Only on the box of a solid thing that is no figure and no brush
+// model (a crate, a barrel); the world's ledges, lifts, doors and the heads of figures are as ever.
+constexpr float PM_PERCH_HALF = 4.0f;
+constexpr float PM_PERCH_DROP = 4.0f;
+constexpr float PM_PERCH_PUSH = 60.0f; // (units / s)
+
+static qboolean PM_OnThingEdge(const trace_t* ground)
+{
+	if (ground->entityNum < 0 || ground->entityNum >= ENTITYNUM_WORLD || pm->maxs[0] <= PM_PERCH_HALF + 1.0f
+		|| pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE)
+	{
+		return qfalse;
+	}
+	const gentity_t* thing = &g_entities[ground->entityNum];
+	if (!thing->inuse || thing->client || thing->bmodel || !(thing->contents & CONTENTS_SOLID))
+	{
+		return qfalse;
+	}
+	trace_t feet;
+	vec3_t mins = {}, maxs = {}, down = {};
+	VectorSet(mins, -PM_PERCH_HALF, -PM_PERCH_HALF, pm->mins[2]);
+	VectorSet(maxs, PM_PERCH_HALF, PM_PERCH_HALF, pm->maxs[2]);
+	VectorCopy(pm->ps->origin, down);
+	down[2] -= PM_PERCH_DROP;
+	pm->trace(&feet, pm->ps->origin, mins, maxs, down, pm->ps->clientNum, pm->tracemask, static_cast<EG2_Collision>(0), 0);
+	if (feet.fraction < 1.0f || feet.startsolid || feet.allsolid)
+	{
+		return qfalse; // (something under the middle of his feet: the crate, or what stands beside it)
+	}
+	// off the edge, away from the crate's middle - if there is room for him there (a crate close to a wall: he stands)
+	vec3_t away = {}, off = {};
+	for (int i = 0; i < 2; i++)
+	{
+		away[i] = pm->ps->origin[i] - (thing->currentOrigin[i] + 0.5f * (thing->mins[i] + thing->maxs[i]));
+	}
+	if (VectorNormalize(away) < 0.1f)
+	{
+		return qfalse;
+	}
+	trace_t room;
+	VectorMA(pm->ps->origin, pm->maxs[0] - PM_PERCH_HALF + 1.0f, away, off);
+	pm->trace(&room, pm->ps->origin, pm->mins, pm->maxs, off, pm->ps->clientNum, pm->tracemask, static_cast<EG2_Collision>(0), 0);
+	if (room.fraction < 1.0f || room.startsolid)
+	{
+		return qfalse;
+	}
+	const float along = DotProduct(pm->ps->velocity, away);
+	if (along < PM_PERCH_PUSH)
+	{
+		VectorMA(pm->ps->velocity, PM_PERCH_PUSH - along, away, pm->ps->velocity);
+	}
+	return qtrue;
+}
+
 static void PM_GroundTrace()
 {
 	vec3_t point{};
@@ -7779,6 +7837,15 @@ static void PM_GroundTrace()
 		}
 		// FIXME: if they can't slide down the slope, let them
 		// walk (sharp crevices)
+		pm->ps->groundEntityNum = ENTITYNUM_NONE;
+		pml.groundPlane = qtrue;
+		pml.walking = qfalse;
+		return;
+	}
+
+	// only the rim of his box on the edge of a crate: no ground, he slides off it (PM_OnThingEdge)
+	if (PM_OnThingEdge(&trace))
+	{
 		pm->ps->groundEntityNum = ENTITYNUM_NONE;
 		pml.groundPlane = qtrue;
 		pml.walking = qfalse;
