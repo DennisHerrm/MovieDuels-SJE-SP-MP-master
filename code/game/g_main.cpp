@@ -2677,6 +2677,204 @@ static int G_RagGoneEffectors(const gentity_t* ent)
 	return gone;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// THE LIVING STEP THROUGH A BODY (DH 2026-12-11: "wenn ich ueber die leiche laufe ... dann rutscht die zwar aber es bewegt
+// sich nicht. die leiche reagiert nicht sondern sie rutscht einfach nur. Bei modernen spielen bewegt sie sich")
+// One who walks or runs through a body (the living go through the dead: CONTENTS_FIGUREMOVE) pushes what his feet go
+// through: each point of its ragdoll that is led by itself (an "effector": chest, head, hands, forearms, thighs, feet) and
+// lies at his feet, within RAGSTEP_REACH of his middle across, is led a bit along his way (as far as he goes in
+// RAGSTEP_PUSH_TIME, the nearer the farther, at most RAGSTEP_PUSH_MAX), half that aside from his way and RAGSTEP_LIFT up
+// (not over RAGSTEP_LIFT_TOP above his soles: a foot pushes a limb aside, it does not lift it)
+// (G2API_RagEffectorGoal - a kick, G2API_RagEffectorKick, is lost on a body lying on the floor: the solver takes its points
+// for ones in solid there), every RAGSTEP_EVERY ms anew while he is over it, let go RAGSTEP_HOLD ms after; the ragdoll is
+// solved on meanwhile and RAGSTEP_SOLVE_MS after (one at rest is not), its arm and leg joints turning RAGSTEP_GRAD_SPEED
+// fast (the solver's own speed, 0.4, takes a limb some 40 degrees a second: 1 - 2 units while a foot goes over it; the drag
+// takes 1.5 so). A cut-off limb is left out (G_RagGoneEffectors).
+// The whole body slides a bit as well (G_CorpseTouchPush).
+// ---------------------------------------------------------------------------------------------------------------------
+constexpr float RAGSTEP_REACH = 20.0f; // units across from his middle (his box: 16 to each side)
+constexpr float RAGSTEP_HIGH = 30.0f; // how far over his soles a point may be (a body lies lower; one on a crate is not at his feet)
+constexpr float RAGSTEP_SPEED = 40.0f; // units / s: he has to go at least so fast
+constexpr float RAGSTEP_PUSH_TIME = 0.1f; // s
+constexpr float RAGSTEP_PUSH_MAX = 16.0f;
+constexpr float RAGSTEP_LIFT = 2.0f;
+constexpr float RAGSTEP_LIFT_TOP = 8.0f;
+constexpr int RAGSTEP_EVERY = 100;
+constexpr int RAGSTEP_HOLD = 200;
+constexpr int RAGSTEP_SOLVE_MS = 800;
+constexpr float RAGSTEP_GRAD_SPEED = 1.5f;
+static const char* const s_ragStepJoints[] = { "rhumerus", "rradius", "lhumerus", "lradius", "rfemurYZ", "rtibia", "lfemurYZ",
+	"ltibia" };
+
+struct ragStepPoint_t
+{
+	const char* bone;
+	int effector;
+};
+static const ragStepPoint_t s_ragStepPoints[] = {
+	{ "thoracic", CRagDollParams::RE_THORACIC }, { "ceyebrow", CRagDollParams::RE_CEYEBROW },
+	{ "rhand", CRagDollParams::RE_RHAND }, { "lhand", CRagDollParams::RE_LHAND },
+	{ "rradiusX", CRagDollParams::RE_RRADIUSX }, { "lradiusX", CRagDollParams::RE_LRADIUSX },
+	{ "rfemurX", CRagDollParams::RE_RFEMURX }, { "lfemurX", CRagDollParams::RE_LFEMURX },
+	{ "rtibia", CRagDollParams::RE_RTIBIA }, { "ltibia", CRagDollParams::RE_LTIBIA },
+	{ "rtalus", CRagDollParams::RE_RTALUS }, { "ltalus", CRagDollParams::RE_LTALUS } };
+constexpr int RAGSTEP_POINTS = sizeof s_ragStepPoints / sizeof s_ragStepPoints[0];
+static int s_ragStepNext[MAX_GENTITIES]; // the next push not before
+static int s_ragStepLed[MAX_GENTITIES]; // the points led by us (bit i: s_ragStepPoints[i])
+static int s_ragStepLetGo[MAX_GENTITIES]; // ... until
+static int s_ragStepSolve[MAX_GENTITIES]; // solved on until (0: not by us)
+
+// where a bone of a ragdoll is now (the renderer's G2API_GetRagBonePos is a stub that gives none): through a bolt on it
+static qboolean G_RagStepBonePos(gentity_t* ent, const char* bone, const vec3_t angles, const vec3_t origin, const vec3_t scale,
+	vec3_t at)
+{
+	if (ent->playerModel < 0 || ent->playerModel >= static_cast<int>(ent->ghoul2.size()))
+	{
+		return qfalse;
+	}
+	const int bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], bone);
+	if (bolt < 0)
+	{
+		return qfalse;
+	}
+	mdxaBone_t matrix = {};
+	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, bolt, &matrix, angles, origin, cg.time ? cg.time : level.time, nullptr,
+		scale);
+	vec3_t where = {};
+	gi.G2API_GiveMeVectorFromMatrix(matrix, ORIGIN, where);
+	VectorCopy(where, at);
+	return qtrue;
+}
+
+// the arm and leg joints turn so fast (0: the solver's own speed)
+static void G_RagStepJointSpeed(gentity_t* ent, const float speed)
+{
+	for (const char* joint : s_ragStepJoints)
+	{
+		gi.G2API_RagPCJGradientSpeed(ent->ghoul2, joint, speed);
+	}
+}
+
+static void G_RagStepLetGo(gentity_t* ent)
+{
+	const int n = ent->s.number;
+	for (int i = 0; i < RAGSTEP_POINTS; i++)
+	{
+		if (s_ragStepLed[n] & 1 << i)
+		{
+			gi.G2API_RagEffectorGoal(ent->ghoul2, s_ragStepPoints[i].bone, nullptr);
+		}
+	}
+	s_ragStepLed[n] = 0;
+}
+
+static void G_RagStepPush(gentity_t* ent, const vec3_t angles, const vec3_t origin)
+{
+	static gentity_t* touch[MAX_GENTITIES]; // static: too big for the stack
+	const int n = ent->s.number;
+	vec3_t ang = {}, org = {}, scale = {};
+	VectorCopy(angles, ang);
+	VectorCopy(origin, org);
+	VectorCopy(ent->s.modelScale, scale);
+	if (ent->client->ps.heldByClient <= ENTITYNUM_WORLD || ent->client->overridingBones)
+	{ // held or dragged: G_RagGripSwing, the drag below lead it now
+		G_RagStepLetGo(ent);
+		if (s_ragStepSolve[n])
+		{
+			s_ragStepSolve[n] = 0;
+			G_RagStepJointSpeed(ent, 0.0f);
+		}
+		return;
+	}
+	qboolean pushed = qfalse;
+	if (level.time >= s_ragStepNext[n] || level.time < s_ragStepNext[n] - 1000) // (level.time goes back with a new map)
+	{
+		vec3_t mins = {}, maxs = {};
+		VectorSet(mins, org[0] - 64.0f, org[1] - 64.0f, org[2] - 48.0f);
+		VectorSet(maxs, org[0] + 64.0f, org[1] + 64.0f, org[2] + 48.0f);
+		const int num = gi.EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+		const int gone = G_RagGoneEffectors(ent);
+		for (int i = 0; i < num; i++)
+		{
+			const gentity_t* other = touch[i];
+			if (!other || other == ent || !other->client || other->health <= 0)
+			{
+				continue;
+			}
+			vec3_t way = {};
+			VectorSet(way, other->client->ps.velocity[0], other->client->ps.velocity[1], 0.0f);
+			const float speed = VectorNormalize(way);
+			if (speed < RAGSTEP_SPEED)
+			{
+				continue;
+			}
+			const float soles = other->currentOrigin[2] + other->mins[2];
+			for (int k = 0; k < RAGSTEP_POINTS; k++)
+			{
+				const ragStepPoint_t& point = s_ragStepPoints[k];
+				vec3_t at = {};
+				if (gone & point.effector || !G_RagStepBonePos(ent, point.bone, ang, org, scale, at)
+					|| at[2] > soles + RAGSTEP_HIGH || at[2] < soles - 16.0f)
+				{
+					continue;
+				}
+				vec3_t off = {};
+				VectorSet(off, at[0] - other->currentOrigin[0], at[1] - other->currentOrigin[1], 0.0f);
+				const float across = VectorLength(off);
+				if (across > RAGSTEP_REACH)
+				{
+					continue;
+				}
+				// aside: the part of 'off' square to his way
+				vec3_t aside = {};
+				VectorMA(off, -DotProduct(off, way), way, aside);
+				if (VectorNormalize(aside) < 0.5f)
+				{
+					VectorClear(aside);
+				}
+				float push = speed * RAGSTEP_PUSH_TIME;
+				if (push > RAGSTEP_PUSH_MAX)
+				{
+					push = RAGSTEP_PUSH_MAX;
+				}
+				push *= 1.0f - 0.5f * across / RAGSTEP_REACH;
+				vec3_t goal = {};
+				VectorMA(at, push, way, goal);
+				VectorMA(goal, 0.5f * push, aside, goal);
+				goal[2] = at[2] + RAGSTEP_LIFT;
+				if (goal[2] > soles + RAGSTEP_LIFT_TOP)
+				{
+					goal[2] = at[2] > soles + RAGSTEP_LIFT_TOP ? at[2] : soles + RAGSTEP_LIFT_TOP;
+				}
+				gi.G2API_RagEffectorGoal(ent->ghoul2, point.bone, goal);
+				s_ragStepLed[n] |= 1 << k;
+				pushed = qtrue;
+			}
+		}
+		if (pushed)
+		{
+			s_ragStepNext[n] = level.time + RAGSTEP_EVERY;
+			s_ragStepLetGo[n] = level.time + RAGSTEP_HOLD;
+			if (!s_ragStepSolve[n])
+			{
+				G_RagStepJointSpeed(ent, RAGSTEP_GRAD_SPEED);
+			}
+			s_ragStepSolve[n] = level.time + RAGSTEP_SOLVE_MS;
+			gi.G2API_RagForceSolve(ent->ghoul2, qtrue);
+		}
+	}
+	if (s_ragStepLed[n] && (level.time >= s_ragStepLetGo[n] || level.time < s_ragStepLetGo[n] - 1000))
+	{
+		G_RagStepLetGo(ent);
+	}
+	if (s_ragStepSolve[n] && (level.time >= s_ragStepSolve[n] || level.time < s_ragStepSolve[n] - 2000))
+	{
+		s_ragStepSolve[n] = 0;
+		G_RagStepJointSpeed(ent, 0.0f);
+		gi.G2API_RagForceSolve(ent->ghoul2, qfalse);
+	}
+}
+
 qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 {
 	vec3_t    G2Angles = {};
@@ -3034,6 +3232,7 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 		gi.G2API_AnimateG2Models(ent->ghoul2, cg.time ? cg.time : level.time, &tuParms);
 
 		G_RagGripHang(ent, G2Angles);
+		G_RagStepPush(ent, G2Angles, usedOrg); // the living step through it: its limbs give (DH 2026-12-11)
 
 		// --------------------------------------------------------
 		// Handle being dragged by another entity

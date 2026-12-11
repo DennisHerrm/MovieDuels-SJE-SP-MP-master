@@ -5639,6 +5639,195 @@ static void CG_RagGripHang(centity_t* cent, const vec3_t ragAngles)
 	trap->G2API_RagForceSolve(cent->ghoul2, qtrue);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// THE LIVING STEP THROUGH A BODY (as single player G_RagStepPush; DH 2026-12-11: "wenn ich ueber die leiche laufe ... dann
+// rutscht die zwar aber es bewegt sich nicht. die leiche reagiert nicht sondern sie rutscht einfach nur. Bei modernen
+// spielen bewegt sie sich")
+// One who walks or runs through a body pushes what his feet go through: each point of its ragdoll that is led by itself
+// (an "effector": chest, head, hands, forearms, thighs, knees, feet) and lies at his feet, within RAGSTEP_REACH of his
+// middle across, is led a bit along his way (as far as he goes in RAGSTEP_PUSH_TIME, the nearer the farther, at most
+// RAGSTEP_PUSH_MAX), half that aside from his way and RAGSTEP_LIFT up (not over RAGSTEP_LIFT_TOP above his soles: a foot
+// pushes a limb aside, it does not lift it) (G2API_RagEffectorGoal - a kick, G2API_RagEffectorKick, is lost on a body
+// lying on the floor: the solver takes its points for ones in solid there), every RAGSTEP_EVERY ms anew while he is over
+// it, let go RAGSTEP_HOLD ms after; the ragdoll is solved on meanwhile and RAGSTEP_SOLVE_MS after (one at rest is not),
+// its arm and leg joints turning RAGSTEP_GRAD_SPEED fast (the solver's own speed, 0.4, takes a limb some 40 degrees a
+// second: 1 - 2 units while a foot goes over it; the drag takes 1.5 so). A cut-off limb is left out (CG_RagGoneEffectors).
+// The whole body slides a bit as well (the game's G_CorpseTouchPush).
+// ---------------------------------------------------------------------------------------------------------------------
+#define RAGSTEP_REACH 20.0f // units across from his middle (his box: 15 to each side)
+#define RAGSTEP_HIGH 30.0f // how far over his soles a point may be (a body lies lower; one on a crate is not at his feet)
+#define RAGSTEP_SPEED 40.0f // units / s: he has to go at least so fast
+#define RAGSTEP_PUSH_TIME 0.1f // s
+#define RAGSTEP_PUSH_MAX 16.0f
+#define RAGSTEP_LIFT 2.0f
+#define RAGSTEP_LIFT_TOP 8.0f
+#define RAGSTEP_EVERY 100
+#define RAGSTEP_HOLD 200
+#define RAGSTEP_SOLVE_MS 800
+#define RAGSTEP_GRAD_SPEED 1.5f
+#define RAGSTEP_POINTS 12
+static const char* const s_ragStepJoints[] = { "rhumerus", "rradius", "lhumerus", "lradius", "rfemurYZ", "rtibia", "lfemurYZ",
+	"ltibia" };
+static const char* const s_ragStepBone[RAGSTEP_POINTS] = { "thoracic", "ceyebrow", "rhand", "lhand", "rradiusX", "lradiusX",
+	"rfemurX", "lfemurX", "rtibia", "ltibia", "rtalus", "ltalus" };
+static const int s_ragStepEffector[RAGSTEP_POINTS] = { RE_THORACIC, RE_CEYEBROW, RE_RHAND, RE_LHAND, RE_RRADIUSX, RE_LRADIUSX,
+	RE_RFEMURX, RE_LFEMURX, RE_RTIBIA, RE_LTIBIA, RE_RTALUS, RE_LTALUS };
+static int s_ragStepNext[MAX_GENTITIES]; // the next push not before
+static int s_ragStepLed[MAX_GENTITIES]; // the points led by us (bit i: s_ragStepBone[i])
+static int s_ragStepLetGo[MAX_GENTITIES]; // ... until
+static int s_ragStepSolve[MAX_GENTITIES]; // solved on until (0: not by us)
+
+// the arm and leg joints turn so fast (0: the solver's own speed)
+static void CG_RagStepJointSpeed(centity_t* cent, const float speed)
+{
+	int i;
+	for (i = 0; i < (int)(sizeof s_ragStepJoints / sizeof s_ragStepJoints[0]); i++)
+	{
+		trap->G2API_RagPCJGradientSpeed(cent->ghoul2, s_ragStepJoints[i], speed);
+	}
+}
+
+static void CG_RagStepLetGo(centity_t* cent)
+{
+	const int n = cent->currentState.number;
+	int i;
+	for (i = 0; i < RAGSTEP_POINTS; i++)
+	{
+		if (s_ragStepLed[n] & 1 << i)
+		{
+			trap->G2API_RagEffectorGoal(cent->ghoul2, s_ragStepBone[i], NULL);
+		}
+	}
+	s_ragStepLed[n] = 0;
+}
+
+// one living at 'origin' going 'velocity' (soles 'soles') pushes the points of the body at his feet: qtrue if any
+static qboolean CG_RagStepBy(centity_t* cent, const vec3_t angles, const vec3_t origin, const int gone, const vec3_t where,
+	const vec3_t velocity, const float soles)
+{
+	const int n = cent->currentState.number;
+	qboolean pushed = qfalse;
+	vec3_t way = { 0 };
+	float speed;
+	int k;
+	VectorSet(way, velocity[0], velocity[1], 0.0f);
+	speed = VectorNormalize(way);
+	if (speed < RAGSTEP_SPEED)
+	{
+		return qfalse;
+	}
+	for (k = 0; k < RAGSTEP_POINTS; k++)
+	{
+		vec3_t at = { 0 }, off = { 0 }, aside = { 0 }, goal = { 0 };
+		float across, push;
+		if (gone & s_ragStepEffector[k] || !CG_RagSwingBolt(cent, s_ragStepBone[k], angles, origin, at)
+			|| at[2] > soles + RAGSTEP_HIGH || at[2] < soles - 16.0f)
+		{
+			continue;
+		}
+		VectorSet(off, at[0] - where[0], at[1] - where[1], 0.0f);
+		across = VectorLength(off);
+		if (across > RAGSTEP_REACH)
+		{
+			continue;
+		}
+		// aside: the part of 'off' square to his way
+		VectorMA(off, -DotProduct(off, way), way, aside);
+		if (VectorNormalize(aside) < 0.5f)
+		{
+			VectorClear(aside);
+		}
+		push = speed * RAGSTEP_PUSH_TIME;
+		if (push > RAGSTEP_PUSH_MAX)
+		{
+			push = RAGSTEP_PUSH_MAX;
+		}
+		push *= 1.0f - 0.5f * across / RAGSTEP_REACH;
+		VectorMA(at, push, way, goal);
+		VectorMA(goal, 0.5f * push, aside, goal);
+		goal[2] = at[2] + RAGSTEP_LIFT;
+		if (goal[2] > soles + RAGSTEP_LIFT_TOP)
+		{
+			goal[2] = at[2] > soles + RAGSTEP_LIFT_TOP ? at[2] : soles + RAGSTEP_LIFT_TOP;
+		}
+		trap->G2API_RagEffectorGoal(cent->ghoul2, s_ragStepBone[k], goal);
+		s_ragStepLed[n] |= 1 << k;
+		pushed = qtrue;
+	}
+	return pushed;
+}
+
+static void CG_RagStepPush(centity_t* cent, const vec3_t angles, const vec3_t origin)
+{
+	const int n = cent->currentState.number;
+	qboolean pushed = qfalse;
+	if (n < 0 || n >= MAX_GENTITIES)
+	{
+		return;
+	}
+	if (CG_RagGripped(cent) || cent->currentState.ragAttach || cent->overridingBones)
+	{ // held or dragged: CG_RagGripHang, CG_RagGripSwing, the drag below lead it now
+		CG_RagStepLetGo(cent);
+		if (s_ragStepSolve[n])
+		{
+			s_ragStepSolve[n] = 0;
+			CG_RagStepJointSpeed(cent, 0.0f);
+		}
+		return;
+	}
+	if (cg.time >= s_ragStepNext[n] || cg.time < s_ragStepNext[n] - 1000) // (cg.time goes back with a new map)
+	{
+		const int gone = CG_RagGoneEffectors(cent);
+		int i;
+		// the living: this client's own (predicted) and those in the snapshot
+		if (cg.snap && cg.predictedPlayerState.stats[STAT_HEALTH] > 0 && cg.predictedPlayerState.pm_type != PM_DEAD
+			&& cg.predictedPlayerState.pm_type != PM_SPECTATOR && cg.predictedPlayerState.clientNum != n
+			&& fabsf(cg.predictedPlayerState.origin[0] - origin[0]) < 64.0f && fabsf(cg.predictedPlayerState.origin[1] - origin[1]) < 64.0f)
+		{
+			pushed |= CG_RagStepBy(cent, angles, origin, gone, cg.predictedPlayerState.origin, cg.predictedPlayerState.velocity,
+				cg.predictedPlayerState.origin[2] + DEFAULT_MINS_2);
+		}
+		for (i = 0; cg.snap && i < cg.snap->numEntities; i++)
+		{
+			const entityState_t* es = &cg.snap->entities[i];
+			const centity_t* other;
+			if (es->number == n || es->number == cg.predictedPlayerState.clientNum || es->eType != ET_PLAYER && es->eType != ET_NPC
+				|| es->eFlags & EF_DEAD || es->eType == ET_NPC && es->NPC_class == CLASS_VEHICLE)
+			{
+				continue;
+			}
+			other = &cg_entities[es->number];
+			if (fabsf(other->lerpOrigin[0] - origin[0]) >= 64.0f || fabsf(other->lerpOrigin[1] - origin[1]) >= 64.0f)
+			{
+				continue;
+			}
+			pushed |= CG_RagStepBy(cent, angles, origin, gone, other->lerpOrigin, es->pos.trDelta,
+				other->lerpOrigin[2] + DEFAULT_MINS_2 * (other->modelScale[2] > 0.0f ? other->modelScale[2] : 1.0f));
+		}
+		if (pushed)
+		{
+			s_ragStepNext[n] = cg.time + RAGSTEP_EVERY;
+			s_ragStepLetGo[n] = cg.time + RAGSTEP_HOLD;
+			if (!s_ragStepSolve[n])
+			{
+				CG_RagStepJointSpeed(cent, RAGSTEP_GRAD_SPEED);
+			}
+			s_ragStepSolve[n] = cg.time + RAGSTEP_SOLVE_MS;
+			trap->G2API_RagForceSolve(cent->ghoul2, qtrue);
+		}
+	}
+	if (s_ragStepLed[n] && (cg.time >= s_ragStepLetGo[n] || cg.time < s_ragStepLetGo[n] - 1000))
+	{
+		CG_RagStepLetGo(cent);
+	}
+	if (s_ragStepSolve[n] && (cg.time >= s_ragStepSolve[n] || cg.time < s_ragStepSolve[n] - 2000))
+	{
+		s_ragStepSolve[n] = 0;
+		CG_RagStepJointSpeed(cent, 0.0f);
+		trap->G2API_RagForceSolve(cent->ghoul2, qfalse);
+	}
+}
+
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 {
 	vec3_t   used_org = { 0 };
@@ -6021,6 +6210,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		// DH 2026-12-03 (as single player b811e6f + ff4e2e2): a body held by Force Grip or Grasp hangs by the head
 		CG_RagGripHang(cent, forced_angles);
 		CG_FootIKBodyKeep(cent->currentState.number, forced_angles, used_org); // the feet of the living stand on the body (CG_FootIKBodyTop)
+		CG_RagStepPush(cent, forced_angles, used_org); // the living step through it: its limbs give (DH 2026-12-11)
 
 		// Keep yaw in sync with forced_angles
 		cent->turAngles[YAW] =
