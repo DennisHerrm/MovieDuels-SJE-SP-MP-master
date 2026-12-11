@@ -28,6 +28,7 @@ Runs on the game's thread (one job system without threads): it is small - tens o
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 
 #include <cmath>
 #include <cstdarg>
@@ -202,7 +203,6 @@ namespace
 	std::vector<BspBrush> s_brushes;
 	std::vector<BspModel> s_models;
 	std::vector<BspPatch> s_patches; // the solid ones
-	std::vector<float> s_brushBounds; // by brush: the box round it (lo xyz, hi xyz, units) - the world model's solid ones
 	int s_solidContents = 0;
 
 	JPH::BodyInterface& Bodies()
@@ -587,17 +587,11 @@ namespace
 			}
 			// (each part knows its brush: InnerEdgeContact)
 			const JPH::uint32 tag = static_cast<JPH::uint32>(b + 1);
-			float* bounds = model == 0 && b * 6 + 6 <= static_cast<int>(s_brushBounds.size()) ? &s_brushBounds[b * 6] : nullptr;
 			JPH::Vec3 middle, half;
 			if (BrushBox(s_brushes[b], middle, half) && half.ReduceMin() > 0.005f)
 			{
 				compound.AddShape(middle, JPH::Quat::sIdentity(), new JPH::BoxShape(half, 0.005f), tag);
 				(*taken)++;
-				for (int i = 0; bounds && i < 3; i++)
-				{
-					bounds[i] = (middle[i] - half[i]) * M2U;
-					bounds[i + 3] = (middle[i] + half[i]) * M2U;
-				}
 				continue;
 			}
 			if (!BrushCorners(s_brushes[b], corners))
@@ -612,14 +606,6 @@ namespace
 			}
 			compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get(), tag);
 			(*taken)++;
-			for (const JPH::Vec3& corner : corners)
-			{
-				for (int i = 0; bounds && i < 3; i++)
-				{
-					bounds[i] = corner[i] * M2U < bounds[i] ? corner[i] * M2U : bounds[i];
-					bounds[i + 3] = corner[i] * M2U > bounds[i + 3] ? corner[i] * M2U : bounds[i + 3];
-				}
-			}
 		}
 		*curves = AddModelPatches(model, compound);
 		if (*taken == 0 && *curves == 0)
@@ -635,40 +621,61 @@ namespace
 		return made.Get();
 	}
 
-	// is 'p' (units) inside a solid brush of the world, at least 'margin' in from its faces?
-	bool InWorldSolid(const double p[3], const double margin)
+	// is 'p' (units) inside brush 'b', at least 'margin' in from its faces?
+	bool InBrush(const int b, const double p[3], const double margin)
 	{
-		if (s_models.empty())
+		if (b < 0 || b >= static_cast<int>(s_brushes.size()) || !(s_brushes[b].contents & s_solidContents))
 		{
 			return false;
 		}
-		const BspModel& m = s_models[0];
-		for (int b = m.firstBrush; b < m.firstBrush + m.numBrushes && b * 6 + 6 <= static_cast<int>(s_brushBounds.size()); b++)
+		for (int s = s_brushes[b].firstSide; s < s_brushes[b].firstSide + s_brushes[b].numSides; s++)
 		{
-			const float* bounds = &s_brushBounds[b * 6];
-			if (b < 0 || p[0] < bounds[0] || p[1] < bounds[1] || p[2] < bounds[2] || p[0] > bounds[3] || p[1] > bounds[4] || p[2] > bounds[5]
-				|| !(s_brushes[b].contents & s_solidContents))
+			const int plane = s >= 0 && s < static_cast<int>(s_sidePlanes.size()) ? s_sidePlanes[s] : -1;
+			if (plane < 0 || plane >= static_cast<int>(s_planes.size()))
 			{
-				continue;
+				return false;
 			}
-			bool inside = true;
-			for (int s = s_brushes[b].firstSide; s < s_brushes[b].firstSide + s_brushes[b].numSides && inside; s++)
+			const BspPlane& pl = s_planes[plane];
+			if (pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2] - pl.dist > -margin)
 			{
-				const int plane = s >= 0 && s < static_cast<int>(s_sidePlanes.size()) ? s_sidePlanes[s] : -1;
-				if (plane < 0 || plane >= static_cast<int>(s_planes.size()))
-				{
-					inside = false;
-					break;
-				}
-				const BspPlane& pl = s_planes[plane];
-				inside = pl.normal[0] * p[0] + pl.normal[1] * p[1] + pl.normal[2] * p[2] - pl.dist <= -margin;
-			}
-			if (inside)
-			{
-				return true;
+				return false;
 			}
 		}
-		return false;
+		return true;
+	}
+
+	// is 'p' (units) inside a solid brush of the map body 'map', at least 'margin' in from its faces? (the brushes near it
+	// as the map's own tree finds them - a big map has more than 10000)
+	bool InWorldSolid(const JPH::Body& map, const double p[3], const double margin)
+	{
+		class Near : public JPH::TransformedShapeCollector
+		{
+		public:
+			Near(const JPH::StaticCompoundShape* shape, const double* at, const double in) : mShape(shape), mAt(at), mIn(in) {}
+			void AddHit(const JPH::TransformedShape& part) override
+			{
+				JPH::SubShapeID rest;
+				const JPH::uint index = mShape->GetSubShapeIndexFromID(part.mSubShapeIDCreator.GetID(), rest);
+				if (InBrush(static_cast<int>(mShape->GetCompoundUserData(index)) - 1, mAt, mIn)) // (0: a curved surface)
+				{
+					solid = true;
+					ForceEarlyOut();
+				}
+			}
+			bool solid = false;
+
+		private:
+			const JPH::StaticCompoundShape* mShape;
+			const double* mAt;
+			double mIn;
+		};
+		const JPH::StaticCompoundShape* shape = static_cast<const JPH::StaticCompoundShape*>(map.GetShape());
+		const JPH::Vec3 at(static_cast<float>(p[0] * U2M), static_cast<float>(p[1] * U2M), static_cast<float>(p[2] * U2M));
+		Near near(shape, p, margin);
+		shape->CollectTransformedShapes(JPH::AABox(at - JPH::Vec3::sReplicate(0.001f), at + JPH::Vec3::sReplicate(0.001f)),
+			JPH::Vec3(map.GetCenterOfMassPosition()), map.GetRotation(), JPH::Vec3::sOne(), JPH::SubShapeIDCreator(), near,
+			JPH::ShapeFilter());
+		return near.solid;
 	}
 
 	// A body against the map, at an edge where two of the map's brushes meet flush (two pieces of floor, of a wall): not a
@@ -731,7 +738,7 @@ namespace
 				{
 					q[i] = p[i] + through[b]->normal[i] - through[a]->normal[i]; // (a unit past face b, a unit in from face a)
 				}
-				if (InWorldSolid(q, 0.25))
+				if (InWorldSolid(two, q, 0.25))
 				{
 					return true;
 				}
@@ -840,7 +847,6 @@ void MDP_ClearAll(void)
 	s_brushes.clear();
 	s_models.clear();
 	s_patches.clear();
-	s_brushBounds.clear();
 	std::lock_guard<std::mutex> lock(s_contactLock);
 	s_contacts.clear();
 }
@@ -954,15 +960,6 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 	}
 	s_imp->FreeFile(buffer);
 
-	s_brushBounds.assign(static_cast<size_t>(num_brushes) * 6, 0.0f);
-	for (int b = 0; b < num_brushes; b++)
-	{
-		for (int i = 0; i < 3; i++)
-		{
-			s_brushBounds[b * 6 + i] = 1.0e30f; // (none: ModelShape fills those of the world)
-			s_brushBounds[b * 6 + 3 + i] = -1.0e30f;
-		}
-	}
 	int taken = 0, curves = 0;
 	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, &curves);
 	if (!shape)
