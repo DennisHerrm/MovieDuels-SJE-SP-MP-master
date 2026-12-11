@@ -4982,6 +4982,8 @@ static const char* const s_ragOwnedNames[RAG_OWNED_BONES] = { "cranium", "ceyebr
 	"rradius", "lradius", "rradiusX", "lradiusX", "rhand", "lhand", "rtibia", "ltibia", "rtalus", "ltalus", "rtarsal", "ltarsal" };
 static const int s_ragOwnedEffector[RAG_OWNED_BONES] = { RE_CRANIUM, RE_CEYEBROW, RE_THORACIC, RE_UPPER_LUMBAR, RE_RHUMEROUS, RE_LHUMEROUS,
 	RE_RRADIUS, RE_LRADIUS, RE_RRADIUSX, RE_LRADIUSX, RE_RHAND, RE_LHAND, RE_RTIBIA, RE_LTIBIA, RE_RTALUS, RE_LTALUS, RE_RTARSAL, RE_LTARSAL };
+static void CG_FootIKBodyKeep(int n, const vec3_t angles, const vec3_t origin); // (the foot IK, below)
+
 static int CG_RagGoneEffectors(const centity_t* cent)
 {
 	const int head = RE_CRANIUM | RE_CEYEBROW;
@@ -6018,6 +6020,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 
 		// DH 2026-12-03 (as single player b811e6f + ff4e2e2): a body held by Force Grip or Grasp hangs by the head
 		CG_RagGripHang(cent, forced_angles);
+		CG_FootIKBodyKeep(cent->currentState.number, forced_angles, used_org); // the feet of the living stand on the body (CG_FootIKBodyTop)
 
 		// Keep yaw in sync with forced_angles
 		cent->turAngles[YAW] =
@@ -23549,10 +23552,200 @@ typedef struct cgFootIK_s
 	float cand[2];
 	qboolean candOk[2];
 	int candTime[2];
+	// bodies (DH 2026-12-11)
+	qboolean groundBody[2];	// the ground under this foot is the top of a body
+	qboolean candBody[2];
+	float rise;			// the pelvis' rise in use, onto a body (>= 0)
 } cgFootIK_t;
 static cgFootIK_t cg_footIkState[MAX_GENTITIES];
 static const char* const cg_footIkAnkle[2] = { "ltalus", "rtalus" };
 static const char* const cg_footIkPelvis = "pelvis";
+
+// ---------------------------------------------------------------------------------------------------------------
+// BODIES (DH 2026-12-11, as single player: "ich kann auch auf den ragdolls nicht stehen mit IK und drueber laufen" -
+// "das ik Fuss system muesste darauf reagieren"). A body lying on the ground is ground for the feet. Its shape: round
+// pieces about its bones - the torso from the pelvis to the chest, neck and head, the shoulders, the hips, the upper
+// and lower arms and legs - where they were drawn last (a ragdoll: where CG_RagDoll placed it; a body in its death
+// pose: as CG_Player draws it; what a cut took off is left out, CG_RagGoneEffectors). A foot's ground is the world's
+// or the top of such a piece under it, whichever is higher. With both feet on a body (standing), or a body under his
+// way (walking / running: the mean of the five places along his way), the pelvis comes up too, by at most
+// FOOTIK_BODY_RISE: he stands on the body, not in it on bent knees. Only bodies: on the world nothing changes, and the
+// box and its ground stay as they are (he walks through a body in multiplayer, as before).
+// ---------------------------------------------------------------------------------------------------------------
+#define FOOTIK_BODY_RISE		16.0f	// the pelvis comes up onto a body by at most this
+#define FOOTIK_BODY_RISE_RATE	8.0f	// ... following at this rate, per second
+#define FOOTIK_BODY_REACH		56.0f	// a body's bones lie no farther than this from its origin
+#define FOOTIK_BODY_FOOT		2.0f	// half a foot's width (the box of the ground traces)
+#define FOOTIK_BODY_MAX			24		// bodies looked at in a frame
+#define FOOTIK_BODY_BONES		15
+#define FOOTIK_BODY_PIECES		13
+
+static const char* const cg_footIkBodyBone[FOOTIK_BODY_BONES] = {
+	"pelvis", "thoracic", "cranium", "rhumerus", "rradius", "rhand", "lhumerus", "lradius", "lhand",
+	"rfemurYZ", "rtibia", "rtalus", "lfemurYZ", "ltibia", "ltalus" };
+static const int cg_footIkBodyEffector[FOOTIK_BODY_BONES] = { // (what CG_RagGoneEffectors names gone)
+	RE_PELVIS, RE_THORACIC, RE_CRANIUM, RE_RHUMEROUS, RE_RRADIUS, RE_RHAND, RE_LHUMEROUS, RE_LRADIUS, RE_LHAND,
+	RE_RFEMURYZ, RE_RTIBIA, RE_RTALUS, RE_LFEMURYZ, RE_LTIBIA, RE_LTALUS };
+static const struct
+{
+	int from, to;	// bones (cg_footIkBodyBone)
+	float radius;	// at a model scale of 1
+} cg_footIkBodyPiece[FOOTIK_BODY_PIECES] = {
+	{ 0, 1, 6.0f }, { 1, 2, 5.5f }, { 3, 6, 4.5f },
+	{ 3, 4, 3.0f }, { 4, 5, 2.5f }, { 6, 7, 3.0f }, { 7, 8, 2.5f },
+	{ 9, 10, 4.5f }, { 10, 11, 3.0f }, { 12, 13, 4.5f }, { 13, 14, 3.0f },
+	{ 0, 9, 5.0f }, { 0, 12, 5.0f } };
+
+typedef struct cgFootIKBody_s
+{
+	int num;
+	qboolean built;	// its pieces of this frame are worked out
+	int pieces;
+	float piece[FOOTIK_BODY_PIECES][7];	// from (x y z), to (x y z), radius
+} cgFootIKBody_t;
+static cgFootIKBody_t cg_footIkBody[FOOTIK_BODY_MAX];
+static int cg_footIkBodies = 0;
+static int cg_footIkBodyTime = -1;
+static vec3_t cg_footIkBodyAngles[MAX_GENTITIES];	// how a body was drawn last ...
+static vec3_t cg_footIkBodyOrigin[MAX_GENTITIES];
+static int cg_footIkBodyDrawn[MAX_GENTITIES];		// ... and when
+
+// CG_RagDoll / CG_FootIK: a body was drawn so
+static void CG_FootIKBodyKeep(const int n, const vec3_t angles, const vec3_t origin)
+{
+	if (n >= 0 && n < MAX_GENTITIES)
+	{
+		VectorCopy(angles, cg_footIkBodyAngles[n]);
+		VectorCopy(origin, cg_footIkBodyOrigin[n]);
+		cg_footIkBodyDrawn[n] = cg.time;
+	}
+}
+
+// the bodies of this frame (a body's pieces are worked out when a foot comes near it)
+static void CG_FootIKBodyList(void)
+{
+	if (cg_footIkBodyTime == cg.time)
+	{
+		return;
+	}
+	cg_footIkBodyTime = cg.time;
+	cg_footIkBodies = 0;
+	for (int n = 0; n < MAX_GENTITIES && cg_footIkBodies < FOOTIK_BODY_MAX; n++)
+	{
+		const centity_t* body = &cg_entities[n];
+		if (cg_footIkBodyDrawn[n] <= 0 || cg.time < cg_footIkBodyDrawn[n] || cg.time - cg_footIkBodyDrawn[n] > 200 || !body->ghoul2
+			|| !(body->currentState.eFlags & EF_DEAD || body->currentState.eType == ET_BODY))
+		{
+			continue;
+		}
+		cg_footIkBody[cg_footIkBodies].num = n;
+		cg_footIkBody[cg_footIkBodies].built = qfalse;
+		cg_footIkBodies++;
+	}
+}
+
+static void CG_FootIKBodyBuild(cgFootIKBody_t* b)
+{
+	centity_t* body = &cg_entities[b->num];
+	vec3_t bone[FOOTIK_BODY_BONES];
+	qboolean have[FOOTIK_BODY_BONES];
+	b->built = qtrue;
+	b->pieces = 0;
+	if (!trap->G2_HaveWeGhoul2Models(body->ghoul2))
+	{
+		return;
+	}
+	const int gone = CG_RagGoneEffectors(body);
+	for (int i = 0; i < FOOTIK_BODY_BONES; i++)
+	{
+		const int bolt = trap->G2API_AddBolt(body->ghoul2, 0, cg_footIkBodyBone[i]);
+		mdxaBone_t m;
+		have[i] = qfalse;
+		if (bolt < 0 || gone & cg_footIkBodyEffector[i])
+		{
+			continue;
+		}
+		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &m, cg_footIkBodyAngles[b->num], cg_footIkBodyOrigin[b->num], cg.time,
+			cgs.game_models, body->modelScale);
+		BG_GiveMeVectorFromMatrix(&m, ORIGIN, bone[i]);
+		have[i] = qtrue;
+	}
+	const float scale = body->modelScale[2] > 0.0f ? body->modelScale[2] : 1.0f;
+	for (int k = 0; k < FOOTIK_BODY_PIECES; k++)
+	{
+		const int from = cg_footIkBodyPiece[k].from, to = cg_footIkBodyPiece[k].to;
+		if (!have[from] || !have[to])
+		{
+			continue;
+		}
+		float* piece = b->piece[b->pieces++];
+		VectorCopy(bone[from], piece);
+		VectorCopy(bone[to], piece + 3);
+		piece[6] = cg_footIkBodyPiece[k].radius * scale;
+	}
+}
+
+// the top of a body under a foot at (x, y), not above 'high': qtrue (and *top) when it is higher than *top
+static qboolean CG_FootIKBodyTop(const int self, const float x, const float y, const float high, float* top)
+{
+	qboolean found = qfalse;
+	CG_FootIKBodyList();
+	for (int i = 0; i < cg_footIkBodies; i++)
+	{
+		cgFootIKBody_t* b = &cg_footIkBody[i];
+		if (b->num == self || fabsf(x - cg_footIkBodyOrigin[b->num][0]) > FOOTIK_BODY_REACH || fabsf(y - cg_footIkBodyOrigin[b->num][1]) > FOOTIK_BODY_REACH)
+		{
+			continue;
+		}
+		if (!b->built)
+		{
+			CG_FootIKBodyBuild(b);
+		}
+		for (int k = 0; k < b->pieces; k++)
+		{
+			const float* piece = b->piece[k];
+			const float dx = piece[3] - piece[0], dy = piece[4] - piece[1];
+			const float len2 = dx * dx + dy * dy;
+			float along = len2 > 0.01f ? ((x - piece[0]) * dx + (y - piece[1]) * dy) / len2 : 0.0f;
+			along = along < 0.0f ? 0.0f : (along > 1.0f ? 1.0f : along);
+			const float ox = x - (piece[0] + dx * along), oy = y - (piece[1] + dy * along);
+			const float off = sqrtf(ox * ox + oy * oy) - FOOTIK_BODY_FOOT; // (from the foot's edge nearest to the piece)
+			const float radius = piece[6];
+			if (off >= radius)
+			{
+				continue;
+			}
+			const float h = piece[2] + (piece[5] - piece[2]) * along + (off > 0.0f ? sqrtf(radius * radius - off * off) : radius);
+			if (h > *top && h <= high)
+			{
+				*top = h;
+				found = qtrue;
+			}
+		}
+	}
+	return found;
+}
+
+// a foot's ground: the world's (MASK_SOLID, as before) - or the top of a body under it, where that is higher
+static void CG_FootIKGround(trace_t* tr, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, const int num, qboolean* on_body)
+{
+	CG_Trace(tr, start, mins, maxs, end, num, MASK_SOLID);
+	*on_body = qfalse;
+	if (tr->startsolid || tr->allsolid)
+	{
+		return;
+	}
+	float top = tr->fraction < 1.0f ? tr->endpos[2] : end[2];
+	if (CG_FootIKBodyTop(num, start[0], start[1], start[2], &top))
+	{
+		tr->fraction = start[2] > end[2] ? (start[2] - top) / (start[2] - end[2]) : 0.0f;
+		tr->endpos[0] = start[0];
+		tr->endpos[1] = start[1];
+		tr->endpos[2] = top;
+		VectorSet(tr->plane.normal, 0.0f, 0.0f, 1.0f);
+		*on_body = qtrue;
+	}
+}
 
 // what CG_FootIK reads of a figure: the own player from the predicted player state, the others from their entity state
 typedef struct cgFootIKFig_s
@@ -23677,9 +23870,11 @@ static int CG_FootIKMode(const centity_t* cent, const cgFootIKFig_t* fig, const 
 	{
 		return 0;
 	}
-	// nothing that moves under him (a lift, a train, another figure): its place and his are a frame apart
+	// nothing that moves under him (a lift, a train, another figure): its place and his are a frame apart. (A body lies
+	// still. DH 2026-12-11)
 	const int ground = fig->ground;
-	if (ground != ENTITYNUM_NONE && ground != ENTITYNUM_WORLD && ground >= 0 && ground < MAX_GENTITIES)
+	if (ground != ENTITYNUM_NONE && ground != ENTITYNUM_WORLD && ground >= 0 && ground < MAX_GENTITIES
+		&& !(cg_entities[ground].currentState.eFlags & EF_DEAD || cg_entities[ground].currentState.eType == ET_BODY))
 	{
 		const entityState_t* under = &cg_entities[ground].currentState;
 		if (under->pos.trType != TR_STATIONARY || under->apos.trType != TR_STATIONARY)
@@ -23743,14 +23938,18 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		memset(st, 0, sizeof * st); // another model instance in this slot (new figure, new model)
 		st->info = info;
 	}
-	if (es->eFlags & EF_DEAD || cent->isRagging)
+	if (es->eFlags & EF_DEAD || cent->isRagging || es->eType == ET_BODY)
 	{
+		if (!cent->isRagging)
+		{
+			CG_FootIKBodyKeep(num, root_angles, cent->lerpOrigin); // a body in its death pose: the feet of the living stand on it
+		}
 		if (st->sent)
 		{
 			CG_FootIKOff(cent); // dead: at once
 			st->sent = qfalse;
 		}
-		st->weight = st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = 0.0f;
+		st->weight = st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = st->rise = 0.0f;
 		st->groundKnown = qfalse;
 		st->lastTime = cg.time;
 		return;
@@ -23759,7 +23958,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	if (st->lastTime == 0 || dt < 0 || dt > 250)
 	{
 		dt = 0;
-		st->weight = st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = 0.0f; // not updated for a while: start over
+		st->weight = st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = st->rise = 0.0f; // not updated for a while: start over
 		st->groundKnown = qfalse;
 		st->stepTime[0] = st->stepTime[1] = 0;
 		st->groundTime = 0;
@@ -23842,7 +24041,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			CG_FootIKOff(cent);
 			st->sent = qfalse;
 		}
-		st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = 0.0f;
+		st->drop = st->lift[0] = st->lift[1] = st->hipRoll = st->leanPitch = st->leanSide = st->rise = 0.0f;
 		st->groundKnown = qfalse;
 		return;
 	}
@@ -23955,7 +24154,8 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		const vec3_t end = { st->spot[leg][0], st->spot[leg][1], feet_plane - FOOTIK_MAX_DROP - 6.0f };
 		const vec3_t mins = { -2.0f, -2.0f, 0.0f }, maxs = { 2.0f, 2.0f, 1.0f };
 		trace_t tr;
-		CG_Trace(&tr, start, mins, maxs, end, num, MASK_SOLID);
+		qboolean on_body;
+		CG_FootIKGround(&tr, start, mins, maxs, end, num, &on_body);
 		const qboolean ok = !tr.startsolid && !tr.allsolid && tr.fraction < 1.0f ? qtrue : qfalse;
 		float raw = ok ? tr.endpos[2] - feet_plane : 0.0f;
 		if (raw > FOOTIK_MAX_LIFT)
@@ -23971,12 +24171,14 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		{
 			st->ground[leg] = raw;
 			st->groundOk[leg] = ok;
+			st->groundBody[leg] = on_body;
 			VectorCopy(nrm, st->groundNormal[leg]);
 			st->candTime[leg] = 0;
 		}
 		else if (ok == st->groundOk[leg] && fabsf(raw - st->ground[leg]) < 2.0f)
 		{
 			st->ground[leg] = raw; // the same ground, a little higher or lower
+			st->groundBody[leg] = on_body;
 			VectorCopy(nrm, st->groundNormal[leg]);
 			st->candTime[leg] = 0;
 		}
@@ -23984,6 +24186,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		{
 			st->cand[leg] = raw; // another height: it has to hold a moment
 			st->candOk[leg] = ok;
+			st->candBody[leg] = on_body;
 			st->candTime[leg] = cg.time;
 		}
 		else if (cg.time - st->candTime[leg] >= FOOTIK_EDGE_MS)
@@ -23994,6 +24197,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			}
 			st->ground[leg] = raw;
 			st->groundOk[leg] = ok;
+			st->groundBody[leg] = on_body;
 			VectorCopy(nrm, st->groundNormal[leg]);
 			st->candTime[leg] = 0;
 		}
@@ -24003,7 +24207,8 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			// the step a swinging foot is about to reach: it has to be over it before it is there
 			const vec3_t start2 = { foot[leg][0] + lead[leg][0], foot[leg][1] + lead[leg][1], feet_plane + FOOTIK_TRACE_UP };
 			const vec3_t end2 = { start2[0], start2[1], feet_plane - FOOTIK_MAX_DROP - 6.0f };
-			CG_Trace(&tr, start2, mins, maxs, end2, num, MASK_SOLID);
+			qboolean ahead_body;
+			CG_FootIKGround(&tr, start2, mins, maxs, end2, num, &ahead_body);
 			if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
 			{
 				float ahead = tr.endpos[2] - feet_plane;
@@ -24026,6 +24231,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	float want_drop = 0.0f;
 	float centre_ground = 0.0f, floor_drop = -FOOTIK_MAX_DROP;
 	float line_slope = 0.0f, move_dir[2] = { 0.0f, 0.0f };
+	float body_rise = 0.0f; // the pelvis up onto a body
 	qboolean both_folded = qfalse;
 	int swing = -1;
 	const float max_lift = mode == 2
@@ -24050,13 +24256,18 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			const vec3_t end = { start[0], start[1], feet_plane - FOOTIK_MAX_DROP - 6.0f };
 			const vec3_t mins = { -2.0f, -2.0f, 0.0f }, maxs = { 2.0f, 2.0f, 1.0f };
 			trace_t tr;
-			CG_Trace(&tr, start, mins, maxs, end, num, MASK_SOLID);
+			qboolean on_body;
+			CG_FootIKGround(&tr, start, mins, maxs, end, num, &on_body);
 			if (!tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
 			{
 				const float height = tr.endpos[2] - feet_plane;
 				sum += height;
 				sum_along += height * along;
 				found++;
+				if (on_body && height > 0.0f)
+				{
+					body_rise += height / 5.0f; // (a body over the box's bottom: his middle comes up by the mean over the five places)
+				}
 			}
 		}
 		if (found > 0)
@@ -24150,6 +24361,26 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	{
 		want_drop = 0.0f;
 	}
+	// onto a body: standing with both feet on bodies, he stands on the lower of the two; walking, his middle comes up
+	// by the bodies under his way. (Only from bodies: on the world body_rise stays 0.)
+	if (mode == 1)
+	{
+		body_rise = st->groundOk[0] && st->groundOk[1] && st->groundBody[0] && st->groundBody[1]
+			? (st->ground[0] < st->ground[1] ? st->ground[0] : st->ground[1]) : 0.0f;
+	}
+	if (!want || body_rise < 0.0f)
+	{
+		body_rise = 0.0f;
+	}
+	else if (body_rise > FOOTIK_BODY_RISE)
+	{
+		body_rise = FOOTIK_BODY_RISE;
+	}
+	if (dt > 0)
+	{
+		// (standing: as fast as the rest of the standing IK - the ankles are lifted against where it is going)
+		st->rise += (body_rise - st->rise) * (1.0f - expf(-(mode == 2 ? FOOTIK_BODY_RISE_RATE : stand_rate) * seconds));
+	}
 	// The pelvis follows. Walking / running: in WORLD height - a step up of the box does not reach it.
 	if (mode == 2)
 	{
@@ -24191,7 +24422,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	// each ankle up by what its ground is higher than the pelvis has come down (walking: against where the pelvis IS)
 	for (int leg = 0; leg < 2; leg++)
 	{
-		float want_lift = st->groundOk[leg] || mode == 2 ? lift_ground[leg] - (mode == 2 ? st->drop : want_drop) : 0.0f;
+		float want_lift = st->groundOk[leg] || mode == 2 ? lift_ground[leg] - (mode == 2 ? st->drop + st->rise : want_drop + body_rise) : 0.0f;
 		if (!want || want_lift < 0.0f)
 		{
 			want_lift = 0.0f;
@@ -24205,7 +24436,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	}
 	const float follow_tilt = dt > 0 ? 1.0f - expf(-FOOTIK_TILT_RATE * seconds) : 0.0f;
 	const float on = cg_footIK.integer ? st->weight : 0.0f;
-	const float use_drop = st->drop * on;
+	const float use_drop = (st->drop + st->rise) * on; // (up onto a body: > 0)
 	float use_lift[2] = { st->lift[0] * on, st->lift[1] * on };
 	vec3_t fwd = { 0 }, right = { 0 };
 	const vec3_t yaw_angles = { 0.0f, legs_yaw, 0.0f };
@@ -24279,7 +24510,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	const float use_roll = st->hipRoll * on, use_pitch = st->leanPitch * on, use_side = st->leanSide * on;
 	// given to the renderer
 	const float model_scale = cent->modelScale[2] > 0.0f ? cent->modelScale[2] : 1.0f;
-	if (use_drop < -0.02f || use_lift[0] > 0.02f || use_lift[1] > 0.02f || tilted || fabsf(use_roll) > 0.05f || fabsf(use_pitch) > 0.05f
+	if (fabsf(use_drop) > 0.02f || use_lift[0] > 0.02f || use_lift[1] > 0.02f || tilted || fabsf(use_roll) > 0.05f || fabsf(use_pitch) > 0.05f
 		|| fabsf(use_side) > 0.05f)
 	{
 		CG_FootIKSend(cent, 1.0f, use_drop / model_scale, use_lift[0] / model_scale, use_lift[1] / model_scale, model_normal[0], model_normal[1],
@@ -24310,10 +24541,11 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 			}
 		}
 		// (the feet as they are drawn: how high each foot tag is over its own ground - on flat ground under 1)
-		Com_Printf("FUSSIK t %d ent %d %s want %d w %.2f legs %s | ground L %.1f%s R %.1f%s | drop %.1f lift %.1f %.1f | drawn foot over its ground L %.1f R %.1f | tilt z %.2f %.2f | under foot L %.1f R %.1f | org %.0f %.0f %.0f yaw %.0f feet %.0f %.0f / %.0f %.0f | mid %.1f floor %.1f swing %d | lean roll %.1f fwd %.1f side %.1f\n",
+		Com_Printf("FUSSIK t %d ent %d %s want %d w %.2f legs %s | ground L %.1f%s%s R %.1f%s%s | drop %.1f (body rise %.1f) lift %.1f %.1f | drawn foot over its ground L %.1f R %.1f | tilt z %.2f %.2f | under foot L %.1f R %.1f | org %.0f %.0f %.0f yaw %.0f feet %.0f %.0f / %.0f %.0f | mid %.1f floor %.1f swing %d | lean roll %.1f fwd %.1f side %.1f\n",
 			cg.time, num, fig.own ? "player" : (es->eType == ET_NPC ? "npc" : "client"), mode, st->weight,
 			fig.legs >= 0 && fig.legs < MAX_ANIMATIONS && animTable[fig.legs].name ? animTable[fig.legs].name : "?",
-			st->ground[0], st->groundOk[0] ? "" : "(none)", st->ground[1], st->groundOk[1] ? "" : "(none)", use_drop, use_lift[0], use_lift[1],
+			st->ground[0], st->groundOk[0] ? "" : "(none)", st->groundBody[0] ? "(body)" : "", st->ground[1], st->groundOk[1] ? "" : "(none)",
+			st->groundBody[1] ? "(body)" : "", use_drop, st->rise * on, use_lift[0], use_lift[1],
 			foot[0][2] - feet_plane - st->ground[0], foot[1][2] - feet_plane - st->ground[1], model_normal[0][2], model_normal[1][2],
 			under[0], under[1], cent->lerpOrigin[0], cent->lerpOrigin[1], cent->lerpOrigin[2], legs_yaw, st->spot[0][0], st->spot[0][1], st->spot[1][0], st->spot[1][1],
 			centre_ground, floor_drop, swing, use_roll, use_pitch, use_side);
