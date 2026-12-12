@@ -78,6 +78,118 @@ float cg_zoomFov;
 extern qboolean CG_OnMovingPlat(const playerState_t* ps);
 extern Vehicle_t* G_IsRidingVehicle(const gentity_t* pEnt);
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.cpp): the player driving a swoop / speeder, a walker, an animal or
+// (with g_fighterArcade) a fighter the modern way - the mouse moves the view at its normal speed, the camera looks where
+// the view looks and the vehicle turns toward it; the chase camera pulls back a little and widens its view with speed,
+// more in a boost - eased, so neither jumps (as MP). Walkers: no speed effect. Per type, x cameraRange further back /
+// degrees wider:              range at top speed, + at boost speed, fov at top speed, + at boost speed
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern float BG_VehicleModernTurnRate(const Vehicle_t* p_veh, float speed); // (SpeederNPC.cpp)
+extern cvar_t* g_fighterArcade; // (2026-10-13) g_main.cpp
+static constexpr float speederChaseScales[4] = { 0.12f, 0.25f, 6.0f, 10.0f };
+static constexpr float animalChaseScales[4] = { 0.08f, 0.15f, 4.0f, 8.0f };
+static constexpr float fighterChaseScales[4] = { 0.0f, 0.12f, 3.0f, 8.0f };
+constexpr float SPEEDER_CHASE_EASE = 3.0f; // 1/s: how quickly the camera follows a change of speed
+static float speederChaseSpeed = 0.0f; // 0 .. 1: eased part of the top speed
+static float speederChaseBoost = 0.0f; // 0 .. 1: eased part of the way from top speed to boost speed
+static int speederChaseTime = 0;
+
+static const Vehicle_t* CG_SpeederModernRide()
+{
+	if (!g_entities[0].client)
+	{
+		return nullptr;
+	}
+	const Vehicle_t* p_veh = G_IsRidingVehicle(&g_entities[0]);
+	if (p_veh && p_veh->m_pPilot == &g_entities[0] && BG_VehicleModern(p_veh)
+		&& (p_veh->m_pVehicleInfo->type != VH_FIGHTER || g_fighterArcade && g_fighterArcade->integer))
+	{
+		return p_veh;
+	}
+	return nullptr;
+}
+
+static const float* CG_ChaseScales(const vehicleInfo_t* info)
+{
+	switch (info->type)
+	{
+	case VH_SPEEDER:
+		return speederChaseScales;
+	case VH_ANIMAL:
+		return animalChaseScales;
+	case VH_FIGHTER:
+		return fighterChaseScales;
+	default:
+		return nullptr;
+	}
+}
+
+static void CG_SpeederChaseUpdate()
+{
+	if (cg.time == speederChaseTime)
+	{
+		return;
+	}
+	const float dt = speederChaseTime && cg.time > speederChaseTime ? (cg.time - speederChaseTime) * 0.001f : 0.0f;
+	speederChaseTime = cg.time;
+	const Vehicle_t* p_veh = CG_SpeederModernRide();
+	if (!p_veh || !p_veh->m_pParentEntity || !p_veh->m_pParentEntity->client)
+	{
+		speederChaseSpeed = speederChaseBoost = 0.0f;
+		return;
+	}
+	const vehicleInfo_t* info = p_veh->m_pVehicleInfo;
+	const float speed = p_veh->m_pParentEntity->client->ps.speed;
+	float speed_frac = 0.0f, boost_frac = 0.0f;
+	if (info->speedMax > 0.0f)
+	{
+		speed_frac = speed / info->speedMax;
+		speed_frac = speed_frac < 0.0f ? 0.0f : speed_frac > 1.0f ? 1.0f : speed_frac;
+	}
+	if (info->turboSpeed > info->speedMax)
+	{
+		boost_frac = (speed - info->speedMax) / (info->turboSpeed - info->speedMax);
+		boost_frac = boost_frac < 0.0f ? 0.0f : boost_frac > 1.0f ? 1.0f : boost_frac;
+	}
+	if (dt > 0.0f && dt < 0.5f)
+	{
+		const float k = 1.0f - expf(-SPEEDER_CHASE_EASE * dt);
+		speederChaseSpeed += (speed_frac - speederChaseSpeed) * k;
+		speederChaseBoost += (boost_frac - speederChaseBoost) * k;
+	}
+	else
+	{
+		speederChaseSpeed = speed_frac;
+		speederChaseBoost = boost_frac;
+	}
+}
+
+// the chase camera's range scale for the pilot of a modern swoop / speeder, animal, fighter (1 when none)
+static float CG_SpeederChaseRangeScale()
+{
+	CG_SpeederChaseUpdate();
+	const Vehicle_t* p_veh = CG_SpeederModernRide();
+	const float* k = p_veh ? CG_ChaseScales(p_veh->m_pVehicleInfo) : nullptr;
+	if (!k)
+	{
+		return 1.0f;
+	}
+	return 1.0f + k[0] * speederChaseSpeed + k[1] * speederChaseBoost;
+}
+
+// the chase camera's extra field of view for the pilot of a modern swoop / speeder, animal, fighter (0 when none)
+static float CG_SpeederChaseFov()
+{
+	CG_SpeederChaseUpdate();
+	const Vehicle_t* p_veh = CG_SpeederModernRide();
+	const float* k = p_veh ? CG_ChaseScales(p_veh->m_pVehicleInfo) : nullptr;
+	if (!k)
+	{
+		return 0.0f;
+	}
+	return k[2] * speederChaseSpeed + k[3] * speederChaseBoost;
+}
+
 extern int g_crosshairSameEntTime;
 extern int g_crosshairEntNum;
 
@@ -659,7 +771,8 @@ static void CG_CalcIdealThirdPersonViewLocation()
 	// Override: explicit range
 	if (cg.overrides.active & CG_OVERRIDE_3RD_PERSON_RNG)
 	{
-		VectorMA(cameraIdealTarget, -cg.overrides.thirdPersonRange, camerafwd, cameraIdealLoc);
+		//(2026-12-12) g_vehicleModernControls: a swoop / speeder's chase camera pulls back with speed
+		VectorMA(cameraIdealTarget, -cg.overrides.thirdPersonRange * CG_SpeederChaseRangeScale(), camerafwd, cameraIdealLoc);
 	}
 	// Held by rancor
 	else if ((cg.snap->ps.eFlags & EF_HELD_BY_RANCOR) &&
@@ -1396,8 +1509,14 @@ static void CG_OffsetThirdPersonView()
 	// Riding vehicle
 	else if (G_IsRidingVehicle(&g_entities[0]))
 	{
-		cameraFocusAngles[YAW] =
-			cg_entities[g_entities[0].owner->s.number].lerpAngles[YAW];
+		if (!CG_SpeederModernRide())
+		{
+			cameraFocusAngles[YAW] =
+				cg_entities[g_entities[0].owner->s.number].lerpAngles[YAW];
+		}
+		//(2026-12-12) else g_vehicleModernControls: the camera looks where the view looks (the mouse), as MP - swoops,
+		//walkers, animals, and fighters with g_fighterArcade (their camera's pitch came from the view already, its yaw
+		//from the ship: it lagged behind the aim sideways only)
 
 		if (cg.overrides.active & CG_OVERRIDE_3RD_PERSON_ANG)
 		{
@@ -2084,6 +2203,8 @@ static qboolean CG_CalcFov()
 		{
 			fov_x = cg_fov.value;
 		}
+		//(2026-12-12) g_vehicleModernControls: a little wider with a swoop / speeder's speed
+		fov_x += CG_SpeederChaseFov();
 		if (fov_x < 1)
 		{
 			fov_x = 1;
@@ -3163,8 +3284,12 @@ void CG_DrawActiveFrame(const int server_time, const stereoFrame_t stereo_view)
 		// ship follows it at its own turn rate (FighterNPC.cpp), as MP; the slowed-down mouse was the lag here
 		const auto fighterArcade = static_cast<qboolean>(p_veh != NULL && p_veh->m_pVehicleInfo != NULL
 			&& p_veh->m_pVehicleInfo->type == VH_FIGHTER && g_fighterArcade && g_fighterArcade->integer);
+		// (2026-12-12) modern handling (g_vehicleModernControls) of swoops, walkers, animals: the same - the view moves at
+		// the normal mouse speed and the vehicle turns toward it (SpeederNPC.cpp, WalkerNPC.cpp, AnimalNPC.cpp); the
+		// .veh mouseYaw ran the mouse at 17 % (swoop 0.0038), 14 % (AT-ST 0.003), 27 % (tauntaun 0.006)
+		const auto speederModern = static_cast<qboolean>(p_veh != NULL && CG_SpeederModernRide() == p_veh);
 
-		if (p_veh != NULL && p_veh->m_pVehicleInfo != NULL && !fighterArcade)
+		if (p_veh != NULL && p_veh->m_pVehicleInfo != NULL && !fighterArcade && !speederModern)
 		{
 			float speed_frac = speed / (p_veh->m_pVehicleInfo->speedMax * 0.75f);
 
@@ -3277,6 +3402,29 @@ void CG_DrawActiveFrame(const int server_time, const stereoFrame_t stereo_view)
 		{
 			cgi_Cvar_Set("cl_fighterPilot", fighterPilot ? "1" : "0");
 			lastFighterPilot = fighterPilot;
+		}
+
+		// (2026-12-12) g_vehicleModernControls: tell the client the turn rate of the modern vehicle the player pilots, now
+		// at its speed, and what it is ("<deg/s> <1: has a boost, 2: a fighter>", "0": none) - the turn keys and a
+		// controller's sticks steer at it (cl_input.cpp), so it keeps up with the view whatever turns it (as MP)
+		static char lastVehiclePilot[32] = "-";
+		char vehiclePilot[32] = "0";
+		if (pilotVeh != NULL && pilotVeh->m_pVehicleInfo != NULL && pilotVeh->m_pPilot == &g_entities[0]
+			&& pilotVeh->m_pParentEntity != NULL && pilotVeh->m_pParentEntity->client != NULL)
+		{
+			const float rate = BG_VehicleModernTurnRate(pilotVeh,
+				static_cast<float>(pilotVeh->m_pParentEntity->client->ps.speed));
+
+			if (rate > 0.0f)
+			{
+				Com_sprintf(vehiclePilot, sizeof vehiclePilot, "%d %d", static_cast<int>(rate + 0.5f),
+					pilotVeh->m_pVehicleInfo->type == VH_FIGHTER ? 2 : pilotVeh->m_pVehicleInfo->turboSpeed > 0.0f ? 1 : 0);
+			}
+		}
+		if (strcmp(vehiclePilot, lastVehiclePilot) != 0)
+		{
+			cgi_Cvar_Set("cl_vehiclePilot", vehiclePilot);
+			Q_strncpyz(lastVehiclePilot, vehiclePilot, sizeof lastVehiclePilot);
 		}
 	}
 
