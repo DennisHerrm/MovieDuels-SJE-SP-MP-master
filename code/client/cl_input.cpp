@@ -459,6 +459,8 @@ cvar_t* cl_run;
 
 cvar_t* cl_anglespeedkey;
 
+static qboolean CL_VehicleKeyYaw(); // (2026-12-12) below
+
 /*
 ================
 CL_AdjustAngles
@@ -479,7 +481,8 @@ static void CL_AdjustAngles()
 		speed = 0.001 * cls.frametime;
 	}
 
-	if (!in_strafe.active)
+	// (2026-12-12) a modern vehicle: the turn keys turn at its own turn rate (CL_VehicleKeyYaw), as MP
+	if (!in_strafe.active && !CL_VehicleKeyYaw())
 	{
 		if (cl_keyYawScale > 0.0f)
 		{
@@ -754,10 +757,13 @@ static qboolean CL_FighterPadActive()
 		&& !(Key_GetCatcher() & (KEYCATCH_UI | KEYCATCH_CONSOLE)));
 }
 
-// while a controller flies a fighter its sticks press no keys (sdl_input.cpp); every frame, also when not connected
+static qboolean CL_VehiclePadActive(); // (2026-12-12) below
+
+// while a controller flies a fighter (or pilots a modern vehicle) its sticks press no keys (sdl_input.cpp); every
+// frame, also when not connected
 static void CL_FighterPadKeys()
 {
-	const int off = CL_FighterPadActive() ? 1 : 0;
+	const int off = CL_FighterPadActive() || CL_VehiclePadActive() ? 1 : 0;
 
 	if (in_padStickKeysOff && in_padStickKeysOff->integer != off)
 	{
@@ -833,6 +839,211 @@ static void CL_FighterPadMove(usercmd_t* cmd)
 	if (in_speed.active)
 	{
 		cmd->upmove = 127;
+	}
+}
+
+/*
+=================
+CL_VehicleModernMove
+
+(2026-12-12) g_vehicleModernControls, as MP (codemp/client/cl_input.cpp): the pilot of a modern swoop / speeder,
+animal or walker steers the same way with every input. The cgame tells the vehicle's top turn rate at its speed now
+(cl_vehiclePilot "<deg/s> <1: has a boost, 2: a fighter>", "0": none); the vehicle turns toward the view at that rate
+(SpeederNPC.cpp, AnimalNPC.cpp, WalkerNPC.cpp), so:
+- mouse: as before, the view
+- keys: +left / +right turn the view at the vehicle's turn rate (cl_vehicleKeyTurn 1; 0: as before), a turn starting
+  at 35 % and coming up to all of it over cl_vehicleKeyEaseIn msec, so a tap corrects a little; forward / back /
+  strafe always at full (the walk key does not halve the throttle; an animal or a walker still walks with it, as
+  before); fighters: the keys only (a controller there is the fighter pad above)
+- controller (cl_vehiclePad 1): the right stick turns the view at a rate - full deflection = the vehicle's turn rate x
+  cl_vehiclePadYawScale, pitch at cl_fighterPadPitchRate, the fighter pad's round dead zone (cl_fighterPadDeadzone)
+  and a curve of its own (cl_vehiclePadExpo) for fine steering; the left stick up / down = throttle / brake in
+  proportion, left / right = strafe and lean in proportion (dead zone, then straight; a diagonal gives both in full);
+  the left trigger (+speed) = the boost (the vehicle's own boost button, +altattack, with its own rules). Meanwhile the
+  sticks press no keys. cl_fighterPadSim "lx ly rx ry" (cheat protected) stands in for the sticks, for a scripted test
+  without a controller.
+Old handling (g_vehicleModernControls 0, cl_vehiclePilot "0"): nothing here changes anything.
+=================
+*/
+static cvar_t* cl_vehiclePilot;
+static cvar_t* cl_vehicleKeyTurn;
+static cvar_t* cl_vehicleKeyEaseIn;
+static cvar_t* cl_vehiclePad;
+static cvar_t* cl_vehiclePadYawScale;
+static cvar_t* cl_vehiclePadExpo;
+static constexpr int VEHICLE_PAD_BOOST = 1;
+static constexpr int VEHICLE_PAD_FIGHTER = 2;
+static constexpr float VEHICLE_KEY_EASE_START = 0.35f; // the part of its rate a key turn starts at
+static constexpr int VEHICLE_KEY_TURN_GAP = 120; // msec without turning after which the next turn is a new one
+
+// the turn rate (deg/s) of the modern vehicle the player pilots, 0: none; *flags: VEHICLE_PAD_*
+static float CL_VehicleModernRate(int* flags)
+{
+	float rate = 0.0f;
+	int f = 0;
+
+	if (flags)
+	{
+		*flags = 0;
+	}
+	if (!cl_vehiclePilot || cls.state != CA_ACTIVE || !cl.frame.valid || !cl.frame.ps.m_iVehicleNum
+		|| sscanf(cl_vehiclePilot->string, "%f %d", &rate, &f) < 1 || rate <= 0.0f)
+	{
+		return 0.0f;
+	}
+	if (flags)
+	{
+		*flags = f;
+	}
+	return rate;
+}
+
+// the turn keys in a modern vehicle: qtrue when they turned the view here (CL_AdjustAngles skips its own yaw then)
+static qboolean CL_VehicleKeyYaw()
+{
+	static int turnStart = 0;
+	static int turnTime = 0;
+	const float rate = CL_VehicleModernRate(nullptr);
+
+	if (rate <= 0.0f || !cl_vehicleKeyTurn->integer || in_strafe.active)
+	{
+		return qfalse;
+	}
+	if (cls.realtime < turnTime)
+	{
+		turnTime = turnStart = 0;
+	}
+	if (in_left.active || in_right.active)
+	{
+		if (cls.realtime - turnTime > VEHICLE_KEY_TURN_GAP)
+		{
+			turnStart = cls.realtime;
+		}
+		turnTime = cls.realtime;
+	}
+	float frac = 1.0f;
+	if (cl_vehicleKeyEaseIn->value > 0.0f)
+	{
+		float eased = static_cast<float>(cls.realtime - turnStart) / cl_vehicleKeyEaseIn->value;
+		if (eased > 1.0f)
+		{
+			eased = 1.0f;
+		}
+		frac = VEHICLE_KEY_EASE_START + (1.0f - VEHICLE_KEY_EASE_START) * eased;
+	}
+	const float step = frac * rate * 0.001f * cls.frametime;
+	cl.viewangles[YAW] -= step * CL_KeyState(&in_right);
+	cl.viewangles[YAW] += step * CL_KeyState(&in_left);
+	return qtrue;
+}
+
+static qboolean CL_VehiclePadActive()
+{
+	int flags = 0;
+
+	return static_cast<qboolean>(cl_vehiclePad && cl_vehiclePad->integer && CL_VehicleModernRate(&flags) > 0.0f
+		&& !(flags & VEHICLE_PAD_FIGHTER) && !(Key_GetCatcher() & (KEYCATCH_UI | KEYCATCH_CONSOLE)));
+}
+
+// the left stick: the round dead zone, then straight (no curve), stretched from the round gate to a square one, so the
+// stick pushed all the way to a diagonal gives the full throttle and the full strafe (not 71 % of each): -1 .. 1 per axis
+static void CL_VehiclePadStickSquare(const float x, const float y, float* outX, float* outY)
+{
+	const float dead = Com_Clamp(0.0f, 0.9f, cl_fighterPadDeadzone->value);
+	const float mag = sqrtf(x * x + y * y);
+
+	if (mag <= dead)
+	{
+		*outX = *outY = 0.0f;
+		return;
+	}
+	const float m = ((mag > 1.0f ? 1.0f : mag) - dead) / (1.0f - dead);
+	const float ux = x / mag;
+	const float uy = y / mag;
+	const float edge = fabsf(ux) > fabsf(uy) ? fabsf(ux) : fabsf(uy); // 1 along an axis, 0.71 on a diagonal
+	*outX = ux / edge * m;
+	*outY = uy / edge * m;
+}
+
+// the right stick (steering): the round dead zone and its own response curve (cl_vehiclePadExpo): -1 .. 1 per axis
+static void CL_VehiclePadStickCurve(const float x, const float y, float* outX, float* outY)
+{
+	const float dead = Com_Clamp(0.0f, 0.9f, cl_fighterPadDeadzone->value);
+	const float mag = sqrtf(x * x + y * y);
+
+	if (mag <= dead)
+	{
+		*outX = *outY = 0.0f;
+		return;
+	}
+	float m = ((mag > 1.0f ? 1.0f : mag) - dead) / (1.0f - dead);
+	m = powf(m, Com_Clamp(1.0f, 4.0f, cl_vehiclePadExpo->value));
+	*outX = x / mag * m;
+	*outY = y / mag * m;
+}
+
+static void CL_VehicleModernMove(usercmd_t* cmd)
+{
+	int flags = 0;
+	const float rate = CL_VehicleModernRate(&flags);
+
+	if (rate <= 0.0f)
+	{
+		return;
+	}
+
+	//keys: the throttle and the strafe at full (walking gave half)
+	if (!(in_speed.active ^ cl_run->integer))
+	{
+		cmd->forwardmove = ClampChar(cmd->forwardmove * 2);
+		cmd->rightmove = ClampChar(cmd->rightmove * 2);
+	}
+
+	if (!CL_VehiclePadActive())
+	{
+		return;
+	}
+	float stick[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	if (cl_fighterPadSim->string[0])
+	{
+		//test: fixed stick deflections
+		if (sscanf(cl_fighterPadSim->string, "%f %f %f %f", &stick[0], &stick[1], &stick[2], &stick[3]) < 1)
+		{
+			return;
+		}
+	}
+	else
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			stick[i] = IN_GamepadStick(i);
+		}
+	}
+
+	//right stick: turn rate (curve for fine steering), full = the vehicle's own
+	float sx = 0.0f, sy = 0.0f;
+	const float dt = 0.001f * cls.frametime;
+	CL_VehiclePadStickCurve(stick[2], stick[3], &sx, &sy);
+	cl.viewangles[YAW] -= sx * rate * Com_Clamp(0.1f, 2.0f, cl_vehiclePadYawScale->value) * dt;
+	cl.viewangles[PITCH] += (cl_fighterPadInvert->integer ? -sy : sy) * cl_fighterPadPitchRate->value * dt;
+
+	//left stick: throttle / brake and strafe, in proportion
+	CL_VehiclePadStickSquare(stick[0], stick[1], &sx, &sy);
+	if (sy != 0.0f)
+	{
+		cmd->forwardmove = ClampChar(static_cast<int>(-sy * 127.0f));
+	}
+	if (sx != 0.0f)
+	{
+		cmd->rightmove = ClampChar(static_cast<int>(sx * 127.0f));
+	}
+
+	//the left trigger (+speed): the vehicle's boost (with a controller only: on the keyboard +speed stays the walk key),
+	//not the walk button (an animal held at a walk once the boost ran out)
+	if (in_speed.active && flags & VEHICLE_PAD_BOOST && in_joystick && in_joystick->integer)
+	{
+		cmd->buttons |= BUTTON_ALT_ATTACK;
+		cmd->buttons &= ~BUTTON_WALKING;
 	}
 }
 
@@ -1023,6 +1234,9 @@ static usercmd_t CL_CreateCmd()
 
 	// (2026-10-13) a controller flying a fighter
 	CL_FighterPadMove(&cmd);
+
+	// (2026-12-12) keys and a controller piloting a modern vehicle
+	CL_VehicleModernMove(&cmd);
 
 	// check to make sure the angles haven't wrapped
 	if (cl.viewangles[PITCH] - oldAngles[PITCH] > 90)
@@ -1426,4 +1640,12 @@ void CL_InitInput()
 	cl_fighterPadSim = Cvar_Get("cl_fighterPadSim", "", CVAR_CHEAT | CVAR_TEMP); // test: "lx ly rx ry", -1 .. 1, y down
 	cl_fighterPilot = Cvar_Get("cl_fighterPilot", "0", CVAR_ROM | CVAR_TEMP); // set by the cgame
 	in_padStickKeysOff = Cvar_Get("in_padStickKeysOff", "0", CVAR_ROM | CVAR_TEMP);
+
+	// (2026-12-12) keys and a controller piloting a modern vehicle (CL_VehicleModernMove), as MP
+	cl_vehiclePilot = Cvar_Get("cl_vehiclePilot", "0", CVAR_ROM | CVAR_TEMP); // set by the cgame: "<deg/s> <flags>"
+	cl_vehicleKeyTurn = Cvar_Get("cl_vehicleKeyTurn", "1", CVAR_ARCHIVE); // 1 = the turn keys turn at the vehicle's rate
+	cl_vehicleKeyEaseIn = Cvar_Get("cl_vehicleKeyEaseIn", "250", CVAR_ARCHIVE); // msec from 35 % to the full key turn
+	cl_vehiclePad = Cvar_Get("cl_vehiclePad", "1", CVAR_ARCHIVE); // 1 = analog sticks in a modern vehicle
+	cl_vehiclePadYawScale = Cvar_Get("cl_vehiclePadYawScale", "1", CVAR_ARCHIVE); // right stick full = this x the turn rate
+	cl_vehiclePadExpo = Cvar_Get("cl_vehiclePadExpo", "1.5", CVAR_ARCHIVE); // right stick curve: 1 = linear, more = finer
 }
