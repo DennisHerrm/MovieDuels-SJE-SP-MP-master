@@ -106,6 +106,257 @@ extern int PM_AnimLength(const int index, const animNumber_t anim);
 constexpr auto STRAFERAM_DURATION = 8;
 constexpr auto STRAFERAM_ANGLE = 8;
 
+// (2026-12-12) g_vehicleModernControls: modern (Battlefront II like) handling of the swoops and speeders the player
+// pilots, as MP (codemp/game/SpeederNPC.c); 0 = the old handling exactly. AI pilots keep the old handling.
+// - the mouse moves the view (the camera) at its normal speed - not the .veh mouseYaw / mousePitch (cg_view.cpp) - and
+//   the bike steers toward it at a turn rate that falls with speed: twice the top speed rate standing or slow,
+//   turningSpeed x SPEEDER_MODERN_TURN_FACTOR x g_speederTurnScale deg/s at top speed, less again in a boost; the last
+//   degrees close smoothly. The old: the bike took the view's yaw at once, the view was set back to the bike every
+//   frame (g_vehicles.cpp) and the mouse ran at 17 % (the swoop's mouseYaw 0.0038 against m_yaw 0.022)
+// - A/D strafe and grip (bg_pmove.cpp PM_AirMove) instead of the strafe ram (a quick tap: a sideways jump frame by
+//   frame); the bike leans into a turn or a strafe and levels out at rates in deg/s (PM_SetVehicleAngles: the old
+//   took the lean from the sideways drift in one frame)
+// - the throttle eases into top speed and brakes harder than it coasts; the boost climbs to its speed in a moment and
+//   eases back down after it (the old: both a jump in one frame); no slide-break stop to 0 when braking in a lean
+extern cvar_t* g_vehicleModernControls;
+extern cvar_t* g_speederTurnScale;
+constexpr float SPEEDER_MODERN_TURN_FACTOR = 48.0f; // deg/s at top speed per point of turningSpeed (the swoops' 5: 240 deg/s)
+constexpr float SPEEDER_MODERN_SLOW_TURN = 2.0f; // x that standing or slow: a tight turn at low speed
+constexpr float SPEEDER_MODERN_MAX_TURN = 360.0f; // deg/s, the most any speeder turns
+constexpr float SPEEDER_MODERN_TURN_GAIN = 10.0f; // 1/s: closes the last degrees to the view in about 1/10 s
+constexpr float SPEEDER_MODERN_TOP_TAPER = 0.5f; // the throttle's push at top speed (x acceleration): it eases into top speed
+constexpr float SPEEDER_MODERN_BRAKE = 1.5f; // braking (back while going forward) x acceleration
+constexpr float SPEEDER_MODERN_BOOST_ACCEL = 3.0f; // the boost climbs to its speed at this x acceleration
+constexpr float SPEEDER_MODERN_BOOST_EASE = 1.0f; // after the boost the speed eases back to top speed at this x acceleration
+
+// a vehicle the player drives the modern way: g_vehicleModernControls on and the player its pilot - swoops and
+// speeders here, walkers (WalkerNPC.cpp), animals (AnimalNPC.cpp), fighters with g_fighterArcade (FighterNPC.cpp)
+qboolean BG_VehicleModern(const Vehicle_t* p_veh)
+{
+	return static_cast<qboolean>(g_vehicleModernControls && g_vehicleModernControls->integer
+		&& p_veh && p_veh->m_pVehicleInfo
+		&& (p_veh->m_pVehicleInfo->type == VH_SPEEDER || p_veh->m_pVehicleInfo->type == VH_WALKER
+			|| p_veh->m_pVehicleInfo->type == VH_ANIMAL || p_veh->m_pVehicleInfo->type == VH_FIGHTER)
+		&& p_veh->m_pPilot
+		&& p_veh->m_pPilot->s.number < MAX_CLIENTS);
+}
+
+// a swoop / speeder flown the modern way
+qboolean BG_SpeederModern(const Vehicle_t* p_veh)
+{
+	return static_cast<qboolean>(BG_VehicleModern(p_veh) && p_veh->m_pVehicleInfo->type == VH_SPEEDER);
+}
+
+// turn an angle toward a target at most maxRate deg/s, the last degrees closing smoothly (frame rate independent)
+float BG_VehApproachAngle(const float cur, const float target, const float maxRate, const float gain, const float dt)
+{
+	const float dif = AngleSubtract(target, cur);
+	float step = fabsf(dif) * (1.0f - expf(-gain * dt));
+	const float max_step = maxRate * dt;
+
+	if (step > max_step)
+	{
+		step = max_step;
+	}
+	if (step < 0.01f)
+	{
+		step = fabsf(dif) < 0.01f ? fabsf(dif) : 0.01f;
+	}
+	return AngleNormalize180(cur + (dif > 0.0f ? step : -step));
+}
+
+// a modern vehicle's turn rate in deg/s at this speed: topRate at top speed, slowFactor x that standing, less again
+// above top speed (a boost: wider turns)
+float BG_VehModernTurnRate(const Vehicle_t* p_veh, const float speed, const float topRate, const float slowFactor)
+{
+	const float speed_max = p_veh->m_pVehicleInfo->speedMax > 1.0f ? p_veh->m_pVehicleInfo->speedMax : 1.0f;
+	const float s = fabsf(speed);
+	float frac = s / speed_max;
+
+	if (frac > 1.0f)
+	{
+		frac = 1.0f;
+	}
+	float rate = topRate * (slowFactor + (1.0f - slowFactor) * frac);
+	if (s > speed_max)
+	{
+		//boost: wider turns
+		rate *= sqrtf(speed_max / s);
+	}
+	if (rate > SPEEDER_MODERN_MAX_TURN)
+	{
+		rate = SPEEDER_MODERN_MAX_TURN;
+	}
+	return rate > 0.0f ? rate : 0.0f;
+}
+
+// the speeder's turn rate in deg/s at this speed (modern handling)
+float BG_SpeederModernTurnRate(const Vehicle_t* p_veh, const float speed)
+{
+	return BG_VehModernTurnRate(p_veh, speed, p_veh->m_pVehicleInfo->turningSpeed * SPEEDER_MODERN_TURN_FACTOR
+		* (g_speederTurnScale ? g_speederTurnScale->value : 1.0f), SPEEDER_MODERN_SLOW_TURN);
+}
+
+// (2026-12-12) the top turn rate (deg/s) of a modern vehicle at this speed, 0 when it is not driven the modern way: the
+// turn keys and a controller's right stick turn the view at it (the cgame tells the client: cl_vehiclePilot), so the
+// vehicle keeps up with the view whatever turns it - mouse, keys or stick (as MP)
+extern float BG_WalkerModernTurnRate(const Vehicle_t* p_veh);				// WalkerNPC.cpp
+extern float BG_AnimalModernTurnRate(const Vehicle_t* p_veh, float speed);	// AnimalNPC.cpp
+extern float BG_FighterArcadeTurnRate(const Vehicle_t* p_veh);				// FighterNPC.cpp
+float BG_VehicleModernTurnRate(const Vehicle_t* p_veh, const float speed)
+{
+	if (!BG_VehicleModern(p_veh))
+	{
+		return 0.0f;
+	}
+	switch (p_veh->m_pVehicleInfo->type)
+	{
+	case VH_SPEEDER:
+		return BG_SpeederModernTurnRate(p_veh, speed);
+	case VH_WALKER:
+		return BG_WalkerModernTurnRate(p_veh);
+	case VH_ANIMAL:
+		return BG_AnimalModernTurnRate(p_veh, speed);
+	case VH_FIGHTER:
+		return BG_FighterArcadeTurnRate(p_veh);
+	default:
+		return 0.0f;
+	}
+}
+
+// the modern throttle (swoops, speeders, animals, walkers): eases into top speed, brakes harder than it coasts, a boost
+// climbs to its speed in a moment and eases back down after it (the old: both a jump in one frame). *speedMax: the speed
+// the caller clamps to after this (raised while the speed eases down after a boost) - as MP
+void BG_VehModernThrottle(const Vehicle_t* p_veh, playerState_t* ps, const float speedInc, const float speedIdleDec,
+	const float speedIdle, const float speedMin, const qboolean boosting, float* speedMax)
+{
+	const float top_speed = p_veh->m_pVehicleInfo->speedMax;
+	float frac = top_speed > 0.0f ? ps->speed / top_speed : 1.0f;
+
+	if (frac < 0.0f)
+	{
+		frac = 0.0f;
+	}
+	else if (frac > 1.0f)
+	{
+		frac = 1.0f;
+	}
+
+	if (boosting && p_veh->m_ucmd.forwardmove >= 0 && speedInc)
+	{
+		//the boost climbs to its speed (clamped by the caller)
+		ps->speed += speedInc * SPEEDER_MODERN_BOOST_ACCEL;
+	}
+	else if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
+	{
+		//the throttle in proportion: a controller's stick part of the way up wants that part of the top speed (the
+		//keys give all of it: the client sends them at full in a modern vehicle, cl_input.cpp)
+		const float want = p_veh->m_ucmd.forwardmove >= 127 ? top_speed : top_speed * p_veh->m_ucmd.forwardmove / 127.0f;
+
+		if (ps->speed < want)
+		{
+			//eases into top speed
+			ps->speed += speedInc * (1.0f - (1.0f - SPEEDER_MODERN_TOP_TAPER) * frac * frac);
+			if (ps->speed > want)
+			{
+				ps->speed = want;
+			}
+		}
+		else if (ps->speed > want && ps->speed <= top_speed)
+		{
+			//stick eased back: coasts down to its speed
+			ps->speed -= speedIdleDec;
+			if (ps->speed < want)
+			{
+				ps->speed = want;
+			}
+		}
+	}
+	else if (p_veh->m_ucmd.forwardmove < 0)
+	{
+		if (ps->speed > speedIdle)
+		{
+			//brakes (in proportion to a controller's stick, the keys: all the way)
+			ps->speed -= speedInc * SPEEDER_MODERN_BRAKE
+				* (p_veh->m_ucmd.forwardmove <= -127 ? 1.0f : -p_veh->m_ucmd.forwardmove / 127.0f);
+			if (ps->speed < speedIdle)
+			{
+				ps->speed = speedIdle;
+			}
+		}
+		else if (ps->speed > speedMin)
+		{
+			//backs up
+			ps->speed -= speedIdleDec;
+		}
+	}
+	else if (ps->speed > 0.0f)
+	{
+		ps->speed -= speedIdleDec;
+		if (ps->speed < 0.0f)
+		{
+			ps->speed = 0.0f;
+		}
+	}
+	else if (ps->speed < 0.0f)
+	{
+		ps->speed += speedIdleDec;
+		if (ps->speed > 0.0f)
+		{
+			ps->speed = 0.0f;
+		}
+	}
+
+	if (!boosting && ps->speed > top_speed)
+	{
+		//after a boost: eases back to top speed (the clamp would drop it at once)
+		ps->speed -= p_veh->m_pVehicleInfo->acceleration * p_veh->m_fTimeModifier * SPEEDER_MODERN_BOOST_EASE;
+		if (ps->speed < top_speed)
+		{
+			ps->speed = top_speed;
+		}
+		if (speedMax && *speedMax < ps->speed)
+		{
+			*speedMax = ps->speed;
+		}
+	}
+}
+
+// how hard a modern speeder turns toward its pilot's view right now, -1 (full right) .. 1 (full left): the rate the
+// steering asks for, as a part of the turn rate - for the lean (bg_pmove.cpp)
+float BG_SpeederModernTurnFrac(const Vehicle_t* p_veh, const float speed)
+{
+	const float turn_rate = BG_SpeederModernTurnRate(p_veh, speed);
+
+	if (turn_rate <= 0.0f || !p_veh->m_pPilot || !p_veh->m_pPilot->client)
+	{
+		return 0.0f;
+	}
+	float rate = AngleSubtract(p_veh->m_pPilot->client->ps.viewangles[YAW], p_veh->m_vOrientation[YAW])
+		* SPEEDER_MODERN_TURN_GAIN;
+	if (rate > turn_rate)
+	{
+		rate = turn_rate;
+	}
+	else if (rate < -turn_rate)
+	{
+		rate = -turn_rate;
+	}
+	return rate / turn_rate;
+}
+
+// the strafe speed (A/D) of a modern speeder, units/s at full stick
+float BG_SpeederModernStrafeSpeed(const Vehicle_t* p_veh)
+{
+	float perc = p_veh->m_pVehicleInfo->strafePerc * 0.6f;
+
+	if (perc > 0.4f)
+	{
+		perc = 0.4f;
+	}
+	return perc > 0.0f ? perc * p_veh->m_pVehicleInfo->speedMax : 0.0f;
+}
+
 bool VEH_StartStrafeRam(Vehicle_t* p_veh, const bool Right)
 {
 	if (!(p_veh->m_ulFlags & VEH_STRAFERAM))
@@ -206,7 +457,13 @@ static bool Update(Vehicle_t* p_veh, const usercmd_t* p_ucmd)
 
 	// Check For A Strafe Ram
 	//------------------------
-	if (!(p_veh->m_ulFlags & VEH_STRAFERAM) && !(p_veh->m_ulFlags & VEH_FLYING))
+	if (BG_SpeederModern(p_veh))
+	{
+		//(2026-12-12) g_vehicleModernControls: A/D strafe instead (bg_pmove.cpp PM_AirMove)
+		p_veh->m_fStrafeTime = 0;
+		p_veh->m_ulFlags &= ~VEH_STRAFERAM;
+	}
+	else if (!(p_veh->m_ulFlags & VEH_STRAFERAM) && !(p_veh->m_ulFlags & VEH_FLYING))
 	{
 		// Started A Strafe
 		//------------------
@@ -428,6 +685,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	//FIXME: pass in ucmd?  Not sure if this is reliable...
 	curTime = pm->cmd.serverTime;
 #endif
+	const qboolean modern = BG_SpeederModern(p_veh);
 
 	if (p_veh->m_pPilot &&
 		p_veh->m_ucmd.buttons & BUTTON_ALT_ATTACK && p_veh->m_pVehicleInfo->turboSpeed
@@ -513,7 +771,10 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 					}
 				}
 #endif
-				parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+				if (!modern)
+				{
+					parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+				}
 			}
 #ifdef _JK2MP
 		}
@@ -521,7 +782,12 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	}
 
 	// Slide Breaking
-	if (p_veh->m_ulFlags & VEH_SLIDEBREAKING)
+	if (modern)
+	{
+		//(2026-12-12) modern: braking in a lean just brakes (the old slide-break cut the speed to 0 in one frame)
+		p_veh->m_ulFlags &= ~VEH_SLIDEBREAKING;
+	}
+	else if (p_veh->m_ulFlags & VEH_SLIDEBREAKING)
 	{
 		if (p_veh->m_ucmd.forwardmove >= 0
 #ifndef _JK2MP
@@ -563,7 +829,15 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	//speedIdleAccel = p_veh->m_pVehicleInfo->accelIdle * p_veh->m_fTimeModifier;
 	speedMin = p_veh->m_pVehicleInfo->speedMin;
 
-	if (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
+	if (modern && (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
+		p_veh->m_ucmd.forwardmove || p_veh->m_ucmd.upmove > 0))
+	{
+		//(2026-12-12) g_vehicleModernControls: the throttle eases into top speed, brakes harder than it coasts; the
+		//boost climbs to its speed and eases back down after it (as MP)
+		BG_VehModernThrottle(p_veh, parent_ps, speedInc, speedIdleDec, speedIdle, speedMin,
+			static_cast<qboolean>(curTime < p_veh->m_iTurboTime), &speedMax);
+	}
+	else if (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
 		p_veh->m_ucmd.forwardmove || p_veh->m_ucmd.upmove > 0)
 	{
 		if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
@@ -710,7 +984,19 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 	}
 	//parent_ps = &p_veh->m_pParentEntity->client->ps;
 
-	if (p_veh->m_ulFlags & VEH_FLYING)
+	if (BG_SpeederModern(p_veh) && !(p_veh->m_ulFlags & VEH_OUTOFCONTROL))
+	{
+		//(2026-12-12) g_vehicleModernControls: steer toward the view at a turn rate that falls with speed, standing
+		//and in the air too, frame rate independent (as MP; the old took the view's yaw at once, in the air it spun on)
+		const float dt = p_veh->m_fTimeModifier / 60.0f;
+
+		if (dt > 0.0f)
+		{
+			p_veh->m_vOrientation[YAW] = BG_VehApproachAngle(p_veh->m_vOrientation[YAW], rider_ps->viewangles[YAW],
+				BG_SpeederModernTurnRate(p_veh, p_veh->m_pParentEntity->client->ps.speed), SPEEDER_MODERN_TURN_GAIN, dt);
+		}
+	}
+	else if (p_veh->m_ulFlags & VEH_FLYING)
 	{
 		p_veh->m_vOrientation[YAW] += p_veh->m_vAngularVelocity;
 	}

@@ -97,6 +97,8 @@ extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_
 extern void PM_SetTorsoAnimTimer(gentity_t* ent, int* torso_anim_timer, int time);
 extern void PM_SetLegsAnimTimer(gentity_t* ent, int* legs_anim_timer, int time);
 extern qboolean BG_UnrestrainedPitchRoll(const playerState_t* ps, const Vehicle_t* p_veh);
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.cpp)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.cpp)
 
 void Vehicle_SetAnim(gentity_t* ent, int setAnimParts, int anim, int setAnimFlags, int iBlend)
 {
@@ -274,7 +276,11 @@ static void G_WalkerHeadPitch(const Vehicle_t* p_veh, gentity_t* parent)
 	{
 		return;
 	}
-	const vec3_t head_angles = { p_veh->m_vOrientation[PITCH], 0.0f, 0.0f };
+	//(2026-12-12) g_vehicleModernControls: the head also turns toward the pilot's view, as far as lookYaw (WalkerNPC.cpp)
+	const float head_yaw = BG_VehicleModern(p_veh) && p_veh->m_pPilot && p_veh->m_pPilot->client
+		? BG_WalkerHeadYaw(p_veh->m_pVehicleInfo, p_veh->m_pPilot->client->ps.viewangles[YAW], p_veh->m_vOrientation[YAW])
+		: 0.0f;
+	const vec3_t head_angles = { p_veh->m_vOrientation[PITCH], head_yaw, 0.0f };
 	gi.G2API_SetBoneAngles(&parent->ghoul2[parent->playerModel], "thoracic", head_angles, BONE_ANGLES_POSTMULT,
 		POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, cg.time ? cg.time : level.time);
 }
@@ -1971,7 +1977,30 @@ static bool Update(Vehicle_t* p_veh, const usercmd_t* pUmcd)
 			SetClientViewAngle((gentity_t*)p_veh->m_pPilot, newVAngle);
 		}
 #else
-		if (!BG_UnrestrainedPitchRoll(&p_veh->m_pPilot->client->ps, p_veh))
+		if (BG_VehicleModern(p_veh) && p_veh->m_pVehicleInfo->type != VH_FIGHTER)
+		{
+			//(2026-12-12) g_vehicleModernControls: the pilot keeps his own view (the mouse moves it, the swoop, the walker,
+			//the animal turns toward it - SpeederNPC.cpp, WalkerNPC.cpp, AnimalNPC.cpp), looking up and down as far as
+			//lookPitch, and leans with the vehicle (as MP). Fighters: their own branch below, as before
+			vec3_t new_v_angle;
+			const float look_pitch = p_veh->m_pVehicleInfo->lookPitch;
+			new_v_angle[PITCH] = p_veh->m_pPilot->client->ps.viewangles[PITCH];
+			if (look_pitch > 0.0f)
+			{
+				if (new_v_angle[PITCH] > look_pitch)
+				{
+					new_v_angle[PITCH] = look_pitch;
+				}
+				else if (new_v_angle[PITCH] < -look_pitch)
+				{
+					new_v_angle[PITCH] = -look_pitch;
+				}
+			}
+			new_v_angle[YAW] = p_veh->m_pPilot->client->ps.viewangles[YAW];
+			new_v_angle[ROLL] = p_veh->m_vOrientation[ROLL];
+			SetClientViewAngle(p_veh->m_pPilot, new_v_angle);
+		}
+		else if (!BG_UnrestrainedPitchRoll(&p_veh->m_pPilot->client->ps, p_veh))
 		{
 			SetClientViewAngle(p_veh->m_pPilot, p_veh->m_vOrientation);
 		}

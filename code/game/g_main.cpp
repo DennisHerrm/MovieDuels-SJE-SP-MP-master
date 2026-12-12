@@ -224,6 +224,8 @@ cvar_t* g_dismemberProbabilities;
 cvar_t* g_speederControlScheme;
 cvar_t* g_fighterArcade; // (2026-10-13) fighters: 1 = responsive flight, 0 = the old flight exactly (FighterNPC.cpp)
 cvar_t* g_fighterTurnScale; // (2026-10-13) fighters, g_fighterArcade 1: top turn rate = turningSpeed x this x 12 deg/s
+cvar_t* g_vehicleModernControls; // (2026-12-12) swoops / speeders: 1 = modern handling, 0 = the old handling exactly (SpeederNPC.cpp)
+cvar_t* g_speederTurnScale; // (2026-12-12) swoops / speeders, g_vehicleModernControls 1: x the turn rate
 
 cvar_t* g_char_model;
 cvar_t* g_transitionSaberFix;
@@ -899,6 +901,8 @@ static void G_InitCvars()
 	g_speederControlScheme = gi.cvar("g_speederControlScheme", "2", CVAR_ARCHIVE); //2 is default, 1 is alternate
 	g_fighterArcade = gi.cvar("g_fighterArcade", "1", CVAR_ARCHIVE); // (2026-10-13)
 	g_fighterTurnScale = gi.cvar("g_fighterTurnScale", "1.6", CVAR_ARCHIVE); // (2026-10-13)
+	g_vehicleModernControls = gi.cvar("g_vehicleModernControls", "1", CVAR_ARCHIVE); // (2026-12-12)
+	g_speederTurnScale = gi.cvar("g_speederTurnScale", "1", CVAR_ARCHIVE); // (2026-12-12)
 
 	g_char_model = gi.cvar("g_char_model", "jedi_hm", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART);
 	g_transitionSaberFix = gi.cvar("g_transitionSaberFix", "1", CVAR_ARCHIVE); // no empty second saber after a level change (T-pose)

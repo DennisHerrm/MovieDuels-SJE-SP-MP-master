@@ -4111,6 +4111,14 @@ static void PM_CheckAirDashFlip()
 	PM_AddEvent(EV_JUMP);
 }
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.cpp; PM_VehicleModernGrip below)
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern qboolean BG_SpeederModern(const Vehicle_t* p_veh);
+extern float BG_SpeederModernStrafeSpeed(const Vehicle_t* p_veh);
+static void PM_VehicleModernGrip(const vec3_t wishdir, float grip);
+constexpr float SPEEDER_MODERN_GRIP = 8.0f; // 1/s: the bike's sideways slide dies out this quickly (PM_AirMove)
+constexpr float VEHICLE_MODERN_LEG_GRIP = 30.0f; // 1/s: walkers and animals on their feet (PM_WalkMove) - legs do not slide
+
 static void PM_AirMove()
 {
 	vec3_t wishvel = {};
@@ -4200,6 +4208,16 @@ static void PM_AirMove()
 			pm->ps->speed;
 			VectorScale(pm->ps->moveDir, pm->ps->speed, wishvel);
 			VectorCopy(pm->ps->moveDir, wishdir);
+			if (BG_SpeederModern(p_veh) && p_veh->m_ucmd.rightmove)
+			{
+				//(2026-12-12) g_vehicleModernControls: A/D strafe (the old: a strafe ram on a quick tap)
+				vec3_t strafe_dir = {};
+				const vec3_t yaw_only = { 0.0f, p_veh->m_vOrientation[YAW], 0.0f };
+
+				AngleVectors(yaw_only, nullptr, strafe_dir, nullptr);
+				VectorMA(wishvel, BG_SpeederModernStrafeSpeed(p_veh) * p_veh->m_ucmd.rightmove / 127.0f, strafe_dir,
+					wishvel);
+			}
 		}
 	}
 	else if (pm->ps->pm_flags & PMF_SLOW_MO_FALL
@@ -4249,6 +4267,11 @@ static void PM_AirMove()
 		}
 	}
 	PM_Accelerate(wishdir, wishspeed, accelerate);
+	if (p_veh && p_veh->m_pVehicleInfo->hoverHeight > 0 && wishspeed > 0.0f && BG_SpeederModern(p_veh))
+	{
+		//(2026-12-12) g_vehicleModernControls: grip - the old slid sideways through every turn
+		PM_VehicleModernGrip(wishdir, SPEEDER_MODERN_GRIP);
+	}
 
 	// we may have a ground plane that is very steep, even
 	// though we don't have a ground entity
@@ -4548,6 +4571,17 @@ static void PM_WalkMove()
 	}
 
 	PM_Accelerate(wishdir, wishspeed, accelerate);
+
+	if (wishspeed > 0.0f && pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE
+		&& pm->gent->m_pVehicle && (pm->gent->m_pVehicle->m_pVehicleInfo->type == VH_WALKER
+			|| pm->gent->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL)
+		&& !(pm->ps->pm_flags & (PMF_TIME_KNOCKBACK | PMF_TIME_NOFRICTION))
+		&& !(pml.groundTrace.surfaceFlags & SURF_SLICK) && BG_VehicleModern(pm->gent->m_pVehicle))
+	{
+		//(2026-12-12) g_vehicleModernControls: legs grip - the old walker and animal kept part of their way through
+		//a turn and slid sideways (the tauntaun 13 deg at a 90 deg/s turn); knocked back or on ice they still slide
+		PM_VehicleModernGrip(wishdir, VEHICLE_MODERN_LEG_GRIP);
+	}
 
 	if (pml.groundTrace.surfaceFlags & SURF_SLICK || pm->ps->pm_flags & PMF_TIME_KNOCKBACK || pm->ps->pm_flags &
 		PMF_TIME_NOFRICTION)
@@ -6657,6 +6691,93 @@ static int PM_ForceJumpAnimForJumpAnim(int anim)
 	return anim;
 }
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.cpp), as MP
+extern qboolean BG_SpeederModern(const Vehicle_t* p_veh);
+extern float BG_VehApproachAngle(float cur, float target, float maxRate, float gain, float dt);
+extern float BG_SpeederModernTurnFrac(const Vehicle_t* p_veh, float speed);
+extern float BG_SpeederModernStrafeSpeed(const Vehicle_t* p_veh);
+constexpr float SPEEDER_MODERN_TURN_BANK = 0.6f; // part of the roll limit the bike leans into a turn at its full turn rate
+constexpr float SPEEDER_MODERN_BANK_SPEED = 0.5f; // the full lean from this part of the top speed up (less when slower)
+constexpr float SPEEDER_MODERN_STRAFE_BANK = 0.4f; // part of the roll limit it leans into a full strafe
+constexpr float SPEEDER_MODERN_ROLL_RATE = 150.0f; // deg/s leaning in and levelling out
+constexpr float SPEEDER_MODERN_PITCH_RATE = 90.0f; // deg/s following the ground's slope, or back to level in the air
+constexpr float SPEEDER_MODERN_LEVEL_GAIN = 6.0f; // 1/s: the last degrees of a lean or a pitch ease out
+
+// (2026-12-12) the modern swoop / speeder: leans into turns and strafes, follows the ground's slope and levels out by
+// itself, at rates in deg/s - the old took the lean from the sideways drift and the slope at once each frame
+static void PM_SetSpeederAnglesModern(Vehicle_t* p_veh, vec3_t normal)
+{
+	const float dt = pml.frametime;
+	const float roll_limit = p_veh->m_pVehicleInfo->rollLimit > 0.0f ? p_veh->m_pVehicleInfo->rollLimit : 0.0f;
+	const float pitch_limit = p_veh->m_pVehicleInfo->pitchLimit;
+	vec3_t v_angles = {};
+
+	if (dt <= 0.0f)
+	{
+		return;
+	}
+	if (normal)
+	{
+		//on the ground: its slope
+		pitch_roll_for_slope(pm->gent, normal, v_angles);
+	}
+	if (pitch_limit >= 0.0f)
+	{
+		if (v_angles[PITCH] > pitch_limit)
+		{
+			v_angles[PITCH] = pitch_limit;
+		}
+		else if (v_angles[PITCH] < -pitch_limit)
+		{
+			v_angles[PITCH] = -pitch_limit;
+		}
+	}
+	p_veh->m_vOrientation[PITCH] = BG_VehApproachAngle(p_veh->m_vOrientation[PITCH], v_angles[PITCH],
+		SPEEDER_MODERN_PITCH_RATE, SPEEDER_MODERN_LEVEL_GAIN, dt);
+
+	if (roll_limit > 0.0f)
+	{
+		const float speed_max = p_veh->m_pVehicleInfo->speedMax > 1.0f ? p_veh->m_pVehicleInfo->speedMax : 1.0f;
+		float bank_scale = fabsf(pm->ps->speed) / (SPEEDER_MODERN_BANK_SPEED * speed_max);
+		float roll_target = v_angles[ROLL];
+
+		if (bank_scale > 1.0f)
+		{
+			bank_scale = 1.0f;
+		}
+		//into the turn (turning left, yaw going up, rolls negative as the old banking), less when slow
+		roll_target -= BG_SpeederModernTurnFrac(p_veh, pm->ps->speed) * bank_scale * roll_limit * SPEEDER_MODERN_TURN_BANK;
+		//... and into a strafe (right = positive)
+		roll_target += p_veh->m_ucmd.rightmove / 127.0f * roll_limit * SPEEDER_MODERN_STRAFE_BANK;
+		if (roll_target > roll_limit)
+		{
+			roll_target = roll_limit;
+		}
+		else if (roll_target < -roll_limit)
+		{
+			roll_target = -roll_limit;
+		}
+		p_veh->m_vOrientation[ROLL] = BG_VehApproachAngle(p_veh->m_vOrientation[ROLL], roll_target,
+			SPEEDER_MODERN_ROLL_RATE, SPEEDER_MODERN_LEVEL_GAIN, dt);
+	}
+}
+
+// (2026-12-12) the modern vehicles: take away the part of the level velocity across the way it is pushed (wishdir: the
+// heading, with a strafe in it), frame rate independent - the old slid sideways through every turn
+static void PM_VehicleModernGrip(const vec3_t wishdir, const float grip)
+{
+	vec3_t dir = { wishdir[0], wishdir[1], 0.0f };
+
+	if (pml.frametime <= 0.0f || VectorNormalize(dir) < 0.001f)
+	{
+		return;
+	}
+	const float along = pm->ps->velocity[0] * dir[0] + pm->ps->velocity[1] * dir[1];
+	const float k = 1.0f - expf(-grip * pml.frametime);
+	pm->ps->velocity[0] -= (pm->ps->velocity[0] - along * dir[0]) * k;
+	pm->ps->velocity[1] -= (pm->ps->velocity[1] - along * dir[1]) * k;
+}
+
 static void PM_SetVehicleAngles(vec3_t normal)
 {
 	Vehicle_t* p_veh = pm->gent->m_pVehicle;
@@ -6664,6 +6785,13 @@ static void PM_SetVehicleAngles(vec3_t normal)
 
 	if (!pm->gent->client || pm->gent->client->NPC_class != CLASS_VEHICLE)
 	{
+		return;
+	}
+
+	if (pm->waterlevel <= 0 && !(p_veh->m_ulFlags & (VEH_SPINNING | VEH_OUTOFCONTROL)) && BG_SpeederModern(p_veh))
+	{
+		//(2026-12-12) g_vehicleModernControls (in water, spinning or out of control as the old)
+		PM_SetSpeederAnglesModern(p_veh, normal);
 		return;
 	}
 
