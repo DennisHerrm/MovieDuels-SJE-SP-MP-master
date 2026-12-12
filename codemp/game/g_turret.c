@@ -710,12 +710,19 @@ void SP_misc_turret(gentity_t* base)
 	//are checked for the value of 5 to spawn the turbo turrets, but in mp it checks for
 	//a spawn flag of 8 in sp_misc_turretg2, so setting to 8 before spawning.  No hoth style
 	//turrets can be found in sp so far.
-	// SP maps use misc_turret for their wall / ceiling turrets (SP's SP_misc_turret: the G2 turret_canon, never the
-	// turbo one): Missions always spawn those, as SP (2026-11-16, DH: doom_comm's turrets were missing; they needed
+	// SP maps use misc_turret for their wall / ceiling turrets (SP's SP_misc_turret: the G2 turret_canon, with TURBO a
+	// turbolaser): Missions always spawn those, as SP (2026-11-16, DH: doom_comm's turrets were missing; they needed
 	// g_allowturret, default 0, and "spawnflags & 5" made every START_OFF turret a space turbo turret);
 	// g_allowturret 1 also gives them in the other game types
 	if (level.gametype == GT_SINGLE_PLAYER || g_allowturret.integer)
 	{
+		// SP's spawnflags in misc_turretG2's (2026-12-12, DH: t2_wedge's turbolasers stood upside down on the floor):
+		// SP has TURBO 4, LEAD 8, CANRESPAWN 16 (g_turret.cpp), misc_turretG2 CANRESPAWN 4, TURBO 8, LEAD 16. So
+		// t2_wedge's four turbolasers (START_OFF | TURBO) came up as small ceiling turrets that respawn.
+		const int spFlags = base->spawnflags;
+
+		base->spawnflags &= ~(4 | 8 | 16 | 32);
+		base->spawnflags |= (spFlags & 4 ? 8 : 0) | (spFlags & 8 ? 16 : 0) | (spFlags & 16 ? 4 : 0);
 		SP_misc_turretG2(base);
 		return;
 	}
