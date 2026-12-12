@@ -4222,6 +4222,13 @@ void laserTrapExplode(gentity_t* self)
 		G_AddEvent(self, EV_MISSILE_MISS, 0);
 	}
 
+	if (self->target && self->target[0])
+	{
+		// a map's trip mine fires its target when it goes off, as SP's WP_Explode: t2_dpred's three mines count down
+		// mine_counter1, which never counted here (DH 2026-12-12)
+		G_UseTargets(self, self); // (SP: the map mine is its own owner, so its own activator)
+	}
+
 	VectorCopy(self->s.pos.trDelta, v);
 	//Explode outward from the surface
 
