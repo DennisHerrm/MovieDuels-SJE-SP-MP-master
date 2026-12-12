@@ -7099,6 +7099,16 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	int anim_start = cur_anim.firstFrame;
 	int anim_end = cur_anim.firstFrame + animations[anim].numFrames;
 
+	// modern ledge grab: the pull up's last frame is drawn where the next stand pose is (cg_players.cpp
+	// CG_LedgeClimbOffset), a blend from it would slide the body back over the ledge
+	extern cvar_t* g_ledgeGrabModern;
+	extern qboolean BG_LedgePullAnim(int anim);
+	if (g_ledgeGrabModern && g_ledgeGrabModern->integer && set_anim_parts & SETANIM_LEGS && BG_LedgePullAnim(*legs_anim)
+		&& !BG_LedgePullAnim(anim))
+	{
+		blend_time = 0;
+	}
+
 	// If We Have A Blend Timer, Add The Blend Flag
 	//----------------------------------------------
 	if (blend_time > 0)

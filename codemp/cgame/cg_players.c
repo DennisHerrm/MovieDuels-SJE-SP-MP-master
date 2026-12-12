@@ -3983,6 +3983,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			flags &= ~BONE_ANIM_BLEND;
 		}
 
+		// modern ledge grab: the pull up's last frame is drawn where the next stand pose is (CG_LedgeClimbOffset), a
+		// blend from it would slide the body back over the ledge
+		if (g_ledgeGrabModern.integer && old_anim >= 0 && BG_LedgePullAnim(old_anim)
+			&& !BG_LedgePullAnim(new_animation))
+		{
+			flags &= ~BONE_ANIM_BLEND;
+		}
+
 		if (flags & BONE_ANIM_BLEND)
 		{
 			if (PM_FlippingAnim(new_animation))
@@ -24342,6 +24350,36 @@ static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 	ci->breathPuffTime = cg.time + (trap->S_GetVoiceVolume(cent->currentState.number) > 0 ? 300 : 3000);
 }
 
+// modern ledge grab (g_ledgeGrabModern, bg_pmove.c PM_LedgeMoveModern): in a pull up the box goes up, then over the edge,
+// while the clip moves the body itself - draw the model off the box by the difference, so the hands and feet stay on
+// the ledge and the last frame is drawn where the stand pose after it is
+static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
+{
+	const int legs_anim = cent->currentState.legsAnim;
+	const animation_t* anim;
+	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
+	vec3_t yaw_angles = { 0 }, dir = { 0 };
+
+	if (!g_ledgeGrabModern.integer || !cent->ghoul2 || legs_anim < 0 || legs_anim >= MAX_TOTALANIMATIONS
+		|| !BG_LedgePullAnim(legs_anim))
+	{
+		return;
+	}
+	anim = &CG_EntAnims(cent)[legs_anim];
+	if (anim->numFrames < 2
+		|| !trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &frame, cgs.game_models, 0))
+	{
+		return;
+	}
+	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
+		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
+		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
+	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
+	AngleVectors(yaw_angles, dir, NULL, NULL);
+	VectorMA(origin, fwd, dir, origin);
+	origin[2] += up;
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = NULL;
@@ -25411,6 +25449,7 @@ void CG_Player(centity_t* cent)
 	// DH 2026-12-03 (as single player b811e6f): a held body that swings is drawn where its ragdoll was put
 	// (CG_RagGripSwing) - the ragdoll's bones are kept against that place, not against the entity's origin
 	CG_RagGripSwingPlace(cent, legs.origin);
+	CG_LedgeClimbOffset(cent, legs.origin);
 
 	VectorCopy(cent->lerpOrigin, legs.lightingOrigin);
 	legs.shadowPlane = shadowPlane;

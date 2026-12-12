@@ -18758,6 +18758,37 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	}
 }
 
+// modern ledge grab (g_ledgeGrabModern, bg_pmove.cpp PM_LedgeMoveModern): in a pull up the box goes up, then over the
+// edge, while the clip moves the body itself - draw the model off the box by the difference, so the hands and feet stay
+// on the ledge and the last frame is drawn where the stand pose after it is
+static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t origin)
+{
+	extern cvar_t* g_ledgeGrabModern;
+	extern qboolean BG_LedgePullAnim(int anim);
+	extern void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
+	const gentity_t* gent = cent->gent;
+	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
+	int first = 0, last = 0;
+	vec3_t yaw_angles = {}, dir = {};
+
+	if (!g_ledgeGrabModern || !g_ledgeGrabModern->integer || !gent || !gent->client || gent->rootBone < 0
+		|| gent->playerModel < 0 || !BG_LedgePullAnim(gent->client->ps.legsAnim)
+		|| !gi.G2API_GetBoneAnimIndex(&const_cast<gentity_t*>(gent)->ghoul2[gent->playerModel], gent->rootBone, cg.time,
+			&frame, &first, &last, nullptr, nullptr, cgs.model_draw)
+		|| last - first < 2)
+	{
+		return;
+	}
+	const float scale = gent->s.modelScale[2] > 0.0f && gent->s.modelScale[2] != 1.0f
+		? Com_Clamp(0.1f, 4.0f, gent->s.modelScale[2]) : 1.0f;
+	BG_LedgeClimbDrawOffset(gent->client->ps.legsAnim, Com_Clamp(0.0f, 1.0f, (frame - first) / (last - first - 1)), scale,
+		&up, &fwd);
+	VectorSet(yaw_angles, 0, yaw, 0);
+	AngleVectors(yaw_angles, dir, nullptr, nullptr);
+	VectorMA(origin, fwd, dir, origin);
+	origin[2] += up;
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = nullptr;
@@ -19164,6 +19195,7 @@ void CG_Player(centity_t* cent)
 				// the ragdoll's bones are kept against that place, not against the entity's origin
 				extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
 				G_RagGripSwingPlace(cent->gent, ent.origin);
+				CG_LedgeClimbOffset(cent, tempAngles[YAW], ent.origin);
 			}
 
 			if (ent.modelScale[2] && ent.modelScale[2] != 1.0f)
