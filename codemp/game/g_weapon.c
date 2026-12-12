@@ -4202,6 +4202,15 @@ LASER TRAP / TRIP MINE
 #define LT_ALT_TIME			2000
 #define	LT_ACTIVATION_DELAY	1000
 #define	LT_DELAY_TIME		50
+#define LT_SPLASH_DAM_SP	90 // SP's LT_SPLASH_DAM (weapons.h; weapons.dat sets none for the trip mine)
+
+// the trip mines as SP's (wp_trip_mine.cpp): 90 splash, a tripwire's beam 8 wide that starts up to 32 out from the mine,
+// and it goes off the moment it is tripped (DH 2026-12-12: "wie in SP", in all modes). For missions only:
+// return G_IsMission();
+static qboolean G_TripMineAsSP(void)
+{
+	return qtrue;
+}
 
 void laserTrapExplode(gentity_t* self)
 {
@@ -4360,7 +4369,17 @@ static void laserTrapThink(gentity_t* ent)
 
 	// Find the main impact point
 	VectorMA(ent->s.pos.trBase, 1024, ent->movedir, end);
-	trap->Trace(&tr, ent->r.currentOrigin, NULL, NULL, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+	if (G_TripMineAsSP())
+	{
+		// as SP's laserTrapThink: a box 8 wide from the beam's start (laserTrapStick); a line from the mine let one
+		// walk past its edge
+		vec3_t mins = { -4, -4, -4 }, maxs = { 4, 4, 4 };
+		trap->Trace(&tr, ent->pos3, mins, maxs, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+	}
+	else
+	{
+		trap->Trace(&tr, ent->r.currentOrigin, NULL, NULL, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+	}
 
 	const gentity_t* traceEnt = &g_entities[tr.entityNum];
 
@@ -4370,6 +4389,12 @@ static void laserTrapThink(gentity_t* ent)
 	{
 		//go boom
 		ent->touch = 0;
+		if (G_TripMineAsSP())
+		{
+			// at once, as SP's WP_Explode
+			laserTrapExplode(ent);
+			return;
+		}
 		ent->nextthink = level.time + LT_DELAY_TIME;
 		ent->think = laserTrapExplode;
 	}
@@ -4402,6 +4427,15 @@ void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal)
 		//a tripwire
 		//add draw line flag
 		VectorCopy(normal, ent->movedir);
+		if (G_TripMineAsSP())
+		{
+			// the beam's start, as SP's touchLaserTrap: 32 out, back towards the mine as far as a box 8 wide goes
+			vec3_t mins = { -4, -4, -4 }, maxs = { 4, 4, 4 };
+			trace_t tr;
+			VectorMA(ent->r.currentOrigin, 32, ent->movedir, ent->pos3);
+			trap->Trace(&tr, ent->pos3, mins, maxs, ent->r.currentOrigin, ent->s.number, MASK_SHOT, qfalse, 0, 0);
+			VectorCopy(tr.endpos, ent->pos3);
+		}
 		ent->think = laserTrapThink;
 		ent->nextthink = level.time + LT_ACTIVATION_DELAY; //delay the activation
 		ent->touch = touch_NULL;
@@ -4496,7 +4530,7 @@ void CreateLaserTrap(gentity_t* laser_trap, vec3_t start, gentity_t* owner)
 	laser_trap->classname = "laserTrap";
 	laser_trap->flags |= FL_BOUNCE_HALF;
 	laser_trap->s.eFlags |= EF_MISSILE_STICK;
-	laser_trap->splashDamage = LT_SPLASH_DAM;
+	laser_trap->splashDamage = G_TripMineAsSP() ? LT_SPLASH_DAM_SP : LT_SPLASH_DAM;
 	laser_trap->splashRadius = LT_SPLASH_RAD;
 	laser_trap->damage = LT_DAMAGE;
 	laser_trap->methodOfDeath = MOD_TRIP_MINE_SPLASH;
