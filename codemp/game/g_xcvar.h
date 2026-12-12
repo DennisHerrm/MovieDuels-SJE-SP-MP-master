@@ -354,6 +354,9 @@ XCVAR_DEF(g_saberAIRecover, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs back o
 XCVAR_DEF(g_saberAITactics, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs kick/slap at the right moments, feint and taunt now and then (2026-11-09)
 XCVAR_DEF(g_saberNPCBlockBox, "1", NULL, CVAR_ARCHIVE, qtrue) // NPCs / bots block a swing only when they can show a parry (2026-11-09)
 XCVAR_DEF(g_saberAIDefend, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs defend first: quick parry re-think, no attack into a swing (2026-11-09)
+XCVAR_DEF(g_saberClashParry, "1", NULL, CVAR_ARCHIVE, qtrue) // w_saberblocking.c: a run of saber clashes makes NPCs / bots guard for the next swing (2026-12-12)
+XCVAR_DEF(g_saberClashParryStep, "5", NULL, CVAR_ARCHIVE, qtrue) // % parry chance per clash in the run
+XCVAR_DEF(g_saberClashParryMax, "75", NULL, CVAR_ARCHIVE, qtrue) // % cap
 XCVAR_DEF(g_saberAIStabDown, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs go in for the ground stab on a knocked-down enemy (2026-11-15, item 367)
 XCVAR_DEF(g_saberAIDFA, "1", NULL, CVAR_ARCHIVE, qtrue) // saber NPCs and bots use the DFA jump attacks at good moments, not at random (2026-11-15, item 369)
 XCVAR_DEF(g_characterSaberStyles, "1", NULL, CVAR_ARCHIVE, qtrue) // a character with one saber has its own saber styles and start style, as in SP (g_saberstyles.h); 0 = everybody the styles 1 to 5 (2026-12-08)

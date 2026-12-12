@@ -3704,6 +3704,8 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 
 	// saber block target lock: turns the view to the locked enemy while block is held (g_saberTargetLock)
 	CG_SaberTargetLock();
+	// vehicle target lock: steers the vehicle to the locked enemy while block is held (g_vehicleTargetLock)
+	CG_VehicleTargetLock();
 
 	// decide on third person view
 	cg.renderingThirdPerson = cg_thirdPerson.integer || cg.snap->ps.stats[STAT_HEALTH] <= 0;

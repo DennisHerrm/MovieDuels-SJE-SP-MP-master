@@ -485,8 +485,14 @@ void g_load_sp_arenas(void)
 		char filename[MAX_QPATH] = { 0 };
 		const int len = strlen(fileptr);
 
-		Com_sprintf(filename, sizeof(filename), "scripts/%s", fileptr);
-		G_LoadArenasFromFile(filename);
+		// only the arena files right in scripts/ (2026-12-12): the file list of "scripts" also gives the files of every
+		// folder whose name starts with it, cut after the 8th character - scriptsmp/siege.arena came back as
+		// "p/siege.arena" and "file not found: scripts/p/siege.arena" was printed for each of MP's arena files
+		if (!strchr(fileptr, '/') && !strchr(fileptr, '\\'))
+		{
+			Com_sprintf(filename, sizeof(filename), "scripts/%s", fileptr);
+			G_LoadArenasFromFile(filename);
+		}
 
 		fileptr += len + 1;
 	}
