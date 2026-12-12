@@ -4996,6 +4996,17 @@ void SP_misc_trip_mine(gentity_t* ent)
 #define RACK_REPEATER	2
 #define RACK_ROCKET		4
 
+// A gun or ammo rack's body (2026-12-12, DH: on t2_dpred players walked into the wall racks). As SP's (g_misc_model.cpp)
+// it had none, only a point at its origin, which a player passes 15 units to the side of. Now the model's size
+// (weaponsrack / weaponsrung.md3: 32 wide, 47 high), square because that is all MP's client can predict (SV_LinkEntity),
+// and CONTENTS_BODY: the client predicts it (SOLID or BODY), and G_TryUseWeaponItem's clear-sight trace (MASK_SOLID)
+// still reaches the guns that sit in it.
+static void G_SetRackBody(gentity_t* ent)
+{
+	VectorSet(ent->r.mins, -16.0f, -16.0f, 0.0f);
+	VectorSet(ent->r.maxs, 16.0f, 16.0f, 47.0f);
+}
+
 static void GunRackAddItem(gitem_t* gun, vec3_t org, vec3_t angs, const float ffwd, const float fright, const float fup)
 {
 	vec3_t fwd = { 0 }, right = { 0 };
@@ -5204,7 +5215,8 @@ void SP_misc_model_gun_rack(gentity_t* ent)
 	G_SetOrigin(ent, ent->s.origin);
 	G_SetAngles(ent, ent->s.angles);
 
-	ent->r.contents = CONTENTS_SOLID;
+	G_SetRackBody(ent);
+	ent->r.contents = CONTENTS_BODY; // (SP: SOLID)
 	ent->s.eFlags |= EF_RADAROBJECT;
 	ent->s.genericenemyindex = G_IconIndex("gfx/mp/siegeicons/desert/weapon_recharge");
 
@@ -5433,7 +5445,8 @@ void SP_misc_model_ammo_rack(gentity_t* ent)
 	G_SetOrigin(ent, ent->s.origin);
 	G_SetAngles(ent, ent->s.angles);
 
-	ent->r.contents = CONTENTS_SHOTCLIP | CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP;
+	G_SetRackBody(ent);
+	ent->r.contents = CONTENTS_SHOTCLIP | CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP | CONTENTS_BODY;
 	//CONTENTS_SOLID;//so use traces can go through them
 	ent->s.eFlags |= EF_RADAROBJECT;
 	ent->s.genericenemyindex = G_IconIndex("gfx/mp/siegeicons/desert/weapon_recharge");
