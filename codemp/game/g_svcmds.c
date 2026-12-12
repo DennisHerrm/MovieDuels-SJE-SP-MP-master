@@ -1756,14 +1756,14 @@ static void Svcmd_MissionEnts_f(void)
 		trap->Trace(&tr, start, NULL, NULL, end, who->s.number, MASK_SHOT, qfalse, 0, 0);
 		trap->Print("shot mask %x: %.0f units, hits %i %s, contents %x, at %.0f %.0f %.0f\n", MASK_SHOT, tr.fraction * 8192.0f,
 			tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname
-				? g_entities[tr.entityNum].classname
-				: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+			? g_entities[tr.entityNum].classname
+			: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
 		// and how far he sees along it (what the NPCs' eyes and a mind trick go by)
 		trap->Trace(&tr, start, NULL, NULL, end, who->s.number, MASK_OPAQUE | CONTENTS_BODY, qfalse, 0, 0);
 		trap->Print("sight mask %x: %.0f units, hits %i %s, contents %x, at %.0f %.0f %.0f\n", MASK_OPAQUE | CONTENTS_BODY,
 			tr.fraction * 8192.0f, tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname
-				? g_entities[tr.entityNum].classname
-				: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
+			? g_entities[tr.entityNum].classname
+			: tr.entityNum == ENTITYNUM_WORLD ? "world" : "-", tr.contents, tr.endpos[0], tr.endpos[1], tr.endpos[2]);
 		return;
 	}
 

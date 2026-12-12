@@ -7198,7 +7198,7 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 	float hottest = 0.0f;
 	// which cuts have their face on this entity, and where the newest cut's face is for its embers (DH 2026-12-03)
 	extern qboolean G_SaberSliceGoneOn(); // g_combat.cpp
-	extern int G_SaberSliceFaces(gentity_t* ent);
+	extern int G_SaberSliceFaces(gentity_t * ent);
 	const qboolean gone_on = G_SaberSliceGoneOn();
 	const int faces = gone_on ? G_SaberSliceFaces(gent) : -1;
 	qboolean ember_at_face = qfalse;
@@ -17935,7 +17935,7 @@ static vmCvar_t cg_footIKLeanScale;
 constexpr float FOOTIK_MAX_DROP = 18.0f;        // the pelvis comes down by at most this (a step is 18)
 constexpr float FOOTIK_MAX_LIFT = 18.0f;        // an ankle is never raised by more than this
 constexpr float FOOTIK_STAND_MAX_LIFT = 18.0f;  // standing: an ankle is raised by at most this. (10 for an hour on 2.12.: the lower leg then
-                                                // hung straight in the air over a step of 16 - DH: "streckt das rechte Bein zu sehr durch".)
+// hung straight in the air over a step of 16 - DH: "streckt das rechte Bein zu sehr durch".)
 constexpr float FOOTIK_TRACE_UP = 20.0f;        // the ground is looked for from this far above the box's bottom
 constexpr float FOOTIK_RATE = 10.0f;            // standing: how fast drop and lift follow, per second
 constexpr float FOOTIK_SETTLE_RATE = 20.0f;     // ... in the first moment after he has stopped ...
@@ -18318,7 +18318,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	const float feet_plane = cent->lerpOrigin[2] + gent->mins[2];
 	const float seconds = static_cast<float>(dt) * 0.001f;
 	const qboolean running = mode == 2 && PM_RunningAnim(ps->legsAnim) ? qtrue : qfalse;
-	float lead[2][2] = { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
+	float lead[2][2] = { { 0.0f, 0.0f },{ 0.0f, 0.0f } };
 	float foot_speed[2] = { 0.0f, 0.0f };
 	if (mode == 2)
 	{
@@ -18647,7 +18647,7 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	vec3_t fwd = {}, right = {};
 	const vec3_t yaw_angles = { 0.0f, legs_yaw, 0.0f };
 	AngleVectors(yaw_angles, fwd, right, nullptr);
-	vec3_t model_normal[2] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+	vec3_t model_normal[2] = { { 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f, 1.0f } };
 	qboolean tilted = qfalse;
 	const float min_z = cosf(DEG2RAD(FOOTIK_MAX_TILT));
 	for (int leg = 0; leg < 2; leg++)
@@ -19162,7 +19162,7 @@ void CG_Player(centity_t* cent)
 				VectorCopy(cent->lerpOrigin, ent.origin);
 				// DH 2026-12-02: a held body that swings is drawn where its ragdoll was put (g_main.cpp G_RagGripSwing) -
 				// the ragdoll's bones are kept against that place, not against the entity's origin
-				extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+				extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
 				G_RagGripSwingPlace(cent->gent, ent.origin);
 			}
 

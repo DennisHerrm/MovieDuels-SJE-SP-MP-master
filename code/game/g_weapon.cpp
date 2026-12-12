@@ -1581,7 +1581,7 @@ static void WP_NPCAimAtEnemy(const gentity_t* ent)
 	// (either line within the limits is "facing": the eyes' or, as before, the muzzle's - a figure without a head
 	// bolt has its origin, its feet, as the eye point)
 	if ((fabs(AngleDelta(face_angles[YAW], view_angles[YAW])) > NPC_AIM_CORRECT_YAW
-			|| fabs(AngleDelta(face_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH)
+		|| fabs(AngleDelta(face_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH)
 		&& (fabs(AngleDelta(aim_angles[YAW], view_angles[YAW])) > NPC_AIM_CORRECT_YAW
 			|| fabs(AngleDelta(aim_angles[PITCH], view_angles[PITCH])) > NPC_AIM_CORRECT_PITCH))
 	{
@@ -1877,7 +1877,7 @@ static void G_AIStartReload(gentity_t* ent)
 		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_RELOAD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	}
 	{
-		extern void G_GunStancePlay(gentity_t* ent, int clip); // bg_pmove.cpp
+		extern void G_GunStancePlay(gentity_t * ent, int clip); // bg_pmove.cpp
 		G_GunStancePlay(ent, 4); // GUNCLIP_RELOAD: standing in a gun stance, the weapon set's whole-body reload (g_gunStance)
 	}
 	G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");

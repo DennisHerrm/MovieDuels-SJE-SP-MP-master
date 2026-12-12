@@ -331,7 +331,6 @@ static constexpr int G2_FOOT_IK_FLAG = 0x20000;
 
 class CBoneCache
 {
-
 	// (DH 2026-12-01) foot IK. The game gives numbers with G2API_SetBoneAnglesMatrix and BONE_FOOT_IK (0x20000):
 	//   pelvis          matrix[2][3] = a shift along the model's up, in model units
 	//   ltalus / rtalus matrix[0..2][3] = that leg's target: with matrix[2][0] = 1 an offset from where the animation
@@ -341,7 +340,7 @@ class CBoneCache
 	// ankle l/rtalus) is solved when its hip is evaluated: knee and ankle are evaluated as the animation has them, hip
 	// and knee are turned so that the ankle reaches the target (the knee stays on its side; out of reach the leg
 	// reaches towards it), the ankle gets the turn back so the foot keeps its angle. No number: as before.
-	int mFootIkBone[2][3] = { { -1, -1, -1 }, { -1, -1, -1 } };
+	int mFootIkBone[2][3] = { { -1, -1, -1 },{ -1, -1, -1 } };
 	int mFootIkPelvis = -1;
 	float mFootIkBase[2][3][3] = {};
 	int mFootIkTouch[2] = { -1, -1 };
@@ -364,7 +363,7 @@ class CBoneCache
 
 	void FootIkInit()
 	{
-		static const char* const names[2][3] = { { "lfemurYZ", "ltibia", "ltalus" }, { "rfemurYZ", "rtibia", "rtalus" } };
+		static const char* const names[2][3] = { { "lfemurYZ", "ltibia", "ltalus" },{ "rfemurYZ", "rtibia", "rtalus" } };
 		const mdxaSkelOffsets_t* offs = reinterpret_cast<const mdxaSkelOffsets_t*>(reinterpret_cast<const byte*>(header) + sizeof(mdxaHeader_t));
 		mFootIkPelvis = -1;
 		mFootIkLumbar = -1;
@@ -465,7 +464,7 @@ class CBoneCache
 		ax[0] /= s;
 		ax[1] /= s;
 		ax[2] /= s;
-		const float k[3][3] = { { 0.0f, -ax[2], ax[1] }, { ax[2], 0.0f, -ax[0] }, { -ax[1], ax[0], 0.0f } };
+		const float k[3][3] = { { 0.0f, -ax[2], ax[1] },{ ax[2], 0.0f, -ax[0] },{ -ax[1], ax[0], 0.0f } };
 		for (int i = 0; i < 3; i++)
 		{
 			for (int j = 0; j < 3; j++)
@@ -817,8 +816,8 @@ class CBoneCache
 				{
 					const float rx = (hip_roll + side) * 0.01745329f, ry = forward * 0.01745329f;
 					const float cx = cosf(rx), sx = sinf(rx), cy = cosf(ry), sy = sinf(ry);
-					const float round_x[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, cx, -sx }, { 0.0f, sx, cx } };
-					const float round_y[3][3] = { { cy, 0.0f, sy }, { 0.0f, 1.0f, 0.0f }, { -sy, 0.0f, cy } };
+					const float round_x[3][3] = { { 1.0f, 0.0f, 0.0f },{ 0.0f, cx, -sx },{ 0.0f, sx, cx } };
+					const float round_y[3][3] = { { cy, 0.0f, sy },{ 0.0f, 1.0f, 0.0f },{ -sy, 0.0f, cy } };
 					for (int i = 0; i < 3; i++)
 					{
 						for (int j = 0; j < 3; j++)
@@ -840,7 +839,7 @@ class CBoneCache
 			if (mFootIkLeanTouch == mCurrentTouch && fabsf(mFootIkHipRoll) > 0.0001f)
 			{
 				const float c = cosf(-mFootIkHipRoll), sn = sinf(-mFootIkHipRoll);
-				const float back[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, c, -sn }, { 0.0f, sn, c } };
+				const float back[3][3] = { { 1.0f, 0.0f, 0.0f },{ 0.0f, c, -sn },{ 0.0f, sn, c } };
 				float joint[3];
 				FootIkPoint(mFinalBones[index].boneMatrix, mFootIkLumbarBase, joint);
 				FootIkTurnBone(mFinalBones[index].boneMatrix, back, joint);
@@ -4543,27 +4542,27 @@ bool R_WeatherSkyAbove(const vec3_t pos)
 		return false;
 	}
 	return MC_SkyAboveCached(pos, tr.world, ri.Milliseconds(), [](const float* p)
-	{
-		const vec3_t start = { p[0], p[1], p[2] };
-		const vec3_t end = { p[0], p[1], p[2] + 16384.0f };
-		trace_t trc;
-		ri.SV_Trace(&trc, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
-		if (trc.startsolid || trc.allsolid)
 		{
-			return false;
-		}
-		return trc.fraction >= 1.0f || (trc.surfaceFlags & SURF_SKY) != 0;
-	}, []()
-	{
-		for (int i = 0; i < tr.world->numShaders; i++)
-		{
-			if (tr.world->shaders[i].surfaceFlags & SURF_SKY)
+			const vec3_t start = { p[0], p[1], p[2] };
+			const vec3_t end = { p[0], p[1], p[2] + 16384.0f };
+			trace_t trc;
+			ri.SV_Trace(&trc, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+			if (trc.startsolid || trc.allsolid)
 			{
-				return true;
+				return false;
 			}
-		}
-		return false;
-	});
+			return trc.fraction >= 1.0f || (trc.surfaceFlags & SURF_SKY) != 0;
+		}, []()
+			{
+				for (int i = 0; i < tr.world->numShaders; i++)
+				{
+					if (tr.world->shaders[i].surfaceFlags & SURF_SKY)
+					{
+						return true;
+					}
+				}
+				return false;
+			});
 }
 
 // r_meshClothWeatherWind: the map's weather wind (wind zones, constant wind - weather files, r_we) blows

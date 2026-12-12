@@ -14508,7 +14508,7 @@ qboolean PM_StandingAnim(const int anim)
 {
 	switch (anim)
 	{
-	// the gun stances of the weapon set (g_gunStance)
+		// the gun stances of the weapon set (g_gunStance)
 	case BOTH_STANCE_READY_BLASTER:
 	case BOTH_STANCE_READY_BLASTER_IDLE:
 	case BOTH_STANCE_READY_PISTOL:

@@ -9109,7 +9109,7 @@ static void Q3_ConsoleCommandMP(const char* text)
 // the flames of his flight by EF2_GENERIC_NPC_FLAG, which nothing else uses on these classes (cg_players.c)
 static void Q3_SetBobaJetPack(const int entID, const qboolean add)
 {
-	extern void G_SoundOnEnt(gentity_t* ent, soundChannel_t channel, const char* sound_path);
+	extern void G_SoundOnEnt(gentity_t * ent, soundChannel_t channel, const char* sound_path);
 	gentity_t* ent = &g_entities[entID];
 
 	if (!ent->NPC || !ent->client)
@@ -9292,7 +9292,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// players keep their own sabers. An NPC's saber drops there, as in SP (a cutscene's saber on the floor)
 		if (!Q_stricmp(type_name, "SET_SABER_ORIGIN"))
 		{
-			extern void WP_SetSaberOriginNPC(gentity_t* self, vec3_t new_org);
+			extern void WP_SetSaberOriginNPC(gentity_t * self, vec3_t new_org);
 
 			if (ent->s.eType == ET_NPC)
 			{
@@ -10817,7 +10817,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		Q3_ConsoleCommandMP(data);
 		break;
 
-	// SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged - Vader's breath in a shown cutscene (g_active.c)
+		// SP: the cvars cg_setVaderBreath / cg_setVaderBreathdamaged - Vader's breath in a shown cutscene (g_active.c)
 	case SET_VADERBREATH:
 		level.scriptVaderBreath = !Q_stricmp("true", data) ? qtrue : qfalse;
 		break;
@@ -10855,10 +10855,10 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 
-	// Known, and nothing to do for them in MP. SET_SABERCOLLISIONS (SP: the blades of two NPCs in a choreographed
-	// cutscene duel clash instead of cutting): MP blades that cross clash anyway - measured in the md_afif2 intro
-	// duel, a clash about every 1.7 s in MP and every 1.6 s in SP. SET_AUTOBLOCKING_OFF (SP: an NPC in a cutscene takes
-	// no block stance, parries and dodges nothing): that is the NPC's AI in MP, which does not run in BS_CINEMATIC
+		// Known, and nothing to do for them in MP. SET_SABERCOLLISIONS (SP: the blades of two NPCs in a choreographed
+		// cutscene duel clash instead of cutting): MP blades that cross clash anyway - measured in the md_afif2 intro
+		// duel, a clash about every 1.7 s in MP and every 1.6 s in SP. SET_AUTOBLOCKING_OFF (SP: an NPC in a cutscene takes
+		// no block stance, parries and dodges nothing): that is the NPC's AI in MP, which does not run in BS_CINEMATIC
 	case SET_SABERCOLLISIONS:
 	case SET_AUTOBLOCKING_OFF:
 		break;

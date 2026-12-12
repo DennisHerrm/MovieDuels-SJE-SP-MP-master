@@ -2643,7 +2643,7 @@ static qboolean G_IsTriggerUsable(const gentity_t* self, const gentity_t* other)
 
 static qboolean G_CanUseInfrontOfPartOfLevel(const gentity_t* ent)
 {
-	extern void Touch_Multi(gentity_t* self, gentity_t* other, trace_t* trace);
+	extern void Touch_Multi(gentity_t * self, gentity_t * other, trace_t * trace);
 	static int touch[MAX_GENTITIES];
 	const vec3_t range = { 40, 40, 52 };
 	vec3_t mins, maxs;

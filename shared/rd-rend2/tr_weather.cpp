@@ -1605,7 +1605,7 @@ void R_UpdateWeatherWind()
 		}
 		else
 #endif
-		RB_UpdateWindObject(windObject);
+			RB_UpdateWindObject(windObject);
 		VectorAdd(windObject->currentVelocity, tr.weatherSystem->windDirection, tr.weatherSystem->windDirection);
 	}
 	weatherSystem_t* ws = tr.weatherSystem;
@@ -1619,26 +1619,26 @@ void R_UpdateWeatherWind()
 	}
 	else
 #endif
-	// SJE "swirlingwind": turns round about once in 25 s (faster and slower in turn), give or take a fifth of its speed
-	if (ws->swirlSpeed > 0.0f && !ws->frozen)
-	{
-		const int timeMs = tr.refdef.time;
-		float dt = ws->swirlTime < 0 ? 0.0f : (timeMs - ws->swirlTime) * 0.001f;
-		if (dt < 0.0f || dt > 0.25f)
+		// SJE "swirlingwind": turns round about once in 25 s (faster and slower in turn), give or take a fifth of its speed
+		if (ws->swirlSpeed > 0.0f && !ws->frozen)
 		{
-			dt = 0.0f;	// a reload, a pause, a jump in time: carry on from where it was
+			const int timeMs = tr.refdef.time;
+			float dt = ws->swirlTime < 0 ? 0.0f : (timeMs - ws->swirlTime) * 0.001f;
+			if (dt < 0.0f || dt > 0.25f)
+			{
+				dt = 0.0f;	// a reload, a pause, a jump in time: carry on from where it was
+			}
+			ws->swirlTime = timeMs;
+			const float t = timeMs * 0.001f;
+			ws->swirlAngle += dt * 0.25f * (1.0f + 0.5f * sinf(t * 0.13f));
+			if (ws->swirlAngle > 6.2831853f)
+			{
+				ws->swirlAngle -= 6.2831853f;
+			}
+			const float speed = ws->swirlSpeed * (1.0f + 0.2f * sinf(t * 0.21f + 1.0f));
+			ws->windDirection[0] += cosf(ws->swirlAngle) * speed;
+			ws->windDirection[1] += sinf(ws->swirlAngle) * speed;
 		}
-		ws->swirlTime = timeMs;
-		const float t = timeMs * 0.001f;
-		ws->swirlAngle += dt * 0.25f * (1.0f + 0.5f * sinf(t * 0.13f));
-		if (ws->swirlAngle > 6.2831853f)
-		{
-			ws->swirlAngle -= 6.2831853f;
-		}
-		const float speed = ws->swirlSpeed * (1.0f + 0.2f * sinf(t * 0.21f + 1.0f));
-		ws->windDirection[0] += cosf(ws->swirlAngle) * speed;
-		ws->windDirection[1] += sinf(ws->swirlAngle) * speed;
-	}
 }
 
 // SJE mesh cloth (r_meshClothBreezeInside): inside a volume the map marks as inside - false on a map without weather

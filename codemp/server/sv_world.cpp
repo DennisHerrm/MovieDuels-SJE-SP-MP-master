@@ -639,7 +639,7 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 
 		if (((clip->contentmask & ~CONTENTS_SHOTCLIP) == (MASK_SHOT | CONTENTS_LIGHTSABER) || (clip->contentmask & ~
 			CONTENTS_SHOTCLIP) == MASK_SHOT) && (touch->r.
-			contents > 0 && touch->r.contents & CONTENTS_NOSHOT))
+				contents > 0 && touch->r.contents & CONTENTS_NOSHOT))
 		{
 			continue;
 		}

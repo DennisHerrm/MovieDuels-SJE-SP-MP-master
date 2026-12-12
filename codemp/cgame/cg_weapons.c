@@ -4325,7 +4325,7 @@ static const int mdWheelWeaponOrder[] =
 };
 // every selectable weapon once (a new one must go in there too)
 typedef char mdWheelWeaponOrderComplete[ARRAY_LEN(mdWheelWeaponOrder) == LAST_SELECTABLE_WEAPON - FIRST_SELECTABLE_WEAPON + 1
-	? 1 : -1];
+? 1 : -1];
 
 // the force ring (MD team 2026-10-29): neutral powers across the top, light side down the right, dark side down the
 // left, each side in the MD SP order (showPowers); the MP-only powers next to their kind

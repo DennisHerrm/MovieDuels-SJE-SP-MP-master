@@ -2007,7 +2007,7 @@ static void ClientEvents(gentity_t* ent, int old_event_sequence)
 	gclient_t* Client = ent->client; // now guaranteed non-null
 	{
 		// DH 2026-12-03 (as single player): someone who runs kicks the cut-off body parts at his feet along (g_limbPhysics)
-		extern void G_LimbFeet(const gentity_t* ent); // g_combat.c
+		extern void G_LimbFeet(const gentity_t * ent); // g_combat.c
 		G_LimbFeet(ent);
 	}
 	int damage = 0;
@@ -7990,7 +7990,7 @@ static void ClientThink_real(gentity_t* ent)
 	}
 	if (ent->s.number < MAX_CLIENTS)
 	{
-		extern void G_UseHint(gentity_t* ent);
+		extern void G_UseHint(gentity_t * ent);
 		G_UseHint(ent); // the use icon, as SP (g_utils.c)
 	}
 

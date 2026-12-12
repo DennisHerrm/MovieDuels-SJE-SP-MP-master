@@ -2483,7 +2483,7 @@ static void ClientEvents(gentity_t* ent, const int old_event_sequence)
 	}
 	{
 		// DH 2026-11-30: someone who runs kicks the cut-off body parts at his feet along (g_limbPhysics)
-		extern void G_LimbFeet(const gentity_t* ent); // g_combat.cpp
+		extern void G_LimbFeet(const gentity_t * ent); // g_combat.cpp
 		G_LimbFeet(ent);
 	}
 	//by the way, if you have your saber in hand and it's on, do the damage trace

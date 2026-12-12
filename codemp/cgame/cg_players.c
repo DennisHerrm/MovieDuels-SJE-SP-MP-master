@@ -5151,7 +5151,7 @@ static ragSwing_t* CG_RagSwingOf(const centity_t* cent, const qboolean make)
 			}
 		}
 	}
-	memset(free_one, 0, sizeof *free_one);
+	memset(free_one, 0, sizeof * free_one);
 	free_one->entNum = cent->currentState.number + 1;
 	return free_one;
 }
@@ -5277,11 +5277,11 @@ typedef struct ragSwingGoal_s
 	int from, to, mid;
 } ragSwingGoal_t;
 static const ragSwingGoal_t s_ragSwingGoal[] = {
-	{ "ceyebrow", 10, 10, -1 }, { "thoracic", 9, 9, -1 },
-	{ "rfemurX", 0, 1, 0 }, { "rtibia", 1, 1, -1 }, { "rtalus", 3, 3, -1 },
-	{ "lfemurX", 0, 2, 1 }, { "ltibia", 2, 2, -1 }, { "ltalus", 4, 4, -1 },
-	{ "rradiusX", 5, 7, 2 }, { "rhand", 7, 7, -1 },
-	{ "lradiusX", 6, 8, 3 }, { "lhand", 8, 8, -1 } };
+	{ "ceyebrow", 10, 10, -1 },{ "thoracic", 9, 9, -1 },
+	{ "rfemurX", 0, 1, 0 },{ "rtibia", 1, 1, -1 },{ "rtalus", 3, 3, -1 },
+	{ "lfemurX", 0, 2, 1 },{ "ltibia", 2, 2, -1 },{ "ltalus", 4, 4, -1 },
+	{ "rradiusX", 5, 7, 2 },{ "rhand", 7, 7, -1 },
+	{ "lradiusX", 6, 8, 3 },{ "lhand", 8, 8, -1 } };
 static void CG_RagGripSwingGoals(const centity_t* cent, const ragSwing_t* sw, const qboolean on)
 {
 	vec3_t at[RAGSWING_POINTS + 2] = { { 0 } };
@@ -6587,7 +6587,7 @@ static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blen
 	{
 		return qfalse;
 	}
-	frame = frame < (float)first ? (float)first : frame > (float)(last - 1) ? (float)(last - 1) : frame;
+	frame = frame < (float)first ? (float)first : frame >(float)(last - 1) ? (float)(last - 1) : frame;
 	// only the root's animation flags. G2API_GetBoneAnim gives all of the bone's flags, and G2API_SetBoneAnim keeps
 	// whatever it is given: the root's BONE_ANGLES_POSTMULT on the pelvis made the renderer use the pelvis matrix as a
 	// rotation - and that matrix holds the foot IK numbers (BONE_FOOT_IK, CG_FootIK: weight, game time...), not a
@@ -23698,7 +23698,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	const void* info = cent->ghoul2;
 	if (st->info != info)
 	{
-		memset(st, 0, sizeof *st); // another model instance in this slot (new figure, new model)
+		memset(st, 0, sizeof * st); // another model instance in this slot (new figure, new model)
 		st->info = info;
 	}
 	if (es->eFlags & EF_DEAD || cent->isRagging)
@@ -23856,7 +23856,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	const float feet_plane = cent->lerpOrigin[2] + fig.bottom;
 	const float seconds = (float)dt * 0.001f;
 	const qboolean running = mode == 2 && PM_RunningAnim(fig.legs) ? qtrue : qfalse;
-	float lead[2][2] = { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
+	float lead[2][2] = { { 0.0f, 0.0f },{ 0.0f, 0.0f } };
 	float foot_speed[2] = { 0.0f, 0.0f };
 	if (mode == 2)
 	{
@@ -24168,7 +24168,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 	vec3_t fwd = { 0 }, right = { 0 };
 	const vec3_t yaw_angles = { 0.0f, legs_yaw, 0.0f };
 	AngleVectors(yaw_angles, fwd, right, NULL);
-	vec3_t model_normal[2] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+	vec3_t model_normal[2] = { { 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f, 1.0f } };
 	qboolean tilted = qfalse;
 	const float min_z = cosf(DEG2RAD(FOOTIK_MAX_TILT));
 	for (int leg = 0; leg < 2; leg++)
