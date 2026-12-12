@@ -2376,6 +2376,7 @@ typedef struct
 } missionDown_t;
 
 static missionDown_t missionDown[MAX_CLIENTS];
+extern void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int setAnimFlags, int blendTime);
 static int missionDownLevel = -1;
 static vmCvar_t g_missionRevive;
 static vmCvar_t g_missionPitRescue;
@@ -2413,6 +2414,27 @@ qboolean G_MissionIsDowned(const int clientNum)
 }
 
 // ClientSpawn: a (re)spawned player is up
+// The revive bar (2026-12-12, Jace): the reviver and the downed player see a bar that runs down like the grenade
+// cook bar, with who is reviving whom over it (cgame "mdrevive <start> <length> <label>"; "mdrevive 0": gone). It
+// took the place of the "... 3, 2, 1" centre prints.
+static void G_MissionReviveBar(const int reviver, const int downed, const qboolean on)
+{
+	if (reviver < 0 || reviver >= MAX_CLIENTS || downed < 0 || downed >= MAX_CLIENTS)
+	{
+		return;
+	}
+	if (!on)
+	{
+		trap->SendServerCommand(reviver, "mdrevive 0");
+		trap->SendServerCommand(downed, "mdrevive 0");
+		return;
+	}
+	trap->SendServerCommand(reviver, va("mdrevive %i %i \"Reviving %s" S_COLOR_WHITE "\"", level.time, MISSION_DOWN_REVIVE,
+		g_entities[downed].client ? g_entities[downed].client->pers.netname : ""));
+	trap->SendServerCommand(downed, va("mdrevive %i %i \"%s" S_COLOR_WHITE " is reviving you\"", level.time, MISSION_DOWN_REVIVE,
+		g_entities[reviver].client ? g_entities[reviver].client->pers.netname : ""));
+}
+
 void G_MissionClearDown(const int clientNum)
 {
 	if (clientNum < 0 || clientNum >= MAX_CLIENTS)
@@ -2423,6 +2445,10 @@ void G_MissionClearDown(const int clientNum)
 	if (missionDown[clientNum].downTime)
 	{
 		g_entities[clientNum].flags &= ~FL_NOTARGET;
+	}
+	if (missionDown[clientNum].reviver >= 0 && missionDown[clientNum].reviveStart)
+	{
+		G_MissionReviveBar(missionDown[clientNum].reviver, clientNum, qfalse); // (revived, dead or gone: the bar goes)
 	}
 	memset(&missionDown[clientNum], 0, sizeof missionDown[clientNum]);
 	missionDown[clientNum].reviver = -1;
@@ -2669,6 +2695,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	{
 		if (missionDown[i].reviver == ent->s.number && i != target)
 		{
+			G_MissionReviveBar(ent->s.number, i, qfalse);
 			missionDown[i].reviver = -1;
 			missionDown[i].reviveStart = 0;
 		}
@@ -2689,6 +2716,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		td->reviver = ent->s.number;
 		td->reviveStart = level.time;
 		td->nextNote = 0;
+		G_MissionReviveBar(ent->s.number, target, qtrue);
 	}
 	if (level.time - td->reviveStart >= MISSION_DOWN_REVIVE)
 	{
@@ -2708,11 +2736,26 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 			ent->client->pers.netname, downed->client->pers.netname));
 		return;
 	}
-	if (level.time >= td->nextNote)
+	// (the bar runs down on both screens: G_MissionReviveBar.) Kneeling at him and working on him (2026-12-12, Jace):
+	// BOTH_CONSOLE1 on the upper body, BOTH_CROUCH1IDLE on the legs, held while he revives - the console anim's hold
+	// keeps him in place (pmove: stiffenedUp); when he lets go the holds run out and he stands up as usual
+	ucmd->forwardmove = 0;
+	ucmd->rightmove = 0;
+	ucmd->upmove = 0;
+	if (ent->client->ps.legsAnim != BOTH_CROUCH1IDLE)
 	{
-		td->nextNote = level.time + 500;
-		const int left = (MISSION_DOWN_REVIVE - (level.time - td->reviveStart) + 999) / 1000;
-		trap->SendServerCommand(ent->s.number, va("cp \"Reviving %s" S_COLOR_WHITE "... %i\n\"", downed->client->pers.netname, left));
-		trap->SendServerCommand(target, va("cp \"%s" S_COLOR_WHITE " is reviving you... %i\n\"", ent->client->pers.netname, left));
+		G_SetAnim(ent, NULL, SETANIM_LEGS, BOTH_CROUCH1IDLE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 100);
+	}
+	if (ent->client->ps.torsoAnim != BOTH_CONSOLE1)
+	{
+		G_SetAnim(ent, NULL, SETANIM_TORSO, BOTH_CONSOLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 100);
+	}
+	if (ent->client->ps.legsAnim == BOTH_CROUCH1IDLE && ent->client->ps.legsTimer < 200)
+	{
+		ent->client->ps.legsTimer = 200;
+	}
+	if (ent->client->ps.torsoAnim == BOTH_CONSOLE1 && ent->client->ps.torsoTimer < 200)
+	{
+		ent->client->ps.torsoTimer = 200;
 	}
 }

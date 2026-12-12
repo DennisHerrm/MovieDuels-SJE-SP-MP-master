@@ -9241,6 +9241,66 @@ static qboolean CG_DrawVehicleHud(const centity_t* cent)
 
 /*
 ================
+Missions: the revive bar (2026-12-12, Jace: "the same as the grenade cook timer")
+
+While a player revives a downed teammate (g_target.c G_MissionReviveBar) both of them see a bar under the crosshair that
+runs down to the revive, with who is reviving whom over it. The server sends "mdrevive <start> <length> <label>" when
+it begins and "mdrevive 0" when it ends (revived, let go, or one of them gone). The grenade cook bar's look.
+================
+*/
+static int cg_reviveStart;
+static int cg_reviveLength;
+static char cg_reviveLabel[128];
+
+void CG_MissionRevive_f(void)
+{
+	cg_reviveStart = atoi(CG_Argv(1));
+	cg_reviveLength = atoi(CG_Argv(2));
+	Q_strncpyz(cg_reviveLabel, CG_Argv(3), sizeof cg_reviveLabel);
+	if (cg_reviveLength <= 0)
+	{
+		cg_reviveStart = 0;
+	}
+}
+
+static void CG_DrawMissionReviveBar(void)
+{
+	if (!cg_reviveStart || cg_reviveLength <= 0 || cg.time < cg_reviveStart - 1000
+		|| cg.time > cg_reviveStart + cg_reviveLength + 1000)
+	{
+		return; // none (or one from before a map change / a lost "mdrevive 0")
+	}
+	{
+		float left = (float)(cg_reviveStart + cg_reviveLength - cg.time) / (float)cg_reviveLength;
+		const float w = 110.0f, h = 7.0f, x = 320.0f - w * 0.5f, y = 268.0f;
+		vec4_t back = { 0.05f, 0.07f, 0.1f, 0.7f };
+		vec4_t edge = { 1.0f, 1.0f, 1.0f, 0.8f };
+		vec4_t fill = { 1.0f, 0.6f, 0.15f, 0.95f };
+		vec4_t text = { 1.0f, 1.0f, 1.0f, 0.95f };
+
+		if (left > 1.0f)
+		{
+			left = 1.0f;
+		}
+		if (cg_reviveLabel[0])
+		{
+			const float scale = 0.5f;
+			const int tw = CG_Text_Width(cg_reviveLabel, scale, FONT_SMALL);
+
+			CG_Text_Paint(320.0f - tw * 0.5f, y - 16.0f, scale, text, cg_reviveLabel, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_SMALL);
+		}
+		CG_FillRect(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, edge);
+		CG_FillRect(x, y, w, h, back);
+		if (left > 0.0f)
+		{
+			CG_FillRect(x + 1.0f, y + 1.0f, (w - 2.0f) * left, h - 2.0f, fill);
+		}
+		trap->R_SetColor(NULL);
+	}
+}
+
+/*
+================
 CG_DrawStats
 
 ================
@@ -17176,6 +17236,7 @@ static void CG_Draw2D(void)
 				CG_DynamicHudEnd(hud_alpha);
 			}
 
+			CG_DrawMissionReviveBar(); // (Missions: reviving a teammate, or being revived - 2026-12-12)
 			CG_DrawPickupItem();
 			//Do we want to use this system again at some point?
 			//CG_DrawReward();

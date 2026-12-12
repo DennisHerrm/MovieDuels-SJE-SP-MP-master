@@ -1640,6 +1640,7 @@ static qboolean CG_CenterPrintKey(const char* str, char* out, const int outSize)
 	return qtrue;
 }
 
+extern void CG_MissionRevive_f(void); // cg_draw.c
 static void CG_CenterPrint_f(void) {
 	char strEd[MAX_STRINGED_SV_STRING] = { 0 };
 
@@ -1885,6 +1886,7 @@ static serverCommand_t	commands[] = {
 	{ "mcredits",			CG_MissionCredits_f },
 	{ "mdark",				CG_MissionDarkSide_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
+	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "cp",					CG_CenterPrint_f },
 	{ "cps",				CG_CenterPrintSE_f },
 	{ "cs",					CG_ConfigStringModified },
