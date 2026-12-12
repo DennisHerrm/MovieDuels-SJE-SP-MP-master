@@ -3619,6 +3619,7 @@ static void Q3_SetEnemy(const int entID, const char* name)
 		if (ent->NPC)
 		{
 			G_ClearEnemy(ent);
+			ent->NPC->scriptEnemy = 0;
 		}
 		else
 		{
@@ -3672,6 +3673,9 @@ static void Q3_SetEnemy(const int entID, const char* name)
 		{
 			G_SetEnemy(ent, enemy);
 			ent->cantHitEnemyCounter = 0;
+			// (a script's enemy: NPC_MissionCloserEnemy leaves it - "player" only for a boss)
+			ent->NPC->scriptEnemy = ent->enemy == enemy ? enemy->s.number + 1 : 0;
+			ent->NPC->scriptEnemyAnyPlayer = !Q_stricmp(name, "player") || !Q_stricmp(name, "kyle") ? qtrue : qfalse;
 		}
 		else
 		{
