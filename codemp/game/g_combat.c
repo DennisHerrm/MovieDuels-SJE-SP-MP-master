@@ -9023,6 +9023,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		return;
 	}
 
+	if (G_MissionSceneActorSafe(targ, attacker))
+	{
+		return; // (Missions: an actor of a cutscene that goes on without its camera, g_ICARUScb.c)
+	}
+
 	if (targ->flags & FL_SHIELDED && mod != MOD_SABER && !targ->client)
 	{
 		//magnetically protected, this thing can only be damaged by lightsabers

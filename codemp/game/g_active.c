@@ -5360,7 +5360,10 @@ static void ClientThink_real(gentity_t* ent)
 			if (!skippingCutscene && cine_pressed)
 			{
 				G_CameraSkip(ent);
-				skippingCutscene = qtrue;
+				// (2026-12-12: not if its skip script turned the camera off at once - ICam_Disable has cleared it; set
+				// again here it stayed on, and the next cutscene's key did nothing: t2_dpred's intro_skip, then the
+				// docking bay's 22 s could not be skipped)
+				skippingCutscene = in_camera;
 				return;
 			}
 			G_CameraSkipThink();

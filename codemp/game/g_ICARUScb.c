@@ -11165,7 +11165,8 @@ clients and in_camera stays off, so the players (and the NPCs) go on as normal w
 unseen, in its own time (2026-12-12: GCam_Enable had turned in_camera on, so the players were held at the camera,
 invisible and frozen, until the script turned it off). No timescale: at timescale 100 a camera script that waits a long time (a console's camera
 view, t1_fatal) froze the game ("Connection Interrupted"). As the SP skip key does it (G_StartCinematicSkip), the
-cutscene's skip script (SET_CINEMATIC_SKIPSCRIPT) runs at once, which usually takes the script to its end. A script's
+cutscene's skip script (SET_CINEMATIC_SKIPSCRIPT) runs at once - at the next player think (2026-12-12), not inside the
+camera's own ICARUS task -, which usually takes the script to its end. A script's
 player lock is not kept while a cutscene runs (g_active.c). A camera still on after MISSION_CUTSCENE_MAX_TIME is taken
 as over (the script itself goes on).
 -------------------------
@@ -11235,6 +11236,9 @@ static gentity_t* G_MissionCutscenePlayer(void)
 	return NULL;
 }
 
+// the last skip script that was run (G_MissionSkipRunning): on which entity, on which map start, when
+static int mission_skip_ent = -1, mission_skip_level = -1, mission_skip_start;
+
 // run a skip script on ent: its name as scripts give it ("t3_stamp/intro_skip"), with the script folder in front as
 // target_scriptrunner does (ICARUS_RunScript takes the file's path as it is)
 static void G_MissionRunScript(gentity_t* ent, const char* name)
@@ -11247,8 +11251,28 @@ static void G_MissionRunScript(gentity_t* ent, const char* name)
 	{
 		trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, name));
 	}
+	mission_skip_ent = ent->s.number;
+	mission_skip_level = level.startTime;
+	mission_skip_start = level.time;
 }
-// the skip of the running cutscene: run at the camera's start and every player think while it is on
+
+// a skip script still waits on the entity it was run on (an intro's skip run from the map start in co-op, or a replayed
+// map's, has no camera: t3_stamp's intro_skip holds the players' own block 25 s) - at most MISSION_CUTSCENE_MAX_TIME
+qboolean G_MissionSkipRunning(void)
+{
+	if (mission_skip_ent < 0)
+	{
+		return qfalse;
+	}
+	if (mission_skip_level != level.startTime || level.time - mission_skip_start > MISSION_CUTSCENE_MAX_TIME
+		|| level.time < mission_skip_start || !trap->ICARUS_IsRunning(mission_skip_ent))
+	{
+		mission_skip_ent = -1;
+		return qfalse;
+	}
+	return qtrue;
+}
+// the skip of the running cutscene: run every player think while it is on (the first one after the camera's start)
 void G_MissionCutsceneSkip(void)
 {
 	if (!mission_cutscene)
@@ -11844,7 +11868,7 @@ void G_MissionIntroCamera(const int entID)
 	{
 		return; // nothing to put in its place: it plays out unseen, as any cutscene
 	}
-	// (its own skip script runs now: ICam_Enable / G_MissionCutsceneSkip)
+	// (its own skip script runs at the next player think, before the stop: G_MissionIntroThink / G_MissionCutsceneSkip)
 	mission_intro_stopEnt = entID;
 	Com_Printf("Missions: the intro (%s) is cut short\n", run[0] ? key : "camera");
 }
@@ -11877,6 +11901,7 @@ static void G_MissionIntroThink(void)
 	{
 		gentity_t* ent = &g_entities[mission_intro_stopEnt];
 		mission_intro_stopEnt = -1;
+		G_MissionCutsceneSkip(); // (its own skip script first, while its camera is still on - ICam_Enable left it to now)
 		if (ent->inuse && trap->ICARUS_IsInitialized(ent->s.number))
 		{
 			// its script stops here (the next frame after the camera came on, not from inside its own ICARUS task)
@@ -12021,6 +12046,23 @@ qboolean G_CameraSkipped(void)
 	return camera_skipped;
 }
 
+/*
+Missions (2026-12-12, DH: the skip scripts): a cutscene that plays out unseen in co-op, or one a player skipped, goes on
+in real time with its skip script - SP runs a skip at timescale 100, its waits pass at once. t2_dpred's Rax stood 10 s in
+BS_CINEMATIC in end_intro1_skip before he turned to fight and became UNDYING, and the players killed him (no raxdeath, no
+end of the map); t3_stamp's skip waits 25 s with the rancor, the JKO cinematics' 2 to 3 s. Until the cutscene's camera
+goes off, a player can't hurt its actors (NPCs in BS_CINEMATIC), as SP's player in the cutscene couldn't reach them -
+also while it is shown (a shot still in the air, the skip key's grace), and while a skip script run without a camera
+still waits (G_MissionSkipRunning). The scripts' own kills (ICARUS kill: die) still go.
+*/
+qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker)
+{
+	return G_IsMission() && targ && targ->NPC && targ->NPC->behaviorState == BS_CINEMATIC && attacker
+		&& attacker->client && attacker->s.number < MAX_CLIENTS
+		&& (G_MissionInCutscene() || camera_skipped || in_camera || G_MissionSkipRunning())
+		? qtrue : qfalse;
+}
+
 //server side camera enable
 void ICam_Enable(void)
 {
@@ -12044,7 +12086,9 @@ void ICam_Enable(void)
 		}
 		GCam_Enable();
 		in_camera = qfalse; // (GCam_Enable turns it on: nobody is held at the camera)
-		G_MissionCutsceneSkip();
+		// (its skip script runs at the next player think, g_active.c G_MissionCutsceneSkip - not from in here, inside
+		// the ICARUS task that turned the camera on: a skip that flushes that entity's script then ran its own later
+		// blocks at once - t2_dpred's end_intro1_skip turned the camera off and dropped Rax's 10 s guard at the start)
 		return;
 	}
 
