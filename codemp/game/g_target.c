@@ -2783,6 +2783,13 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	}
 	G_MissionDownInit();
 	missionDown_t* d = &missionDown[targ->s.number];
+	if (targ->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
+	{
+		// in a rancor's or a wampa's hand or mouth (also when he was down already): eaten or mauled, nothing is left to
+		// revive - he dies and respawns at the checkpoint, as after giving up. Downed there, the rancor swallowed him
+		// alive: he lay inside it, unseen, for the whole countdown (2026-12-12, the team)
+		return qfalse;
+	}
 	if (d->downTime)
 	{
 		return qtrue; // already down: damage doesn't finish him (bleeding out, giving up or a team wipe do)
