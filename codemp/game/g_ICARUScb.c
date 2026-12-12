@@ -9237,6 +9237,16 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 	// JK2's SET_CENTERTEXT (not in MP's set list, 2026-11-18): the text in the middle of every player's screen, as SP
 	if (toSet == -1 && !Q_stricmp(type_name, "SET_CENTERTEXT"))
 	{
+		// (2026-12-12, DH: "wenn player 1 rückwärts fährt sieht player 2 die message wrong way") the menu hints are for
+		// the one who tripped the trigger - common/wrong_way, use_turbo, doorelsewhere ("@MENUS_WRONG_WAY" ...), run
+		// by a target_scriptrunner or a door whose activator he is: to him alone. A story text stays for everyone.
+		const gentity_t* self = &g_entities[entID];
+		const gentity_t* who = self->client && self->s.number < MAX_CLIENTS ? self : self->activator;
+		if (!Q_stricmpn(data, "@MENUS_", 7) && who && who->inuse && who->client && who->s.number < MAX_CLIENTS)
+		{
+			trap->SendServerCommand(who->s.number, va("cp \"%s\"", data));
+			return qtrue;
+		}
 		trap->SendServerCommand(-1, va("cp \"%s\"", data));
 		return qtrue;
 	}
