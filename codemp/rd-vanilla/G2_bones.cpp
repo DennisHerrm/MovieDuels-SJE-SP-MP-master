@@ -2689,6 +2689,8 @@ int ragSSCount = 0;
 int ragTraceCount = 0;
 #endif
 
+// (DH 2026-12-11: the calls below passed RAG_MASK as pass_entity_num and G2_NOCOLLIDE (0) as contentmask - a body's bones
+// met nothing of the world and sank into the floor in multiplayer; they now pass the body and RAG_MASK, as rend2 does)
 void Rag_Trace(trace_t* results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, const int pass_entity_num, const int contentmask)
 {
 #ifdef _DEBUG
@@ -2733,7 +2735,7 @@ void Rag_Trace(trace_t* results, const vec3_t start, const vec3_t mins, const ve
 //an adaption of my "exphys" custom game physics model
 #define MAX_GRAVITY_PULL 256//512
 
-static bool G2_BoneOnGround(const vec3_t org, const vec3_t mins, const vec3_t maxs)
+static bool G2_BoneOnGround(const vec3_t org, const vec3_t mins, const vec3_t maxs, const int ignore_num)
 {
 	trace_t tr;
 	vec3_t g_spot;
@@ -2741,7 +2743,7 @@ static bool G2_BoneOnGround(const vec3_t org, const vec3_t mins, const vec3_t ma
 	VectorCopy(org, g_spot);
 	g_spot[2] -= 1.0f; //seems reasonable to me
 
-	Rag_Trace(&tr, org, mins, maxs, g_spot, RAG_MASK, G2_NOCOLLIDE);
+	Rag_Trace(&tr, org, mins, maxs, g_spot, ignore_num, RAG_MASK);
 
 	if (tr.fraction != 1.0f && !tr.startsolid && !tr.allsolid)
 	{ //not in solid, and hit something. Guess it's ground.
@@ -2773,7 +2775,7 @@ static bool G2_ApplyRealBonePhysics(boneInfo_t& bone, const SRagEffector& e, con
 		VectorCopy(e.currentOrigin, ground);
 		ground[2] -= 1.0f;
 
-		Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, ground, RAG_MASK, G2_NOCOLLIDE);
+		Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, ground, params->me, RAG_MASK);
 
 		if (tr.entityNum == ENTITYNUM_NONE)
 		{
@@ -2805,7 +2807,7 @@ static bool G2_ApplyRealBonePhysics(boneInfo_t& bone, const SRagEffector& e, con
 	}
 	else
 	{
-		bone_on_ground = G2_BoneOnGround(e.currentOrigin, test_mins, test_maxs);
+		bone_on_ground = G2_BoneOnGround(e.currentOrigin, test_mins, test_maxs, params->me);
 	}
 
 	if (!bone.epVelocity[0] && !bone.epVelocity[1] && !bone.epVelocity[2])
@@ -2831,7 +2833,7 @@ static bool G2_ApplyRealBonePhysics(boneInfo_t& bone, const SRagEffector& e, con
 		return true;
 	}
 
-	Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, projected_origin, RAG_MASK, G2_NOCOLLIDE);
+	Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, projected_origin, params->me, RAG_MASK);
 
 	if (tr.startsolid || tr.allsolid)
 	{ //can't go anywhere from here
@@ -3668,12 +3670,12 @@ static bool G2_RagDollSettlePositionNumeroTrois(CGhoul2Info_v& ghoul2_v, CRagDol
 		//Are we in solid?
 		if (has_daddy)
 		{
-			Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, parent_origin, RAG_MASK, G2_NOCOLLIDE);
+			Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, parent_origin, params->me, RAG_MASK);
 			//Rag_Trace(&tr, parentOrigin, testMins, testMaxs, e.currentOrigin, ignoreNum, RAG_MASK, G2_NOCOLLIDE, 0);
 		}
 		else
 		{
-			Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, params->position, RAG_MASK, G2_NOCOLLIDE);
+			Rag_Trace(&tr, e.currentOrigin, test_mins, test_maxs, params->position, params->me, RAG_MASK);
 		}
 
 		if (tr.startsolid || tr.allsolid || tr.fraction != 1.0f)
@@ -3717,7 +3719,7 @@ static bool G2_RagDollSettlePositionNumeroTrois(CGhoul2Info_v& ghoul2_v, CRagDol
 
 			//Trace from the entity origin in the direction between the origin and current bone position to
 			//find a good eventual goal position
-			Rag_Trace(&tr, params->position, test_mins, test_maxs, goal_spot, RAG_MASK, G2_NOCOLLIDE);
+			Rag_Trace(&tr, params->position, test_mins, test_maxs, goal_spot, params->me, RAG_MASK);
 			VectorCopy(tr.endpos, goal_spot);
 		}
 		else
