@@ -6724,7 +6724,7 @@ void SP_misc_model_beacon(gentity_t* ent)
 
 extern gentity_t* LaunchItem(gitem_t* item, vec3_t origin, vec3_t velocity);
 
-static void misc_model_cargo_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker, const int damage, const int mod, int d_flags, int hit_loc)
+static void misc_model_cargo_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int mod)
 {
 	vec3_t org = { 0 }, temp = { 0 };
 
@@ -6795,76 +6795,57 @@ static void misc_model_cargo_die(gentity_t* self, const gentity_t* inflictor, ge
 }
 
 //---------------------------------------------
+// As SP's (g_misc_model.cpp, 2026-12-12): kejim_base / kejim_post's small cargo crates were invisible, not solid and
+// could not be broken here - no model, never linked, and their spawnflags were thrown away (= 8) before the drop flags
+// were read, so each one dropped a battery by the map's origin at the start. Now SP's crate: its model, the map's box
+// (SP's "mins" / "maxs" keys), solid; broken by heavy weapons, it drops its items (misc_model_cargo_die).
 void SP_misc_model_cargo_small(gentity_t* ent)
 {
-	vec3_t org = { 0 }, temp = { 0 };
-
-	VectorCopy(ent->r.currentOrigin, org);
-
-	// we already had spawn flags, but we don't care what they were...we just need to set up the flags we want for misc_model_breakable_die
-	ent->spawnflags = 8; // NO_DMODEL
-
 	G_SpawnInt("splashRadius", "96", &ent->splashRadius);
 	G_SpawnInt("splashDamage", "1", &ent->splashDamage);
 
 	if (ent->spawnflags & DROP_MEDPACK)
 	{
-		const gitem_t* health = BG_FindItem("item_medpak_instant");
-		RegisterItem(health);
+		RegisterItem(BG_FindItem("item_medpak_instant"));
 	}
 
 	if (ent->spawnflags & DROP_SHIELDS)
 	{
-		gitem_t* shields = BG_FindItem("item_shield_sm_instant");
-
-		if (shields)
-		{
-			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
-			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
-
-			LaunchItem(shields, temp, vec3_origin);
-		}
+		RegisterItem(BG_FindItem("item_shield_sm_instant"));
 	}
 
-	if (ent->spawnflags & DROP_BACTA)
+	if (ent->spawnflags & DROP_BACTA && BG_FindItem("item_bacta"))
 	{
-		gitem_t* bacta = BG_FindItem("item_bacta");
-
-		if (bacta)
-		{
-			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
-			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
-
-			LaunchItem(bacta, temp, vec3_origin);
-		}
+		RegisterItem(BG_FindItem("item_bacta"));
 	}
 
-	if (ent->spawnflags & DROP_BATTERIES)
+	if (ent->spawnflags & DROP_BATTERIES && BG_FindItem("item_battery"))
 	{
-		gitem_t* batteries = BG_FindItem("item_battery");
-
-		if (batteries)
-		{
-			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
-			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
-
-			LaunchItem(batteries, temp, vec3_origin);
-		}
+		RegisterItem(BG_FindItem("item_battery"));
 	}
 
 	G_SpawnInt("health", "25", &ent->health);
 
+	// SP's SetMiscModelDefaults(ent, useF_NULL, "11", CONTENTS_SOLID | CONTENTS_OPAQUE | CONTENTS_BODY | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP, 0, qtrue, qfalse);
+	ent->s.modelIndex = G_model_index(ent->model);
+	G_SpawnVector("mins", "-21 -21 0", ent->r.mins);
+	G_SpawnVector("maxs", "21 21 73", ent->r.maxs);
 	ent->r.contents = CONTENTS_SOLID | CONTENTS_OPAQUE | CONTENTS_BODY | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP;
-	//CONTENTS_SOLID;
-	//SetMiscModelDefaults(ent, useF_NULL, "11", CONTENTS_SOLID | CONTENTS_OPAQUE | CONTENTS_BODY | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP, 0, qtrue, qfalse);
+	ent->r.svFlags |= SVF_PLAYER_USABLE;
+	G_SetOrigin(ent, ent->s.origin);
+	G_SetAngles(ent, ent->s.angles);
+	G_SpawnInt("material", "11", (int*)&ent->material);
+	ent->maxHealth = ent->health;
+	ent->takedamage = qtrue;
+	ent->die = misc_model_cargo_die;
 	ent->s.model_index2 = G_model_index("/models/map_objects/kejim/cargo_small.md3"); // Precache model
 
 	// we only take damage from a heavy weapon class missile
 	ent->flags |= FL_DMG_BY_HEAVY_WEAP_ONLY;
 
-	//ent->use = misc_model_cargo_die;
-
 	ent->radius = 1.5f; // scale number of chunks spawned
+
+	trap->LinkEntity((sharedEntity_t*)ent);
 }
 /*
 ============================================================================
