@@ -4455,7 +4455,13 @@ qboolean G_CheckForStrongAttackMomentum(const gentity_t* self)
 			//our saberMove was not already interupted by some other anim (like pain)
 			if (PM_SaberInStart(self->client->ps.saberMove))
 			{
-				const float anim_length = PM_AnimLength((animNumber_t)self->client->ps.torsoAnim);
+				// the length out of the anim table this entity plays - not PM_AnimLength: that reads pm, and here (pain from
+				// a hit, outside Pmove) pm still points at the stack copy of the last Pmove, long overwritten: the dedicated
+				// server crashed on it (vjun1 12.12.2026, access violation reading pm->animations = 5)
+				const animation_t* anims = G_EntAnims(self);
+				const int torso_anim = self->client->ps.torsoAnim;
+				const float anim_length = anims && torso_anim >= 0 && torso_anim < MAX_ANIMATIONS
+					? (int)(anims[torso_anim].numFrames * fabs((float)anims[torso_anim].frameLerp)) : 0;
 				if (anim_length - self->client->ps.torsoTimer > 750)
 				{
 					//start anim is already 3/4 of a second into it, can't interrupt it now
