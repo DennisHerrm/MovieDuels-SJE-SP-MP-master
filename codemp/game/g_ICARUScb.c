@@ -5133,15 +5133,20 @@ static qboolean G_MissionKeepsPlayer(const int entID)
 }
 
 /*
-Missions, g_missionStoryGear 1 (DH 2026-12-10: a switch, off by default): the players' gear goes as in SP's story - the
-map's start (info_player_start STUN_BATON: stun baton and pistol, no saber; NOWEAPON: nothing), the scripts give and take
-weapons and items, set the force powers, their levels and the saber styles, lock the weapons (SET_LOCK_PLAYER_WEAPONS).
-What a script does to "the player" goes for every player in the game (Q3_Set), who comes in later or back after his
-death gets it too (G_MissionStoryGearSpawn). Model, skin and sabers stay each player's own (G_MissionKeepsPlayer).
+Missions, the story's gear (DH 2026-12-10: a switch; 2026-12-12 DH: "fuer JKO-Karten auf 1"): the players' gear goes as in
+SP's story - the map's start (info_player_start STUN_BATON: stun baton and pistol, no saber; NOWEAPON: nothing), the
+scripts give and take weapons and items, set the force powers, their levels and the saber styles, lock the weapons
+(SET_LOCK_PLAYER_WEAPONS). What a script does to "the player" goes for every player in the game (Q3_Set), who comes in
+later or back after his death gets it too (G_MissionStoryGearSpawn). Model, skin and sabers stay each player's own
+(G_MissionKeepsPlayer).
+g_missionStoryGear 0 (the default) = Jedi Outcast's maps (g_main.c G_IsOutcastSPMap, the list that also sets
+com_outcast) go as SP's story, on Jedi Academy's and MD's own maps each player keeps what he picked; 1 = every mission
+map as SP's story; -1 = none. (0 is the automatic one: the cvar is archived, the configs already hold its old "0".)
 */
 qboolean G_MissionStoryGear(void)
 {
-	return level.gametype == GT_SINGLE_PLAYER && g_missionStoryGear.integer ? qtrue : qfalse;
+	return level.gametype == GT_SINGLE_PLAYER
+		&& (g_missionStoryGear.integer > 0 || !g_missionStoryGear.integer && level.is_outcast_map) ? qtrue : qfalse;
 }
 
 // a player's weapons, force powers and styles are his own: no script changes them (not with g_missionStoryGear 1)
@@ -5175,6 +5180,16 @@ static qboolean G_MissionStoryGearSet(const int toSet)
 	case SET_FORCE_ABSORB_LEVEL:
 	case SET_FORCE_DRAIN_LEVEL:
 	case SET_FORCE_SIGHT_LEVEL:
+	case SET_FORCE_DESTRUCTION_LEVEL: // (the SP powers MP has too: SP's scripts set them for the player as well)
+	case SET_FORCE_STASIS_LEVEL:
+	case SET_FORCE_GRASP_LEVEL:
+	case SET_FORCE_REPULSE_LEVEL:
+	case SET_FORCE_LIGHTNING_STRIKE_LEVEL:
+	case SET_FORCE_FEAR_LEVEL:
+	case SET_FORCE_DEADLYSIGHT_LEVEL:
+	case SET_FORCE_PROJECTION_LEVEL:
+	case SET_FORCE_BLAST_LEVEL:
+	case SET_FORCE_DARK_STASIS_LEVEL:
 	case SET_FORCE_HEAL:
 	case SET_FORCE_PUSH:
 	case SET_FORCE_PULL:
@@ -7866,6 +7881,7 @@ static void Q3_SetLockPlayerWeapons(int entID, const qboolean locked)
 		{
 			return;
 		}
+		level.missionStoryLocked = locked; // (who comes in or back now is locked or not as the story is: G_MissionGearGive)
 		if (entID < 0 || entID >= MAX_CLIENTS || !g_entities[entID].client)
 		{
 			// (2026-12-12) set on an NPC, it is still the player's, as SP (g_entities[0] whoever runs it): ns_streets'
@@ -12223,6 +12239,20 @@ static void G_MissionGearGet(missionStoryGear_t* gear, const gentity_t* ent)
 	memcpy(gear->levels, ps->fd.forcePowerLevel, sizeof gear->levels);
 }
 
+// the weapon lock is the story's as it is now (level.missionStoryLocked), not what he had: it may have come off while he
+// was dead or away, and a slot's last player may have left locked (2026-12-12)
+static void G_MissionStoryLock(gentity_t* ent)
+{
+	if (level.missionStoryLocked)
+	{
+		ent->flags |= FL_LOCK_PLAYER_WEAPONS;
+	}
+	else
+	{
+		ent->flags &= ~FL_LOCK_PLAYER_WEAPONS;
+	}
+}
+
 static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 {
 	gclient_t* client = ent->client;
@@ -12261,14 +12291,7 @@ static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 		}
 	}
 	ps->weaponstate = WEAPON_READY;
-	if (gear->locked)
-	{
-		ent->flags |= FL_LOCK_PLAYER_WEAPONS;
-	}
-	else
-	{
-		ent->flags &= ~FL_LOCK_PLAYER_WEAPONS;
-	}
+	G_MissionStoryLock(ent);
 }
 
 // from ClientSpawn, before it clears the client: his gear as it is (he died, or changes team)
@@ -12349,6 +12372,18 @@ void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
 					mate = &g_entities[i];
 				}
 			}
+			// (2026-12-12) nobody alive: one who is dead now has what the story gave too (his gear stays on him until his
+			// respawn) - not the map's start gear, the story may have given and taken since
+			for (int i = 0; i < level.maxclients && !mate; i++)
+			{
+				const gentity_t* other = &g_entities[i];
+				if (other != ent && other->inuse && other->client && !(other->r.svFlags & SVF_BOT)
+					&& other->client->pers.connected == CON_CONNECTED
+					&& other->client->sess.sessionTeam != TEAM_SPECTATOR && level.missionStoryGear[i].spawned)
+				{
+					mate = other;
+				}
+			}
 		}
 		if (mate)
 		{
@@ -12360,6 +12395,22 @@ void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
 	}
 
 	playerState_t* ps = &ent->client->ps;
+	G_MissionStoryLock(ent);
+	if (level.is_outcast_map)
+	{
+		// (Jedi Outcast's story has none of SP's newer powers: every MD SP JKO script that names them sets them to 0 -
+		// kejim_start, force-weapons_ns1, player_setup ... MP's scripts leave them out)
+		static const int none[] = { FP_STASIS, FP_DESTRUCTION, FP_GRASP, FP_REPULSE, FP_LIGHTNING_STRIKE, FP_FEAR,
+			FP_DEADLYSIGHT, FP_BLAST, FP_DARK_STASIS, FP_PROJECTION };
+		for (int i = 0; i < (int)ARRAY_LEN(none); i++)
+		{
+			if (!(level.missionStoryForceSet & 1 << none[i]))
+			{
+				level.missionStoryForce[none[i]] = 0;
+				level.missionStoryForceSet |= 1 << none[i];
+			}
+		}
+	}
 	if (G_MissionStoryStartSpot(spot) && spot->spawnflags & 64)
 	{
 		// NOWEAPON: nothing at all, also not what he brought from the last map (SP: after Player_RestoreFromPrevLevel)

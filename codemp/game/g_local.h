@@ -1519,6 +1519,7 @@ typedef struct level_locals_s
 	int missionStoryForceSet;
 	int missionStoryForce[NUM_FORCE_POWERS];
 	missionStoryGear_t missionStoryGear[MAX_CLIENTS];
+	qboolean missionStoryLocked; // the scripts locked the players' weapons (SET_LOCK_PLAYER_WEAPONS): who spawns now is too
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);

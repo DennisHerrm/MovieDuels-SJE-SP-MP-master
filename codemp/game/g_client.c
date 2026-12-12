@@ -8688,6 +8688,9 @@ void ClientDisconnect(const int clientNum)
 
 	G_Pazaak_ClientDisconnect(clientNum);
 	G_MissionQueueRemove(clientNum); // Missions: no longer waiting for a place in the squad
+	// Missions, the story's gear: what he had is not given to the next player in this slot (g_ICARUScb.c
+	// G_MissionStoryGearSpawn: he gets the others' gear, and the lock as the story has it now)
+	memset(&level.missionStoryGear[clientNum], 0, sizeof level.missionStoryGear[clientNum]);
 
 	gentity_t* ent = g_entities + clientNum;
 	if (!ent->client || ent->client->pers.connected == CON_DISCONNECTED)

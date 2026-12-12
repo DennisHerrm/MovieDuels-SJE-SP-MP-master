@@ -6882,6 +6882,13 @@ static void holocron_force_touch(gentity_t* self, gentity_t* other, trace_t* tra
 			player->client->ps.fd.forcePowerLevel[power] = rank;
 		}
 	}
+	// (the story's gear, 2026-12-12: who comes into the map later has it too, g_ICARUScb.c G_MissionStoryGearSpawn)
+	extern qboolean G_MissionStoryGear(void);
+	if (G_MissionStoryGear() && (!(level.missionStoryForceSet & 1 << power) || level.missionStoryForce[power] < rank))
+	{
+		level.missionStoryForce[power] = rank;
+		level.missionStoryForceSet |= 1 << power;
+	}
 
 	G_Sound(other, CHAN_AUTO, G_SoundIndex("sound/player/holocronpickup.wav"));
 	G_UseTargets(self, other);
