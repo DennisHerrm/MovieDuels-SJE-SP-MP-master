@@ -583,6 +583,9 @@ struct gentity_s
 	int saberSliceGoneSlot[4];
 	float saberSliceGonePlane[4][4];
 	float saberSliceGoneOwned[4][2]; // ... and who went with it (the cut's owners, G_SaberSliceOwners; 0 0: not decided)
+	// Missions: this entity's block in the map's entity string, from 1 (0: not one of the map's own), so a checkpoint's
+	// state finds it again after the map's next load (g_missionstate.c)
+	int missionSpawnIndex;
 };
 
 #define DAMAGEREDIRECT_HEAD		1

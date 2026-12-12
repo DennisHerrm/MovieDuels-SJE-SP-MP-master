@@ -1115,6 +1115,13 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 		G_ParseField(level.spawnVars[i][0], level.spawnVars[i][1], ent);
 	}
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions: its place in the map, for a checkpoint's state (also when it is left out right below)
+		extern void G_MissionStateSpawned(gentity_t * ent);
+		G_MissionStateSpawned(ent);
+	}
+
 	// check for "notsingle" flag
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{

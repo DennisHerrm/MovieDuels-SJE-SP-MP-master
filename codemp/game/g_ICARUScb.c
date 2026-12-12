@@ -13328,6 +13328,38 @@ void SetVar(const char* type_name, const char* data)
 	G_DebugPrint(WL_ERROR, "ICARUS Declared Variable %s could not be created!\n", type_name);
 }
 
+// Missions (g_missionstate.c): this map's variables, for a checkpoint's state
+int G_MissionVarCount(void)
+{
+	return numDeclaredVariables;
+}
+
+qboolean G_MissionVarGet(const int i, const char** name, const char** data)
+{
+	if (i < 0 || i >= numDeclaredVariables || i >= MAX_DECLAREDVARIABLES || !DeclaredVariables[i].inuse)
+	{
+		return qfalse;
+	}
+	*name = DeclaredVariables[i].name;
+	*data = DeclaredVariables[i].Data;
+	return qtrue;
+}
+
+// ... set back as it was (no "+N" counting, SetVar)
+void G_MissionVarSet(const char* name, const char* data)
+{
+	DeclaredVariable_t* var = GetDeclaredVariableFromName(name);
+	if (var == NULL)
+	{
+		SetVar(name, "");
+		var = GetDeclaredVariableFromName(name);
+	}
+	if (var != NULL)
+	{
+		Q_strncpyz(var->Data, data, sizeof var->Data);
+	}
+}
+
 /*
 -------------------------------------------------------------------------------------------
 End of ICARUS Declared Variable Code

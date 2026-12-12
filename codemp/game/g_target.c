@@ -1233,6 +1233,11 @@ them used.
 */
 #define MISSION_MAX_REACHED	64
 
+// the map's state at a checkpoint (g_missionstate.c)
+extern qboolean G_MissionStateDefer(const vec3_t spot, float yaw);
+extern void G_MissionStateCancel(void);
+extern void G_MissionStateRestore(const char* campaign, int id);
+
 static vec3_t mission_reached[MISSION_MAX_REACHED]; // the target_autosave spots of this map reached so far
 static int mission_numReached, mission_reachedLevel = -1; // (for the map start mission_reachedLevel)
 
@@ -1262,9 +1267,10 @@ static void G_MissionReachedAdd(const vec3_t spot)
 	}
 }
 
-// write the campaign save: the map, the checkpoint spot (hasSpot) or spawn target, the loadouts, the objectives
+// write the campaign save: the map, the checkpoint spot (hasSpot) or spawn target, the loadouts, the objectives;
+// stateId: the map's state at this checkpoint (g_missionstate.c), 0 none
 static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const vec3_t spot, const float yaw,
-	const char* target)
+	const char* target, const int stateId)
 {
 	static char buf[MISSION_SAVE_MAXSIZE];
 	char mapname[MAX_QPATH] = { 0 }, loadout[MAX_CVAR_VALUE_STRING] = { 0 };
@@ -1314,6 +1320,10 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 			Q_strcat(buf, sizeof buf, va("reached %.0f %.0f %.0f\n", mission_reached[i][0], mission_reached[i][1],
 				mission_reached[i][2]));
 		}
+		if (stateId)
+		{
+			Q_strcat(buf, sizeof buf, va("state %i\n", stateId)); // (missions/<campaign>.state)
+		}
 	}
 
 	trap->FS_Open(va("missions/%s.sav", G_MissionCampaign(map)), &f, FS_WRITE);
@@ -1336,8 +1346,21 @@ void G_MissionCheckpointReached(const gentity_t* autosave, const vec3_t spot, co
 	{
 		G_MissionReachedAdd(autosave->s.origin);
 	}
+	if (G_MissionStateDefer(spot, yaw))
+	{
+		return; // (a little later, with the map's state: G_MissionCheckpointWrite)
+	}
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	G_MissionWriteSave(mapname, qtrue, spot, yaw, "");
+	G_MissionWriteSave(mapname, qtrue, spot, yaw, "", 0);
+}
+
+// g_missionstate.c: the checkpoint that waited for the map's state, whose file has that id (0: none)
+void G_MissionCheckpointWrite(const vec3_t spot, const float yaw, const int stateId)
+{
+	char mapname[MAX_QPATH] = { 0 };
+
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	G_MissionWriteSave(mapname, qtrue, spot, yaw, "", stateId);
 }
 
 // G_InitGame, after the map's entities: a map start that goes back to a checkpoint of this map (G_MissionLoadSave,
@@ -1369,6 +1392,7 @@ qboolean G_MissionCheckpointLevelStart(void)
 	{
 		return qtrue;
 	}
+	int stateId = 0;
 	while (1)
 	{
 		const char* token = COM_ParseExt(&p, qtrue);
@@ -1378,6 +1402,11 @@ qboolean G_MissionCheckpointLevelStart(void)
 		if (!token[0])
 		{
 			break;
+		}
+		if (!Q_stricmp(token, "state"))
+		{
+			stateId = atoi(COM_ParseExt(&p, qfalse));
+			continue;
 		}
 		if (Q_stricmp(token, "reached"))
 		{
@@ -1404,6 +1433,8 @@ qboolean G_MissionCheckpointLevelStart(void)
 		Com_Printf("Missions: %i checkpoint%s reached before stay%s done\n", done, done == 1 ? "" : "s",
 			done == 1 ? "s" : "");
 	}
+	// the map as it was at the checkpoint (g_missionstate.c; a save without a state: fresh, as before)
+	G_MissionStateRestore(G_MissionCampaign(mapname), stateId);
 	return qtrue;
 }
 
@@ -2232,7 +2263,8 @@ static qboolean G_MissionLevelChange(const gentity_t* self, const qboolean newCa
 	if (!newCampaign)
 	{
 		G_MissionSaveLoadouts(next);
-		G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget); // (a continue starts the next map)
+		G_MissionStateCancel(); // (a checkpoint still waiting is older than this)
+		G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget, 0); // (a continue starts the next map)
 	}
 	trap->Cvar_Set("nextmap", va("map %s", next));
 	ExitLevel();

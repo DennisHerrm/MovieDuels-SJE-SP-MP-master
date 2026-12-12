@@ -5414,6 +5414,10 @@ void G_RunFrame(const int levelTime)
 
 	G_MissionSquadThink(); // Missions: the squad's queue (g_cmds.c)
 	G_MissionSpawnTargetsThink(); // Missions: start spot targets that waited for the map's NPCs (g_target.c)
+	{
+		extern void G_MissionStateThink(void);
+		G_MissionStateThink(); // Missions: a checkpoint's state written / put back once more (g_missionstate.c)
+	}
 
 	// see if it is time to end the level
 	CheckExitRules();
