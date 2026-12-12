@@ -1219,6 +1219,14 @@ struct gclient_s
 	int mdWheelPitch;			// his view's pitch (short units) before it opened: it goes back there when the wheel closes
 	int mdWheelLastPitch;		// his last move's pitch
 	char mdForceLevelsSent[NUM_FORCE_POWERS + 1];	// his force levels as his wheel was told last ("mdfplv", g_active.c)
+
+	// a script switched his weapon (g_ICARUScb.c G_ScriptWeaponSwitch): his cgame is told ("mdweapon"), and until his
+	// moves carry that weapon (at most SCRIPT_WEAPON_TIME) they are taken as if they did (g_active.c)
+	int scriptWeapon;
+	int scriptWeaponTime;
+	// Missions, the story's gear: a script's SET_WEAPON WP_NONE left his hands empty, as SP's (he keeps his weapons,
+	// holds his fists and can't strike) until he takes up a weapon or a script gives him one (g_active.c)
+	qboolean missionHandsEmpty;
 };
 
 //animations
@@ -1323,6 +1331,7 @@ typedef struct
 	qboolean spawned; // he came into this map's game (saved / given back from then on)
 	qboolean saved;   // what follows is his, kept at his respawn
 	qboolean locked;  // FL_LOCK_PLAYER_WEAPONS
+	qboolean handsEmpty; // gclient_t missionHandsEmpty
 	int weapons, weapons2, weapon, items, item, known, saberAnimLevel;
 	int ammo[AMMO_MAX];
 	int levels[NUM_FORCE_POWERS];

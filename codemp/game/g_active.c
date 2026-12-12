@@ -5034,6 +5034,36 @@ static void ClientThink_real(gentity_t* ent)
 		}
 	}
 
+	if (!isNPC && ent->s.number < MAX_CLIENTS)
+	{
+		// a script switched his weapon (g_ICARUScb.c G_ScriptWeaponSwitch): until his moves carry it, as if they did
+		if (client->scriptWeaponTime)
+		{
+			if (ucmd->weapon == client->scriptWeapon || level.time > client->scriptWeaponTime)
+			{
+				client->scriptWeaponTime = 0;
+			}
+			else
+			{
+				ucmd->weapon = client->scriptWeapon;
+			}
+		}
+		// Missions, the story's gear: empty hands (a script's SET_WEAPON WP_NONE) don't strike, as SP's - until he takes
+		// up a weapon (not while a script locks them)
+		if (client->missionHandsEmpty)
+		{
+			// (not WP_NONE: Pmove puts a dead player's weapon there - he died with them empty and comes back so)
+			if (client->ps.weapon > WP_NONE && client->ps.weapon != WP_MELEE)
+			{
+				client->missionHandsEmpty = qfalse;
+			}
+			else if (client->ps.stats[STAT_HEALTH] > 0) // (dead, his attack key respawns him)
+			{
+				ucmd->buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK | BUTTON_KICK | BUTTON_THERMALTHROW);
+			}
+		}
+	}
+
 	if (isNPC)
 	{
 		const gentity_t* controller = G_ViewEntityController(ent);

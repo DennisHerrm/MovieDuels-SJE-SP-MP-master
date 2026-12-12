@@ -5190,6 +5190,7 @@ static qboolean G_MissionStoryGearSet(const int toSet)
 	case SET_FORCE_PROJECTION_LEVEL:
 	case SET_FORCE_BLAST_LEVEL:
 	case SET_FORCE_DARK_STASIS_LEVEL:
+	case SET_SABERACTIVE: // (the saber lit in every player's hand: ns_streets' bar, SP cinematic15's end)
 	case SET_FORCE_HEAL:
 	case SET_FORCE_PUSH:
 	case SET_FORCE_PULL:
@@ -5202,6 +5203,30 @@ static qboolean G_MissionStoryGearSet(const int toSet)
 	default:
 		return qfalse;
 	}
+}
+
+/*
+A script switched a player's weapon (SET_WEAPON, SET_SABERACTIVE; 2026-12-12, DH: "wie SP"). The server sets ps.weapon,
+but a real player's next move carries the weapon his cgame has selected (usercmd_t weapon) and Pmove changes back to it:
+after ns_streets' bar the saber was in his hand for a frame and then his fists again. SP's G_SetWeapon tells the cgame
+(CG_ChangeWeapon); here his cgame is told by the server command "mdweapon" (cg_servercmds.c), and until his moves carry
+that weapon they are taken as if they did (g_active.c, at most SCRIPT_WEAPON_TIME). Bots choose their own weapons.
+*/
+#define SCRIPT_WEAPON_TIME 1000
+
+static void G_ScriptWeaponSwitch(gentity_t* ent, const int wp)
+{
+	if (!ent->client || ent->NPC || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
+	{
+		return;
+	}
+	ent->client->scriptWeapon = wp;
+	ent->client->scriptWeaponTime = level.time + SCRIPT_WEAPON_TIME;
+	if (wp != WP_MELEE)
+	{
+		ent->client->missionHandsEmpty = qfalse; // (a script gave him a weapon in hand)
+	}
+	trap->SendServerCommand(ent->s.number, va("mdweapon %i", wp));
 }
 
 static void G_SetWeapon(gentity_t* self, const int wp)
@@ -5234,10 +5259,22 @@ static void G_SetWeapon(gentity_t* self, const int wp)
 		{
 			//make sure the cgame-side knows this
 			self->client->ps.weapon = WP_MELEE;
+			if (G_MissionStoryGear() && !self->NPC)
+			{
+				// Missions, the story's gear (2026-12-12): SP's WP_NONE puts the weapon away and keeps them all (SP
+				// G_SetWeapon, ns_streets' force-weapons_ns1 and bar): his fists in hand, MP's "no weapon", and empty
+				// hands don't strike (missionHandsEmpty, g_active.c) until he takes up a weapon or a script gives him one
+				BG_GiveWeapon(self->client->ps.stats, WP_MELEE);
+				self->client->ps.weaponstate = WEAPON_READY;
+				G_ScriptWeaponSwitch(self, WP_MELEE);
+				self->client->missionHandsEmpty = qtrue;
+				return;
+			}
 			// remove all the player's weapons but his fists (a bit mask: "= WP_MELEE" left him the stun baton, bit 1, and
 			// not the fists he held)
 			BG_SetOnlyWeapon(self->client->ps.stats, WP_MELEE);
 			SetSpawnWeapon(WP_MELEE);
+			G_ScriptWeaponSwitch(self, WP_MELEE);
 		}
 		else
 		{
@@ -5277,7 +5314,8 @@ static void G_SetWeapon(gentity_t* self, const int wp)
 		BG_GiveWeapon(self->client->ps.stats, wp);
 		self->client->ps.ammo[weaponData[wp].ammoIndex] = ammoData[weaponData[wp].ammoIndex].max;
 
-		G_AddEvent(self, EV_ITEM_PICKUP, item - bg_itemlist);
+		// (no EV_ITEM_PICKUP: MP's cgame takes its parm for the picked-up item's entity number, not an item index - it
+		// marked that entity and switched nothing; the switch is G_ScriptWeaponSwitch's)
 		G_AddEvent(self, EV_GENERAL_SOUND, G_SoundIndex("sound/weapons/change.wav"));
 
 		//also set things up so players respawn with the these weapons.
@@ -5285,6 +5323,8 @@ static void G_SetWeapon(gentity_t* self, const int wp)
 
 		//force a switch to this weapon as well (for start game scripts.)
 		self->client->ps.weapon = wp;
+		self->client->ps.weaponstate = WEAPON_READY;
+		G_ScriptWeaponSwitch(self, wp);
 	}
 
 	if (!had_weapon)
@@ -8380,14 +8420,13 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 				// Players: ensure saber item is cached
 				const gitem_t* item = BG_FindItemForWeapon(WP_SABER);
 				RegisterItem(item);
-
-				// Play pickup event
-				G_AddEvent(ent, EV_ITEM_PICKUP, item - bg_itemlist);
+				// (no EV_ITEM_PICKUP: MP's cgame takes its parm for an entity number; his cgame is told below)
 			}
 
 			// Force saber as active weapon
 			ent->client->ps.weapon = WP_SABER;
 			ent->client->ps.weaponstate = WEAPON_READY;
+			G_ScriptWeaponSwitch(ent, WP_SABER);
 
 			// Play weapon change sound
 			G_AddEvent(ent, EV_GENERAL_SOUND, G_SoundIndex("sound/weapons/change.wav"));
@@ -12235,6 +12274,7 @@ static void G_MissionGearGet(missionStoryGear_t* gear, const gentity_t* ent)
 	gear->known = ps->fd.forcePowersKnown;
 	gear->saberAnimLevel = ps->fd.saberAnimLevel;
 	gear->locked = ent->flags & FL_LOCK_PLAYER_WEAPONS ? qtrue : qfalse;
+	gear->handsEmpty = ent->client->missionHandsEmpty;
 	memcpy(gear->ammo, ps->ammo, sizeof gear->ammo);
 	memcpy(gear->levels, ps->fd.forcePowerLevel, sizeof gear->levels);
 }
@@ -12290,7 +12330,12 @@ static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 			}
 		}
 	}
+	if (gear->handsEmpty && BG_HasWeapon(ps->stats, WP_MELEE))
+	{
+		ps->weapon = WP_MELEE; // (a script left his hands empty - ns_streets: so he comes back, not with the saber above)
+	}
 	ps->weaponstate = WEAPON_READY;
+	client->missionHandsEmpty = gear->handsEmpty && ps->weapon == WP_MELEE ? qtrue : qfalse;
 	G_MissionStoryLock(ent);
 }
 

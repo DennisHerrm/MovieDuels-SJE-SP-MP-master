@@ -1597,6 +1597,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 			// (the gravity he has (a script's target_gravity_change), a script's lock on all players: SET_PLAYER_LOCKED)
 			extern qboolean player_locked;
 			trap->Print("  grav %i%s", ent->client->ps.gravity, player_locked ? "  playerlocked" : "");
+			// (the weapon his moves carry - his cgame's choice -, the weapon state, the saber's holster state, a script's
+			// empty hands: SET_WEAPON from a script, g_ICARUScb.c G_ScriptWeaponSwitch)
+			trap->Print("  cmdwp %i ws %i holster %i%s", ent->client->pers.cmd.weapon, ent->client->ps.weaponstate,
+				ent->client->ps.saberHolstered, ent->client->missionHandsEmpty ? "  handsempty" : "");
 		}
 	}
 	if (ent->message && ent->message[0])
