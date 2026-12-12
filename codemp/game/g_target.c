@@ -802,6 +802,12 @@ extern const char* G_MissionCutsceneSeen(void);
 // can be told apart (g_ICARUScb.c G_MissionCutsceneMessage)
 static char missionScriptRun[MAX_GENTITIES][MAX_QPATH];
 static int missionScriptRunLevel[MAX_GENTITIES];
+// ... and the ones started in this frame on any entity (2026-12-12: a cutscene's camera comes on in an affect block on
+// another entity - t2_dpred's end_intro1, run on npc_fakeplayer4, turns it on on Rax, after its use of a switch has
+// started that one's script)
+#define MISSION_SCRIPTS_NOW	8
+static char missionScriptNow[MISSION_SCRIPTS_NOW][MAX_QPATH];
+static int missionScriptsNow, missionScriptNowTime = -1, missionScriptNowLevel = -1;
 
 void G_MissionNoteScript(const int entNum, const char* script)
 {
@@ -811,6 +817,26 @@ void G_MissionNoteScript(const int entNum, const char* script)
 	}
 	Q_strncpyz(missionScriptRun[entNum], script, sizeof missionScriptRun[entNum]);
 	missionScriptRunLevel[entNum] = level.startTime;
+	if (missionScriptNowTime != level.time || missionScriptNowLevel != level.startTime)
+	{
+		missionScriptsNow = 0;
+		missionScriptNowTime = level.time;
+		missionScriptNowLevel = level.startTime;
+	}
+	if (missionScriptsNow < MISSION_SCRIPTS_NOW)
+	{
+		Q_strncpyz(missionScriptNow[missionScriptsNow++], script, sizeof missionScriptNow[0]);
+	}
+}
+
+// the n-th script started in this very frame, on any entity, the last one first ("" if none)
+const char* G_MissionScriptStartedNow(const int n)
+{
+	if (missionScriptNowTime != level.time || missionScriptNowLevel != level.startTime || n < 0 || n >= missionScriptsNow)
+	{
+		return "";
+	}
+	return missionScriptNow[missionScriptsNow - 1 - n];
 }
 
 const char* G_MissionScriptRunOn(const int entNum)

@@ -4640,6 +4640,9 @@ qboolean G_PointInBounds(vec3_t point, vec3_t mins, vec3_t maxs);
 extern qboolean inGameCinematic;
 extern void UpdatePlayerScriptTarget(void);
 extern void UpdatePlayerCameraPos(void);
+extern qboolean G_IsMission(void);
+extern void G_MissionSoloThink(void); // (Missions: a solo player watches the cutscenes, g_ICARUScb.c)
+extern void G_MissionStandInsThink(void);
 int g_siegeRespawnCheck = 0;
 int g_ffaRespawnTimerCheck = 0;
 void SetMoverState(gentity_t* ent, moverState_t moverState, int time);
@@ -4709,6 +4712,10 @@ void G_RunFrame(const int levelTime)
 
 	G_CheckAnimationStyle();
 	G_ApplyPlayerAnimationStyle();
+	if (G_IsMission())
+	{
+		G_MissionSoloThink(); // (after md_soloGame is counted, before any script runs)
+	}
 
 	if (level.gametype == GT_SIEGE &&
 		g_siegeRespawn.integer &&
@@ -5357,6 +5364,10 @@ void G_RunFrame(const int levelTime)
 	SiegeCheckTimers();
 	UpdatePlayerScriptTarget();
 	UpdatePlayerCameraPos();
+	if (G_IsMission())
+	{
+		G_MissionStandInsThink(); // (in co-op a stand-in for the player is there for its scripts only)
+	}
 
 	if (DMSData.valid)
 	{

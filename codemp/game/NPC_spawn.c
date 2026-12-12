@@ -2562,7 +2562,7 @@ extern void Precashe_Key(void);
 -------------------------
 Missions: cutscene-only actors never spawn (DH 2026-11-03)
 
-A cutscene in a mission is not shown (g_ICARUScb.c), so the NPCs that only play in a map's start cutscene (Kyle and the
+A cutscene in a mission is not shown in co-op (g_ICARUScb.c), so the NPCs that only play in a map's start cutscene (Kyle and the
 masters at academy1, the fake players...) would just stand there. ext_data/mission_cutscene_actors.dat lists them per
 map: <map> NPC_targetname ... (built from the campaign scripts: named by the start cutscene's scripts only, targeted by
 no entity, their killing fires nothing; only maps whose start cutscene has a skip script). A listed spawner whose killing
@@ -2582,6 +2582,11 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 	if (level.gametype != GT_SINGLE_PLAYER || !self->NPC_targetname || !self->NPC_targetname[0])
 	{
 		return qfalse;
+	}
+	if (g_missionCutscenes.integer || md_soloGame.integer)
+	{
+		return qfalse; // (2026-12-12: the cutscenes are watched - g_missionCutscenes 1, a solo game: G_MissionSoloThink -
+		// so they have their actors; without them the start cutscene's camera never went off)
 	}
 	if (G_SpawnString("deathtarget", "", &s) && s[0] || self->target && self->target[0]
 		|| self->target2 && self->target2[0])
