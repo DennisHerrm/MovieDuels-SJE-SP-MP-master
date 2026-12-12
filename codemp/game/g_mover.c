@@ -3135,6 +3135,21 @@ static void funcBBrushDie(gentity_t* self, gentity_t* inflictor, gentity_t* atta
 	funcBBrushDieGo(self);
 }
 
+// Missions (g_missionstate.c, a checkpoint's state): a breakable brush that was hit and breaks after its "delay"
+qboolean G_MissionBBrushDying(const gentity_t* ent)
+{
+	return ent->think == funcBBrushDieGo && ent->nextthink > level.time ? qtrue : qfalse;
+}
+
+// ... it breaks that much later again, firing its targets as then (the one who broke it is not known any more)
+void G_MissionBBrushResume(gentity_t* ent, const int ms)
+{
+	ent->takedamage = qfalse;
+	ent->enemy = ent;
+	ent->think = funcBBrushDieGo;
+	ent->nextthink = level.time + (ms > FRAMETIME ? ms : FRAMETIME);
+}
+
 static void funcBBrushUse(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
 	G_ActivateBehavior(self, BSET_USE);

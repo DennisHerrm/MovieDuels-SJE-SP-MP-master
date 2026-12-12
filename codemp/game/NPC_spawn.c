@@ -1950,6 +1950,16 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 {
 	vec3_t saveOrg = { 0 };
 
+	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
+	{
+		// Missions: a map start that went back to a checkpoint - what the map's start spawned then is there already
+		extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
+		if (G_MissionStateSpawnBlocked(ent))
+		{
+			return NULL;
+		}
+	}
+
 	if (ent->spawnflags & 4096)
 	{
 		if (!NPC_SafeSpawn(ent, 64))
@@ -2339,6 +2349,13 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	}
 
 	trap->LinkEntity((sharedEntity_t*)newent);
+
+	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
+	{
+		// Missions: whose NPC this is (a checkpoint's state brings it back from its spawner, g_missionstate.c)
+		extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
+		G_MissionStateNPCSpawned(ent, newent);
+	}
 
 	if (!ent->use)
 	{
