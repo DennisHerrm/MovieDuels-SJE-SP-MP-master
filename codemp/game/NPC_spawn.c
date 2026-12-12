@@ -2705,11 +2705,10 @@ void SP_NPC_spawner(gentity_t* self)
 			self->wait *= 1000; //1 = 1 msec, 1000 = 1 sec
 		}
 	}
-
-	if (!(self->spawnflags & 65536)) // dont multiply if has this flag
-	{
-		self->wait *= 1000; //1 = 1 msec, 1000 = 1 sec
-	}
+	// As SP: the seconds become milliseconds once (2026-12-12). A second "wait *= 1000" here made the half second an
+	// NPC waits when his spot is taken (NPC_Begin) 500 s, and a map's own wait a thousand times its seconds: an NPC
+	// that spawned onto one of his squad came only after eight minutes (ns_starpad: the hangar squads 2 and 3, 8 units
+	// apart - Lando's path counters never got their deaths, he never went into the ship, the fuel panels stayed off)
 
 	self->spawnflags |= 65536;
 
