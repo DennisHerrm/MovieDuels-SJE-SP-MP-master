@@ -2771,11 +2771,21 @@ static void G_MissionPitRescue(gentity_t* ent, const missionDown_t* d)
 	trap->LinkEntity((sharedEntity_t*)ent);
 }
 
+// the entity a G_Damage under way disintegrates if it kills him (a full sniper shot, repulse, lightning on a gunner, the
+// taser's bolt); ENTITYNUM_NONE otherwise
+int g_disintegratingHit = ENTITYNUM_NONE;
+
 /*
 G_Damage, when a hit would kill targ (or targ is already down): qtrue = he stays down at 1 health instead.
 */
 qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 {
+	if (targ && g_disintegratingHit == targ->s.number)
+	{
+		// a hit that disintegrates him: no body is left to revive, as in a rancor's mouth - he dies and respawns (DH
+		// 2026-12-12). Put down, he kept his health of 1, and the disintegration (only at 0) never came
+		return qfalse;
+	}
 	if (level.gametype != GT_SINGLE_PLAYER || !targ || !targ->client || targ->NPC || targ->s.number >= MAX_CLIENTS
 		|| !G_MissionInGame(targ) || targ->client->ps.pm_type == PM_DEAD)
 	{

@@ -4255,6 +4255,10 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 
 				if (dmg && !saber_lightning_blocked && !hand_lightning_blocked)
 				{
+					if (traceEnt->s.weapon != WP_EMPLACED_GUN && class_is_gunner(traceEnt))
+					{
+						g_disintegratingHit = traceEnt->s.number; // (a mission doesn't put him down: below he is gone)
+					}
 					if (traceEnt->s.weapon == WP_SABER)
 					{
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_LIGHNING_KNOCKBACK,
@@ -4265,6 +4269,7 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_NO_KNOCKBACK,
 							MOD_FORCE_LIGHTNING);
 					}
+					g_disintegratingHit = ENTITYNUM_NONE;
 
 					if (traceEnt->s.weapon != WP_EMPLACED_GUN)
 					{
@@ -6364,6 +6369,7 @@ void WP_ResistForcePush(gentity_t* self, const gentity_t* pusher, const qboolean
 
 static void RepulseDamage(gentity_t* self, gentity_t* enemy, vec3_t location, const int damageLevel)
 {
+	g_disintegratingHit = enemy->s.number; // (a mission doesn't put him down: below he is gone)
 	switch (damageLevel)
 	{
 	case FORCE_LEVEL_1:
@@ -6381,6 +6387,7 @@ static void RepulseDamage(gentity_t* self, gentity_t* enemy, vec3_t location, co
 	default:
 		break;
 	}
+	g_disintegratingHit = ENTITYNUM_NONE;
 
 	if (enemy->client->ps.stats[STAT_HEALTH] <= 0)
 	{

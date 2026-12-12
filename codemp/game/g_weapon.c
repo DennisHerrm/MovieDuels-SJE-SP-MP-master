@@ -2236,8 +2236,13 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 					VectorCopy(traceEnt->client->ps.viewangles, pre_ang);
 				}
 
+				if (full_charge && G_CanDisruptify(traceEnt))
+				{
+					g_disintegratingHit = traceEnt->s.number; // (a mission doesn't put him down: below he is gone)
+				}
 				G_Damage(traceEnt, ent, ent, forward, tr.endpos, damage,
 					DAMAGE_NO_KNOCKBACK, MOD_DISRUPTOR_SNIPER);
+				g_disintegratingHit = ENTITYNUM_NONE;
 
 				// SAFETY: ensure client before disintegration logic (fixes C6011)
 				if (traceEnt->client != NULL &&
