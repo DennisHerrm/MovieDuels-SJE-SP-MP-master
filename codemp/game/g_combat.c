@@ -4212,7 +4212,12 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	// EF_RAG is not set here: a ragdoll started from the standing pose sinks into the floor, so the death anim
 	// plays first and the normal ragdoll check (CG_RagDoll) takes over once the body has dropped (as SJE MP)
 	self->corpsePushUntil = level.time + CORPSE_PUSH_TIME;
-	ScalePlayer(self, self->client->pers.botmodelscale);
+	if (self->s.eType != ET_NPC)
+	{
+		// (a player's or bot's own scale, as ClientSpawn sets it. An NPC keeps its npc file "scale": this set it to
+		// 100 % when it died - the wampa's corpse shrank, Yoda's grew; 2026-12-12, DH)
+		ScalePlayer(self, self->client->pers.botmodelscale);
+	}
 
 	// remove powerups
 	memset(self->client->ps.powerups, 0, sizeof self->client->ps.powerups);
