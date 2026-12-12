@@ -9075,6 +9075,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 
 			tent = G_TempEntity(targ->r.currentOrigin, EV_STUNNED);
 			tent->owner = targ;
+			tent->s.owner = targ->s.number; // the cgame starts the stunned view for this client only (it reads s.owner)
 		}
 		// (Jace 2026-11-04) the stun hit still does its damage (the 5 - 25 above): it returned here, so the DEMP2,
 		// the charged pistol and the seeker did no damage at all to a character
