@@ -5747,6 +5747,29 @@ static qboolean PM_WallRunCanMove(const playerState_t* ps)
 	return (ps->userInt3 & 1 << FLAG_FROZEN) ? qfalse : qtrue;
 }
 
+// Wall-runs only from a sprint (Jace/DH 2026-12-12): a player starts one (ground or air start) only while sprinting -
+// PEF_SPRINTING / PEF_WEAPONSPRINTING, set by PM_Footsteps on the ground and kept through the jump, sent with the
+// playerState, so the prediction agrees. Bots and NPCs don't sprint: they keep their wall-runs. A wall-run that has
+// started goes on without the sprint (and so does its wall-to-wall chain, PM_WallRunChain).
+static qboolean PM_WallRunSprintOk(void)
+{
+	if (pm->ps->PlayerEffectFlags & (1 << PEF_SPRINTING | 1 << PEF_WEAPONSPRINTING))
+	{
+		return qtrue;
+	}
+	if (pm->ps->clientNum >= MAX_CLIENTS || (pm_entSelf && pm_entSelf->s.eType == ET_NPC))
+	{
+		return qtrue;
+	}
+#ifdef _GAME
+	if (g_entities[pm->ps->clientNum].r.svFlags & SVF_BOT)
+	{
+		return qtrue;
+	}
+#endif
+	return qfalse;
+}
+
 // Original Jedi Academy wall run, used for Force Levitation levels 0-2.
 // Uses the SP movement (pull to wall + forward push) so MP plays the same as SP.
 // Fallen Order wall run (PM_AdjustAngleForWallRun) is only used at Levitation 3.
@@ -7740,7 +7763,7 @@ static qboolean pm_check_jump(void)
 				if (pm->cmd.forwardmove > 0)
 				{
 					//wall-run
-					if (allowWallRuns)
+					if (allowWallRuns && PM_WallRunSprintOk())
 					{
 						vertPush = forceJumpStrength[FORCE_LEVEL_2] / 2.0f;
 						anim = BOTH_WALL_RUN_RIGHT;
@@ -7762,7 +7785,7 @@ static qboolean pm_check_jump(void)
 				if (pm->cmd.forwardmove > 0)
 				{
 					//wall-run
-					if (allowWallRuns)
+					if (allowWallRuns && PM_WallRunSprintOk())
 					{
 						vertPush = forceJumpStrength[FORCE_LEVEL_2] / 2.0f;
 						anim = BOTH_WALL_RUN_LEFT;
@@ -9307,7 +9330,8 @@ static void PM_CheckAirWallRun(void)
 		|| PM_InRoll(pm->ps)
 		|| PM_InLedgeMove(pm->ps->legsAnim)
 		|| BG_HasYsalamiri(pm->gametype, pm->ps)
-		|| !BG_CanUseFPNow(pm->gametype, pm->ps, pm->cmd.serverTime, FP_LEVITATION))
+		|| !BG_CanUseFPNow(pm->gametype, pm->ps, pm->cmd.serverTime, FP_LEVITATION)
+		|| !PM_WallRunSprintOk())
 	{
 		return;
 	}

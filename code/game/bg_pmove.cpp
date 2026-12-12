@@ -1504,6 +1504,19 @@ static qboolean PM_Is_A_Dash_Anim(const int anim)
 	return qfalse;
 }
 
+// Wall-runs only from a sprint (Jace/DH 2026-12-12): the player starts one (ground or air start) only while sprinting -
+// PEF_SPRINTING / PEF_WEAPONSPRINTING, set by PM_Footsteps on the ground and kept through the jump. NPCs don't sprint:
+// they keep their wall-runs. A wall-run that has started goes on without the sprint (and so does its wall-to-wall
+// chain, PM_WallRunChain).
+static qboolean PM_WallRunSprintOk()
+{
+	if (pm->ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer())
+	{
+		return qtrue;
+	}
+	return pm->ps->PlayerEffectFlags & (1 << PEF_SPRINTING | 1 << PEF_WEAPONSPRINTING) ? qtrue : qfalse;
+}
+
 static qboolean PM_CheckJump()
 {
 	animFlags_t flags = PM_Animationstyletable(pm);
@@ -2269,7 +2282,8 @@ static qboolean PM_CheckJump()
 				{
 					//wall-run
 					if (!(pm->ps->saber[0].saberFlags & SFL_NO_WALL_RUNS)
-						&& (!pm->ps->dualSabers || !(pm->ps->saber[1].saberFlags & SFL_NO_WALL_RUNS)))
+						&& (!pm->ps->dualSabers || !(pm->ps->saber[1].saberFlags & SFL_NO_WALL_RUNS))
+						&& PM_WallRunSprintOk())
 					{
 						//okay to do wall-runs with this saber
 						vert_push = forceJumpStrength[FORCE_LEVEL_2] / 2.0f;
@@ -2295,7 +2309,8 @@ static qboolean PM_CheckJump()
 				{
 					//wall-run
 					if (!(pm->ps->saber[0].saberFlags & SFL_NO_WALL_RUNS)
-						&& (!pm->ps->dualSabers || !(pm->ps->saber[1].saberFlags & SFL_NO_WALL_RUNS)))
+						&& (!pm->ps->dualSabers || !(pm->ps->saber[1].saberFlags & SFL_NO_WALL_RUNS))
+						&& PM_WallRunSprintOk())
 					{
 						//okay to do wall-runs with this saber
 						vert_push = forceJumpStrength[FORCE_LEVEL_2] / 2.0f;
@@ -3733,7 +3748,8 @@ static void PM_CheckAirWallRun()
 		|| PM_InKnockDown(pm->ps)
 		|| PM_InRoll(pm->ps)
 		|| PM_InLedgeMove(pm->ps->legsAnim)
-		|| !WP_ForcePowerAvailable(pm->gent, FP_LEVITATION, 0))
+		|| !WP_ForcePowerAvailable(pm->gent, FP_LEVITATION, 0)
+		|| !PM_WallRunSprintOk())
 	{
 		return;
 	}
