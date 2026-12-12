@@ -918,6 +918,13 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	// general initialization
 	G_FindTeams();
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions: a map start that goes back to a checkpoint gets its reached checkpoints done (g_target.c)
+		extern qboolean G_MissionCheckpointLevelStart(void);
+		G_MissionCheckpointLevelStart();
+	}
+
 	G_FighterRoute_Load(); // the ships' route on a space map, the AI pilots' bookkeeping (ai_fighter.c)
 	Pilot_Reset(); // the swoop pilots' bookkeeping (AI_Vehicle.c)
 

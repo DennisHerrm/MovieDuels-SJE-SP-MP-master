@@ -1219,6 +1219,49 @@ qboolean G_MissionSaveText(const char* campaign, char* buf, const int bufSize)
 	return buf[0] ? qtrue : qfalse;
 }
 
+/*
+-------------------------
+Missions: the checkpoints of a map stay done (DH 2026-12-12, g_missionCheckpointState 1)
+
+A checkpoint (target_autosave) saves once per map start: Use_Autosave takes its use away. A map that goes back to a
+checkpoint starts fresh, so every checkpoint before it was there again: on t1_surprise the players come back in the
+trigger of the second one (it saved again at once), and walking back over the first one moved the save back to it.
+So the save names the checkpoints of its map reached so far ("reached x y z", the target_autosave's spot), and a map
+start that goes back to that save takes their use away again (G_MissionCheckpointLevelStart). As SP, whose save has
+them used.
+-------------------------
+*/
+#define MISSION_MAX_REACHED	64
+
+static vec3_t mission_reached[MISSION_MAX_REACHED]; // the target_autosave spots of this map reached so far
+static int mission_numReached, mission_reachedLevel = -1; // (for the map start mission_reachedLevel)
+
+static void G_MissionReachedClear(void)
+{
+	if (mission_reachedLevel != level.startTime)
+	{
+		mission_reachedLevel = level.startTime;
+		mission_numReached = 0;
+	}
+}
+
+static void G_MissionReachedAdd(const vec3_t spot)
+{
+	G_MissionReachedClear();
+	for (int i = 0; i < mission_numReached; i++)
+	{
+		if (Distance(mission_reached[i], spot) < 1.0f)
+		{
+			return;
+		}
+	}
+	if (mission_numReached < MISSION_MAX_REACHED)
+	{
+		VectorCopy(spot, mission_reached[mission_numReached]);
+		mission_numReached++;
+	}
+}
+
 // write the campaign save: the map, the checkpoint spot (hasSpot) or spawn target, the loadouts, the objectives
 static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const vec3_t spot, const float yaw,
 	const char* target)
@@ -1264,6 +1307,13 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 		// (the objectives of this map; a new map starts with none)
 		const int len = strlen(buf);
 		G_MissionObjectivesString(buf + len, sizeof buf - len);
+		// (its checkpoints reached so far: they stay done when the map goes back to this save)
+		G_MissionReachedClear();
+		for (int i = 0; i < mission_numReached && g_missionCheckpointState.integer; i++)
+		{
+			Q_strcat(buf, sizeof buf, va("reached %.0f %.0f %.0f\n", mission_reached[i][0], mission_reached[i][1],
+				mission_reached[i][2]));
+		}
 	}
 
 	trap->FS_Open(va("missions/%s.sav", G_MissionCampaign(map)), &f, FS_WRITE);
@@ -1278,12 +1328,83 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 }
 
 // a checkpoint was reached (Use_Autosave): saved, so a restart / continue starts here
-void G_MissionCheckpointReached(const vec3_t spot, const float yaw)
+void G_MissionCheckpointReached(const gentity_t* autosave, const vec3_t spot, const float yaw)
 {
 	char mapname[MAX_QPATH] = { 0 };
 
+	if (autosave)
+	{
+		G_MissionReachedAdd(autosave->s.origin);
+	}
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
 	G_MissionWriteSave(mapname, qtrue, spot, yaw, "");
+}
+
+// G_InitGame, after the map's entities: a map start that goes back to a checkpoint of this map (G_MissionLoadSave,
+// also after G_MissionLateStart's restart) gets the save's reached checkpoints done again; qtrue if it is one
+qboolean G_MissionCheckpointLevelStart(void)
+{
+	static char buf[MISSION_SAVE_MAXSIZE];
+	char mapname[MAX_QPATH] = { 0 }, cpMap[MAX_QPATH] = { 0 };
+	extern qboolean G_MissionIsReplay(void);
+	int done = 0;
+
+	G_MissionReachedClear();
+	if (level.gametype != GT_SINGLE_PLAYER || !G_MissionIsReplay())
+	{
+		return qfalse;
+	}
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	trap->Cvar_VariableStringBuffer("g_missionCheckpointMap", cpMap, sizeof cpMap);
+	if (Q_stricmp(cpMap, mapname) || !G_MissionSaveText(G_MissionCampaign(mapname), buf, sizeof buf))
+	{
+		return qfalse;
+	}
+	const char* p = buf;
+	if (Q_stricmp(COM_ParseExt(&p, qtrue), "map") || Q_stricmp(COM_ParseExt(&p, qfalse), mapname))
+	{
+		return qfalse; // (the save is another map's)
+	}
+	if (!g_missionCheckpointState.integer)
+	{
+		return qtrue;
+	}
+	while (1)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+		vec3_t spot = { 0 };
+		gentity_t* ent = NULL;
+
+		if (!token[0])
+		{
+			break;
+		}
+		if (Q_stricmp(token, "reached"))
+		{
+			SkipRestOfLine(&p);
+			continue;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			spot[i] = atof(COM_ParseExt(&p, qfalse));
+		}
+		G_MissionReachedAdd(spot);
+		while ((ent = G_Find(ent, FOFS(classname), "target_autosave")) != NULL)
+		{
+			if (Distance(ent->s.origin, spot) < 1.5f && ent->use)
+			{
+				ent->use = 0; // (as Use_Autosave leaves it)
+				ent->touch = 0;
+				done++;
+			}
+		}
+	}
+	if (done)
+	{
+		Com_Printf("Missions: %i checkpoint%s reached before stay%s done\n", done, done == 1 ? "" : "s",
+			done == 1 ? "s" : "");
+	}
+	return qtrue;
 }
 
 // load a campaign's save: set everything up for its map (loadouts, checkpoint, spawn target), then load that map
@@ -2562,8 +2683,8 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// Missions: the checkpoint is saved (a restart / continue starts here)
-		extern void G_MissionCheckpointReached(const vec3_t spot, float yaw);
-		G_MissionCheckpointReached(spawnloc, spawnang[YAW]);
+		extern void G_MissionCheckpointReached(const gentity_t * autosave, const vec3_t spot, float yaw);
+		G_MissionCheckpointReached(ent, spawnloc, spawnang[YAW]);
 	}
 
 	ent->touch = 0;
