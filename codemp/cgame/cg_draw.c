@@ -13262,7 +13262,7 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 			}
 			else if (crossEnt->currentState.eType == ET_MOVER && crossEnt->currentState.bolt1 && cg.
 				predictedPlayerState
-				.weapon == WP_SABER)
+				.weapon == WP_SABER && cg_crosshairForceHint.integer)
 			{
 				//can push/pull this mover. Only show it if we're using the saber.
 				ecolor[0] = 0.2f;
@@ -13503,10 +13503,42 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 		CG_DrawHaqrBar(chX, chY - 50, w, h);
 	}
 
-	if (corona) // drawing extra bits
+	// the force hint: the swirl round the crosshair fades in over 0.3 s while a push / pull mover is under it and out
+	// over 0.5 s after, from the level it had got to (as SP, cg_draw.cpp)
+	if (cg.forceCrosshairStartTime > cg.time || cg.forceCrosshairEndTime > cg.time)
 	{
-		ecolor[3] = 0.5f;
-		ecolor[0] = ecolor[1] = ecolor[2] = (1 - ecolor[3]) * (sin(cg.time * 0.001f) * 0.08f + 0.35f);
+		cg.forceCrosshairStartTime = cg.forceCrosshairEndTime = 0; // (a time from before a restart)
+	}
+	float coronaLevel = 0.0f;
+	if (cg.forceCrosshairStartTime)
+	{
+		coronaLevel = cg.forceCrosshairEndTime ? 1.0f - (cg.time - cg.forceCrosshairEndTime) / 500.0f
+			: (cg.time - cg.forceCrosshairStartTime) / 300.0f;
+		coronaLevel = Com_Clamp(0.0f, 1.0f, coronaLevel);
+	}
+	if (corona)
+	{
+		if (!cg.forceCrosshairStartTime || cg.forceCrosshairEndTime)
+		{
+			cg.forceCrosshairStartTime = cg.time - (int)(coronaLevel * 300.0f);
+			cg.forceCrosshairEndTime = 0;
+		}
+	}
+	else if (cg.forceCrosshairStartTime)
+	{
+		if (!cg.forceCrosshairEndTime)
+		{
+			cg.forceCrosshairEndTime = cg.time - (int)((1.0f - coronaLevel) * 500.0f);
+		}
+		if (cg.time - cg.forceCrosshairEndTime > 500)
+		{
+			cg.forceCrosshairStartTime = cg.forceCrosshairEndTime = 0;
+		}
+	}
+
+	if (cg.forceCrosshairStartTime && cg_crosshairForceHint.integer) // drawing extra bits
+	{
+		ecolor[0] = ecolor[1] = ecolor[2] = coronaLevel * (sin(cg.time * 0.001f) * 0.08f + 0.35f);
 		// don't draw full color
 		ecolor[3] = 1.0f;
 

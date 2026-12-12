@@ -1043,6 +1043,8 @@ typedef struct cg_s {
 	int			itemPickup;
 	int			itemPickupTime;
 	int			itemPickupBlendTime;	// the pulse around the crosshair is timed seperately
+	int			forceCrosshairStartTime;	// the force hint round the crosshair fades in from here ...
+	int			forceCrosshairEndTime;		// ... and out from here (as SP's cg_draw.cpp, 2026-12-12)
 
 	int			weaponSelectTime;
 	int			weaponAnimation;
