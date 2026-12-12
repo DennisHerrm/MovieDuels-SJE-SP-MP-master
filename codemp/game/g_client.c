@@ -3893,6 +3893,7 @@ static char s_lastSabers[MAX_CLIENTS][MAX_QPATH * 2 + 2];
 
 // the last wrong admin password each client had in his userinfo (counted once, 2026-11-18)
 static char adminUserinfoTried[MAX_CLIENTS][64];
+extern void Admin_PrintHelp(const gentity_t* ent); // g_cmds.c
 
 qboolean client_userinfo_changed(const int clientNum)
 {
@@ -3943,7 +3944,6 @@ qboolean client_userinfo_changed(const int clientNum)
 		if (G_AdminLoginLocked(client->sess.IP) <= 0)
 		{
 			G_AdminLoginGood(client->sess.IP);
-			extern void Admin_PrintHelp(const gentity_t* ent); // g_cmds.c
 			ent->client->pers.iamanadmin = 1;
 			ent->r.svFlags |= SVF_ADMIN;
 			Admin_PrintHelp(ent); // the admin help and commands go to him only (2026-12-10)

@@ -7427,6 +7427,160 @@ static void G_AIClipShot(gentity_t* ent, const qboolean alt_fire)
 	}
 }
 
+/*
+-------------------------
+SP's AT-ST weapons (2026-12-11, SJE SP wp_atst.cpp + weapons.h): the AT-ST NPC's main cannons and side guns. As SP,
+the shot leaves the gun's own tag on the AT-ST model (main: *flash1 / *flash2 in turn, side blaster: *flash3, side
+rocket: *flash4) and an NPC aims it at its enemy; damage, speed and splash are SP's (NPC damage by g_npcspskill).
+-------------------------
+*/
+#define ATST_MAIN_VEL						4000
+#define ATST_MAIN_DAMAGE					25
+#define ATST_MAIN_SIZE						3
+#define ATST_SIDE_MAIN_DAMAGE				75
+#define ATST_SIDE_MAIN_VELOCITY				1300
+#define ATST_SIDE_MAIN_NPC_DAMAGE_EASY		30
+#define ATST_SIDE_MAIN_NPC_DAMAGE_NORMAL	40
+#define ATST_SIDE_MAIN_NPC_DAMAGE_HARD		50
+#define ATST_SIDE_MAIN_SIZE					4
+#define ATST_SIDE_MAIN_SPLASH_DAMAGE		10
+#define ATST_SIDE_MAIN_SPLASH_RADIUS		16
+#define ATST_SIDE_ALT_VELOCITY				1100
+#define ATST_SIDE_ALT_NPC_VELOCITY			600
+#define ATST_SIDE_ALT_DAMAGE				130
+#define ATST_SIDE_ROCKET_NPC_DAMAGE_EASY	30
+#define ATST_SIDE_ROCKET_NPC_DAMAGE_NORMAL	50
+#define ATST_SIDE_ROCKET_NPC_DAMAGE_HARD	90
+#define ATST_SIDE_ALT_SPLASH_DAMAGE			130
+#define ATST_SIDE_ALT_SPLASH_RADIUS			200
+#define ATST_SIDE_ALT_ROCKET_SIZE			5
+#define ATST_SIDE_ALT_ROCKET_SPLASH_SCALE	0.5f
+
+// the shot's start at the AT-ST's gun tag, aimed at its enemy (an NPC) or along its view; qfalse: muzzle / forward stay
+static qboolean WP_ATSTMuzzle(gentity_t* ent, const char* tag, vec3_t start, vec3_t dir)
+{
+	mdxaBone_t m = { 0 };
+	vec3_t angles = { 0 };
+	int bolt;
+
+	if (!ent->client || ent->client->NPC_class != CLASS_ATST || !ent->ghoul2)
+	{
+		return qfalse;
+	}
+	bolt = trap->G2API_AddBolt(ent->ghoul2, 0, tag);
+	if (bolt < 0)
+	{
+		return qfalse;
+	}
+	VectorSet(angles, 0.0f, ent->client->ps.viewangles[YAW], 0.0f);
+	if (!trap->G2API_GetBoltMatrix(ent->ghoul2, 0, bolt, &m, angles, ent->client->ps.origin, level.time, NULL,
+		(float*)ent->modelScale))
+	{
+		return qfalse;
+	}
+	start[0] = m.matrix[0][3];
+	start[1] = m.matrix[1][3];
+	start[2] = m.matrix[2][3];
+	if (ent->NPC && ent->enemy && ent->enemy->inuse)
+	{
+		vec3_t target;
+
+		VectorCopy(ent->enemy->r.currentOrigin, target);
+		target[2] += (ent->enemy->r.mins[2] + ent->enemy->r.maxs[2]) * 0.5f;
+		VectorSubtract(target, start, dir);
+		if (VectorNormalize(dir) > 0.0f)
+		{
+			return qtrue;
+		}
+	}
+	VectorCopy(forward, dir);
+	return qtrue;
+}
+
+static void WP_ATSTMainFire(gentity_t* ent)
+{
+	static int barrel; // the two cannons in turn
+	vec3_t start, dir;
+	float vel = ATST_MAIN_VEL;
+
+	VectorCopy(muzzle, start);
+	VectorCopy(forward, dir);
+	WP_ATSTMuzzle(ent, barrel++ & 1 ? "*flash2" : "*flash1", start, dir);
+	if (ent->s.number < MAX_CLIENTS && !ent->NPC)
+	{
+		vel *= 1.6f; // SP: a player shoots faster
+	}
+
+	gentity_t* missile = CreateMissile(start, dir, vel, 10000, ent, qfalse);
+
+	missile->classname = "atst_main_proj";
+	missile->s.weapon = WP_ATST_MAIN;
+	missile->damage = ATST_MAIN_DAMAGE;
+	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
+	missile->methodOfDeath = MOD_TURBLAST;
+	missile->clipmask = MASK_SHOT;
+	VectorSet(missile->r.maxs, ATST_MAIN_SIZE, ATST_MAIN_SIZE, ATST_MAIN_SIZE);
+	VectorScale(missile->r.maxs, -1, missile->r.mins);
+	missile->bounceCount = 0;
+}
+
+static void WP_ATSTSideFire(gentity_t* ent)
+{
+	vec3_t start, dir;
+	const qboolean npc = ent->NPC ? qtrue : qfalse;
+
+	VectorCopy(muzzle, start);
+	VectorCopy(forward, dir);
+	WP_ATSTMuzzle(ent, "*flash3", start, dir);
+
+	gentity_t* missile = CreateMissile(start, dir, ATST_SIDE_MAIN_VELOCITY, 10000, ent, qfalse);
+
+	missile->classname = "atst_side_proj";
+	missile->s.weapon = WP_ATST_SIDE;
+	missile->damage = npc
+		? WP_SPSkillDamage(ATST_SIDE_MAIN_NPC_DAMAGE_EASY, ATST_SIDE_MAIN_NPC_DAMAGE_NORMAL, ATST_SIDE_MAIN_NPC_DAMAGE_HARD)
+		: ATST_SIDE_MAIN_DAMAGE;
+	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
+	missile->methodOfDeath = MOD_TURBLAST;
+	missile->clipmask = MASK_SHOT;
+	missile->splashDamage = (int)(ATST_SIDE_MAIN_SPLASH_DAMAGE * (npc ? 0.6f : 1.0f));
+	missile->splashRadius = ATST_SIDE_MAIN_SPLASH_RADIUS;
+	missile->splashMethodOfDeath = MOD_TURBLAST;
+	VectorSet(missile->r.maxs, ATST_SIDE_MAIN_SIZE, ATST_SIDE_MAIN_SIZE, ATST_SIDE_MAIN_SIZE);
+	VectorScale(missile->r.maxs, -1, missile->r.mins);
+	missile->bounceCount = 0;
+}
+
+static void WP_ATSTSideAltFire(gentity_t* ent)
+{
+	vec3_t start, dir;
+	const qboolean npc = ent->NPC ? qtrue : qfalse;
+
+	VectorCopy(muzzle, start);
+	VectorCopy(forward, dir);
+	WP_ATSTMuzzle(ent, "*flash4", start, dir);
+
+	gentity_t* missile = CreateMissile(start, dir, npc ? ATST_SIDE_ALT_NPC_VELOCITY : ATST_SIDE_ALT_VELOCITY, 10000, ent,
+		qtrue);
+
+	missile->classname = "atst_rocket";
+	missile->s.weapon = WP_ATST_SIDE;
+	missile->mass = 10;
+	missile->damage = npc
+		? WP_SPSkillDamage(ATST_SIDE_ROCKET_NPC_DAMAGE_EASY, ATST_SIDE_ROCKET_NPC_DAMAGE_NORMAL,
+			ATST_SIDE_ROCKET_NPC_DAMAGE_HARD)
+		: ATST_SIDE_ALT_DAMAGE;
+	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
+	missile->methodOfDeath = MOD_ROCKET;
+	missile->splashMethodOfDeath = MOD_ROCKET_SPLASH;
+	missile->clipmask = MASK_SHOT;
+	missile->splashDamage = (int)(ATST_SIDE_ALT_SPLASH_DAMAGE * (npc ? ATST_SIDE_ALT_ROCKET_SPLASH_SCALE : 1.0f));
+	missile->splashRadius = ATST_SIDE_ALT_SPLASH_RADIUS;
+	VectorSet(missile->r.maxs, ATST_SIDE_ALT_ROCKET_SIZE, ATST_SIDE_ALT_ROCKET_SIZE, ATST_SIDE_ALT_ROCKET_SIZE);
+	VectorScale(missile->r.maxs, -1, missile->r.mins);
+	missile->bounceCount = 0;
+}
+
 void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 {
 	float alert = 256;
@@ -7801,6 +7955,22 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 		}
 		WP_FireEmplaced(ent, alt_fire);
 		break;
+
+	case WP_ATST_MAIN:
+		WP_ATSTMainFire(ent);
+		break;
+
+	case WP_ATST_SIDE:
+		if (alt_fire)
+		{
+			WP_ATSTSideAltFire(ent);
+		}
+		else
+		{
+			WP_ATSTSideFire(ent);
+		}
+		break;
+
 	default:
 		//			assert(!"unknown weapon fire");
 		break;

@@ -70,6 +70,9 @@ typedef enum
 	WP_EMPLACED_GUN,     // Not selectable in any cases even with cheats on
 	WP_TURRET,           // Not selectable in any cases even with cheats on. Slot 32 since the noghri stick: never owned,
 	// so never in STAT_WEAPONS (32 bits, sent in MAX_WEAPONS bits) or a weapon disable mask
+	WP_ATST_MAIN,        // SP's AT-ST main cannons (2026-12-12): the AT-ST NPC's weapons, after the turret so nothing
+	// selectable moves. Owned in STAT_WEAPONS2 (BG_GiveWeapon); not selectable, never in a weapon disable mask
+	WP_ATST_SIDE,        // SP's AT-ST side guns: the blaster cannon, alt fire the concussion rocket
 
 	WP_NUM_WEAPONS
 } weapon_t;

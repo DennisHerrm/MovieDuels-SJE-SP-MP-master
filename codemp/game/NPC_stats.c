@@ -168,6 +168,7 @@ stringID_table_t ClassTable[] =
 	ENUM2STRING(CLASS_CALONORD),
 	{ "CLASS_MANDALORIAN", CLASS_MANDO },
 	{ "CLASS_GALAK_MECH", CLASS_GALAKMECH },
+	{ "CLASS_MONMOTHMA", CLASS_REBEL }, // SP's Mon Mothma class (her SP .npc files): MP's rebel (2026-12-12)
 	{ "", -1 }
 };
 
@@ -2017,6 +2018,16 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					continue;
 				}
 				npc->client->NPC_class = (class_t)GetIDForString(ClassTable, value);
+				if ((int)npc->client->NPC_class < 0)
+				{
+					// a class MP does not know (an SP name, or a model name as SP's nulldriver.npc "class kyle"): no class, not
+					// -1 - that indexes the class tables out of range (2026-12-12)
+					if (developer.integer)
+					{
+						Com_Printf(S_COLOR_YELLOW "NPC %s: unknown class %s, using CLASS_NONE\n", npc_name, value);
+					}
+					npc->client->NPC_class = CLASS_NONE;
+				}
 				npc->s.NPC_class = npc->client->NPC_class;
 				//we actually only need this value now, but at the moment I don't feel like changing the 200+ references to client->NPC_class.
 
@@ -2481,8 +2492,9 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					//  EEEWWWWW!!!!!
 					weap = WP_BLASTER;
 				}
-				if (weap >= WP_NONE && weap < WP_NUM_OWNABLE_WEAPONS)
+				if (weap >= WP_NONE && weap < WP_NUM_OWNABLE_WEAPONS || weap == WP_ATST_MAIN || weap == WP_ATST_SIDE)
 				{
+					// (the AT-ST's own weapons too, 2026-12-12: past the turret, owned in STAT_WEAPONS2 - BG_GiveWeapon)
 					npc->client->ps.weapon = weap;
 					BG_GiveWeapon(npc->client->ps.stats, npc->client->ps.weapon);
 					if (weap > WP_NONE)

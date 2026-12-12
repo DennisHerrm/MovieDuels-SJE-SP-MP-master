@@ -344,7 +344,9 @@ int WeaponIdleAnim[WP_NUM_WEAPONS] =
 	TORSO_WEAPONREADY2, //WP_BRYAR_OLD, (as SP for the SBD; the SBD's own skeleton has no SBD_WEAPON_STANDING)
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponReadyAnim[WP_NUM_WEAPONS] =
@@ -386,7 +388,9 @@ int WeaponReadyAnim[WP_NUM_WEAPONS] =
 
 	TORSO_WEAPONREADY2, //WP_BRYAR_OLD, (as SP for the SBD; the SBD's own skeleton has no SBD_WEAPON_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponReadyAnim2[WP_NUM_WEAPONS] =
@@ -428,7 +432,9 @@ int WeaponReadyAnim2[WP_NUM_WEAPONS] =
 
 	TORSO_WEAPONREADY2, //WP_BRYAR_OLD, (as SP for the SBD; the SBD's own skeleton has no SBD_WEAPON_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
@@ -470,7 +476,9 @@ int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
 
 	BOTH_STAND1, //WP_BRYAR_OLD,
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	BOTH_STAND1 //WP_TURRET,
+	BOTH_STAND1, //WP_TURRET,
+	BOTH_STAND1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	BOTH_STAND1 //WP_ATST_SIDE
 };
 
 int WeaponAttackAnim[WP_NUM_WEAPONS] =
@@ -512,7 +520,9 @@ int WeaponAttackAnim[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	BOTH_ATTACK1 //WP_TURRET,
+	BOTH_ATTACK1, //WP_TURRET,
+	BOTH_ATTACK1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	BOTH_ATTACK1 //WP_ATST_SIDE
 };
 
 int WeaponAttackAnim2[WP_NUM_WEAPONS] =
@@ -554,7 +564,9 @@ int WeaponAttackAnim2[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	BOTH_ATTACK1 //WP_TURRET,
+	BOTH_ATTACK1, //WP_TURRET,
+	BOTH_ATTACK1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	BOTH_ATTACK1 //WP_ATST_SIDE
 };
 
 int WeaponAltAttackAnim[WP_NUM_WEAPONS] =
@@ -596,7 +608,9 @@ int WeaponAltAttackAnim[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	BOTH_ATTACK1 //WP_TURRET,
+	BOTH_ATTACK1, //WP_TURRET,
+	BOTH_ATTACK1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	BOTH_ATTACK1 //WP_ATST_SIDE
 };
 
 int WeaponAltAttackAnim2[WP_NUM_WEAPONS] =
@@ -638,7 +652,9 @@ int WeaponAltAttackAnim2[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1, //WP_EMPLACED_GUN,
-	BOTH_ATTACK1 //WP_TURRET,
+	BOTH_ATTACK1, //WP_TURRET,
+	BOTH_ATTACK1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	BOTH_ATTACK1 //WP_ATST_SIDE
 };
 
 int WeaponAimAnim[WP_NUM_WEAPONS] = // Single weapon Aiming
@@ -680,7 +696,9 @@ int WeaponAimAnim[WP_NUM_WEAPONS] = // Single weapon Aiming
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponAimAnim2[WP_NUM_WEAPONS] = // dual weapon Aiming
@@ -722,7 +740,9 @@ int WeaponAimAnim2[WP_NUM_WEAPONS] = // dual weapon Aiming
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponAltAimAnim[WP_NUM_WEAPONS] = // Single weapon Alt Aiming
@@ -764,7 +784,9 @@ int WeaponAltAimAnim[WP_NUM_WEAPONS] = // Single weapon Alt Aiming
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponAltAimAnim2[WP_NUM_WEAPONS] = // dual weapon Alt Aiming
@@ -806,7 +828,9 @@ int WeaponAltAimAnim2[WP_NUM_WEAPONS] = // dual weapon Alt Aiming
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponAimingAnim[WP_NUM_WEAPONS] =
@@ -848,7 +872,9 @@ int WeaponAimingAnim[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 int WeaponAimingAnim2[WP_NUM_WEAPONS] =
@@ -890,7 +916,9 @@ int WeaponAimingAnim2[WP_NUM_WEAPONS] =
 
 	BOTH_ATTACK2, //WP_BRYAR_OLD, (as SP for the SBD; was SBD_WEAPON_OUT_STANDING)
 	BOTH_STAND1,       //WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1 //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_TURRET,
+	TORSO_WEAPONREADY1, //WP_ATST_MAIN (SP's AT-ST weapons, 2026-12-12: as the turret)
+	TORSO_WEAPONREADY1 //WP_ATST_SIDE
 };
 
 static qboolean BG_FileExists(const char* fileName)
@@ -2804,6 +2832,44 @@ SP maps' battery (2026-11-16, DH: "item_battery doesn't have a spawn function" o
 	1000,
 	IT_BATTERY,
 	0,
+	/* precache */ "",
+	/* sounds */ "",
+	"" // description
+},
+
+/*QUAKED weapon_atst_main / weapon_atst_side (2026-12-11): SP's AT-ST weapons (ext_data/items.dat), not placed in
+maps - the AT-ST NPC's. Kept last with item_battery's rule: the other items keep their index.
+*/
+{
+	"weapon_atst_main",
+	"sound/weapons/w_pkup.wav",
+	{
+		"models/weapons2/noweap/noweap.md3",
+		0, 0, 0
+	},
+	/* view */ "models/weapons2/noweap/noweap.md3",
+	/* icon */ "gfx/hud/w_icon_atst",
+	/* pickup */ //	"AT-ST Main Cannons",
+	0,
+	IT_WEAPON,
+	WP_ATST_MAIN,
+	/* precache */ "",
+	/* sounds */ "",
+	"" // description
+},
+{
+	"weapon_atst_side",
+	"sound/weapons/w_pkup.wav",
+	{
+		"models/weapons2/noweap/noweap.md3",
+		0, 0, 0
+	},
+	/* view */ "models/weapons2/noweap/noweap.md3",
+	/* icon */ "gfx/hud/w_icon_atstside",
+	/* pickup */ //	"AT-ST Side Guns",
+	0,
+	IT_WEAPON,
+	WP_ATST_SIDE,
 	/* precache */ "",
 	/* sounds */ "",
 	"" // description

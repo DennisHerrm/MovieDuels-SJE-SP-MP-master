@@ -128,6 +128,8 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_BRYAR_OLD),
 	ENUM2STRING(WP_EMPLACED_GUN),
 	ENUM2STRING(WP_TURRET),
+	ENUM2STRING(WP_ATST_MAIN), // (2026-12-11)
+	ENUM2STRING(WP_ATST_SIDE),
 	// SP weapons MP does not have, by the weapon MP's own definition of the same NPCs carries (SP's .npc files
 	// are read in a mission, NPC_stats.c; kept behind the real names, so a number still gives the real name)
 	{ "WP_DUAL_CLONEPISTOL", WP_CLONEPISTOL },
@@ -135,6 +137,7 @@ stringID_table_t WPTable[] =
 	{ "WP_JAWA", WP_BRYAR_PISTOL },
 	{ "WP_RAPID_FIRE_CONC", WP_CONCUSSION },
 	{ "WP_SBD_BLASTER", WP_BRYAR_OLD },
+	{ "WP_BOT_LASER", WP_BRYAR_PISTOL }, // SP's droid laser: MP's probe / mark / remote / seeker AI fire their bolts as bryar shots, as SP draws them (2026-12-11)
 	{ "", 0 }
 };
 

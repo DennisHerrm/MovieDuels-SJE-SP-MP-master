@@ -99,6 +99,7 @@ set(MPCGameCgameFiles
 	"${MPDir}/cgame/fx_force.c"
 	"${MPDir}/cgame/fx_heavyrepeater.c"
 	"${MPDir}/cgame/fx_rocketlauncher.c"
+	"${MPDir}/cgame/fx_atst.c"
 	"${SharedDir}/cgame/animtable.h"
 	"${MPDir}/cgame/cg_camera.h"
 	"${MPDir}/cgame/cg_holster.h"

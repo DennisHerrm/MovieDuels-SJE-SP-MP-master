@@ -3335,6 +3335,11 @@ void cg_missile_hit_wall(const int weapon, vec3_t origin, vec3_t dir, const qboo
 	case WP_EMPLACED_GUN:
 		FX_EwebWeaponHitWall(origin, dir);
 		break;
+
+	case WP_ATST_MAIN:
+	case WP_ATST_SIDE:
+		FX_ATSTHitWall(weapon, origin, dir, alt_fire); // SP's AT-ST weapons (fx_atst.c, 2026-12-11)
+		break;
 	default:;
 	}
 }
@@ -3489,6 +3494,11 @@ void cg_missile_hit_player(const int weapon, vec3_t origin, vec3_t dir, const qb
 		{
 			FX_CloneWeaponHitPlayer(origin, dir, humanoid);
 		}
+		break;
+
+	case WP_ATST_MAIN:
+	case WP_ATST_SIDE:
+		FX_ATSTHitPlayer(weapon, origin, dir, humanoid, alt_fire);
 		break;
 
 	default:
@@ -4770,7 +4780,7 @@ static const char* CG_MDWheel_WeaponName(const int weapon)
 		"WEAPON_BATTLEDROID", "WEAPON_THEFIRSTORDER", "WEAPON_CLONECARBINE", "WEAPON_REBELBLASTER", "WEAPON_CLONERIFLE",
 		"WEAPON_CLONECOMMANDO", "WEAPON_Z6ROTARYCANNON", "WEAPON_REBELRIFLE", "WEAPON_REY", "WEAPON_JANGO", "WEAPON_BOBA",
 		"WEAPON_CLONEPISTOL", NULL /* droideka */, "WEAPON_NOGHRI_STICK", "WEAPON_TUSKEN_RIFLE", "WEAPON_TUSKEN_STAFF",
-		NULL /* the SBD's arm */, NULL, NULL
+		NULL /* the SBD's arm */, NULL, NULL, NULL /* AT-ST main */, NULL /* AT-ST side */
 	};
 	static char text[256];
 	char key[256] = { 0 };
@@ -4792,7 +4802,7 @@ static const char* CG_MDWheel_WeaponName(const int weapon)
 	return cg_weapons[weapon].item->classname;
 }
 // one name (or none) for every weapon
-typedef char mdWheelWeaponNamesComplete[WP_NUM_WEAPONS == 35 ? 1 : -1];
+typedef char mdWheelWeaponNamesComplete[WP_NUM_WEAPONS == 37 ? 1 : -1]; // 37 with SP's AT-ST weapons (2026-12-12)
 
 static const char* CG_MDWheel_ForceName(const int fp)
 {
