@@ -315,6 +315,7 @@ struct gentity_s
 	int painDebounceTime;
 	int attackDebounceTime;
 	int alliedTeam; // only useable by this team, never target this team
+	int turretNPCTeam; // misc_turret(G2): 1 + the NPC team (NPCTEAM_*) it is on and never shoots, as SP's noDamageTeam; 0 none (2026-12-12)
 
 	int roffid; // if roffname != NULL then set on spawn
 

@@ -8214,7 +8214,10 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 			}
 			continue;
 		}
-		if (ent->splashDamage && ent->splashRadius && !(ent->s.powerups & 1 << PW_FORCE_PROJECTILE))
+		// (a turret's bolt has a little splash, but it is a blaster bolt: blocked like one, not pushed away as an
+		// explosive - 2026-12-12, Jace; SP's turret bolts have no splash at all)
+		if (ent->splashDamage && ent->splashRadius && !(ent->s.powerups & 1 << PW_FORCE_PROJECTILE)
+			&& Q_stricmp(ent->classname ? ent->classname : "", "turret_proj"))
 		{
 			//exploding missile
 			if (ent->s.pos.trType == TR_STATIONARY && ent->s.eFlags & EF_MISSILE_STICK)

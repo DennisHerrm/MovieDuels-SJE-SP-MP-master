@@ -69,7 +69,7 @@ XCVAR_DEF(g_adaptRespawn, "1", NULL, CVAR_NONE, qtrue)
 XCVAR_DEF(g_allowDuelSuicide, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_allowHighPingDuelist, "1", NULL, CVAR_NONE, qtrue)
 XCVAR_DEF(g_AIsurrender, "0", NULL, CVAR_CHEAT, qfalse) // non-jawa / ugnaught NPCs surrender (SP)
-XCVAR_DEF(g_allowNPC, "1", NULL, CVAR_ARCHIVE, qtrue)
+XCVAR_DEF(g_allowNPC, "1", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue) // (serverinfo: the admin menu shows it, 2026-12-12)
 XCVAR_DEF(g_missionCutscenes, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions (2026-11-16): 1 = every player watches the cutscenes (the MP camera), 0 = they play out unseen
 XCVAR_DEF(g_missionSkipIntro, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: each map's intro is skipped from the start (ext_data/mission_intros.dat; 0 = it plays out unseen)
 XCVAR_DEF(g_missionSpawnAtTeam, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: who comes into a mission under way (late join, slower load, back after his death) starts next to the lead / a living team mate (0 = at the map's start, as before)

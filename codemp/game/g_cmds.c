@@ -3207,8 +3207,30 @@ static void Cmd_ChangeMap(gentity_t* ent)
 	if (!arg1[0] || gametype < 0 || gametype >= GT_MAX_GAME_TYPE ||
 		!arg2[0] || strpbrk(arg2, ";\"\n\r"))
 	{
-		trap->SendServerCommand(ent - g_entities, "print \"Usage: /Adminchangemap <gametype number> <map name>\n\"");
+		trap->SendServerCommand(ent - g_entities, "print \"Usage: /Adminchangemap <gametype number> <map name> [allow NPCs 0/1] [bots]\n\"");
 		return;
+	}
+	// (2026-12-12) the admin menu's Allow NPCs and Bots, as the launcher: g_allowNPC, and bot_minplayers (none in
+	// Missions). Both optional: a typed "Adminchangemap <type> <map>" leaves them as they are
+	{
+		char arg3[16] = { 0 }, arg4[16] = { 0 };
+
+		trap->Argv(3, arg3, sizeof arg3);
+		trap->Argv(4, arg4, sizeof arg4);
+		if (arg3[0])
+		{
+			trap->Cvar_Set("g_allowNPC", atoi(arg3) ? "1" : "0");
+		}
+		if (gametype == GT_SINGLE_PLAYER)
+		{
+			trap->Cvar_Set("bot_minplayers", "0"); // no bots on the missions (the launcher's rule)
+		}
+		else if (arg4[0])
+		{
+			const int bots = atoi(arg4);
+
+			trap->Cvar_Set("bot_minplayers", va("%d", bots < 0 ? 0 : bots > MAX_CLIENTS - 1 ? MAX_CLIENTS - 1 : bots));
+		}
 	}
 	trap->SendConsoleCommand(EXEC_APPEND, va("g_gametype %i\n", gametype));
 	G_LogPrintf("ChangeMap admin command executed by SERVER to GAMETYPE:%i", gametype);
