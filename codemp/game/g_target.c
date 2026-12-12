@@ -2831,8 +2831,18 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	d->reviveStart = 0;
 	d->giveUpStart = 0;
 	d->nextNote = level.time + 5000;
+	// his powers end as at death (WP_ForcePowersUpdate): each one stopped. Only clearing the bits left what the stop undoes -
+	// the lightning's hand effect (activeForcePass) ran on while he was down and after his revive, a grip's victim
+	// stayed caught, a loop sound went on (2026-12-12, DH). (Before the notarget: Force Projection's stop clears it)
+	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+	{
+		if (targ->client->ps.fd.forcePowerDuration[fp] || targ->client->ps.fd.forcePowersActive & 1 << fp)
+		{
+			WP_ForcePowerStop(targ, (forcePowers_t)fp);
+			targ->client->ps.fd.forcePowerDuration[fp] = 0;
+		}
+	}
 	targ->flags |= FL_NOTARGET;
-	targ->client->ps.fd.forcePowersActive = 0;
 	trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_RED " is down!\n" S_COLOR_WHITE "Stand next to him and hold USE to revive.\n\"",
 		targ->client->pers.netname));
 	return qtrue;
