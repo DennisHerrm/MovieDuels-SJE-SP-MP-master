@@ -139,6 +139,63 @@ static bool Board(Vehicle_t* p_veh, bgEntity_t* pEnt)
 #include "../namespace_begin.h"
 #endif
 
+// (2026-12-12) g_vehicleModernControls, a walker (the AT-ST) the player drives, as MP (codemp/game/WalkerNPC.c): the
+// mouse moves the view (the camera) at its normal speed and the head with it as far as lookYaw left and right - the guns
+// aim where it looks (BG_WalkerHeadYaw: g_vehicles.cpp turns its "thoracic" bone, the muzzles go with it) - and the legs
+// turn toward the view at turningSpeed x WALKER_MODERN_TURN_FACTOR deg/s, standing too: with turnWhenStopped all the
+// way, without it (the AT-ST) only as far as keeps the view within the head's reach. The old: the legs took the view's
+// yaw at once and the view was set back to them every frame (g_vehicles.cpp), the mouse at 14 % (mouseYaw 0.003)
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern float BG_VehApproachAngle(float cur, float target, float maxRate, float gain, float dt);
+extern void BG_VehModernThrottle(const Vehicle_t* p_veh, playerState_t* ps, float speedInc, float speedIdleDec,
+	float speedIdle, float speedMin, qboolean boosting, float* speedMax);
+constexpr float WALKER_MODERN_TURN_FACTOR = 24.0f; // deg/s per point of turningSpeed (the AT-ST's 5: 120 deg/s, MP's old peak)
+constexpr float WALKER_MODERN_TURN_GAIN = 10.0f; // 1/s: the last degrees close smoothly
+
+// a modern walker's turn rate (deg/s) - the turn keys and a controller's stick turn the view at it (SpeederNPC.cpp)
+float BG_WalkerModernTurnRate(const Vehicle_t* p_veh)
+{
+	return p_veh->m_pVehicleInfo->turningSpeed * WALKER_MODERN_TURN_FACTOR;
+}
+
+// how far a modern walker's head is turned from its legs toward the pilot's view (deg, within lookYaw)
+float BG_WalkerHeadYaw(const vehicleInfo_t* info, const float viewYaw, const float bodyYaw)
+{
+	const float look_yaw = info && info->lookYaw > 0.0f ? info->lookYaw : 0.0f;
+	float dif = AngleSubtract(viewYaw, bodyYaw);
+
+	if (dif > look_yaw)
+	{
+		dif = look_yaw;
+	}
+	else if (dif < -look_yaw)
+	{
+		dif = -look_yaw;
+	}
+	return dif;
+}
+
+static void WalkerModernYaw(Vehicle_t* p_veh, const playerState_t* rider_ps, const playerState_t* parent_ps)
+{
+	const float dt = p_veh->m_fTimeModifier / 60.0f;
+	const float rate = p_veh->m_pVehicleInfo->turningSpeed * WALKER_MODERN_TURN_FACTOR;
+	float target = rider_ps->viewangles[YAW];
+
+	if (dt <= 0.0f || rate <= 0.0f || !parent_ps)
+	{
+		return;
+	}
+	if (!p_veh->m_pVehicleInfo->turnWhenStopped && abs(parent_ps->speed) < 1)
+	{
+		//standing: the head looks around, the legs turn only to keep the view within its reach
+		const float head = BG_WalkerHeadYaw(p_veh->m_pVehicleInfo, target, p_veh->m_vOrientation[YAW]);
+
+		target = AngleNormalize180(target - head);
+	}
+	p_veh->m_vOrientation[YAW] = BG_VehApproachAngle(p_veh->m_vOrientation[YAW], target, rate, WALKER_MODERN_TURN_GAIN,
+		dt);
+}
+
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
 //By BG-compatible, I mean no use of game-specific data - ONLY use
@@ -189,7 +246,12 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	if (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
 		p_veh->m_ucmd.forwardmove || p_veh->m_ucmd.upmove > 0)
 	{
-		if (p_veh->m_ucmd.forwardmove > 0 && speed_inc)
+		if (BG_VehicleModern(p_veh))
+		{
+			//(2026-12-12) g_vehicleModernControls: eases into its top speed, brakes harder than it coasts (SpeederNPC.cpp)
+			BG_VehModernThrottle(p_veh, parent_ps, speed_inc, speed_idle_dec, speed_idle, speed_min, qfalse, nullptr);
+		}
+		else if (p_veh->m_ucmd.forwardmove > 0 && speed_inc)
 		{
 			parent_ps->speed += speed_inc;
 		}
@@ -285,7 +347,15 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 	// If the player is the rider...
 	if (rider->s.number < MAX_CLIENTS)
 	{
-		p_veh->m_vOrientation[YAW] = rider_ps->viewangles[YAW];
+		if (BG_VehicleModern(p_veh))
+		{
+			//(2026-12-12) g_vehicleModernControls
+			WalkerModernYaw(p_veh, rider_ps, parent_ps);
+		}
+		else
+		{
+			p_veh->m_vOrientation[YAW] = rider_ps->viewangles[YAW];
+		}
 		p_veh->m_vOrientation[PITCH] = rider_ps->viewangles[PITCH];
 	}
 	else

@@ -14280,9 +14280,14 @@ static qboolean CG_CalcVehiclemuzzlePoint(const int entityNum, vec3_t start, vec
 	if (veh_cent->m_pVehicle && veh_cent->m_pVehicle->m_pVehicleInfo->type == VH_WALKER)
 	{
 		//draw from barrels
+		extern float CG_WalkerHeadYaw(const centity_t * veh);
+		vec3_t aim = { 0 };
 		VectorCopy(veh_cent->lerpOrigin, start);
 		start[2] += veh_cent->m_pVehicle->m_pVehicleInfo->height - DEFAULT_MINS_2 - 48;
-		AngleVectors(veh_cent->lerpAngles, d_f, d_rt, d_up);
+		//(2026-12-12) g_vehicleModernControls: where the head looks (cg_players.c; the game aims the same, g_weapon.c)
+		VectorCopy(veh_cent->lerpAngles, aim);
+		aim[YAW] += CG_WalkerHeadYaw(veh_cent);
+		AngleVectors(aim, d_f, d_rt, d_up);
 	}
 	else
 	{

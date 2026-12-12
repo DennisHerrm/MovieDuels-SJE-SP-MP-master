@@ -6593,6 +6593,23 @@ static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blen
 	return qtrue;
 }
 
+// (2026-12-12) g_vehicleModernControls: how far a walker's head is turned from its legs toward its pilot's view, as far
+// as lookYaw (BG_WalkerHeadYaw, WalkerNPC.c) - its model's head (below) and the crosshair (cg_draw.c); the game turns
+// the head on its model the same way (w_saber.c), so the guns fire where this one shows. 0: the old (no pilot, cvar 0)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw);
+float CG_WalkerHeadYaw(const centity_t* veh)
+{
+	const int owner = veh->currentState.owner;
+
+	if (!g_vehicleModernControls.integer || !veh->m_pVehicle || !veh->m_pVehicle->m_pVehicleInfo
+		|| veh->m_pVehicle->m_pVehicleInfo->type != VH_WALKER || owner < 0 || owner >= MAX_CLIENTS)
+	{
+		return 0.0f;
+	}
+	return BG_WalkerHeadYaw(veh->m_pVehicle->m_pVehicleInfo, owner == cg.predictedPlayerState.clientNum
+		? cg.predictedPlayerState.viewangles[YAW] : cg_entities[owner].lerpAngles[YAW], veh->lerpAngles[YAW]);
+}
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnState_t* st)
 {
@@ -6995,6 +7012,8 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 
 		VectorCopy(cent->lerpAngles, look_angles);
 		look_angles[YAW] = look_angles[ROLL] = 0;
+		//(2026-12-12) g_vehicleModernControls: the head also turns toward the pilot's view (as the game, w_saber.c)
+		look_angles[YAW] = CG_WalkerHeadYaw(cent);
 
 		BG_G2ATSTAngles(cent->ghoul2, cg.time, look_angles);
 	}

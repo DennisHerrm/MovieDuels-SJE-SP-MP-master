@@ -38,6 +38,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "ghoul2/G2.h" // BONE_ANGLES_POSTMULT (the emplaced gun chair's swivel, 2026-11-18)
 extern qboolean jedi_npc_disruptor_dodge_evasion(gentity_t* self, gentity_t* shooter, vec3_t dmg_origin, int hit_loc);
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.c)
 #include "b_local.h" // AI clips and reloads (2026-11-02): combat points, NPC globals
 #include "botlib/be_aas.h"
 #include "qcommon/q_shared.h"
@@ -6743,7 +6745,16 @@ static qboolean WP_VehCheckTraceFromCamPos(gentity_t* ent, const vec3_t shot_sta
 		if (ent->m_pVehicle->m_pVehicleInfo->type == VH_WALKER)
 		{
 			//for some reason, the walker always draws the crosshair out from from the first muzzle point
-			AngleVectors(ent->client->ps.viewangles, dir, NULL, NULL);
+			vec3_t aim = { 0 };
+			VectorCopy(ent->client->ps.viewangles, aim);
+			if (BG_VehicleModern(ent->m_pVehicle) && ent->m_pVehicle->m_pPilot->playerState)
+			{
+				//(2026-12-12) g_vehicleModernControls: where the head looks, turned toward the pilot's view as far as
+				//lookYaw (WalkerNPC.c; the cgame's crosshair the same, cg_draw.c)
+				aim[YAW] += BG_WalkerHeadYaw(ent->m_pVehicle->m_pVehicleInfo,
+					ent->m_pVehicle->m_pPilot->playerState->viewangles[YAW], ent->client->ps.viewangles[YAW]);
+			}
+			AngleVectors(aim, dir, NULL, NULL);
 			VectorCopy(ent->r.currentOrigin, start);
 			start[2] += ent->m_pVehicle->m_pVehicleInfo->height - DEFAULT_MINS_2 - 48;
 		}

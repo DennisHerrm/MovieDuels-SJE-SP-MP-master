@@ -36,6 +36,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 #include "ai_main.h"
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.c)
 extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir);
 #include <string.h>
 #include <qcommon\q_platform.h>
@@ -1481,6 +1483,13 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 
 		VectorCopy(ent->client->ps.viewangles, look_angles);
 		look_angles[YAW] = look_angles[ROLL] = 0;
+		if (BG_VehicleModern(ent->m_pVehicle) && ent->m_pVehicle->m_pPilot && ent->m_pVehicle->m_pPilot->playerState)
+		{
+			//(2026-12-12) g_vehicleModernControls: the head also turns toward the pilot's view, as far as lookYaw - the
+			//muzzles go with it (WalkerNPC.c; the cgame turns the head it draws the same way, cg_players.c)
+			look_angles[YAW] = BG_WalkerHeadYaw(ent->m_pVehicle->m_pVehicleInfo,
+				ent->m_pVehicle->m_pPilot->playerState->viewangles[YAW], ent->client->ps.viewangles[YAW]);
+		}
 
 		BG_G2ATSTAngles(ent->ghoul2, level.time, look_angles);
 	}
