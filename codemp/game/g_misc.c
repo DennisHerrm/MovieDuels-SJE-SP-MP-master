@@ -5088,6 +5088,9 @@ static void GunRackAddItem(gitem_t* gun, vec3_t org, vec3_t angs, const float ff
 		{
 			//count as dropped weapon to prevent the magical respawn effects
 			it_ent->s.eFlags |= EF_DROPPEDWEAPON;
+			// ...but it stays on the rack (2026-12-12): G_RunItem took a dropped weapon (FL_DROPPED_ITEM, below) away one
+			// second into the map with g_remove_unused_weapons, so every rack stood empty. SP never removes them.
+			it_ent->TimeOfWeaponDrop = INT_MAX;
 		}
 
 		it_ent->nextthink = 0;
