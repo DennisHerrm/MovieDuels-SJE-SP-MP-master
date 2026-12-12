@@ -62,6 +62,27 @@ static qboolean Update(Vehicle_t* p_veh, const usercmd_t* pUcmd)
 }
 #endif //_GAME
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.c), an animal (tauntaun, bantha...) a player rides: it turns toward the
+// view (the camera) at a rate that falls with speed - standing too (the old: not at all standing, a slow drift after the
+// mouse when slow) - eases into its top speed, brakes harder than it coasts, its boost climbs to its speed and eases
+// back after it (the old: both a jump in one frame), and the boost runs on the command time in the game as in the
+// cgame (the old game used level.time: a prediction error)
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern float BG_VehApproachAngle(float cur, float target, float maxRate, float gain, float dt);
+extern float BG_VehModernTurnRate(const Vehicle_t* p_veh, float speed, float topRate, float slowFactor);
+extern void BG_VehModernThrottle(const Vehicle_t* p_veh, playerState_t* ps, float speedInc, float speedIdleDec,
+	float speedIdle, float speedMin, qboolean boosting, float* speedMax);
+#define ANIMAL_MODERN_TURN_FACTOR	32.0f	// deg/s at top speed per point of turningSpeed (the tauntaun's 5: 160 deg/s)
+#define ANIMAL_MODERN_SLOW_TURN		1.5f	// x that standing or slow
+#define ANIMAL_MODERN_TURN_GAIN		8.0f	// 1/s: the last degrees close smoothly
+
+// a modern animal's turn rate (deg/s) at this speed - the turn keys and a controller's stick turn the view at it
+float BG_AnimalModernTurnRate(const Vehicle_t* p_veh, const float speed)
+{
+	return BG_VehModernTurnRate(p_veh, speed, p_veh->m_pVehicleInfo->turningSpeed * ANIMAL_MODERN_TURN_FACTOR,
+		ANIMAL_MODERN_SLOW_TURN);
+}
+
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
 //By BG-compatible, I mean no use of game-specific data - ONLY use
@@ -88,6 +109,12 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	//FIXME: pass in ucmd?  Not sure if this is reliable...
 	curTime = pm->cmd.serverTime;
 #endif
+	const qboolean modern = BG_VehicleModern(p_veh);
+	if (modern)
+	{
+		//(2026-12-12) the same clock in the game and in the cgame prediction (the command's time)
+		curTime = p_veh->m_ucmd.serverTime;
+	}
 
 	speedIdleDec = p_veh->m_pVehicleInfo->decelIdle * p_veh->m_fTimeModifier;
 	speedMax = p_veh->m_pVehicleInfo->speedMax;
@@ -101,7 +128,10 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 		if (curTime - p_veh->m_iTurboTime > p_veh->m_pVehicleInfo->turboRecharge)
 		{
 			p_veh->m_iTurboTime = curTime + p_veh->m_pVehicleInfo->turboDuration;
-			parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+			if (!modern)
+			{
+				parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+			}
 		}
 	}
 
@@ -130,7 +160,13 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	if (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
 		p_veh->m_ucmd.forwardmove || p_veh->m_ucmd.upmove > 0)
 	{
-		if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
+		if (modern)
+		{
+			//(2026-12-12) g_vehicleModernControls
+			BG_VehModernThrottle(p_veh, parent_ps, speedInc, speedIdleDec, speedIdle, speedMin,
+				curTime < p_veh->m_iTurboTime ? qtrue : qfalse, &speedMax);
+		}
+		else if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
 		{
 			parent_ps->speed += speedInc;
 		}
@@ -228,6 +264,21 @@ static void ProcessOrientCommands(const Vehicle_t* p_veh)
 	}
 
 	const playerState_t* parent_ps = parent->playerState;
+
+	if (rider && parent_ps && BG_VehicleModern(p_veh))
+	{
+		//(2026-12-12) g_vehicleModernControls: turns toward the view at a rate that falls with speed, standing too
+		const float dt = p_veh->m_fTimeModifier / 60.0f;
+
+		if (dt > 0.0f)
+		{
+			p_veh->m_vOrientation[YAW] = BG_VehApproachAngle(p_veh->m_vOrientation[YAW],
+				rider->playerState->viewangles[YAW], BG_VehModernTurnRate(p_veh, parent_ps->speed,
+					p_veh->m_pVehicleInfo->turningSpeed * ANIMAL_MODERN_TURN_FACTOR, ANIMAL_MODERN_SLOW_TURN),
+				ANIMAL_MODERN_TURN_GAIN, dt);
+		}
+		return;
+	}
 
 	if (rider)
 	{

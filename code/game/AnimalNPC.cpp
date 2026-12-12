@@ -189,6 +189,27 @@ static bool Update(Vehicle_t* p_veh, const usercmd_t* p_ucmd)
 #include "../namespace_begin.h"
 #endif
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.cpp), an animal (tauntaun, bantha...) the player rides, as MP
+// (codemp/game/AnimalNPC.c): the mouse moves the view (the camera) at its normal speed and the animal turns toward it at
+// a rate that falls with speed, standing too; it eases into its top speed, brakes harder than it coasts and its boost
+// climbs to its speed and eases back after it. The old: it took the view's yaw at once, the view was set back to it
+// every frame (g_vehicles.cpp), the mouse at 27 % (the tauntaun's mouseYaw 0.006), and the boost jumped in one frame
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern float BG_VehApproachAngle(float cur, float target, float maxRate, float gain, float dt);
+extern float BG_VehModernTurnRate(const Vehicle_t* p_veh, float speed, float topRate, float slowFactor);
+extern void BG_VehModernThrottle(const Vehicle_t* p_veh, playerState_t* ps, float speedInc, float speedIdleDec,
+	float speedIdle, float speedMin, qboolean boosting, float* speedMax);
+constexpr float ANIMAL_MODERN_TURN_FACTOR = 32.0f; // deg/s at top speed per point of turningSpeed (the tauntaun's 5: 160 deg/s)
+constexpr float ANIMAL_MODERN_SLOW_TURN = 1.5f; // x that standing or slow
+constexpr float ANIMAL_MODERN_TURN_GAIN = 8.0f; // 1/s: the last degrees close smoothly
+
+// a modern animal's turn rate (deg/s) at this speed - the turn keys and a controller's stick turn the view at it
+float BG_AnimalModernTurnRate(const Vehicle_t* p_veh, const float speed)
+{
+	return BG_VehModernTurnRate(p_veh, speed, p_veh->m_pVehicleInfo->turningSpeed * ANIMAL_MODERN_TURN_FACTOR,
+		ANIMAL_MODERN_SLOW_TURN);
+}
+
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
 //By BG-compatible, I mean no use of game-specific data - ONLY use
@@ -239,6 +260,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	speedIdle = p_veh->m_pVehicleInfo->speedIdle;
 	//speedIdleAccel = p_veh->m_pVehicleInfo->accelIdle * p_veh->m_fTimeModifier;
 	speedMin = p_veh->m_pVehicleInfo->speedMin;
+	const qboolean modern = BG_VehicleModern(p_veh);
 
 	if (p_veh->m_pPilot &&
 		p_veh->m_ucmd.buttons & BUTTON_ALT_ATTACK && p_veh->m_pVehicleInfo->turboSpeed)
@@ -252,7 +274,10 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 				G_SoundIndexOnEnt(p_veh->m_pParentEntity, CHAN_AUTO, p_veh->m_pVehicleInfo->soundTurbo);
 			}
 #endif
-			parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+			if (!modern)
+			{
+				parent_ps->speed = p_veh->m_pVehicleInfo->turboSpeed; // Instantly Jump To Turbo Speed
+			}
 		}
 	}
 
@@ -285,7 +310,13 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	if (parent_ps->speed || parent_ps->groundEntityNum == ENTITYNUM_NONE ||
 		p_veh->m_ucmd.forwardmove || p_veh->m_ucmd.upmove > 0)
 	{
-		if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
+		if (modern)
+		{
+			//(2026-12-12) g_vehicleModernControls
+			BG_VehModernThrottle(p_veh, parent_ps, speedInc, speedIdleDec, speedIdle, speedMin,
+				static_cast<qboolean>(curTime < p_veh->m_iTurboTime), &speedMax);
+		}
+		else if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
 		{
 			parent_ps->speed += speedInc;
 		}
@@ -431,7 +462,22 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 			p_veh->m_vOrientation[YAW] = AngleNormalize180(p_veh->m_vOrientation[YAW] - angDif * (p_veh->m_fTimeModifier * 0.2f));
 		}
 #else
-		p_veh->m_vOrientation[YAW] = rider_ps->viewangles[YAW];
+		if (BG_VehicleModern(p_veh))
+		{
+			//(2026-12-12) g_vehicleModernControls: turns toward the view at a rate that falls with speed, standing too
+			const float dt = p_veh->m_fTimeModifier / 60.0f;
+			if (dt > 0.0f)
+			{
+				p_veh->m_vOrientation[YAW] = BG_VehApproachAngle(p_veh->m_vOrientation[YAW], rider_ps->viewangles[YAW],
+					BG_VehModernTurnRate(p_veh, static_cast<float>(parent->client->ps.speed),
+						p_veh->m_pVehicleInfo->turningSpeed * ANIMAL_MODERN_TURN_FACTOR, ANIMAL_MODERN_SLOW_TURN),
+					ANIMAL_MODERN_TURN_GAIN, dt);
+			}
+		}
+		else
+		{
+			p_veh->m_vOrientation[YAW] = rider_ps->viewangles[YAW];
+		}
 #endif
 	}
 
