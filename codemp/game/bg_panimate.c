@@ -4422,7 +4422,9 @@ qboolean PM_InOnGroundAnim(const int anim)
 	return qfalse;
 }
 
-qboolean PM_InOnGroundAnims(const playerState_t* ps)
+// anims: the anim table the entity plays (G_EntAnims in the game). Not pm->animations: the only caller is NPC AI
+// (SHR_InOnGroundAnims), which runs outside Pmove, where pm still points at the last Pmove's long-gone stack copy.
+qboolean PM_InOnGroundAnims(const playerState_t* ps, const animation_t* anims)
 {
 	switch (ps->legsAnim)
 	{
@@ -4500,7 +4502,7 @@ qboolean PM_InOnGroundAnims(const playerState_t* ps)
 	case BOTH_FORCE_GETUP_B5:
 	case BOTH_FORCE_GETUP_B6:
 	case BOTH_STANDFROMPRONE:
-		if (ps->legsTimer > PM_AnimLength((animNumber_t)ps->legsAnim) - 400)
+		if (anims && ps->legsTimer > (int)(anims[ps->legsAnim].numFrames * fabs((float)anims[ps->legsAnim].frameLerp)) - 400)
 		{
 			//still pretty much horizontal at this point
 			return qtrue;
