@@ -8819,6 +8819,10 @@ void ClientDisconnect(const int clientNum)
 	ent->client->sess.sessionTeam = TEAM_FREE;
 	ent->r.contents = 0;
 	ent->client->pers.plugindetect = qfalse;
+	// (2026-12-12) his admin status goes with him: SVF_ADMIN stayed on the entity, so whoever came into this client slot
+	// next was admin without a login, until the next map (a map_restart keeps the admins: no disconnect there)
+	ent->r.svFlags &= ~SVF_ADMIN;
+	ent->client->pers.iamanadmin = 0;
 	//============================grapplemod===================
 	if (ent->client->hook)
 	{
