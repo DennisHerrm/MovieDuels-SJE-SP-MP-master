@@ -17513,6 +17513,27 @@ static void CG_Draw2D(void)
 			}
 			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, droidViewShader);
 		}
+		else if (cg_entities[cg.snap->ps.viewEntity].currentState.weapon == WP_TURRET)
+		{
+			// a panel's gun (misc_panel_turret, 2026-12-12), as SP: the computer frames at both sides and its crosshair at
+			// twice the size; and its health (SP: a hud of its own) under that, for one that can be destroyed
+			const centity_t* gun = &cg_entities[cg.snap->ps.viewEntity];
+			const float w = cg_crosshairSize.value;
+			static qhandle_t overlayShader = 0, crosshairShader = 0;
+
+			if (!overlayShader)
+			{
+				overlayShader = trap->R_RegisterShaderNoMip("gfx/hud/generic_target");
+				crosshairShader = trap->R_RegisterShaderNoMip("gfx/2d/panel_crosshair");
+			}
+			CG_DrawPic(30, 90, 128, 300, overlayShader);
+			trap->R_DrawStretchPic(SCREEN_WIDTH - 30 - 128, 90, 128, 300, 1, 0, 0, 1, overlayShader); // (mirrored)
+			CG_DrawPic(SCREEN_WIDTH / 2 - w, SCREEN_HEIGHT / 2 - w, w * 2, w * 2, crosshairShader);
+			if (gun->currentState.maxhealth)
+			{
+				CG_DrawHealthBar(gun, SCREEN_WIDTH / 2 - w, SCREEN_HEIGHT / 2 - w, w * 2, w * 2);
+			}
+		}
 		else
 		{
 			// a security camera (misc_camera), as SP: its frame, or the broken picture of a destroyed one (the game

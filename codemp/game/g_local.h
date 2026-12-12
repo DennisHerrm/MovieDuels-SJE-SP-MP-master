@@ -1844,6 +1844,7 @@ void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity); // (g_active.c)
 qboolean G_ClearViewEntity(gentity_t* ent);
 gentity_t* G_ViewEntityController(const gentity_t* self);
 void G_MiscCameraPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* cmd); // (g_misc.c, a security camera)
+void G_PanelTurretPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* ucmd); // (g_turret.c, a panel's gun)
 gentity_t* SelectSpawnPoint(vec3_t avoidPoint, vec3_t origin, vec3_t angles, team_t team, qboolean isbot);
 void MaintainBodyQueue(gentity_t* ent);
 void ClientRespawn(gentity_t* ent);

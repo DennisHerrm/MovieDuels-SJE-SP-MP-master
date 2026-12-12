@@ -1839,8 +1839,9 @@ static int CG_CalcFov(void)
 		if (CG_ViewEntityNum())
 		{
 			// through an NPC's eyes (SP: the NPC's own field of view, at most 120 - what every droid of NPCs.cfg has)
-			// or through a security camera (SP: 120)
-			fov_x = 120;
+			// or through a security camera (SP: 120); through a panel's gun 90 (SP: panel_turret_think, 2026-12-12)
+			fov_x = cg_entities[cg.snap->ps.viewEntity].currentState.eType != ET_NPC
+				&& cg_entities[cg.snap->ps.viewEntity].currentState.weapon == WP_TURRET ? 90 : 120;
 		}
 
 		if (cg.predictedPlayerState.zoomMode == 2)
