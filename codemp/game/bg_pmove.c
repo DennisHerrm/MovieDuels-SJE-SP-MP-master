@@ -4821,7 +4821,22 @@ static void PM_HoverTrace(void)
 	pml.groundPlane = qfalse;
 
 	//relativeWaterLevel = (pm->ps->waterheight - (pm->ps->origin[2]+pm->minimum_mins[2]));
-	const float relativeWaterLevel = pm->waterlevel; //I.. guess this works
+	// (2026-12-12, DH: "ich bin stuck im Wasser" - t2_trip's shallow water) as SP: how high the water stands over the
+	// vehicle's bottom, in units (SP's ps.waterheight; MP took pm->waterlevel 0..3 for it, so a swoop - float height
+	// 1 unit - never rose, sank to the bottom and, without SP's "on the ground" in the water below, could not drive out)
+	float relativeWaterLevel = 0.0f;
+	float waterHeight = pm->ps->origin[2] + pm->mins[2];
+	if (pm->waterlevel)
+	{
+		trace_t waterTrace;
+		vec3_t top = { 0 }, bottom = { 0 };
+
+		VectorSet(top, pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2] + pm->maxs[2]);
+		VectorSet(bottom, pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2] + pm->mins[2]);
+		pm->trace(&waterTrace, top, NULL, NULL, bottom, pm->ps->clientNum, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA);
+		waterHeight = waterTrace.startsolid ? top[2] : waterTrace.endpos[2]; // (all under water: at least its top)
+		relativeWaterLevel = waterHeight - bottom[2];
+	}
 	if (pm->waterlevel && relativeWaterLevel >= 0)
 	{
 		//in water
@@ -4840,7 +4855,7 @@ static void PM_HoverTrace(void)
 				pm->ps->velocity[2] += (relativeWaterLevel - floatHeight) * p_veh->m_fTimeModifier;
 			}
 		}
-		if (pm->waterlevel <= 1)
+		if (waterHeight < pm->ps->origin[2] + pm->maxs[2]) // (as SP; was pm->waterlevel <= 1)
 		{
 			//part of us is sticking out of water
 			if (fabs(pm->ps->velocity[0]) + fabs(pm->ps->velocity[1]) > 100)
@@ -4872,6 +4887,7 @@ static void PM_HoverTrace(void)
 #endif
 				}
 			}
+			pml.groundPlane = qtrue; // (as SP: it rides on the water, not "flying" - it can drive)
 		}
 	}
 	else
