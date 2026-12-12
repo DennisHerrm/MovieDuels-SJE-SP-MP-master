@@ -1775,7 +1775,12 @@ static void WP_DisruptorMainFire(gentity_t* ent)
 	VectorCopy(ent->client->ps.origin, start);
 	start[2] += ent->client->ps.viewheight; // by eyes
 
-	VectorMA(start, shot_range, forward, end);
+	// and along the eyes' aim, at what the crosshair is on (the cgame's disruptor crosshair is from the eyes too):
+	// forward may be turned from the gun to that point (G_AimFromMuzzle), and from the eyes it passed above it
+	// (DH 2026-12-12)
+	vec3_t dir = { 0 };
+	AngleVectors(ent->client->ps.viewangles, dir, NULL, NULL);
+	VectorMA(start, shot_range, dir, end);
 
 	int ignore = ent->s.number;
 	int traces = 0;
@@ -1992,6 +1997,7 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 {
 	qboolean render_impact = qtrue;
 	vec3_t start = { 0 };
+	vec3_t dir = { 0 };
 	vec3_t muzzle2 = { 0 };
 	trace_t tr = { 0 };
 	int traces = DISRUPTOR_ALT_TRACES;
@@ -2010,11 +2016,15 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 	{
 		VectorCopy(ent->client->ps.origin, start);
 		start[2] += ent->client->ps.viewheight; // by eyes
+		// and along the eyes' aim, as SP's alt shot (it starts at the eyes so it hits the crosshair): forward may be
+		// turned from the gun (G_AimFromMuzzle), and from the eyes it passed above the crosshair (DH 2026-12-12)
+		AngleVectors(ent->client->ps.viewangles, dir, NULL, NULL);
 	}
 	else
 	{
 		VectorCopy(ent->r.currentOrigin, start);
 		start[2] += 24.0f;
+		VectorCopy(forward, dir);
 	}
 
 	// moved into DetermineDisruptorCharge so we can use it for dodge cost calcs
@@ -2055,7 +2065,7 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 	{
 		const float shot_range = 8192.0f;
 		vec3_t end = { 0 };
-		VectorMA(start, shot_range, forward, end);
+		VectorMA(start, shot_range, dir, end);
 
 		if (d_projectileGhoul2Collision.integer)
 		{
