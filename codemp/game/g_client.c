@@ -5933,6 +5933,11 @@ void ClientSpawn(gentity_t* ent)
 			extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
 			G_MissionSpawnBesideTeam(ent, spawn_origin, spawn_angles);
 		}
+		{
+			// (a map that starts the player on a vehicle: each player gets his own under him, g_target.c)
+			extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
+			G_MissionPlayerVehicle(ent, spawn_origin, spawn_angles);
+		}
 		goto spawn_done;
 	}
 

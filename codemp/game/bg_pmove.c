@@ -26283,7 +26283,13 @@ static void PmoveSingle(pmove_t* pmove)
 			const gentity_t* gEnt = (gentity_t*)pEnt;
 			if (gEnt->client
 				&& !gEnt->client->ps.m_iVehicleNum //vehicle is empty
-				&& gEnt->spawnflags & 2) //SUSPENDED
+				&& (gEnt->spawnflags & 2 //SUSPENDED
+					// (Missions, 2026-12-12: as SP's g_active.cpp - standing on a speeder or an animal = on it; SP's
+					// t2_trip drops the player onto his swoop at the start, MP's landing did not take him at a spawn,
+					// with his weapon still coming up - he stood on the swoop)
+					|| level.gametype == GT_SINGLE_PLAYER && !pm->ps->fd.forceJumpCharge
+					&& (pEnt->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER
+						|| pEnt->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL)))
 			{
 				//it's a vehicle, see if we should get in it
 				//if land on an empty, suspended vehicle, get in it
