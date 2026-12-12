@@ -1159,6 +1159,25 @@ static void CG_SVStringEdLookup(const char* ref, char* out, const int outSize)
 	}
 
 	trap->SE_GetStringTextString(ref, text, sizeof text);
+	if (text[0] == '?' && text[1] == '?' && !Q_stricmpn(ref, "SP_INGAME_", 10))
+	{ // an SP text the SP package lacks (the mission failed reasons JAN, LANDO, WARDEN, LADYLUCK2: "??" under the red
+		// "Mission Failed"): MP's own package has the JKO mission texts as MD_MP_GAME_<name>
+		char mdText[MAX_STRINGED_SV_STRING] = { 0 };
+
+		trap->SE_GetStringTextString(va("MD_MP_GAME_%s", ref + 10), mdText, sizeof mdText);
+		if (mdText[0] && !(mdText[0] == '?' && mdText[1] == '?'))
+		{
+			Q_strncpyz(out, mdText, outSize);
+			return;
+		}
+		if (!Q_stricmpn(ref, "SP_INGAME_MISSIONFAILED_", 24))
+		{
+			// a mission failed reason no package knows (a new map, or a language without MP's texts): leave the line
+			// empty under the red "Mission Failed" instead of "??"
+			out[0] = '\0';
+			return;
+		}
+	}
 	Q_strncpyz(out, text, outSize);
 }
 
