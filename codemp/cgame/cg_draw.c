@@ -11238,6 +11238,46 @@ void CG_CenterPrint(const char* str, const int y, const int char_width)
 }
 
 /*
+=================
+CG_DrawMissionInfoUpdated
+
+Missions (2026-12-12): SP's "New Objective Information" at the top (SP cg_draw.cpp, missionInfo_Updated) after an
+objective was shown, completed or failed, for 10 s or until the datapad opens (cg_servercmds.c CG_MissionObjective_f)
+=================
+*/
+extern int cg_missionInfoUpdatedTime;
+
+static void CG_DrawMissionInfoUpdated(void)
+{
+	char text[256] = { 0 };
+
+	if (!cg_missionInfoUpdatedTime)
+	{
+		return;
+	}
+	if (cg.time < cg_missionInfoUpdatedTime || cg.time - cg_missionInfoUpdatedTime > 10000)
+	{
+		cg_missionInfoUpdatedTime = 0; // time's up, they didn't read it (or a map restart)
+		return;
+	}
+	if (cg.predictedPlayerState.pm_type == PM_DEAD || cg.predictedPlayerState.pm_type == PM_INTERMISSION)
+	{
+		return;
+	}
+	if (!trap->SE_GetStringTextString("MD_MP_GAME_NEW_OBJECTIVE_INFO", text, sizeof text) || !text[0] || text[0] == '?')
+	{
+		trap->SE_GetStringTextString("SP_INGAME_NEW_OBJECTIVE_INFO", text, sizeof text);
+	}
+
+	const float scale = Q_max(cg_textprintscale.value, 0.0f);
+	const int w = CG_Text_Width(text, scale, FONT_MEDIUM);
+	const int h = CG_Text_Height(text, scale, FONT_MEDIUM);
+
+	CG_Text_Paint((SCREEN_WIDTH - w) / 2, 20 + h, scale, colorTable[CT_LTRED1], text, 0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE,
+		FONT_MEDIUM);
+}
+
+/*
 ===================
 CG_DrawCenterString
 ===================
@@ -17974,6 +18014,7 @@ static void CG_Draw2D(void)
 	if (!cg.scoreBoardShowing)
 	{
 		CG_DrawCenterString();
+		CG_DrawMissionInfoUpdated();
 	}
 
 	// always draw chat

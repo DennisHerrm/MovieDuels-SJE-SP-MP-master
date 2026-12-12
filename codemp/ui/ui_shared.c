@@ -5488,6 +5488,7 @@ static const char* g_bindCommands[] = {
 	"+useforce",
 	"automap_button",
 	"automap_toggle",
+	"datapad", // controls menu "Datapad:" - the Missions objective list (cgame "datapad", 2026-12-12)
 	"bow",
 	"centerview",
 	"cg_thirdperson !",
