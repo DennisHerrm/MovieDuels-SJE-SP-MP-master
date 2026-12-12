@@ -3062,6 +3062,7 @@ extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern void AI_DeleteSelfFromGroup(const gentity_t* self);
 extern void AI_GroupMemberKilled(const gentity_t* self);
 extern void Boba_FlyStop(gentity_t* self);
+extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
 extern void Rancor_DropVictim(gentity_t* self);
@@ -3622,6 +3623,10 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		if (self->client->NPC_class == CLASS_BOBAFETT && self->client->ps.eFlags2 & EF2_FLYING)
 		{
 			Boba_FlyStop(self);
+		}
+		else if (self->client->NPC_class == CLASS_ROCKETTROOPER && self->client->ps.eFlags2 & EF2_FLYING)
+		{
+			RT_FlyStop(self); // as SP (jet_fly_stop): shot down, he falls instead of hanging in the air
 		}
 
 		if (self->s.NPC_class == CLASS_RANCOR ||

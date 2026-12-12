@@ -3519,6 +3519,7 @@ int NPC_GetEntsNearBolt(int* radius_ents, const float radius, const int boltInde
 extern qboolean Boba_Flying(const gentity_t* self);
 extern void Boba_FlyStart(gentity_t* self);
 extern void Boba_FlyStop(gentity_t* self);
+extern void RT_FlyStart(gentity_t* self);
 
 qboolean JET_Flying(const gentity_t* self)
 {
@@ -3559,7 +3560,7 @@ void JET_FlyStart(gentity_t* self)
 	}
 	else if (self->client->NPC_class == CLASS_ROCKETTROOPER)
 	{
-		Boba_FlyStart(self);
+		RT_FlyStart(self); // as SP: the rocket trooper's own jets (his sounds, no time limit)
 	}
 }
 

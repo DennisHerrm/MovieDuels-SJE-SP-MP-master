@@ -61,6 +61,7 @@ extern void NPC_GalakMech_Precache(void);
 extern void NPC_GalakMech_Init(gentity_t* ent);
 extern void NPC_Protocol_Precache(void);
 extern void Boba_Precache(void);
+extern void RT_FlyStart(gentity_t* self);
 extern void NPC_Wampa_Precache(void);
 extern void npc_rosh_dark_precache(void);
 gentity_t* NPC_SpawnType(const gentity_t* ent, const char* npc_type, const char* targetname, qboolean isVehicle);
@@ -393,6 +394,22 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
 		ent->client->ps.fd.forcePower = 100;
 		ent->NPC->scriptFlags |= SCF_ALT_FIRE | SCF_NO_GROUPS;
+	}
+	else if (ent->client->NPC_class == CLASS_ROCKETTROOPER)
+	{
+		// as SP: the jetpack jump (NPC_TryJump -> NPC_JumpSound -> JET_FlyStart) takes them off, and the officers
+		// start in the air (MP's SCF_FLY_WITH_JET bit is SCF_IGNORE_ENEMIES, so that SP flag is left out)
+		ent->client->ps.fd.forcePowersKnown |= 1 << FP_LEVITATION;
+		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+		ent->client->ps.fd.forcePower = 100;
+		ent->NPC->scriptFlags |= SCF_NAV_CAN_FLY | SCF_NAV_CAN_JUMP;
+		if (!Q_stricmp("rockettrooper2Officer", ent->NPC_type))
+		{
+			//start in the air
+			RT_FlyStart(ent);
+			NPC_SetMoveGoal(ent, ent->client->ps.origin, 16, qfalse, -1, NULL);
+			VectorCopy(ent->client->ps.origin, ent->pos1);
+		}
 	}
 	if (ent->s.NPC_class == CLASS_VEHICLE && ent->m_pVehicle)
 	{
