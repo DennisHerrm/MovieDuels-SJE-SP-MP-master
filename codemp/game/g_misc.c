@@ -4118,6 +4118,20 @@ static void maglock_die(gentity_t* self, gentity_t* inflictor, gentity_t* attack
 	//	WP_Explode( self );
 }
 
+// A lock the saber breaks (2026-12-12, DH: on ns_hideout the lock could not be destroyed): as SP's (g_misc.cpp
+// maglock_die -> WP_Explode) it unlocks its door, explodes and is gone. maglock_die alone left it on the opened door.
+static void maglock_break(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int mod)
+{
+	vec3_t dir = { 0 };
+
+	maglock_die(self, inflictor, attacker, damage, mod);
+	self->takedamage = qfalse;
+	AngleVectors(self->s.angles, dir, NULL, NULL);
+	G_PlayEffectID(self->genericValue1, self->r.currentOrigin, dir);
+	self->think = G_FreeEntity;
+	self->nextthink = level.time + 50;
+}
+
 void maglock_link(gentity_t* self);
 gentity_t* G_FindDoorTrigger(const gentity_t* ent);
 
@@ -4201,12 +4215,13 @@ void maglock_link(gentity_t* self)
 	self->flags |= FL_SHIELDED; //only damagable by lightsabers
 	self->takedamage = qtrue;
 	self->health = 10;
-	self->die = maglock_die;
+	self->die = maglock_break;
 	//self->fxID = G_EffectIndex( "maglock/explosion" );
 
 	trap->LinkEntity((sharedEntity_t*)self);
 
-	if (!G_SiegeMissionRules()) // SJE (2026-10-16): mission maglocks stay in siege missions in Team FFA
+	// SJE (2026-10-16): mission maglocks stay in siege missions in Team FFA; and in Missions (2026-12-12), as in SP
+	if (!G_SiegeMissionRules() && level.gametype != GT_SINGLE_PLAYER)
 	{// Screw maglocks in non-siege games. Trigger it on map load...
 		maglock_die(self, self, self, 10000, MOD_SABER);
 		trap->Print("Destroyed a siege/sp maglock.\n");
