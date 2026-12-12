@@ -1396,7 +1396,8 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t forcePow
 static int wp_absorb_conversion(const gentity_t* attacked, const int atd_abs_level, const int at_power,
 	const int at_power_level, const int at_force_spent)
 {
-	if (at_power != FP_DRAIN &&
+	if (at_power != FP_LIGHTNING && // as SP's WP_AbsorbConversion and base JKA MP (DH 2026-12-12)
+		at_power != FP_DRAIN &&
 		at_power != FP_GRIP &&
 		at_power != FP_PUSH &&
 		at_power != FP_PULL)
@@ -4227,6 +4228,28 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 			}
 			if (ForcePowerUsableOn(self, traceEnt, FP_LIGHTNING))
 			{
+				// absorb dampens the lightning as in SP's ForceLightningDamage: a quarter or half of it, none at a level
+				// as high as the lightning's. Lightning was missing from what absorb takes here (DH 2026-12-12)
+				const int mod_power_level = wp_absorb_conversion(traceEnt,
+					traceEnt->client->ps.fd.forcePowerLevel[FP_ABSORB], FP_LIGHTNING,
+					self->client->ps.fd.forcePowerLevel[FP_LIGHTNING], 1);
+
+				if (mod_power_level != -1)
+				{
+					if (!mod_power_level)
+					{
+						dmg = 0;
+					}
+					else if (mod_power_level == 1)
+					{
+						dmg = (int)floor((float)dmg / 4.0f);
+					}
+					else if (mod_power_level == 2)
+					{
+						dmg = (int)floor((float)dmg / 2.0f);
+					}
+				}
+
 				const qboolean saber_lightning_blocked = saber_block_lightning(self, traceEnt);
 				const qboolean hand_lightning_blocked = melee_block_lightning(self, traceEnt);
 
