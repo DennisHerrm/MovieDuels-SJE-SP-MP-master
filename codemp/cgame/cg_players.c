@@ -2024,6 +2024,9 @@ static qboolean CG_ScanForExistingClientInfo(clientInfo_t* ci, const int clientN
 	return qfalse;
 }
 
+// when the last player was deferred (cg.time); CG_AutoLoadDeferredPlayers waits a moment from there
+static int cg_deferredSince = 0;
+
 /*
 ======================
 CG_SetDeferredClientInfo
@@ -2538,6 +2541,7 @@ void CG_NewClientInfo(int clientNum, qboolean entities_initialized)
 		{
 			// keep whatever they had if it won't violate team skins
 			CG_SetDeferredClientInfo(&new_info);
+			cg_deferredSince = cg.time;
 		}
 		else
 		{
@@ -2794,6 +2798,38 @@ so deferred players can be loaded
 void CG_LoadDeferredPlayers(void)
 {
 	cgQueueLoad = qtrue;
+}
+
+/*
+======================
+CG_AutoLoadDeferredPlayers
+
+Called each frame. A player who picks another character while the game runs is deferred (cg_deferPlayers) and
+used to stay a copy of somebody else's model until the viewer opened the scoreboard - everybody else kept
+seeing the wrong character. Load them without being asked: a quarter second after the change (so somebody
+flipping through characters loads once) and one player a frame (several changes at once are spread out).
+======================
+*/
+#define DEFERRED_AUTOLOAD_DELAY 250
+
+void CG_AutoLoadDeferredPlayers(void)
+{
+	int i = 0;
+	clientInfo_t* ci = NULL;
+
+	if (cg.time >= cg_deferredSince && cg.time - cg_deferredSince < DEFERRED_AUTOLOAD_DELAY)
+	{
+		return;
+	}
+
+	for (i = 0, ci = cgs.clientinfo; i < cgs.maxclients; i++, ci++)
+	{
+		if (ci->infoValid && ci->deferred)
+		{
+			CG_LoadClientInfo(ci);
+			return;
+		}
+	}
 }
 
 /*
