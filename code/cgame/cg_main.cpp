@@ -899,7 +899,85 @@ int CG_CrosshairPlayer()
 	return cg.crosshairclientNum;
 }
 
+// (DH 2026-12-11) A map can have open space that its compiler wrongly sealed off as "outside the level"
+// (duel_tfu_tie_hangar: the floor north of the broken ship, x 1299-1449 y 499-844, a BSP leaf with area -1). The server
+// sends only the entities seen from the view point, and from there it sees none while the world still draws in full:
+// crates, NPCs and bodies all vanished while the camera or the player was in it. The point the server looks from is
+// moved to the nearest point round it that is in the level and in plain sight of it. Inside a wall (noclip) as before.
+static qboolean CG_PointInLevel(const vec3_t point)
+{
+	return gi.inPVS(point, point);
+}
+
+static void CG_ViewPointInLevel(vec3_t point)
+{
+	static vec3_t last_in = { 0.0f, 0.0f, 0.0f }, last_out = { 0.0f, 0.0f, 0.0f };
+	static qboolean last_moved = qfalse;
+	if (last_moved && VectorCompare(point, last_in))
+	{// asked again for the same point (force sight asks once per entity)
+		VectorCopy(last_out, point);
+		return;
+	}
+	last_moved = qfalse;
+	if (CG_PointInLevel(point) || cgi_CM_PointContents(point, 0) & MASK_SOLID)
+	{
+		return;
+	}
+	static const float ring[] = { 16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 192.0f, 256.0f };
+	static const float dirs[10][3] = {
+		{ 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+		{ 0.707f, 0.707f, 0.0f }, { -0.707f, 0.707f, 0.0f }, { 0.707f, -0.707f, 0.0f }, { -0.707f, -0.707f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } };
+	for (const float radius : ring)
+	{
+		for (const auto& dir : dirs)
+		{
+			vec3_t test;
+			VectorMA(point, radius, dir, test);
+			if (!CG_PointInLevel(test))
+			{
+				continue;
+			}
+			trace_t trace;
+			cgi_CM_BoxTrace(&trace, point, test, vec3_origin, vec3_origin, 0, MASK_SOLID);
+			if (trace.startsolid || trace.fraction < 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(point, last_in);
+			VectorCopy(test, point);
+			VectorCopy(test, last_out);
+			last_moved = qtrue;
+			return;
+		}
+	}
+}
+
+static int CG_GetCameraPosAsIs(vec3_t camerapos);
+
 int CG_GetCameraPos(vec3_t camerapos)
+{
+	if (CG_GetCameraPosAsIs(camerapos))
+	{
+		CG_ViewPointInLevel(camerapos);
+		return 1;
+	}
+	// first person: the server looks from his eye
+	const gentity_t* player = cg_entities[0].gent;
+	if (player && player->client)
+	{
+		VectorCopy(player->client->ps.origin, camerapos);
+		camerapos[2] += player->client->ps.viewheight;
+		if (!CG_PointInLevel(camerapos))
+		{
+			CG_ViewPointInLevel(camerapos);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int CG_GetCameraPosAsIs(vec3_t camerapos)
 {
 	if (in_camera)
 	{

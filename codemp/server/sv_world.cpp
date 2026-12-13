@@ -203,6 +203,51 @@ void SV_UnlinkEntity(sharedEntity_t* g_ent)
 	Com_Printf("WARNING: SV_UnlinkEntity: not found in worldSector\n");
 }
 
+// (DH 2026-12-11) A map can have open space that its compiler wrongly sealed off as "outside the level"
+// (duel_tfu_tie_hangar: the floor north of the broken ship, a BSP leaf with area -1). Seen from there no entity is sent
+// while the world still draws in full, and an entity in it is sent to no one: every player, NPC and crate vanished
+// while he or it was in there. Such a point is moved to the nearest point round it that is in the level and in plain
+// sight of it (for the eye of a snapshot, and for an entity that touches no leaf of the level). Inside a wall (noclip)
+// as before.
+static qboolean SV_PointInLevel(const vec3_t point)
+{
+	const int leafnum = CM_PointLeafnum(point);
+	return static_cast<qboolean>(CM_LeafArea(leafnum) >= 0 && CM_LeafCluster(leafnum) >= 0);
+}
+
+void SV_ViewPointInLevel(vec3_t point)
+{
+	if (SV_PointInLevel(point) || CM_PointContents(point, 0) & MASK_SOLID)
+	{
+		return;
+	}
+	static const float ring[] = { 16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 192.0f, 256.0f };
+	static const float dirs[10][3] = {
+		{ 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+		{ 0.707f, 0.707f, 0.0f }, { -0.707f, 0.707f, 0.0f }, { 0.707f, -0.707f, 0.0f }, { -0.707f, -0.707f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } };
+	for (const float radius : ring)
+	{
+		for (const auto& dir : dirs)
+		{
+			vec3_t test;
+			VectorMA(point, radius, dir, test);
+			if (!SV_PointInLevel(test))
+			{
+				continue;
+			}
+			trace_t trace;
+			CM_BoxTrace(&trace, point, test, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse);
+			if (trace.startsolid || trace.fraction < 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(test, point);
+			return;
+		}
+	}
+}
+
 /*
 ===============
 SV_LinkEntity
@@ -356,6 +401,21 @@ void SV_LinkEntity(sharedEntity_t* g_ent)
 	if (i != num_leafs)
 	{
 		ent->lastCluster = CM_LeafCluster(lastLeaf);
+	}
+
+	// (DH) touching no leaf of the level (space the map wrongly sealed off): take the area round it
+	if (ent->areanum == -1 && ent->numClusters == 0)
+	{
+		vec3_t centre;
+		VectorAdd(g_ent->r.absmin, g_ent->r.absmax, centre);
+		VectorScale(centre, 0.5f, centre);
+		SV_ViewPointInLevel(centre);
+		const int centre_leaf = CM_PointLeafnum(centre);
+		if (CM_LeafArea(centre_leaf) >= 0 && CM_LeafCluster(centre_leaf) >= 0)
+		{
+			ent->areanum = CM_LeafArea(centre_leaf);
+			ent->clusternums[ent->numClusters++] = CM_LeafCluster(centre_leaf);
+		}
 	}
 
 	g_ent->r.linkcount++;
