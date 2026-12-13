@@ -4220,9 +4220,12 @@ LASER TRAP / TRIP MINE
 #define	LT_ACTIVATION_DELAY	1000
 #define	LT_DELAY_TIME		50
 #define LT_SPLASH_DAM_SP	90 // SP's LT_SPLASH_DAM (weapons.h; weapons.dat sets none for the trip mine)
+#define LT_VELOCITY_SP		250.0f // SP's LT_VELOCITY: how fast both kinds are thrown (MP: the proximity mine 512)
+#define PROX_MINE_RADIUS_CHECK	190 // SP's: how close one comes to a proximity mine to set it off (weapons.h)
 
-// the trip mines as SP's (wp_trip_mine.cpp): 90 splash, a tripwire's beam 8 wide that starts up to 32 out from the mine,
-// and it goes off the moment it is tripped (DH 2026-12-12: "wie in SP", in all modes). For missions only:
+// the trip mines as SP's (wp_trip_mine.cpp): 90 splash, a tripwire's beam 2048 long and 8 wide that starts up to 32 out
+// from the mine, and it goes off the moment it is tripped; the proximity mine as SP's (proxMineThinkSP) (DH 2026-12-12 /
+// 13: "wie in SP", in all modes). For missions only:
 // return G_IsMission();
 static qboolean G_TripMineAsSP(void)
 {
@@ -4366,6 +4369,73 @@ static void proxMineThink(gentity_t* ent)
 	}
 }
 
+/*
+The proximity mine (alt fire) as SP's WP_prox_mine_think: a second after it sticks it arms (its warning and its glow),
+then every half second it looks for anyone alive with a client - a player or an NPC - but its owner within 190 of it (to
+the edge of his box), and goes off 200 later; 40 seconds after it was placed it goes off anyway. MP's proxMineThink armed
+it as it stuck, looked every frame from two seconds on for a player only, within 128 of his middle, went off the next
+frame, and lived 30 seconds from sticking. MP's team rule stays outside missions (a team mate sets it off only with
+friendly fire); in missions, as in SP, an ally sets it off too. Its owner gone, it goes off (MP's).
+*/
+static void proxMineThinkSP(gentity_t* ent)
+{
+	const gentity_t* owner = ent->r.ownerNum < ENTITYNUM_WORLD ? &g_entities[ent->r.ownerNum] : NULL;
+	qboolean blow = qfalse;
+
+	if (!(ent->s.eFlags & EF_FIRING))
+	{
+		//arm me
+		G_Sound(ent, CHAN_WEAPON, G_SoundIndex("sound/weapons/laser_trap/warning.wav"));
+		ent->s.eFlags |= EF_FIRING;
+		ent->s.time = -1;
+		ent->s.bolt2 = 1; // (its glow, cg_ents.c)
+	}
+
+	if (ent->genericValue15 < level.time ||
+		!owner ||
+		!owner->inuse ||
+		!owner->client ||
+		owner->client->pers.connected != CON_CONNECTED)
+	{
+		//time to die!
+		blow = qtrue;
+	}
+	else
+	{
+		const int count = G_RadiusList(ent->r.currentOrigin, PROX_MINE_RADIUS_CHECK, ent, qtrue, ent_list);
+
+		for (int i = 0; i < count && !blow; i++)
+		{
+			const gentity_t* other = ent_list[i];
+
+			if (!other->client || other->health <= 0 || other == owner)
+			{
+				continue;
+			}
+			if (other->s.number < MAX_CLIENTS && (other->client->pers.connected != CON_CONNECTED ||
+				other->client->sess.sessionTeam == TEAM_SPECTATOR || other->client->tempSpectate >= level.time))
+			{
+				continue;
+			}
+			if (!G_IsMission() && OnSameTeam(owner, other) && !g_friendlyFire.integer)
+			{
+				continue;
+			}
+			blow = qtrue;
+		}
+	}
+
+	if (blow)
+	{
+		ent->think = laserTrapExplode;
+		ent->nextthink = level.time + 200;
+	}
+	else
+	{
+		ent->nextthink = level.time + 500;
+	}
+}
+
 static void laserTrapThink(gentity_t* ent)
 {
 	vec3_t end = { 0 };
@@ -4384,8 +4454,8 @@ static void laserTrapThink(gentity_t* ent)
 	ent->think = laserTrapThink;
 	ent->nextthink = level.time + FRAMETIME;
 
-	// Find the main impact point
-	VectorMA(ent->s.pos.trBase, 1024, ent->movedir, end);
+	// Find the main impact point (SP's beam reaches 2048)
+	VectorMA(ent->s.pos.trBase, G_TripMineAsSP() ? 2048 : 1024, ent->movedir, end);
 	if (G_TripMineAsSP())
 	{
 		// as SP's laserTrapThink: a box 8 wide from the beam's start (laserTrapStick); a line from the mine let one
@@ -4401,6 +4471,9 @@ static void laserTrapThink(gentity_t* ent)
 	const gentity_t* traceEnt = &g_entities[tr.entityNum];
 
 	ent->s.time = -1; //let all clients know to draw a beam from this guy
+	// and where it ends, for them to draw it no further (cg_ents.c: they drew it on to the next wall, however far; SP's
+	// cgame draws it to here, pos4)
+	VectorCopy(tr.endpos, ent->s.origin2);
 
 	if (traceEnt->client || tr.startsolid)
 	{
@@ -4470,10 +4543,22 @@ void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal)
 	}
 	else
 	{
-		ent->touch = touchLaserTrap;
-		ent->think = proxMineThink; //laserTrapExplode;
-		ent->genericValue15 = level.time + 30000; //auto-explode after 30 seconds.
-		ent->nextthink = level.time + LT_ALT_TIME; // How long 'til she blows
+		if (G_TripMineAsSP())
+		{
+			// as SP's touchLaserTrap: it arms a second after it sticks and lives 40 seconds from when it was placed
+			// (proxMineThinkSP); touching it does nothing (it went off at once, whoever it was)
+			ent->touch = touch_NULL;
+			ent->think = proxMineThinkSP;
+			ent->genericValue15 = (ent->setTime ? ent->setTime : level.time) + 40000;
+			ent->nextthink = level.time + LT_ACTIVATION_DELAY;
+		}
+		else
+		{
+			ent->touch = touchLaserTrap;
+			ent->think = proxMineThink; //laserTrapExplode;
+			ent->genericValue15 = level.time + 30000; //auto-explode after 30 seconds.
+			ent->nextthink = level.time + LT_ALT_TIME; // How long 'til she blows
+		}
 
 		//make it shootable
 		ent->takedamage = qtrue;
@@ -4487,7 +4572,7 @@ void laserTrapStick(gentity_t* ent, vec3_t endpos, vec3_t normal)
 		//so that the owner can blow it up with projectiles
 		ent->r.svFlags |= SVF_OWNERNOTSHARED;
 
-		if (!(ent->s.eFlags & EF_FIRING))
+		if (!G_TripMineAsSP() && !(ent->s.eFlags & EF_FIRING))
 		{
 			//arm me
 			G_Sound(ent, CHAN_WEAPON, G_SoundIndex("sound/weapons/laser_trap/warning.wav"));
@@ -4779,7 +4864,7 @@ static void WP_PlaceLaserTrap(gentity_t* ent, const qboolean alt_fire)
 
 	if (alt_fire == qtrue)
 	{
-		VectorScale(dir, 512.0f, laserTrap->s.pos.trDelta);
+		VectorScale(dir, G_TripMineAsSP() ? LT_VELOCITY_SP : 512.0f, laserTrap->s.pos.trDelta);
 	}
 	else
 	{

@@ -2192,6 +2192,8 @@ void CG_StartMusic(qboolean bForceStart);
 
 void CG_UpdateCvars(void);
 
+extern float cg_fxTraceMax; // (while > 0: how far the effects' traces go, C_Trace - a trip mine's beam, cg_ents.c)
+
 void CG_ApplyWeather(void);
 void CG_WeatherCvarChanged(void);
 void CG_ClothWindZones(void);	// cg_players.c: the map's pushers blow mesh cloth (CS_CLOTH_ZONES, cg_clothFans)
