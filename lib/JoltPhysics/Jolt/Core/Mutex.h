@@ -31,12 +31,12 @@ using std::unique_lock;
 class MutexBase : public NonCopyable
 {
 public:
-					MutexBase()
+	MutexBase()
 	{
 		JPH_PLATFORM_BLUE_MUTEX_INIT(mMutex);
 	}
 
-					~MutexBase()
+	~MutexBase()
 	{
 		JPH_PLATFORM_BLUE_MUTEX_DESTROY(mMutex);
 	}
@@ -64,12 +64,12 @@ private:
 class SharedMutexBase : public NonCopyable
 {
 public:
-					SharedMutexBase()
+	SharedMutexBase()
 	{
 		JPH_PLATFORM_BLUE_RWLOCK_INIT(mRWLock);
 	}
 
-					~SharedMutexBase()
+	~SharedMutexBase()
 	{
 		JPH_PLATFORM_BLUE_RWLOCK_DESTROY(mRWLock);
 	}
@@ -129,7 +129,7 @@ public:
 		if (MutexBase::try_lock())
 		{
 			JPH_IF_ENABLE_ASSERTS(mLockedThreadID.store(std::this_thread::get_id(), std::memory_order_relaxed);)
-			return true;
+				return true;
 		}
 		return false;
 	}
@@ -148,7 +148,7 @@ public:
 	{
 		JPH_ASSERT(mLockedThreadID.load(std::memory_order_relaxed) == std::this_thread::get_id());
 		JPH_IF_ENABLE_ASSERTS(mLockedThreadID.store(thread::id(), std::memory_order_relaxed);)
-		MutexBase::unlock();
+			MutexBase::unlock();
 	}
 
 #ifdef JPH_ENABLE_ASSERTS
@@ -159,7 +159,7 @@ public:
 #endif // JPH_ENABLE_ASSERTS
 
 private:
-	JPH_IF_ENABLE_ASSERTS(atomic<thread::id> mLockedThreadID { };)
+	JPH_IF_ENABLE_ASSERTS(atomic<thread::id> mLockedThreadID{};)
 };
 
 /// Very simple wrapper around SharedMutexBase which tracks lock contention in the profiler
@@ -173,7 +173,7 @@ public:
 		if (SharedMutexBase::try_lock())
 		{
 			JPH_IF_ENABLE_ASSERTS(mLockedThreadID.store(std::this_thread::get_id(), std::memory_order_relaxed);)
-			return true;
+				return true;
 		}
 		return false;
 	}
@@ -192,7 +192,7 @@ public:
 	{
 		JPH_ASSERT(mLockedThreadID.load(std::memory_order_relaxed) == std::this_thread::get_id());
 		JPH_IF_ENABLE_ASSERTS(mLockedThreadID.store(thread::id(), std::memory_order_relaxed);)
-		SharedMutexBase::unlock();
+			SharedMutexBase::unlock();
 	}
 
 #ifdef JPH_ENABLE_ASSERTS
@@ -212,7 +212,7 @@ public:
 	}
 
 private:
-	JPH_IF_ENABLE_ASSERTS(atomic<thread::id> mLockedThreadID { };)
+	JPH_IF_ENABLE_ASSERTS(atomic<thread::id> mLockedThreadID{};)
 };
 
 #else

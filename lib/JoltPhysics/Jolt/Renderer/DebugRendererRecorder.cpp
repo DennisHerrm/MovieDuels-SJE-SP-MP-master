@@ -24,7 +24,7 @@ void DebugRendererRecorder::DrawTriangle(RVec3Arg inV1, RVec3Arg inV2, RVec3Arg 
 	mCurrentFrame.mTriangles.push_back({ inV1, inV2, inV3, inColor, inCastShadow });
 }
 
-DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Triangle *inTriangles, int inTriangleCount)
+DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount)
 {
 	if (inTriangles == nullptr || inTriangleCount == 0)
 		return new BatchImpl(0);
@@ -42,7 +42,7 @@ DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Triangle *
 	return new BatchImpl(batch_id);
 }
 
-DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Vertex *inVertices, int inVertexCount, const uint32 *inIndices, int inIndexCount)
+DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Vertex* inVertices, int inVertexCount, const uint32* inIndices, int inIndexCount)
 {
 	if (inVertices == nullptr || inVertexCount == 0 || inIndices == nullptr || inIndexCount == 0)
 		return new BatchImpl(0);
@@ -62,12 +62,12 @@ DebugRenderer::Batch DebugRendererRecorder::CreateTriangleBatch(const Vertex *in
 	return new BatchImpl(batch_id);
 }
 
-void DebugRendererRecorder::DrawGeometry(RMat44Arg inModelMatrix, const AABox &inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef &inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode)
+void DebugRendererRecorder::DrawGeometry(RMat44Arg inModelMatrix, const AABox& inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef& inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode)
 {
 	lock_guard lock(mMutex);
 
 	// See if this geometry was used before
-	uint32 &geometry_id = mGeometries[inGeometry];
+	uint32& geometry_id = mGeometries[inGeometry];
 	if (geometry_id == 0)
 	{
 		mStream.Write(ECommand::CreateGeometry);
@@ -83,17 +83,17 @@ void DebugRendererRecorder::DrawGeometry(RMat44Arg inModelMatrix, const AABox &i
 
 		// Save the LODs
 		mStream.Write((uint32)inGeometry->mLODs.size());
-		for (const LOD & lod : inGeometry->mLODs)
+		for (const LOD& lod : inGeometry->mLODs)
 		{
 			mStream.Write(lod.mDistance);
-			mStream.Write(static_cast<const BatchImpl *>(lod.mTriangleBatch.GetPtr())->mID);
+			mStream.Write(static_cast<const BatchImpl*>(lod.mTriangleBatch.GetPtr())->mID);
 		}
 	}
 
 	mCurrentFrame.mGeometries.push_back({ inModelMatrix, inModelColor, geometry_id, inCullMode, inCastShadow, inDrawMode });
 }
 
-void DebugRendererRecorder::DrawText3D(RVec3Arg inPosition, const string_view &inString, ColorArg inColor, float inHeight)
+void DebugRendererRecorder::DrawText3D(RVec3Arg inPosition, const string_view& inString, ColorArg inColor, float inHeight)
 {
 	lock_guard lock(mMutex);
 
@@ -108,7 +108,7 @@ void DebugRendererRecorder::EndFrame()
 
 	// Write all lines
 	mStream.Write((uint32)mCurrentFrame.mLines.size());
-	for (const LineBlob &line : mCurrentFrame.mLines)
+	for (const LineBlob& line : mCurrentFrame.mLines)
 	{
 		mStream.Write(line.mFrom);
 		mStream.Write(line.mTo);
@@ -118,7 +118,7 @@ void DebugRendererRecorder::EndFrame()
 
 	// Write all triangles
 	mStream.Write((uint32)mCurrentFrame.mTriangles.size());
-	for (const TriangleBlob &triangle : mCurrentFrame.mTriangles)
+	for (const TriangleBlob& triangle : mCurrentFrame.mTriangles)
 	{
 		mStream.Write(triangle.mV1);
 		mStream.Write(triangle.mV2);
@@ -130,7 +130,7 @@ void DebugRendererRecorder::EndFrame()
 
 	// Write all texts
 	mStream.Write((uint32)mCurrentFrame.mTexts.size());
-	for (const TextBlob &text : mCurrentFrame.mTexts)
+	for (const TextBlob& text : mCurrentFrame.mTexts)
 	{
 		mStream.Write(text.mPosition);
 		mStream.Write(text.mString);
@@ -141,7 +141,7 @@ void DebugRendererRecorder::EndFrame()
 
 	// Write all geometries
 	mStream.Write((uint32)mCurrentFrame.mGeometries.size());
-	for (const GeometryBlob &geom : mCurrentFrame.mGeometries)
+	for (const GeometryBlob& geom : mCurrentFrame.mGeometries)
 	{
 		mStream.Write(geom.mModelMatrix);
 		mStream.Write(geom.mModelColor);

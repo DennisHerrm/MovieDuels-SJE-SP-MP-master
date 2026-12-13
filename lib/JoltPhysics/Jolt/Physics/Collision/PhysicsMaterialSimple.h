@@ -15,19 +15,19 @@ class JPH_EXPORT PhysicsMaterialSimple : public PhysicsMaterial
 
 public:
 	/// Constructor
-											PhysicsMaterialSimple() = default;
-											PhysicsMaterialSimple(const string_view &inName, ColorArg inColor) : mDebugName(inName), mDebugColor(inColor) { }
+	PhysicsMaterialSimple() = default;
+	PhysicsMaterialSimple(const string_view& inName, ColorArg inColor) : mDebugName(inName), mDebugColor(inColor) {}
 
 	// Properties
-	virtual const char *					GetDebugName() const override		{ return mDebugName.c_str(); }
-	virtual Color							GetDebugColor() const override		{ return mDebugColor; }
+	virtual const char* GetDebugName() const override { return mDebugName.c_str(); }
+	virtual Color							GetDebugColor() const override { return mDebugColor; }
 
 	// See: PhysicsMaterial::SaveBinaryState
-	virtual void							SaveBinaryState(StreamOut &inStream) const override;
+	virtual void							SaveBinaryState(StreamOut& inStream) const override;
 
 protected:
 	// See: PhysicsMaterial::RestoreBinaryState
-	virtual void							RestoreBinaryState(StreamIn &inStream) override;
+	virtual void							RestoreBinaryState(StreamIn& inStream) override;
 
 private:
 	String									mDebugName;							///< Name of the material, used for debugging purposes

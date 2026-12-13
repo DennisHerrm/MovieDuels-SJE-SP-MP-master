@@ -9,11 +9,10 @@
 JPH_NAMESPACE_BEGIN
 
 /// @cond INTERNAL
-PhysicsUpdateContext::PhysicsUpdateContext(TempAllocator &inTempAllocator) :
+PhysicsUpdateContext::PhysicsUpdateContext(TempAllocator& inTempAllocator) :
 	mTempAllocator(&inTempAllocator),
 	mSteps(inTempAllocator)
-{
-}
+{}
 
 PhysicsUpdateContext::~PhysicsUpdateContext()
 {

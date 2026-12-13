@@ -33,7 +33,7 @@ public:
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
 	/// @param outEffectiveMass On return, this contains the new effective mass K^-1
-	JPH_INLINE void				CalculateSpringPropertiesWithStiffnessAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inStiffness, float inDamping, float &outEffectiveMass)
+	JPH_INLINE void				CalculateSpringPropertiesWithStiffnessAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inStiffness, float inDamping, float& outEffectiveMass)
 	{
 		JPH_ASSERT(inStiffness > 0.0f || inDamping > 0.0f);
 
@@ -95,7 +95,7 @@ public:
 	///	@param inFrequency Oscillation frequency (Hz).
 	///	@param inDamping Damping factor (0 = no damping, 1 = critical damping).
 	/// @param outEffectiveMass On return, this contains the new effective mass K^-1
-	JPH_INLINE void				CalculateSpringPropertiesWithFrequencyAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inFrequency, float inDamping, float &outEffectiveMass)
+	JPH_INLINE void				CalculateSpringPropertiesWithFrequencyAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inFrequency, float inDamping, float& outEffectiveMass)
 	{
 		JPH_ASSERT(inFrequency > 0.0f);
 
@@ -120,14 +120,14 @@ public:
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
 	/// @param outEffectiveMass On return, this contains the new effective mass K^-1
-	JPH_INLINE void				CalculateSpringPropertiesWithMassNormalizedStiffnessAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inStiffness, float inDamping, float &outEffectiveMass)
+	JPH_INLINE void				CalculateSpringPropertiesWithMassNormalizedStiffnessAndDamping(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, float inStiffness, float inDamping, float& outEffectiveMass)
 	{
 		CalculateSpringPropertiesWithStiffnessAndDamping(inDeltaTime, inInvEffectiveMass, inBias, inC, inStiffness / inInvEffectiveMass, inDamping / inInvEffectiveMass, outEffectiveMass);
 	}
 
 	/// Calculate spring properties based on SpringSettings object.
 	/// Assumes the spring has either stiffness or damping.
-	JPH_INLINE void				CalculateSpringPropertiesWithSettings(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, const SpringSettings &inSpringSettings, float &outEffectiveMass)
+	JPH_INLINE void				CalculateSpringPropertiesWithSettings(float inDeltaTime, float inInvEffectiveMass, float inBias, float inC, const SpringSettings& inSpringSettings, float& outEffectiveMass)
 	{
 		switch (inSpringSettings.mMode)
 		{
@@ -178,8 +178,8 @@ public:
 	}
 
 private:
-	float						mBias  = 0.0f;
-	float						mSoftness  = 0.0f;
+	float						mBias = 0.0f;
+	float						mSoftness = 0.0f;
 };
 
 JPH_NAMESPACE_END

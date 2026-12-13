@@ -9,28 +9,24 @@
 JPH_NAMESPACE_BEGIN
 
 DMat44::DMat44(Vec4Arg inC1, Vec4Arg inC2, Vec4Arg inC3, DVec3Arg inC4) :
-	mCol { inC1, inC2, inC3 },
+	mCol{ inC1, inC2, inC3 },
 	mCol3(inC4)
-{
-}
+{}
 
 DMat44::DMat44(Type inC1, Type inC2, Type inC3, DTypeArg inC4) :
-	mCol { inC1, inC2, inC3 },
+	mCol{ inC1, inC2, inC3 },
 	mCol3(inC4)
-{
-}
+{}
 
 DMat44::DMat44(Mat44Arg inM) :
-	mCol { inM.GetColumn4(0), inM.GetColumn4(1), inM.GetColumn4(2) },
+	mCol{ inM.GetColumn4(0), inM.GetColumn4(1), inM.GetColumn4(2) },
 	mCol3(inM.GetTranslation())
-{
-}
+{}
 
 DMat44::DMat44(Mat44Arg inRot, DVec3Arg inT) :
-	mCol { inRot.GetColumn4(0), inRot.GetColumn4(1), inRot.GetColumn4(2) },
+	mCol{ inRot.GetColumn4(0), inRot.GetColumn4(1), inRot.GetColumn4(2) },
 	mCol3(inT)
-{
-}
+{}
 
 DMat44 DMat44::sZero()
 {
@@ -328,7 +324,7 @@ DMat44 DMat44::operator * (DMat44Arg inM) const
 
 	for (int i = 0; i < 3; ++i)
 	{
-		const float *col_i = inM.mCol[i].mF32;
+		const float* col_i = inM.mCol[i].mF32;
 		const vfloat32m1_t v0 = __riscv_vfmv_v_f_f32m1(col_i[0], 4);
 		const vfloat32m1_t v1 = __riscv_vfmv_v_f_f32m1(col_i[1], 4);
 		const vfloat32m1_t v2 = __riscv_vfmv_v_f_f32m1(col_i[2], 4);

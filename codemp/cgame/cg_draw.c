@@ -12198,7 +12198,7 @@ static qboolean CG_TargetLockValid(const int num)
 			//missions (2026-12-12: enemies only): every player and bot is a team mate
 			return qfalse;
 		}
-		if (cgs.gametype == GT_POWERDUEL && ci->duelTeam == cgs.clientinfo[me].duelTeam)
+		if (cgs.gametype == GT_POWERDUEL && me >= 0 && me < MAX_CLIENTS && ci->duelTeam == cgs.clientinfo[me].duelTeam)
 		{
 			//power duel partner
 			return qfalse;
@@ -12537,7 +12537,7 @@ static qboolean CG_VehicleLockEnemy(const int num, const centity_t* fallback)
 			//missions: every player and bot is a team mate
 			return qfalse;
 		}
-		if (cgs.gametype == GT_POWERDUEL && ci->duelTeam == cgs.clientinfo[me].duelTeam)
+		if (cgs.gametype == GT_POWERDUEL && me >= 0 && me < MAX_CLIENTS && ci->duelTeam == cgs.clientinfo[me].duelTeam)
 		{
 			//power duel partner
 			return qfalse;

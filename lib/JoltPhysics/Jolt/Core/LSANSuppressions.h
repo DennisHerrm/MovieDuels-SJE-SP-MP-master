@@ -10,8 +10,8 @@ JPH_SUPPRESS_WARNING_PUSH
 JPH_CLANG_SUPPRESS_WARNING("-Wreserved-identifier")
 
 // Suppress ASAN leak detection for the Vulkan driver
-extern "C" const char *__lsan_default_suppressions();
-extern "C" const char *__lsan_default_suppressions()
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions()
 {
 	return "leak:libvulkan";
 }

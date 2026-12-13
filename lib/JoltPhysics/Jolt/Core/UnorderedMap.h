@@ -15,7 +15,7 @@ class UnorderedMapDetail
 {
 public:
 	/// Get key from key value pair
-	static const Key &			sGetKey(const std::pair<Key, Value> &inKeyValue)
+	static const Key& sGetKey(const std::pair<Key, Value>& inKeyValue)
 	{
 		return inKeyValue.first;
 	}
@@ -37,18 +37,18 @@ public:
 	using const_iterator = typename Base::const_iterator;
 	using value_type = typename Base::value_type;
 
-	Value &						operator [] (const Key &inKey)
+	Value& operator [] (const Key& inKey)
 	{
 		size_type index;
 		bool inserted = this->InsertKey(inKey, index);
-		value_type &key_value = this->GetElement(index);
+		value_type& key_value = this->GetElement(index);
 		if (inserted)
 			new (&key_value) value_type(inKey, Value());
 		return key_value.second;
 	}
 
 	template<class... Args>
-	std::pair<iterator, bool>	try_emplace(const Key &inKey, Args &&...inArgs)
+	std::pair<iterator, bool>	try_emplace(const Key& inKey, Args &&...inArgs)
 	{
 		size_type index;
 		bool inserted = this->InsertKey(inKey, index);
@@ -58,7 +58,7 @@ public:
 	}
 
 	template<class... Args>
-	std::pair<iterator, bool>	try_emplace(Key &&inKey, Args &&...inArgs)
+	std::pair<iterator, bool>	try_emplace(Key&& inKey, Args &&...inArgs)
 	{
 		size_type index;
 		bool inserted = this->InsertKey(inKey, index);
@@ -71,7 +71,7 @@ public:
 	using Base::find;
 
 	/// Non-const version of find
-	iterator					find(const Key &inKey)
+	iterator					find(const Key& inKey)
 	{
 		const_iterator it = Base::find(inKey);
 		return iterator(this, it.mIndex);

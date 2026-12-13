@@ -9,9 +9,9 @@
 
 JPH_NAMESPACE_BEGIN
 
-void HairShaders::Init(ComputeSystem *inComputeSystem)
+void HairShaders::Init(ComputeSystem* inComputeSystem)
 {
-	auto get = [](const ComputeShaderResult &inResult) { return inResult.IsValid()? inResult.Get() : nullptr; };
+	auto get = [](const ComputeShaderResult& inResult) { return inResult.IsValid() ? inResult.Get() : nullptr; };
 
 	mTeleportCS = get(inComputeSystem->CreateComputeShader("HairTeleport", cHairPerVertexBatch));
 	mApplyDeltaTransformCS = get(inComputeSystem->CreateComputeShader("HairApplyDeltaTransform", cHairPerVertexBatch));

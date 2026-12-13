@@ -18,58 +18,58 @@ JPH_NAMESPACE_BEGIN
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings, mSimVertices)
-	JPH_ADD_ATTRIBUTE(HairSettings, mSimStrands)
-	JPH_ADD_ATTRIBUTE(HairSettings, mRenderVertices)
-	JPH_ADD_ATTRIBUTE(HairSettings, mRenderStrands)
-	JPH_ADD_ATTRIBUTE(HairSettings, mScalpVertices)
-	JPH_ADD_ATTRIBUTE(HairSettings, mScalpTriangles)
-	JPH_ADD_ATTRIBUTE(HairSettings, mScalpInverseBindPose)
-	JPH_ADD_ATTRIBUTE(HairSettings, mScalpSkinWeights)
-	JPH_ADD_ATTRIBUTE(HairSettings, mScalpNumSkinWeightsPerVertex)
-	JPH_ADD_ATTRIBUTE(HairSettings, mNumIterationsPerSecond)
-	JPH_ADD_ATTRIBUTE(HairSettings, mMaxDeltaTime)
-	JPH_ADD_ATTRIBUTE(HairSettings, mGridSize)
-	JPH_ADD_ATTRIBUTE(HairSettings, mSimulationBoundsPadding)
-	JPH_ADD_ATTRIBUTE(HairSettings, mInitialGravity)
-	JPH_ADD_ATTRIBUTE(HairSettings, mMaterials)
+		JPH_ADD_ATTRIBUTE(HairSettings, mSimStrands)
+		JPH_ADD_ATTRIBUTE(HairSettings, mRenderVertices)
+		JPH_ADD_ATTRIBUTE(HairSettings, mRenderStrands)
+		JPH_ADD_ATTRIBUTE(HairSettings, mScalpVertices)
+		JPH_ADD_ATTRIBUTE(HairSettings, mScalpTriangles)
+		JPH_ADD_ATTRIBUTE(HairSettings, mScalpInverseBindPose)
+		JPH_ADD_ATTRIBUTE(HairSettings, mScalpSkinWeights)
+		JPH_ADD_ATTRIBUTE(HairSettings, mScalpNumSkinWeightsPerVertex)
+		JPH_ADD_ATTRIBUTE(HairSettings, mNumIterationsPerSecond)
+		JPH_ADD_ATTRIBUTE(HairSettings, mMaxDeltaTime)
+		JPH_ADD_ATTRIBUTE(HairSettings, mGridSize)
+		JPH_ADD_ATTRIBUTE(HairSettings, mSimulationBoundsPadding)
+		JPH_ADD_ATTRIBUTE(HairSettings, mInitialGravity)
+		JPH_ADD_ATTRIBUTE(HairSettings, mMaterials)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SkinWeight)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::SkinWeight, mJointIdx)
-	JPH_ADD_ATTRIBUTE(HairSettings::SkinWeight, mWeight)
+		JPH_ADD_ATTRIBUTE(HairSettings::SkinWeight, mWeight)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SkinPoint)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::SkinPoint, mTriangleIndex)
-	JPH_ADD_ATTRIBUTE(HairSettings::SkinPoint, mU)
-	JPH_ADD_ATTRIBUTE(HairSettings::SkinPoint, mV)
+		JPH_ADD_ATTRIBUTE(HairSettings::SkinPoint, mU)
+		JPH_ADD_ATTRIBUTE(HairSettings::SkinPoint, mV)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SVertexInfluence)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::SVertexInfluence, mVertexIndex)
-	JPH_ADD_ATTRIBUTE(HairSettings::SVertexInfluence, mRelativePosition)
-	JPH_ADD_ATTRIBUTE(HairSettings::SVertexInfluence, mWeight)
+		JPH_ADD_ATTRIBUTE(HairSettings::SVertexInfluence, mRelativePosition)
+		JPH_ADD_ATTRIBUTE(HairSettings::SVertexInfluence, mWeight)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::RVertex)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::RVertex, mPosition)
-	JPH_ADD_ATTRIBUTE(HairSettings::RVertex, mInfluences)
+		JPH_ADD_ATTRIBUTE(HairSettings::RVertex, mInfluences)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SVertex)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::SVertex, mPosition)
-	JPH_ADD_ATTRIBUTE(HairSettings::SVertex, mInvMass)
+		JPH_ADD_ATTRIBUTE(HairSettings::SVertex, mInvMass)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::RStrand)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::RStrand, mStartVtx)
-	JPH_ADD_ATTRIBUTE(HairSettings::RStrand, mEndVtx)
+		JPH_ADD_ATTRIBUTE(HairSettings::RStrand, mEndVtx)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SStrand)
@@ -82,36 +82,36 @@ JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::SStrand)
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::Gradient)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMin)
-	JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMax)
-	JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMinFraction)
-	JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMaxFraction)
+		JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMax)
+		JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMinFraction)
+		JPH_ADD_ATTRIBUTE(HairSettings::Gradient, mMaxFraction)
 }
 
 JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(HairSettings::Material)
 {
 	JPH_ADD_ATTRIBUTE(HairSettings::Material, mEnableCollision)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mEnableLRA)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mLinearDamping)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mAngularDamping)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mMaxLinearVelocity)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mMaxAngularVelocity)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mGravityFactor)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mFriction)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mBendCompliance)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mBendComplianceMultiplier)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mStretchCompliance)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mInertiaMultiplier)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mHairRadius)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mWorldTransformInfluence)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mGridVelocityFactor)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mGridDensityForceFactor)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mGlobalPose)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mSkinGlobalPose)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mSimulationStrandsFraction)
-	JPH_ADD_ATTRIBUTE(HairSettings::Material, mGravityPreloadFactor)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mEnableLRA)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mLinearDamping)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mAngularDamping)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mMaxLinearVelocity)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mMaxAngularVelocity)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mGravityFactor)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mFriction)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mBendCompliance)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mBendComplianceMultiplier)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mStretchCompliance)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mInertiaMultiplier)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mHairRadius)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mWorldTransformInfluence)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mGridVelocityFactor)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mGridDensityForceFactor)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mGlobalPose)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mSkinGlobalPose)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mSimulationStrandsFraction)
+		JPH_ADD_ATTRIBUTE(HairSettings::Material, mGravityPreloadFactor)
 }
 
-void HairSettings::Gradient::SaveBinaryState(StreamOut &inStream) const
+void HairSettings::Gradient::SaveBinaryState(StreamOut& inStream) const
 {
 	inStream.Write(mMin);
 	inStream.Write(mMax);
@@ -119,7 +119,7 @@ void HairSettings::Gradient::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mMaxFraction);
 }
 
-void HairSettings::Gradient::RestoreBinaryState(StreamIn &inStream)
+void HairSettings::Gradient::RestoreBinaryState(StreamIn& inStream)
 {
 	inStream.Read(mMin);
 	inStream.Read(mMax);
@@ -127,7 +127,7 @@ void HairSettings::Gradient::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mMaxFraction);
 }
 
-void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertices, const Array<SStrand> &inStrands)
+void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex>& inVertices, const Array<SStrand>& inStrands)
 {
 	// Copy original strands to render strands
 	mRenderVertices.resize(inVertices.size());
@@ -146,7 +146,7 @@ void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertic
 	// Order on material index
 	QuickSort(indices_shuffle.begin(), indices_shuffle.end(), [&inStrands](uint inLHS, uint inRHS) {
 		return inStrands[inLHS].mMaterialIndex < inStrands[inRHS].mMaterialIndex;
-	});
+		});
 
 	// Loop over all materials
 	Array<uint>::iterator begin_material = indices_shuffle.begin();
@@ -169,7 +169,7 @@ void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertic
 		for (Array<uint>::const_iterator idx = begin_material; idx < end_simulation; ++idx)
 		{
 			// Add simulation strand
-			const HairSettings::SStrand &sim_strand = inStrands[*idx];
+			const HairSettings::SStrand& sim_strand = inStrands[*idx];
 			mSimStrands.push_back(HairSettings::SStrand((uint32)mSimVertices.size(), (uint32)mSimVertices.size() + sim_strand.VertexCount(), sim_strand.mMaterialIndex));
 
 			for (uint32 v = sim_strand.mStartVtx; v < sim_strand.mEndVtx; ++v)
@@ -185,12 +185,12 @@ void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertic
 		// Get influences for remaining strands
 		for (Array<uint>::const_iterator idx = end_simulation; idx < end_material; ++idx)
 		{
-			const HairSettings::SStrand &render_strand = inStrands[*idx];
+			const HairSettings::SStrand& render_strand = inStrands[*idx];
 
 			// Find closest simulation strand
 			float closest_d_sq = FLT_MAX;
 			uint closest_strand_idx = 0;
-			for (const HairSettings::SStrand &sim_strand : mSimStrands)
+			for (const HairSettings::SStrand& sim_strand : mSimStrands)
 				if (sim_strand.mMaterialIndex == render_strand.mMaterialIndex)
 				{
 					// Get the first 2 vertices of the simulation strand
@@ -238,12 +238,12 @@ void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertic
 						closest_strand_idx = uint(&sim_strand - mSimStrands.data());
 					}
 				}
-			const HairSettings::SStrand &closest_strand = mSimStrands[closest_strand_idx];
+			const HairSettings::SStrand& closest_strand = mSimStrands[closest_strand_idx];
 
 			// Link render vertices to simulation vertices
 			for (uint32 v = render_strand.mStartVtx; v < render_strand.mEndVtx; ++v)
 			{
-				HairSettings::RVertex &rv = mRenderVertices[v];
+				HairSettings::RVertex& rv = mRenderVertices[v];
 
 				// Find closest simulated vertex
 				closest_d_sq = FLT_MAX;
@@ -264,14 +264,14 @@ void HairSettings::InitRenderAndSimulationStrands(const Array<SVertex> &inVertic
 	}
 }
 
-void HairSettings::sResample(Array<SVertex> &ioVertices, Array<SStrand> &ioStrands, uint32 inNumVerticesPerStrand)
+void HairSettings::sResample(Array<SVertex>& ioVertices, Array<SStrand>& ioStrands, uint32 inNumVerticesPerStrand)
 {
 	Array<SVertex> vertices;
 	ioVertices.swap(vertices);
 	Array<SStrand> strands;
 	ioStrands.swap(strands);
 
-	for (const SStrand &strand : strands)
+	for (const SStrand& strand : strands)
 	{
 		// Determine output strand
 		SStrand out_strand;
@@ -288,8 +288,8 @@ void HairSettings::sResample(Array<SVertex> &ioVertices, Array<SStrand> &ioStran
 
 		// Resample the strand
 		float cur_length = 0.0f;
-		const SVertex *v0 = &vertices[strand.mStartVtx];
-		const SVertex *v1 = &vertices[strand.mStartVtx + 1];
+		const SVertex* v0 = &vertices[strand.mStartVtx];
+		const SVertex* v1 = &vertices[strand.mStartVtx + 1];
 		float segment_length = (Vec3(v1->mPosition) - Vec3(v0->mPosition)).Length();
 		for (uint32 resampled_point = 1; resampled_point < inNumVerticesPerStrand - 1; ++resampled_point)
 		{
@@ -307,7 +307,7 @@ void HairSettings::sResample(Array<SVertex> &ioVertices, Array<SStrand> &ioStran
 			SVertex out_v = *v0;
 			float fraction = (desired_len - cur_length) / segment_length;
 			(Vec3(v0->mPosition) + (Vec3(v1->mPosition) - Vec3(v0->mPosition)) * fraction).StoreFloat3(&out_v.mPosition);
-			out_v.mInvMass = v0->mInvMass + (v1->mInvMass - v0->mInvMass) * fraction < 0.5f? 0.0f : 1.0f;
+			out_v.mInvMass = v0->mInvMass + (v1->mInvMass - v0->mInvMass) * fraction < 0.5f ? 0.0f : 1.0f;
 			ioVertices.push_back(out_v);
 		}
 
@@ -318,17 +318,17 @@ void HairSettings::sResample(Array<SVertex> &ioVertices, Array<SStrand> &ioStran
 	}
 }
 
-static void sHairSettingsFindClosestTriangle(Vec3Arg inPoint, const AABBTreeBuilder &inBuilder, const AABBTreeBuilder::Node *inNode, Array<Float3> &inScalpVertices, float &ioClosestDistSq, HairSettings::SkinPoint &outSkinPoint)
+static void sHairSettingsFindClosestTriangle(Vec3Arg inPoint, const AABBTreeBuilder& inBuilder, const AABBTreeBuilder::Node* inNode, Array<Float3>& inScalpVertices, float& ioClosestDistSq, HairSettings::SkinPoint& outSkinPoint)
 {
 	if (inNode->HasChildren())
 	{
 		// Get children
-		const AABBTreeBuilder::Node *child0 = inNode->GetChild(0, inBuilder.GetNodes());
-		const AABBTreeBuilder::Node *child1 = inNode->GetChild(1, inBuilder.GetNodes());
+		const AABBTreeBuilder::Node* child0 = inNode->GetChild(0, inBuilder.GetNodes());
+		const AABBTreeBuilder::Node* child1 = inNode->GetChild(1, inBuilder.GetNodes());
 
 		// Order so that the first one is closest
-		float dist_sq0 = child0 != nullptr? child0->mBounds.GetSqDistanceTo(inPoint) : FLT_MAX;
-		float dist_sq1 = child1 != nullptr? child1->mBounds.GetSqDistanceTo(inPoint) : FLT_MAX;
+		float dist_sq0 = child0 != nullptr ? child0->mBounds.GetSqDistanceTo(inPoint) : FLT_MAX;
+		float dist_sq1 = child1 != nullptr ? child1->mBounds.GetSqDistanceTo(inPoint) : FLT_MAX;
 		if (dist_sq1 < dist_sq0)
 		{
 			std::swap(child0, child1);
@@ -344,7 +344,7 @@ static void sHairSettingsFindClosestTriangle(Vec3Arg inPoint, const AABBTreeBuil
 	else
 	{
 		// Loop over the triangles
-		for (const IndexedTriangle *t = inBuilder.GetTriangles().data() + inNode->mTrianglesBegin, *t_end = t + inNode->mNumTriangles; t < t_end; ++t)
+		for (const IndexedTriangle* t = inBuilder.GetTriangles().data() + inNode->mTrianglesBegin, *t_end = t + inNode->mNumTriangles; t < t_end; ++t)
 		{
 			Vec3 v0 = Vec3(inScalpVertices[t->mIdx[0]]) - inPoint;
 			Vec3 v1 = Vec3(inScalpVertices[t->mIdx[1]]) - inPoint;
@@ -367,7 +367,7 @@ static void sHairSettingsFindClosestTriangle(Vec3Arg inPoint, const AABBTreeBuil
 	}
 }
 
-void HairSettings::Init(float &outMaxDistSqHairToScalp)
+void HairSettings::Init(float& outMaxDistSqHairToScalp)
 {
 	outMaxDistSqHairToScalp = 0.0f;
 
@@ -376,15 +376,15 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 		// Build a tree for all scalp triangles
 		IndexedTriangleList triangles;
 		triangles.reserve(mScalpTriangles.size());
-		for (const IndexedTriangleNoMaterial &t : mScalpTriangles)
+		for (const IndexedTriangleNoMaterial& t : mScalpTriangles)
 			triangles.push_back(IndexedTriangle(t.mIdx[0], t.mIdx[1], t.mIdx[2], uint32(&t - mScalpTriangles.data())));
 		TriangleSplitterBinning splitter(mScalpVertices, triangles);
 		AABBTreeBuilder builder(splitter, 8);
 		AABBTreeBuilderStats builder_stats;
-		const AABBTreeBuilder::Node *root = builder.Build(builder_stats);
+		const AABBTreeBuilder::Node* root = builder.Build(builder_stats);
 
 		mSkinPoints.reserve(mSimStrands.size());
-		for (const SStrand &strand : mSimStrands)
+		for (const SStrand& strand : mSimStrands)
 		{
 			SkinPoint sp;
 			sp.mTriangleIndex = 0;
@@ -401,7 +401,7 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 
 			// Project root to the triangle as we will during simulation.
 			// This ensures that we calculate the Bishop frame for the root correctly.
-			const IndexedTriangleNoMaterial &t = mScalpTriangles[sp.mTriangleIndex];
+			const IndexedTriangleNoMaterial& t = mScalpTriangles[sp.mTriangleIndex];
 			Vec3 v0 = Vec3(mScalpVertices[t.mIdx[0]]);
 			Vec3 v1 = Vec3(mScalpVertices[t.mIdx[1]]);
 			Vec3 v2 = Vec3(mScalpVertices[t.mIdx[2]]);
@@ -418,7 +418,7 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 	Array<Vec3> g;
 	Array<Quat> bishop;
 	mMaxVerticesPerStrand = 0;
-	for (const SStrand &strand : mSimStrands)
+	for (const SStrand& strand : mSimStrands)
 	{
 		// Calculate max number of vertices per strand
 		uint32 vertex_count = strand.VertexCount();
@@ -429,7 +429,7 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 		float cur_length = 0.0f;
 		for (uint32 i = strand.mStartVtx; i < strand.mEndVtx - 1; ++i)
 		{
-			SVertex &v = mSimVertices[i];
+			SVertex& v = mSimVertices[i];
 			v.mStrandFraction = cur_length / total_length;
 			cur_length += (Vec3(mSimVertices[i + 1].mPosition) - Vec3(v.mPosition)).Length();
 		}
@@ -465,18 +465,18 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 		// First element unused
 		x[0] = r[0] = g[0] = k[0] = Vec3::sNaN();
 
-		const HairSettings::Material &material = mMaterials[strand.mMaterialIndex];
+		const HairSettings::Material& material = mMaterials[strand.mMaterialIndex];
 		HairSettings::GradientSampler gravity_sampler(material.mGravityFactor);
 		for (uint32 i = 1; i < vertex_count; ++i)
 		{
-			const SVertex &v1 = mSimVertices[strand.mStartVtx + i - 1];
-			const SVertex &v2 = mSimVertices[strand.mStartVtx + i];
+			const SVertex& v1 = mSimVertices[strand.mStartVtx + i - 1];
+			const SVertex& v2 = mSimVertices[strand.mStartVtx + i];
 			x[i] = r[i] = Vec3(v2.mPosition) - Vec3(v1.mPosition);
 			constexpr float cMinCompliance = 1.0e-10f;
 			float bend_compliance = 1.0f / max(cMinCompliance, material.GetBendCompliance(v2.mStrandFraction));
 			float stretch_compliance = 1.0f / max(cMinCompliance, material.mStretchCompliance);
 			k[i] = Vec3(bend_compliance, bend_compliance, stretch_compliance);
-			g[i] = v2.mInvMass > 0.0f? (material.mGravityPreloadFactor / v2.mInvMass) * mInitialGravity * gravity_sampler.Sample(v2.mStrandFraction) : Vec3::sZero();
+			g[i] = v2.mInvMass > 0.0f ? (material.mGravityPreloadFactor / v2.mInvMass) * mInitialGravity * gravity_sampler.Sample(v2.mStrandFraction) : Vec3::sZero();
 		}
 
 		// Solve for x
@@ -504,7 +504,7 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 
 		// Calculate the Bishop frame for the first rod in the strand
 		{
-			SVertex &v1 = mSimVertices[strand.mStartVtx];
+			SVertex& v1 = mSimVertices[strand.mStartVtx];
 			Vec3 tangent = x[1];
 			v1.mLength = tangent.Length();
 			JPH_ASSERT(v1.mLength > 0.0f, "Rods of zero length are not supported!");
@@ -518,8 +518,8 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 		// Calculate the Bishop frames for the rest of the rods in the strand
 		for (uint32 i = 1; i < vertex_count - 1; ++i)
 		{
-			SVertex &v1 = mSimVertices[strand.mStartVtx + i];
-			const SVertex &v2 = mSimVertices[strand.mStartVtx + i + 1];
+			SVertex& v1 = mSimVertices[strand.mStartVtx + i];
+			const SVertex& v2 = mSimVertices[strand.mStartVtx + i + 1];
 
 			// Get the normal and tangent of the first rod's Bishop frame (that was already calculated)
 			Mat44 r1_frame = Mat44::sRotation(bishop[i - 1]);
@@ -561,9 +561,9 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 	}
 
 	// Finalize skin points by calculating how to go from triangle frame to Bishop frame
-	for (SkinPoint &sp : mSkinPoints)
+	for (SkinPoint& sp : mSkinPoints)
 	{
-		const IndexedTriangleNoMaterial &t = mScalpTriangles[sp.mTriangleIndex];
+		const IndexedTriangleNoMaterial& t = mScalpTriangles[sp.mTriangleIndex];
 		Vec3 v0 = Vec3(mScalpVertices[t.mIdx[0]]);
 		Vec3 v1 = Vec3(mScalpVertices[t.mIdx[1]]);
 		Vec3 v2 = Vec3(mScalpVertices[t.mIdx[2]]);
@@ -585,19 +585,19 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 
 	// Calculate the grid size
 	mSimulationBounds = {};
-	for (const SVertex &v : mSimVertices)
+	for (const SVertex& v : mSimVertices)
 		mSimulationBounds.Encapsulate(Vec3(v.mPosition));
 	mSimulationBounds.ExpandBy(mSimulationBoundsPadding);
 
 	// Prepare neutral density grid
 	mNeutralDensity.resize(mGridSize.GetX() * mGridSize.GetY() * mGridSize.GetZ(), 0.0f);
 	GridSampler sampler(this);
-	for (const SVertex &v : mSimVertices)
+	for (const SVertex& v : mSimVertices)
 		if (v.mInvMass > 0.0f)
 		{
 			sampler.Sample(Vec3(v.mPosition), [this, &v](uint32 inIndex, float inFraction) {
 				mNeutralDensity[inIndex] += inFraction / v.mInvMass;
-			});
+				});
 		}
 
 	// Calculate density scale for drawing the grid
@@ -608,15 +608,15 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 		mDensityScale = 1.0f / mDensityScale;
 
 	// Prepare render vertices
-	for (RVertex &v : mRenderVertices)
+	for (RVertex& v : mRenderVertices)
 	{
 		Vec3 render_pos(v.mPosition);
 
 		float total_weight = 0.0f;
-		for (SVertexInfluence &inf : v.mInfluences)
+		for (SVertexInfluence& inf : v.mInfluences)
 			if (inf.mVertexIndex != cNoInfluence)
 			{
-				const SVertex &simulated_vertex = mSimVertices[inf.mVertexIndex];
+				const SVertex& simulated_vertex = mSimVertices[inf.mVertexIndex];
 				Vec3 simulated_pos(simulated_vertex.mPosition);
 				Vec3 local_position = Quat(simulated_vertex.mBishop).InverseRotate(render_pos - simulated_pos);
 				local_position.StoreFloat3(&inf.mRelativePosition);
@@ -630,18 +630,18 @@ void HairSettings::Init(float &outMaxDistSqHairToScalp)
 
 		// Normalize weights
 		if (total_weight > 0.0f)
-			for (SVertexInfluence &a : v.mInfluences)
+			for (SVertexInfluence& a : v.mInfluences)
 				if (a.mVertexIndex != cNoInfluence)
 					a.mWeight /= total_weight;
 
 		// Order so that largest weight comes first
-		QuickSort(std::begin(v.mInfluences), std::end(v.mInfluences), [](const SVertexInfluence &inLHS, const SVertexInfluence &inRHS) {
-				return inLHS.mWeight > inRHS.mWeight;
+		QuickSort(std::begin(v.mInfluences), std::end(v.mInfluences), [](const SVertexInfluence& inLHS, const SVertexInfluence& inRHS) {
+			return inLHS.mWeight > inRHS.mWeight;
 			});
 	}
 }
 
-void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
+void HairSettings::InitCompute(ComputeSystem* inComputeSystem)
 {
 	// Optional: We can attach the roots of the hairs to the scalp
 	if (!mScalpTriangles.empty() && !mSkinPoints.empty())
@@ -694,10 +694,10 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 	vertices_strand_fraction.resize((num_vertices + 3) / 4, 0);
 	for (size_t s = 0, ns = mSimStrands.size(); s < ns; ++s)
 	{
-		const SStrand &strand = mSimStrands[s];
+		const SStrand& strand = mSimStrands[s];
 		for (uint32 v = 0, nv = strand.VertexCount(); v < nv; ++v)
 		{
-			const SVertex &in_v = mSimVertices[strand.mStartVtx + v];
+			const SVertex& in_v = mSimVertices[strand.mStartVtx + v];
 			size_t idx = v * mSimStrands.size() + s;
 
 			vertices_position[idx] = in_v.mPosition;
@@ -713,9 +713,9 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 	// Calculate a map from render vertex to strand index
 	Array<uint32> simulation_vertex_to_strand_idx;
 	simulation_vertex_to_strand_idx.resize(mSimVertices.size(), ~uint32(0));
-	for (const SStrand &strand : mSimStrands)
+	for (const SStrand& strand : mSimStrands)
 		for (uint v = strand.mStartVtx; v < strand.mEndVtx; ++v)
-				simulation_vertex_to_strand_idx[v] = uint32(&strand - mSimStrands.data());
+			simulation_vertex_to_strand_idx[v] = uint32(&strand - mSimStrands.data());
 
 	// Create buffer for simulated vertex influences
 	Array<JPH_HairSVertexInfluence> svertex_influences;
@@ -723,8 +723,8 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 	for (size_t v = 0, n = mRenderVertices.size(); v < n; ++v)
 		for (uint a = 0; a < cHairNumSVertexInfluences; ++a)
 		{
-			JPH_HairSVertexInfluence &inf = svertex_influences[v * cHairNumSVertexInfluences + a];
-			inf = static_cast<const JPH_HairSVertexInfluence &>(mRenderVertices[v].mInfluences[a]);
+			JPH_HairSVertexInfluence& inf = svertex_influences[v * cHairNumSVertexInfluences + a];
+			inf = static_cast<const JPH_HairSVertexInfluence&>(mRenderVertices[v].mInfluences[a]);
 
 			// Remap vertex index to reflect the transposing of the position buffer
 			if (inf.mVertexIndex != cNoInfluence)
@@ -752,7 +752,7 @@ void HairSettings::InitCompute(ComputeSystem *inComputeSystem)
 	mSVertexInfluencesCB = inComputeSystem->CreateComputeBuffer(ComputeBuffer::EType::Buffer, mRenderVertices.size() * cHairNumSVertexInfluences, sizeof(JPH_HairSVertexInfluence), svertex_influences.data()).Get();
 }
 
-void HairSettings::SaveBinaryState(StreamOut &inStream) const
+void HairSettings::SaveBinaryState(StreamOut& inStream) const
 {
 	inStream.Write(mSimVertices);
 	inStream.Write(mSimStrands);
@@ -768,7 +768,7 @@ void HairSettings::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mGridSize);
 	inStream.Write(mSimulationBoundsPadding);
 	inStream.Write(mInitialGravity);
-	inStream.Write(mMaterials, [](const Material &inElement, StreamOut &inS) {
+	inStream.Write(mMaterials, [](const Material& inElement, StreamOut& inS) {
 		inS.Write(inElement.mEnableCollision);
 		inS.Write(inElement.mEnableLRA);
 		inS.Write(inElement.mLinearDamping);
@@ -789,7 +789,7 @@ void HairSettings::SaveBinaryState(StreamOut &inStream) const
 		inElement.mSkinGlobalPose.SaveBinaryState(inS);
 		inS.Write(inElement.mSimulationStrandsFraction);
 		inS.Write(inElement.mGravityPreloadFactor);
-	});
+		});
 	inStream.Write(mSkinPoints);
 	inStream.Write(mSimulationBounds);
 	inStream.Write(mNeutralDensity);
@@ -797,7 +797,7 @@ void HairSettings::SaveBinaryState(StreamOut &inStream) const
 	inStream.Write(mMaxVerticesPerStrand);
 }
 
-void HairSettings::RestoreBinaryState(StreamIn &inStream)
+void HairSettings::RestoreBinaryState(StreamIn& inStream)
 {
 	inStream.Read(mSimVertices);
 	inStream.Read(mSimStrands);
@@ -813,7 +813,7 @@ void HairSettings::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mGridSize);
 	inStream.Read(mSimulationBoundsPadding);
 	inStream.Read(mInitialGravity);
-	inStream.Read(mMaterials, [](StreamIn &inS, Material &outElement) {
+	inStream.Read(mMaterials, [](StreamIn& inS, Material& outElement) {
 		inS.Read(outElement.mEnableCollision);
 		inS.Read(outElement.mEnableLRA);
 		inS.Read(outElement.mLinearDamping);
@@ -834,7 +834,7 @@ void HairSettings::RestoreBinaryState(StreamIn &inStream)
 		outElement.mSkinGlobalPose.RestoreBinaryState(inS);
 		inS.Read(outElement.mSimulationStrandsFraction);
 		inS.Read(outElement.mGravityPreloadFactor);
-	});
+		});
 	inStream.Read(mSkinPoints);
 	inStream.Read(mSimulationBounds);
 	inStream.Read(mNeutralDensity);
@@ -842,13 +842,13 @@ void HairSettings::RestoreBinaryState(StreamIn &inStream)
 	inStream.Read(mMaxVerticesPerStrand);
 }
 
-void HairSettings::PrepareForScalpSkinning(Mat44Arg inJointToHair, const Mat44 *inJointMatrices, Mat44 *outJointMatrices) const
+void HairSettings::PrepareForScalpSkinning(Mat44Arg inJointToHair, const Mat44* inJointMatrices, Mat44* outJointMatrices) const
 {
 	for (uint32 i = 0, n = (uint32)mScalpInverseBindPose.size(); i < n; ++i)
 		outJointMatrices[i] = inJointToHair * inJointMatrices[i] * mScalpInverseBindPose[i];
 }
 
-void HairSettings::SkinScalpVertices(Mat44Arg inJointToHair, const Mat44 *inJointMatrices, Array<Vec3> &outVertices) const
+void HairSettings::SkinScalpVertices(Mat44Arg inJointToHair, const Mat44* inJointMatrices, Array<Vec3>& outVertices) const
 {
 	outVertices.resize(mScalpVertices.size());
 
@@ -860,9 +860,9 @@ void HairSettings::SkinScalpVertices(Mat44Arg inJointToHair, const Mat44 *inJoin
 	// Skin all vertices
 	for (uint32 i = 0; i < (uint32)mScalpVertices.size(); ++i)
 	{
-		Vec3 &v = outVertices[i];
+		Vec3& v = outVertices[i];
 		v = Vec3::sZero();
-		for (const SkinWeight *w = mScalpSkinWeights.data() + i * mScalpNumSkinWeightsPerVertex, *w_end = w + mScalpNumSkinWeightsPerVertex; w < w_end; ++w)
+		for (const SkinWeight* w = mScalpSkinWeights.data() + i * mScalpNumSkinWeightsPerVertex, *w_end = w + mScalpNumSkinWeightsPerVertex; w < w_end; ++w)
 			if (w->mWeight > 0.0f)
 				v += w->mWeight * joint_matrices[w->mJointIdx] * Vec3(mScalpVertices[i]);
 	}

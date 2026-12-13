@@ -13,15 +13,14 @@ JPH_NAMESPACE_BEGIN
 class JPH_EXPORT CollideSoftBodyVerticesVsTriangles
 {
 public:
-						CollideSoftBodyVerticesVsTriangles(Mat44Arg inCenterOfMassTransform, Vec3Arg inScale) :
+	CollideSoftBodyVerticesVsTriangles(Mat44Arg inCenterOfMassTransform, Vec3Arg inScale) :
 		mTransform(inCenterOfMassTransform),
 		mInvTransform(mTransform.InversedRotationTranslation()),
 		mScale(inScale),
-		mNormalSign(ScaleHelpers::IsInsideOut(inScale)? -1.0f : 1.0f)
-	{
-	}
+		mNormalSign(ScaleHelpers::IsInsideOut(inScale) ? -1.0f : 1.0f)
+	{}
 
-	JPH_INLINE void		StartVertex(const CollideSoftBodyVertexIterator &inVertex)
+	JPH_INLINE void		StartVertex(const CollideSoftBodyVertexIterator& inVertex)
 	{
 		mLocalPosition = mInvTransform * inVertex.GetPosition();
 		mClosestDistanceSq = FLT_MAX;
@@ -49,7 +48,7 @@ public:
 		}
 	}
 
-	JPH_INLINE void		FinishVertex(const CollideSoftBodyVertexIterator &ioVertex, int inCollidingShapeIndex) const
+	JPH_INLINE void		FinishVertex(const CollideSoftBodyVertexIterator& ioVertex, int inCollidingShapeIndex) const
 	{
 		if (mClosestDistanceSq < FLT_MAX)
 		{
@@ -77,7 +76,7 @@ public:
 					float normal_length = normal.Length();
 					float penetration = -normal_length;
 					if (ioVertex.UpdatePenetration(penetration))
-						ioVertex.SetCollision(Plane::sFromPointAndNormal(closest_point, normal_length > 0.0f? normal / normal_length : triangle_normal), inCollidingShapeIndex);
+						ioVertex.SetCollision(Plane::sFromPointAndNormal(closest_point, normal_length > 0.0f ? normal / normal_length : triangle_normal), inCollidingShapeIndex);
 				}
 			}
 		}

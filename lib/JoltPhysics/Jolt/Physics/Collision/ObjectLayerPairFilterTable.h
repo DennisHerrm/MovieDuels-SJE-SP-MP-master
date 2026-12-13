@@ -33,8 +33,8 @@ private:
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructs the table with inNumObjectLayers Layers, initially all layer pairs are disabled
-	explicit				ObjectLayerPairFilterTable(uint inNumObjectLayers) :
+		/// Constructs the table with inNumObjectLayers Layers, initially all layer pairs are disabled
+		explicit				ObjectLayerPairFilterTable(uint inNumObjectLayers) :
 		mNumObjectLayers(inNumObjectLayers)
 	{
 		// By default nothing collides

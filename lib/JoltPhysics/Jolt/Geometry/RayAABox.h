@@ -30,7 +30,7 @@ public:
 
 /// Intersect AABB with ray, returns minimal distance along ray or FLT_MAX if no hit
 /// Note: Can return negative value if ray starts in box
-JPH_INLINE float RayAABox(Vec3Arg inOrigin, const RayInvDirection &inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax)
+JPH_INLINE float RayAABox(Vec3Arg inOrigin, const RayInvDirection& inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax)
 {
 	// Constants
 	Vec3 flt_min = Vec3::sReplicate(-FLT_MAX);
@@ -69,7 +69,7 @@ JPH_INLINE float RayAABox(Vec3Arg inOrigin, const RayInvDirection &inInvDirectio
 
 /// Intersect 4 AABBs with ray, returns minimal distance along ray or FLT_MAX if no hit
 /// Note: Can return negative value if ray starts in box
-JPH_INLINE Vec4 RayAABox4(Vec3Arg inOrigin, const RayInvDirection &inInvDirection, Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ)
+JPH_INLINE Vec4 RayAABox4(Vec3Arg inOrigin, const RayInvDirection& inInvDirection, Vec4Arg inBoundsMinX, Vec4Arg inBoundsMinY, Vec4Arg inBoundsMinZ, Vec4Arg inBoundsMaxX, Vec4Arg inBoundsMaxY, Vec4Arg inBoundsMaxZ)
 {
 	// Constants
 	Vec4 flt_min = Vec4::sReplicate(-FLT_MAX);
@@ -133,7 +133,7 @@ JPH_INLINE Vec4 RayAABox4(Vec3Arg inOrigin, const RayInvDirection &inInvDirectio
 
 /// Intersect AABB with ray, returns minimal and maximal distance along ray or FLT_MAX, -FLT_MAX if no hit
 /// Note: Can return negative value for outMin if ray starts in box
-JPH_INLINE void RayAABox(Vec3Arg inOrigin, const RayInvDirection &inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax, float &outMin, float &outMax)
+JPH_INLINE void RayAABox(Vec3Arg inOrigin, const RayInvDirection& inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax, float& outMin, float& outMax)
 {
 	// Constants
 	Vec3 flt_min = Vec3::sReplicate(-FLT_MAX);
@@ -172,7 +172,7 @@ JPH_INLINE void RayAABox(Vec3Arg inOrigin, const RayInvDirection &inInvDirection
 }
 
 /// Intersect AABB with ray, returns true if there is a hit closer than inClosest
-JPH_INLINE bool RayAABoxHits(Vec3Arg inOrigin, const RayInvDirection &inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax, float inClosest)
+JPH_INLINE bool RayAABoxHits(Vec3Arg inOrigin, const RayInvDirection& inInvDirection, Vec3Arg inBoundsMin, Vec3Arg inBoundsMax, float inClosest)
 {
 	// Constants
 	Vec3 flt_min = Vec3::sReplicate(-FLT_MAX);

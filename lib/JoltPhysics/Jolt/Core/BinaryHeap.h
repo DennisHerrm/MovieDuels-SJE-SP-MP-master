@@ -24,11 +24,11 @@ void BinaryHeapPush(Iterator inBegin, Iterator inEnd, Pred inPred)
 	while (current > 0)
 	{
 		// Get current element
-		elem_t &current_elem = *(inBegin + current);
+		elem_t& current_elem = *(inBegin + current);
 
 		// Get parent element
 		diff_t parent = (current - 1) >> 1;
-		elem_t &parent_elem = *(inBegin + parent);
+		elem_t& parent_elem = *(inBegin + parent);
 
 		// Sort them so that the parent is larger than the child
 		if (inPred(parent_elem, current_elem))

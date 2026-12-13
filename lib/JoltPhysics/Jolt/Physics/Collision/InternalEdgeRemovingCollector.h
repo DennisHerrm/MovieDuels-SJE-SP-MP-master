@@ -27,9 +27,9 @@ class InternalEdgeRemovingCollector : public CollideShapeCollector
 	static constexpr uint cMaxLocalVoidedFeatures = 128;
 
 	/// Check if a vertex is voided
-	inline bool				IsVoided(const SubShapeID &inSubShapeID, Vec3 inV) const
+	inline bool				IsVoided(const SubShapeID& inSubShapeID, Vec3 inV) const
 	{
-		for (const Voided &vf : mVoidedFeatures)
+		for (const Voided& vf : mVoidedFeatures)
 			if (vf.mSubShapeID == inSubShapeID
 				&& inV.IsClose(Vec3::sLoadFloat3Unsafe(vf.mFeature), mVertexToleranceSq))
 				return true;
@@ -37,9 +37,9 @@ class InternalEdgeRemovingCollector : public CollideShapeCollector
 	}
 
 	/// Add all vertices of a face to the voided features
-	inline void				VoidFeatures(const CollideShapeResult &inResult)
+	inline void				VoidFeatures(const CollideShapeResult& inResult)
 	{
-		for (const Vec3 &v : inResult.mShape2Face)
+		for (const Vec3& v : inResult.mShape2Face)
 			if (!IsVoided(inResult.mSubShapeID1, v))
 			{
 				Voided vf;
@@ -50,7 +50,7 @@ class InternalEdgeRemovingCollector : public CollideShapeCollector
 	}
 
 	/// Call the chained collector
-	inline void				Chain(const CollideShapeResult &inResult)
+	inline void				Chain(const CollideShapeResult& inResult)
 	{
 		// Make sure the chained collector has the same context as we do
 		mChainedCollector.SetContext(GetContext());
@@ -63,31 +63,31 @@ class InternalEdgeRemovingCollector : public CollideShapeCollector
 	}
 
 	/// Call the chained collector and void all features of inResult
-	inline void				ChainAndVoid(const CollideShapeResult &inResult)
+	inline void				ChainAndVoid(const CollideShapeResult& inResult)
 	{
 		Chain(inResult);
 		VoidFeatures(inResult);
 
-	#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 		DebugRenderer::sInstance->DrawWirePolygon(RMat44::sTranslation(mBaseOffset), inResult.mShape2Face, Color::sGreen);
 		DebugRenderer::sInstance->DrawArrow(mBaseOffset + inResult.mContactPointOn2, mBaseOffset + inResult.mContactPointOn2 + inResult.mPenetrationAxis.NormalizedOr(Vec3::sZero()), Color::sGreen, 0.1f);
-	#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 	}
 
 public:
 	/// Constructor, configures a collector to be called with all the results that do not hit internal edges
-	explicit				InternalEdgeRemovingCollector(CollideShapeCollector &inChainedCollector,
-			float inVertexToleranceSq
-		#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
-			, RVec3Arg inBaseOffset
-		#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
-		) :
+	explicit				InternalEdgeRemovingCollector(CollideShapeCollector& inChainedCollector,
+		float inVertexToleranceSq
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+		, RVec3Arg inBaseOffset
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+	) :
 		CollideShapeCollector(inChainedCollector),
 		mChainedCollector(inChainedCollector),
 		mVertexToleranceSq(inVertexToleranceSq)
-		#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
-			, mBaseOffset(inBaseOffset)
-		#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+		, mBaseOffset(inBaseOffset)
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 	{
 		// Initialize arrays to full capacity to avoid needless reallocation calls
 		mVoidedFeatures.reserve(cMaxLocalVoidedFeatures);
@@ -106,14 +106,14 @@ public:
 	}
 
 	// See: CollideShapeCollector::OnBody
-	virtual void			OnBody(const Body &inBody) override
+	virtual void			OnBody(const Body& inBody) override
 	{
 		// Just forward the call to our chained collector
 		mChainedCollector.OnBody(inBody);
 	}
 
 	// See: CollideShapeCollector::AddHit
-	virtual void			AddHit(const CollideShapeResult &inResult) override
+	virtual void			AddHit(const CollideShapeResult& inResult) override
 	{
 		// We only support welding when the shape is a triangle or has more vertices so that we can calculate a normal
 		if (inResult.mShape2Face.size() < 3)
@@ -149,7 +149,7 @@ public:
 		// Loop over all results
 		for (uint i = 0; i < uint(mDelayedResults.size()); ++i)
 		{
-			const CollideShapeResult &r = mDelayedResults[sorted_indices[i]];
+			const CollideShapeResult& r = mDelayedResults[sorted_indices[i]];
 
 			// Determine which vertex or which edge is the closest to the contact point
 			float best_dist_sq = FLT_MAX;
@@ -212,14 +212,14 @@ public:
 			bool voided = IsVoided(r.mSubShapeID1, r.mShape2Face[best_v1_idx])
 				&& (best_v1_idx == best_v2_idx || IsVoided(r.mSubShapeID1, r.mShape2Face[best_v2_idx]));
 
-		#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
-			Color color = voided? Color::sRed : Color::sYellow;
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+			Color color = voided ? Color::sRed : Color::sYellow;
 			DebugRenderer::sInstance->DrawText3D(mBaseOffset + r.mContactPointOn2, StringFormat("%d: %g", i, r.mPenetrationDepth), color, 0.1f);
 			DebugRenderer::sInstance->DrawWirePolygon(RMat44::sTranslation(mBaseOffset), r.mShape2Face, color);
 			DebugRenderer::sInstance->DrawArrow(mBaseOffset + r.mContactPointOn2, mBaseOffset + r.mContactPointOn2 + r.mPenetrationAxis.NormalizedOr(Vec3::sZero()), color, 0.1f);
-			DebugRenderer::sInstance->DrawMarker(mBaseOffset + r.mShape2Face[best_v1_idx], IsVoided(r.mSubShapeID1, r.mShape2Face[best_v1_idx])? Color::sRed : Color::sYellow, 0.1f);
-			DebugRenderer::sInstance->DrawMarker(mBaseOffset + r.mShape2Face[best_v2_idx], IsVoided(r.mSubShapeID1, r.mShape2Face[best_v2_idx])? Color::sRed : Color::sYellow, 0.1f);
-		#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+			DebugRenderer::sInstance->DrawMarker(mBaseOffset + r.mShape2Face[best_v1_idx], IsVoided(r.mSubShapeID1, r.mShape2Face[best_v1_idx]) ? Color::sRed : Color::sYellow, 0.1f);
+			DebugRenderer::sInstance->DrawMarker(mBaseOffset + r.mShape2Face[best_v2_idx], IsVoided(r.mSubShapeID1, r.mShape2Face[best_v2_idx]) ? Color::sRed : Color::sYellow, 0.1f);
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 
 			// No voided features, accept the contact
 			if (!voided)
@@ -242,19 +242,19 @@ public:
 	}
 
 	/// Version of CollisionDispatch::sCollideShapeVsShape that removes internal edges
-	static void				sCollideShapeVsShape(const Shape *inShape1, const Shape *inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator &inSubShapeIDCreator1, const SubShapeIDCreator &inSubShapeIDCreator2, const CollideShapeSettings &inCollideShapeSettings, CollideShapeCollector &ioCollector, const ShapeFilter &inShapeFilter = { }
+	static void				sCollideShapeVsShape(const Shape* inShape1, const Shape* inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator& inSubShapeIDCreator1, const SubShapeIDCreator& inSubShapeIDCreator2, const CollideShapeSettings& inCollideShapeSettings, CollideShapeCollector& ioCollector, const ShapeFilter& inShapeFilter = {}
 #ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 		, RVec3Arg inBaseOffset = RVec3::sZero()
 #endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
-		)
+	)
 	{
 		JPH_ASSERT(inCollideShapeSettings.mActiveEdgeMode == EActiveEdgeMode::CollideWithAll); // Won't work without colliding with all edges
 		JPH_ASSERT(inCollideShapeSettings.mCollectFacesMode == ECollectFacesMode::CollectFaces); // Won't work without collecting faces
 
 		InternalEdgeRemovingCollector wrapper(ioCollector, inCollideShapeSettings.mInternalEdgeRemovalVertexToleranceSq
-		#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 			, inBaseOffset
-		#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 		);
 		CollisionDispatch::sCollideShapeVsShape(inShape1, inShape2, inScale1, inScale2, inCenterOfMassTransform1, inCenterOfMassTransform2, inSubShapeIDCreator1, inSubShapeIDCreator2, inCollideShapeSettings, wrapper, inShapeFilter);
 		wrapper.Flush();
@@ -270,7 +270,7 @@ private:
 		SubShapeID			mSubShapeID;			// Sub shape ID of the shape that is colliding against the feature (of shape 1).
 	};
 
-	CollideShapeCollector &	mChainedCollector;
+	CollideShapeCollector& mChainedCollector;
 	Array<Voided, STLLocalAllocator<Voided, cMaxLocalVoidedFeatures>> mVoidedFeatures;
 	Array<CollideShapeResult, STLLocalAllocator<CollideShapeResult, cMaxLocalDelayedResults>> mDelayedResults;
 	float					mVertexToleranceSq;		// Max squared distance to consider a vertex to be the same as another vertex, used to determine if a feature is voided

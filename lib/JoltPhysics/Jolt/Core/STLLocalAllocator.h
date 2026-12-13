@@ -19,10 +19,10 @@ class STLLocalAllocator : private STLAllocator<T>
 public:
 	/// General properties
 	using value_type = T;
-	using pointer = T *;
-	using const_pointer = const T *;
-	using reference = T &;
-	using const_reference = const T &;
+	using pointer = T*;
+	using const_pointer = const T*;
+	using reference = T&;
+	using const_reference = const T&;
 	using size_type = size_t;
 	using difference_type = ptrdiff_t;
 
@@ -35,16 +35,16 @@ public:
 	using propagate_on_container_swap = std::false_type;
 
 	/// Constructor
-							STLLocalAllocator() = default;
-							STLLocalAllocator(const STLLocalAllocator &) = delete; // Can't copy an allocator as the buffer is local to the original
-							STLLocalAllocator(STLLocalAllocator &&) = delete; // Can't move an allocator as the buffer is local to the original
-	STLLocalAllocator &		operator = (const STLLocalAllocator &) = delete; // Can't copy an allocator as the buffer is local to the original
+	STLLocalAllocator() = default;
+	STLLocalAllocator(const STLLocalAllocator&) = delete; // Can't copy an allocator as the buffer is local to the original
+	STLLocalAllocator(STLLocalAllocator&&) = delete; // Can't move an allocator as the buffer is local to the original
+	STLLocalAllocator& operator = (const STLLocalAllocator&) = delete; // Can't copy an allocator as the buffer is local to the original
 
 	/// Constructor used when rebinding to another type. This expects the allocator to use the original memory pool from the first allocator,
 	/// but in our case we cannot use the local buffer of the original allocator as it has different size and alignment rules.
 	/// To solve this we make this allocator fall back to the heap immediately.
 	template <class T2>
-	explicit				STLLocalAllocator(const STLLocalAllocator<T2, N> &) : mNumElementsUsed(N) { }
+	explicit				STLLocalAllocator(const STLLocalAllocator<T2, N>&) : mNumElementsUsed(N) {}
 
 	/// Check if inPointer is in the local buffer
 	inline bool				is_local(const_pointer inPointer) const
@@ -113,12 +113,12 @@ public:
 	}
 
 	/// Allocators are not-stateless, assume if allocator address matches that the allocators are the same
-	inline bool				operator == (const STLLocalAllocator<T, N> &inRHS) const
+	inline bool				operator == (const STLLocalAllocator<T, N>& inRHS) const
 	{
 		return this == &inRHS;
 	}
 
-	inline bool				operator != (const STLLocalAllocator<T, N> &inRHS) const
+	inline bool				operator != (const STLLocalAllocator<T, N>& inRHS) const
 	{
 		return this != &inRHS;
 	}
@@ -163,7 +163,7 @@ template <class T, size_t N> struct AllocatorHasReallocate<STLLocalAllocator<T, 
 
 #else
 
-template <typename T, size_t N> using STLLocalAllocator = std::allocator<T>;
+	template <typename T, size_t N> using STLLocalAllocator = std::allocator<T>;
 
 #endif // !JPH_DISABLE_CUSTOM_ALLOCATOR
 

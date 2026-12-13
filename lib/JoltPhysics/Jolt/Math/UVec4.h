@@ -13,27 +13,27 @@ class [[nodiscard]] alignas(JPH_VECTOR_ALIGNMENT) UVec4
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// Underlying vector type
+		// Underlying vector type
 #if defined(JPH_USE_SSE)
-	using Type = __m128i;
+		using Type = __m128i;
 #elif defined(JPH_USE_NEON)
-	using Type = uint32x4_t;
+		using Type = uint32x4_t;
 #else
-	using Type = struct { uint32 mData[4]; };
+		using Type = struct { uint32 mData[4]; };
 #endif
 
 	/// Constructor
-								UVec4() = default; ///< Intentionally not initialized for performance reasons
-								UVec4(const UVec4 &inRHS) = default;
-	UVec4 &						operator = (const UVec4 &inRHS) = default;
-	JPH_INLINE					UVec4(Type inRHS) : mValue(inRHS)					{ }
+	UVec4() = default; ///< Intentionally not initialized for performance reasons
+	UVec4(const UVec4& inRHS) = default;
+	UVec4& operator = (const UVec4& inRHS) = default;
+	JPH_INLINE					UVec4(Type inRHS) : mValue(inRHS) {}
 
 	/// Create a vector from 4 integer components
 	JPH_INLINE					UVec4(uint32 inX, uint32 inY, uint32 inZ, uint32 inW);
 
 	/// Comparison
 	JPH_INLINE bool				operator == (UVec4Arg inV2) const;
-	JPH_INLINE bool				operator != (UVec4Arg inV2) const					{ return !(*this == inV2); }
+	JPH_INLINE bool				operator != (UVec4Arg inV2) const { return !(*this == inV2); }
 
 	/// Swizzle the elements in inV
 	template<uint32 SwizzleX, uint32 SwizzleY, uint32 SwizzleZ, uint32 SwizzleW>
@@ -46,17 +46,17 @@ public:
 	static JPH_INLINE UVec4		sReplicate(uint32 inV);
 
 	/// Load 1 int from memory and place it in the X component, zeros Y, Z and W
-	static JPH_INLINE UVec4		sLoadInt(const uint32 *inV);
+	static JPH_INLINE UVec4		sLoadInt(const uint32* inV);
 
 	/// Load 4 ints from memory
-	static JPH_INLINE UVec4		sLoadInt4(const uint32 *inV);
+	static JPH_INLINE UVec4		sLoadInt4(const uint32* inV);
 
 	/// Load 4 ints from memory, aligned to 16 bytes
-	static JPH_INLINE UVec4		sLoadInt4Aligned(const uint32 *inV);
+	static JPH_INLINE UVec4		sLoadInt4Aligned(const uint32* inV);
 
 	/// Gather 4 ints from memory at inBase + inOffsets[i] * Scale
 	template <const int Scale>
-	static JPH_INLINE UVec4		sGatherInt4(const uint32 *inBase, UVec4Arg inOffsets);
+	static JPH_INLINE UVec4		sGatherInt4(const uint32* inBase, UVec4Arg inOffsets);
 
 	/// Return the minimum value of each of the components
 	static JPH_INLINE UVec4		sMin(UVec4Arg inV1, UVec4Arg inV2);
@@ -89,31 +89,31 @@ public:
 
 	/// Get individual components
 #if defined(JPH_USE_SSE)
-	JPH_INLINE uint32			GetX() const										{ return uint32(_mm_cvtsi128_si32(mValue)); }
-	JPH_INLINE uint32			GetY() const										{ return mU32[1]; }
-	JPH_INLINE uint32			GetZ() const										{ return mU32[2]; }
-	JPH_INLINE uint32			GetW() const										{ return mU32[3]; }
+	JPH_INLINE uint32			GetX() const { return uint32(_mm_cvtsi128_si32(mValue)); }
+	JPH_INLINE uint32			GetY() const { return mU32[1]; }
+	JPH_INLINE uint32			GetZ() const { return mU32[2]; }
+	JPH_INLINE uint32			GetW() const { return mU32[3]; }
 #elif defined(JPH_USE_NEON)
-	JPH_INLINE uint32			GetX() const										{ return vgetq_lane_u32(mValue, 0); }
-	JPH_INLINE uint32			GetY() const										{ return vgetq_lane_u32(mValue, 1); }
-	JPH_INLINE uint32			GetZ() const										{ return vgetq_lane_u32(mValue, 2); }
-	JPH_INLINE uint32			GetW() const										{ return vgetq_lane_u32(mValue, 3); }
+	JPH_INLINE uint32			GetX() const { return vgetq_lane_u32(mValue, 0); }
+	JPH_INLINE uint32			GetY() const { return vgetq_lane_u32(mValue, 1); }
+	JPH_INLINE uint32			GetZ() const { return vgetq_lane_u32(mValue, 2); }
+	JPH_INLINE uint32			GetW() const { return vgetq_lane_u32(mValue, 3); }
 #else
-	JPH_INLINE uint32			GetX() const										{ return mU32[0]; }
-	JPH_INLINE uint32			GetY() const										{ return mU32[1]; }
-	JPH_INLINE uint32			GetZ() const										{ return mU32[2]; }
-	JPH_INLINE uint32			GetW() const										{ return mU32[3]; }
+	JPH_INLINE uint32			GetX() const { return mU32[0]; }
+	JPH_INLINE uint32			GetY() const { return mU32[1]; }
+	JPH_INLINE uint32			GetZ() const { return mU32[2]; }
+	JPH_INLINE uint32			GetW() const { return mU32[3]; }
 #endif
 
 	/// Set individual components
-	JPH_INLINE void				SetX(uint32 inX)									{ mU32[0] = inX; }
-	JPH_INLINE void				SetY(uint32 inY)									{ mU32[1] = inY; }
-	JPH_INLINE void				SetZ(uint32 inZ)									{ mU32[2] = inZ; }
-	JPH_INLINE void				SetW(uint32 inW)									{ mU32[3] = inW; }
+	JPH_INLINE void				SetX(uint32 inX) { mU32[0] = inX; }
+	JPH_INLINE void				SetY(uint32 inY) { mU32[1] = inY; }
+	JPH_INLINE void				SetZ(uint32 inZ) { mU32[2] = inZ; }
+	JPH_INLINE void				SetW(uint32 inW) { mU32[3] = inW; }
 
 	/// Get component by index
-	JPH_INLINE uint32			operator [] (uint inCoordinate) const				{ JPH_ASSERT(inCoordinate < 4); return mU32[inCoordinate]; }
-	JPH_INLINE uint32 &			operator [] (uint inCoordinate)						{ JPH_ASSERT(inCoordinate < 4); return mU32[inCoordinate]; }
+	JPH_INLINE uint32			operator [] (uint inCoordinate) const { JPH_ASSERT(inCoordinate < 4); return mU32[inCoordinate]; }
+	JPH_INLINE uint32& operator [] (uint inCoordinate) { JPH_ASSERT(inCoordinate < 4); return mU32[inCoordinate]; }
 
 	/// Component wise multiplication of two integer vectors (stores low 32 bits of result only)
 	JPH_INLINE UVec4			operator * (UVec4Arg inV2) const;
@@ -122,13 +122,13 @@ public:
 	JPH_INLINE UVec4			operator + (UVec4Arg inV2) const;
 
 	/// Add two integer vectors (component wise)
-	JPH_INLINE UVec4 &			operator += (UVec4Arg inV2);
+	JPH_INLINE UVec4& operator += (UVec4Arg inV2);
 
 	/// Subtract two integer vectors (component wise)
 	JPH_INLINE UVec4			operator - (UVec4Arg inV2) const;
 
 	/// Subtract two integer vectors (component wise)
-	JPH_INLINE UVec4 &			operator -= (UVec4Arg inV2);
+	JPH_INLINE UVec4& operator -= (UVec4Arg inV2);
 
 	/// Replicate the X component to all components
 	JPH_INLINE UVec4			SplatX() const;
@@ -155,10 +155,10 @@ public:
 	JPH_INLINE uint32			Dot(UVec4Arg inV2) const;
 
 	/// Store 4 ints to memory
-	JPH_INLINE void				StoreInt4(uint32 *outV) const;
+	JPH_INLINE void				StoreInt4(uint32* outV) const;
 
 	/// Store 4 ints to memory, aligned to 16 bytes
-	JPH_INLINE void				StoreInt4Aligned(uint32 *outV) const;
+	JPH_INLINE void				StoreInt4Aligned(uint32* outV) const;
 
 	/// Test if any of the components are true (true is when highest bit of component is set)
 	JPH_INLINE bool				TestAnyTrue() const;
@@ -212,7 +212,7 @@ public:
 	JPH_INLINE UVec4			ShiftComponents4Minus(int inCount) const;
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, UVec4Arg inV)
+	friend ostream& operator << (ostream& inStream, UVec4Arg inV)
 	{
 		inStream << inV.mU32[0] << ", " << inV.mU32[1] << ", " << inV.mU32[2] << ", " << inV.mU32[3];
 		return inStream;

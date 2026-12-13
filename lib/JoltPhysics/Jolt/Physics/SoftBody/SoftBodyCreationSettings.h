@@ -20,14 +20,14 @@ class JPH_EXPORT SoftBodyCreationSettings
 
 public:
 	/// Constructor
-						SoftBodyCreationSettings() = default;
-						SoftBodyCreationSettings(const SoftBodySharedSettings *inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inObjectLayer) : mSettings(inSettings), mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer) { }
+	SoftBodyCreationSettings() = default;
+	SoftBodyCreationSettings(const SoftBodySharedSettings* inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inObjectLayer) : mSettings(inSettings), mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer) {}
 
 	/// Saves the state of this object in binary form to inStream. Doesn't store the shared settings nor the group filter.
-	void				SaveBinaryState(StreamOut &inStream) const;
+	void				SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restore the state of this object from inStream. Doesn't restore the shared settings nor the group filter.
-	void				RestoreBinaryState(StreamIn &inStream);
+	void				RestoreBinaryState(StreamIn& inStream);
 
 	using GroupFilterToIDMap = StreamUtils::ObjectToIDMap<GroupFilter>;
 	using IDToGroupFilterMap = StreamUtils::IDToObjectMap<GroupFilter>;
@@ -39,17 +39,17 @@ public:
 	/// Save this body creation settings, its shared settings and group filter. Pass in an empty map in ioSharedSettingsMap / ioMaterialMap / ioGroupFilterMap or reuse the same map while saving multiple shapes to the same stream in order to avoid writing duplicates.
 	/// Pass nullptr to ioSharedSettingsMap and ioMaterial map to skip saving shared settings and materials
 	/// Pass nullptr to ioGroupFilterMap to skip saving group filters
-	void				SaveWithChildren(StreamOut &inStream, SharedSettingsToIDMap *ioSharedSettingsMap, MaterialToIDMap *ioMaterialMap, GroupFilterToIDMap *ioGroupFilterMap) const;
+	void				SaveWithChildren(StreamOut& inStream, SharedSettingsToIDMap* ioSharedSettingsMap, MaterialToIDMap* ioMaterialMap, GroupFilterToIDMap* ioGroupFilterMap) const;
 
 	using SBCSResult = Result<SoftBodyCreationSettings>;
 
 	/// Restore a shape, all its children and materials. Pass in an empty map in ioSharedSettingsMap / ioMaterialMap / ioGroupFilterMap or reuse the same map while reading multiple shapes from the same stream in order to restore duplicates.
-	static SBCSResult	sRestoreWithChildren(StreamIn &inStream, IDToSharedSettingsMap &ioSharedSettingsMap, IDToMaterialMap &ioMaterialMap, IDToGroupFilterMap &ioGroupFilterMap);
+	static SBCSResult	sRestoreWithChildren(StreamIn& inStream, IDToSharedSettingsMap& ioSharedSettingsMap, IDToMaterialMap& ioMaterialMap, IDToGroupFilterMap& ioGroupFilterMap);
 
 	RefConst<SoftBodySharedSettings> mSettings;				///< Defines the configuration of this soft body
 
-	RVec3				mPosition { RVec3::sZero() };		///< Initial position of the soft body
-	Quat				mRotation { Quat::sIdentity() };	///< Initial rotation of the soft body
+	RVec3				mPosition{ RVec3::sZero() };		///< Initial position of the soft body
+	Quat				mRotation{ Quat::sIdentity() };	///< Initial rotation of the soft body
 
 	/// User data value (can be used by application)
 	uint64				mUserData = 0;

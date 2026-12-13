@@ -61,7 +61,7 @@ JPH_INLINE float ACosApproximate(float inX)
 	float val = Sqrt(1.0f - abs_x) * (JPH_PI / 2 - 0.175394f * abs_x);
 
 	// Our approximation is valid in the range [0, 1], extend it to the range [-1, 1]
-	return inX < 0? JPH_PI - val : val;
+	return inX < 0 ? JPH_PI - val : val;
 }
 
 /// Arc tangent of x (returns value in the range [-PI / 2, PI / 2])

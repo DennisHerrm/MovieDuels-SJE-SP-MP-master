@@ -7,7 +7,7 @@
 JPH_NAMESPACE_BEGIN
 
 /// Construct a string that lists the most important configuration settings
-inline const char *GetConfigurationString()
+inline const char* GetConfigurationString()
 {
 	return JPH_IF_SINGLE_PRECISION_ELSE("Single", "Double") " precision "
 #if defined(JPH_CPU_X86)
@@ -18,11 +18,11 @@ inline const char *GetConfigurationString()
 		"RISC-V "
 #elif defined(JPH_CPU_PPC)
 		"PowerPC "
-	#ifdef JPH_CPU_BIG_ENDIAN
+#ifdef JPH_CPU_BIG_ENDIAN
 		"(Big Endian) "
-	#else
+#else
 		"(Little Endian) "
-	#endif
+#endif
 #elif defined(JPH_CPU_LOONGARCH)
 		"LoongArch "
 #elif defined(JPH_CPU_E2K)
@@ -30,7 +30,7 @@ inline const char *GetConfigurationString()
 #elif defined(JPH_CPU_WASM)
 		"WASM "
 #else
-	#error Unknown CPU architecture
+#error Unknown CPU architecture
 #endif
 #if JPH_CPU_ARCH_BITS == 64
 		"64-bit "
@@ -96,7 +96,7 @@ inline const char *GetConfigurationString()
 #elif JPH_OBJECT_LAYER_BITS == 64
 		"(64-bit ObjectLayer) "
 #else
-	#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
+#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
 #endif
 #ifdef JPH_ENABLE_ASSERTS
 		"(Assertions) "

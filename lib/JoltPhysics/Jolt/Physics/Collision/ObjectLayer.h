@@ -10,13 +10,13 @@ JPH_NAMESPACE_BEGIN
 
 /// Layer that objects can be in, determines which other objects it can collide with
 #if JPH_OBJECT_LAYER_BITS == 16
-	using ObjectLayer = uint16;
+using ObjectLayer = uint16;
 #elif JPH_OBJECT_LAYER_BITS == 32
-	using ObjectLayer = uint32;
+using ObjectLayer = uint32;
 #elif JPH_OBJECT_LAYER_BITS == 64
-	using ObjectLayer = uint64;
+using ObjectLayer = uint64;
 #else
-	#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
+#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
 #endif
 
 /// Constant value used to indicate an invalid object layer
@@ -63,18 +63,16 @@ class JPH_EXPORT DefaultObjectLayerFilter : public ObjectLayerFilter
 {
 public:
 	/// Constructor
-							DefaultObjectLayerFilter(const ObjectLayerPairFilter &inObjectLayerPairFilter, ObjectLayer inLayer) :
+	DefaultObjectLayerFilter(const ObjectLayerPairFilter& inObjectLayerPairFilter, ObjectLayer inLayer) :
 		mObjectLayerPairFilter(inObjectLayerPairFilter),
 		mLayer(inLayer)
-	{
-	}
+	{}
 
 	/// Copy constructor
-							DefaultObjectLayerFilter(const DefaultObjectLayerFilter &inRHS) :
+	DefaultObjectLayerFilter(const DefaultObjectLayerFilter& inRHS) :
 		mObjectLayerPairFilter(inRHS.mObjectLayerPairFilter),
 		mLayer(inRHS.mLayer)
-	{
-	}
+	{}
 
 	// See ObjectLayerFilter::ShouldCollide
 	virtual bool			ShouldCollide(ObjectLayer inLayer) const override
@@ -83,7 +81,7 @@ public:
 	}
 
 private:
-	const ObjectLayerPairFilter & mObjectLayerPairFilter;
+	const ObjectLayerPairFilter& mObjectLayerPairFilter;
 	ObjectLayer				mLayer;
 };
 
@@ -94,8 +92,7 @@ public:
 	/// Constructor
 	explicit				SpecifiedObjectLayerFilter(ObjectLayer inLayer) :
 		mLayer(inLayer)
-	{
-	}
+	{}
 
 	// See ObjectLayerFilter::ShouldCollide
 	virtual bool			ShouldCollide(ObjectLayer inLayer) const override

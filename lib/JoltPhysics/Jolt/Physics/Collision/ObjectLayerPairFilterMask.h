@@ -17,8 +17,8 @@ class ObjectLayerPairFilterMask : public ObjectLayerPairFilter
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Number of bits for the group and mask bits
-	static constexpr uint32 cNumBits = JPH_OBJECT_LAYER_BITS / 2;
+		/// Number of bits for the group and mask bits
+		static constexpr uint32 cNumBits = JPH_OBJECT_LAYER_BITS / 2;
 	static constexpr uint32	cMask = uint32((uint64(1) << cNumBits) - 1);
 
 	/// Construct an ObjectLayer from a group and mask bits

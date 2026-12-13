@@ -19,10 +19,10 @@ class JPH_EXPORT HingeConstraintSettings final : public TwoBodyConstraintSetting
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// This determines in which space the constraint is setup, all properties below should be in the specified space
 	EConstraintSpace			mSpace = EConstraintSpace::WorldSpace;
@@ -58,7 +58,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A hinge constraint constrains 2 bodies on a single point and allows only a single axis of rotation
@@ -67,23 +67,23 @@ class JPH_EXPORT HingeConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct hinge constraint
-								HingeConstraint(Body &inBody1, Body &inBody2, const HingeConstraintSettings &inSettings);
+		/// Construct hinge constraint
+		HingeConstraint(Body& inBody1, Body& inBody2, const HingeConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override								{ return EConstraintSubType::Hinge; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::Hinge; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override;
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
-	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
+	virtual void				DrawConstraintLimits(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
@@ -91,37 +91,37 @@ public:
 	virtual Mat44				GetConstraintToBody2Matrix() const override;
 
 	/// Get the attachment point for body 1 relative to body 1 COM (transform by Body::GetCenterOfMassTransform to take to world space)
-	inline Vec3					GetLocalSpacePoint1() const								{ return mLocalSpacePosition1; }
+	inline Vec3					GetLocalSpacePoint1() const { return mLocalSpacePosition1; }
 
 	/// Get the attachment point for body 2 relative to body 2 COM (transform by Body::GetCenterOfMassTransform to take to world space)
-	inline Vec3					GetLocalSpacePoint2() const								{ return mLocalSpacePosition2; }
+	inline Vec3					GetLocalSpacePoint2() const { return mLocalSpacePosition2; }
 
 	// Local space hinge directions (transform direction by Body::GetCenterOfMassTransform to take to world space)
-	Vec3						GetLocalSpaceHingeAxis1() const							{ return mLocalSpaceHingeAxis1; }
-	Vec3						GetLocalSpaceHingeAxis2() const							{ return mLocalSpaceHingeAxis2; }
+	Vec3						GetLocalSpaceHingeAxis1() const { return mLocalSpaceHingeAxis1; }
+	Vec3						GetLocalSpaceHingeAxis2() const { return mLocalSpaceHingeAxis2; }
 
 	// Local space normal directions (transform direction by Body::GetCenterOfMassTransform to take to world space)
-	Vec3						GetLocalSpaceNormalAxis1() const						{ return mLocalSpaceNormalAxis1; }
-	Vec3						GetLocalSpaceNormalAxis2() const						{ return mLocalSpaceNormalAxis2; }
+	Vec3						GetLocalSpaceNormalAxis1() const { return mLocalSpaceNormalAxis1; }
+	Vec3						GetLocalSpaceNormalAxis2() const { return mLocalSpaceNormalAxis2; }
 
 	/// Get the current rotation angle from the rest position
 	float						GetCurrentAngle() const;
 
 	// Friction control
-	void						SetMaxFrictionTorque(float inFrictionTorque)			{ mMaxFrictionTorque = inFrictionTorque; }
-	float						GetMaxFrictionTorque() const							{ return mMaxFrictionTorque; }
+	void						SetMaxFrictionTorque(float inFrictionTorque) { mMaxFrictionTorque = inFrictionTorque; }
+	float						GetMaxFrictionTorque() const { return mMaxFrictionTorque; }
 
 	// Motor settings
-	MotorSettings &				GetMotorSettings()										{ return mMotorSettings; }
-	const MotorSettings &		GetMotorSettings() const								{ return mMotorSettings; }
+	MotorSettings& GetMotorSettings() { return mMotorSettings; }
+	const MotorSettings& GetMotorSettings() const { return mMotorSettings; }
 
 	// Motor controls
-	void						SetMotorState(EMotorState inState)						{ JPH_ASSERT(inState == EMotorState::Off || mMotorSettings.IsValid()); mMotorState = inState; }
-	EMotorState					GetMotorState() const									{ return mMotorState; }
-	void						SetTargetAngularVelocity(float inAngularVelocity)		{ mTargetAngularVelocity = inAngularVelocity; } ///< rad/s
-	float						GetTargetAngularVelocity() const						{ return mTargetAngularVelocity; }
-	void						SetTargetAngle(float inAngle)							{ mTargetAngle = mHasLimits? Clamp(inAngle, mLimitsMin, mLimitsMax) : inAngle; } ///< rad
-	float						GetTargetAngle() const									{ return mTargetAngle; }
+	void						SetMotorState(EMotorState inState) { JPH_ASSERT(inState == EMotorState::Off || mMotorSettings.IsValid()); mMotorState = inState; }
+	EMotorState					GetMotorState() const { return mMotorState; }
+	void						SetTargetAngularVelocity(float inAngularVelocity) { mTargetAngularVelocity = inAngularVelocity; } ///< rad/s
+	float						GetTargetAngularVelocity() const { return mTargetAngularVelocity; }
+	void						SetTargetAngle(float inAngle) { mTargetAngle = mHasLimits ? Clamp(inAngle, mLimitsMin, mLimitsMax) : inAngle; } ///< rad
+	float						GetTargetAngle() const { return mTargetAngle; }
 
 	/// Set the target orientation in body space (R2 = R1 * inOrientation, where R1 and R2 are the world space rotations for body 1 and 2).
 	/// Calculates the local space target angle and calls SetTargetAngle. Motor state must be EMotorState::Position or EMotorState::PositionAndVelocity for this to have any effect.
@@ -130,20 +130,20 @@ public:
 
 	/// Update the rotation limits of the hinge, value in radians (see HingeConstraintSettings)
 	void						SetLimits(float inLimitsMin, float inLimitsMax);
-	float						GetLimitsMin() const									{ return mLimitsMin; }
-	float						GetLimitsMax() const									{ return mLimitsMax; }
-	bool						HasLimits() const										{ return mHasLimits; }
+	float						GetLimitsMin() const { return mLimitsMin; }
+	float						GetLimitsMax() const { return mLimitsMax; }
+	bool						HasLimits() const { return mHasLimits; }
 
 	/// Update the limits spring settings
-	const SpringSettings &		GetLimitsSpringSettings() const							{ return mLimitsSpringSettings; }
-	SpringSettings &			GetLimitsSpringSettings()								{ return mLimitsSpringSettings; }
-	void						SetLimitsSpringSettings(const SpringSettings &inLimitsSpringSettings) { mLimitsSpringSettings = inLimitsSpringSettings; }
+	const SpringSettings& GetLimitsSpringSettings() const { return mLimitsSpringSettings; }
+	SpringSettings& GetLimitsSpringSettings() { return mLimitsSpringSettings; }
+	void						SetLimitsSpringSettings(const SpringSettings& inLimitsSpringSettings) { mLimitsSpringSettings = inLimitsSpringSettings; }
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline Vec3					GetTotalLambdaPosition() const							{ return mPointConstraintPart.GetTotalLambda(); }
-	inline Vector<2>			GetTotalLambdaRotation() const							{ return mRotationConstraintPart.GetTotalLambda(); }
-	inline float				GetTotalLambdaRotationLimits() const					{ return mRotationLimitsConstraintPart.GetTotalLambda(); }
-	inline float				GetTotalLambdaMotor() const								{ return mMotorConstraintPart.GetTotalLambda(); }
+	inline Vec3					GetTotalLambdaPosition() const { return mPointConstraintPart.GetTotalLambda(); }
+	inline Vector<2>			GetTotalLambdaRotation() const { return mRotationConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambdaRotationLimits() const { return mRotationLimitsConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambdaMotor() const { return mMotorConstraintPart.GetTotalLambda(); }
 
 private:
 	// Internal helper function to calculate the values below

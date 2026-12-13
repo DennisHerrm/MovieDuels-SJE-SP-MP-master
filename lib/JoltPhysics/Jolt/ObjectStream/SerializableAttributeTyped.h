@@ -17,28 +17,28 @@ JPH_NAMESPACE_BEGIN
 //////////////////////////////////////////////////////////////////////////////////////////
 
 template <class MemberType>
-inline void AddSerializableAttributeTyped(RTTI &inRTTI, uint inOffset, const char *inName)
+inline void AddSerializableAttributeTyped(RTTI& inRTTI, uint inOffset, const char* inName)
 {
 	inRTTI.AddAttribute(SerializableAttribute(inName, inOffset,
 		[]()
 		{
-			return GetPrimitiveTypeOfType((MemberType *)nullptr);
+			return GetPrimitiveTypeOfType((MemberType*)nullptr);
 		},
-		[](int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+		[](int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 		{
-			return OSIsType((MemberType *)nullptr, inArrayDepth, inDataType, inClassName);
+			return OSIsType((MemberType*)nullptr, inArrayDepth, inDataType, inClassName);
 		},
-		[](IObjectStreamIn &ioStream, void *inObject)
+		[](IObjectStreamIn& ioStream, void* inObject)
 		{
-			return OSReadData(ioStream, *reinterpret_cast<MemberType *>(inObject));
+			return OSReadData(ioStream, *reinterpret_cast<MemberType*>(inObject));
 		},
-		[](IObjectStreamOut &ioStream, const void *inObject)
+		[](IObjectStreamOut& ioStream, const void* inObject)
 		{
-			OSWriteData(ioStream, *reinterpret_cast<const MemberType *>(inObject));
+			OSWriteData(ioStream, *reinterpret_cast<const MemberType*>(inObject));
 		},
-		[](IObjectStreamOut &ioStream)
+		[](IObjectStreamOut& ioStream)
 		{
-			OSWriteDataType(ioStream, (MemberType *)nullptr);
+			OSWriteDataType(ioStream, (MemberType*)nullptr);
 		}));
 }
 

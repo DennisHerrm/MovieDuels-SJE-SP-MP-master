@@ -22,11 +22,11 @@ class JPH_EXPORT WheelSettingsWV : public WheelSettings
 
 public:
 	/// Constructor
-								WheelSettingsWV();
+	WheelSettingsWV();
 
 	// See: WheelSettings
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 
 	float						mInertia = 0.9f;							///< Moment of inertia (kg m^2), for a cylinder this would be 0.5 * M * R^2 which is 0.9 for a wheel with a mass of 20 kg and radius 0.3 m
 	float						mAngularDamping = 0.2f;						///< Angular damping factor of the wheel: dw/dt = -c * w. Value should be zero or positive and is usually close to 0.
@@ -43,11 +43,11 @@ class JPH_EXPORT WheelWV : public Wheel
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	explicit					WheelWV(const WheelSettingsWV &inWheel);
+		/// Constructor
+		explicit					WheelWV(const WheelSettingsWV& inWheel);
 
 	/// Override GetSettings and cast to the correct class
-	const WheelSettingsWV *		GetSettings() const							{ return StaticCast<WheelSettingsWV>(mSettings); }
+	const WheelSettingsWV* GetSettings() const { return StaticCast<WheelSettingsWV>(mSettings); }
 
 	/// Apply a torque (N m) to the wheel for a particular delta time
 	void						ApplyTorque(float inTorque, float inDeltaTime)
@@ -56,7 +56,7 @@ public:
 	}
 
 	/// Update the wheel rotation based on the current angular velocity
-	void						Update(uint inWheelIndex, float inDeltaTime, const VehicleConstraint &inConstraint);
+	void						Update(uint inWheelIndex, float inDeltaTime, const VehicleConstraint& inConstraint);
 
 	float						mLongitudinalSlip = 0.0f;					///< Velocity difference between ground and wheel relative to ground velocity
 	float						mLateralSlip = 0.0f;						///< Angular difference (in radians) between ground and wheel relative to ground velocity
@@ -75,9 +75,9 @@ class JPH_EXPORT WheeledVehicleControllerSettings : public VehicleControllerSett
 
 public:
 	// See: VehicleControllerSettings
-	virtual VehicleController *	ConstructController(VehicleConstraint &inConstraint) const override;
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual VehicleController* ConstructController(VehicleConstraint& inConstraint) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 
 	VehicleEngineSettings		mEngine;									///< The properties of the engine
 	VehicleTransmissionSettings	mTransmission;								///< The properties of the transmission (aka gear box)
@@ -91,8 +91,8 @@ class JPH_EXPORT WheeledVehicleController : public VehicleController
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-								WheeledVehicleController(const WheeledVehicleControllerSettings &inSettings, VehicleConstraint &inConstraint);
+		/// Constructor
+		WheeledVehicleController(const WheeledVehicleControllerSettings& inSettings, VehicleConstraint& inConstraint);
 
 	/// Typedefs
 	using Differentials = Array<VehicleDifferentialSettings>;
@@ -105,50 +105,50 @@ public:
 	void						SetDriverInput(float inForward, float inRight, float inBrake, float inHandBrake) { mForwardInput = inForward; mRightInput = inRight; mBrakeInput = inBrake; mHandBrakeInput = inHandBrake; }
 
 	/// Value between -1 and 1 for auto transmission and value between 0 and 1 indicating desired driving direction and amount the gas pedal is pressed
-	void						SetForwardInput(float inForward)			{ mForwardInput = inForward; }
-	float						GetForwardInput() const						{ return mForwardInput; }
+	void						SetForwardInput(float inForward) { mForwardInput = inForward; }
+	float						GetForwardInput() const { return mForwardInput; }
 
 	/// Value between -1 and 1 indicating desired steering angle (1 = right)
-	void						SetRightInput(float inRight)				{ mRightInput = inRight; }
-	float						GetRightInput() const						{ return mRightInput; }
+	void						SetRightInput(float inRight) { mRightInput = inRight; }
+	float						GetRightInput() const { return mRightInput; }
 
 	/// Value between 0 and 1 indicating how strong the brake pedal is pressed
-	void						SetBrakeInput(float inBrake)				{ mBrakeInput = inBrake; }
-	float						GetBrakeInput() const						{ return mBrakeInput; }
+	void						SetBrakeInput(float inBrake) { mBrakeInput = inBrake; }
+	float						GetBrakeInput() const { return mBrakeInput; }
 
 	/// Value between 0 and 1 indicating how strong the hand brake is pulled
-	void						SetHandBrakeInput(float inHandBrake)		{ mHandBrakeInput = inHandBrake; }
-	float						GetHandBrakeInput() const					{ return mHandBrakeInput; }
+	void						SetHandBrakeInput(float inHandBrake) { mHandBrakeInput = inHandBrake; }
+	float						GetHandBrakeInput() const { return mHandBrakeInput; }
 
 	/// Get current engine state
-	const VehicleEngine &		GetEngine() const							{ return mEngine; }
+	const VehicleEngine& GetEngine() const { return mEngine; }
 
 	/// Get current engine state (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	VehicleEngine &				GetEngine()									{ return mEngine; }
+	VehicleEngine& GetEngine() { return mEngine; }
 
 	/// Get current transmission state
-	const VehicleTransmission &	GetTransmission() const						{ return mTransmission; }
+	const VehicleTransmission& GetTransmission() const { return mTransmission; }
 
 	/// Get current transmission state (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	VehicleTransmission &		GetTransmission()							{ return mTransmission; }
+	VehicleTransmission& GetTransmission() { return mTransmission; }
 
 	/// Get the differentials this vehicle has
-	const Differentials &		GetDifferentials() const					{ return mDifferentials; }
+	const Differentials& GetDifferentials() const { return mDifferentials; }
 
 	/// Get the differentials this vehicle has (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	Differentials &				GetDifferentials()							{ return mDifferentials; }
+	Differentials& GetDifferentials() { return mDifferentials; }
 
 	/// Ratio max / min average wheel speed of each differential (measured at the clutch).
-	float						GetDifferentialLimitedSlipRatio() const		{ return mDifferentialLimitedSlipRatio; }
-	void						SetDifferentialLimitedSlipRatio(float inV)	{ mDifferentialLimitedSlipRatio = inV; }
+	float						GetDifferentialLimitedSlipRatio() const { return mDifferentialLimitedSlipRatio; }
+	void						SetDifferentialLimitedSlipRatio(float inV) { mDifferentialLimitedSlipRatio = inV; }
 
 	/// Get the average wheel speed of all driven wheels (measured at the clutch)
 	float						GetWheelSpeedAtClutch() const;
 
 	/// Calculate max tire impulses by combining friction, slip, and suspension impulse. Note that the actual applied impulse may be lower (e.g. when the vehicle is stationary on a horizontal surface the actual impulse applied will be 0).
-	using TireMaxImpulseCallback = function<void(uint inWheelIndex, float &outLongitudinalImpulse, float &outLateralImpulse, float inSuspensionImpulse, float inLongitudinalFriction, float inLateralFriction, float inLongitudinalSlip, float inLateralSlip, float inDeltaTime)>;
-	const TireMaxImpulseCallback&GetTireMaxImpulseCallback() const			{ return mTireMaxImpulseCallback; }
-	void						SetTireMaxImpulseCallback(const TireMaxImpulseCallback &inTireMaxImpulseCallback)	{ mTireMaxImpulseCallback = inTireMaxImpulseCallback; }
+	using TireMaxImpulseCallback = function<void(uint inWheelIndex, float& outLongitudinalImpulse, float& outLateralImpulse, float inSuspensionImpulse, float inLongitudinalFriction, float inLateralFriction, float inLongitudinalSlip, float inLateralSlip, float inDeltaTime)>;
+	const TireMaxImpulseCallback& GetTireMaxImpulseCallback() const { return mTireMaxImpulseCallback; }
+	void						SetTireMaxImpulseCallback(const TireMaxImpulseCallback& inTireMaxImpulseCallback) { mTireMaxImpulseCallback = inTireMaxImpulseCallback; }
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Debug drawing of RPM meter
@@ -160,18 +160,18 @@ public:
 
 protected:
 	/// Convert controller back to settings
-	void						ToSettings(WheeledVehicleControllerSettings &outSettings) const;
+	void						ToSettings(WheeledVehicleControllerSettings& outSettings) const;
 
 	// See: VehicleController
-	virtual Wheel *				ConstructWheel(const WheelSettings &inWheel) const override { JPH_ASSERT(IsKindOf(&inWheel, JPH_RTTI(WheelSettingsWV))); return new WheelWV(static_cast<const WheelSettingsWV &>(inWheel)); }
+	virtual Wheel* ConstructWheel(const WheelSettings& inWheel) const override { JPH_ASSERT(IsKindOf(&inWheel, JPH_RTTI(WheelSettingsWV))); return new WheelWV(static_cast<const WheelSettingsWV&>(inWheel)); }
 	virtual bool				AllowSleep() const override;
-	virtual void				PreCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) override;
-	virtual void				PostCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) override;
+	virtual void				PreCollide(float inDeltaTime, PhysicsSystem& inPhysicsSystem) override;
+	virtual void				PostCollide(float inDeltaTime, PhysicsSystem& inPhysicsSystem) override;
 	virtual bool				SolveLongitudinalAndLateralConstraints(float inDeltaTime) override;
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				Draw(DebugRenderer *inRenderer) const override;
+	virtual void				Draw(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
 
 	// Control information
@@ -189,7 +189,7 @@ protected:
 
 	// Callback that calculates the max impulse that the tire can apply to the ground
 	TireMaxImpulseCallback		mTireMaxImpulseCallback =
-		[](uint, float &outLongitudinalImpulse, float &outLateralImpulse, float inSuspensionImpulse, float inLongitudinalFriction, float inLateralFriction, float, float, float)
+		[](uint, float& outLongitudinalImpulse, float& outLateralImpulse, float inSuspensionImpulse, float inLongitudinalFriction, float inLateralFriction, float, float, float)
 		{
 			outLongitudinalImpulse = inLongitudinalFriction * inSuspensionImpulse;
 			outLateralImpulse = inLateralFriction * inSuspensionImpulse;
@@ -197,7 +197,7 @@ protected:
 
 #ifdef JPH_DEBUG_RENDERER
 	// Debug settings
-	Vec3						mRPMMeterPosition { 0, 1, 0 };				///< Position (in local space of the body) of the RPM meter when drawing the constraint
+	Vec3						mRPMMeterPosition{ 0, 1, 0 };				///< Position (in local space of the body) of the RPM meter when drawing the constraint
 	float						mRPMMeterSize = 0.5f;						///< Size of the RPM meter when drawing the constraint
 #endif // JPH_DEBUG_RENDERER
 };

@@ -31,8 +31,8 @@ private:
 	static_assert(alignof(ObjectStorage) == alignof(Object), "Object not properly aligned");
 
 	/// Access the object storage given the object index
-	const ObjectStorage &	GetStorage(uint32 inObjectIndex) const	{ return mPages[inObjectIndex >> mPageShift][inObjectIndex & mObjectMask]; }
-	ObjectStorage &			GetStorage(uint32 inObjectIndex)		{ return mPages[inObjectIndex >> mPageShift][inObjectIndex & mObjectMask]; }
+	const ObjectStorage& GetStorage(uint32 inObjectIndex) const { return mPages[inObjectIndex >> mPageShift][inObjectIndex & mObjectMask]; }
+	ObjectStorage& GetStorage(uint32 inObjectIndex) { return mPages[inObjectIndex >> mPageShift][inObjectIndex & mObjectMask]; }
 
 	/// Size (in objects) of a single page
 	uint32					mPageSize;
@@ -51,7 +51,7 @@ private:
 	atomic<uint32>			mNumObjectsAllocated;
 
 	/// Array of pages of objects
-	ObjectStorage **		mPages = nullptr;
+	ObjectStorage** mPages = nullptr;
 
 	/// Mutex that is used to allocate a new page if the storage runs out
 	/// This variable is aligned to the cache line to prevent false sharing with
@@ -93,7 +93,7 @@ public:
 	inline void				DestructObject(uint32 inObjectIndex);
 
 	/// Lockless destruct an object and return it to the free pool
-	inline void				DestructObject(Object *inObject);
+	inline void				DestructObject(Object* inObject);
 
 	/// A batch of objects that can be destructed
 	struct Batch
@@ -106,19 +106,19 @@ public:
 	/// Add a object to an existing batch to be destructed.
 	/// Adding objects to a batch does not destroy or modify the objects, this will merely link them
 	/// so that the entire batch can be returned to the free list in a single atomic operation
-	inline void				AddObjectToBatch(Batch &ioBatch, uint32 inObjectIndex);
+	inline void				AddObjectToBatch(Batch& ioBatch, uint32 inObjectIndex);
 
 	/// Lockless destruct batch of objects
-	inline void				DestructObjectBatch(Batch &ioBatch);
+	inline void				DestructObjectBatch(Batch& ioBatch);
 
 	/// Access an object by index.
-	inline Object &			Get(uint32 inObjectIndex)				{ return GetStorage(inObjectIndex).mObject; }
+	inline Object& Get(uint32 inObjectIndex) { return GetStorage(inObjectIndex).mObject; }
 
 	/// Access an object by index.
-	inline const Object &	Get(uint32 inObjectIndex) const			{ return GetStorage(inObjectIndex).mObject; }
+	inline const Object& Get(uint32 inObjectIndex) const { return GetStorage(inObjectIndex).mObject; }
 
 	/// Get the index of an object that was created by this free list
-	inline uint32			GetObjectIndex(const Object *inObject) const;
+	inline uint32			GetObjectIndex(const Object* inObject) const;
 };
 
 JPH_NAMESPACE_END

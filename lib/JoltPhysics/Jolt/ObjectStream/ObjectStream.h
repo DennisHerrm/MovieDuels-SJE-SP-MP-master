@@ -42,35 +42,35 @@ class JPH_EXPORT IObjectStreamIn : public ObjectStream
 {
 public:
 	///@name Input type specific operations
-	virtual bool				ReadDataType(EOSDataType &outType) = 0;
-	virtual bool				ReadName(String &outName) = 0;
-	virtual bool				ReadIdentifier(Identifier &outIdentifier) = 0;
-	virtual bool				ReadCount(uint32 &outCount) = 0;
+	virtual bool				ReadDataType(EOSDataType& outType) = 0;
+	virtual bool				ReadName(String& outName) = 0;
+	virtual bool				ReadIdentifier(Identifier& outIdentifier) = 0;
+	virtual bool				ReadCount(uint32& outCount) = 0;
 
 	///@name Read primitives
-	virtual bool				ReadPrimitiveData(uint8 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(uint16 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(int &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(uint32 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(uint64 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(float &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(double &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(bool &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(String &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Float3 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Float4 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Double3 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Vec3 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(DVec3 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Vec4 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(UVec4 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Quat &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(Mat44 &outPrimitive) = 0;
-	virtual bool				ReadPrimitiveData(DMat44 &outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(uint8& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(uint16& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(int& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(uint32& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(uint64& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(float& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(double& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(bool& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(String& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Float3& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Float4& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Double3& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Vec3& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(DVec3& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Vec4& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(UVec4& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Quat& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(Mat44& outPrimitive) = 0;
+	virtual bool				ReadPrimitiveData(DMat44& outPrimitive) = 0;
 
 	///@name Read compounds
-	virtual bool				ReadClassData(const char *inClassName, void *inInstance) = 0;
-	virtual bool				ReadPointerData(const RTTI *inRTTI, void **inPointer, int inRefCountOffset = -1) = 0;
+	virtual bool				ReadClassData(const char* inClassName, void* inInstance) = 0;
+	virtual bool				ReadPointerData(const RTTI* inRTTI, void** inPointer, int inRefCountOffset = -1) = 0;
 };
 
 /// Interface class for writing to an object stream
@@ -79,39 +79,39 @@ class JPH_EXPORT IObjectStreamOut : public ObjectStream
 public:
 	///@name Output type specific operations
 	virtual void				WriteDataType(EOSDataType inType) = 0;
-	virtual void				WriteName(const char *inName) = 0;
+	virtual void				WriteName(const char* inName) = 0;
 	virtual void				WriteIdentifier(Identifier inIdentifier) = 0;
 	virtual void				WriteCount(uint32 inCount) = 0;
 
 	///@name Write primitives
-	virtual void				WritePrimitiveData(const uint8 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const uint16 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const int &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const uint32 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const uint64 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const float &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const double &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const bool &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const String &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Float3 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Float4 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Double3 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Vec3 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const DVec3 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Vec4 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const UVec4 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Quat &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const Mat44 &inPrimitive) = 0;
-	virtual void				WritePrimitiveData(const DMat44 &inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const uint8& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const uint16& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const int& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const uint32& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const uint64& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const float& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const double& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const bool& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const String& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Float3& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Float4& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Double3& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Vec3& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const DVec3& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Vec4& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const UVec4& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Quat& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const Mat44& inPrimitive) = 0;
+	virtual void				WritePrimitiveData(const DMat44& inPrimitive) = 0;
 
 	///@name Write compounds
-	virtual void				WritePointerData(const RTTI *inRTTI, const void *inPointer) = 0;
-	virtual void				WriteClassData(const RTTI *inRTTI, const void *inInstance) = 0;
+	virtual void				WritePointerData(const RTTI* inRTTI, const void* inPointer) = 0;
+	virtual void				WriteClassData(const RTTI* inRTTI, const void* inInstance) = 0;
 
 	///@name Layout hints (for text output)
-	virtual void				HintNextItem()												{ /* Default is do nothing */ }
-	virtual void				HintIndentUp()												{ /* Default is do nothing */ }
-	virtual void				HintIndentDown()											{ /* Default is do nothing */ }
+	virtual void				HintNextItem() { /* Default is do nothing */ }
+	virtual void				HintIndentUp() { /* Default is do nothing */ }
+	virtual void				HintIndentDown() { /* Default is do nothing */ }
 };
 
 // Define macro to declare functions for a specific primitive type
@@ -126,38 +126,38 @@ public:
 
 // Define serialization templates
 template <class T, class A>
-bool OSIsType(Array<T, A> *, int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+bool OSIsType(Array<T, A>*, int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 {
-	return (inArrayDepth > 0 && OSIsType(static_cast<T *>(nullptr), inArrayDepth - 1, inDataType, inClassName));
+	return (inArrayDepth > 0 && OSIsType(static_cast<T*>(nullptr), inArrayDepth - 1, inDataType, inClassName));
 }
 
 template <class T, uint N>
-bool OSIsType(StaticArray<T, N> *, int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+bool OSIsType(StaticArray<T, N>*, int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 {
-	return (inArrayDepth > 0 && OSIsType(static_cast<T *>(nullptr), inArrayDepth - 1, inDataType, inClassName));
+	return (inArrayDepth > 0 && OSIsType(static_cast<T*>(nullptr), inArrayDepth - 1, inDataType, inClassName));
 }
 
 template <class T, uint N>
-bool OSIsType(T (*)[N], int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+bool OSIsType(T(*)[N], int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 {
-	return (inArrayDepth > 0 && OSIsType(static_cast<T *>(nullptr), inArrayDepth - 1, inDataType, inClassName));
+	return (inArrayDepth > 0 && OSIsType(static_cast<T*>(nullptr), inArrayDepth - 1, inDataType, inClassName));
 }
 
 template <class T>
-bool OSIsType(Ref<T> *, int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+bool OSIsType(Ref<T>*, int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 {
-	return OSIsType(static_cast<T *>(nullptr), inArrayDepth, inDataType, inClassName);
+	return OSIsType(static_cast<T*>(nullptr), inArrayDepth, inDataType, inClassName);
 }
 
 template <class T>
-bool OSIsType(RefConst<T> *, int inArrayDepth, EOSDataType inDataType, const char *inClassName)
+bool OSIsType(RefConst<T>*, int inArrayDepth, EOSDataType inDataType, const char* inClassName)
 {
-	return OSIsType(static_cast<T *>(nullptr), inArrayDepth, inDataType, inClassName);
+	return OSIsType(static_cast<T*>(nullptr), inArrayDepth, inDataType, inClassName);
 }
 
 /// Define serialization templates for dynamic arrays
 template <class T, class A>
-bool OSReadData(IObjectStreamIn &ioStream, Array<T, A> &inArray)
+bool OSReadData(IObjectStreamIn& ioStream, Array<T, A>& inArray)
 {
 	bool continue_reading = true;
 
@@ -179,7 +179,7 @@ bool OSReadData(IObjectStreamIn &ioStream, Array<T, A> &inArray)
 
 /// Define serialization templates for static arrays
 template <class T, uint N>
-bool OSReadData(IObjectStreamIn &ioStream, StaticArray<T, N> &inArray)
+bool OSReadData(IObjectStreamIn& ioStream, StaticArray<T, N>& inArray)
 {
 	bool continue_reading = true;
 
@@ -205,7 +205,7 @@ bool OSReadData(IObjectStreamIn &ioStream, StaticArray<T, N> &inArray)
 
 /// Define serialization templates for C style arrays
 template <class T, uint N>
-bool OSReadData(IObjectStreamIn &ioStream, T (&inArray)[N])
+bool OSReadData(IObjectStreamIn& ioStream, T(&inArray)[N])
 {
 	bool continue_reading = true;
 
@@ -224,27 +224,27 @@ bool OSReadData(IObjectStreamIn &ioStream, T (&inArray)[N])
 
 /// Define serialization templates for references
 template <class T>
-bool OSReadData(IObjectStreamIn &ioStream, Ref<T> &inRef)
+bool OSReadData(IObjectStreamIn& ioStream, Ref<T>& inRef)
 {
 	return ioStream.ReadPointerData(JPH_RTTI(T), inRef.InternalGetPointer(), T::sInternalGetRefCountOffset());
 }
 
 template <class T>
-bool OSReadData(IObjectStreamIn &ioStream, RefConst<T> &inRef)
+bool OSReadData(IObjectStreamIn& ioStream, RefConst<T>& inRef)
 {
 	return ioStream.ReadPointerData(JPH_RTTI(T), inRef.InternalGetPointer(), T::sInternalGetRefCountOffset());
 }
 
 // Define serialization templates for dynamic arrays
 template <class T, class A>
-void OSWriteDataType(IObjectStreamOut &ioStream, Array<T, A> *)
+void OSWriteDataType(IObjectStreamOut& ioStream, Array<T, A>*)
 {
 	ioStream.WriteDataType(EOSDataType::Array);
-	OSWriteDataType(ioStream, static_cast<T *>(nullptr));
+	OSWriteDataType(ioStream, static_cast<T*>(nullptr));
 }
 
 template <class T, class A>
-void OSWriteData(IObjectStreamOut &ioStream, const Array<T, A> &inArray)
+void OSWriteData(IObjectStreamOut& ioStream, const Array<T, A>& inArray)
 {
 	// Write size of array
 	ioStream.HintNextItem();
@@ -252,21 +252,21 @@ void OSWriteData(IObjectStreamOut &ioStream, const Array<T, A> &inArray)
 
 	// Write data in array
 	ioStream.HintIndentUp();
-	for (const T &v : inArray)
+	for (const T& v : inArray)
 		OSWriteData(ioStream, v);
 	ioStream.HintIndentDown();
 }
 
 /// Define serialization templates for static arrays
 template <class T, uint N>
-void OSWriteDataType(IObjectStreamOut &ioStream, StaticArray<T, N> *)
+void OSWriteDataType(IObjectStreamOut& ioStream, StaticArray<T, N>*)
 {
 	ioStream.WriteDataType(EOSDataType::Array);
-	OSWriteDataType(ioStream, static_cast<T *>(nullptr));
+	OSWriteDataType(ioStream, static_cast<T*>(nullptr));
 }
 
 template <class T, uint N>
-void OSWriteData(IObjectStreamOut &ioStream, const StaticArray<T, N> &inArray)
+void OSWriteData(IObjectStreamOut& ioStream, const StaticArray<T, N>& inArray)
 {
 	// Write size of array
 	ioStream.HintNextItem();
@@ -274,21 +274,21 @@ void OSWriteData(IObjectStreamOut &ioStream, const StaticArray<T, N> &inArray)
 
 	// Write data in array
 	ioStream.HintIndentUp();
-	for (const typename StaticArray<T, N>::value_type &v : inArray)
+	for (const typename StaticArray<T, N>::value_type& v : inArray)
 		OSWriteData(ioStream, v);
 	ioStream.HintIndentDown();
 }
 
 /// Define serialization templates for C style arrays
 template <class T, uint N>
-void OSWriteDataType(IObjectStreamOut &ioStream, T (*)[N])
+void OSWriteDataType(IObjectStreamOut& ioStream, T(*)[N])
 {
 	ioStream.WriteDataType(EOSDataType::Array);
-	OSWriteDataType(ioStream, static_cast<T *>(nullptr));
+	OSWriteDataType(ioStream, static_cast<T*>(nullptr));
 }
 
 template <class T, uint N>
-void OSWriteData(IObjectStreamOut &ioStream, const T (&inArray)[N])
+void OSWriteData(IObjectStreamOut& ioStream, const T(&inArray)[N])
 {
 	// Write size of array
 	ioStream.HintNextItem();
@@ -296,20 +296,20 @@ void OSWriteData(IObjectStreamOut &ioStream, const T (&inArray)[N])
 
 	// Write data in array
 	ioStream.HintIndentUp();
-	for (const T &v : inArray)
+	for (const T& v : inArray)
 		OSWriteData(ioStream, v);
 	ioStream.HintIndentDown();
 }
 
 /// Define serialization templates for references
 template <class T>
-void OSWriteDataType(IObjectStreamOut &ioStream, Ref<T> *)
+void OSWriteDataType(IObjectStreamOut& ioStream, Ref<T>*)
 {
-	OSWriteDataType(ioStream, static_cast<T *>(nullptr));
+	OSWriteDataType(ioStream, static_cast<T*>(nullptr));
 }
 
 template <class T>
-void OSWriteData(IObjectStreamOut &ioStream, const Ref<T> &inRef)
+void OSWriteData(IObjectStreamOut& ioStream, const Ref<T>& inRef)
 {
 	if (inRef != nullptr)
 		ioStream.WritePointerData(GetRTTI(inRef.GetPtr()), inRef.GetPtr());
@@ -318,13 +318,13 @@ void OSWriteData(IObjectStreamOut &ioStream, const Ref<T> &inRef)
 }
 
 template <class T>
-void OSWriteDataType(IObjectStreamOut &ioStream, RefConst<T> *)
+void OSWriteDataType(IObjectStreamOut& ioStream, RefConst<T>*)
 {
-	OSWriteDataType(ioStream, static_cast<T *>(nullptr));
+	OSWriteDataType(ioStream, static_cast<T*>(nullptr));
 }
 
 template <class T>
-void OSWriteData(IObjectStreamOut &ioStream, const RefConst<T> &inRef)
+void OSWriteData(IObjectStreamOut& ioStream, const RefConst<T>& inRef)
 {
 	if (inRef != nullptr)
 		ioStream.WritePointerData(GetRTTI(inRef.GetPtr()), inRef.GetPtr());

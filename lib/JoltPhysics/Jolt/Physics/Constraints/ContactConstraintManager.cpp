@@ -16,7 +16,7 @@
 #include <Jolt/Core/QuickSort.h>
 #include <Jolt/Core/Prefetch.h>
 #ifdef JPH_DEBUG_RENDERER
-	#include <Jolt/Renderer/DebugRenderer.h>
+#include <Jolt/Renderer/DebugRenderer.h>
 #endif // JPH_DEBUG_RENDERER
 
 JPH_NAMESPACE_BEGIN
@@ -37,13 +37,13 @@ bool ContactConstraintManager::sDrawContactManifolds = false;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template <EMotionType Type1, EMotionType Type2>
-JPH_INLINE void ContactConstraintManager::WorldContactPoint<Type1, Type2>::CalculateNonPenetrationConstraintProperties(float inDeltaTime, Vec3Arg inGravity, const Body &inBody1, const Body &inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inR1, Vec3Arg inR2, float inPenetration, Vec3Arg inWorldSpaceNormal, const ContactSettings &inSettings, float inMinVelocityForRestitution)
+JPH_INLINE void ContactConstraintManager::WorldContactPoint<Type1, Type2>::CalculateNonPenetrationConstraintProperties(float inDeltaTime, Vec3Arg inGravity, const Body& inBody1, const Body& inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inR1, Vec3Arg inR2, float inPenetration, Vec3Arg inWorldSpaceNormal, const ContactSettings& inSettings, float inMinVelocityForRestitution)
 {
 	JPH_DET_LOG("CalculateNonPenetrationConstraintProperties: r1: " << inR1 << " r2: " << inR2 << " penetration: " << inPenetration
 		<< " normal: " << inWorldSpaceNormal << " restitution: " << inSettings.mCombinedRestitution << " minv: " << inMinVelocityForRestitution);
 
-	const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
-	const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
+	const MotionProperties* mp1 = inBody1.GetMotionPropertiesUnchecked();
+	const MotionProperties* mp2 = inBody2.GetMotionPropertiesUnchecked();
 
 	// Calculate velocity of collision points
 	Vec3 relative_velocity;
@@ -130,7 +130,7 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint<Type1, Type2>::Calcu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateFrictionConstraintProperties(float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, const Vec3 *inR1, const Vec3 *inR2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings)
+void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateFrictionConstraintProperties(float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, const Vec3* inR1, const Vec3* inR2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings& inSettings)
 {
 	// Calculate friction part
 	if (inSettings.mCombinedFriction > 0.0f)
@@ -185,12 +185,12 @@ void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateFrictio
 
 #ifdef JPH_DEBUG_RENDERER
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::ContactConstraint<Type1, Type2>::Draw(DebugRenderer *inRenderer, const ManifoldCache &inManifoldCache, ColorArg inManifoldColor) const
+void ContactConstraintManager::ContactConstraint<Type1, Type2>::Draw(DebugRenderer* inRenderer, const ManifoldCache& inManifoldCache, ColorArg inManifoldColor) const
 {
 	if (mNumContactPoints == 0)
 		return;
 
-	const CachedManifold &cached_manifold = inManifoldCache.FromHandle(mCachedManifoldHandle)->GetValue();
+	const CachedManifold& cached_manifold = inManifoldCache.FromHandle(mCachedManifoldHandle)->GetValue();
 
 	// Get body transforms
 	RMat44 transform_body1 = mBody1->GetCenterOfMassTransform();
@@ -199,14 +199,14 @@ void ContactConstraintManager::ContactConstraint<Type1, Type2>::Draw(DebugRender
 	RVec3 prev_point = transform_body1 * Vec3::sLoadFloat3Unsafe(cached_manifold.mContactPoints[mNumContactPoints - 1].mPosition1);
 	for (uint32 i = 0; i < mNumContactPoints; ++i)
 	{
-		const WorldContactPoint<Type1, Type2> &wcp = mContactPoints[i];
-		const CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
+		const WorldContactPoint<Type1, Type2>& wcp = mContactPoints[i];
+		const CachedContactPoint& ccp = cached_manifold.mContactPoints[i];
 
 		// Test if any lambda from the previous frame was transferred
 		float radius = wcp.mNonPenetrationConstraint.GetTotalLambda() == 0.0f
-					&& mFrictionConstraint1.GetTotalLambda() == 0.0f
-					&& mFrictionConstraint2.GetTotalLambda() == 0.0f
-					&& mAngularFrictionConstraint.GetTotalLambda() == 0.0f? 0.1f :  0.2f;
+			&& mFrictionConstraint1.GetTotalLambda() == 0.0f
+			&& mFrictionConstraint2.GetTotalLambda() == 0.0f
+			&& mAngularFrictionConstraint.GetTotalLambda() == 0.0f ? 0.1f : 0.2f;
 
 		RVec3 next_point = transform_body1 * Vec3::sLoadFloat3Unsafe(ccp.mPosition1);
 		inRenderer->DrawMarker(next_point, Color::sCyan, radius);
@@ -235,14 +235,14 @@ void ContactConstraintManager::ContactConstraint<Type1, Type2>::Draw(DebugRender
 // ContactConstraintManager::CachedContactPoint
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void ContactConstraintManager::CachedContactPoint::SaveState(StateRecorder &inStream) const
+void ContactConstraintManager::CachedContactPoint::SaveState(StateRecorder& inStream) const
 {
 	inStream.Write(mPosition1);
 	inStream.Write(mPosition2);
 	inStream.Write(mNonPenetrationLambda);
 }
 
-void ContactConstraintManager::CachedContactPoint::RestoreState(StateRecorder &inStream)
+void ContactConstraintManager::CachedContactPoint::RestoreState(StateRecorder& inStream)
 {
 	inStream.Read(mPosition1);
 	inStream.Read(mPosition2);
@@ -253,14 +253,14 @@ void ContactConstraintManager::CachedContactPoint::RestoreState(StateRecorder &i
 // ContactConstraintManager::CachedManifold
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void ContactConstraintManager::CachedManifold::SaveState(StateRecorder &inStream) const
+void ContactConstraintManager::CachedManifold::SaveState(StateRecorder& inStream) const
 {
 	inStream.Write(mContactNormal);
 	inStream.Write(mFrictionLambda);
 	inStream.Write(mAngularFrictionLambda);
 }
 
-void ContactConstraintManager::CachedManifold::RestoreState(StateRecorder &inStream)
+void ContactConstraintManager::CachedManifold::RestoreState(StateRecorder& inStream)
 {
 	inStream.Read(mContactNormal);
 	inStream.Read(mFrictionLambda);
@@ -271,13 +271,13 @@ void ContactConstraintManager::CachedManifold::RestoreState(StateRecorder &inStr
 // ContactConstraintManager::CachedBodyPair
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void ContactConstraintManager::CachedBodyPair::SaveState(StateRecorder &inStream) const
+void ContactConstraintManager::CachedBodyPair::SaveState(StateRecorder& inStream) const
 {
 	inStream.Write(mDeltaPosition);
 	inStream.Write(mDeltaRotation);
 }
 
-void ContactConstraintManager::CachedBodyPair::RestoreState(StateRecorder &inStream)
+void ContactConstraintManager::CachedBodyPair::RestoreState(StateRecorder& inStream)
 {
 	inStream.Read(mDeltaPosition);
 	inStream.Read(mDeltaRotation);
@@ -325,16 +325,16 @@ void ContactConstraintManager::ManifoldCache::Prepare(uint inExpectedNumBodyPair
 	mCachedBodyPairs.SetNumBuckets(min(max(cMinBuckets, GetNextPowerOf2(inExpectedNumBodyPairs)), mCachedBodyPairs.GetMaxBuckets()));
 }
 
-const ContactConstraintManager::MKeyValue *ContactConstraintManager::ManifoldCache::Find(const SubShapeIDPair &inKey, uint64 inKeyHash) const
+const ContactConstraintManager::MKeyValue* ContactConstraintManager::ManifoldCache::Find(const SubShapeIDPair& inKey, uint64 inKeyHash) const
 {
 	JPH_ASSERT(mIsFinalized);
 	return mCachedManifolds.Find(inKey, inKeyHash);
 }
 
-ContactConstraintManager::MKeyValue *ContactConstraintManager::ManifoldCache::Create(ContactAllocator &ioContactAllocator, const SubShapeIDPair &inKey, uint64 inKeyHash, int inNumContactPoints)
+ContactConstraintManager::MKeyValue* ContactConstraintManager::ManifoldCache::Create(ContactAllocator& ioContactAllocator, const SubShapeIDPair& inKey, uint64 inKeyHash, int inNumContactPoints)
 {
 	JPH_ASSERT(!mIsFinalized);
-	MKeyValue *kv = mCachedManifolds.Create(ioContactAllocator, inKey, inKeyHash, CachedManifold::sGetRequiredExtraSize(inNumContactPoints));
+	MKeyValue* kv = mCachedManifolds.Create(ioContactAllocator, inKey, inKeyHash, CachedManifold::sGetRequiredExtraSize(inNumContactPoints));
 	if (kv == nullptr)
 	{
 		ioContactAllocator.mErrors |= EPhysicsUpdateError::ManifoldCacheFull;
@@ -345,41 +345,41 @@ ContactConstraintManager::MKeyValue *ContactConstraintManager::ManifoldCache::Cr
 	return kv;
 }
 
-ContactConstraintManager::MKVAndCreated ContactConstraintManager::ManifoldCache::FindOrCreate(ContactAllocator &ioContactAllocator, const SubShapeIDPair &inKey, uint64 inKeyHash, int inNumContactPoints)
+ContactConstraintManager::MKVAndCreated ContactConstraintManager::ManifoldCache::FindOrCreate(ContactAllocator& ioContactAllocator, const SubShapeIDPair& inKey, uint64 inKeyHash, int inNumContactPoints)
 {
-	MKeyValue *kv = const_cast<MKeyValue *>(mCachedManifolds.Find(inKey, inKeyHash));
+	MKeyValue* kv = const_cast<MKeyValue*>(mCachedManifolds.Find(inKey, inKeyHash));
 	if (kv != nullptr)
 		return { kv, false };
 
 	return { Create(ioContactAllocator, inKey, inKeyHash, inNumContactPoints), true };
 }
 
-uint32 ContactConstraintManager::ManifoldCache::ToHandle(const MKeyValue *inKeyValue) const
+uint32 ContactConstraintManager::ManifoldCache::ToHandle(const MKeyValue* inKeyValue) const
 {
 	JPH_ASSERT(!mIsFinalized);
 	return mCachedManifolds.ToHandle(inKeyValue);
 }
 
-const ContactConstraintManager::MKeyValue *ContactConstraintManager::ManifoldCache::FromHandle(uint32 inHandle) const
+const ContactConstraintManager::MKeyValue* ContactConstraintManager::ManifoldCache::FromHandle(uint32 inHandle) const
 {
 	return mCachedManifolds.FromHandle(inHandle);
 }
 
-ContactConstraintManager::MKeyValue *ContactConstraintManager::ManifoldCache::FromHandle(uint32 inHandle)
+ContactConstraintManager::MKeyValue* ContactConstraintManager::ManifoldCache::FromHandle(uint32 inHandle)
 {
 	return mCachedManifolds.FromHandle(inHandle);
 }
 
-const ContactConstraintManager::BPKeyValue *ContactConstraintManager::ManifoldCache::Find(const BodyPair &inKey, uint64 inKeyHash) const
+const ContactConstraintManager::BPKeyValue* ContactConstraintManager::ManifoldCache::Find(const BodyPair& inKey, uint64 inKeyHash) const
 {
 	JPH_ASSERT(mIsFinalized);
 	return mCachedBodyPairs.Find(inKey, inKeyHash);
 }
 
-ContactConstraintManager::BPKeyValue *ContactConstraintManager::ManifoldCache::Create(ContactAllocator &ioContactAllocator, const BodyPair &inKey, uint64 inKeyHash)
+ContactConstraintManager::BPKeyValue* ContactConstraintManager::ManifoldCache::Create(ContactAllocator& ioContactAllocator, const BodyPair& inKey, uint64 inKeyHash)
 {
 	JPH_ASSERT(!mIsFinalized);
-	BPKeyValue *kv = mCachedBodyPairs.Create(ioContactAllocator, inKey, inKeyHash, 0);
+	BPKeyValue* kv = mCachedBodyPairs.Create(ioContactAllocator, inKey, inKeyHash, 0);
 	if (kv == nullptr)
 	{
 		ioContactAllocator.mErrors |= EPhysicsUpdateError::BodyPairCacheFull;
@@ -389,35 +389,35 @@ ContactConstraintManager::BPKeyValue *ContactConstraintManager::ManifoldCache::C
 	return kv;
 }
 
-void ContactConstraintManager::ManifoldCache::GetAllBodyPairsSorted(Array<const BPKeyValue *> &outAll) const
+void ContactConstraintManager::ManifoldCache::GetAllBodyPairsSorted(Array<const BPKeyValue*>& outAll) const
 {
 	JPH_ASSERT(mIsFinalized);
 	mCachedBodyPairs.GetAllKeyValues(outAll);
 
 	// Sort by key
-	QuickSort(outAll.begin(), outAll.end(), [](const BPKeyValue *inLHS, const BPKeyValue *inRHS) {
+	QuickSort(outAll.begin(), outAll.end(), [](const BPKeyValue* inLHS, const BPKeyValue* inRHS) {
 		return inLHS->GetKey() < inRHS->GetKey();
-	});
+		});
 }
 
-void ContactConstraintManager::ManifoldCache::GetAllManifoldsSorted(const CachedBodyPair &inBodyPair, Array<const MKeyValue *> &outAll) const
+void ContactConstraintManager::ManifoldCache::GetAllManifoldsSorted(const CachedBodyPair& inBodyPair, Array<const MKeyValue*>& outAll) const
 {
 	JPH_ASSERT(mIsFinalized);
 
 	// Iterate through the attached manifolds
 	for (uint32 handle = inBodyPair.mFirstCachedManifold; handle != ManifoldMap::cInvalidHandle; handle = FromHandle(handle)->GetValue().mNextWithSameBodyPair)
 	{
-		const MKeyValue *kv = mCachedManifolds.FromHandle(handle);
+		const MKeyValue* kv = mCachedManifolds.FromHandle(handle);
 		outAll.push_back(kv);
 	}
 
 	// Sort by key
-	QuickSort(outAll.begin(), outAll.end(), [](const MKeyValue *inLHS, const MKeyValue *inRHS) {
+	QuickSort(outAll.begin(), outAll.end(), [](const MKeyValue* inLHS, const MKeyValue* inRHS) {
 		return inLHS->GetKey() < inRHS->GetKey();
-	});
+		});
 }
 
-void ContactConstraintManager::ManifoldCache::GetAllCCDManifoldsSorted(Array<const MKeyValue *> &outAll) const
+void ContactConstraintManager::ManifoldCache::GetAllCCDManifoldsSorted(Array<const MKeyValue*>& outAll) const
 {
 	mCachedManifolds.GetAllKeyValues(outAll);
 
@@ -429,16 +429,16 @@ void ContactConstraintManager::ManifoldCache::GetAllCCDManifoldsSorted(Array<con
 		}
 
 	// Sort by key
-	QuickSort(outAll.begin(), outAll.end(), [](const MKeyValue *inLHS, const MKeyValue *inRHS) {
+	QuickSort(outAll.begin(), outAll.end(), [](const MKeyValue* inLHS, const MKeyValue* inRHS) {
 		return inLHS->GetKey() < inRHS->GetKey();
-	});
+		});
 }
 
-void ContactConstraintManager::ManifoldCache::ContactPointRemovedCallbacks(ContactListener *inListener)
+void ContactConstraintManager::ManifoldCache::ContactPointRemovedCallbacks(ContactListener* inListener)
 {
 	JPH_PROFILE_FUNCTION();
 
-	for (MKeyValue &kv : mCachedManifolds)
+	for (MKeyValue& kv : mCachedManifolds)
 		if ((kv.GetValue().mFlags & uint16(CachedManifold::EFlags::ContactPersisted)) == 0)
 			inListener->OnContactRemoved(kv.GetKey());
 }
@@ -459,22 +459,22 @@ void ContactConstraintManager::ManifoldCache::Finalize()
 
 #endif
 
-void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder &inStream, const StateRecorderFilter *inFilter) const
+void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder& inStream, const StateRecorderFilter* inFilter) const
 {
 	JPH_ASSERT(mIsFinalized);
 
 	// Get contents of cache
-	Array<const BPKeyValue *> all_bp;
+	Array<const BPKeyValue*> all_bp;
 	GetAllBodyPairsSorted(all_bp);
 
 	// Determine which ones to save
-	Array<const BPKeyValue *> selected_bp;
+	Array<const BPKeyValue*> selected_bp;
 	if (inFilter == nullptr)
 		selected_bp = std::move(all_bp);
 	else
 	{
 		selected_bp.reserve(all_bp.size());
-		for (const BPKeyValue *bp_kv : all_bp)
+		for (const BPKeyValue* bp_kv : all_bp)
 			if (inFilter->ShouldSaveContact(bp_kv->GetKey().mBodyA, bp_kv->GetKey().mBodyB))
 				selected_bp.push_back(bp_kv);
 	}
@@ -482,17 +482,17 @@ void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder &inStream,
 	// Write body pairs
 	uint32 num_body_pairs = uint32(selected_bp.size());
 	inStream.Write(num_body_pairs);
-	for (const BPKeyValue *bp_kv : selected_bp)
+	for (const BPKeyValue* bp_kv : selected_bp)
 	{
 		// Write body pair key
 		inStream.Write(bp_kv->GetKey());
 
 		// Write body pair
-		const CachedBodyPair &bp = bp_kv->GetValue();
+		const CachedBodyPair& bp = bp_kv->GetValue();
 		bp.SaveState(inStream);
 
 		// Get attached manifolds
-		Array<const MKeyValue *> all_m;
+		Array<const MKeyValue*> all_m;
 		GetAllManifoldsSorted(bp, all_m);
 
 		// Write num manifolds
@@ -500,11 +500,11 @@ void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder &inStream,
 		inStream.Write(num_manifolds);
 
 		// Write all manifolds
-		for (const MKeyValue *m_kv : all_m)
+		for (const MKeyValue* m_kv : all_m)
 		{
 			// Write key
 			inStream.Write(m_kv->GetKey());
-			const CachedManifold &cm = m_kv->GetValue();
+			const CachedManifold& cm = m_kv->GetValue();
 			JPH_ASSERT((cm.mFlags & (uint16)CachedManifold::EFlags::CCDContact) == 0);
 
 			// Write amount of contacts
@@ -520,17 +520,17 @@ void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder &inStream,
 	}
 
 	// Get CCD manifolds
-	Array<const MKeyValue *> all_m;
+	Array<const MKeyValue*> all_m;
 	GetAllCCDManifoldsSorted(all_m);
 
 	// Determine which ones to save
-	Array<const MKeyValue *> selected_m;
+	Array<const MKeyValue*> selected_m;
 	if (inFilter == nullptr)
 		selected_m = std::move(all_m);
 	else
 	{
 		selected_m.reserve(all_m.size());
-		for (const MKeyValue *m_kv : all_m)
+		for (const MKeyValue* m_kv : all_m)
 			if (inFilter->ShouldSaveContact(m_kv->GetKey().GetBody1ID(), m_kv->GetKey().GetBody2ID()))
 				selected_m.push_back(m_kv);
 	}
@@ -538,11 +538,11 @@ void ContactConstraintManager::ManifoldCache::SaveState(StateRecorder &inStream,
 	// Write all CCD manifold keys
 	uint32 num_manifolds = uint32(selected_m.size());
 	inStream.Write(num_manifolds);
-	for (const MKeyValue *m_kv : selected_m)
+	for (const MKeyValue* m_kv : selected_m)
 		inStream.Write(m_kv->GetKey());
 }
 
-bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &inReadCache, StateRecorder &inStream, const StateRecorderFilter *inFilter)
+bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache& inReadCache, StateRecorder& inStream, const StateRecorderFilter* inFilter)
 {
 	JPH_ASSERT(!mIsFinalized);
 
@@ -552,7 +552,7 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 	ContactAllocator contact_allocator(GetContactAllocator());
 
 	// When validating, get all existing body pairs
-	Array<const BPKeyValue *> all_bp;
+	Array<const BPKeyValue*> all_bp;
 	if (inStream.IsValidating())
 		inReadCache.GetAllBodyPairsSorted(all_bp);
 
@@ -576,14 +576,14 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 		{
 			// Create new entry for this body pair
 			uint64 body_pair_hash = body_pair_key.GetHash();
-			BPKeyValue *bp_kv = Create(contact_allocator, body_pair_key, body_pair_hash);
+			BPKeyValue* bp_kv = Create(contact_allocator, body_pair_key, body_pair_hash);
 			if (bp_kv == nullptr)
 			{
 				// Out of cache space
 				success = false;
 				break;
 			}
-			CachedBodyPair &bp = bp_kv->GetValue();
+			CachedBodyPair& bp = bp_kv->GetValue();
 
 			// Read body pair
 			if (inStream.IsValidating() && i < all_bp.size())
@@ -591,7 +591,7 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 			bp.RestoreState(inStream);
 
 			// When validating, get all existing manifolds
-			Array<const MKeyValue *> all_m;
+			Array<const MKeyValue*> all_m;
 			if (inStream.IsValidating() && i < all_bp.size())
 				inReadCache.GetAllManifoldsSorted(all_bp[i]->GetValue(), all_m);
 
@@ -618,14 +618,14 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 				inStream.Read(num_contact_points);
 
 				// Read manifold
-				MKeyValue *m_kv = Create(contact_allocator, sub_shape_key, sub_shape_key_hash, num_contact_points);
+				MKeyValue* m_kv = Create(contact_allocator, sub_shape_key, sub_shape_key_hash, num_contact_points);
 				if (m_kv == nullptr)
 				{
 					// Out of cache space
 					success = false;
 					break;
 				}
-				CachedManifold &cm = m_kv->GetValue();
+				CachedManifold& cm = m_kv->GetValue();
 				if (inStream.IsValidating() && j < all_m.size())
 				{
 					memcpy(&cm, &all_m[j]->GetValue(), CachedManifold::sGetRequiredTotalSize(num_contact_points));
@@ -663,7 +663,7 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 	}
 
 	// When validating, get all existing CCD manifolds
-	Array<const MKeyValue *> all_m;
+	Array<const MKeyValue*> all_m;
 	if (inStream.IsValidating())
 		inReadCache.GetAllCCDManifoldsSorted(all_m);
 
@@ -686,14 +686,14 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 		{
 			// Create CCD manifold
 			uint64 sub_shape_key_hash = sub_shape_key.GetHash();
-			MKeyValue *m_kv = Create(contact_allocator, sub_shape_key, sub_shape_key_hash, 0);
+			MKeyValue* m_kv = Create(contact_allocator, sub_shape_key, sub_shape_key_hash, 0);
 			if (m_kv == nullptr)
 			{
 				// Out of cache space
 				success = false;
 				break;
 			}
-			CachedManifold &cm = m_kv->GetValue();
+			CachedManifold& cm = m_kv->GetValue();
 			cm.mFlags |= (uint16)CachedManifold::EFlags::CCDContact;
 		}
 	}
@@ -711,7 +711,7 @@ bool ContactConstraintManager::ManifoldCache::RestoreState(const ManifoldCache &
 // ContactConstraintManager
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-ContactConstraintManager::ContactConstraintManager(const PhysicsSettings &inPhysicsSettings) :
+ContactConstraintManager::ContactConstraintManager(const PhysicsSettings& inPhysicsSettings) :
 	mPhysicsSettings(inPhysicsSettings)
 {
 #ifdef JPH_ENABLE_ASSERTS
@@ -743,7 +743,7 @@ void ContactConstraintManager::Init(uint inMaxBodyPairs, uint inMaxContactConstr
 	mCache[1].Init(inMaxBodyPairs, mMaxConstraints, cached_manifolds_size);
 }
 
-void ContactConstraintManager::PrepareConstraintBuffer(PhysicsUpdateContext *inContext)
+void ContactConstraintManager::PrepareConstraintBuffer(PhysicsUpdateContext* inContext)
 {
 	// Store context
 	mUpdateContext = inContext;
@@ -754,13 +754,13 @@ void ContactConstraintManager::PrepareConstraintBuffer(PhysicsUpdateContext *inC
 
 	// Allocate temporary constraint buffer
 	JPH_ASSERT(mConstraints == nullptr);
-	mConstraints = (uint8 *)inContext->mTempAllocator->Allocate(mMaxConstraints * cMaxConstraintSize);
+	mConstraints = (uint8*)inContext->mTempAllocator->Allocate(mMaxConstraints * cMaxConstraintSize);
 	JPH_ASSERT(mConstraintIdxToOffset == nullptr);
-	mConstraintIdxToOffset = (uint32 *)inContext->mTempAllocator->Allocate(mMaxConstraints * sizeof(uint32));
+	mConstraintIdxToOffset = (uint32*)inContext->mTempAllocator->Allocate(mMaxConstraints * sizeof(uint32));
 }
 
 template <EMotionType Type1, EMotionType Type2>
-JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactConstraintManager::CreateConstraint(bool &ioActivateAndLinkBodies, Body &inBody1, Body &inBody2, uint64 inSortKey, uint32 inCachedManifoldHandle, Vec3Arg inWorldSpaceNormal, const ContactSettings &inSettings, uint32 inNumContactPoints)
+JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2>* ContactConstraintManager::CreateConstraint(bool& ioActivateAndLinkBodies, Body& inBody1, Body& inBody2, uint64 inSortKey, uint32 inCachedManifoldHandle, Vec3Arg inWorldSpaceNormal, const ContactSettings& inSettings, uint32 inNumContactPoints)
 {
 	// Calculate the size of this constraint
 	uint32 constraint_size = (uint32)AlignUp(sizeof(ContactConstraint<Type1, Type2>) + (inNumContactPoints - 1) * sizeof(WorldContactPoint<Type1, Type2>), alignof(ContactConstraint<Type1, Type2>));
@@ -811,7 +811,7 @@ JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactCon
 	mConstraintIdxToOffset[constraint_idx] = constraint_offset;
 
 	// Construct constraint
-	ContactConstraint<Type1, Type2> *constraint = reinterpret_cast<ContactConstraint<Type1, Type2> *>(mConstraints + constraint_offset);
+	ContactConstraint<Type1, Type2>* constraint = reinterpret_cast<ContactConstraint<Type1, Type2>*>(mConstraints + constraint_offset);
 	JPH_ASSERT(IsAligned(constraint, alignof(ContactConstraint<Type1, Type2>)));
 	new (constraint) ContactConstraint<Type1, Type2>;
 	constraint->mBody1 = &inBody1;
@@ -839,7 +839,7 @@ JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactCon
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &ioContactAllocator, Body &inBody1, Body &inBody2, const CachedBodyPair &inCachedBodyPair, CachedBodyPair &outCachedBodyPair)
+void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator& ioContactAllocator, Body& inBody1, Body& inBody2, const CachedBodyPair& inCachedBodyPair, CachedBodyPair& outCachedBodyPair)
 {
 	// Get body rotations
 	Mat44 rotation1 = Mat44::sRotation(inBody1.GetRotation());
@@ -859,17 +859,17 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 		JPH_PROFILE("Add Constraint From Cached Manifold");
 
 		// Find the existing manifold
-		const MKeyValue *input_kv = mReadCache->FromHandle(input_handle);
-		const SubShapeIDPair &input_key = input_kv->GetKey();
-		const CachedManifold &input_cm = input_kv->GetValue();
+		const MKeyValue* input_kv = mReadCache->FromHandle(input_handle);
+		const SubShapeIDPair& input_key = input_kv->GetKey();
+		const CachedManifold& input_cm = input_kv->GetValue();
 		JPH_ASSERT(input_cm.mNumContactPoints > 0); // There should be contact points in this manifold!
 
 		// Create room for manifold in write buffer and copy data
 		uint64 input_hash = input_key.GetHash();
-		MKeyValue *output_kv = mWriteCache->Create(ioContactAllocator, input_key, input_hash, input_cm.mNumContactPoints);
+		MKeyValue* output_kv = mWriteCache->Create(ioContactAllocator, input_key, input_hash, input_cm.mNumContactPoints);
 		if (output_kv == nullptr)
 			break; // Out of cache space
-		CachedManifold *output_cm = &output_kv->GetValue();
+		CachedManifold* output_cm = &output_kv->GetValue();
 		memcpy(output_cm, &input_cm, CachedManifold::sGetRequiredTotalSize(input_cm.mNumContactPoints));
 
 		// Link the object under the body pairs
@@ -899,7 +899,7 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			float penetration_depth = -FLT_MAX;
 			for (uint32 i = 0; i < output_cm->mNumContactPoints; ++i)
 			{
-				const CachedContactPoint &ccp = output_cm->mContactPoints[i];
+				const CachedContactPoint& ccp = output_cm->mContactPoints[i];
 				manifold.mRelativeContactPointsOn1[i] = rotation1.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition1));
 				manifold.mRelativeContactPointsOn2[i] = rotation2.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition2)) - delta_com;
 				penetration_depth = max(penetration_depth, (manifold.mRelativeContactPointsOn1[i] - manifold.mRelativeContactPointsOn2[i]).Dot(world_space_normal));
@@ -916,7 +916,7 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 				|| (Type2 == EMotionType::Dynamic && settings.mInvMassScale2 != 0.0f)))
 		{
 			// Create a new constraint
-			ContactConstraint<Type1, Type2> *constraint = CreateConstraint<Type1, Type2>(link_bodies, inBody1, inBody2, input_hash, output_handle, world_space_normal, settings, output_cm->mNumContactPoints);
+			ContactConstraint<Type1, Type2>* constraint = CreateConstraint<Type1, Type2>(link_bodies, inBody1, inBody2, input_hash, output_handle, world_space_normal, settings, output_cm->mNumContactPoints);
 			if (constraint == nullptr)
 			{
 				ioContactAllocator.mErrors |= EPhysicsUpdateError::ContactConstraintsFull;
@@ -929,7 +929,7 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			Mat44 inv_i1;
 			if constexpr (Type1 == EMotionType::Dynamic)
 			{
-				const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
+				const MotionProperties* mp1 = inBody1.GetMotionPropertiesUnchecked();
 				constraint->mInvMass1 = settings.mInvMassScale1 * mp1->GetInverseMass();
 				inv_i1 = settings.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(rotation1);
 			}
@@ -942,7 +942,7 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			Mat44 inv_i2;
 			if constexpr (Type2 == EMotionType::Dynamic)
 			{
-				const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
+				const MotionProperties* mp2 = inBody2.GetMotionPropertiesUnchecked();
 				constraint->mInvMass2 = settings.mInvMassScale2 * mp2->GetInverseMass();
 				inv_i2 = settings.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(rotation2);
 			}
@@ -956,8 +956,8 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			Vec3 r1[MaxContactPoints], r2[MaxContactPoints];
 			for (uint32 i = 0; i < constraint->mNumContactPoints; ++i)
 			{
-				const CachedContactPoint &ccp = output_cm->mContactPoints[i];
-				WorldContactPoint<Type1, Type2> &wcp = constraint->mContactPoints[i];
+				const CachedContactPoint& ccp = output_cm->mContactPoints[i];
+				WorldContactPoint<Type1, Type2>& wcp = constraint->mContactPoints[i];
 
 				// Make relative to body center of mass in world space
 				Vec3 p1 = rotation1.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition1));
@@ -984,11 +984,11 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			constraint->mAngularFrictionConstraint.SetTotalLambda(output_cm->mAngularFrictionLambda);
 			constraint->CalculateFrictionConstraintProperties(constraint->mInvMass1, constraint->mInvMass2, inv_i1, inv_i2, r1, r2, world_space_normal, t1, t2, settings);
 
-		#ifdef JPH_DEBUG_RENDERER
+#ifdef JPH_DEBUG_RENDERER
 			// Draw the manifold
 			if (sDrawContactManifolds)
 				constraint->Draw(DebugRenderer::sInstance, *mWriteCache, Color::sYellow);
-		#endif // JPH_DEBUG_RENDERER
+#endif // JPH_DEBUG_RENDERER
 		}
 
 		// Mark contact as persisted so that we won't fire OnContactRemoved callbacks
@@ -996,18 +996,17 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 
 		// Fetch the next manifold
 		input_handle = input_cm.mNextWithSameBodyPair;
-	}
-	while (input_handle != ManifoldMap::cInvalidHandle);
+	} while (input_handle != ManifoldMap::cInvalidHandle);
 	outCachedBodyPair.mFirstCachedManifold = output_handle;
 }
 
-void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactAllocator, Body &inBody1, Body &inBody2, bool &outPairHandled)
+void ContactConstraintManager::GetContactsFromCache(ContactAllocator& ioContactAllocator, Body& inBody1, Body& inBody2, bool& outPairHandled)
 {
 	// Start with not handled
 	outPairHandled = false;
 
 	// Swap bodies so that body 1 id < body 2 id
-	Body *body1, *body2;
+	Body* body1, * body2;
 	if (inBody1.GetID() < inBody2.GetID())
 	{
 		body1 = &inBody1;
@@ -1022,10 +1021,10 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
 	// Find the cached body pair
 	BodyPair body_pair_key(body1->GetID(), body2->GetID());
 	uint64 body_pair_hash = body_pair_key.GetHash();
-	const BPKeyValue *kv = mReadCache->Find(body_pair_key, body_pair_hash);
+	const BPKeyValue* kv = mReadCache->Find(body_pair_key, body_pair_hash);
 	if (kv == nullptr)
 		return;
-	const CachedBodyPair &input_cbp = kv->GetValue();
+	const CachedBodyPair& input_cbp = kv->GetValue();
 
 	// Get relative translation
 	Quat inv_r1 = body1->GetRotation().Conjugated();
@@ -1055,10 +1054,10 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
 	outPairHandled = true;
 
 	// Copy the cached body pair to this frame
-	BPKeyValue *output_bp_kv = mWriteCache->Create(ioContactAllocator, body_pair_key, body_pair_hash);
+	BPKeyValue* output_bp_kv = mWriteCache->Create(ioContactAllocator, body_pair_key, body_pair_hash);
 	if (output_bp_kv == nullptr)
 		return; // Out of cache space
-	CachedBodyPair *output_cbp = &output_bp_kv->GetValue();
+	CachedBodyPair* output_cbp = &output_bp_kv->GetValue();
 	memcpy(output_cbp, &input_cbp, sizeof(CachedBodyPair));
 
 	// If there were no contacts, we have handled the contact
@@ -1067,7 +1066,7 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
 
 	// Build dispatch table
 	// Note: Non-dynamic vs non-dynamic can happen in this case due to one body being a sensor, so we need to have an extended table here
-	using DispatchFunc = void (ContactConstraintManager::*)(ContactAllocator &, Body &, Body &, const CachedBodyPair &, CachedBodyPair &);
+	using DispatchFunc = void (ContactConstraintManager::*)(ContactAllocator&, Body&, Body&, const CachedBodyPair&, CachedBodyPair&);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1090,10 +1089,10 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
 	(this->*table[(int)body1->GetMotionType()][(int)body2->GetMotionType()])(ioContactAllocator, *body1, *body2, input_cbp, *output_cbp);
 }
 
-ContactConstraintManager::BodyPairHandle ContactConstraintManager::AddBodyPair(ContactAllocator &ioContactAllocator, const Body &inBody1, const Body &inBody2)
+ContactConstraintManager::BodyPairHandle ContactConstraintManager::AddBodyPair(ContactAllocator& ioContactAllocator, const Body& inBody1, const Body& inBody2)
 {
 	// Swap bodies so that body 1 id < body 2 id
-	const Body *body1, *body2;
+	const Body* body1, * body2;
 	if (inBody1.GetID() < inBody2.GetID())
 	{
 		body1 = &inBody1;
@@ -1108,10 +1107,10 @@ ContactConstraintManager::BodyPairHandle ContactConstraintManager::AddBodyPair(C
 	// Add an entry
 	BodyPair body_pair_key(body1->GetID(), body2->GetID());
 	uint64 body_pair_hash = body_pair_key.GetHash();
-	BPKeyValue *body_pair_kv = mWriteCache->Create(ioContactAllocator, body_pair_key, body_pair_hash);
+	BPKeyValue* body_pair_kv = mWriteCache->Create(ioContactAllocator, body_pair_key, body_pair_hash);
 	if (body_pair_kv == nullptr)
 		return nullptr; // Out of cache space
-	CachedBodyPair *cbp = &body_pair_kv->GetValue();
+	CachedBodyPair* cbp = &body_pair_kv->GetValue();
 	cbp->mFirstCachedManifold = ManifoldMap::cInvalidHandle;
 
 	// Get relative translation
@@ -1131,10 +1130,10 @@ ContactConstraintManager::BodyPairHandle ContactConstraintManager::AddBodyPair(C
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &ioContactAllocator, bool &ioActivateAndLinkBodies, BodyPairHandle inBodyPairHandle, Body &inBody1, Body &inBody2, const ContactManifold &inManifold)
+void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator& ioContactAllocator, bool& ioActivateAndLinkBodies, BodyPairHandle inBodyPairHandle, Body& inBody1, Body& inBody2, const ContactManifold& inManifold)
 {
 	// Calculate hash
-	SubShapeIDPair key { inBody1.GetID(), inManifold.mSubShapeID1, inBody2.GetID(), inManifold.mSubShapeID2 };
+	SubShapeIDPair key{ inBody1.GetID(), inManifold.mSubShapeID1, inBody2.GetID(), inManifold.mSubShapeID2 };
 	uint64 key_hash = key.GetHash();
 
 	// Determine number of contact points
@@ -1145,10 +1144,10 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 	// Reserve space for new contact cache entry
 	// Note that for dynamic vs dynamic we always require the first body to have a lower body id to get a consistent key
 	// under which to look up the contact
-	MKeyValue *new_manifold_kv = mWriteCache->Create(ioContactAllocator, key, key_hash, num_contact_points);
+	MKeyValue* new_manifold_kv = mWriteCache->Create(ioContactAllocator, key, key_hash, num_contact_points);
 	if (new_manifold_kv == nullptr)
 		return; // Out of cache space
-	CachedManifold *new_manifold = &new_manifold_kv->GetValue();
+	CachedManifold* new_manifold = &new_manifold_kv->GetValue();
 	uint32 new_manifold_handle = mWriteCache->ToHandle(new_manifold_kv);
 
 	// Transform the world space normal to the space of body 2 (this is usually the static body)
@@ -1163,9 +1162,9 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 	settings.mIsSensor = inBody1.IsSensor() || inBody2.IsSensor();
 
 	// Get the contact points for the old cache entry
-	const MKeyValue *old_manifold_kv = mReadCache->Find(key, key_hash);
-	const CachedContactPoint *ccp_start;
-	const CachedContactPoint *ccp_end;
+	const MKeyValue* old_manifold_kv = mReadCache->Find(key, key_hash);
+	const CachedContactPoint* ccp_start;
+	const CachedContactPoint* ccp_end;
 	if (old_manifold_kv != nullptr)
 	{
 		// Call point persisted listener
@@ -1173,7 +1172,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			mContactListener->OnContactPersisted(inBody1, inBody2, inManifold, settings);
 
 		// Fetch the contact points from the old manifold
-		const CachedManifold *old_manifold = &old_manifold_kv->GetValue();
+		const CachedManifold* old_manifold = &old_manifold_kv->GetValue();
 		ccp_start = old_manifold->mContactPoints;
 		ccp_end = ccp_start + old_manifold->mNumContactPoints;
 
@@ -1202,7 +1201,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			|| (Type2 == EMotionType::Dynamic && settings.mInvMassScale2 != 0.0f)))
 	{
 		// Create a new constraint
-		ContactConstraint<Type1, Type2> *constraint = CreateConstraint<Type1, Type2>(ioActivateAndLinkBodies, inBody1, inBody2, key_hash, new_manifold_handle, inManifold.mWorldSpaceNormal, settings, num_contact_points);
+		ContactConstraint<Type1, Type2>* constraint = CreateConstraint<Type1, Type2>(ioActivateAndLinkBodies, inBody1, inBody2, key_hash, new_manifold_handle, inManifold.mWorldSpaceNormal, settings, num_contact_points);
 		if (constraint == nullptr)
 		{
 			ioContactAllocator.mErrors |= EPhysicsUpdateError::ContactConstraintsFull;
@@ -1223,7 +1222,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 		Mat44 inv_i1;
 		if constexpr (Type1 == EMotionType::Dynamic)
 		{
-			const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
+			const MotionProperties* mp1 = inBody1.GetMotionPropertiesUnchecked();
 			constraint->mInvMass1 = settings.mInvMassScale1 * mp1->GetInverseMass();
 			inv_i1 = settings.mInvInertiaScale1 * mp1->GetInverseInertiaForRotation(inverse_transform_body1.Transposed3x3());
 		}
@@ -1236,7 +1235,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 		Mat44 inv_i2;
 		if constexpr (Type2 == EMotionType::Dynamic)
 		{
-			const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
+			const MotionProperties* mp2 = inBody2.GetMotionPropertiesUnchecked();
 			constraint->mInvMass2 = settings.mInvMassScale2 * mp2->GetInverseMass();
 			inv_i2 = settings.mInvInertiaScale2 * mp2->GetInverseInertiaForRotation(inverse_transform_body2.Transposed3x3());
 		}
@@ -1257,14 +1256,14 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			Vec3 r2_ls = inverse_transform_body2 * p2;
 
 			// Store contact points
-			CachedContactPoint &cp = new_manifold->mContactPoints[i];
+			CachedContactPoint& cp = new_manifold->mContactPoints[i];
 			r1_ls.StoreFloat3(&cp.mPosition1);
 			r2_ls.StoreFloat3(&cp.mPosition2);
 
 			// Check if we have a close contact point from last update
-			WorldContactPoint<Type1, Type2> &wcp = constraint->mContactPoints[i];
+			WorldContactPoint<Type1, Type2>& wcp = constraint->mContactPoints[i];
 			wcp.mNonPenetrationConstraint.SetTotalLambda(0.0f);
-			for (const CachedContactPoint *ccp = ccp_start; ccp < ccp_end; ccp++)
+			for (const CachedContactPoint* ccp = ccp_start; ccp < ccp_end; ccp++)
 				if (Vec3::sLoadFloat3Unsafe(ccp->mPosition1).IsClose(r1_ls, mPhysicsSettings.mContactPointPreserveLambdaMaxDistSq)
 					&& Vec3::sLoadFloat3Unsafe(ccp->mPosition2).IsClose(r2_ls, mPhysicsSettings.mContactPointPreserveLambdaMaxDistSq))
 				{
@@ -1295,7 +1294,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 		// Setup friction constraint
 		if (old_manifold_kv != nullptr)
 		{
-			const CachedManifold *old_manifold = &old_manifold_kv->GetValue();
+			const CachedManifold* old_manifold = &old_manifold_kv->GetValue();
 			constraint->mFrictionConstraint1.SetTotalLambda(old_manifold->mFrictionLambda[0]);
 			constraint->mFrictionConstraint2.SetTotalLambda(old_manifold->mFrictionLambda[1]);
 			constraint->mAngularFrictionConstraint.SetTotalLambda(old_manifold->mAngularFrictionLambda);
@@ -1312,7 +1311,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 		// Draw the manifold
 		if (sDrawContactManifolds)
 			constraint->Draw(DebugRenderer::sInstance, *mWriteCache, Color::sOrange);
-	#endif // JPH_DEBUG_RENDERER
+#endif // JPH_DEBUG_RENDERER
 	}
 	else
 	{
@@ -1324,7 +1323,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			Vec3 r2_ls = inverse_transform_body2 * inManifold.mRelativeContactPointsOn2[i];
 
 			// Create new contact point
-			CachedContactPoint &cp = new_manifold->mContactPoints[i];
+			CachedContactPoint& cp = new_manifold->mContactPoints[i];
 			r1_ls.StoreFloat3(&cp.mPosition1);
 			r2_ls.StoreFloat3(&cp.mPosition2);
 
@@ -1338,12 +1337,12 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 	}
 
 	// Store cached contact point in body pair cache
-	CachedBodyPair *cbp = reinterpret_cast<CachedBodyPair *>(inBodyPairHandle);
+	CachedBodyPair* cbp = reinterpret_cast<CachedBodyPair*>(inBodyPairHandle);
 	new_manifold->mNextWithSameBodyPair = cbp->mFirstCachedManifold;
 	cbp->mFirstCachedManifold = new_manifold_handle;
 }
 
-void ContactConstraintManager::AddContactConstraint(ContactAllocator &ioContactAllocator, bool &ioActivateAndLinkBodies, BodyPairHandle inBodyPairHandle, Body &inBody1, Body &inBody2, const ContactManifold &inManifold)
+void ContactConstraintManager::AddContactConstraint(ContactAllocator& ioContactAllocator, bool& ioActivateAndLinkBodies, BodyPairHandle inBodyPairHandle, Body& inBody1, Body& inBody2, const ContactManifold& inManifold)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -1354,8 +1353,8 @@ void ContactConstraintManager::AddContactConstraint(ContactAllocator &ioContactA
 	JPH_ASSERT(inManifold.mWorldSpaceNormal.IsNormalized());
 
 	// Swap bodies so that body 1 id < body 2 id
-	const ContactManifold *manifold;
-	Body *body1, *body2;
+	const ContactManifold* manifold;
+	Body* body1, * body2;
 	ContactManifold temp;
 	if (inBody2.GetID() < inBody1.GetID())
 	{
@@ -1373,7 +1372,7 @@ void ContactConstraintManager::AddContactConstraint(ContactAllocator &ioContactA
 
 	// Build dispatch table
 	// Note: Non-dynamic vs non-dynamic can happen in this case due to one body being a sensor, so we need to have an extended table here
-	using DispatchFunc = void (ContactConstraintManager::*)(ContactAllocator &, bool &, BodyPairHandle, Body &, Body &, const ContactManifold &);
+	using DispatchFunc = void (ContactConstraintManager::*)(ContactAllocator&, bool&, BodyPairHandle, Body&, Body&, const ContactManifold&);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1396,7 +1395,7 @@ void ContactConstraintManager::AddContactConstraint(ContactAllocator &ioContactA
 	return (this->*table[(int)body1->GetMotionType()][(int)body2->GetMotionType()])(ioContactAllocator, ioActivateAndLinkBodies, inBodyPairHandle, *body1, *body2, *manifold);
 }
 
-void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllocator, const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, ContactSettings &outSettings)
+void ContactConstraintManager::OnCCDContactAdded(ContactAllocator& ioContactAllocator, const Body& inBody1, const Body& inBody2, const ContactManifold& inManifold, ContactSettings& outSettings)
 {
 	JPH_ASSERT(inManifold.mWorldSpaceNormal.IsNormalized());
 
@@ -1409,8 +1408,8 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 	if (mContactListener != nullptr)
 	{
 		// Swap bodies so that body 1 id < body 2 id
-		const ContactManifold *manifold;
-		const Body *body1, *body2;
+		const ContactManifold* manifold;
+		const Body* body1, * body2;
 		ContactManifold temp;
 		if (inBody2.GetID() < inBody1.GetID())
 		{
@@ -1427,7 +1426,7 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 		}
 
 		// Calculate hash
-		SubShapeIDPair key { body1->GetID(), manifold->mSubShapeID1, body2->GetID(), manifold->mSubShapeID2 };
+		SubShapeIDPair key{ body1->GetID(), manifold->mSubShapeID1, body2->GetID(), manifold->mSubShapeID2 };
 		uint64 key_hash = key.GetHash();
 
 		// Check if we already created this contact this physics update
@@ -1435,7 +1434,7 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 		if (new_manifold_kv.second)
 		{
 			// This contact is new for this physics update, check if previous update we already had this contact.
-			const MKeyValue *old_manifold_kv = mReadCache->Find(key, key_hash);
+			const MKeyValue* old_manifold_kv = mReadCache->Find(key, key_hash);
 			if (old_manifold_kv == nullptr)
 			{
 				// New contact
@@ -1454,7 +1453,7 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 			if (new_manifold_kv.first != nullptr)
 			{
 				// We don't store any contact points in this manifold as it is not for caching impulses, we only need to know that the contact was created
-				CachedManifold &new_manifold = new_manifold_kv.first->GetValue();
+				CachedManifold& new_manifold = new_manifold_kv.first->GetValue();
 				new_manifold.mContactNormal = { 0, 0, 0 };
 				new_manifold.mFlags |= (uint16)CachedManifold::EFlags::CCDContact;
 			}
@@ -1478,19 +1477,19 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 	JPH_ASSERT(outSettings.mIsSensor || !(inBody1.IsSensor() || inBody2.IsSensor()), "Sensors cannot be converted into regular bodies by a contact callback!");
 }
 
-void ContactConstraintManager::ConstraintIdxToConstraintOffset(uint32 *ioConstraintIdxBegin, const uint32 *inConstraintIdxEnd) const
+void ContactConstraintManager::ConstraintIdxToConstraintOffset(uint32* ioConstraintIdxBegin, const uint32* inConstraintIdxEnd) const
 {
-	for (uint32 *i = ioConstraintIdxBegin; i < inConstraintIdxEnd; ++i)
+	for (uint32* i = ioConstraintIdxBegin; i < inConstraintIdxEnd; ++i)
 		*i = mConstraintIdxToOffset[*i];
 }
 
-void ContactConstraintManager::SortContacts(uint32 *ioConstraintOffsetBegin, uint32 *inConstraintOffsetEnd) const
+void ContactConstraintManager::SortContacts(uint32* ioConstraintOffsetBegin, uint32* inConstraintOffsetEnd) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	QuickSort(ioConstraintOffsetBegin, inConstraintOffsetEnd, [this](uint32 inLHS, uint32 inRHS) {
-		const ContactConstraintBase &lhs = *reinterpret_cast<const ContactConstraintBase *>(mConstraints + inLHS);
-		const ContactConstraintBase &rhs = *reinterpret_cast<const ContactConstraintBase *>(mConstraints + inRHS);
+		const ContactConstraintBase& lhs = *reinterpret_cast<const ContactConstraintBase*>(mConstraints + inLHS);
+		const ContactConstraintBase& rhs = *reinterpret_cast<const ContactConstraintBase*>(mConstraints + inRHS);
 
 		// Most of the time the sort key will be different so we sort on that
 		if (lhs.mSortKey != rhs.mSortKey)
@@ -1506,7 +1505,7 @@ void ContactConstraintManager::SortContacts(uint32 *ioConstraintOffsetBegin, uin
 
 		JPH_ASSERT(inLHS == inRHS, "Hash collision, ordering will be inconsistent");
 		return false;
-	});
+		});
 }
 
 void ContactConstraintManager::FinalizeContactCacheAndCallContactPointRemovedCallbacks(uint inExpectedNumBodyPairs, uint inExpectedNumManifolds)
@@ -1515,7 +1514,7 @@ void ContactConstraintManager::FinalizeContactCacheAndCallContactPointRemovedCal
 
 #ifdef JPH_ENABLE_ASSERTS
 	// Mark cache as finalized
-	ManifoldCache &old_write_cache = mCache[mCacheWriteIdx];
+	ManifoldCache& old_write_cache = mCache[mCacheWriteIdx];
 	old_write_cache.Finalize();
 
 	// Check that the count of body pairs and manifolds that we tracked outside of the cache (to avoid contention on an atomic) is correct
@@ -1527,7 +1526,7 @@ void ContactConstraintManager::FinalizeContactCacheAndCallContactPointRemovedCal
 	mCacheWriteIdx ^= 1;
 
 	// Get the old read cache / new write cache
-	ManifoldCache &old_read_cache = mCache[mCacheWriteIdx];
+	ManifoldCache& old_read_cache = mCache[mCacheWriteIdx];
 
 	// Call the contact point removal callbacks
 	if (mContactListener != nullptr)
@@ -1540,22 +1539,22 @@ void ContactConstraintManager::FinalizeContactCacheAndCallContactPointRemovedCal
 	old_read_cache.Prepare(inExpectedNumBodyPairs, inExpectedNumManifolds);
 }
 
-bool ContactConstraintManager::WereBodiesInContact(const BodyID &inBody1ID, const BodyID &inBody2ID) const
+bool ContactConstraintManager::WereBodiesInContact(const BodyID& inBody1ID, const BodyID& inBody2ID) const
 {
 	// The body pair needs to be in the cache and it needs to have a manifold (otherwise it's just a record indicating that there are no collisions)
-	const ManifoldCache &read_cache = mCache[mCacheWriteIdx ^ 1];
+	const ManifoldCache& read_cache = mCache[mCacheWriteIdx ^ 1];
 	BodyPair key;
 	if (inBody1ID < inBody2ID)
 		key = BodyPair(inBody1ID, inBody2ID);
 	else
 		key = BodyPair(inBody2ID, inBody1ID);
 	uint64 key_hash = key.GetHash();
-	const BPKeyValue *kv = read_cache.Find(key, key_hash);
+	const BPKeyValue* kv = read_cache.Find(key, key_hash);
 	return kv != nullptr && kv->GetValue().mFirstCachedManifold != ManifoldMap::cInvalidHandle;
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sGetVelocities(const MotionProperties *inMotionProperties1, const MotionProperties *inMotionProperties2, Vec3 &outLinearVelocity1, Vec3 &outAngularVelocity1, Vec3 &outLinearVelocity2, Vec3 &outAngularVelocity2)
+void ContactConstraintManager::sGetVelocities(const MotionProperties* inMotionProperties1, const MotionProperties* inMotionProperties2, Vec3& outLinearVelocity1, Vec3& outAngularVelocity1, Vec3& outLinearVelocity2, Vec3& outAngularVelocity2)
 {
 	if constexpr (Type1 != EMotionType::Static)
 	{
@@ -1565,7 +1564,7 @@ void ContactConstraintManager::sGetVelocities(const MotionProperties *inMotionPr
 	else
 	{
 		JPH_IF_DEBUG(outLinearVelocity1 = Vec3::sNaN();)
-		JPH_IF_DEBUG(outAngularVelocity1 = Vec3::sNaN();)
+			JPH_IF_DEBUG(outAngularVelocity1 = Vec3::sNaN();)
 	}
 
 	if constexpr (Type2 != EMotionType::Static)
@@ -1576,12 +1575,12 @@ void ContactConstraintManager::sGetVelocities(const MotionProperties *inMotionPr
 	else
 	{
 		JPH_IF_DEBUG(outLinearVelocity2 = Vec3::sNaN();)
-		JPH_IF_DEBUG(outAngularVelocity2 = Vec3::sNaN();)
+			JPH_IF_DEBUG(outAngularVelocity2 = Vec3::sNaN();)
 	}
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sSetVelocities(MotionProperties *ioMotionProperties1, MotionProperties *ioMotionProperties2, Vec3Arg inLinearVelocity1, Vec3Arg inAngularVelocity1, Vec3Arg inLinearVelocity2, Vec3Arg inAngularVelocity2)
+void ContactConstraintManager::sSetVelocities(MotionProperties* ioMotionProperties1, MotionProperties* ioMotionProperties2, Vec3Arg inLinearVelocity1, Vec3Arg inAngularVelocity1, Vec3Arg inLinearVelocity2, Vec3Arg inAngularVelocity2)
 {
 	if constexpr (Type1 == EMotionType::Dynamic)
 	{
@@ -1597,9 +1596,9 @@ void ContactConstraintManager::sSetVelocities(MotionProperties *ioMotionProperti
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioConstraint, MotionProperties *ioMotionProperties1, MotionProperties *ioMotionProperties2, float inWarmStartImpulseRatio)
+void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase& ioConstraint, MotionProperties* ioMotionProperties1, MotionProperties* ioMotionProperties2, float inWarmStartImpulseRatio)
 {
-	ContactConstraint<Type1, Type2> &constraint = static_cast<ContactConstraint<Type1, Type2> &>(ioConstraint);
+	ContactConstraint<Type1, Type2>& constraint = static_cast<ContactConstraint<Type1, Type2>&>(ioConstraint);
 
 	bool any_impulse_applied = false;
 
@@ -1623,7 +1622,7 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioCon
 
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
-		WorldContactPoint<Type1, Type2> &wcp = constraint.mContactPoints[i];
+		WorldContactPoint<Type1, Type2>& wcp = constraint.mContactPoints[i];
 		if (wcp.mNonPenetrationConstraint.WarmStart(linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, constraint.mInvMass1, constraint.mInvMass2, ws_normal, inWarmStartImpulseRatio))
 			any_impulse_applied = true;
 	}
@@ -1634,12 +1633,12 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioCon
 }
 
 template <class MotionPropertiesCallback>
-void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, MotionPropertiesCallback &ioCallback)
+void ContactConstraintManager::WarmStartVelocityConstraints(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd, float inWarmStartImpulseRatio, MotionPropertiesCallback& ioCallback)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Build dispatch table
-	using DispatchFunc = void (*)(ContactConstraintBase &, MotionProperties *, MotionProperties *, float);
+	using DispatchFunc = void (*)(ContactConstraintBase&, MotionProperties*, MotionProperties*, float);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1661,23 +1660,23 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 	if (inConstraintOffsetBegin >= inConstraintOffsetEnd)
 		return;
 
-	ContactConstraintBase *next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *inConstraintOffsetBegin);
-	for (const uint32 *next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
+	ContactConstraintBase* next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *inConstraintOffsetBegin);
+	for (const uint32* next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
 	{
-		ContactConstraintBase &constraint = *next_constraint;
+		ContactConstraintBase& constraint = *next_constraint;
 		if (next_constraint_offset < inConstraintOffsetEnd)
 		{
-			next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *next_constraint_offset);
+			next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *next_constraint_offset);
 			PrefetchL1(next_constraint);
 		}
 		else
 			next_constraint = nullptr;
 
 		// Dispatch to the correct templated form
-		Body &body1 = *constraint.mBody1;
-		Body &body2 = *constraint.mBody2;
-		MotionProperties *motion_properties1 = body1.GetMotionPropertiesUnchecked();
-		MotionProperties *motion_properties2 = body2.GetMotionPropertiesUnchecked();
+		Body& body1 = *constraint.mBody1;
+		Body& body2 = *constraint.mBody2;
+		MotionProperties* motion_properties1 = body1.GetMotionPropertiesUnchecked();
+		MotionProperties* motion_properties2 = body2.GetMotionPropertiesUnchecked();
 		table[(int)body1.GetMotionType()][(int)body2.GetMotionType()](constraint, motion_properties1, motion_properties2, inWarmStartImpulseRatio);
 
 		// Call callbacks
@@ -1689,13 +1688,13 @@ void ContactConstraintManager::WarmStartVelocityConstraints(const uint32 *inCons
 }
 
 // Specialize for the two body callback types
-template void ContactConstraintManager::WarmStartVelocityConstraints<CalculateSolverSteps>(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, CalculateSolverSteps &ioCallback);
-template void ContactConstraintManager::WarmStartVelocityConstraints<DummyCalculateSolverSteps>(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd, float inWarmStartImpulseRatio, DummyCalculateSolverSteps &ioCallback);
+template void ContactConstraintManager::WarmStartVelocityConstraints<CalculateSolverSteps>(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd, float inWarmStartImpulseRatio, CalculateSolverSteps& ioCallback);
+template void ContactConstraintManager::WarmStartVelocityConstraints<DummyCalculateSolverSteps>(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd, float inWarmStartImpulseRatio, DummyCalculateSolverSteps& ioCallback);
 
 template <EMotionType Type1, EMotionType Type2>
-bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &ioConstraint, MotionProperties *ioMotionProperties1, MotionProperties *ioMotionProperties2)
+bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase& ioConstraint, MotionProperties* ioMotionProperties1, MotionProperties* ioMotionProperties2)
 {
-	ContactConstraint<Type1, Type2> &constraint = static_cast<ContactConstraint<Type1, Type2> &>(ioConstraint);
+	ContactConstraint<Type1, Type2>& constraint = static_cast<ContactConstraint<Type1, Type2>&>(ioConstraint);
 
 	bool any_impulse_applied = false;
 
@@ -1718,7 +1717,7 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 	{
 		for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 		{
-			WorldContactPoint<Type1, Type2> &wcp = constraint.mContactPoints[i];
+			WorldContactPoint<Type1, Type2>& wcp = constraint.mContactPoints[i];
 			float lambda = wcp.mNonPenetrationConstraint.GetTotalLambda();
 			max_linear_lambda += lambda;
 			max_angular_lambda += wcp.mDistanceToFrictionCenter * lambda;
@@ -1758,7 +1757,7 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 	// Then apply all non-penetration constraints
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
-		WorldContactPoint<Type1, Type2> &wcp = constraint.mContactPoints[i];
+		WorldContactPoint<Type1, Type2>& wcp = constraint.mContactPoints[i];
 
 		// Calculate impulse
 		float total_lambda = wcp.mNonPenetrationConstraint.SolveVelocityConstraintGetTotalLambda(linear_velocity1, angular_velocity1, linear_velocity2, angular_velocity2, ws_normal);
@@ -1778,12 +1777,12 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 	return true;
 }
 
-bool ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd)
+bool ContactConstraintManager::SolveVelocityConstraints(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Build dispatch table
-	using DispatchFunc = bool (*)(ContactConstraintBase &, MotionProperties *, MotionProperties *);
+	using DispatchFunc = bool (*)(ContactConstraintBase&, MotionProperties*, MotionProperties*);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1807,21 +1806,21 @@ bool ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstrai
 
 	bool any_impulse_applied = false;
 
-	ContactConstraintBase *next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *inConstraintOffsetBegin);
-	for (const uint32 *next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
+	ContactConstraintBase* next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *inConstraintOffsetBegin);
+	for (const uint32* next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
 	{
-		ContactConstraintBase &constraint = *next_constraint;
+		ContactConstraintBase& constraint = *next_constraint;
 		if (next_constraint_offset < inConstraintOffsetEnd)
 		{
-			next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *next_constraint_offset);
+			next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *next_constraint_offset);
 			PrefetchL1(next_constraint);
 		}
 		else
 			next_constraint = nullptr;
 
 		// Dispatch to the correct templated form
-		Body &body1 = *constraint.mBody1;
-		Body &body2 = *constraint.mBody2;
+		Body& body1 = *constraint.mBody1;
+		Body& body2 = *constraint.mBody2;
 		any_impulse_applied |= table[(int)body1.GetMotionType()][(int)body2.GetMotionType()](constraint, body1.GetMotionPropertiesUnchecked(), body2.GetMotionPropertiesUnchecked());
 	}
 
@@ -1829,15 +1828,15 @@ bool ContactConstraintManager::SolveVelocityConstraints(const uint32 *inConstrai
 }
 
 template <EMotionType Type1, EMotionType Type2>
-void ContactConstraintManager::sStoreAppliedImpulses(ContactConstraintBase &ioConstraint, ManifoldCache &inManifoldCache)
+void ContactConstraintManager::sStoreAppliedImpulses(ContactConstraintBase& ioConstraint, ManifoldCache& inManifoldCache)
 {
-	ContactConstraint<Type1, Type2> &constraint = static_cast<ContactConstraint<Type1, Type2> &>(ioConstraint);
-	CachedManifold &cached_manifold = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle)->GetValue();
+	ContactConstraint<Type1, Type2>& constraint = static_cast<ContactConstraint<Type1, Type2>&>(ioConstraint);
+	CachedManifold& cached_manifold = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle)->GetValue();
 
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
-		const WorldContactPoint<Type1, Type2> &wcp = constraint.mContactPoints[i];
-		CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
+		const WorldContactPoint<Type1, Type2>& wcp = constraint.mContactPoints[i];
+		CachedContactPoint& ccp = cached_manifold.mContactPoints[i];
 		ccp.mNonPenetrationLambda = wcp.mNonPenetrationConstraint.GetTotalLambda();
 	}
 
@@ -1846,10 +1845,10 @@ void ContactConstraintManager::sStoreAppliedImpulses(ContactConstraintBase &ioCo
 	cached_manifold.mAngularFrictionLambda = constraint.mAngularFrictionConstraint.GetTotalLambda();
 }
 
-void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const
+void ContactConstraintManager::StoreAppliedImpulses(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd) const
 {
 	// Build dispatch table
-	using DispatchFunc = void (*)(ContactConstraintBase &, ManifoldCache &);
+	using DispatchFunc = void (*)(ContactConstraintBase&, ManifoldCache&);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1872,13 +1871,13 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 		return;
 
 	// Copy back total applied impulse to cache for the next frame
-	ContactConstraintBase *next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *inConstraintOffsetBegin);
-	for (const uint32 *next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
+	ContactConstraintBase* next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *inConstraintOffsetBegin);
+	for (const uint32* next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
 	{
-		ContactConstraintBase &constraint = *next_constraint;
+		ContactConstraintBase& constraint = *next_constraint;
 		if (next_constraint_offset < inConstraintOffsetEnd)
 		{
-			next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *next_constraint_offset);
+			next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *next_constraint_offset);
 			PrefetchL1(next_constraint);
 		}
 		else
@@ -1890,10 +1889,10 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOf
 }
 
 template <EMotionType Type1, EMotionType Type2>
-bool ContactConstraintManager::sSolvePositionConstraint(ContactConstraintBase &ioConstraint, Body &ioBody1, Body &ioBody2, const PhysicsSettings &inSettings, const ManifoldCache &inManifoldCache)
+bool ContactConstraintManager::sSolvePositionConstraint(ContactConstraintBase& ioConstraint, Body& ioBody1, Body& ioBody2, const PhysicsSettings& inSettings, const ManifoldCache& inManifoldCache)
 {
-	ContactConstraint<Type1, Type2> &constraint = static_cast<ContactConstraint<Type1, Type2> &>(ioConstraint);
-	const CachedManifold &cached_manifold = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle)->GetValue();
+	ContactConstraint<Type1, Type2>& constraint = static_cast<ContactConstraint<Type1, Type2>&>(ioConstraint);
+	const CachedManifold& cached_manifold = inManifoldCache.FromHandle(constraint.mCachedManifoldHandle)->GetValue();
 
 	// Get rotation
 	Mat44 rotation1 = Mat44::sRotation(ioBody1.GetRotation());
@@ -1907,8 +1906,8 @@ bool ContactConstraintManager::sSolvePositionConstraint(ContactConstraintBase &i
 
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
-		WorldContactPoint<Type1, Type2> &wcp = constraint.mContactPoints[i];
-		const CachedContactPoint &ccp = cached_manifold.mContactPoints[i];
+		WorldContactPoint<Type1, Type2>& wcp = constraint.mContactPoints[i];
+		const CachedContactPoint& ccp = cached_manifold.mContactPoints[i];
 
 		// Calculate new contact point positions in world space relative to center of mass (the bodies may have moved)
 		Vec3 r1 = rotation1.Multiply3x3(Vec3::sLoadFloat3Unsafe(ccp.mPosition1));
@@ -1947,12 +1946,12 @@ bool ContactConstraintManager::sSolvePositionConstraint(ContactConstraintBase &i
 	return any_impulse_applied;
 }
 
-bool ContactConstraintManager::SolvePositionConstraints(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd)
+bool ContactConstraintManager::SolvePositionConstraints(const uint32* inConstraintOffsetBegin, const uint32* inConstraintOffsetEnd)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Build dispatch table
-	using DispatchFunc = bool (*)(ContactConstraintBase &, Body &, Body &, const PhysicsSettings &, const ManifoldCache &);
+	using DispatchFunc = bool (*)(ContactConstraintBase&, Body&, Body&, const PhysicsSettings&, const ManifoldCache&);
 	static const DispatchFunc table[3][3] = {
 		{
 			nullptr, // Static vs static doesn't exist
@@ -1976,21 +1975,21 @@ bool ContactConstraintManager::SolvePositionConstraints(const uint32 *inConstrai
 
 	bool any_impulse_applied = false;
 
-	ContactConstraintBase *next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *inConstraintOffsetBegin);
-	for (const uint32 *next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
+	ContactConstraintBase* next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *inConstraintOffsetBegin);
+	for (const uint32* next_constraint_offset = inConstraintOffsetBegin + 1; next_constraint != nullptr; ++next_constraint_offset)
 	{
-		ContactConstraintBase &constraint = *next_constraint;
+		ContactConstraintBase& constraint = *next_constraint;
 		if (next_constraint_offset < inConstraintOffsetEnd)
 		{
-			next_constraint = reinterpret_cast<ContactConstraintBase *>(mConstraints + *next_constraint_offset);
+			next_constraint = reinterpret_cast<ContactConstraintBase*>(mConstraints + *next_constraint_offset);
 			PrefetchL1(next_constraint);
 		}
 		else
 			next_constraint = nullptr;
 
 		// Fetch bodies
-		Body &body1 = *constraint.mBody1;
-		Body &body2 = *constraint.mBody2;
+		Body& body1 = *constraint.mBody1;
+		Body& body2 = *constraint.mBody2;
 
 		// Dispatch to the correct templated form
 		any_impulse_applied |= table[(int)body1.GetMotionType()][(int)body2.GetMotionType()](constraint, body1, body2, mPhysicsSettings, *mWriteCache);
@@ -2024,12 +2023,12 @@ void ContactConstraintManager::FinishConstraintBuffer()
 	mWriteCache = nullptr;
 }
 
-void ContactConstraintManager::SaveState(StateRecorder &inStream, const StateRecorderFilter *inFilter) const
+void ContactConstraintManager::SaveState(StateRecorder& inStream, const StateRecorderFilter* inFilter) const
 {
 	mCache[mCacheWriteIdx ^ 1].SaveState(inStream, inFilter);
 }
 
-bool ContactConstraintManager::RestoreState(StateRecorder &inStream, const StateRecorderFilter *inFilter)
+bool ContactConstraintManager::RestoreState(StateRecorder& inStream, const StateRecorderFilter* inFilter)
 {
 	bool success = mCache[mCacheWriteIdx].RestoreState(mCache[mCacheWriteIdx ^ 1], inStream, inFilter);
 

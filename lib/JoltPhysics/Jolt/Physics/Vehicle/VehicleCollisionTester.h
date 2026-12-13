@@ -21,29 +21,29 @@ class JPH_EXPORT VehicleCollisionTester : public RefTarget<VehicleCollisionTeste
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructors
-									VehicleCollisionTester() = default;
-	explicit						VehicleCollisionTester(ObjectLayer inObjectLayer) : mObjectLayer(inObjectLayer) { }
+		/// Constructors
+		VehicleCollisionTester() = default;
+	explicit						VehicleCollisionTester(ObjectLayer inObjectLayer) : mObjectLayer(inObjectLayer) {}
 
 	/// Virtual destructor
 	virtual							~VehicleCollisionTester() = default;
 
 	/// The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
 	/// Used only when the ObjectLayerFilter is not overridden.
-	ObjectLayer						GetObjectLayer() const												{ return mObjectLayer; }
-	void							SetObjectLayer(ObjectLayer inObjectLayer)							{ mObjectLayer = inObjectLayer; }
+	ObjectLayer						GetObjectLayer() const { return mObjectLayer; }
+	void							SetObjectLayer(ObjectLayer inObjectLayer) { mObjectLayer = inObjectLayer; }
 
 	/// Access to the broad phase layer filter, when set this overrides the object layer supplied in the constructor
-	void							SetBroadPhaseLayerFilter(const BroadPhaseLayerFilter *inFilter)		{ mBroadPhaseLayerFilter = inFilter; }
-	const BroadPhaseLayerFilter *	GetBroadPhaseLayerFilter() const									{ return mBroadPhaseLayerFilter; }
+	void							SetBroadPhaseLayerFilter(const BroadPhaseLayerFilter* inFilter) { mBroadPhaseLayerFilter = inFilter; }
+	const BroadPhaseLayerFilter* GetBroadPhaseLayerFilter() const { return mBroadPhaseLayerFilter; }
 
 	/// Access to the object layer filter, when set this overrides the object layer supplied in the constructor
-	void							SetObjectLayerFilter(const ObjectLayerFilter *inFilter)				{ mObjectLayerFilter = inFilter; }
-	const ObjectLayerFilter *		GetObjectLayerFilter() const										{ return mObjectLayerFilter; }
+	void							SetObjectLayerFilter(const ObjectLayerFilter* inFilter) { mObjectLayerFilter = inFilter; }
+	const ObjectLayerFilter* GetObjectLayerFilter() const { return mObjectLayerFilter; }
 
 	/// Access to the body filter, when set this overrides the default filter that filters out the vehicle body
-	void							SetBodyFilter(const BodyFilter *inFilter)							{ mBodyFilter = inFilter; }
-	const BodyFilter *				GetBodyFilter() const												{ return mBodyFilter; }
+	void							SetBodyFilter(const BodyFilter* inFilter) { mBodyFilter = inFilter; }
+	const BodyFilter* GetBodyFilter() const { return mBodyFilter; }
 
 	/// Do a collision test with the world
 	/// @param inPhysicsSystem The physics system that should be tested against
@@ -58,7 +58,7 @@ public:
 	/// @param outContactNormal Contact normal between wheel and floor, pointing away from the floor
 	/// @param outSuspensionLength New length of the suspension [0, inSuspensionMaxLength]
 	/// @return True when collision found, false if not
-	virtual bool					Collide(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&outBody, SubShapeID &outSubShapeID, RVec3 &outContactPosition, Vec3 &outContactNormal, float &outSuspensionLength) const = 0;
+	virtual bool					Collide(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& outBody, SubShapeID& outSubShapeID, RVec3& outContactPosition, Vec3& outContactNormal, float& outSuspensionLength) const = 0;
 
 	/// Do a cheap contact properties prediction based on the contact properties from the last collision test (provided as input parameters)
 	/// @param inPhysicsSystem The physics system that should be tested against
@@ -72,12 +72,12 @@ public:
 	/// @param ioContactPosition Contact point between wheel and floor during the last check, in world space
 	/// @param ioContactNormal Contact normal between wheel and floor during the last check, pointing away from the floor
 	/// @param ioSuspensionLength New length of the suspension [0, inSuspensionMaxLength]
-	virtual void					PredictContactProperties(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&ioBody, SubShapeID &ioSubShapeID, RVec3 &ioContactPosition, Vec3 &ioContactNormal, float &ioSuspensionLength) const = 0;
+	virtual void					PredictContactProperties(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& ioBody, SubShapeID& ioSubShapeID, RVec3& ioContactPosition, Vec3& ioContactNormal, float& ioSuspensionLength) const = 0;
 
 protected:
-	const BroadPhaseLayerFilter	*	mBroadPhaseLayerFilter = nullptr;
-	const ObjectLayerFilter *		mObjectLayerFilter = nullptr;
-	const BodyFilter *				mBodyFilter = nullptr;
+	const BroadPhaseLayerFilter* mBroadPhaseLayerFilter = nullptr;
+	const ObjectLayerFilter* mObjectLayerFilter = nullptr;
+	const BodyFilter* mBodyFilter = nullptr;
 	ObjectLayer						mObjectLayer = cObjectLayerInvalid;
 };
 
@@ -87,15 +87,15 @@ class JPH_EXPORT VehicleCollisionTesterRay : public VehicleCollisionTester
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
-	/// @param inUp World space up vector, used to avoid colliding with vertical walls.
-	/// @param inMaxSlopeAngle Max angle (rad) that is considered for colliding wheels. This is to avoid colliding with vertical walls.
-	explicit						VehicleCollisionTesterRay(ObjectLayer inObjectLayer, Vec3Arg inUp = Vec3::sAxisY(), float inMaxSlopeAngle = DegreesToRadians(80.0f)) : VehicleCollisionTester(inObjectLayer), mUp(inUp), mCosMaxSlopeAngle(Cos(inMaxSlopeAngle)) { }
+		/// Constructor
+		/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
+		/// @param inUp World space up vector, used to avoid colliding with vertical walls.
+		/// @param inMaxSlopeAngle Max angle (rad) that is considered for colliding wheels. This is to avoid colliding with vertical walls.
+		explicit						VehicleCollisionTesterRay(ObjectLayer inObjectLayer, Vec3Arg inUp = Vec3::sAxisY(), float inMaxSlopeAngle = DegreesToRadians(80.0f)) : VehicleCollisionTester(inObjectLayer), mUp(inUp), mCosMaxSlopeAngle(Cos(inMaxSlopeAngle)) {}
 
 	// See: VehicleCollisionTester
-	virtual bool					Collide(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&outBody, SubShapeID &outSubShapeID, RVec3 &outContactPosition, Vec3 &outContactNormal, float &outSuspensionLength) const override;
-	virtual void					PredictContactProperties(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&ioBody, SubShapeID &ioSubShapeID, RVec3 &ioContactPosition, Vec3 &ioContactNormal, float &ioSuspensionLength) const override;
+	virtual bool					Collide(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& outBody, SubShapeID& outSubShapeID, RVec3& outContactPosition, Vec3& outContactNormal, float& outSuspensionLength) const override;
+	virtual void					PredictContactProperties(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& ioBody, SubShapeID& ioSubShapeID, RVec3& ioContactPosition, Vec3& ioContactNormal, float& ioSuspensionLength) const override;
 
 private:
 	Vec3							mUp;
@@ -108,16 +108,16 @@ class JPH_EXPORT VehicleCollisionTesterCastSphere : public VehicleCollisionTeste
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
-	/// @param inUp World space up vector, used to avoid colliding with vertical walls.
-	/// @param inRadius Radius of sphere
-	/// @param inMaxSlopeAngle Max angle (rad) that is considered for colliding wheels. This is to avoid colliding with vertical walls.
-									VehicleCollisionTesterCastSphere(ObjectLayer inObjectLayer, float inRadius, Vec3Arg inUp = Vec3::sAxisY(), float inMaxSlopeAngle = DegreesToRadians(80.0f)) : VehicleCollisionTester(inObjectLayer), mRadius(inRadius), mUp(inUp), mCosMaxSlopeAngle(Cos(inMaxSlopeAngle)) { }
+		/// Constructor
+		/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
+		/// @param inUp World space up vector, used to avoid colliding with vertical walls.
+		/// @param inRadius Radius of sphere
+		/// @param inMaxSlopeAngle Max angle (rad) that is considered for colliding wheels. This is to avoid colliding with vertical walls.
+		VehicleCollisionTesterCastSphere(ObjectLayer inObjectLayer, float inRadius, Vec3Arg inUp = Vec3::sAxisY(), float inMaxSlopeAngle = DegreesToRadians(80.0f)) : VehicleCollisionTester(inObjectLayer), mRadius(inRadius), mUp(inUp), mCosMaxSlopeAngle(Cos(inMaxSlopeAngle)) {}
 
 	// See: VehicleCollisionTester
-	virtual bool					Collide(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&outBody, SubShapeID &outSubShapeID, RVec3 &outContactPosition, Vec3 &outContactNormal, float &outSuspensionLength) const override;
-	virtual void					PredictContactProperties(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&ioBody, SubShapeID &ioSubShapeID, RVec3 &ioContactPosition, Vec3 &ioContactNormal, float &ioSuspensionLength) const override;
+	virtual bool					Collide(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& outBody, SubShapeID& outSubShapeID, RVec3& outContactPosition, Vec3& outContactNormal, float& outSuspensionLength) const override;
+	virtual void					PredictContactProperties(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& ioBody, SubShapeID& ioSubShapeID, RVec3& ioContactPosition, Vec3& ioContactNormal, float& ioSuspensionLength) const override;
 
 private:
 	float							mRadius;
@@ -131,14 +131,14 @@ class JPH_EXPORT VehicleCollisionTesterCastCylinder : public VehicleCollisionTes
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
-	/// @param inConvexRadiusFraction Fraction of half the wheel width (or wheel radius if it is smaller) that is used as the convex radius
-	explicit						VehicleCollisionTesterCastCylinder(ObjectLayer inObjectLayer, float inConvexRadiusFraction = 0.1f) : VehicleCollisionTester(inObjectLayer), mConvexRadiusFraction(inConvexRadiusFraction) { JPH_ASSERT(mConvexRadiusFraction >= 0.0f && mConvexRadiusFraction <= 1.0f); }
+		/// Constructor
+		/// @param inObjectLayer The object layer the wheel belongs to. This is used to determine which objects the wheel can collide with. Works as BodyCreationSettings::mObjectLayer.
+		/// @param inConvexRadiusFraction Fraction of half the wheel width (or wheel radius if it is smaller) that is used as the convex radius
+		explicit						VehicleCollisionTesterCastCylinder(ObjectLayer inObjectLayer, float inConvexRadiusFraction = 0.1f) : VehicleCollisionTester(inObjectLayer), mConvexRadiusFraction(inConvexRadiusFraction) { JPH_ASSERT(mConvexRadiusFraction >= 0.0f && mConvexRadiusFraction <= 1.0f); }
 
 	// See: VehicleCollisionTester
-	virtual bool					Collide(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&outBody, SubShapeID &outSubShapeID, RVec3 &outContactPosition, Vec3 &outContactNormal, float &outSuspensionLength) const override;
-	virtual void					PredictContactProperties(PhysicsSystem &inPhysicsSystem, const VehicleConstraint &inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID &inVehicleBodyID, Body *&ioBody, SubShapeID &ioSubShapeID, RVec3 &ioContactPosition, Vec3 &ioContactNormal, float &ioSuspensionLength) const override;
+	virtual bool					Collide(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& outBody, SubShapeID& outSubShapeID, RVec3& outContactPosition, Vec3& outContactNormal, float& outSuspensionLength) const override;
+	virtual void					PredictContactProperties(PhysicsSystem& inPhysicsSystem, const VehicleConstraint& inVehicleConstraint, uint inWheelIndex, RVec3Arg inOrigin, Vec3Arg inDirection, const BodyID& inVehicleBodyID, Body*& ioBody, SubShapeID& ioSubShapeID, RVec3& ioContactPosition, Vec3& ioContactNormal, float& ioSuspensionLength) const override;
 
 private:
 	float							mConvexRadiusFraction;

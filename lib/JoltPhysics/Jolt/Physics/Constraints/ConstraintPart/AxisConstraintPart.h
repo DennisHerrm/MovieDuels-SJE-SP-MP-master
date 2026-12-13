@@ -41,7 +41,7 @@ JPH_NAMESPACE_BEGIN
 class AxisConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, Vec3Arg inWorldSpaceAxis, float inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(Body& ioBody1, Body& ioBody2, Vec3Arg inWorldSpaceAxis, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -56,13 +56,13 @@ class AxisConstraintPart
 			Vec3 impulse = inLambda * inWorldSpaceAxis;
 			if (ioBody1.IsDynamic())
 			{
-				MotionProperties *mp1 = ioBody1.GetMotionPropertiesUnchecked();
+				MotionProperties* mp1 = ioBody1.GetMotionPropertiesUnchecked();
 				mp1->SubLinearVelocityStep(mp1->GetInverseMass() * impulse);
 				mp1->SubAngularVelocityStep(inLambda * Vec3::sLoadFloat3Unsafe(mInvI1_R1PlusUxAxis));
 			}
 			if (ioBody2.IsDynamic())
 			{
-				MotionProperties *mp2 = ioBody2.GetMotionPropertiesUnchecked();
+				MotionProperties* mp2 = ioBody2.GetMotionPropertiesUnchecked();
 				mp2->AddLinearVelocityStep(mp2->GetInverseMass() * impulse);
 				mp2->AddAngularVelocityStep(inLambda * Vec3::sLoadFloat3Unsafe(mInvI2_R2xAxis));
 			}
@@ -73,7 +73,7 @@ class AxisConstraintPart
 	}
 
 	/// Internal helper function to calculate the inverse effective mass
-	JPH_INLINE float			CalculateInverseEffectiveMass(const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
+	JPH_INLINE float			CalculateInverseEffectiveMass(const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis)
 	{
 		JPH_ASSERT(inWorldSpaceAxis.IsNormalized(1.0e-5f));
 
@@ -87,7 +87,7 @@ class AxisConstraintPart
 
 			if (inBody1.IsDynamic())
 			{
-				const MotionProperties *mp1 = inBody1.GetMotionPropertiesUnchecked();
+				const MotionProperties* mp1 = inBody1.GetMotionPropertiesUnchecked();
 				Vec3 invi1_r1_plus_u_x_axis = mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), r1_plus_u_x_axis);
 				invi1_r1_plus_u_x_axis.StoreFloat3(&mInvI1_R1PlusUxAxis);
 
@@ -97,15 +97,15 @@ class AxisConstraintPart
 			{
 				JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI1_R1PlusUxAxis);)
 
-				inv_effective_mass = 0.0f;
+					inv_effective_mass = 0.0f;
 			}
 		}
 		else
 		{
 			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mR1PlusUxAxis);)
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI1_R1PlusUxAxis);)
+				JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI1_R1PlusUxAxis);)
 
-			inv_effective_mass = 0.0f;
+				inv_effective_mass = 0.0f;
 		}
 
 		if (!inBody2.IsStatic())
@@ -115,7 +115,7 @@ class AxisConstraintPart
 
 			if (inBody2.IsDynamic())
 			{
-				const MotionProperties *mp2 = inBody2.GetMotionPropertiesUnchecked();
+				const MotionProperties* mp2 = inBody2.GetMotionPropertiesUnchecked();
 				Vec3 invi2_r2_x_axis = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), r2_x_axis);
 				invi2_r2_x_axis.StoreFloat3(&mInvI2_R2xAxis);
 
@@ -129,7 +129,7 @@ class AxisConstraintPart
 		else
 		{
 			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mR2xAxis);)
-			JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI2_R2xAxis);)
+				JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(&mInvI2_R2xAxis);)
 		}
 
 		return inv_effective_mass;
@@ -143,7 +143,7 @@ public:
 	/// @param inR2 See equations above (r2)
 	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized, pointing from body 1 to 2)
 	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
-	inline void					CalculateConstraintProperties(const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
+	inline void					CalculateConstraintProperties(const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias = 0.0f)
 	{
 		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inR1PlusU, inBody2, inR2, inWorldSpaceAxis);
 
@@ -167,7 +167,7 @@ public:
 	///	@param inC Value of the constraint equation (C).
 	///	@param inFrequency Oscillation frequency (Hz).
 	///	@param inDamping Damping factor (0 = no damping, 1 = critical damping).
-	inline void					CalculateConstraintPropertiesWithFrequencyAndDamping(float inDeltaTime, const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inFrequency, float inDamping)
+	inline void					CalculateConstraintPropertiesWithFrequencyAndDamping(float inDeltaTime, const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inFrequency, float inDamping)
 	{
 		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inR1PlusU, inBody2, inR2, inWorldSpaceAxis);
 
@@ -193,7 +193,7 @@ public:
 	///	@param inC Value of the constraint equation (C).
 	///	@param inStiffness Spring stiffness k.
 	///	@param inDamping Spring damping coefficient c.
-	inline void					CalculateConstraintPropertiesWithStiffnessAndDamping(float inDeltaTime, const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inStiffness, float inDamping)
+	inline void					CalculateConstraintPropertiesWithStiffnessAndDamping(float inDeltaTime, const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, float inStiffness, float inDamping)
 	{
 		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inR1PlusU, inBody2, inR2, inWorldSpaceAxis);
 
@@ -210,7 +210,7 @@ public:
 
 	/// Calculate properties used during the functions below based on inSpringSettings.
 	/// Turns to a hard limit when inSpringSettings has stiffness / frequency = 0
-	inline void					CalculateConstraintPropertiesWithSettingsForLimit(float inDeltaTime, const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
+	inline void					CalculateConstraintPropertiesWithSettingsForLimit(float inDeltaTime, const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings& inSpringSettings)
 	{
 		float inv_effective_mass = CalculateInverseEffectiveMass(inBody1, inR1PlusU, inBody2, inR2, inWorldSpaceAxis);
 
@@ -227,7 +227,7 @@ public:
 
 	/// Calculate properties used during the functions below based on inSpringSettings.
 	/// Assumes the spring has either stiffness or damping.
-	inline void					CalculateConstraintPropertiesWithSettingsForMotor(float inDeltaTime, const Body &inBody1, Vec3Arg inR1PlusU, const Body &inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
+	inline void					CalculateConstraintPropertiesWithSettingsForMotor(float inDeltaTime, const Body& inBody1, Vec3Arg inR1PlusU, const Body& inBody2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings& inSpringSettings)
 	{
 		JPH_ASSERT(inSpringSettings.HasStiffnessOrDamping());
 
@@ -257,7 +257,7 @@ public:
 	/// @param ioBody2 The second body that this constraint is attached to
 	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized)
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
+	inline void					WarmStart(Body& ioBody1, Body& ioBody2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
 
@@ -270,17 +270,17 @@ public:
 	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized)
 	/// @param inMinLambda Minimum value of constraint impulse to apply (N s)
 	/// @param inMaxLambda Maximum value of constraint impulse to apply (N s)
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline bool					SolveVelocityConstraint(Body& ioBody1, Body& ioBody2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		// Calculate jacobian multiplied by linear velocity
 		Vec3 acc;
 		if (!ioBody1.IsStatic())
 		{
-			const MotionProperties *mp1 = ioBody1.GetMotionPropertiesUnchecked();
+			const MotionProperties* mp1 = ioBody1.GetMotionPropertiesUnchecked();
 
 			if (!ioBody2.IsStatic())
 			{
-				const MotionProperties *mp2 = ioBody2.GetMotionPropertiesUnchecked();
+				const MotionProperties* mp2 = ioBody2.GetMotionPropertiesUnchecked();
 				acc = inWorldSpaceAxis * (mp1->GetLinearVelocity() - mp2->GetLinearVelocity());
 				acc -= Vec3::sLoadFloat3Unsafe(mR2xAxis) * mp2->GetAngularVelocity();
 			}
@@ -292,7 +292,7 @@ public:
 		else
 		{
 			JPH_ASSERT(!ioBody2.IsStatic());
-			const MotionProperties *mp2 = ioBody2.GetMotionPropertiesUnchecked();
+			const MotionProperties* mp2 = ioBody2.GetMotionPropertiesUnchecked();
 			acc = inWorldSpaceAxis * (-mp2->GetLinearVelocity());
 			acc -= Vec3::sLoadFloat3Unsafe(mR2xAxis) * mp2->GetAngularVelocity();
 		}
@@ -322,7 +322,7 @@ public:
 	/// @param inWorldSpaceAxis Axis along which the constraint acts (normalized)
 	/// @param inC Value of the constraint equation (C)
 	/// @param inBaumgarte Baumgarte constant (fraction of the error to correct)
-	inline bool					SolvePositionConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inWorldSpaceAxis, float inC, float inBaumgarte) const
+	inline bool					SolvePositionConstraint(Body& ioBody1, Body& ioBody2, Vec3Arg inWorldSpaceAxis, float inC, float inBaumgarte) const
 	{
 		// Only apply position constraint when the constraint is hard, otherwise the velocity bias will fix the constraint
 		if (inC != 0.0f && !mSpringPart.IsActive())
@@ -367,13 +367,13 @@ public:
 	}
 
 	/// Save state of this constraint part
-	void						SaveState(StateRecorder &inStream) const
+	void						SaveState(StateRecorder& inStream) const
 	{
 		inStream.Write(mTotalLambda);
 	}
 
 	/// Restore state of this constraint part
-	void						RestoreState(StateRecorder &inStream)
+	void						RestoreState(StateRecorder& inStream)
 	{
 		inStream.Read(mTotalLambda);
 	}

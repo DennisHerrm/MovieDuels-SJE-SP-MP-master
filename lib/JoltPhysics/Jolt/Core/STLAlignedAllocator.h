@@ -14,13 +14,13 @@ public:
 	using value_type = T;
 
 	/// Pointer to type
-	using pointer = T *;
-	using const_pointer = const T *;
+	using pointer = T*;
+	using const_pointer = const T*;
 
 	/// Reference to type.
 	/// Can be removed in C++20.
-	using reference = T &;
-	using const_reference = const T &;
+	using reference = T&;
+	using const_reference = const T&;
 
 	using size_type = size_t;
 	using difference_type = ptrdiff_t;
@@ -36,7 +36,7 @@ public:
 
 	/// Constructor from other allocator
 	template <typename T2>
-	inline explicit			STLAlignedAllocator(const STLAlignedAllocator<T2, N> &) { }
+	inline explicit			STLAlignedAllocator(const STLAlignedAllocator<T2, N>&) {}
 
 	/// Allocate memory
 	inline pointer			allocate(size_type inN)
@@ -51,12 +51,12 @@ public:
 	}
 
 	/// Allocators are stateless so assumed to be equal
-	inline bool				operator == (const STLAlignedAllocator<T, N> &) const
+	inline bool				operator == (const STLAlignedAllocator<T, N>&) const
 	{
 		return true;
 	}
 
-	inline bool				operator != (const STLAlignedAllocator<T, N> &) const
+	inline bool				operator != (const STLAlignedAllocator<T, N>&) const
 	{
 		return false;
 	}

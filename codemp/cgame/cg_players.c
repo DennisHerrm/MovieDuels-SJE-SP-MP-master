@@ -5787,7 +5787,7 @@ static void CG_RagStepPush(centity_t* cent, const vec3_t angles, const vec3_t or
 			pushed |= CG_RagStepBy(cent, angles, origin, gone, cg.predictedPlayerState.origin, cg.predictedPlayerState.velocity,
 				cg.predictedPlayerState.origin[2] + DEFAULT_MINS_2);
 		}
-		for (i = 0; cg.snap && i < cg.snap->numEntities; i++)
+		for (i = 0; cg.snap&& i < cg.snap->numEntities; i++)
 		{
 			const entityState_t* es = &cg.snap->entities[i];
 			const centity_t* other;
@@ -23945,10 +23945,10 @@ static const struct
 	int from, to;	// bones (cg_footIkBodyBone)
 	float radius;	// at a model scale of 1
 } cg_footIkBodyPiece[FOOTIK_BODY_PIECES] = {
-	{ 0, 1, 6.0f }, { 1, 2, 5.5f }, { 3, 6, 4.5f },
-	{ 3, 4, 3.0f }, { 4, 5, 2.5f }, { 6, 7, 3.0f }, { 7, 8, 2.5f },
-	{ 9, 10, 4.5f }, { 10, 11, 3.0f }, { 12, 13, 4.5f }, { 13, 14, 3.0f },
-	{ 0, 9, 5.0f }, { 0, 12, 5.0f } };
+	{ 0, 1, 6.0f },{ 1, 2, 5.5f },{ 3, 6, 4.5f },
+	{ 3, 4, 3.0f },{ 4, 5, 2.5f },{ 6, 7, 3.0f },{ 7, 8, 2.5f },
+	{ 9, 10, 4.5f },{ 10, 11, 3.0f },{ 12, 13, 4.5f },{ 13, 14, 3.0f },
+	{ 0, 9, 5.0f },{ 0, 12, 5.0f } };
 
 typedef struct cgFootIKBody_s
 {

@@ -118,7 +118,7 @@ void MotionProperties::ApplyGyroscopicForceInternal(QuatArg inBodyRotation, floa
 	// to avoid introducing energy into the system due to the Euler step
 	Vec3 new_local_momentum = local_momentum - inDeltaTime * local_angular_velocity.Cross(local_momentum);
 	float new_local_momentum_len_sq = new_local_momentum.LengthSq();
-	new_local_momentum = new_local_momentum_len_sq > 0.0f? new_local_momentum * Sqrt(local_momentum.LengthSq() / new_local_momentum_len_sq) : Vec3::sZero();
+	new_local_momentum = new_local_momentum_len_sq > 0.0f ? new_local_momentum * Sqrt(local_momentum.LengthSq() / new_local_momentum_len_sq) : Vec3::sZero();
 
 	// Convert back to world space angular velocity
 	mAngularVelocity = inertia_space_to_world_space * (mInvInertiaDiagonal * new_local_momentum);
@@ -148,7 +148,7 @@ void MotionProperties::ApplyForceTorqueAndDragInternal(QuatArg inBodyRotation, V
 	ClampAngularVelocity();
 }
 
-void MotionProperties::ResetSleepTestSpheres(const RVec3 *inPoints)
+void MotionProperties::ResetSleepTestSpheres(const RVec3* inPoints)
 {
 #ifdef JPH_DOUBLE_PRECISION
 	// Make spheres relative to the first point and initialize them to zero radius
@@ -169,7 +169,7 @@ void MotionProperties::ResetSleepTestSpheres(const RVec3 *inPoints)
 ECanSleep MotionProperties::AccumulateSleepTime(float inDeltaTime, float inTimeBeforeSleep)
 {
 	mSleepTestTimer += inDeltaTime;
-	return mSleepTestTimer >= inTimeBeforeSleep? ECanSleep::CanSleep : ECanSleep::CannotSleep;
+	return mSleepTestTimer >= inTimeBeforeSleep ? ECanSleep::CanSleep : ECanSleep::CannotSleep;
 }
 
 JPH_NAMESPACE_END

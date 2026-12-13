@@ -69,10 +69,10 @@ public:
 	using ConstraintResult = Result<Ref<ConstraintSettings>>;
 
 	/// Saves the contents of the constraint settings in binary form to inStream.
-	virtual void				SaveBinaryState(StreamOut &inStream) const;
+	virtual void				SaveBinaryState(StreamOut& inStream) const;
 
 	/// Creates a constraint of the correct type and restores its contents from the binary stream inStream.
-	static ConstraintResult		sRestoreFromBinaryState(StreamIn &inStream);
+	static ConstraintResult		sRestoreFromBinaryState(StreamIn& inStream);
 
 	/// If this constraint is enabled initially. Use Constraint::SetEnabled to toggle after creation.
 	bool						mEnabled = true;
@@ -95,12 +95,12 @@ public:
 
 protected:
 	/// Don't allow (copy) constructing this base class, but allow derived classes to (copy) construct themselves
-								ConstraintSettings() = default;
-								ConstraintSettings(const ConstraintSettings &) = default;
-	ConstraintSettings &		operator = (const ConstraintSettings &) = default;
+	ConstraintSettings() = default;
+	ConstraintSettings(const ConstraintSettings&) = default;
+	ConstraintSettings& operator = (const ConstraintSettings&) = default;
 
 	/// This function should not be called directly, it is used by sRestoreFromBinaryState.
-	virtual void				RestoreBinaryState(StreamIn &inStream);
+	virtual void				RestoreBinaryState(StreamIn& inStream);
 };
 
 /// Base class for all physics constraints. A constraint removes one or more degrees of freedom for a rigid body.
@@ -109,8 +109,8 @@ class JPH_EXPORT Constraint : public RefTarget<Constraint>, public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	explicit					Constraint(const ConstraintSettings &inSettings) :
+		/// Constructor
+		explicit					Constraint(const ConstraintSettings& inSettings) :
 #ifdef JPH_DEBUG_RENDERER
 		mDrawConstraintSize(inSettings.mDrawConstraintSize),
 #endif // JPH_DEBUG_RENDERER
@@ -128,42 +128,42 @@ public:
 	virtual						~Constraint() = default;
 
 	/// Get the type of a constraint
-	virtual EConstraintType		GetType() const								{ return EConstraintType::Constraint; }
+	virtual EConstraintType		GetType() const { return EConstraintType::Constraint; }
 
 	/// Get the sub type of a constraint
 	virtual EConstraintSubType	GetSubType() const = 0;
 
 	/// Priority of the constraint when solving. Higher numbers have are more likely to be solved correctly.
 	/// Note that if you want a deterministic simulation and you cannot guarantee the order in which constraints are added/removed, you can make the priority for all constraints unique to get a deterministic ordering.
-	uint32						GetConstraintPriority() const				{ return mConstraintPriority; }
-	void						SetConstraintPriority(uint32 inPriority)	{ mConstraintPriority = inPriority; }
+	uint32						GetConstraintPriority() const { return mConstraintPriority; }
+	void						SetConstraintPriority(uint32 inPriority) { mConstraintPriority = inPriority; }
 
 	/// Used only when the constraint is active. Override for the number of solver velocity iterations to run, 0 means use the default in PhysicsSettings::mNumVelocitySteps. The number of iterations to use is the max of all contacts and constraints in the island.
-	void						SetNumVelocityStepsOverride(uint inN)		{ JPH_ASSERT(inN < 256); mNumVelocityStepsOverride = uint8(inN); }
-	uint						GetNumVelocityStepsOverride() const			{ return mNumVelocityStepsOverride; }
+	void						SetNumVelocityStepsOverride(uint inN) { JPH_ASSERT(inN < 256); mNumVelocityStepsOverride = uint8(inN); }
+	uint						GetNumVelocityStepsOverride() const { return mNumVelocityStepsOverride; }
 
 	/// Used only when the constraint is active. Override for the number of solver position iterations to run, 0 means use the default in PhysicsSettings::mNumPositionSteps. The number of iterations to use is the max of all contacts and constraints in the island.
-	void						SetNumPositionStepsOverride(uint inN)		{ JPH_ASSERT(inN < 256); mNumPositionStepsOverride = uint8(inN); }
-	uint						GetNumPositionStepsOverride() const			{ return mNumPositionStepsOverride; }
+	void						SetNumPositionStepsOverride(uint inN) { JPH_ASSERT(inN < 256); mNumPositionStepsOverride = uint8(inN); }
+	uint						GetNumPositionStepsOverride() const { return mNumPositionStepsOverride; }
 
 	/// Enable / disable this constraint. This can e.g. be used to implement a breakable constraint by detecting that the constraint impulse
 	/// (see e.g. PointConstraint::GetTotalLambdaPosition) went over a certain limit and then disabling the constraint.
 	/// Note that although a disabled constraint will not affect the simulation in any way anymore, it does incur some processing overhead.
 	/// Alternatively you can remove a constraint from the constraint manager (which may be more costly if you want to disable the constraint for a short while).
-	void						SetEnabled(bool inEnabled)					{ mEnabled = inEnabled; }
+	void						SetEnabled(bool inEnabled) { mEnabled = inEnabled; }
 
 	/// Test if a constraint is enabled.
-	bool						GetEnabled() const							{ return mEnabled; }
+	bool						GetEnabled() const { return mEnabled; }
 
 	/// Access to the user data, can be used for anything by the application
-	uint64						GetUserData() const							{ return mUserData; }
-	void						SetUserData(uint64 inUserData)				{ mUserData = inUserData; }
+	uint64						GetUserData() const { return mUserData; }
+	void						SetUserData(uint64 inUserData) { mUserData = inUserData; }
 
 	/// Notify the constraint that the shape of a body has changed and that its center of mass has moved by inDeltaCOM.
 	/// Bodies don't know which constraints are connected to them so the user is responsible for notifying the relevant constraints when a body changes.
 	/// @param inBodyID ID of the body that has changed
 	/// @param inDeltaCOM The delta of the center of mass of the body (shape->GetCenterOfMass() - shape_before_change->GetCenterOfMass())
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) = 0;
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) = 0;
 
 	/// Notify the system that the configuration of the bodies and/or constraint has changed enough so that the warm start impulses should not be applied the next frame.
 	/// You can use this function for example when repositioning a ragdoll through Ragdoll::SetPose in such a way that the orientation of the bodies completely changes so that
@@ -173,7 +173,7 @@ public:
 
 	///@name Solver interface
 	///@{
-	virtual bool				IsActive() const							{ return mEnabled; }
+	virtual bool				IsActive() const { return mEnabled; }
 	virtual void				SetupVelocityConstraint(float inDeltaTime) = 0;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) = 0;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) = 0;
@@ -181,34 +181,34 @@ public:
 	///@}
 
 	/// Link bodies that are connected by this constraint in the island builder
-	virtual void				BuildIslands(uint32 inConstraintIndex, IslandBuilder &ioBuilder, BodyManager &inBodyManager) = 0;
+	virtual void				BuildIslands(uint32 inConstraintIndex, IslandBuilder& ioBuilder, BodyManager& inBodyManager) = 0;
 
 	/// Link bodies that are connected by this constraint in the same split. Returns the split index.
-	virtual uint				BuildIslandSplits(LargeIslandSplitter &ioSplitter) const = 0;
+	virtual uint				BuildIslandSplits(LargeIslandSplitter& ioSplitter) const = 0;
 
 #ifdef JPH_DEBUG_RENDERER
 	// Drawing interface
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const = 0;
-	virtual void				DrawConstraintLimits([[maybe_unused]] DebugRenderer *inRenderer) const { }
-	virtual void				DrawConstraintReferenceFrame([[maybe_unused]] DebugRenderer *inRenderer) const { }
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const = 0;
+	virtual void				DrawConstraintLimits([[maybe_unused]] DebugRenderer* inRenderer) const {}
+	virtual void				DrawConstraintReferenceFrame([[maybe_unused]] DebugRenderer* inRenderer) const {}
 
 	/// Size of constraint when drawing it through the debug renderer
-	float						GetDrawConstraintSize() const				{ return mDrawConstraintSize; }
-	void						SetDrawConstraintSize(float inSize)			{ mDrawConstraintSize = inSize; }
+	float						GetDrawConstraintSize() const { return mDrawConstraintSize; }
+	void						SetDrawConstraintSize(float inSize) { mDrawConstraintSize = inSize; }
 #endif // JPH_DEBUG_RENDERER
 
 	/// Saving state for replay
-	virtual void				SaveState(StateRecorder &inStream) const;
+	virtual void				SaveState(StateRecorder& inStream) const;
 
 	/// Restoring state for replay
-	virtual void				RestoreState(StateRecorder &inStream);
+	virtual void				RestoreState(StateRecorder& inStream);
 
 	/// Debug function to convert a constraint to its settings, note that this will not save to which bodies the constraint is connected to
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const = 0;
 
 protected:
 	/// Helper function to copy settings back to constraint settings for this base class
-	void						ToConstraintSettings(ConstraintSettings &outSettings) const;
+	void						ToConstraintSettings(ConstraintSettings& outSettings) const;
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Size of constraint when drawing it through the debug renderer

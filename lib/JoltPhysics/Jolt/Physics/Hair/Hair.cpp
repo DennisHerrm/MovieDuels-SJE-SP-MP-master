@@ -11,35 +11,34 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Core/Profiler.h>
 #ifdef JPH_DEBUG_RENDERER
-	#include <Jolt/Renderer/DebugRenderer.h>
+#include <Jolt/Renderer/DebugRenderer.h>
 #endif
 
 JPH_NAMESPACE_BEGIN
 
-Hair::Hair(const HairSettings *inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inLayer) :
+Hair::Hair(const HairSettings* inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inLayer) :
 	mSettings(inSettings),
 	mPrevPosition(inPosition),
 	mPosition(inPosition),
 	mPrevRotation(inRotation),
 	mRotation(inRotation),
 	mLayer(inLayer)
-{
-}
+{}
 
 Hair::~Hair()
 {
 	// Delete debug data
 	if (mPositions != nullptr)
-		delete [] mPositions;
+		delete[] mPositions;
 	if (mRotations != nullptr)
-		delete [] mRotations;
+		delete[] mRotations;
 	if (mVelocities != nullptr)
-		delete [] mVelocities;
+		delete[] mVelocities;
 	if (mRenderPositionsOverridden)
-		delete [] mRenderPositions;
+		delete[] mRenderPositions;
 }
 
-void Hair::Init(ComputeSystem *inComputeSystem)
+void Hair::Init(ComputeSystem* inComputeSystem)
 {
 	// Create compute buffers
 	size_t num_vertices_padded = mSettings->GetNumVerticesPadded();
@@ -78,15 +77,15 @@ void Hair::Init(ComputeSystem *inComputeSystem)
 		mRenderPositionsCB = inComputeSystem->CreateComputeBuffer(ComputeBuffer::EType::RWBuffer, num_render_vertices, sizeof(Float3)).Get();
 }
 
-void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const PhysicsSystem &inSystem)
+void Hair::InitializeContext(UpdateContext& outCtx, float inDeltaTime, const PhysicsSystem& inSystem)
 {
 	float clamped_delta_time = min(inDeltaTime, mSettings->mMaxDeltaTime);
 	outCtx.mNumIterations = (uint)std::round(clamped_delta_time * mSettings->mNumIterationsPerSecond);
-	outCtx.mDeltaTime = outCtx.mNumIterations > 0? clamped_delta_time / outCtx.mNumIterations : 0.0f;
+	outCtx.mDeltaTime = outCtx.mNumIterations > 0 ? clamped_delta_time / outCtx.mNumIterations : 0.0f;
 	outCtx.mTimeRatio = outCtx.mDeltaTime * float(HairSettings::cDefaultIterationsPerSecond);
 	outCtx.mHalfDeltaTime = 0.5f * outCtx.mDeltaTime;
-	outCtx.mInvDeltaTimeSq = outCtx.mDeltaTime > 0.0f? 1.0f / Square(outCtx.mDeltaTime) : 1.0e12f;
-	outCtx.mTwoDivDeltaTime = outCtx.mDeltaTime > 0.0f? 2.0f / outCtx.mDeltaTime : 1.0e12f;
+	outCtx.mInvDeltaTimeSq = outCtx.mDeltaTime > 0.0f ? 1.0f / Square(outCtx.mDeltaTime) : 1.0e12f;
+	outCtx.mTwoDivDeltaTime = outCtx.mDeltaTime > 0.0f ? 2.0f / outCtx.mDeltaTime : 1.0e12f;
 	outCtx.mSubStepGravity = (mRotation.Conjugated() * inSystem.GetGravity()) * outCtx.mDeltaTime;
 
 	// Calculate delta transform from previous to current position and rotation
@@ -101,7 +100,7 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 	outCtx.mNeedsCollision = false;
 	outCtx.mNeedsGrid = false;
 	outCtx.mGlobalPoseOnly = true;
-	for (const HairSettings::Material &material : mSettings->mMaterials)
+	for (const HairSettings::Material& material : mSettings->mMaterials)
 	{
 		outCtx.mNeedsCollision |= material.mEnableCollision;
 		outCtx.mNeedsGrid |= material.NeedsGrid();
@@ -112,21 +111,20 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 	{
 		struct Collector : public CollideShapeBodyCollector
 		{
-										Collector(const PhysicsSystem &inSystem, RMat44Arg inTransform, const AABox &inLocalBounds, Array<LeafShape> &ioHits) :
-											mSystem(inSystem),
-											mTransform(inTransform),
-											mInverseTransform(inTransform.InversedRotationTranslation()),
-											mLocalBounds(inLocalBounds),
-											mHits(ioHits)
-			{
-			}
+			Collector(const PhysicsSystem& inSystem, RMat44Arg inTransform, const AABox& inLocalBounds, Array<LeafShape>& ioHits) :
+				mSystem(inSystem),
+				mTransform(inTransform),
+				mInverseTransform(inTransform.InversedRotationTranslation()),
+				mLocalBounds(inLocalBounds),
+				mHits(ioHits)
+			{}
 
-			virtual void				AddHit(const BodyID &inResult) override
+			virtual void				AddHit(const BodyID& inResult) override
 			{
 				BodyLockRead lock(mSystem.GetBodyLockInterface(), inResult);
 				if (lock.Succeeded())
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 					if (body.IsRigidBody()
 						&& !body.IsSensor())
 					{
@@ -136,9 +134,9 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 						// Collect leaf shapes
 						struct LeafShapeCollector : public TransformedShapeCollector
 						{
-												LeafShapeCollector(RMat44Arg inHeadTransform, const Body &inBody, Array<LeafShape> &ioHits) : mHeadTransform(inHeadTransform), mBody(inBody), mHits(ioHits) { }
+							LeafShapeCollector(RMat44Arg inHeadTransform, const Body& inBody, Array<LeafShape>& ioHits) : mHeadTransform(inHeadTransform), mBody(inBody), mHits(ioHits) {}
 
-							virtual void		AddHit(const TransformedShape &inResult) override
+							virtual void		AddHit(const TransformedShape& inResult) override
 							{
 								// Only convex hulls are supported
 								if (inResult.mShape->GetSubType() != EShapeSubType::ConvexHull)
@@ -152,21 +150,21 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 							}
 
 							RMat44				mHeadTransform;
-							const Body &		mBody;
-							Array<LeafShape> &	mHits;
+							const Body& mBody;
+							Array<LeafShape>& mHits;
 						};
 						LeafShapeCollector collector(mTransform, body, mHits);
-						body.GetShape()->CollectTransformedShapes(mLocalBounds, com.GetTranslation(), com.GetQuaternion(), Vec3::sOne(), SubShapeIDCreator(), collector, { });
+						body.GetShape()->CollectTransformedShapes(mLocalBounds, com.GetTranslation(), com.GetQuaternion(), Vec3::sOne(), SubShapeIDCreator(), collector, {});
 					}
 				}
 			}
 
 		private:
-			const PhysicsSystem &		mSystem;
+			const PhysicsSystem& mSystem;
 			RMat44						mTransform;
 			RMat44						mInverseTransform;
 			AABox						mLocalBounds;
-			Array<LeafShape> &			mHits;
+			Array<LeafShape>& mHits;
 		};
 
 		// Calculate world space bounding box
@@ -185,7 +183,7 @@ void Hair::InitializeContext(UpdateContext &outCtx, float inDeltaTime, const Phy
 	}
 }
 
-void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJointMatrices, const PhysicsSystem &inSystem, const HairShaders &inShaders, ComputeSystem *inComputeSystem, ComputeQueue *inComputeQueue)
+void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44* inJointMatrices, const PhysicsSystem& inSystem, const HairShaders& inShaders, ComputeSystem* inComputeSystem, ComputeQueue* inComputeQueue)
 {
 	UpdateContext ctx;
 	InitializeContext(ctx, inDeltaTime, inSystem);
@@ -194,7 +192,7 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 	{
 		JPH_PROFILE("Prepare for Skinning");
 
-		Mat44 *joints = mScalpJointMatricesCB->Map<Mat44>(ComputeBuffer::EMode::Write);
+		Mat44* joints = mScalpJointMatricesCB->Map<Mat44>(ComputeBuffer::EMode::Write);
 		mSettings->PrepareForScalpSkinning(inJointToHair, inJointMatrices, joints);
 		mScalpJointMatricesCB->Unmap();
 	}
@@ -211,10 +209,10 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 		uint num_indices = 0;
 		uint max_vertices_per_face = 0;
 		uint max_points = 0;
-		for (const LeafShape &shape : ctx.mShapes)
+		for (const LeafShape& shape : ctx.mShapes)
 		{
 			JPH_ASSERT(shape.mShape->GetSubType() == EShapeSubType::ConvexHull); // Only convex hulls are collected
-			const ConvexHullShape *ch = static_cast<const ConvexHullShape *>(shape.mShape.GetPtr());
+			const ConvexHullShape* ch = static_cast<const ConvexHullShape*>(shape.mShape.GetPtr());
 			++num_shapes;
 			++num_header; // Write number of vertices
 			uint np = ch->GetNumPoints();
@@ -255,22 +253,22 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 			mShapeIndicesCB = inComputeSystem->CreateComputeBuffer(ComputeBuffer::EType::UploadBuffer, num_indices, sizeof(uint32)).Get();
 		}
 
-		JPH_HairCollisionShape *collision_shapes = mCollisionShapesCB->Map<JPH_HairCollisionShape>(ComputeBuffer::EMode::Write);
-		Float4 *shape_planes = mShapePlanesCB->Map<Float4>(ComputeBuffer::EMode::Write);
-		Float3 *shape_vertices = mShapeVerticesCB->Map<Float3>(ComputeBuffer::EMode::Write);
-		uint32 *shape_indices = mShapeIndicesCB->Map<uint32>(ComputeBuffer::EMode::Write);
-		uint *face_indices = (uint *)JPH_STACK_ALLOC(max_vertices_per_face * sizeof(uint));
-		Vec3 *points = (Vec3 *)JPH_STACK_ALLOC(max_points * sizeof(Vec3));
+		JPH_HairCollisionShape* collision_shapes = mCollisionShapesCB->Map<JPH_HairCollisionShape>(ComputeBuffer::EMode::Write);
+		Float4* shape_planes = mShapePlanesCB->Map<Float4>(ComputeBuffer::EMode::Write);
+		Float3* shape_vertices = mShapeVerticesCB->Map<Float3>(ComputeBuffer::EMode::Write);
+		uint32* shape_indices = mShapeIndicesCB->Map<uint32>(ComputeBuffer::EMode::Write);
+		uint* face_indices = (uint*)JPH_STACK_ALLOC(max_vertices_per_face * sizeof(uint));
+		Vec3* points = (Vec3*)JPH_STACK_ALLOC(max_points * sizeof(Vec3));
 
 		// Convert the hulls to compute buffers
-		Float4 *sp = shape_planes;
-		Float3 *sv = shape_vertices;
-		uint32 *sh = shape_indices;
-		JPH_HairCollisionShape *cs = collision_shapes;
-		uint32 *si = shape_indices + num_header;
-		for (const LeafShape &shape : ctx.mShapes)
+		Float4* sp = shape_planes;
+		Float3* sv = shape_vertices;
+		uint32* sh = shape_indices;
+		JPH_HairCollisionShape* cs = collision_shapes;
+		uint32* si = shape_indices + num_header;
+		for (const LeafShape& shape : ctx.mShapes)
 		{
-			const ConvexHullShape *ch = static_cast<const ConvexHullShape *>(shape.mShape.GetPtr());
+			const ConvexHullShape* ch = static_cast<const ConvexHullShape*>(shape.mShape.GetPtr());
 
 			// Store collision shape
 			shape.mTransform.GetTranslation().StoreFloat3(&cs->mCenterOfMass);
@@ -352,15 +350,15 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 	{
 		JPH_PROFILE("Set materials");
 
-		JPH_HairMaterial *materials = mMaterialsCB->Map<JPH_HairMaterial>(ComputeBuffer::EMode::Write);
+		JPH_HairMaterial* materials = mMaterialsCB->Map<JPH_HairMaterial>(ComputeBuffer::EMode::Write);
 		for (size_t i = 0, n = mSettings->mMaterials.size(); i < n; ++i)
 		{
-			const HairSettings::Material &m_in = mSettings->mMaterials[i];
-			JPH_HairMaterial &m_out = materials[i];
+			const HairSettings::Material& m_in = mSettings->mMaterials[i];
+			JPH_HairMaterial& m_out = materials[i];
 
 			GradientSampler world_transform_influence(m_in.mWorldTransformInfluence);
 			m_out.mWorldTransformInfluence = world_transform_influence.ToFloat4();
-			GradientSampler global_pose(ctx.mGlobalPoseOnly? m_in.mGlobalPose : m_in.mGlobalPose.MakeStepDependent(ctx.mTimeRatio));
+			GradientSampler global_pose(ctx.mGlobalPoseOnly ? m_in.mGlobalPose : m_in.mGlobalPose.MakeStepDependent(ctx.mTimeRatio));
 			m_out.mGlobalPose = global_pose.ToFloat4();
 			GradientSampler global_pose_skin_to_root(m_in.mSkinGlobalPose);
 			m_out.mSkinGlobalPose = global_pose_skin_to_root.ToFloat4();
@@ -371,8 +369,8 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 			m_out.mBendComplianceMultiplier = m_in.mBendComplianceMultiplier;
 			GradientSampler grid_velocity_factor(m_in.mGridVelocityFactor.MakeStepDependent(ctx.mTimeRatio));
 			m_out.mGridVelocityFactor = grid_velocity_factor.ToFloat4();
-			m_out.mEnableCollision = ctx.mNeedsCollision && m_in.mEnableCollision? 1 : 0;
-			m_out.mEnableLRA = m_in.mEnableLRA? 1 : 0;
+			m_out.mEnableCollision = ctx.mNeedsCollision && m_in.mEnableCollision ? 1 : 0;
+			m_out.mEnableLRA = m_in.mEnableLRA ? 1 : 0;
 			m_out.mEnableGrid = m_in.mGridVelocityFactor.mMin != 0.0f || m_in.mGridVelocityFactor.mMax != 0.0f || m_in.mGridDensityForceFactor != 0.0f;
 			m_out.mFriction = m_in.mFriction;
 			m_out.mExpLinearDampingDeltaTime = std::exp(-m_in.mLinearDamping * ctx.mDeltaTime);
@@ -390,7 +388,7 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 	{
 		JPH_PROFILE("Set constants");
 
-		JPH_HairUpdateContext *cdata = mConstantsCB->Map<JPH_HairUpdateContext>(ComputeBuffer::EMode::Write);
+		JPH_HairUpdateContext* cdata = mConstantsCB->Map<JPH_HairUpdateContext>(ComputeBuffer::EMode::Write);
 		cdata->cNumStrands = uint32(mSettings->mSimStrands.size());
 		cdata->cNumVertices = mSettings->GetNumVerticesPadded();
 		cdata->cNumGridPoints = (uint32)mSettings->mNeutralDensity.size();
@@ -435,7 +433,7 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 			iteration_data.cAccumulatedDeltaTime = ctx.mDeltaTime * (i + 1);
 			iteration_data.cIterationFraction = 1.0f / float(ctx.mNumIterations - i);
 
-			JPH_HairIterationContext *idata = mIterationConstantsCB[i]->Map<JPH_HairIterationContext>(ComputeBuffer::EMode::Write);
+			JPH_HairIterationContext* idata = mIterationConstantsCB[i]->Map<JPH_HairIterationContext>(ComputeBuffer::EMode::Write);
 			*idata = iteration_data;
 			mIterationConstantsCB[i]->Unmap();
 		}
@@ -509,8 +507,8 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 			inComputeQueue->SetBuffer("gScalpTriangles", mScalpTrianglesCB);
 			inComputeQueue->SetBuffer("gInitialPositions", mSettings->mVerticesPositionCB);
 			inComputeQueue->SetBuffer("gInitialBishops", mSettings->mVerticesBishopCB);
-			inComputeQueue->SetRWBuffer("gPositions", needs_interpolate? mTargetPositionsCB : mPositionsCB);
-			inComputeQueue->SetRWBuffer("gGlobalPoseTransforms", needs_interpolate? mTargetGlobalPoseTransformsCB : mGlobalPoseTransformsCB);
+			inComputeQueue->SetRWBuffer("gPositions", needs_interpolate ? mTargetPositionsCB : mPositionsCB);
+			inComputeQueue->SetRWBuffer("gGlobalPoseTransforms", needs_interpolate ? mTargetGlobalPoseTransformsCB : mGlobalPoseTransformsCB);
 			inComputeQueue->Dispatch(dispatch_per_strand);
 		}
 
@@ -665,7 +663,7 @@ void Hair::Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJoin
 	}
 }
 
-void Hair::ReadBackGPUState(ComputeQueue *inComputeQueue)
+void Hair::ReadBackGPUState(ComputeQueue* inComputeQueue)
 {
 	if (mPositionsReadBackCB == nullptr)
 	{
@@ -701,19 +699,19 @@ void Hair::ReadBackGPUState(ComputeQueue *inComputeQueue)
 		JPH_PROFILE("Reorder hair data");
 
 		// Reorder position and velocity data
-		const JPH_HairPosition *positions = mPositionsReadBackCB->Map<JPH_HairPosition>(ComputeBuffer::EMode::Read);
-		const JPH_HairVelocity *velocities = mVelocitiesReadBackCB->Map<JPH_HairVelocity>(ComputeBuffer::EMode::Read);
+		const JPH_HairPosition* positions = mPositionsReadBackCB->Map<JPH_HairPosition>(ComputeBuffer::EMode::Read);
+		const JPH_HairVelocity* velocities = mVelocitiesReadBackCB->Map<JPH_HairVelocity>(ComputeBuffer::EMode::Read);
 		size_t num_vertices = mSettings->mSimVertices.size();
 		if (mPositions == nullptr)
-			mPositions = new Float3 [num_vertices];
+			mPositions = new Float3[num_vertices];
 		if (mRotations == nullptr)
-			mRotations = new Quat [num_vertices];
+			mRotations = new Quat[num_vertices];
 		if (mVelocities == nullptr)
-			mVelocities = new JPH_HairVelocity [num_vertices];
+			mVelocities = new JPH_HairVelocity[num_vertices];
 		uint32 num_strands = (uint32)mSettings->mSimStrands.size();
 		for (uint32 s = 0; s < num_strands; ++s)
 		{
-			const HairSettings::SStrand &strand = mSettings->mSimStrands[s];
+			const HairSettings::SStrand& strand = mSettings->mSimStrands[s];
 			for (uint32 v = 0; v < strand.VertexCount(); ++v)
 			{
 				uint32 in_index = s + v * num_strands;
@@ -737,8 +735,8 @@ void Hair::LockReadBackBuffers()
 	{
 		uint num_render_vertices = (uint)mSettings->mRenderVertices.size();
 		if (mRenderPositions == nullptr)
-			mRenderPositions = new Float3 [num_render_vertices];
-		mRenderPositionsToFloat3(mRenderPositionsReadBackCB, const_cast<Float3 *>(mRenderPositions), num_render_vertices);
+			mRenderPositions = new Float3[num_render_vertices];
+		mRenderPositionsToFloat3(mRenderPositionsReadBackCB, const_cast<Float3*>(mRenderPositions), num_render_vertices);
 	}
 	else
 		mRenderPositions = mRenderPositionsReadBackCB->Map<Float3>(ComputeBuffer::EMode::Read);
@@ -755,17 +753,17 @@ void Hair::UnlockReadBackBuffers()
 
 #ifdef JPH_DEBUG_RENDERER
 
-void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
+void Hair::Draw(const DrawSettings& inSettings, DebugRenderer* inRenderer)
 {
 	LockReadBackBuffers();
 
-	const Float3 *positions = GetPositions();
-	const Float3 *render_positions = GetRenderPositions();
-	const Quat *rotations = GetRotations();
+	const Float3* positions = GetPositions();
+	const Float3* render_positions = GetRenderPositions();
+	const Quat* rotations = GetRotations();
 	StridedPtr<const Float3> velocities = GetVelocities();
 	StridedPtr<const Float3> angular_velocities = GetAngularVelocities();
-	const Float4 *grid_velocity_and_density = GetGridVelocityAndDensity();
-	const Float3 *scalp_vertices = GetScalpVertices();
+	const Float4* grid_velocity_and_density = GetGridVelocityAndDensity();
+	const Float3* scalp_vertices = GetScalpVertices();
 
 	float arrow_size = 0.01f * mSettings->mSimulationBounds.GetSize().ReduceMin();
 	RMat44 com = GetWorldTransform();
@@ -780,7 +778,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		sim_vertex_to_strand.resize(mSettings->mSimVertices.size(), 0);
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 		{
-			const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+			const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 			for (uint v = strand.mStartVtx; v < strand.mEndVtx; ++v)
 				sim_vertex_to_strand[v] = i;
 		}
@@ -789,28 +787,28 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		switch (inSettings.mRenderStrandColor)
 		{
 		case ERenderStrandColor::PerRenderStrand:
+		{
+			Color color = Color::sGreen;
+			for (const HairSettings::RStrand& strand : mSettings->mRenderStrands)
 			{
-				Color color = Color::sGreen;
-				for (const HairSettings::RStrand &strand : mSettings->mRenderStrands)
+				uint32 strand_idx = sim_vertex_to_strand[mSettings->mRenderVertices[strand.mStartVtx].mInfluences[0].mVertexIndex];
+				if (strand_idx >= inSettings.mSimulationStrandBegin && strand_idx < inSettings.mSimulationStrandEnd)
 				{
-					uint32 strand_idx = sim_vertex_to_strand[mSettings->mRenderVertices[strand.mStartVtx].mInfluences[0].mVertexIndex];
-					if (strand_idx >= inSettings.mSimulationStrandBegin && strand_idx < inSettings.mSimulationStrandEnd)
+					RVec3 x0 = com * Vec3(render_positions[strand.mStartVtx]);
+					for (uint32 v = strand.mStartVtx + 1; v < strand.mEndVtx; ++v)
 					{
-						RVec3 x0 = com * Vec3(render_positions[strand.mStartVtx]);
-						for (uint32 v = strand.mStartVtx + 1; v < strand.mEndVtx; ++v)
-						{
-							RVec3 x1 = com * Vec3(render_positions[v]);
-							inRenderer->DrawLine(x0, x1, color);
-							x0 = x1;
-						}
-						color = Color(uint32(hasher(color.GetUInt32())) | 0xff000000);
+						RVec3 x1 = com * Vec3(render_positions[v]);
+						inRenderer->DrawLine(x0, x1, color);
+						x0 = x1;
 					}
+					color = Color(uint32(hasher(color.GetUInt32())) | 0xff000000);
 				}
 			}
-			break;
+		}
+		break;
 
 		case ERenderStrandColor::PerSimulatedStrand:
-			for (const HairSettings::RStrand &strand : mSettings->mRenderStrands)
+			for (const HairSettings::RStrand& strand : mSettings->mRenderStrands)
 			{
 				uint32 strand_idx = sim_vertex_to_strand[mSettings->mRenderVertices[strand.mStartVtx].mInfluences[0].mVertexIndex];
 				if (strand_idx >= inSettings.mSimulationStrandBegin && strand_idx < inSettings.mSimulationStrandEnd)
@@ -832,10 +830,10 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		case ERenderStrandColor::GridVelocityFactor:
 		case ERenderStrandColor::GlobalPose:
 		case ERenderStrandColor::SkinGlobalPose:
-			for (const HairSettings::RStrand &strand : mSettings->mRenderStrands)
+			for (const HairSettings::RStrand& strand : mSettings->mRenderStrands)
 			{
 				uint32 strand_idx = sim_vertex_to_strand[mSettings->mRenderVertices[strand.mStartVtx].mInfluences[0].mVertexIndex];
-				const HairSettings::Material &material = mSettings->mMaterials[mSettings->mSimStrands[strand_idx].mMaterialIndex];
+				const HairSettings::Material& material = mSettings->mMaterials[mSettings->mSimStrands[strand_idx].mMaterialIndex];
 
 				// Prepare sampler
 				GradientSampler sampler;
@@ -877,7 +875,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+				const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 				RVec3 x0 = com * Vec3(positions[strand.mStartVtx]);
 				for (uint32 v = strand.mStartVtx + 1; v < strand.mEndVtx; ++v)
 				{
@@ -899,7 +897,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+				const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 				RVec3 x0 = com * Vec3(positions[strand.mStartVtx]);
 				Quat rotation = mRotation * rotations[strand.mStartVtx];
 				for (uint32 v = strand.mStartVtx + 1; v < strand.mEndVtx; ++v)
@@ -918,7 +916,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+				const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 				for (uint32 v = strand.mStartVtx; v < strand.mEndVtx; ++v)
 				{
 					Vec3 velocity(velocities[v]);
@@ -935,7 +933,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+				const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 				for (uint32 v = strand.mStartVtx; v < strand.mEndVtx; ++v)
 				{
 					Vec3 angular_velocity(angular_velocities[v]);
@@ -952,7 +950,7 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSimStrands.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SStrand &strand = mSettings->mSimStrands[i];
+				const HairSettings::SStrand& strand = mSettings->mSimStrands[i];
 				for (uint32 v = strand.mStartVtx; v < strand.mEndVtx; ++v)
 					inRenderer->DrawCoordinateSystem(com * Mat44::sRotationTranslation(rotations[v], Vec3(positions[v])), arrow_size);
 			}
@@ -991,9 +989,9 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 			for (uint32 y = 0; y < mSettings->mGridSize.GetY(); ++y)
 				for (uint32 x = 0; x < mSettings->mGridSize.GetZ(); ++x)
 				{
-					const Float4 &velocity_and_density = grid_velocity_and_density[x + y * mSettings->mGridSize.GetX() + z * mSettings->mGridSize.GetX() * mSettings->mGridSize.GetY()];
+					const Float4& velocity_and_density = grid_velocity_and_density[x + y * mSettings->mGridSize.GetX() + z * mSettings->mGridSize.GetX() * mSettings->mGridSize.GetY()];
 					float density = velocity_and_density.w;
-					Vec3 velocity = Vec3::sLoadFloat3Unsafe((const Float3 &)velocity_and_density);
+					Vec3 velocity = Vec3::sLoadFloat3Unsafe((const Float3&)velocity_and_density);
 					if (density > 0.0f)
 					{
 						RVec3 pos = com * (offset + Vec3(UVec4(x, y, z, 0).ToFloat()) * scale);
@@ -1009,8 +1007,8 @@ void Hair::Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer)
 		for (uint i = 0, n = (uint)mSettings->mSkinPoints.size(); i < n; ++i)
 			if (i >= inSettings.mSimulationStrandBegin && i < inSettings.mSimulationStrandEnd)
 			{
-				const HairSettings::SkinPoint &sp = mSettings->mSkinPoints[i];
-				const IndexedTriangleNoMaterial &tri = mSettings->mScalpTriangles[sp.mTriangleIndex];
+				const HairSettings::SkinPoint& sp = mSettings->mSkinPoints[i];
+				const IndexedTriangleNoMaterial& tri = mSettings->mScalpTriangles[sp.mTriangleIndex];
 				RVec3 v0 = com * Vec3(scalp_vertices[tri.mIdx[0]]);
 				RVec3 v1 = com * Vec3(scalp_vertices[tri.mIdx[1]]);
 				RVec3 v2 = com * Vec3(scalp_vertices[tri.mIdx[2]]);

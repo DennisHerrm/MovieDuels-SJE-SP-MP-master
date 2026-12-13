@@ -39,8 +39,8 @@ public:
 	struct JPH_EXPORT VertexAttributes
 	{
 		/// Constructor
-						VertexAttributes() = default;
-						VertexAttributes(float inCompliance, float inShearCompliance, float inBendCompliance, ELRAType inLRAType = ELRAType::None, float inLRAMaxDistanceMultiplier = 1.0f) : mCompliance(inCompliance), mShearCompliance(inShearCompliance), mBendCompliance(inBendCompliance), mLRAType(inLRAType), mLRAMaxDistanceMultiplier(inLRAMaxDistanceMultiplier) { }
+		VertexAttributes() = default;
+		VertexAttributes(float inCompliance, float inShearCompliance, float inBendCompliance, ELRAType inLRAType = ELRAType::None, float inLRAMaxDistanceMultiplier = 1.0f) : mCompliance(inCompliance), mShearCompliance(inShearCompliance), mBendCompliance(inBendCompliance), mLRAType(inLRAType), mLRAMaxDistanceMultiplier(inLRAMaxDistanceMultiplier) {}
 
 		float			mCompliance = 0.0f;							///< The compliance of the normal edges. Set to FLT_MAX to disable regular edges for any edge involving this vertex.
 		float			mShearCompliance = 0.0f;					///< The compliance of the shear edges. Set to FLT_MAX to disable shear edges for any edge involving this vertex.
@@ -54,7 +54,7 @@ public:
 	/// @param inVertexAttributesLength The length of inVertexAttributes
 	/// @param inBendType The type of bend constraint to create
 	/// @param inAngleTolerance Shear edges are created when two connected triangles form a quad (are roughly in the same plane and form a square with roughly 90 degree angles). This defines the tolerance (in radians).
-	void				CreateConstraints(const VertexAttributes *inVertexAttributes, uint inVertexAttributesLength, EBendType inBendType = EBendType::Distance, float inAngleTolerance = DegreesToRadians(8.0f));
+	void				CreateConstraints(const VertexAttributes* inVertexAttributes, uint inVertexAttributesLength, EBendType inBendType = EBendType::Distance, float inAngleTolerance = DegreesToRadians(8.0f));
 
 	/// Calculate the initial lengths of all springs of the edges of this soft body (if you use CreateConstraint, this is already done)
 	void				CalculateEdgeLengths();
@@ -90,19 +90,19 @@ public:
 	};
 
 	/// Optimize the soft body settings for simulation. This will reorder constraints so they can be executed in parallel.
-	void				Optimize(OptimizationResults &outResults);
+	void				Optimize(OptimizationResults& outResults);
 
 	/// Optimize the soft body settings without results
-	void				Optimize()									{ OptimizationResults results; Optimize(results); }
+	void				Optimize() { OptimizationResults results; Optimize(results); }
 
 	/// Clone this object
 	Ref<SoftBodySharedSettings> Clone() const;
 
 	/// Saves the state of this object in binary form to inStream. Doesn't store the material list.
-	void				SaveBinaryState(StreamOut &inStream) const;
+	void				SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restore the state of this object from inStream. Doesn't restore the material list.
-	void				RestoreBinaryState(StreamIn &inStream);
+	void				RestoreBinaryState(StreamIn& inStream);
 
 	using SharedSettingsToIDMap = StreamUtils::ObjectToIDMap<SoftBodySharedSettings>;
 	using IDToSharedSettingsMap = StreamUtils::IDToObjectMap<SoftBodySharedSettings>;
@@ -110,12 +110,12 @@ public:
 	using IDToMaterialMap = StreamUtils::IDToObjectMap<PhysicsMaterial>;
 
 	/// Save this shared settings and its materials. Pass in an empty map ioSettingsMap / ioMaterialMap or reuse the same map while saving multiple settings objects to the same stream in order to avoid writing duplicates.
-	void				SaveWithMaterials(StreamOut &inStream, SharedSettingsToIDMap &ioSettingsMap, MaterialToIDMap &ioMaterialMap) const;
+	void				SaveWithMaterials(StreamOut& inStream, SharedSettingsToIDMap& ioSettingsMap, MaterialToIDMap& ioMaterialMap) const;
 
 	using SettingsResult = Result<Ref<SoftBodySharedSettings>>;
 
 	/// Restore a shape and materials. Pass in an empty map in ioSettingsMap / ioMaterialMap or reuse the same map while reading multiple settings objects from the same stream in order to restore duplicates.
-	static SettingsResult sRestoreWithMaterials(StreamIn &inStream, IDToSharedSettingsMap &ioSettingsMap, IDToMaterialMap &ioMaterialMap);
+	static SettingsResult sRestoreWithMaterials(StreamIn& inStream, IDToSharedSettingsMap& ioSettingsMap, IDToMaterialMap& ioMaterialMap);
 
 	/// Create a cube. This can be used to create a simple soft body for testing purposes.
 	/// It will contain edge constraints, volume constraints and faces.
@@ -128,12 +128,12 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, Vertex)
 
-		/// Constructor
-						Vertex() = default;
-		explicit		Vertex(const Float3 &inPosition, const Float3 &inVelocity = Float3(0, 0, 0), float inInvMass = 1.0f) : mPosition(inPosition), mVelocity(inVelocity), mInvMass(inInvMass) { }
+			/// Constructor
+			Vertex() = default;
+		explicit		Vertex(const Float3& inPosition, const Float3& inVelocity = Float3(0, 0, 0), float inInvMass = 1.0f) : mPosition(inPosition), mVelocity(inVelocity), mInvMass(inInvMass) {}
 
-		Float3			mPosition { 0, 0, 0 };						///< Initial position of the vertex
-		Float3			mVelocity { 0, 0, 0 };						///< Initial velocity of the vertex
+		Float3			mPosition{ 0, 0, 0 };						///< Initial position of the vertex
+		Float3			mVelocity{ 0, 0, 0 };						///< Initial velocity of the vertex
 		float			mInvMass = 1.0f;							///< Initial inverse of the mass of the vertex
 	};
 
@@ -142,12 +142,12 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, Face)
 
-		/// Constructor
-						Face() = default;
-						Face(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inMaterialIndex = 0) : mVertex { inVertex1, inVertex2, inVertex3 }, mMaterialIndex(inMaterialIndex) { }
+			/// Constructor
+			Face() = default;
+		Face(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inMaterialIndex = 0) : mVertex{ inVertex1, inVertex2, inVertex3 }, mMaterialIndex(inMaterialIndex) {}
 
 		/// Check if this is a degenerate face (a face which points to the same vertex twice)
-		bool			IsDegenerate() const						{ return mVertex[0] == mVertex[1] || mVertex[0] == mVertex[2] || mVertex[1] == mVertex[2]; }
+		bool			IsDegenerate() const { return mVertex[0] == mVertex[1] || mVertex[0] == mVertex[2] || mVertex[1] == mVertex[2]; }
 
 		uint32			mVertex[3];									///< Indices of the vertices that form the face
 		uint32			mMaterialIndex = 0;							///< Index of the material of the face in SoftBodySharedSettings::mMaterials
@@ -158,12 +158,12 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, Edge)
 
-		/// Constructor
-						Edge() = default;
-						Edge(uint32 inVertex1, uint32 inVertex2, float inCompliance = 0.0f) : mVertex { inVertex1, inVertex2 }, mCompliance(inCompliance) { }
+			/// Constructor
+			Edge() = default;
+		Edge(uint32 inVertex1, uint32 inVertex2, float inCompliance = 0.0f) : mVertex{ inVertex1, inVertex2 }, mCompliance(inCompliance) {}
 
 		/// Return the lowest vertex index of this constraint
-		uint32			GetMinVertexIndex() const					{ return min(mVertex[0], mVertex[1]); }
+		uint32			GetMinVertexIndex() const { return min(mVertex[0], mVertex[1]); }
 
 		uint32			mVertex[2];									///< Indices of the vertices that form the edge
 		float			mRestLength = 1.0f;							///< Rest length of the spring, calculated by CalculateEdgeLengths
@@ -192,12 +192,12 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, DihedralBend)
 
-		/// Constructor
-						DihedralBend() = default;
-						DihedralBend(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inVertex4, float inCompliance = 0.0f) : mVertex { inVertex1, inVertex2, inVertex3, inVertex4 }, mCompliance(inCompliance) { }
+			/// Constructor
+			DihedralBend() = default;
+		DihedralBend(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inVertex4, float inCompliance = 0.0f) : mVertex{ inVertex1, inVertex2, inVertex3, inVertex4 }, mCompliance(inCompliance) {}
 
 		/// Return the lowest vertex index of this constraint
-		uint32			GetMinVertexIndex() const					{ return min(min(mVertex[0], mVertex[1]), min(mVertex[2], mVertex[3])); }
+		uint32			GetMinVertexIndex() const { return min(min(mVertex[0], mVertex[1]), min(mVertex[2], mVertex[3])); }
 
 		uint32			mVertex[4];									///< Indices of the vertices of the 2 triangles that share an edge (the first 2 vertices are the shared edge)
 		float			mCompliance = 0.0f;							///< Inverse of the stiffness of the constraint
@@ -209,12 +209,12 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, Volume)
 
-		/// Constructor
-						Volume() = default;
-						Volume(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inVertex4, float inCompliance = 0.0f) : mVertex { inVertex1, inVertex2, inVertex3, inVertex4 }, mCompliance(inCompliance) { }
+			/// Constructor
+			Volume() = default;
+		Volume(uint32 inVertex1, uint32 inVertex2, uint32 inVertex3, uint32 inVertex4, float inCompliance = 0.0f) : mVertex{ inVertex1, inVertex2, inVertex3, inVertex4 }, mCompliance(inCompliance) {}
 
 		/// Return the lowest vertex index of this constraint
-		uint32			GetMinVertexIndex() const					{ return min(min(mVertex[0], mVertex[1]), min(mVertex[2], mVertex[3])); }
+		uint32			GetMinVertexIndex() const { return min(min(mVertex[0], mVertex[1]), min(mVertex[2], mVertex[3])); }
 
 		uint32			mVertex[4];									///< Indices of the vertices that form the tetrahedron
 		float			mSixRestVolume = 1.0f;						///< 6 times the rest volume of the tetrahedron, calculated by CalculateVolumeConstraintVolumes
@@ -228,8 +228,8 @@ public:
 
 	public:
 		/// Constructor
-						InvBind() = default;
-						InvBind(uint32 inJointIndex, Mat44Arg inInvBind) : mJointIndex(inJointIndex), mInvBind(inInvBind) { }
+		InvBind() = default;
+		InvBind(uint32 inJointIndex, Mat44Arg inInvBind) : mJointIndex(inJointIndex), mInvBind(inInvBind) {}
 
 		uint32			mJointIndex = 0;							///< Joint index to which this is attached
 		Mat44			mInvBind = Mat44::sIdentity();				///< The inverse bind matrix, this takes a vertex in its bind pose (Vertex::mPosition) to joint local space
@@ -242,8 +242,8 @@ public:
 
 	public:
 		/// Constructor
-						SkinWeight() = default;
-						SkinWeight(uint32 inInvBindIndex, float inWeight) : mInvBindIndex(inInvBindIndex), mWeight(inWeight) { }
+		SkinWeight() = default;
+		SkinWeight(uint32 inInvBindIndex, float inWeight) : mInvBindIndex(inInvBindIndex), mWeight(inWeight) {}
 
 		uint32			mInvBindIndex = 0;							///< Index in mInvBindMatrices
 		float			mWeight = 0.0f;								///< Weight with which it is skinned
@@ -256,20 +256,20 @@ public:
 
 	public:
 		/// Constructor
-						Skinned() = default;
-						Skinned(uint32 inVertex, float inMaxDistance, float inBackStopDistance, float inBackStopRadius) : mVertex(inVertex), mMaxDistance(inMaxDistance), mBackStopDistance(inBackStopDistance), mBackStopRadius(inBackStopRadius) { }
+		Skinned() = default;
+		Skinned(uint32 inVertex, float inMaxDistance, float inBackStopDistance, float inBackStopRadius) : mVertex(inVertex), mMaxDistance(inMaxDistance), mBackStopDistance(inBackStopDistance), mBackStopRadius(inBackStopRadius) {}
 
 		/// Normalize the weights so that they add up to 1
 		void			NormalizeWeights()
 		{
 			// Get the total weight
 			float total = 0.0f;
-			for (const SkinWeight &w : mWeights)
+			for (const SkinWeight& w : mWeights)
 				total += w.mWeight;
 
 			// Normalize
 			if (total > 0.0f)
-				for (SkinWeight &w : mWeights)
+				for (SkinWeight& w : mWeights)
 					w.mWeight /= total;
 		}
 
@@ -292,11 +292,11 @@ public:
 
 	public:
 		/// Constructor
-						LRA() = default;
-						LRA(uint32 inVertex1, uint32 inVertex2, float inMaxDistance) : mVertex { inVertex1, inVertex2 }, mMaxDistance(inMaxDistance) { }
+		LRA() = default;
+		LRA(uint32 inVertex1, uint32 inVertex2, float inMaxDistance) : mVertex{ inVertex1, inVertex2 }, mMaxDistance(inMaxDistance) {}
 
 		/// Return the lowest vertex index of this constraint
-		uint32			GetMinVertexIndex() const					{ return min(mVertex[0], mVertex[1]); }
+		uint32			GetMinVertexIndex() const { return min(mVertex[0], mVertex[1]); }
 
 		uint32			mVertex[2];									///< The vertices that are connected. The first vertex should be kinematic, the 2nd dynamic.
 		float			mMaxDistance = 0.0f;						///< The maximum distance between the vertices, calculated by CalculateLRALengths
@@ -313,18 +313,18 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, RodStretchShear)
 
-		/// Constructor
-						RodStretchShear() = default;
-						RodStretchShear(uint32 inVertex1, uint32 inVertex2, float inCompliance = 0.0f) : mVertex { inVertex1, inVertex2 }, mCompliance(inCompliance) { }
+			/// Constructor
+			RodStretchShear() = default;
+		RodStretchShear(uint32 inVertex1, uint32 inVertex2, float inCompliance = 0.0f) : mVertex{ inVertex1, inVertex2 }, mCompliance(inCompliance) {}
 
 		/// Return the lowest vertex index of this constraint
-		uint32			GetMinVertexIndex() const					{ return min(mVertex[0], mVertex[1]); }
+		uint32			GetMinVertexIndex() const { return min(mVertex[0], mVertex[1]); }
 
 		uint32			mVertex[2];									///< Indices of the vertices that form the rod
 		float			mLength = 1.0f;								///< Fixed length of the rod, calculated by CalculateRodProperties
 		float			mInvMass = 1.0f;							///< Inverse of the mass of the rod (0 for static rods), calculated by CalculateRodProperties but can be overridden afterwards
 		float			mCompliance = 0.0f;							///< Inverse of the stiffness of the rod
-		Quat			mBishop	= Quat::sZero();					///< The Bishop frame of the rod (the rotation of the rod in its rest pose so that it has zero twist towards adjacent rods), calculated by CalculateRodProperties
+		Quat			mBishop = Quat::sZero();					///< The Bishop frame of the rod (the rotation of the rod in its rest pose so that it has zero twist towards adjacent rods), calculated by CalculateRodProperties
 	};
 
 	/// A constraint that connects two Cosserat rods and limits bend and twist between the rods.
@@ -332,9 +332,9 @@ public:
 	{
 		JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, RodBendTwist)
 
-		/// Constructor
-						RodBendTwist() = default;
-						RodBendTwist(uint32 inRod1, uint32 inRod2, float inCompliance = 0.0f) : mRod { inRod1, inRod2 }, mCompliance(inCompliance) { }
+			/// Constructor
+			RodBendTwist() = default;
+		RodBendTwist(uint32 inRod1, uint32 inRod2, float inCompliance = 0.0f) : mRod{ inRod1, inRod2 }, mCompliance(inCompliance) {}
 
 		uint32			mRod[2];									///< Indices of rods that are constrained (index in mRodStretchShearConstraints)
 		float			mCompliance = 0.0f;							///< Inverse of the stiffness of the rod
@@ -342,7 +342,7 @@ public:
 	};
 
 	/// Add a face to this soft body
-	void				AddFace(const Face &inFace)					{ JPH_ASSERT(!inFace.IsDegenerate()); mFaces.push_back(inFace); }
+	void				AddFace(const Face& inFace) { JPH_ASSERT(!inFace.IsDegenerate()); mFaces.push_back(inFace); }
 
 	Array<Vertex>		mVertices;									///< The list of vertices or particles of the body
 	Array<Face>			mFaces;										///< The list of faces of the body
@@ -354,7 +354,7 @@ public:
 	Array<LRA>			mLRAConstraints;							///< The list of long range attachment constraints
 	Array<RodStretchShear>	mRodStretchShearConstraints;			///< The list of Cosserat rod constraints that connect two vertices and that limit stretch and shear
 	Array<RodBendTwist>	mRodBendTwistConstraints;					///< The list of Cosserat rod constraints that connect two rods and limit the bend and twist
-	PhysicsMaterialList mMaterials { PhysicsMaterial::sDefault };	///< The materials of the faces of the body, referenced by Face::mMaterialIndex
+	PhysicsMaterialList mMaterials{ PhysicsMaterial::sDefault };	///< The materials of the faces of the body, referenced by Face::mMaterialIndex
 
 private:
 	friend class SoftBodyMotionProperties;

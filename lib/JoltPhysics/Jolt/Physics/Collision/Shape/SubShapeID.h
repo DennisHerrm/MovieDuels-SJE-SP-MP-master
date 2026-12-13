@@ -24,8 +24,8 @@ class SubShapeID
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Underlying storage type
-	using Type = uint32;
+		/// Underlying storage type
+		using Type = uint32;
 
 	/// Type that is bigger than the underlying storage type for operations that would otherwise overflow
 	using BiggerType = uint64;
@@ -36,10 +36,10 @@ public:
 	static constexpr uint MaxBits = 8 * sizeof(Type);
 
 	/// Constructor
-						SubShapeID() = default;
+	SubShapeID() = default;
 
 	/// Get the next id in the chain of ids (pops parents before children)
-	Type				PopID(uint inBits, SubShapeID &outRemainder) const
+	Type				PopID(uint inBits, SubShapeID& outRemainder) const
 	{
 		Type mask_bits = Type((BiggerType(1) << inBits) - 1);
 		Type fill_bits = Type(BiggerType(cEmpty) << (MaxBits - inBits)); // Fill left side bits with 1 so that if there's no remainder all bits will be set, note that we do this using a BiggerType since on intel 0xffffffff << 32 == 0xffffffff
@@ -68,13 +68,13 @@ public:
 	}
 
 	/// Check equal
-	inline bool			operator == (const SubShapeID &inRHS) const
+	inline bool			operator == (const SubShapeID& inRHS) const
 	{
 		return mValue == inRHS.mValue;
 	}
 
 	/// Check not-equal
-	inline bool			operator != (const SubShapeID &inRHS) const
+	inline bool			operator != (const SubShapeID& inRHS) const
 	{
 		return mValue != inRHS.mValue;
 	}
@@ -86,7 +86,7 @@ private:
 	static constexpr Type cEmpty = ~Type(0);
 
 	/// Constructor
-	explicit			SubShapeID(const Type &inValue) : mValue(inValue) { }
+	explicit			SubShapeID(const Type& inValue) : mValue(inValue) {}
 
 	/// Adds an id at a particular position in the chain
 	/// (this should really only be called by the SubShapeIDCreator)
@@ -119,7 +119,7 @@ public:
 	}
 
 	// Get the resulting sub shape ID
-	const SubShapeID &	GetID() const
+	const SubShapeID& GetID() const
 	{
 		return mID;
 	}

@@ -11,8 +11,7 @@ JPH_NAMESPACE_BEGIN
 /// Decide which members this constraint part needs based on motion type
 template <EMotionType Type1>
 class AngularFrictionConstraintPart1 : public ContactConstraintPart1<EMotionType::Static>
-{
-};
+{};
 
 template <>
 class AngularFrictionConstraintPart1<EMotionType::Dynamic> : public AngularFrictionConstraintPart1<EMotionType::Static>
@@ -24,8 +23,7 @@ protected:
 
 template <EMotionType Type2>
 class AngularFrictionConstraintPart2
-{
-};
+{};
 
 template <>
 class AngularFrictionConstraintPart2<EMotionType::Dynamic> : public AngularFrictionConstraintPart2<EMotionType::Static>
@@ -40,7 +38,7 @@ template <EMotionType Type1, EMotionType Type2>
 class AngularFrictionConstraintPart : public AngularFrictionConstraintPart1<Type1>, public AngularFrictionConstraintPart2<Type2>
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Vec3 &ioAngularVelocity1, Vec3 &ioAngularVelocity2, float inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(Vec3& ioAngularVelocity1, Vec3& ioAngularVelocity2, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -93,14 +91,14 @@ public:
 	}
 
 	/// See: AngleConstraintPart::WarmStart
-	inline bool					WarmStart(Vec3 &ioAngularVelocity1, Vec3 &ioAngularVelocity2, float inWarmStartImpulseRatio)
+	inline bool					WarmStart(Vec3& ioAngularVelocity1, Vec3& ioAngularVelocity2, float inWarmStartImpulseRatio)
 	{
 		this->mTotalLambda *= inWarmStartImpulseRatio;
 		return ApplyVelocityStep(ioAngularVelocity1, ioAngularVelocity2, this->mTotalLambda);
 	}
 
 	/// See: AngleConstraintPart::SolveVelocityConstraint
-	inline bool					SolveVelocityConstraint(Vec3 &ioAngularVelocity1, Vec3 &ioAngularVelocity2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	inline bool					SolveVelocityConstraint(Vec3& ioAngularVelocity1, Vec3& ioAngularVelocity2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		float jv;
 		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)

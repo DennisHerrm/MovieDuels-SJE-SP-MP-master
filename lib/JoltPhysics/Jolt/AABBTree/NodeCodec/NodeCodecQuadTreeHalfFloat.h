@@ -35,13 +35,13 @@ public:
 	/// Node properties
 	enum : uint32
 	{
-		TRIANGLE_COUNT_BITS				= 4,
-		TRIANGLE_COUNT_SHIFT			= 28,
-		TRIANGLE_COUNT_MASK				= (1 << TRIANGLE_COUNT_BITS) - 1,
-		OFFSET_BITS						= 28,
-		OFFSET_MASK						= (1 << OFFSET_BITS) - 1,
-		OFFSET_NON_SIGNIFICANT_BITS		= 2,
-		OFFSET_NON_SIGNIFICANT_MASK		= (1 << OFFSET_NON_SIGNIFICANT_BITS) - 1,
+		TRIANGLE_COUNT_BITS = 4,
+		TRIANGLE_COUNT_SHIFT = 28,
+		TRIANGLE_COUNT_MASK = (1 << TRIANGLE_COUNT_BITS) - 1,
+		OFFSET_BITS = 28,
+		OFFSET_MASK = (1 << OFFSET_BITS) - 1,
+		OFFSET_NON_SIGNIFICANT_BITS = 2,
+		OFFSET_NON_SIGNIFICANT_MASK = (1 << OFFSET_NON_SIGNIFICANT_BITS) - 1,
 	};
 
 	/// Node structure
@@ -63,7 +63,7 @@ public:
 	{
 	public:
 		/// Mimics the size a call to NodeAllocate() would add to the buffer
-		void							PrepareNodeAllocate(const AABBTreeBuilder::Node *inNode, uint64 &ioBufferSize) const
+		void							PrepareNodeAllocate(const AABBTreeBuilder::Node* inNode, uint64& ioBufferSize) const
 		{
 			// We don't emit nodes for leafs
 			if (!inNode->HasChildren())
@@ -78,7 +78,7 @@ public:
 		/// Algorithm can enlarge the bounding boxes of the children during compression and returns these in outChildBoundsMin, outChildBoundsMax
 		/// inNodeBoundsMin, inNodeBoundsMax is the bounding box if inNode possibly widened by compressing the parent node
 		/// Returns size_t(-1) on error and reports the error in outError
-		size_t							NodeAllocate(const AABBTreeBuilder::Node *inNode, Vec3Arg inNodeBoundsMin, Vec3Arg inNodeBoundsMax, Array<const AABBTreeBuilder::Node *> &ioChildren, Vec3 outChildBoundsMin[NumChildrenPerNode], Vec3 outChildBoundsMax[NumChildrenPerNode], ByteBuffer &ioBuffer, const char *&outError) const
+		size_t							NodeAllocate(const AABBTreeBuilder::Node* inNode, Vec3Arg inNodeBoundsMin, Vec3Arg inNodeBoundsMax, Array<const AABBTreeBuilder::Node*>& ioChildren, Vec3 outChildBoundsMin[NumChildrenPerNode], Vec3 outChildBoundsMax[NumChildrenPerNode], ByteBuffer& ioBuffer, const char*& outError) const
 		{
 			// We don't emit nodes for leafs
 			if (!inNode->HasChildren())
@@ -88,13 +88,13 @@ public:
 			size_t node_start = ioBuffer.size();
 
 			// Fill in bounds
-			Node *node = ioBuffer.Allocate<Node>();
+			Node* node = ioBuffer.Allocate<Node>();
 
 			for (size_t i = 0; i < 4; ++i)
 			{
 				if (i < ioChildren.size())
 				{
-					const AABBTreeBuilder::Node *this_node = ioChildren[i];
+					const AABBTreeBuilder::Node* this_node = ioChildren[i];
 
 					// Copy bounding box
 					node->mBoundsMinX[i] = HalfFloatConversion::FromFloat<HalfFloatConversion::ROUND_TO_NEG_INF>(this_node->mBounds.mMin.GetX());
@@ -138,12 +138,12 @@ public:
 		}
 
 		/// Once all nodes have been added, this call finalizes all nodes by patching in the offsets of the child nodes (that were added after the node itself was added)
-		bool						NodeFinalize(const AABBTreeBuilder::Node *inNode, size_t inNodeStart, uint inNumChildren, const size_t *inChildrenNodeStart, const size_t *inChildrenTrianglesStart, ByteBuffer &ioBuffer, const char *&outError)
+		bool						NodeFinalize(const AABBTreeBuilder::Node* inNode, size_t inNodeStart, uint inNumChildren, const size_t* inChildrenNodeStart, const size_t* inChildrenTrianglesStart, ByteBuffer& ioBuffer, const char*& outError)
 		{
 			if (!inNode->HasChildren())
 				return true;
 
-			Node *node = ioBuffer.Get<Node>(inNodeStart);
+			Node* node = ioBuffer.Get<Node>(inNodeStart);
 			for (uint i = 0; i < inNumChildren; ++i)
 			{
 				size_t offset;
@@ -180,10 +180,10 @@ public:
 		}
 
 		/// Once all nodes have been finalized, this will finalize the header of the nodes
-		bool						Finalize(Header *outHeader, const AABBTreeBuilder::Node *inRoot, size_t inRootNodeStart, size_t inRootTrianglesStart, const char *&outError) const
+		bool						Finalize(Header* outHeader, const AABBTreeBuilder::Node* inRoot, size_t inRootNodeStart, size_t inRootTrianglesStart, const char*& outError) const
 		{
 			// Check if we can address the root node
-			size_t offset = inRoot->HasChildren()? inRootNodeStart : inRootTrianglesStart;
+			size_t offset = inRoot->HasChildren() ? inRootNodeStart : inRootTrianglesStart;
 			if (offset & OFFSET_NON_SIGNIFICANT_MASK)
 			{
 				outError = "NodeCodecQuadTreeHalfFloat: Internal Error: Offset has non-significant bits set";
@@ -197,7 +197,7 @@ public:
 			}
 
 			// If the root has triangles, we need to take that offset instead since the mHighestTriangleBlock will be zero
-			size_t highest_triangle_block = inRootTrianglesStart != size_t(-1)? inRootTrianglesStart : mHighestTriangleBlock;
+			size_t highest_triangle_block = inRootTrianglesStart != size_t(-1) ? inRootTrianglesStart : mHighestTriangleBlock;
 			highest_triangle_block >>= OFFSET_NON_SIGNIFICANT_BITS;
 
 			inRoot->mBounds.mMin.StoreFloat3(&outHeader->mRootBoundsMin);
@@ -222,19 +222,19 @@ public:
 	{
 	public:
 		/// Get the amount of bits needed to store an ID to a triangle block
-		inline static uint			sTriangleBlockIDBits(const Header *inHeader)
+		inline static uint			sTriangleBlockIDBits(const Header* inHeader)
 		{
 			return inHeader->mBlockIDBits;
 		}
 
 		/// Convert a triangle block ID to the start of the triangle buffer
-		inline static const void *	sGetTriangleBlockStart(const uint8 *inBufferStart, uint inTriangleBlockID)
+		inline static const void* sGetTriangleBlockStart(const uint8* inBufferStart, uint inTriangleBlockID)
 		{
 			return inBufferStart + (inTriangleBlockID << OFFSET_NON_SIGNIFICANT_BITS);
 		}
 
 		/// Constructor
-		JPH_INLINE explicit			DecodingContext(const Header *inHeader)
+		JPH_INLINE explicit			DecodingContext(const Header* inHeader)
 		{
 			// Start with the root node on the stack
 			mNodeStack[0] = inHeader->mRootProperties;
@@ -242,7 +242,7 @@ public:
 
 		/// Walk the node tree calling the Visitor::VisitNodes for each node encountered and Visitor::VisitTriangles for each triangle encountered
 		template <class TriangleContext, class Visitor>
-		JPH_INLINE void				WalkTree(const uint8 *inBufferStart, const TriangleContext &inTriangleContext, Visitor &ioVisitor)
+		JPH_INLINE void				WalkTree(const uint8* inBufferStart, const TriangleContext& inTriangleContext, Visitor& ioVisitor)
 		{
 			do
 			{
@@ -251,10 +251,10 @@ public:
 				uint32 tri_count = node_properties >> TRIANGLE_COUNT_SHIFT;
 				if (tri_count == 0)
 				{
-					const Node *node = reinterpret_cast<const Node *>(inBufferStart + (node_properties << OFFSET_NON_SIGNIFICANT_BITS));
+					const Node* node = reinterpret_cast<const Node*>(inBufferStart + (node_properties << OFFSET_NON_SIGNIFICANT_BITS));
 
 					// Unpack bounds
-				#ifdef JPH_CPU_BIG_ENDIAN
+#ifdef JPH_CPU_BIG_ENDIAN
 					Vec4 bounds_minx = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMinX[0] + (node->mBoundsMinX[1] << 16), node->mBoundsMinX[2] + (node->mBoundsMinX[3] << 16), 0, 0));
 					Vec4 bounds_miny = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMinY[0] + (node->mBoundsMinY[1] << 16), node->mBoundsMinY[2] + (node->mBoundsMinY[3] << 16), 0, 0));
 					Vec4 bounds_minz = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMinZ[0] + (node->mBoundsMinZ[1] << 16), node->mBoundsMinZ[2] + (node->mBoundsMinZ[3] << 16), 0, 0));
@@ -262,19 +262,19 @@ public:
 					Vec4 bounds_maxx = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMaxX[0] + (node->mBoundsMaxX[1] << 16), node->mBoundsMaxX[2] + (node->mBoundsMaxX[3] << 16), 0, 0));
 					Vec4 bounds_maxy = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMaxY[0] + (node->mBoundsMaxY[1] << 16), node->mBoundsMaxY[2] + (node->mBoundsMaxY[3] << 16), 0, 0));
 					Vec4 bounds_maxz = HalfFloatConversion::ToFloat(UVec4(node->mBoundsMaxZ[0] + (node->mBoundsMaxZ[1] << 16), node->mBoundsMaxZ[2] + (node->mBoundsMaxZ[3] << 16), 0, 0));
-				#else
-					UVec4 bounds_minxy = UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(&node->mBoundsMinX[0]));
+#else
+					UVec4 bounds_minxy = UVec4::sLoadInt4(reinterpret_cast<const uint32*>(&node->mBoundsMinX[0]));
 					Vec4 bounds_minx = HalfFloatConversion::ToFloat(bounds_minxy);
 					Vec4 bounds_miny = HalfFloatConversion::ToFloat(bounds_minxy.Swizzle<SWIZZLE_Z, SWIZZLE_W, SWIZZLE_UNUSED, SWIZZLE_UNUSED>());
 
-					UVec4 bounds_minzmaxx = UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(&node->mBoundsMinZ[0]));
+					UVec4 bounds_minzmaxx = UVec4::sLoadInt4(reinterpret_cast<const uint32*>(&node->mBoundsMinZ[0]));
 					Vec4 bounds_minz = HalfFloatConversion::ToFloat(bounds_minzmaxx);
 					Vec4 bounds_maxx = HalfFloatConversion::ToFloat(bounds_minzmaxx.Swizzle<SWIZZLE_Z, SWIZZLE_W, SWIZZLE_UNUSED, SWIZZLE_UNUSED>());
 
-					UVec4 bounds_maxyz = UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(&node->mBoundsMaxY[0]));
+					UVec4 bounds_maxyz = UVec4::sLoadInt4(reinterpret_cast<const uint32*>(&node->mBoundsMaxY[0]));
 					Vec4 bounds_maxy = HalfFloatConversion::ToFloat(bounds_maxyz);
 					Vec4 bounds_maxz = HalfFloatConversion::ToFloat(bounds_maxyz.Swizzle<SWIZZLE_Z, SWIZZLE_W, SWIZZLE_UNUSED, SWIZZLE_UNUSED>());
-				#endif
+#endif
 
 					// Load properties for 4 children
 					UVec4 properties = UVec4::sLoadInt4(&node->mNodeProperties[0]);
@@ -291,7 +291,7 @@ public:
 				{
 					// Node contains triangles, do individual tests
 					uint32 triangle_block_id = node_properties & OFFSET_MASK;
-					const void *triangles = sGetTriangleBlockStart(inBufferStart, triangle_block_id);
+					const void* triangles = sGetTriangleBlockStart(inBufferStart, triangle_block_id);
 
 					ioVisitor.VisitTriangles(inTriangleContext, triangles, tri_count, triangle_block_id);
 				}
@@ -304,8 +304,7 @@ public:
 				do
 					--mTop;
 				while (mTop >= 0 && !ioVisitor.ShouldVisitNode(mTop));
-			}
-			while (mTop >= 0);
+			} while (mTop >= 0);
 		}
 
 		/// This can be used to have the visitor early out (ioVisitor.ShouldAbort() returns true) and later continue again (call WalkTree() again)

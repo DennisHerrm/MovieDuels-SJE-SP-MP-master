@@ -48,89 +48,89 @@ public:
 	using LRA = SoftBodySharedSettings::LRA;
 
 	/// Initialize the soft body motion properties
-	void								Initialize(const SoftBodyCreationSettings &inSettings);
+	void								Initialize(const SoftBodyCreationSettings& inSettings);
 
 	/// Get the shared settings of the soft body
-	const SoftBodySharedSettings *		GetSettings() const							{ return mSettings; }
+	const SoftBodySharedSettings* GetSettings() const { return mSettings; }
 
 	/// Get the vertices of the soft body
-	const Array<Vertex> &				GetVertices() const							{ return mVertices; }
-	Array<Vertex> &						GetVertices()								{ return mVertices; }
+	const Array<Vertex>& GetVertices() const { return mVertices; }
+	Array<Vertex>& GetVertices() { return mVertices; }
 
 	/// Access an individual vertex
-	const Vertex &						GetVertex(uint inIndex) const				{ return mVertices[inIndex]; }
-	Vertex &							GetVertex(uint inIndex)						{ return mVertices[inIndex]; }
+	const Vertex& GetVertex(uint inIndex) const { return mVertices[inIndex]; }
+	Vertex& GetVertex(uint inIndex) { return mVertices[inIndex]; }
 
 	/// Access to the state of rods
-	Quat								GetRodRotation(uint inIndex) const			{ return mRodStates[inIndex].mRotation; }
-	Vec3								GetRodAngularVelocity(uint inIndex) const	{ return mRodStates[inIndex].mAngularVelocity; }
+	Quat								GetRodRotation(uint inIndex) const { return mRodStates[inIndex].mRotation; }
+	Vec3								GetRodAngularVelocity(uint inIndex) const { return mRodStates[inIndex].mAngularVelocity; }
 
 	/// Get the materials of the soft body
-	const PhysicsMaterialList &			GetMaterials() const						{ return mSettings->mMaterials; }
+	const PhysicsMaterialList& GetMaterials() const { return mSettings->mMaterials; }
 
 	/// Get the faces of the soft body
-	const Array<Face> &					GetFaces() const							{ return mSettings->mFaces; }
+	const Array<Face>& GetFaces() const { return mSettings->mFaces; }
 
 	/// Access to an individual face
-	const Face &						GetFace(uint inIndex) const					{ return mSettings->mFaces[inIndex]; }
+	const Face& GetFace(uint inIndex) const { return mSettings->mFaces[inIndex]; }
 
 	/// Get the number of solver iterations
-	uint32								GetNumIterations() const					{ return mNumIterations; }
-	void								SetNumIterations(uint32 inNumIterations)	{ mNumIterations = inNumIterations; }
+	uint32								GetNumIterations() const { return mNumIterations; }
+	void								SetNumIterations(uint32 inNumIterations) { mNumIterations = inNumIterations; }
 
 	/// Get the pressure of the soft body
-	float								GetPressure() const							{ return mPressure; }
-	void								SetPressure(float inPressure)				{ mPressure = inPressure; }
+	float								GetPressure() const { return mPressure; }
+	void								SetPressure(float inPressure) { mPressure = inPressure; }
 
 	/// Update the position of the body while simulating (set to false for something that is attached to the static world)
-	bool								GetUpdatePosition() const					{ return mUpdatePosition; }
-	void								SetUpdatePosition(bool inUpdatePosition)	{ mUpdatePosition = inUpdatePosition; }
+	bool								GetUpdatePosition() const { return mUpdatePosition; }
+	void								SetUpdatePosition(bool inUpdatePosition) { mUpdatePosition = inUpdatePosition; }
 
 	/// If the faces in this soft body should be treated as double sided for the purpose of collision detection (ray cast / collide shape / cast shape)
-	bool								GetFacesDoubleSided() const					{ return mFacesDoubleSided; }
-	void								SetFacesDoubleSided(bool inDoubleSided)		{ mFacesDoubleSided = inDoubleSided; }
+	bool								GetFacesDoubleSided() const { return mFacesDoubleSided; }
+	void								SetFacesDoubleSided(bool inDoubleSided) { mFacesDoubleSided = inDoubleSided; }
 
 	/// Global setting to turn on/off skin constraints
-	bool								GetEnableSkinConstraints() const			{ return mEnableSkinConstraints; }
+	bool								GetEnableSkinConstraints() const { return mEnableSkinConstraints; }
 	void								SetEnableSkinConstraints(bool inEnableSkinConstraints) { mEnableSkinConstraints = inEnableSkinConstraints; }
 
 	/// Multiplier applied to Skinned::mMaxDistance to allow tightening or loosening of the skin constraints. 0 to hard skin all vertices.
-	float								GetSkinnedMaxDistanceMultiplier() const		{ return mSkinnedMaxDistanceMultiplier; }
+	float								GetSkinnedMaxDistanceMultiplier() const { return mSkinnedMaxDistanceMultiplier; }
 	void								SetSkinnedMaxDistanceMultiplier(float inSkinnedMaxDistanceMultiplier) { mSkinnedMaxDistanceMultiplier = inSkinnedMaxDistanceMultiplier; }
 
 	/// How big the particles are, can be used to push the vertices a little bit away from the surface of other bodies to prevent z-fighting
-	float								GetVertexRadius() const						{ return mVertexRadius; }
-	void								SetVertexRadius(float inVertexRadius)		{ JPH_ASSERT(inVertexRadius >= 0.0f); mVertexRadius = inVertexRadius; }
+	float								GetVertexRadius() const { return mVertexRadius; }
+	void								SetVertexRadius(float inVertexRadius) { JPH_ASSERT(inVertexRadius >= 0.0f); mVertexRadius = inVertexRadius; }
 
 	/// Get local bounding box
-	const AABox &						GetLocalBounds() const						{ return mLocalBounds; }
+	const AABox& GetLocalBounds() const { return mLocalBounds; }
 
 	/// Get the volume of the soft body. Note can become negative if the shape is inside out!
-	float								GetVolume() const							{ return GetVolumeTimesSix() / 6.0f; }
+	float								GetVolume() const { return GetVolumeTimesSix() / 6.0f; }
 
 	/// Calculate the total mass and inertia of this body based on the current state of the vertices
 	void								CalculateMassAndInertia();
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Draw the state of a soft body
-	void								DrawVertices(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform) const;
-	void								DrawVertexVelocities(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform) const;
-	void								DrawEdgeConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawRods(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawRodStates(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawRodBendTwistConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawBendConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawVolumeConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawSkinConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawLRAConstraints(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
-	void								DrawPredictedBounds(DebugRenderer *inRenderer, RMat44Arg inCenterOfMassTransform) const;
+	void								DrawVertices(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform) const;
+	void								DrawVertexVelocities(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform) const;
+	void								DrawEdgeConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawRods(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawRodStates(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawRodBendTwistConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawBendConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawVolumeConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawSkinConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawLRAConstraints(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform, ESoftBodyConstraintColor inConstraintColor) const;
+	void								DrawPredictedBounds(DebugRenderer* inRenderer, RMat44Arg inCenterOfMassTransform) const;
 #endif // JPH_DEBUG_RENDERER
 
 	/// Saving state for replay
-	void								SaveState(StateRecorder &inStream) const;
+	void								SaveState(StateRecorder& inStream) const;
 
 	/// Restoring state for replay
-	void								RestoreState(StateRecorder &inStream);
+	void								RestoreState(StateRecorder& inStream);
 
 	/// Skin vertices to supplied joints, information is used by the skinned constraints.
 	/// @param inCenterOfMassTransform Value of Body::GetCenterOfMassTransform().
@@ -138,19 +138,19 @@ public:
 	/// @param inNumJoints Indicates how large the inJointMatrices array is (used only for validating out of bounds).
 	/// @param inHardSkinAll Can be used to position all vertices on the skinned vertices and can be used to hard reset the soft body.
 	/// @param ioTempAllocator Allocator.
-	void								SkinVertices(RMat44Arg inCenterOfMassTransform, const Mat44 *inJointMatrices, uint inNumJoints, bool inHardSkinAll, TempAllocator &ioTempAllocator);
+	void								SkinVertices(RMat44Arg inCenterOfMassTransform, const Mat44* inJointMatrices, uint inNumJoints, bool inHardSkinAll, TempAllocator& ioTempAllocator);
 
 	/// After calling SkinVertices, this gives access to the vertex positions and normals. This matrix takes the local space vertices to world space.
-	RMat44								GetSkinnedVertexTransform() const			{ return mSkinStateTransform; }
+	RMat44								GetSkinnedVertexTransform() const { return mSkinStateTransform; }
 
 	/// Access to the previous skinned position. During the simulation the skin constraints move from this position to the 'current position'. One entry per simulated vertex.
-	StridedPtr<const Vec3>				GetSkinnedVertexPreviousPositions() const	{ return StridedPtr(&mSkinState.data()->mPreviousPosition, sizeof(SkinState)); }
+	StridedPtr<const Vec3>				GetSkinnedVertexPreviousPositions() const { return StridedPtr(&mSkinState.data()->mPreviousPosition, sizeof(SkinState)); }
 
 	/// Access to the current skinned position. One entry per simulated vertex.
-	StridedPtr<const Vec3>				GetSkinnedVertexPositions() const			{ return StridedPtr(&mSkinState.data()->mPosition, sizeof(SkinState)); }
+	StridedPtr<const Vec3>				GetSkinnedVertexPositions() const { return StridedPtr(&mSkinState.data()->mPosition, sizeof(SkinState)); }
 
 	/// Access to the current skinned normal. One entry per simulated vertex.
-	StridedPtr<const Vec3>				GetSkinnedVertexNormals() const				{ return StridedPtr(&mSkinState.data()->mNormal, sizeof(SkinState)); }
+	StridedPtr<const Vec3>				GetSkinnedVertexNormals() const { return StridedPtr(&mSkinState.data()->mNormal, sizeof(SkinState)); }
 
 	/// This function allows you to update the soft body immediately without going through the PhysicsSystem.
 	/// This is useful if the soft body is teleported and needs to 'settle' or it can be used if a the soft body
@@ -163,34 +163,34 @@ public:
 	/// Note that this will bypass any sleep checks. Since the dynamic objects that the soft body touches
 	/// will not move during this call, there can be simulation artifacts if you call this function multiple times
 	/// without running the physics simulation step.
-	void								CustomUpdate(float inDeltaTime, Body &ioSoftBody, PhysicsSystem &inSystem);
+	void								CustomUpdate(float inDeltaTime, Body& ioSoftBody, PhysicsSystem& inSystem);
 
 	////////////////////////////////////////////////////////////
 	// FUNCTIONS BELOW THIS LINE ARE FOR INTERNAL USE ONLY
 	////////////////////////////////////////////////////////////
 
 	/// Initialize the update context. Not part of the public API.
-	void								InitializeUpdateContext(float inDeltaTime, Body &inSoftBody, const PhysicsSystem &inSystem, SoftBodyUpdateContext &ioContext);
+	void								InitializeUpdateContext(float inDeltaTime, Body& inSoftBody, const PhysicsSystem& inSystem, SoftBodyUpdateContext& ioContext);
 
 	/// Do a broad phase check and collect all bodies that can possibly collide with this soft body. Not part of the public API.
-	void								DetermineCollidingShapes(const SoftBodyUpdateContext &inContext, const PhysicsSystem &inSystem, const BodyLockInterface &inBodyLockInterface);
+	void								DetermineCollidingShapes(const SoftBodyUpdateContext& inContext, const PhysicsSystem& inSystem, const BodyLockInterface& inBodyLockInterface);
 
 	/// Return code for ParallelUpdate
 	enum class EStatus
 	{
-		NoWork	= 1 << 0,				///< No work was done because other threads were still working on a batch that cannot run concurrently
-		DidWork	= 1 << 1,				///< Work was done to progress the update
-		Done	= 1 << 2,				///< All work is done
+		NoWork = 1 << 0,				///< No work was done because other threads were still working on a batch that cannot run concurrently
+		DidWork = 1 << 1,				///< Work was done to progress the update
+		Done = 1 << 2,				///< All work is done
 	};
 
 	/// Update the soft body, will process a batch of work. Not part of the public API.
-	EStatus								ParallelUpdate(SoftBodyUpdateContext &ioContext, const PhysicsSettings &inPhysicsSettings);
+	EStatus								ParallelUpdate(SoftBodyUpdateContext& ioContext, const PhysicsSettings& inPhysicsSettings);
 
 	/// Update the velocities of all rigid bodies that we collided with. Not part of the public API.
-	void								UpdateRigidBodyVelocities(const SoftBodyUpdateContext &inContext, BodyInterface &inBodyInterface);
+	void								UpdateRigidBodyVelocities(const SoftBodyUpdateContext& inContext, BodyInterface& inBodyInterface);
 
 	/// Set a flag to indicate that the ContactListener::OnSoftBodyContactAdded should be called
-	inline void							RequestContactCallback()					{ mNeedContactCallback.store(true, memory_order_relaxed); }
+	inline void							RequestContactCallback() { mNeedContactCallback.store(true, memory_order_relaxed); }
 
 private:
 	// SoftBodyManifold needs to have access to CollidingShape
@@ -199,8 +199,8 @@ private:
 	// Information about a leaf shape that we're colliding with
 	struct LeafShape
 	{
-										LeafShape() = default;
-										LeafShape(Mat44Arg inTransform, Vec3Arg inScale, const Shape *inShape) : mTransform(inTransform), mScale(inScale), mShape(inShape) { }
+		LeafShape() = default;
+		LeafShape(Mat44Arg inTransform, Vec3Arg inScale, const Shape* inShape) : mTransform(inTransform), mScale(inScale), mShape(inShape) {}
 
 		Mat44							mTransform;									///< Transform of the shape relative to the soft body
 		Vec3							mScale;										///< Scale of the shape
@@ -264,56 +264,56 @@ private:
 	void								DetermineCollisionPlanes(uint inVertexStart, uint inNumVertices);
 
 	/// Do a narrow phase check between a single sensor and the soft body
-	void								DetermineSensorCollisions(CollidingSensor &ioSensor);
+	void								DetermineSensorCollisions(CollidingSensor& ioSensor);
 
 	/// Apply pressure force and update the vertex velocities
-	void								ApplyPressure(const SoftBodyUpdateContext &inContext);
+	void								ApplyPressure(const SoftBodyUpdateContext& inContext);
 
 	/// Integrate the positions of all vertices by 1 sub step
-	void								IntegratePositions(const SoftBodyUpdateContext &inContext);
+	void								IntegratePositions(const SoftBodyUpdateContext& inContext);
 
 	/// Enforce all bend constraints
-	void								ApplyDihedralBendConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplyDihedralBendConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all volume constraints
-	void								ApplyVolumeConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplyVolumeConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all skin constraints
-	void								ApplySkinConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplySkinConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all edge constraints
-	void								ApplyEdgeConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplyEdgeConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all rod constraints
-	void								ApplyRodStretchShearConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
-	void								ApplyRodBendTwistConstraints(const SoftBodyUpdateContext &inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplyRodStretchShearConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
+	void								ApplyRodBendTwistConstraints(const SoftBodyUpdateContext& inContext, uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all LRA constraints
 	void								ApplyLRAConstraints(uint inStartIndex, uint inEndIndex);
 
 	/// Enforce all collision constraints & update all velocities according the XPBD algorithm
-	void								ApplyCollisionConstraintsAndUpdateVelocities(const SoftBodyUpdateContext &inContext);
+	void								ApplyCollisionConstraintsAndUpdateVelocities(const SoftBodyUpdateContext& inContext);
 
 	/// Update the state of the soft body (position, velocity, bounds)
-	void								UpdateSoftBodyState(SoftBodyUpdateContext &ioContext, const PhysicsSettings &inPhysicsSettings);
+	void								UpdateSoftBodyState(SoftBodyUpdateContext& ioContext, const PhysicsSettings& inPhysicsSettings);
 
 	/// Start the first solver iteration
-	void								StartFirstIteration(SoftBodyUpdateContext &ioContext);
+	void								StartFirstIteration(SoftBodyUpdateContext& ioContext);
 
 	/// Executes tasks that need to run on the start of an iteration (i.e. the stuff that can't run in parallel)
-	void								StartNextIteration(const SoftBodyUpdateContext &ioContext);
+	void								StartNextIteration(const SoftBodyUpdateContext& ioContext);
 
 	/// Helper function for ParallelUpdate that works on batches of collision planes
-	EStatus								ParallelDetermineCollisionPlanes(SoftBodyUpdateContext &ioContext);
+	EStatus								ParallelDetermineCollisionPlanes(SoftBodyUpdateContext& ioContext);
 
 	/// Helper function for ParallelUpdate that works on sensor collisions
-	EStatus								ParallelDetermineSensorCollisions(SoftBodyUpdateContext &ioContext);
+	EStatus								ParallelDetermineSensorCollisions(SoftBodyUpdateContext& ioContext);
 
 	/// Helper function for ParallelUpdate that works on batches of constraints
-	EStatus								ParallelApplyConstraints(SoftBodyUpdateContext &ioContext, const PhysicsSettings &inPhysicsSettings);
+	EStatus								ParallelApplyConstraints(SoftBodyUpdateContext& ioContext, const PhysicsSettings& inPhysicsSettings);
 
 	/// Helper function to update a single group of constraints
-	void								ProcessGroup(const SoftBodyUpdateContext &ioContext, uint inGroupIndex);
+	void								ProcessGroup(const SoftBodyUpdateContext& ioContext, uint inGroupIndex);
 
 	/// Returns 6 times the volume of the soft body
 	float								GetVolumeTimesSix() const;
@@ -321,7 +321,7 @@ private:
 #ifdef JPH_DEBUG_RENDERER
 	/// Helper function to draw constraints
 	template <typename GetEndIndex, typename DrawConstraint>
-		inline void						DrawConstraints(ESoftBodyConstraintColor inConstraintColor, const GetEndIndex &inGetEndIndex, const DrawConstraint &inDrawConstraint, ColorArg inBaseColor) const;
+	inline void						DrawConstraints(ESoftBodyConstraintColor inConstraintColor, const GetEndIndex& inGetEndIndex, const DrawConstraint& inDrawConstraint, ColorArg inBaseColor) const;
 #endif // JPH_DEBUG_RENDERER
 
 	RefConst<SoftBodySharedSettings>	mSettings;									///< Configuration of the particles and constraints

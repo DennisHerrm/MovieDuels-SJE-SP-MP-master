@@ -5,7 +5,7 @@
 #pragma once
 
 #ifndef JPH_DEBUG_RENDERER
-	#error This file should only be included when JPH_DEBUG_RENDERER is defined
+#error This file should only be included when JPH_DEBUG_RENDERER is defined
 #endif // !JPH_DEBUG_RENDERER
 
 #include <Jolt/Renderer/DebugRenderer.h>
@@ -39,8 +39,8 @@ class JPH_DEBUG_RENDERER_EXPORT DebugRendererSimple : public DebugRenderer
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-								DebugRendererSimple();
+		/// Constructor
+		DebugRendererSimple();
 
 	/// Should be called every frame by the application to provide the camera position.
 	/// This is used to determine the correct LOD for rendering.
@@ -60,9 +60,9 @@ public:
 
 protected:
 	/// Implementation of DebugRenderer interface
-	virtual Batch				CreateTriangleBatch(const Triangle *inTriangles, int inTriangleCount) override;
-	virtual Batch				CreateTriangleBatch(const Vertex *inVertices, int inVertexCount, const uint32 *inIndices, int inIndexCount) override;
-	virtual void				DrawGeometry(RMat44Arg inModelMatrix, const AABox &inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef &inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode) override;
+	virtual Batch				CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount) override;
+	virtual Batch				CreateTriangleBatch(const Vertex* inVertices, int inVertexCount, const uint32* inIndices, int inIndexCount) override;
+	virtual void				DrawGeometry(RMat44Arg inModelMatrix, const AABox& inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef& inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode) override;
 
 private:
 	/// Implementation specific batch object
@@ -71,8 +71,8 @@ private:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		virtual void			AddRef() override			{ ++mRefCount; }
-		virtual void			Release() override			{ if (--mRefCount == 0) delete this; }
+			virtual void			AddRef() override { ++mRefCount; }
+		virtual void			Release() override { if (--mRefCount == 0) delete this; }
 
 		Array<Triangle>			mTriangles;
 

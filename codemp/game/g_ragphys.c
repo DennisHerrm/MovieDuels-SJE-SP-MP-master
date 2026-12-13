@@ -167,11 +167,11 @@ static qboolean JoltRag_LooksHuman(const mdrPose_t* p, const int gone)
 {
 	// the two bones; the parts they go with (either cut off: not looked at)
 	static const int along[][4] = {
-		{ MDR_B_PELVIS, MDR_B_LOWER_LUMBAR, MDR_PELVIS, MDR_BELLY }, { MDR_B_THORACIC, MDR_B_CERVICAL, MDR_CHEST, MDR_HEAD },
-		{ MDR_B_RHUMERUS, MDR_B_RRADIUS, MDR_UPPERARM_R, MDR_FOREARM_R }, { MDR_B_RRADIUS, MDR_B_RHAND, MDR_FOREARM_R, MDR_FOREARM_R },
-		{ MDR_B_LHUMERUS, MDR_B_LRADIUS, MDR_UPPERARM_L, MDR_FOREARM_L }, { MDR_B_LRADIUS, MDR_B_LHAND, MDR_FOREARM_L, MDR_FOREARM_L },
-		{ MDR_B_RFEMUR, MDR_B_RTIBIA, MDR_THIGH_R, MDR_SHIN_R }, { MDR_B_RTIBIA, MDR_B_RTALUS, MDR_SHIN_R, MDR_FOOT_R },
-		{ MDR_B_LFEMUR, MDR_B_LTIBIA, MDR_THIGH_L, MDR_SHIN_L }, { MDR_B_LTIBIA, MDR_B_LTALUS, MDR_SHIN_L, MDR_FOOT_L } };
+		{ MDR_B_PELVIS, MDR_B_LOWER_LUMBAR, MDR_PELVIS, MDR_BELLY },{ MDR_B_THORACIC, MDR_B_CERVICAL, MDR_CHEST, MDR_HEAD },
+		{ MDR_B_RHUMERUS, MDR_B_RRADIUS, MDR_UPPERARM_R, MDR_FOREARM_R },{ MDR_B_RRADIUS, MDR_B_RHAND, MDR_FOREARM_R, MDR_FOREARM_R },
+		{ MDR_B_LHUMERUS, MDR_B_LRADIUS, MDR_UPPERARM_L, MDR_FOREARM_L },{ MDR_B_LRADIUS, MDR_B_LHAND, MDR_FOREARM_L, MDR_FOREARM_L },
+		{ MDR_B_RFEMUR, MDR_B_RTIBIA, MDR_THIGH_R, MDR_SHIN_R },{ MDR_B_RTIBIA, MDR_B_RTALUS, MDR_SHIN_R, MDR_FOOT_R },
+		{ MDR_B_LFEMUR, MDR_B_LTIBIA, MDR_THIGH_L, MDR_SHIN_L },{ MDR_B_LTIBIA, MDR_B_LTALUS, MDR_SHIN_L, MDR_FOOT_L } };
 	vec3_t way, across;
 	int i;
 	for (i = 0; i < (int)(sizeof along / sizeof along[0]); i++)
@@ -443,7 +443,6 @@ static void JoltRag_TakeCuts(const int n, joltRag_t* r, const int gone)
 	r->gone = gone;
 	MDP_RagWake(n);
 }
-
 
 // a bone of the server's model turned so (the matrix in the model's axes; 'flags' 0: let go - the animation's again)
 static void JoltRag_SetBone(gentity_t* ent, const char* bone, const float m[3][3], const int flags)
@@ -1261,9 +1260,9 @@ qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t f
 static void JoltRag_StandPlace(const gentity_t* ent, const vec3_t hips, const vec3_t mins, const vec3_t maxs, const float* from,
 	vec3_t place)
 {
-	static const float round[][2] = { { 0.0f, 0.0f }, { 16.0f, 0.0f }, { -16.0f, 0.0f }, { 0.0f, 16.0f }, { 0.0f, -16.0f },
-		{ 32.0f, 0.0f }, { -32.0f, 0.0f }, { 0.0f, 32.0f }, { 0.0f, -32.0f }, { 23.0f, 23.0f }, { -23.0f, 23.0f },
-		{ 23.0f, -23.0f }, { -23.0f, -23.0f } };
+	static const float round[][2] = { { 0.0f, 0.0f },{ 16.0f, 0.0f },{ -16.0f, 0.0f },{ 0.0f, 16.0f },{ 0.0f, -16.0f },
+		{ 32.0f, 0.0f },{ -32.0f, 0.0f },{ 0.0f, 32.0f },{ 0.0f, -32.0f },{ 23.0f, 23.0f },{ -23.0f, 23.0f },
+		{ 23.0f, -23.0f },{ -23.0f, -23.0f } };
 	const int mask = ent->clipmask ? ent->clipmask : MASK_PLAYERSOLID;
 	const float top = hips[2] + 4.0f - mins[2];
 	trace_t tr;

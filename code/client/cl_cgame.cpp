@@ -1448,7 +1448,7 @@ intptr_t CL_CgameSystemCalls(intptr_t* args)
 		return strlen(text);
 #endif
 
-	// the map's crates of brushes (shared/game/md_brushcrates.cpp)
+		// the map's crates of brushes (shared/game/md_brushcrates.cpp)
 	case CG_R_WORLD_SURFACES_APART:
 		if (re.WorldSurfacesApart)
 		{

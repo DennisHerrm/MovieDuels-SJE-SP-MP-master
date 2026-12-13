@@ -15,37 +15,37 @@ class [[nodiscard]] alignas(JPH_DVECTOR_ALIGNMENT) DVec3
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// Underlying vector type
+		// Underlying vector type
 #if defined(JPH_USE_AVX)
-	using Type = __m256d;
+		using Type = __m256d;
 	using TypeArg = __m256d;
 #elif defined(JPH_USE_SSE)
-	using Type = struct { __m128d mLow, mHigh; };
-	using TypeArg = const Type &;
+		using Type = struct { __m128d mLow, mHigh; };
+	using TypeArg = const Type&;
 #elif defined(JPH_USE_NEON)
-	using Type = float64x2x2_t;
-	using TypeArg = const Type &;
+		using Type = float64x2x2_t;
+	using TypeArg = const Type&;
 #else
-	using Type = struct { double mData[4]; };
-	using TypeArg = const Type &;
+		using Type = struct { double mData[4]; };
+	using TypeArg = const Type&;
 #endif
 
 	// Argument type
 	using ArgType = DVec3Arg;
 
 	/// Constructor
-								DVec3() = default; ///< Intentionally not initialized for performance reasons
-								DVec3(const DVec3 &inRHS) = default;
-	DVec3 &						operator = (const DVec3 &inRHS) = default;
+	DVec3() = default; ///< Intentionally not initialized for performance reasons
+	DVec3(const DVec3& inRHS) = default;
+	DVec3& operator = (const DVec3& inRHS) = default;
 	JPH_INLINE explicit			DVec3(Vec3Arg inRHS);
 	JPH_INLINE explicit			DVec3(Vec4Arg inRHS);
-	JPH_INLINE					DVec3(TypeArg inRHS) : mValue(inRHS)			{ CheckW(); }
+	JPH_INLINE					DVec3(TypeArg inRHS) : mValue(inRHS) { CheckW(); }
 
 	/// Create a vector from 3 components
 	JPH_INLINE					DVec3(double inX, double inY, double inZ);
 
 	/// Load 3 doubles from memory
-	explicit JPH_INLINE			DVec3(const Double3 &inV);
+	explicit JPH_INLINE			DVec3(const Double3& inV);
 
 	/// Vector with all zeros
 	static JPH_INLINE DVec3		sZero();
@@ -54,9 +54,9 @@ public:
 	static JPH_INLINE DVec3		sOne();
 
 	/// Vectors with the principal axis
-	static JPH_INLINE DVec3		sAxisX()										{ return DVec3(1, 0, 0); }
-	static JPH_INLINE DVec3		sAxisY()										{ return DVec3(0, 1, 0); }
-	static JPH_INLINE DVec3		sAxisZ()										{ return DVec3(0, 0, 1); }
+	static JPH_INLINE DVec3		sAxisX() { return DVec3(1, 0, 0); }
+	static JPH_INLINE DVec3		sAxisY() { return DVec3(0, 1, 0); }
+	static JPH_INLINE DVec3		sAxisZ() { return DVec3(0, 0, 1); }
 
 	/// Replicate inV across all components
 	static JPH_INLINE DVec3		sReplicate(double inV);
@@ -65,10 +65,10 @@ public:
 	static JPH_INLINE DVec3		sNaN();
 
 	/// Load 3 doubles from memory (reads 64 bits extra which it doesn't use)
-	static JPH_INLINE DVec3		sLoadDouble3Unsafe(const Double3 &inV);
+	static JPH_INLINE DVec3		sLoadDouble3Unsafe(const Double3& inV);
 
 	/// Store 3 doubles to memory
-	JPH_INLINE void				StoreDouble3(Double3 *outV) const;
+	JPH_INLINE void				StoreDouble3(Double3* outV) const;
 
 	/// Convert to float vector 3 rounding to nearest
 	JPH_INLINE explicit			operator Vec3() const;
@@ -135,40 +135,40 @@ public:
 
 	/// Get individual components
 #if defined(JPH_USE_AVX)
-	JPH_INLINE double			GetX() const									{ return _mm_cvtsd_f64(_mm256_castpd256_pd128(mValue)); }
-	JPH_INLINE double			GetY() const									{ return mF64[1]; }
-	JPH_INLINE double			GetZ() const									{ return mF64[2]; }
+	JPH_INLINE double			GetX() const { return _mm_cvtsd_f64(_mm256_castpd256_pd128(mValue)); }
+	JPH_INLINE double			GetY() const { return mF64[1]; }
+	JPH_INLINE double			GetZ() const { return mF64[2]; }
 #elif defined(JPH_USE_SSE)
-	JPH_INLINE double			GetX() const									{ return _mm_cvtsd_f64(mValue.mLow); }
-	JPH_INLINE double			GetY() const									{ return mF64[1]; }
-	JPH_INLINE double			GetZ() const									{ return _mm_cvtsd_f64(mValue.mHigh); }
+	JPH_INLINE double			GetX() const { return _mm_cvtsd_f64(mValue.mLow); }
+	JPH_INLINE double			GetY() const { return mF64[1]; }
+	JPH_INLINE double			GetZ() const { return _mm_cvtsd_f64(mValue.mHigh); }
 #elif defined(JPH_USE_NEON)
-	JPH_INLINE double			GetX() const									{ return vgetq_lane_f64(mValue.val[0], 0); }
-	JPH_INLINE double			GetY() const									{ return vgetq_lane_f64(mValue.val[0], 1); }
-	JPH_INLINE double			GetZ() const									{ return vgetq_lane_f64(mValue.val[1], 0); }
+	JPH_INLINE double			GetX() const { return vgetq_lane_f64(mValue.val[0], 0); }
+	JPH_INLINE double			GetY() const { return vgetq_lane_f64(mValue.val[0], 1); }
+	JPH_INLINE double			GetZ() const { return vgetq_lane_f64(mValue.val[1], 0); }
 #else
-	JPH_INLINE double			GetX() const									{ return mF64[0]; }
-	JPH_INLINE double			GetY() const									{ return mF64[1]; }
-	JPH_INLINE double			GetZ() const									{ return mF64[2]; }
+	JPH_INLINE double			GetX() const { return mF64[0]; }
+	JPH_INLINE double			GetY() const { return mF64[1]; }
+	JPH_INLINE double			GetZ() const { return mF64[2]; }
 #endif
 
 	/// Set individual components
-	JPH_INLINE void				SetX(double inX)								{ mF64[0] = inX; }
-	JPH_INLINE void				SetY(double inY)								{ mF64[1] = inY; }
-	JPH_INLINE void				SetZ(double inZ)								{ mF64[2] = mF64[3] = inZ; } // Assure Z and W are the same
+	JPH_INLINE void				SetX(double inX) { mF64[0] = inX; }
+	JPH_INLINE void				SetY(double inY) { mF64[1] = inY; }
+	JPH_INLINE void				SetZ(double inZ) { mF64[2] = mF64[3] = inZ; } // Assure Z and W are the same
 
 	/// Set all components
-	JPH_INLINE void				Set(double inX, double inY, double inZ)			{ *this = DVec3(inX, inY, inZ); }
+	JPH_INLINE void				Set(double inX, double inY, double inZ) { *this = DVec3(inX, inY, inZ); }
 
 	/// Get double component by index
-	JPH_INLINE double			operator [] (uint inCoordinate) const			{ JPH_ASSERT(inCoordinate < 3); return mF64[inCoordinate]; }
+	JPH_INLINE double			operator [] (uint inCoordinate) const { JPH_ASSERT(inCoordinate < 3); return mF64[inCoordinate]; }
 
 	/// Set double component by index
-	JPH_INLINE void				SetComponent(uint inCoordinate, double inValue)	{ JPH_ASSERT(inCoordinate < 3); mF64[inCoordinate] = inValue; mValue = sFixW(mValue); } // Assure Z and W are the same
+	JPH_INLINE void				SetComponent(uint inCoordinate, double inValue) { JPH_ASSERT(inCoordinate < 3); mF64[inCoordinate] = inValue; mValue = sFixW(mValue); } // Assure Z and W are the same
 
 	/// Comparison
 	JPH_INLINE bool				operator == (DVec3Arg inV2) const;
-	JPH_INLINE bool				operator != (DVec3Arg inV2) const				{ return !(*this == inV2); }
+	JPH_INLINE bool				operator != (DVec3Arg inV2) const { return !(*this == inV2); }
 
 	/// Test if two vectors are close
 	JPH_INLINE bool				IsClose(DVec3Arg inV2, double inMaxDistSq = 1.0e-24) const;
@@ -195,13 +195,13 @@ public:
 	JPH_INLINE DVec3			operator / (double inV2) const;
 
 	/// Multiply vector with double
-	JPH_INLINE DVec3 &			operator *= (double inV2);
+	JPH_INLINE DVec3& operator *= (double inV2);
 
 	/// Multiply vector with vector
-	JPH_INLINE DVec3 &			operator *= (DVec3Arg inV2);
+	JPH_INLINE DVec3& operator *= (DVec3Arg inV2);
 
 	/// Divide vector by double
-	JPH_INLINE DVec3 &			operator /= (double inV2);
+	JPH_INLINE DVec3& operator /= (double inV2);
 
 	/// Add two vectors (component wise)
 	JPH_INLINE DVec3			operator + (Vec3Arg inV2) const;
@@ -210,10 +210,10 @@ public:
 	JPH_INLINE DVec3			operator + (DVec3Arg inV2) const;
 
 	/// Add two vectors (component wise)
-	JPH_INLINE DVec3 &			operator += (Vec3Arg inV2);
+	JPH_INLINE DVec3& operator += (Vec3Arg inV2);
 
 	/// Add two double vectors (component wise)
-	JPH_INLINE DVec3 &			operator += (DVec3Arg inV2);
+	JPH_INLINE DVec3& operator += (DVec3Arg inV2);
 
 	/// Negate
 	JPH_INLINE DVec3			operator - () const;
@@ -225,10 +225,10 @@ public:
 	JPH_INLINE DVec3			operator - (DVec3Arg inV2) const;
 
 	/// Subtract two vectors (component wise)
-	JPH_INLINE DVec3 &			operator -= (Vec3Arg inV2);
+	JPH_INLINE DVec3& operator -= (Vec3Arg inV2);
 
 	/// Subtract two vectors (component wise)
-	JPH_INLINE DVec3 &			operator -= (DVec3Arg inV2);
+	JPH_INLINE DVec3& operator -= (DVec3Arg inV2);
 
 	/// Divide (component wise)
 	JPH_INLINE DVec3			operator / (DVec3Arg inV2) const;
@@ -261,7 +261,7 @@ public:
 	JPH_INLINE DVec3			GetSign() const;
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, DVec3Arg inV)
+	friend ostream& operator << (ostream& inStream, DVec3Arg inV)
 	{
 		inStream << inV.mF64[0] << ", " << inV.mF64[1] << ", " << inV.mF64[2];
 		return inStream;

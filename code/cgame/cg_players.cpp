@@ -18080,10 +18080,10 @@ static const struct
 	int from, to;	// bones (cg_footIkBodyBone); a piece is gone with either
 	float radius;	// at a model scale of 1
 } cg_footIkBodyPiece[FOOTIK_BODY_PIECES] = {
-	{ 0, 1, 6.0f }, { 1, 2, 5.5f }, { 3, 6, 4.5f },
-	{ 3, 4, 3.0f }, { 4, 5, 2.5f }, { 6, 7, 3.0f }, { 7, 8, 2.5f },
-	{ 9, 10, 4.5f }, { 10, 11, 3.0f }, { 12, 13, 4.5f }, { 13, 14, 3.0f },
-	{ 0, 9, 5.0f }, { 0, 12, 5.0f } };
+	{ 0, 1, 6.0f },{ 1, 2, 5.5f },{ 3, 6, 4.5f },
+	{ 3, 4, 3.0f },{ 4, 5, 2.5f },{ 6, 7, 3.0f },{ 7, 8, 2.5f },
+	{ 9, 10, 4.5f },{ 10, 11, 3.0f },{ 12, 13, 4.5f },{ 13, 14, 3.0f },
+	{ 0, 9, 5.0f },{ 0, 12, 5.0f } };
 
 struct cgFootIKBody_t
 {
@@ -19011,7 +19011,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 {
 	extern cvar_t* g_ledgeGrabModern;
 	extern qboolean BG_LedgePullAnim(int anim);
-	extern void BG_LedgeClimbDrawOffset(const animation_t* animations, int anim, float q, float scale, float* up, float* fwd);
+	extern void BG_LedgeClimbDrawOffset(const animation_t * animations, int anim, float q, float scale, float* up, float* fwd);
 	const gentity_t* gent = cent->gent;
 	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
 	int first = 0, last = 0;

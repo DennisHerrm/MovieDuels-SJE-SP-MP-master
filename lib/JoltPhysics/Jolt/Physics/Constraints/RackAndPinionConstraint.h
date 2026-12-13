@@ -16,11 +16,11 @@ class JPH_EXPORT RackAndPinionConstraintSettings final : public TwoBodyConstrain
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint.
 	/// Body1 should be the pinion (gear) and body 2 the rack (slider).
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// Defines the ratio between the rotation of the pinion and the translation of the rack.
 	/// The ratio is defined as: PinionRotation(t) = ratio * RackTranslation(t)
@@ -46,7 +46,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A rack and pinion constraint constrains the rotation of body1 to the translation of body 2.
@@ -56,22 +56,22 @@ class JPH_EXPORT RackAndPinionConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct gear constraint
-								RackAndPinionConstraint(Body &inBody1, Body &inBody2, const RackAndPinionConstraintSettings &inSettings);
+		/// Construct gear constraint
+		RackAndPinionConstraint(Body& inBody1, Body& inBody2, const RackAndPinionConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override												{ return EConstraintSubType::RackAndPinion; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override { /* Nothing */ }
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::RackAndPinion; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override { /* Nothing */ }
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
@@ -79,10 +79,10 @@ public:
 	virtual Mat44				GetConstraintToBody2Matrix() const override;
 
 	/// The constraints that constrain the rack and pinion (a slider and a hinge), optional and used to calculate the position error and fix numerical drift.
-	void						SetConstraints(const Constraint *inPinion, const Constraint *inRack)	{ mPinionConstraint = inPinion; mRackConstraint = inRack; }
+	void						SetConstraints(const Constraint* inPinion, const Constraint* inRack) { mPinionConstraint = inPinion; mRackConstraint = inRack; }
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline float				GetTotalLambda() const													{ return mRackAndPinionConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambda() const { return mRackAndPinionConstraintPart.GetTotalLambda(); }
 
 private:
 	// Internal helper function to calculate the values below

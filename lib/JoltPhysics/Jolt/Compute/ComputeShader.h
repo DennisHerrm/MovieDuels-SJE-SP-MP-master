@@ -16,19 +16,18 @@ class JPH_EXPORT ComputeShader : public RefTarget<ComputeShader>, public NonCopy
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor / destructor
-							ComputeShader(uint32 inGroupSizeX, uint32 inGroupSizeY, uint32 inGroupSizeZ) :
+		/// Constructor / destructor
+		ComputeShader(uint32 inGroupSizeX, uint32 inGroupSizeY, uint32 inGroupSizeZ) :
 		mGroupSizeX(inGroupSizeX),
 		mGroupSizeY(inGroupSizeY),
 		mGroupSizeZ(inGroupSizeZ)
-	{
-	}
+	{}
 	virtual					~ComputeShader() = default;
 
 	/// Get group sizes
-	uint32					GetGroupSizeX() const						{ return mGroupSizeX; }
-	uint32					GetGroupSizeY() const						{ return mGroupSizeY; }
-	uint32					GetGroupSizeZ() const						{ return mGroupSizeZ; }
+	uint32					GetGroupSizeX() const { return mGroupSizeX; }
+	uint32					GetGroupSizeY() const { return mGroupSizeY; }
+	uint32					GetGroupSizeZ() const { return mGroupSizeZ; }
 
 private:
 	uint32					mGroupSizeX;

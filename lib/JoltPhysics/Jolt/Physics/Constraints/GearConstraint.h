@@ -16,10 +16,10 @@ class JPH_EXPORT GearConstraintSettings final : public TwoBodyConstraintSettings
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint.
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// Defines the ratio between the rotation of both gears
 	/// The ratio is defined as: Gear1Rotation(t) = -ratio * Gear2Rotation(t)
@@ -44,7 +44,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A gear constraint constrains the rotation of body1 to the rotation of body 2 using a gear.
@@ -54,22 +54,22 @@ class JPH_EXPORT GearConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct gear constraint
-								GearConstraint(Body &inBody1, Body &inBody2, const GearConstraintSettings &inSettings);
+		/// Construct gear constraint
+		GearConstraint(Body& inBody1, Body& inBody2, const GearConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override								{ return EConstraintSubType::Gear; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override { /* Do nothing */ }
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::Gear; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override { /* Do nothing */ }
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
@@ -77,10 +77,10 @@ public:
 	virtual Mat44				GetConstraintToBody2Matrix() const override;
 
 	/// The constraints that constrain both gears (2 hinges), optional and used to calculate the rotation error and fix numerical drift.
-	void						SetConstraints(const Constraint *inGear1, const Constraint *inGear2)	{ mGear1Constraint = inGear1; mGear2Constraint = inGear2; }
+	void						SetConstraints(const Constraint* inGear1, const Constraint* inGear2) { mGear1Constraint = inGear1; mGear2Constraint = inGear2; }
 
 	///@name Get Lagrange multiplier from last physics update (the angular impulse applied to satisfy the constraint)
-	inline float				GetTotalLambda() const									{ return mGearConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambda() const { return mGearConstraintPart.GetTotalLambda(); }
 
 private:
 	// Internal helper function to calculate the values below

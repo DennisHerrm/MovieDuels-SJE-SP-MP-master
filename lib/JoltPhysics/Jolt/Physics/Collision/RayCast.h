@@ -14,10 +14,10 @@ struct RayCastT
 {
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructors
-								RayCastT() = default; // Allow raycast to be created uninitialized
-								RayCastT(typename Vec::ArgType inOrigin, Vec3Arg inDirection) : mOrigin(inOrigin), mDirection(inDirection) { }
-								RayCastT(const RayCastT<Vec, Mat, RayCastType> &) = default;
+		/// Constructors
+		RayCastT() = default; // Allow raycast to be created uninitialized
+	RayCastT(typename Vec::ArgType inOrigin, Vec3Arg inDirection) : mOrigin(inOrigin), mDirection(inDirection) {}
+	RayCastT(const RayCastT<Vec, Mat, RayCastType>&) = default;
 
 	/// Transform this ray using inTransform
 	RayCastType					Transformed(typename Mat::ArgType inTransform) const
@@ -53,10 +53,9 @@ struct RRayCast : public RayCastT<RVec3, RMat44, RRayCast>
 	using RayCastT<RVec3, RMat44, RRayCast>::RayCastT;
 
 	/// Convert from RayCast, converts single to double precision
-	explicit					RRayCast(const RayCast &inRay) :
+	explicit					RRayCast(const RayCast& inRay) :
 		RRayCast(RVec3(inRay.mOrigin), inRay.mDirection)
-	{
-	}
+	{}
 
 	/// Convert to RayCast, which implies casting from double precision to single precision
 	explicit					operator RayCast() const
@@ -71,17 +70,17 @@ class RayCastSettings
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Set the backfacing mode for all shapes
-	void						SetBackFaceMode(EBackFaceMode inMode) { mBackFaceModeTriangles = mBackFaceModeConvex = inMode; }
+		/// Set the backfacing mode for all shapes
+		void						SetBackFaceMode(EBackFaceMode inMode) { mBackFaceModeTriangles = mBackFaceModeConvex = inMode; }
 
 	/// How backfacing triangles should be treated (should we report back facing hits for triangle based shapes, e.g. MeshShape/HeightFieldShape?)
-	EBackFaceMode				mBackFaceModeTriangles		= EBackFaceMode::IgnoreBackFaces;
+	EBackFaceMode				mBackFaceModeTriangles = EBackFaceMode::IgnoreBackFaces;
 
 	/// How backfacing convex objects should be treated (should we report back facing hits for convex shapes?)
-	EBackFaceMode				mBackFaceModeConvex			= EBackFaceMode::IgnoreBackFaces;
+	EBackFaceMode				mBackFaceModeConvex = EBackFaceMode::IgnoreBackFaces;
 
 	/// If convex shapes should be treated as solid. When true, a ray starting inside a convex shape will generate a hit at fraction 0.
-	bool						mTreatConvexAsSolid			= true;
+	bool						mTreatConvexAsSolid = true;
 };
 
 JPH_NAMESPACE_END

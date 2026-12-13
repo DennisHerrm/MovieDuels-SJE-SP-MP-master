@@ -19,7 +19,7 @@ JPH_NAMESPACE_BEGIN
 
 struct CompoundShape::CastRayVisitor
 {
-	JPH_INLINE			CastRayVisitor(const RayCast &inRay, const CompoundShape *inShape, const SubShapeIDCreator &inSubShapeIDCreator, RayCastResult &ioHit) :
+	JPH_INLINE			CastRayVisitor(const RayCast& inRay, const CompoundShape* inShape, const SubShapeIDCreator& inSubShapeIDCreator, RayCastResult& ioHit) :
 		mRay(inRay),
 		mHit(ioHit),
 		mSubShapeIDCreator(inSubShapeIDCreator),
@@ -42,7 +42,7 @@ struct CompoundShape::CastRayVisitor
 	}
 
 	/// Test the ray against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		// Create ID for sub shape
 		SubShapeIDCreator shape2_sub_shape_id = mSubShapeIDCreator.PushID(inSubShapeIndex, mSubShapeBits);
@@ -55,8 +55,8 @@ struct CompoundShape::CastRayVisitor
 	}
 
 	RayInvDirection		mInvDirection;
-	const RayCast &		mRay;
-	RayCastResult &		mHit;
+	const RayCast& mRay;
+	RayCastResult& mHit;
 	SubShapeIDCreator	mSubShapeIDCreator;
 	uint				mSubShapeBits;
 	bool				mReturnValue = false;
@@ -64,7 +64,7 @@ struct CompoundShape::CastRayVisitor
 
 struct CompoundShape::CastRayVisitorCollector
 {
-	JPH_INLINE			CastRayVisitorCollector(const RayCast &inRay, const RayCastSettings &inRayCastSettings, const CompoundShape *inShape, const SubShapeIDCreator &inSubShapeIDCreator, CastRayCollector &ioCollector, const ShapeFilter &inShapeFilter) :
+	JPH_INLINE			CastRayVisitorCollector(const RayCast& inRay, const RayCastSettings& inRayCastSettings, const CompoundShape* inShape, const SubShapeIDCreator& inSubShapeIDCreator, CastRayCollector& ioCollector, const ShapeFilter& inShapeFilter) :
 		mRay(inRay),
 		mCollector(ioCollector),
 		mSubShapeIDCreator(inSubShapeIDCreator),
@@ -89,7 +89,7 @@ struct CompoundShape::CastRayVisitorCollector
 	}
 
 	/// Test the ray against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		// Create ID for sub shape
 		SubShapeIDCreator shape2_sub_shape_id = mSubShapeIDCreator.PushID(inSubShapeIndex, mSubShapeBits);
@@ -101,24 +101,23 @@ struct CompoundShape::CastRayVisitorCollector
 	}
 
 	RayInvDirection		mInvDirection;
-	const RayCast &		mRay;
-	CastRayCollector &	mCollector;
+	const RayCast& mRay;
+	CastRayCollector& mCollector;
 	SubShapeIDCreator	mSubShapeIDCreator;
 	uint				mSubShapeBits;
 	RayCastSettings		mRayCastSettings;
-	const ShapeFilter &	mShapeFilter;
+	const ShapeFilter& mShapeFilter;
 };
 
 struct CompoundShape::CollidePointVisitor
 {
-	JPH_INLINE			CollidePointVisitor(Vec3Arg inPoint, const CompoundShape *inShape, const SubShapeIDCreator &inSubShapeIDCreator, CollidePointCollector &ioCollector, const ShapeFilter &inShapeFilter) :
+	JPH_INLINE			CollidePointVisitor(Vec3Arg inPoint, const CompoundShape* inShape, const SubShapeIDCreator& inSubShapeIDCreator, CollidePointCollector& ioCollector, const ShapeFilter& inShapeFilter) :
 		mPoint(inPoint),
 		mSubShapeIDCreator(inSubShapeIDCreator),
 		mCollector(ioCollector),
 		mSubShapeBits(inShape->GetSubShapeIDBits()),
 		mShapeFilter(inShapeFilter)
-	{
-	}
+	{}
 
 	/// Returns true when collision detection should abort because it's not possible to find a better hit
 	JPH_INLINE bool		ShouldAbort() const
@@ -133,7 +132,7 @@ struct CompoundShape::CollidePointVisitor
 	}
 
 	/// Test the point against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		// Create ID for sub shape
 		SubShapeIDCreator shape2_sub_shape_id = mSubShapeIDCreator.PushID(inSubShapeIndex, mSubShapeBits);
@@ -145,14 +144,14 @@ struct CompoundShape::CollidePointVisitor
 
 	Vec3						mPoint;
 	SubShapeIDCreator			mSubShapeIDCreator;
-	CollidePointCollector &		mCollector;
+	CollidePointCollector& mCollector;
 	uint						mSubShapeBits;
-	const ShapeFilter &			mShapeFilter;
+	const ShapeFilter& mShapeFilter;
 };
 
 struct CompoundShape::CastShapeVisitor
 {
-	JPH_INLINE			CastShapeVisitor(const ShapeCast &inShapeCast, const ShapeCastSettings &inShapeCastSettings, const CompoundShape *inShape, Vec3Arg inScale, const ShapeFilter &inShapeFilter, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator &inSubShapeIDCreator1, const SubShapeIDCreator &inSubShapeIDCreator2, CastShapeCollector &ioCollector) :
+	JPH_INLINE			CastShapeVisitor(const ShapeCast& inShapeCast, const ShapeCastSettings& inShapeCastSettings, const CompoundShape* inShape, Vec3Arg inScale, const ShapeFilter& inShapeFilter, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator& inSubShapeIDCreator1, const SubShapeIDCreator& inSubShapeIDCreator2, CastShapeCollector& ioCollector) :
 		mBoxCenter(inShapeCast.mShapeWorldBounds.GetCenter()),
 		mBoxExtent(inShapeCast.mShapeWorldBounds.GetExtent() + Vec3::sReplicate(inShapeCastSettings.mExtraConvexRadius)),
 		mScale(inScale),
@@ -190,7 +189,7 @@ struct CompoundShape::CastShapeVisitor
 	}
 
 	/// Test the cast shape against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		JPH_ASSERT(inSubShape.IsValidScale(mScale));
 
@@ -213,10 +212,10 @@ struct CompoundShape::CastShapeVisitor
 	Vec3						mBoxCenter;
 	Vec3						mBoxExtent;
 	Vec3						mScale;
-	const ShapeCast &			mShapeCast;
-	const ShapeCastSettings &	mShapeCastSettings;
-	const ShapeFilter &			mShapeFilter;
-	CastShapeCollector &		mCollector;
+	const ShapeCast& mShapeCast;
+	const ShapeCastSettings& mShapeCastSettings;
+	const ShapeFilter& mShapeFilter;
+	CastShapeCollector& mCollector;
 	Mat44						mCenterOfMassTransform2;
 	SubShapeIDCreator			mSubShapeIDCreator1;
 	SubShapeIDCreator			mSubShapeIDCreator2;
@@ -225,7 +224,7 @@ struct CompoundShape::CastShapeVisitor
 
 struct CompoundShape::CollectTransformedShapesVisitor
 {
-	JPH_INLINE			CollectTransformedShapesVisitor(const AABox &inBox, const CompoundShape *inShape, Vec3Arg inPositionCOM, QuatArg inRotation, Vec3Arg inScale, const SubShapeIDCreator &inSubShapeIDCreator, TransformedShapeCollector &ioCollector, const ShapeFilter &inShapeFilter) :
+	JPH_INLINE			CollectTransformedShapesVisitor(const AABox& inBox, const CompoundShape* inShape, Vec3Arg inPositionCOM, QuatArg inRotation, Vec3Arg inScale, const SubShapeIDCreator& inSubShapeIDCreator, TransformedShapeCollector& ioCollector, const ShapeFilter& inShapeFilter) :
 		mBox(inBox),
 		mLocalBox(Mat44::sInverseRotationTranslation(inRotation, inPositionCOM), inBox),
 		mPositionCOM(inPositionCOM),
@@ -235,8 +234,7 @@ struct CompoundShape::CollectTransformedShapesVisitor
 		mCollector(ioCollector),
 		mSubShapeBits(inShape->GetSubShapeIDBits()),
 		mShapeFilter(inShapeFilter)
-	{
-	}
+	{}
 
 	/// Returns true when collision detection should abort because it's not possible to find a better hit
 	JPH_INLINE bool		ShouldAbort() const
@@ -256,7 +254,7 @@ struct CompoundShape::CollectTransformedShapesVisitor
 	}
 
 	/// Collect the transformed sub shapes for a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		JPH_ASSERT(inSubShape.IsValidScale(mScale));
 
@@ -277,14 +275,14 @@ struct CompoundShape::CollectTransformedShapesVisitor
 	Quat							mRotation;
 	Vec3							mScale;
 	SubShapeIDCreator				mSubShapeIDCreator;
-	TransformedShapeCollector &		mCollector;
+	TransformedShapeCollector& mCollector;
 	uint							mSubShapeBits;
-	const ShapeFilter &				mShapeFilter;
+	const ShapeFilter& mShapeFilter;
 };
 
 struct CompoundShape::CollideCompoundVsShapeVisitor
 {
-	JPH_INLINE			CollideCompoundVsShapeVisitor(const CompoundShape *inShape1, const Shape *inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator &inSubShapeIDCreator1, const SubShapeIDCreator &inSubShapeIDCreator2, const CollideShapeSettings &inCollideShapeSettings, CollideShapeCollector &ioCollector, const ShapeFilter &inShapeFilter) :
+	JPH_INLINE			CollideCompoundVsShapeVisitor(const CompoundShape* inShape1, const Shape* inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator& inSubShapeIDCreator1, const SubShapeIDCreator& inSubShapeIDCreator2, const CollideShapeSettings& inCollideShapeSettings, CollideShapeCollector& ioCollector, const ShapeFilter& inShapeFilter) :
 		mCollideShapeSettings(inCollideShapeSettings),
 		mCollector(ioCollector),
 		mShape2(inShape2),
@@ -323,7 +321,7 @@ struct CompoundShape::CollideCompoundVsShapeVisitor
 	}
 
 	/// Test the shape against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		// Get world transform of 1
 		Mat44 transform1 = mTransform1 * inSubShape.GetLocalTransformNoScale(mScale1);
@@ -334,9 +332,9 @@ struct CompoundShape::CollideCompoundVsShapeVisitor
 		CollisionDispatch::sCollideShapeVsShape(inSubShape.mShape, mShape2, inSubShape.TransformScale(mScale1), mScale2, transform1, mTransform2, shape1_sub_shape_id, mSubShapeIDCreator2, mCollideShapeSettings, mCollector, mShapeFilter);
 	}
 
-	const CollideShapeSettings &	mCollideShapeSettings;
-	CollideShapeCollector &			mCollector;
-	const Shape *					mShape2;
+	const CollideShapeSettings& mCollideShapeSettings;
+	CollideShapeCollector& mCollector;
+	const Shape* mShape2;
 	Vec3							mScale1;
 	Vec3							mScale2;
 	Mat44							mTransform1;
@@ -345,12 +343,12 @@ struct CompoundShape::CollideCompoundVsShapeVisitor
 	SubShapeIDCreator				mSubShapeIDCreator1;
 	SubShapeIDCreator				mSubShapeIDCreator2;
 	uint							mSubShapeBits;
-	const ShapeFilter &				mShapeFilter;
+	const ShapeFilter& mShapeFilter;
 };
 
 struct CompoundShape::CollideShapeVsCompoundVisitor
 {
-	JPH_INLINE			CollideShapeVsCompoundVisitor(const Shape *inShape1, const CompoundShape *inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator &inSubShapeIDCreator1, const SubShapeIDCreator &inSubShapeIDCreator2, const CollideShapeSettings &inCollideShapeSettings, CollideShapeCollector &ioCollector, const ShapeFilter &inShapeFilter) :
+	JPH_INLINE			CollideShapeVsCompoundVisitor(const Shape* inShape1, const CompoundShape* inShape2, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeIDCreator& inSubShapeIDCreator1, const SubShapeIDCreator& inSubShapeIDCreator2, const CollideShapeSettings& inCollideShapeSettings, CollideShapeCollector& ioCollector, const ShapeFilter& inShapeFilter) :
 		mCollideShapeSettings(inCollideShapeSettings),
 		mCollector(ioCollector),
 		mShape1(inShape1),
@@ -389,7 +387,7 @@ struct CompoundShape::CollideShapeVsCompoundVisitor
 	}
 
 	/// Test the shape against a single subshape
-	JPH_INLINE void		VisitShape(const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape(const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		// Create ID for sub shape
 		SubShapeIDCreator shape2_sub_shape_id = mSubShapeIDCreator2.PushID(inSubShapeIndex, mSubShapeBits);
@@ -400,9 +398,9 @@ struct CompoundShape::CollideShapeVsCompoundVisitor
 		CollisionDispatch::sCollideShapeVsShape(mShape1, inSubShape.mShape, mScale1, inSubShape.TransformScale(mScale2), mTransform1, transform2, mSubShapeIDCreator1, shape2_sub_shape_id, mCollideShapeSettings, mCollector, mShapeFilter);
 	}
 
-	const CollideShapeSettings &	mCollideShapeSettings;
-	CollideShapeCollector &			mCollector;
-	const Shape *					mShape1;
+	const CollideShapeSettings& mCollideShapeSettings;
+	CollideShapeCollector& mCollector;
+	const Shape* mShape1;
 	Vec3							mScale1;
 	Vec3							mScale2;
 	Mat44							mTransform1;
@@ -411,18 +409,17 @@ struct CompoundShape::CollideShapeVsCompoundVisitor
 	SubShapeIDCreator				mSubShapeIDCreator1;
 	SubShapeIDCreator				mSubShapeIDCreator2;
 	uint							mSubShapeBits;
-	const ShapeFilter &				mShapeFilter;
+	const ShapeFilter& mShapeFilter;
 };
 
 template <class BoxType>
 struct CompoundShape::GetIntersectingSubShapesVisitor
 {
-	JPH_INLINE			GetIntersectingSubShapesVisitor(const BoxType &inBox, uint *outSubShapeIndices, int inMaxSubShapeIndices) :
+	JPH_INLINE			GetIntersectingSubShapesVisitor(const BoxType& inBox, uint* outSubShapeIndices, int inMaxSubShapeIndices) :
 		mBox(inBox),
 		mSubShapeIndices(outSubShapeIndices),
 		mMaxSubShapeIndices(inMaxSubShapeIndices)
-	{
-	}
+	{}
 
 	/// Returns true when collision detection should abort because the buffer is full
 	JPH_INLINE bool		ShouldAbort() const
@@ -438,7 +435,7 @@ struct CompoundShape::GetIntersectingSubShapesVisitor
 	}
 
 	/// Records a hit
-	JPH_INLINE void		VisitShape([[maybe_unused]] const SubShape &inSubShape, uint32 inSubShapeIndex)
+	JPH_INLINE void		VisitShape([[maybe_unused]] const SubShape& inSubShape, uint32 inSubShapeIndex)
 	{
 		JPH_ASSERT(mNumResults < mMaxSubShapeIndices);
 		*mSubShapeIndices++ = inSubShapeIndex;
@@ -453,7 +450,7 @@ struct CompoundShape::GetIntersectingSubShapesVisitor
 
 private:
 	BoxType				mBox;
-	uint *				mSubShapeIndices;
+	uint* mSubShapeIndices;
 	int					mMaxSubShapeIndices;
 	int					mNumResults = 0;
 };

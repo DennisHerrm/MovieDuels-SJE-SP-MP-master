@@ -3245,7 +3245,7 @@ void G_CorpseTouchPush(gentity_t* corpse)
 		// die Leiche wirklich ein Stück mitrutscht"). Lifted off it, it was on the floor again in the same pmove, and a landing
 		// stops it dead (PM_CrashLand): it did not move by a hair. (The body que copy is no client: it flies its arc.)
 		push[2] = corpse->client && corpse->client->ps.groundEntityNum != ENTITYNUM_NONE ? 0.0f : 60.0f;
-		if (G_RagFalling(corpse))
+		if (corpse->client && G_RagFalling(corpse))
 		{
 			// one knocked down who lies as a ragdoll is pushed as a body (a crate that comes on does not go into him)
 			VectorAdd(corpse->client->ps.velocity, push, corpse->client->ps.velocity);
@@ -3364,7 +3364,7 @@ qboolean G_RagFallStart(gentity_t* ent)
 // have kept him down (pmove gets one up when G_MinGetUpTime is left). Not one a script puts down. (As single player.)
 static void G_RagFallKnocked(gentity_t* ent, const int anim_was)
 {
-	extern int G_MinGetUpTime(playerState_t* ps);
+	extern int G_MinGetUpTime(playerState_t * ps);
 	extern qboolean PM_KnockDownAnim(int anim);
 	playerState_t* ps = &ent->client->ps;
 	int least = 0;

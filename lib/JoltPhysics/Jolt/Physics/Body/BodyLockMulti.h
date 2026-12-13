@@ -17,7 +17,7 @@ public:
 	using MutexMask = BodyLockInterface::MutexMask;
 
 	/// Constructor will lock the bodies
-								BodyLockMultiBase(const BodyLockInterface &inBodyLockInterface, const BodyID *inBodyIDs, int inNumber) :
+	BodyLockMultiBase(const BodyLockInterface& inBodyLockInterface, const BodyID* inBodyIDs, int inNumber) :
 		mBodyLockInterface(inBodyLockInterface),
 		mMutexMask(inBodyLockInterface.GetMutexMask(inBodyIDs, inNumber)),
 		mBodyIDs(inBodyIDs),
@@ -50,7 +50,7 @@ public:
 	}
 
 	/// Destructor will unlock the bodies
-								~BodyLockMultiBase()
+	~BodyLockMultiBase()
 	{
 		ReleaseLocks();
 	}
@@ -62,13 +62,13 @@ public:
 	}
 
 	/// Access the body (returns null if body was not properly locked)
-	inline BodyType *			GetBody(int inBodyIndex) const
+	inline BodyType* GetBody(int inBodyIndex) const
 	{
 		// Range check
 		JPH_ASSERT(inBodyIndex >= 0 && inBodyIndex < mNumBodyIDs);
 
 		// Get body ID
-		const BodyID &body_id = mBodyIDs[inBodyIndex];
+		const BodyID& body_id = mBodyIDs[inBodyIndex];
 		if (body_id.IsInvalid())
 			return nullptr;
 
@@ -77,9 +77,9 @@ public:
 	}
 
 private:
-	const BodyLockInterface &	mBodyLockInterface;
+	const BodyLockInterface& mBodyLockInterface;
 	MutexMask					mMutexMask;
-	const BodyID *				mBodyIDs;
+	const BodyID* mBodyIDs;
 	int							mNumBodyIDs;
 };
 

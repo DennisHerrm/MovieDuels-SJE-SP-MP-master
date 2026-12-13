@@ -162,9 +162,9 @@ public:
 
 protected:
 	/// Don't allow (copy) constructing this base class, but allow derived classes to (copy) construct themselves
-								SerializableObject() = default;
-								SerializableObject(const SerializableObject &) = default;
-	SerializableObject &		operator = (const SerializableObject &) = default;
+	SerializableObject() = default;
+	SerializableObject(const SerializableObject&) = default;
+	SerializableObject& operator = (const SerializableObject&) = default;
 };
 
 JPH_NAMESPACE_END

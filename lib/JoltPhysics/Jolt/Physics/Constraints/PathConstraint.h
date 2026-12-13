@@ -44,10 +44,10 @@ class JPH_EXPORT PathConstraintSettings final : public TwoBodyConstraintSettings
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void					SaveBinaryState(StreamOut &inStream) const override;
+	virtual void					SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint
-	virtual TwoBodyConstraint *		Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// The path that constrains the two bodies
 	RefConst<PathConstraintPath>	mPath;
@@ -72,7 +72,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void					RestoreBinaryState(StreamIn &inStream) override;
+	virtual void					RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// Path constraint, used to constrain the degrees of freedom between two bodies to a path
@@ -81,60 +81,60 @@ class JPH_EXPORT PathConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct point constraint
-									PathConstraint(Body &inBody1, Body &inBody2, const PathConstraintSettings &inSettings);
+		/// Construct point constraint
+		PathConstraint(Body& inBody1, Body& inBody2, const PathConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType		GetSubType() const override								{ return EConstraintSubType::Path; }
-	virtual void					NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
+	virtual EConstraintSubType		GetSubType() const override { return EConstraintSubType::Path; }
+	virtual void					NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override;
 	virtual void					SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void					ResetWarmStart() override;
 	virtual void					WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool					SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool					SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void					DrawConstraint(DebugRenderer *inRenderer) const override;
+	virtual void					DrawConstraint(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void					SaveState(StateRecorder &inStream) const override;
-	virtual void					RestoreState(StateRecorder &inStream) override;
-	virtual bool					IsActive() const override								{ return TwoBodyConstraint::IsActive() && mPath != nullptr; }
+	virtual void					SaveState(StateRecorder& inStream) const override;
+	virtual void					RestoreState(StateRecorder& inStream) override;
+	virtual bool					IsActive() const override { return TwoBodyConstraint::IsActive() && mPath != nullptr; }
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
-	virtual Mat44					GetConstraintToBody1Matrix() const override				{ return mPathToBody1; }
-	virtual Mat44					GetConstraintToBody2Matrix() const override				{ return mPathToBody2; }
+	virtual Mat44					GetConstraintToBody1Matrix() const override { return mPathToBody1; }
+	virtual Mat44					GetConstraintToBody2Matrix() const override { return mPathToBody2; }
 
 	/// Update the path for this constraint
-	void							SetPath(const PathConstraintPath *inPath, float inPathFraction);
+	void							SetPath(const PathConstraintPath* inPath, float inPathFraction);
 
 	/// Access to the current path
-	const PathConstraintPath *		GetPath() const											{ return mPath; }
+	const PathConstraintPath* GetPath() const { return mPath; }
 
 	/// Access to the current fraction along the path e [0, GetPath()->GetMaxPathFraction()]
-	float							GetPathFraction() const									{ return mPathFraction; }
+	float							GetPathFraction() const { return mPathFraction; }
 
 	/// Friction control
-	void							SetMaxFrictionForce(float inFrictionForce)				{ mMaxFrictionForce = inFrictionForce; }
-	float							GetMaxFrictionForce() const								{ return mMaxFrictionForce; }
+	void							SetMaxFrictionForce(float inFrictionForce) { mMaxFrictionForce = inFrictionForce; }
+	float							GetMaxFrictionForce() const { return mMaxFrictionForce; }
 
 	/// Position motor settings
-	MotorSettings &					GetPositionMotorSettings()								{ return mPositionMotorSettings; }
-	const MotorSettings &			GetPositionMotorSettings() const						{ return mPositionMotorSettings; }
+	MotorSettings& GetPositionMotorSettings() { return mPositionMotorSettings; }
+	const MotorSettings& GetPositionMotorSettings() const { return mPositionMotorSettings; }
 
 	// Position motor controls (drives body 2 along the path)
-	void							SetPositionMotorState(EMotorState inState)				{ JPH_ASSERT(inState == EMotorState::Off || mPositionMotorSettings.IsValid()); mPositionMotorState = inState; }
-	EMotorState						GetPositionMotorState() const							{ return mPositionMotorState; }
-	void							SetTargetVelocity(float inVelocity)						{ mTargetVelocity = inVelocity; }
-	float							GetTargetVelocity() const								{ return mTargetVelocity; }
-	void							SetTargetPathFraction(float inFraction)					{ JPH_ASSERT(mPath->IsLooping() || (inFraction >= 0.0f && inFraction <= mPath->GetPathMaxFraction())); mTargetPathFraction = inFraction; }
-	float							GetTargetPathFraction() const							{ return mTargetPathFraction; }
+	void							SetPositionMotorState(EMotorState inState) { JPH_ASSERT(inState == EMotorState::Off || mPositionMotorSettings.IsValid()); mPositionMotorState = inState; }
+	EMotorState						GetPositionMotorState() const { return mPositionMotorState; }
+	void							SetTargetVelocity(float inVelocity) { mTargetVelocity = inVelocity; }
+	float							GetTargetVelocity() const { return mTargetVelocity; }
+	void							SetTargetPathFraction(float inFraction) { JPH_ASSERT(mPath->IsLooping() || (inFraction >= 0.0f && inFraction <= mPath->GetPathMaxFraction())); mTargetPathFraction = inFraction; }
+	float							GetTargetPathFraction() const { return mTargetPathFraction; }
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline Vector<2>				GetTotalLambdaPosition() const							{ return mPositionConstraintPart.GetTotalLambda(); }
-	inline float					GetTotalLambdaPositionLimits() const					{ return mPositionLimitsConstraintPart.GetTotalLambda(); }
-	inline float					GetTotalLambdaMotor() const								{ return mPositionMotorConstraintPart.GetTotalLambda(); }
-	inline Vector<2>				GetTotalLambdaRotationHinge() const						{ return mHingeConstraintPart.GetTotalLambda(); }
-	inline Vec3						GetTotalLambdaRotation() const							{ return mRotationConstraintPart.GetTotalLambda(); }
+	inline Vector<2>				GetTotalLambdaPosition() const { return mPositionConstraintPart.GetTotalLambda(); }
+	inline float					GetTotalLambdaPositionLimits() const { return mPositionLimitsConstraintPart.GetTotalLambda(); }
+	inline float					GetTotalLambdaMotor() const { return mPositionMotorConstraintPart.GetTotalLambda(); }
+	inline Vector<2>				GetTotalLambdaRotationHinge() const { return mHingeConstraintPart.GetTotalLambda(); }
+	inline Vec3						GetTotalLambdaRotation() const { return mRotationConstraintPart.GetTotalLambda(); }
 
 private:
 	// Internal helper function to calculate the values below

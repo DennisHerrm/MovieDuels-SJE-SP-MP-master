@@ -26,22 +26,22 @@ class JPH_EXPORT SpringSettings
 
 public:
 	/// Constructor
-								SpringSettings() = default;
-								SpringSettings(const SpringSettings &) = default;
-	SpringSettings &			operator = (const SpringSettings &) = default;
-								SpringSettings(ESpringMode inMode, float inFrequencyOrStiffness, float inDamping) : mMode(inMode), mFrequency(inFrequencyOrStiffness), mDamping(inDamping) { }
+	SpringSettings() = default;
+	SpringSettings(const SpringSettings&) = default;
+	SpringSettings& operator = (const SpringSettings&) = default;
+	SpringSettings(ESpringMode inMode, float inFrequencyOrStiffness, float inDamping) : mMode(inMode), mFrequency(inFrequencyOrStiffness), mDamping(inDamping) {}
 
 	/// Saves the contents of the spring settings in binary form to inStream.
-	void						SaveBinaryState(StreamOut &inStream) const;
+	void						SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restores contents from the binary stream inStream.
-	void						RestoreBinaryState(StreamIn &inStream);
+	void						RestoreBinaryState(StreamIn& inStream);
 
 	/// Check if the spring has a valid frequency / stiffness, if not the spring will be hard
-	inline bool					HasStiffness() const							{ return mFrequency > 0.0f; }
+	inline bool					HasStiffness() const { return mFrequency > 0.0f; }
 
 	/// Check if this spring has stiffness or damping (making it active), if not the constraint will be hard
-	inline bool					HasStiffnessOrDamping() const					{ return mFrequency > 0.0f || (mMode != ESpringMode::FrequencyAndDamping && mDamping > 0.0f); }
+	inline bool					HasStiffnessOrDamping() const { return mFrequency > 0.0f || (mMode != ESpringMode::FrequencyAndDamping && mDamping > 0.0f); }
 
 	/// Selects the way in which the spring is defined. See the descriptions of the mFrequency, mStiffness and mDamping properties.
 	ESpringMode					mMode = ESpringMode::FrequencyAndDamping;

@@ -10,7 +10,7 @@ JPH_NAMESPACE_BEGIN
 
 /// Helper functions that process 4 axis aligned boxes at the same time using SIMD
 /// Test if 4 bounding boxes overlap with 1 bounding box, splat 1 box
-JPH_INLINE UVec4 AABox4VsBox(const AABox &inBox1, Vec4Arg inBox2MinX, Vec4Arg inBox2MinY, Vec4Arg inBox2MinZ, Vec4Arg inBox2MaxX, Vec4Arg inBox2MaxY, Vec4Arg inBox2MaxZ)
+JPH_INLINE UVec4 AABox4VsBox(const AABox& inBox1, Vec4Arg inBox2MinX, Vec4Arg inBox2MinY, Vec4Arg inBox2MinZ, Vec4Arg inBox2MaxX, Vec4Arg inBox2MaxY, Vec4Arg inBox2MaxZ)
 {
 	// Splat values of box 1
 	Vec4 box1_minx = inBox1.mMin.SplatX();
@@ -30,7 +30,7 @@ JPH_INLINE UVec4 AABox4VsBox(const AABox &inBox1, Vec4Arg inBox2MinX, Vec4Arg in
 }
 
 /// Scale 4 axis aligned boxes
-JPH_INLINE void AABox4Scale(Vec3Arg inScale, Vec4Arg inBoxMinX, Vec4Arg inBoxMinY, Vec4Arg inBoxMinZ, Vec4Arg inBoxMaxX, Vec4Arg inBoxMaxY, Vec4Arg inBoxMaxZ, Vec4 &outBoundsMinX, Vec4 &outBoundsMinY, Vec4 &outBoundsMinZ, Vec4 &outBoundsMaxX, Vec4 &outBoundsMaxY, Vec4 &outBoundsMaxZ)
+JPH_INLINE void AABox4Scale(Vec3Arg inScale, Vec4Arg inBoxMinX, Vec4Arg inBoxMinY, Vec4Arg inBoxMinZ, Vec4Arg inBoxMaxX, Vec4Arg inBoxMaxY, Vec4Arg inBoxMaxZ, Vec4& outBoundsMinX, Vec4& outBoundsMinY, Vec4& outBoundsMinZ, Vec4& outBoundsMaxX, Vec4& outBoundsMaxY, Vec4& outBoundsMaxZ)
 {
 	Vec4 scale_x = inScale.SplatX();
 	Vec4 scaled_min_x = scale_x * inBoxMinX;
@@ -52,7 +52,7 @@ JPH_INLINE void AABox4Scale(Vec3Arg inScale, Vec4Arg inBoxMinX, Vec4Arg inBoxMin
 }
 
 /// Enlarge 4 bounding boxes with extent (add to both sides)
-JPH_INLINE void AABox4EnlargeWithExtent(Vec3Arg inExtent, Vec4 &ioBoundsMinX, Vec4 &ioBoundsMinY, Vec4 &ioBoundsMinZ, Vec4 &ioBoundsMaxX, Vec4 &ioBoundsMaxY, Vec4 &ioBoundsMaxZ)
+JPH_INLINE void AABox4EnlargeWithExtent(Vec3Arg inExtent, Vec4& ioBoundsMinX, Vec4& ioBoundsMinY, Vec4& ioBoundsMinZ, Vec4& ioBoundsMaxX, Vec4& ioBoundsMaxY, Vec4& ioBoundsMaxZ)
 {
 	Vec4 extent_x = inExtent.SplatX();
 	ioBoundsMinX -= extent_x;
@@ -92,7 +92,7 @@ JPH_INLINE UVec4 AABox4VsBox(Mat44Arg inOrientation, Vec3Arg inHalfExtents, Vec4
 	// Note that the code is swapped around: A is the aabox and B is the oriented box (this saves us from having to invert the orientation of the oriented box)
 
 	// Compute translation vector t (the translation of B in the space of A)
-	Vec4 t[3] {
+	Vec4 t[3]{
 		inOrientation.GetTranslation().SplatX() - 0.5f * (inBoxMinX + inBoxMaxX),
 		inOrientation.GetTranslation().SplatY() - 0.5f * (inBoxMinY + inBoxMaxY),
 		inOrientation.GetTranslation().SplatZ() - 0.5f * (inBoxMinZ + inBoxMaxZ) };
@@ -101,10 +101,10 @@ JPH_INLINE UVec4 AABox4VsBox(Mat44Arg inOrientation, Vec3Arg inHalfExtents, Vec4
 	// counteract arithmetic errors when two edges are parallel and
 	// their cross product is (near) null (see text for details)
 	Vec3 epsilon = Vec3::sReplicate(inEpsilon);
-	Vec3 abs_r[3] { inOrientation.GetAxisX().Abs() + epsilon, inOrientation.GetAxisY().Abs() + epsilon, inOrientation.GetAxisZ().Abs() + epsilon };
+	Vec3 abs_r[3]{ inOrientation.GetAxisX().Abs() + epsilon, inOrientation.GetAxisY().Abs() + epsilon, inOrientation.GetAxisZ().Abs() + epsilon };
 
 	// Half extents for a
-	Vec4 a_half_extents[3] {
+	Vec4 a_half_extents[3]{
 		0.5f * (inBoxMaxX - inBoxMinX),
 		0.5f * (inBoxMaxY - inBoxMinY),
 		0.5f * (inBoxMaxZ - inBoxMinZ) };
@@ -184,7 +184,7 @@ JPH_INLINE UVec4 AABox4VsBox(Mat44Arg inOrientation, Vec3Arg inHalfExtents, Vec4
 }
 
 /// Convenience function that tests 4 AABoxes vs OrientedBox
-JPH_INLINE UVec4 AABox4VsBox(const OrientedBox &inBox, Vec4Arg inBoxMinX, Vec4Arg inBoxMinY, Vec4Arg inBoxMinZ, Vec4Arg inBoxMaxX, Vec4Arg inBoxMaxY, Vec4Arg inBoxMaxZ, float inEpsilon = 1.0e-6f)
+JPH_INLINE UVec4 AABox4VsBox(const OrientedBox& inBox, Vec4Arg inBoxMinX, Vec4Arg inBoxMinY, Vec4Arg inBoxMinZ, Vec4Arg inBoxMaxX, Vec4Arg inBoxMaxY, Vec4Arg inBoxMaxZ, float inEpsilon = 1.0e-6f)
 {
 	return AABox4VsBox(inBox.mOrientation, inBox.mHalfExtents, inBoxMinX, inBoxMinY, inBoxMinZ, inBoxMaxX, inBoxMaxY, inBoxMaxZ, inEpsilon);
 }

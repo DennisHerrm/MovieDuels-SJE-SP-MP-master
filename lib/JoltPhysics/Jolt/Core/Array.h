@@ -25,48 +25,48 @@ public:
 	using allocator_type = Allocator;
 	using size_type = size_t;
 	using difference_type = typename Allocator::difference_type;
-	using pointer = T *;
-	using const_pointer = const T *;
-	using reference = T &;
-	using const_reference = const T &;
+	using pointer = T*;
+	using const_pointer = const T*;
+	using reference = T&;
+	using const_reference = const T&;
 
-	using const_iterator = const T *;
-	using iterator = T *;
+	using const_iterator = const T*;
+	using iterator = T*;
 
 	/// An iterator that traverses the array in reverse order
 	class rev_it
 	{
 	public:
 		/// Constructor
-							rev_it() = default;
-		explicit			rev_it(T *inValue)				: mValue(inValue) { }
+		rev_it() = default;
+		explicit			rev_it(T* inValue) : mValue(inValue) {}
 
 		/// Copying
-							rev_it(const rev_it &) = default;
-		rev_it &			operator = (const rev_it &) = default;
+		rev_it(const rev_it&) = default;
+		rev_it& operator = (const rev_it&) = default;
 
 		/// Comparison
-		bool				operator == (const rev_it &inRHS) const { return mValue == inRHS.mValue; }
-		bool				operator != (const rev_it &inRHS) const { return mValue != inRHS.mValue; }
+		bool				operator == (const rev_it& inRHS) const { return mValue == inRHS.mValue; }
+		bool				operator != (const rev_it& inRHS) const { return mValue != inRHS.mValue; }
 
 		/// Arithmetics
-		rev_it &			operator ++ ()					{ --mValue; return *this; }
-		rev_it				operator ++ (int)				{ return rev_it(mValue--); }
-		rev_it &			operator -- ()					{ ++mValue; return *this; }
-		rev_it				operator -- (int)				{ return rev_it(mValue++); }
+		rev_it& operator ++ () { --mValue; return *this; }
+		rev_it				operator ++ (int) { return rev_it(mValue--); }
+		rev_it& operator -- () { ++mValue; return *this; }
+		rev_it				operator -- (int) { return rev_it(mValue++); }
 
-		rev_it				operator + (int inValue) const	{ return rev_it(mValue - inValue); }
-		rev_it				operator - (int inValue) const	{ return rev_it(mValue + inValue); }
+		rev_it				operator + (int inValue) const { return rev_it(mValue - inValue); }
+		rev_it				operator - (int inValue) const { return rev_it(mValue + inValue); }
 
-		rev_it &			operator += (int inValue)		{ mValue -= inValue; return *this; }
-		rev_it &			operator -= (int inValue)		{ mValue += inValue; return *this; }
+		rev_it& operator += (int inValue) { mValue -= inValue; return *this; }
+		rev_it& operator -= (int inValue) { mValue += inValue; return *this; }
 
 		/// Access
-		T &					operator * () const				{ return *mValue; }
-		T &					operator -> () const			{ return *mValue; }
+		T& operator * () const { return *mValue; }
+		T& operator -> () const { return *mValue; }
 
 	private:
-		T *					mValue;
+		T* mValue;
 	};
 
 	/// A const iterator that traverses the array in reverse order
@@ -74,37 +74,37 @@ public:
 	{
 	public:
 		/// Constructor
-							crev_it() = default;
-		explicit			crev_it(const T *inValue)		: mValue(inValue) { }
+		crev_it() = default;
+		explicit			crev_it(const T* inValue) : mValue(inValue) {}
 
 		/// Copying
-							crev_it(const crev_it &) = default;
-		explicit			crev_it(const rev_it &inValue)	: mValue(inValue.mValue) { }
-		crev_it &			operator = (const crev_it &) = default;
-		crev_it &			operator = (const rev_it &inRHS) { mValue = inRHS.mValue; return *this; }
+		crev_it(const crev_it&) = default;
+		explicit			crev_it(const rev_it& inValue) : mValue(inValue.mValue) {}
+		crev_it& operator = (const crev_it&) = default;
+		crev_it& operator = (const rev_it& inRHS) { mValue = inRHS.mValue; return *this; }
 
 		/// Comparison
-		bool				operator == (const crev_it &inRHS) const { return mValue == inRHS.mValue; }
-		bool				operator != (const crev_it &inRHS) const { return mValue != inRHS.mValue; }
+		bool				operator == (const crev_it& inRHS) const { return mValue == inRHS.mValue; }
+		bool				operator != (const crev_it& inRHS) const { return mValue != inRHS.mValue; }
 
 		/// Arithmetics
-		crev_it &			operator ++ ()					{ --mValue; return *this; }
-		crev_it				operator ++ (int)				{ return crev_it(mValue--); }
-		crev_it &			operator -- ()					{ ++mValue; return *this; }
-		crev_it				operator -- (int)				{ return crev_it(mValue++); }
+		crev_it& operator ++ () { --mValue; return *this; }
+		crev_it				operator ++ (int) { return crev_it(mValue--); }
+		crev_it& operator -- () { ++mValue; return *this; }
+		crev_it				operator -- (int) { return crev_it(mValue++); }
 
-		crev_it				operator + (int inValue)		{ return crev_it(mValue - inValue); }
-		crev_it				operator - (int inValue)		{ return crev_it(mValue + inValue); }
+		crev_it				operator + (int inValue) { return crev_it(mValue - inValue); }
+		crev_it				operator - (int inValue) { return crev_it(mValue + inValue); }
 
-		crev_it &			operator += (int inValue)		{ mValue -= inValue; return *this; }
-		crev_it &			operator -= (int inValue)		{ mValue += inValue; return *this; }
+		crev_it& operator += (int inValue) { mValue -= inValue; return *this; }
+		crev_it& operator -= (int inValue) { mValue += inValue; return *this; }
 
 		/// Access
-		const T &			operator * () const				{ return *mValue; }
-		const T &			operator -> () const			{ return *mValue; }
+		const T& operator * () const { return *mValue; }
+		const T& operator -> () const { return *mValue; }
 
 	private:
-		const T *			mValue;
+		const T* mValue;
 	};
 
 	using reverse_iterator = rev_it;
@@ -120,7 +120,7 @@ private:
 		{
 			if (inDestination < inSource)
 			{
-				for (T *destination_end = inDestination + inCount; inDestination < destination_end; ++inDestination, ++inSource)
+				for (T* destination_end = inDestination + inCount; inDestination < destination_end; ++inDestination, ++inSource)
 				{
 					new (inDestination) T(std::move(*inSource));
 					inSource->~T();
@@ -128,7 +128,7 @@ private:
 			}
 			else
 			{
-				for (T *destination = inDestination + inCount - 1, *source = inSource + inCount - 1; destination >= inDestination; --destination, --source)
+				for (T* destination = inDestination + inCount - 1, *source = inSource + inCount - 1; destination >= inDestination; --destination, --source)
 				{
 					new (destination) T(std::move(*source));
 					source->~T();
@@ -167,7 +167,7 @@ private:
 	{
 		if constexpr (!std::is_trivially_destructible<T>())
 			if (inStart < inEnd)
-				for (T *element = mElements + inStart, *element_end = mElements + inEnd; element < element_end; ++element)
+				for (T* element = mElements + inStart, *element_end = mElements + inEnd; element < element_end; ++element)
 					element->~T();
 	}
 
@@ -186,20 +186,20 @@ public:
 		reserve(inNewSize);
 
 		if constexpr (!std::is_trivially_constructible<T>())
-			for (T *element = mElements + mSize, *element_end = mElements + inNewSize; element < element_end; ++element)
+			for (T* element = mElements + mSize, *element_end = mElements + inNewSize; element < element_end; ++element)
 				new (element) T;
 		mSize = inNewSize;
 	}
 
 	/// Resize array to new length and initialize all elements with inValue
-	inline void				resize(size_type inNewSize, const T &inValue)
+	inline void				resize(size_type inNewSize, const T& inValue)
 	{
 		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to resize");
 
 		destruct(inNewSize, mSize);
 		reserve(inNewSize);
 
-		for (T *element = mElements + mSize, *element_end = mElements + inNewSize; element < element_end; ++element)
+		for (T* element = mElements + mSize, *element_end = mElements + inNewSize; element < element_end; ++element)
 			new (element) T(inValue);
 		mSize = inNewSize;
 	}
@@ -259,56 +259,55 @@ public:
 		clear();
 		reserve(size_type(inList.size()));
 
-		for (const T &v : inList)
+		for (const T& v : inList)
 			new (&mElements[mSize++]) T(v);
 	}
 
 	/// Default constructor
-							Array() = default;
+	Array() = default;
 
 	/// Constructor with allocator
-	explicit inline			Array(const Allocator &inAllocator) :
+	explicit inline			Array(const Allocator& inAllocator) :
 		Allocator(inAllocator)
-	{
-	}
+	{}
 
 	/// Constructor with length
-	explicit inline			Array(size_type inLength, const Allocator &inAllocator = { }) :
+	explicit inline			Array(size_type inLength, const Allocator& inAllocator = {}) :
 		Allocator(inAllocator)
 	{
 		resize(inLength);
 	}
 
 	/// Constructor with length and value
-	inline					Array(size_type inLength, const T &inValue, const Allocator &inAllocator = { }) :
+	inline					Array(size_type inLength, const T& inValue, const Allocator& inAllocator = {}) :
 		Allocator(inAllocator)
 	{
 		resize(inLength, inValue);
 	}
 
 	/// Constructor from initializer list
-	inline					Array(std::initializer_list<T> inList, const Allocator &inAllocator = { }) :
+	inline					Array(std::initializer_list<T> inList, const Allocator& inAllocator = {}) :
 		Allocator(inAllocator)
 	{
 		assign(inList);
 	}
 
 	/// Constructor from iterator
-	inline					Array(const_iterator inBegin, const_iterator inEnd, const Allocator &inAllocator = { }) :
+	inline					Array(const_iterator inBegin, const_iterator inEnd, const Allocator& inAllocator = {}) :
 		Allocator(inAllocator)
 	{
 		assign(inBegin, inEnd);
 	}
 
 	/// Copy constructor
-	inline					Array(const Array<T, Allocator> &inRHS) :
+	inline					Array(const Array<T, Allocator>& inRHS) :
 		Allocator(inRHS.get_allocator())
 	{
 		assign(inRHS.begin(), inRHS.end());
 	}
 
 	/// Move constructor
-	inline					Array(Array<T, Allocator> &&inRHS) noexcept :
+	inline					Array(Array<T, Allocator>&& inRHS) noexcept :
 		Allocator(std::move(inRHS.get_allocator())),
 		mSize(inRHS.mSize),
 		mCapacity(inRHS.mCapacity),
@@ -326,42 +325,42 @@ public:
 	}
 
 	/// Get the allocator
-	inline Allocator &		get_allocator()
+	inline Allocator& get_allocator()
 	{
 		return *this;
 	}
 
-	inline const Allocator &get_allocator() const
+	inline const Allocator& get_allocator() const
 	{
 		return *this;
 	}
 
 	/// Add element to the back of the array
-	inline void				push_back(const T &inValue)
+	inline void				push_back(const T& inValue)
 	{
 		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to push_back");
 
 		grow();
 
-		T *element = mElements + mSize++;
+		T* element = mElements + mSize++;
 		new (element) T(inValue);
 	}
 
-	inline void				push_back(T &&inValue)
+	inline void				push_back(T&& inValue)
 	{
 		grow();
 
-		T *element = mElements + mSize++;
+		T* element = mElements + mSize++;
 		new (element) T(std::move(inValue));
 	}
 
 	/// Construct element at the back of the array
 	template <class... A>
-	inline T &				emplace_back(A &&... inValue)
+	inline T& emplace_back(A &&... inValue)
 	{
 		grow();
 
-		T *element = mElements + mSize++;
+		T* element = mElements + mSize++;
 		new (element) T(std::forward<A>(inValue)...);
 		return *element;
 	}
@@ -404,7 +403,7 @@ public:
 	}
 
 	/// Swap the contents of two arrays
-	void					swap(Array<T, Allocator> &inRHS) noexcept
+	void					swap(Array<T, Allocator>& inRHS) noexcept
 	{
 		std::swap(get_allocator(), inRHS.get_allocator());
 		std::swap(mSize, inRHS.mSize);
@@ -423,18 +422,18 @@ public:
 
 			grow(num_elements);
 
-			T *element_begin = mElements + first_element;
-			T *element_end = element_begin + num_elements;
+			T* element_begin = mElements + first_element;
+			T* element_end = element_begin + num_elements;
 			move(element_end, element_begin, mSize - first_element);
 
-			for (T *element = element_begin; element < element_end; ++element, ++inBegin)
+			for (T* element = element_begin; element < element_end; ++element, ++inBegin)
 				new (element) T(*inBegin);
 
 			mSize += num_elements;
 		}
 	}
 
-	void					insert(const_iterator inPos, const T &inValue)
+	void					insert(const_iterator inPos, const T& inValue)
 	{
 		JPH_ASSERT(&inValue < mElements || &inValue >= mElements + mSize, "Can't pass an element from the array to insert");
 
@@ -443,7 +442,7 @@ public:
 
 		grow();
 
-		T *element = mElements + first_element;
+		T* element = mElements + first_element;
 		move(element + 1, element, mSize - first_element);
 
 		new (element) T(inValue);
@@ -536,81 +535,81 @@ public:
 		return rev_it(mElements - 1);
 	}
 
-	inline const T *		data() const
+	inline const T* data() const
 	{
 		return mElements;
 	}
 
-	inline T *				data()
+	inline T* data()
 	{
 		return mElements;
 	}
 
 	/// Access element
-	inline T &				operator [] (size_type inIdx)
+	inline T& operator [] (size_type inIdx)
 	{
 		JPH_ASSERT(inIdx < mSize);
 		return mElements[inIdx];
 	}
 
-	inline const T &		operator [] (size_type inIdx) const
+	inline const T& operator [] (size_type inIdx) const
 	{
 		JPH_ASSERT(inIdx < mSize);
 		return mElements[inIdx];
 	}
 
 	/// Access element
-	inline T &				at(size_type inIdx)
+	inline T& at(size_type inIdx)
 	{
 		JPH_ASSERT(inIdx < mSize);
 		return mElements[inIdx];
 	}
 
-	inline const T &		at(size_type inIdx) const
+	inline const T& at(size_type inIdx) const
 	{
 		JPH_ASSERT(inIdx < mSize);
 		return mElements[inIdx];
 	}
 
 	/// First element in the array
-	inline const T &		front() const
+	inline const T& front() const
 	{
 		JPH_ASSERT(mSize > 0);
 		return mElements[0];
 	}
 
-	inline T &				front()
+	inline T& front()
 	{
 		JPH_ASSERT(mSize > 0);
 		return mElements[0];
 	}
 
 	/// Last element in the array
-	inline const T &		back() const
+	inline const T& back() const
 	{
 		JPH_ASSERT(mSize > 0);
 		return mElements[mSize - 1];
 	}
 
-	inline T &				back()
+	inline T& back()
 	{
 		JPH_ASSERT(mSize > 0);
 		return mElements[mSize - 1];
 	}
 
 	/// Assignment operator
-	Array<T, Allocator> &	operator = (const Array<T, Allocator> &inRHS)
+	Array<T, Allocator>& operator = (const Array<T, Allocator>& inRHS)
 	{
-		if (static_cast<const void *>(this) != static_cast<const void *>(&inRHS))
+		if (static_cast<const void*>(this) != static_cast<const void*>(&inRHS))
 			assign(inRHS.begin(), inRHS.end());
 
 		return *this;
 	}
 
 	/// Assignment move operator
-	Array<T, Allocator> &	operator = (Array<T, Allocator> &&inRHS) noexcept
+	Array<T, Allocator>& operator = (Array<T, Allocator>&& inRHS) noexcept
 	{
-		if (static_cast<const void *>(this) != static_cast<const void *>(&inRHS))
+		if (static_cast<const void*>(this) != static_cast<const void*>(&inRHS))
 		{
 			destroy();
 
@@ -629,7 +628,7 @@ public:
 	}
 
 	/// Assignment operator
-	Array<T, Allocator> &	operator = (std::initializer_list<T> inRHS)
+	Array<T, Allocator>& operator = (std::initializer_list<T> inRHS)
 	{
 		assign(inRHS);
 
@@ -637,7 +636,7 @@ public:
 	}
 
 	/// Comparing arrays
-	bool					operator == (const Array<T, Allocator> &inRHS) const
+	bool					operator == (const Array<T, Allocator>& inRHS) const
 	{
 		if (mSize != inRHS.mSize)
 			return false;
@@ -647,7 +646,7 @@ public:
 		return true;
 	}
 
-	bool					operator != (const Array<T, Allocator> &inRHS) const
+	bool					operator != (const Array<T, Allocator>& inRHS) const
 	{
 		if (mSize != inRHS.mSize)
 			return true;
@@ -661,10 +660,10 @@ public:
 	uint64					GetHash() const
 	{
 		// Hash length first
-		uint64 ret = Hash<uint32> { } (uint32(size()));
+		uint64 ret = Hash<uint32>{} (uint32(size()));
 
 		// Then hash elements
-		for (const T *element = mElements, *element_end = mElements + mSize; element < element_end; ++element)
+		for (const T* element = mElements, *element_end = mElements + mSize; element < element_end; ++element)
 			HashCombine(ret, *element);
 
 		return ret;
@@ -673,7 +672,7 @@ public:
 private:
 	size_type				mSize = 0;
 	size_type				mCapacity = 0;
-	T *						mElements = nullptr;
+	T* mElements = nullptr;
 };
 
 JPH_NAMESPACE_END
@@ -687,7 +686,7 @@ namespace std
 	template <class T, class Allocator>
 	struct hash<JPH::Array<T, Allocator>>
 	{
-		size_t operator () (const JPH::Array<T, Allocator> &inRHS) const
+		size_t operator () (const JPH::Array<T, Allocator>& inRHS) const
 		{
 			return std::size_t(inRHS.GetHash());
 		}

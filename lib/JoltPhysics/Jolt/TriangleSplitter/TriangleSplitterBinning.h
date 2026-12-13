@@ -14,16 +14,16 @@ class JPH_EXPORT TriangleSplitterBinning : public TriangleSplitter
 {
 public:
 	/// Constructor
-							TriangleSplitterBinning(const VertexList &inVertices, const IndexedTriangleList &inTriangles, uint inMinNumBins = 8, uint inMaxNumBins = 128, uint inNumTrianglesPerBin = 6);
+	TriangleSplitterBinning(const VertexList& inVertices, const IndexedTriangleList& inTriangles, uint inMinNumBins = 8, uint inMaxNumBins = 128, uint inNumTrianglesPerBin = 6);
 
 	// See TriangleSplitter::GetStats
-	virtual void			GetStats(Stats &outStats) const override
+	virtual void			GetStats(Stats& outStats) const override
 	{
 		outStats.mSplitterName = "TriangleSplitterBinning";
 	}
 
 	// See TriangleSplitter::Split
-	virtual bool			Split(const Range &inTriangles, Range &outLeft, Range &outRight) override;
+	virtual bool			Split(const Range& inTriangles, Range& outLeft, Range& outRight) override;
 
 private:
 	// Configuration

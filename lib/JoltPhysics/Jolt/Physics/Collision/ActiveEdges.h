@@ -107,7 +107,7 @@ namespace ActiveEdges
 		}
 
 		// If this edge is active, use the provided normal instead of the triangle normal
-		return (inActiveEdges & colliding_edge) != 0? inNormal : inTriangleNormal;
+		return (inActiveEdges & colliding_edge) != 0 ? inNormal : inTriangleNormal;
 	}
 }
 

@@ -27,7 +27,7 @@ RMat44 Body::GetInverseCenterOfMassTransform() const
 	return RMat44::sInverseRotationTranslation(mRotation, mPosition);
 }
 
-inline bool Body::sFindCollidingPairsCanCollide(const Body &inBody1, const Body &inBody2)
+inline bool Body::sFindCollidingPairsCanCollide(const Body& inBody1, const Body& inBody2)
 {
 	// First body should never be a soft body
 	JPH_ASSERT(!inBody1.IsSoftBody());
@@ -111,7 +111,7 @@ void Body::SubRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
 	}
 }
 
-Vec3 Body::GetWorldSpaceSurfaceNormal(const SubShapeID &inSubShapeID, RVec3Arg inPosition) const
+Vec3 Body::GetWorldSpaceSurfaceNormal(const SubShapeID& inSubShapeID, RVec3Arg inPosition) const
 {
 	RMat44 inv_com = GetInverseCenterOfMassTransform();
 	return inv_com.Multiply3x3Transposed(mShape->GetSurfaceNormal(inSubShapeID, Vec3(inv_com * inPosition))).Normalized();
@@ -153,7 +153,7 @@ void Body::AddAngularImpulse(Vec3Arg inAngularImpulse)
 	SetAngularVelocityClamped(mMotionProperties->GetAngularVelocity() + mMotionProperties->MultiplyWorldSpaceInverseInertiaByVector(mRotation, inAngularImpulse));
 }
 
-void Body::GetSleepTestPoints(RVec3 *outPoints) const
+void Body::GetSleepTestPoints(RVec3* outPoints) const
 {
 	JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::Read));
 

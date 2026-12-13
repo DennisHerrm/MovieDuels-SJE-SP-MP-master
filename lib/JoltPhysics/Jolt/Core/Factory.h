@@ -15,34 +15,34 @@ class JPH_EXPORT Factory
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Create an object
-	void *						CreateObject(const char *inName);
+		/// Create an object
+		void* CreateObject(const char* inName);
 
 	/// Find type info for a specific class by name
-	const RTTI *				Find(const char *inName);
+	const RTTI* Find(const char* inName);
 
 	/// Find type info for a specific class by hash
-	const RTTI *				Find(uint32 inHash);
+	const RTTI* Find(uint32 inHash);
 
 	/// Register an object with the factory. Returns false on failure.
-	bool						Register(const RTTI *inRTTI);
+	bool						Register(const RTTI* inRTTI);
 
 	/// Register a list of objects with the factory. Returns false on failure.
-	bool						Register(const RTTI **inRTTIs, uint inNumber);
+	bool						Register(const RTTI** inRTTIs, uint inNumber);
 
 	/// Unregisters all types
 	void						Clear();
 
 	/// Get all registered classes
-	Array<const RTTI *>			GetAllClasses() const;
+	Array<const RTTI*>			GetAllClasses() const;
 
 	/// Singleton factory instance
-	static Factory *			sInstance;
+	static Factory* sInstance;
 
 private:
-	using ClassNameMap = UnorderedMap<string_view, const RTTI *>;
+	using ClassNameMap = UnorderedMap<string_view, const RTTI*>;
 
-	using ClassHashMap = UnorderedMap<uint32, const RTTI *>;
+	using ClassHashMap = UnorderedMap<uint32, const RTTI*>;
 
 	/// Map of class names to type info
 	ClassNameMap				mClassNameMap;

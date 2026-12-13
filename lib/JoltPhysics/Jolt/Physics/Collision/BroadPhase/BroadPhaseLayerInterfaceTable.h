@@ -16,7 +16,7 @@ class BroadPhaseLayerInterfaceTable : public BroadPhaseLayerInterface
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-							BroadPhaseLayerInterfaceTable(uint inNumObjectLayers, uint inNumBroadPhaseLayers) :
+		BroadPhaseLayerInterfaceTable(uint inNumObjectLayers, uint inNumBroadPhaseLayers) :
 		mNumBroadPhaseLayers(inNumBroadPhaseLayers)
 	{
 		mObjectToBroadPhase.resize(inNumObjectLayers, BroadPhaseLayer(0));
@@ -42,12 +42,12 @@ public:
 	}
 
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	void					SetBroadPhaseLayerName(BroadPhaseLayer inLayer, const char *inName)
+	void					SetBroadPhaseLayerName(BroadPhaseLayer inLayer, const char* inName)
 	{
 		mBroadPhaseLayerNames[(BroadPhaseLayer::Type)inLayer] = inName;
 	}
 
-	virtual const char *	GetBroadPhaseLayerName(BroadPhaseLayer inLayer) const override
+	virtual const char* GetBroadPhaseLayerName(BroadPhaseLayer inLayer) const override
 	{
 		return mBroadPhaseLayerNames[(BroadPhaseLayer::Type)inLayer];
 	}
@@ -57,7 +57,7 @@ private:
 	uint					mNumBroadPhaseLayers;
 	Array<BroadPhaseLayer>	mObjectToBroadPhase;
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	Array<const char *>		mBroadPhaseLayerNames;
+	Array<const char*>		mBroadPhaseLayerNames;
 #endif // JPH_EXTERNAL_PROFILE || JPH_PROFILE_ENABLED
 };
 

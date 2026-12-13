@@ -29,16 +29,15 @@ DVec3::DVec3(Vec3Arg inRHS)
 	mF64[0] = (double)inRHS.GetX();
 	mF64[1] = (double)inRHS.GetY();
 	mF64[2] = (double)inRHS.GetZ();
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 }
 
 DVec3::DVec3(Vec4Arg inRHS) :
 	DVec3(Vec3(inRHS))
-{
-}
+{}
 
 DVec3::DVec3(double inX, double inY, double inZ)
 {
@@ -59,13 +58,13 @@ DVec3::DVec3(double inX, double inY, double inZ)
 	mF64[0] = inX;
 	mF64[1] = inY;
 	mF64[2] = inZ;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 }
 
-DVec3::DVec3(const Double3 &inV)
+DVec3::DVec3(const Double3& inV)
 {
 #if defined(JPH_USE_AVX)
 	Type x = _mm256_castpd128_pd256(_mm_load_sd(&inV.x));
@@ -86,9 +85,9 @@ DVec3::DVec3(const Double3 &inV)
 	mF64[0] = inV.x;
 	mF64[1] = inV.y;
 	mF64[2] = inV.z;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 }
 
@@ -96,7 +95,7 @@ void DVec3::CheckW() const
 {
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
 	// Avoid asserts when both components are NaN
-	JPH_ASSERT(reinterpret_cast<const uint64 *>(mF64)[2] == reinterpret_cast<const uint64 *>(mF64)[3]);
+	JPH_ASSERT(reinterpret_cast<const uint64*>(mF64)[2] == reinterpret_cast<const uint64*>(mF64)[3]);
 #endif // JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
 }
 
@@ -104,32 +103,32 @@ void DVec3::CheckW() const
 DVec3::Type DVec3::sFixW(TypeArg inValue)
 {
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-	#if defined(JPH_USE_AVX)
-		return _mm256_shuffle_pd(inValue, inValue, 2);
-	#elif defined(JPH_USE_SSE)
-		Type value;
-		value.mLow = inValue.mLow;
-		value.mHigh = _mm_shuffle_pd(inValue.mHigh, inValue.mHigh, 0);
-		return value;
-	#elif defined(JPH_USE_NEON)
-		Type value;
-		value.val[0] = inValue.val[0];
-		value.val[1] = vdupq_laneq_f64(inValue.val[1], 0);
-		return value;
-	#elif defined(JPH_USE_RVV)
-		Type value;
-		const vfloat64m2_t buffer = __riscv_vle64_v_f64m2(inValue.mData, 3);
-		__riscv_vse64_v_f64m2(value.mData, buffer, 3);
-		value.mData[3] = value.mData[2];
-		return value;
-	#else
-		Type value;
-		value.mData[0] = inValue.mData[0];
-		value.mData[1] = inValue.mData[1];
-		value.mData[2] = inValue.mData[2];
-		value.mData[3] = inValue.mData[2];
-		return value;
-	#endif
+#if defined(JPH_USE_AVX)
+	return _mm256_shuffle_pd(inValue, inValue, 2);
+#elif defined(JPH_USE_SSE)
+	Type value;
+	value.mLow = inValue.mLow;
+	value.mHigh = _mm_shuffle_pd(inValue.mHigh, inValue.mHigh, 0);
+	return value;
+#elif defined(JPH_USE_NEON)
+	Type value;
+	value.val[0] = inValue.val[0];
+	value.val[1] = vdupq_laneq_f64(inValue.val[1], 0);
+	return value;
+#elif defined(JPH_USE_RVV)
+	Type value;
+	const vfloat64m2_t buffer = __riscv_vle64_v_f64m2(inValue.mData, 3);
+	__riscv_vse64_v_f64m2(value.mData, buffer, 3);
+	value.mData[3] = value.mData[2];
+	return value;
+#else
+	Type value;
+	value.mData[0] = inValue.mData[0];
+	value.mData[1] = inValue.mData[1];
+	value.mData[2] = inValue.mData[2];
+	value.mData[3] = inValue.mData[2];
+	return value;
+#endif
 #else
 	return inValue;
 #endif // JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
@@ -185,7 +184,7 @@ DVec3 DVec3::sNaN()
 	return sReplicate(numeric_limits<double>::quiet_NaN());
 }
 
-DVec3 DVec3::sLoadDouble3Unsafe(const Double3 &inV)
+DVec3 DVec3::sLoadDouble3Unsafe(const Double3& inV)
 {
 #if defined(JPH_USE_AVX)
 	Type v = _mm256_loadu_pd(&inV.x);
@@ -205,7 +204,7 @@ DVec3 DVec3::sLoadDouble3Unsafe(const Double3 &inV)
 	return sFixW(v);
 }
 
-void DVec3::StoreDouble3(Double3 *outV) const
+void DVec3::StoreDouble3(Double3* outV) const
 {
 #if defined(JPH_USE_AVX)
 	_mm_storeu_pd(&outV->x, _mm256_castpd256_pd128(mValue));
@@ -264,8 +263,8 @@ DVec3 DVec3::sMin(DVec3Arg inV1, DVec3Arg inV2)
 	return res;
 #else
 	return DVec3(min(inV1.mF64[0], inV2.mF64[0]),
-				 min(inV1.mF64[1], inV2.mF64[1]),
-				 min(inV1.mF64[2], inV2.mF64[2]));
+		min(inV1.mF64[1], inV2.mF64[1]),
+		min(inV1.mF64[2], inV2.mF64[2]));
 #endif
 }
 
@@ -286,8 +285,8 @@ DVec3 DVec3::sMax(DVec3Arg inV1, DVec3Arg inV2)
 	return res;
 #else
 	return DVec3(max(inV1.mF64[0], inV2.mF64[0]),
-				 max(inV1.mF64[1], inV2.mF64[1]),
-				 max(inV1.mF64[2], inV2.mF64[2]));
+		max(inV1.mF64[1], inV2.mF64[1]),
+		max(inV1.mF64[2], inV2.mF64[2]));
 #endif
 }
 
@@ -314,9 +313,9 @@ DVec3 DVec3::sEquals(DVec3Arg inV1, DVec3Arg inV2)
 	__riscv_vse64_v_f64m2(res.mF64, merged, 3);
 	return res;
 #else
-	return DVec3(inV1.mF64[0] == inV2.mF64[0]? cTrue : cFalse,
-				 inV1.mF64[1] == inV2.mF64[1]? cTrue : cFalse,
-				 inV1.mF64[2] == inV2.mF64[2]? cTrue : cFalse);
+	return DVec3(inV1.mF64[0] == inV2.mF64[0] ? cTrue : cFalse,
+		inV1.mF64[1] == inV2.mF64[1] ? cTrue : cFalse,
+		inV1.mF64[2] == inV2.mF64[2] ? cTrue : cFalse);
 #endif
 }
 
@@ -338,9 +337,9 @@ DVec3 DVec3::sLess(DVec3Arg inV1, DVec3Arg inV2)
 	__riscv_vse64_v_f64m2(res.mF64, merged, 3);
 	return res;
 #else
-	return DVec3(inV1.mF64[0] < inV2.mF64[0]? cTrue : cFalse,
-				 inV1.mF64[1] < inV2.mF64[1]? cTrue : cFalse,
-				 inV1.mF64[2] < inV2.mF64[2]? cTrue : cFalse);
+	return DVec3(inV1.mF64[0] < inV2.mF64[0] ? cTrue : cFalse,
+		inV1.mF64[1] < inV2.mF64[1] ? cTrue : cFalse,
+		inV1.mF64[2] < inV2.mF64[2] ? cTrue : cFalse);
 #endif
 }
 
@@ -362,9 +361,9 @@ DVec3 DVec3::sLessOrEqual(DVec3Arg inV1, DVec3Arg inV2)
 	__riscv_vse64_v_f64m2(res.mF64, merged, 3);
 	return res;
 #else
-	return DVec3(inV1.mF64[0] <= inV2.mF64[0]? cTrue : cFalse,
-				 inV1.mF64[1] <= inV2.mF64[1]? cTrue : cFalse,
-				 inV1.mF64[2] <= inV2.mF64[2]? cTrue : cFalse);
+	return DVec3(inV1.mF64[0] <= inV2.mF64[0] ? cTrue : cFalse,
+		inV1.mF64[1] <= inV2.mF64[1] ? cTrue : cFalse,
+		inV1.mF64[2] <= inV2.mF64[2] ? cTrue : cFalse);
 #endif
 }
 
@@ -386,9 +385,9 @@ DVec3 DVec3::sGreater(DVec3Arg inV1, DVec3Arg inV2)
 	__riscv_vse64_v_f64m2(res.mF64, merged, 3);
 	return res;
 #else
-	return DVec3(inV1.mF64[0] > inV2.mF64[0]? cTrue : cFalse,
-				 inV1.mF64[1] > inV2.mF64[1]? cTrue : cFalse,
-				 inV1.mF64[2] > inV2.mF64[2]? cTrue : cFalse);
+	return DVec3(inV1.mF64[0] > inV2.mF64[0] ? cTrue : cFalse,
+		inV1.mF64[1] > inV2.mF64[1] ? cTrue : cFalse,
+		inV1.mF64[2] > inV2.mF64[2] ? cTrue : cFalse);
 #endif
 }
 
@@ -410,30 +409,30 @@ DVec3 DVec3::sGreaterOrEqual(DVec3Arg inV1, DVec3Arg inV2)
 	__riscv_vse64_v_f64m2(res.mF64, merged, 3);
 	return res;
 #else
-	return DVec3(inV1.mF64[0] >= inV2.mF64[0]? cTrue : cFalse,
-				 inV1.mF64[1] >= inV2.mF64[1]? cTrue : cFalse,
-				 inV1.mF64[2] >= inV2.mF64[2]? cTrue : cFalse);
+	return DVec3(inV1.mF64[0] >= inV2.mF64[0] ? cTrue : cFalse,
+		inV1.mF64[1] >= inV2.mF64[1] ? cTrue : cFalse,
+		inV1.mF64[2] >= inV2.mF64[2] ? cTrue : cFalse);
 #endif
 }
 
 DVec3 DVec3::sFusedMultiplyAdd(DVec3Arg inMul1, DVec3Arg inMul2, DVec3Arg inAdd)
 {
 #ifdef JPH_USE_FMADD
-	#ifdef JPH_USE_AVX
-		return _mm256_fmadd_pd(inMul1.mValue, inMul2.mValue, inAdd.mValue);
-	#elif defined(JPH_USE_NEON)
-		return DVec3({ vfmaq_f64(inAdd.mValue.val[0], inMul1.mValue.val[0], inMul2.mValue.val[0]), vfmaq_f64(inAdd.mValue.val[1], inMul1.mValue.val[1], inMul2.mValue.val[1]) });
-	#elif defined(JPH_USE_RVV)
-		DVec3 res;
-		const vfloat64m2_t v1 = __riscv_vle64_v_f64m2(inMul1.mF64, 3);
-		const vfloat64m2_t v2 = __riscv_vle64_v_f64m2(inMul2.mF64, 3);
-		const vfloat64m2_t rvv_add = __riscv_vle64_v_f64m2(inAdd.mF64, 3);
-		const vfloat64m2_t fmadd = __riscv_vfmacc_vv_f64m2(rvv_add, v1, v2, 3);
-		__riscv_vse64_v_f64m2(res.mF64, fmadd, 3);
-		return res;
-	#else
-		return inMul1 * inMul2 + inAdd;
-	#endif
+#ifdef JPH_USE_AVX
+	return _mm256_fmadd_pd(inMul1.mValue, inMul2.mValue, inAdd.mValue);
+#elif defined(JPH_USE_NEON)
+	return DVec3({ vfmaq_f64(inAdd.mValue.val[0], inMul1.mValue.val[0], inMul2.mValue.val[0]), vfmaq_f64(inAdd.mValue.val[1], inMul1.mValue.val[1], inMul2.mValue.val[1]) });
+#elif defined(JPH_USE_RVV)
+	DVec3 res;
+	const vfloat64m2_t v1 = __riscv_vle64_v_f64m2(inMul1.mF64, 3);
+	const vfloat64m2_t v2 = __riscv_vle64_v_f64m2(inMul2.mF64, 3);
+	const vfloat64m2_t rvv_add = __riscv_vle64_v_f64m2(inAdd.mF64, 3);
+	const vfloat64m2_t fmadd = __riscv_vfmacc_vv_f64m2(rvv_add, v1, v2, 3);
+	__riscv_vse64_v_f64m2(res.mF64, fmadd, 3);
+	return res;
+#else
+	return inMul1 * inMul2 + inAdd;
+#endif
 #else
 	return inMul1 * inMul2 + inAdd;
 #endif
@@ -467,7 +466,7 @@ DVec3 DVec3::sSelect(DVec3Arg inNotSet, DVec3Arg inSet, DVec3Arg inControl)
 #else
 	DVec3 result;
 	for (int i = 0; i < 3; i++)
-		result.mF64[i] = (BitCast<uint64>(inControl.mF64[i]) & (uint64(1) << 63))? inSet.mF64[i] : inNotSet.mF64[i];
+		result.mF64[i] = (BitCast<uint64>(inControl.mF64[i]) & (uint64(1) << 63)) ? inSet.mF64[i] : inNotSet.mF64[i];
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
 	result.mF64[3] = result.mF64[2];
 #endif // JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
@@ -486,15 +485,15 @@ DVec3 DVec3::sOr(DVec3Arg inV1, DVec3Arg inV2)
 				   vreinterpretq_f64_u64(vorrq_u64(vreinterpretq_u64_f64(inV1.mValue.val[1]), vreinterpretq_u64_f64(inV2.mValue.val[1]))) });
 #elif defined(JPH_USE_RVV)
 	DVec3 or_result;
-	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV1.mF64), 3);
-	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV2.mF64), 3);
+	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV1.mF64), 3);
+	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV2.mF64), 3);
 	const vuint64m2_t res = __riscv_vor_vv_u64m2(v1, v2, 3);
-	__riscv_vse64_v_u64m2(reinterpret_cast<uint64 *>(or_result.mF64), res, 3);
+	__riscv_vse64_v_u64m2(reinterpret_cast<uint64*>(or_result.mF64), res, 3);
 	return or_result;
 #else
 	return DVec3(BitCast<double>(BitCast<uint64>(inV1.mF64[0]) | BitCast<uint64>(inV2.mF64[0])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[1]) | BitCast<uint64>(inV2.mF64[1])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[2]) | BitCast<uint64>(inV2.mF64[2])));
+		BitCast<double>(BitCast<uint64>(inV1.mF64[1]) | BitCast<uint64>(inV2.mF64[1])),
+		BitCast<double>(BitCast<uint64>(inV1.mF64[2]) | BitCast<uint64>(inV2.mF64[2])));
 #endif
 }
 
@@ -509,15 +508,15 @@ DVec3 DVec3::sXor(DVec3Arg inV1, DVec3Arg inV2)
 				   vreinterpretq_f64_u64(veorq_u64(vreinterpretq_u64_f64(inV1.mValue.val[1]), vreinterpretq_u64_f64(inV2.mValue.val[1]))) });
 #elif defined(JPH_USE_RVV)
 	DVec3 xor_result;
-	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV1.mF64), 3);
-	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV2.mF64), 3);
+	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV1.mF64), 3);
+	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV2.mF64), 3);
 	const vuint64m2_t res = __riscv_vxor_vv_u64m2(v1, v2, 3);
-	__riscv_vse64_v_u64m2(reinterpret_cast<uint64 *>(xor_result.mF64), res, 3);
+	__riscv_vse64_v_u64m2(reinterpret_cast<uint64*>(xor_result.mF64), res, 3);
 	return xor_result;
 #else
 	return DVec3(BitCast<double>(BitCast<uint64>(inV1.mF64[0]) ^ BitCast<uint64>(inV2.mF64[0])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[1]) ^ BitCast<uint64>(inV2.mF64[1])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[2]) ^ BitCast<uint64>(inV2.mF64[2])));
+		BitCast<double>(BitCast<uint64>(inV1.mF64[1]) ^ BitCast<uint64>(inV2.mF64[1])),
+		BitCast<double>(BitCast<uint64>(inV1.mF64[2]) ^ BitCast<uint64>(inV2.mF64[2])));
 #endif
 }
 
@@ -532,15 +531,15 @@ DVec3 DVec3::sAnd(DVec3Arg inV1, DVec3Arg inV2)
 				   vreinterpretq_f64_u64(vandq_u64(vreinterpretq_u64_f64(inV1.mValue.val[1]), vreinterpretq_u64_f64(inV2.mValue.val[1]))) });
 #elif defined(JPH_USE_RVV)
 	DVec3 and_result;
-	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV1.mF64), 3);
-	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64 *>(inV2.mF64), 3);
+	const vuint64m2_t v1 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV1.mF64), 3);
+	const vuint64m2_t v2 = __riscv_vle64_v_u64m2(reinterpret_cast<const uint64*>(inV2.mF64), 3);
 	const vuint64m2_t res = __riscv_vand_vv_u64m2(v1, v2, 3);
-	__riscv_vse64_v_u64m2(reinterpret_cast<uint64 *>(and_result.mF64), res, 3);
+	__riscv_vse64_v_u64m2(reinterpret_cast<uint64*>(and_result.mF64), res, 3);
 	return and_result;
 #else
 	return DVec3(BitCast<double>(BitCast<uint64>(inV1.mF64[0]) & BitCast<uint64>(inV2.mF64[0])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[1]) & BitCast<uint64>(inV2.mF64[1])),
-				 BitCast<double>(BitCast<uint64>(inV1.mF64[2]) & BitCast<uint64>(inV2.mF64[2])));
+		BitCast<double>(BitCast<uint64>(inV1.mF64[1]) & BitCast<uint64>(inV2.mF64[1])),
+		BitCast<double>(BitCast<uint64>(inV1.mF64[2]) & BitCast<uint64>(inV2.mF64[2])));
 #endif
 }
 
@@ -661,7 +660,7 @@ DVec3 DVec3::operator / (double inV2) const
 #endif
 }
 
-DVec3 &DVec3::operator *= (double inV2)
+DVec3& DVec3::operator *= (double inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_mul_pd(mValue, _mm256_set1_pd(inV2));
@@ -679,14 +678,14 @@ DVec3 &DVec3::operator *= (double inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] *= inV2;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
 
-DVec3 &DVec3::operator *= (DVec3Arg inV2)
+DVec3& DVec3::operator *= (DVec3Arg inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_mul_pd(mValue, inV2.mValue);
@@ -704,14 +703,14 @@ DVec3 &DVec3::operator *= (DVec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] *= inV2.mF64[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
 
-DVec3 &DVec3::operator /= (double inV2)
+DVec3& DVec3::operator /= (double inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_div_pd(mValue, _mm256_set1_pd(inV2));
@@ -730,9 +729,9 @@ DVec3 &DVec3::operator /= (double inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] /= inV2;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
@@ -778,7 +777,7 @@ DVec3 DVec3::operator + (DVec3Arg inV2) const
 #endif
 }
 
-DVec3 &DVec3::operator += (Vec3Arg inV2)
+DVec3& DVec3::operator += (Vec3Arg inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_add_pd(mValue, _mm256_cvtps_pd(inV2.mValue));
@@ -797,14 +796,14 @@ DVec3 &DVec3::operator += (Vec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] += inV2.mF32[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
 
-DVec3 &DVec3::operator += (DVec3Arg inV2)
+DVec3& DVec3::operator += (DVec3Arg inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_add_pd(mValue, inV2.mValue);
@@ -822,9 +821,9 @@ DVec3 &DVec3::operator += (DVec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] += inV2.mF64[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
@@ -837,33 +836,33 @@ DVec3 DVec3::operator - () const
 	__m128d zero = _mm_setzero_pd();
 	return DVec3({ _mm_sub_pd(zero, mValue.mLow), _mm_sub_pd(zero, mValue.mHigh) });
 #elif defined(JPH_USE_NEON)
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		float64x2_t zero = vdupq_n_f64(0);
-		return DVec3({ vsubq_f64(zero, mValue.val[0]), vsubq_f64(zero, mValue.val[1]) });
-	#else
-		return DVec3({ vnegq_f64(mValue.val[0]), vnegq_f64(mValue.val[1]) });
-	#endif
-#elif defined(JPH_USE_RVV)
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		DVec3 res;
-		const vfloat64m2_t rvv_zero = __riscv_vfmv_v_f_f64m2(0.0, 3);
-		const vfloat64m2_t v = __riscv_vle64_v_f64m2(mF64, 3);
-		const vfloat64m2_t rvv_neg = __riscv_vfsub_vv_f64m2(rvv_zero, v, 3);
-		__riscv_vse64_v_f64m2(res.mF64, rvv_neg, 3);
-		return res;
-	#else
-		DVec3 res;
-		const vfloat64m2_t v = __riscv_vle64_v_f64m2(mF64, 3);
-		const vfloat64m2_t rvv_neg = __riscv_vfsgnjn_vv_f64m2(v, v, 3);
-		__riscv_vse64_v_f64m2(res.mF64, rvv_neg, 3);
-		return res;
-	#endif
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	float64x2_t zero = vdupq_n_f64(0);
+	return DVec3({ vsubq_f64(zero, mValue.val[0]), vsubq_f64(zero, mValue.val[1]) });
 #else
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		return DVec3(0.0 - mF64[0], 0.0 - mF64[1], 0.0 - mF64[2]);
-	#else
-		return DVec3(-mF64[0], -mF64[1], -mF64[2]);
-	#endif
+	return DVec3({ vnegq_f64(mValue.val[0]), vnegq_f64(mValue.val[1]) });
+#endif
+#elif defined(JPH_USE_RVV)
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	DVec3 res;
+	const vfloat64m2_t rvv_zero = __riscv_vfmv_v_f_f64m2(0.0, 3);
+	const vfloat64m2_t v = __riscv_vle64_v_f64m2(mF64, 3);
+	const vfloat64m2_t rvv_neg = __riscv_vfsub_vv_f64m2(rvv_zero, v, 3);
+	__riscv_vse64_v_f64m2(res.mF64, rvv_neg, 3);
+	return res;
+#else
+	DVec3 res;
+	const vfloat64m2_t v = __riscv_vle64_v_f64m2(mF64, 3);
+	const vfloat64m2_t rvv_neg = __riscv_vfsgnjn_vv_f64m2(v, v, 3);
+	__riscv_vse64_v_f64m2(res.mF64, rvv_neg, 3);
+	return res;
+#endif
+#else
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	return DVec3(0.0 - mF64[0], 0.0 - mF64[1], 0.0 - mF64[2]);
+#else
+	return DVec3(-mF64[0], -mF64[1], -mF64[2]);
+#endif
 #endif
 }
 
@@ -908,7 +907,7 @@ DVec3 DVec3::operator - (DVec3Arg inV2) const
 #endif
 }
 
-DVec3 &DVec3::operator -= (Vec3Arg inV2)
+DVec3& DVec3::operator -= (Vec3Arg inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_sub_pd(mValue, _mm256_cvtps_pd(inV2.mValue));
@@ -927,14 +926,14 @@ DVec3 &DVec3::operator -= (Vec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] -= inV2.mF32[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
 
-DVec3 &DVec3::operator -= (DVec3Arg inV2)
+DVec3& DVec3::operator -= (DVec3Arg inV2)
 {
 #if defined(JPH_USE_AVX)
 	mValue = _mm256_sub_pd(mValue, inV2.mValue);
@@ -952,9 +951,9 @@ DVec3 &DVec3::operator -= (DVec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF64[i] -= inV2.mF64[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF64[3] = mF64[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF64[3] = mF64[2];
+#endif
 #endif
 	return *this;
 }
@@ -1022,9 +1021,9 @@ DVec3 DVec3::Cross(DVec3Arg inV2) const
 	const vfloat64m2_t v0 = __riscv_vle64_v_f64m2(mF64, 3);
 	const vfloat64m2_t v1 = __riscv_vle64_v_f64m2(inV2.mF64, 3);
 	vfloat64m2_t t0 = __riscv_vrgather_vv_f64m2(v1, gather_indices, 3);
-	t0 =  __riscv_vfmul_vv_f64m2(t0, v0, 3);
+	t0 = __riscv_vfmul_vv_f64m2(t0, v0, 3);
 	vfloat64m2_t t1 = __riscv_vrgather_vv_f64m2(v0, gather_indices, 3);
-	t1 =  __riscv_vfmul_vv_f64m2(t1, v1, 3);
+	t1 = __riscv_vfmul_vv_f64m2(t1, v1, 3);
 	const vfloat64m2_t sub = __riscv_vfsub_vv_f64m2(t0, t1, 3);
 	const vfloat64m2_t cross = __riscv_vrgather_vv_f64m2(sub, gather_indices, 3);
 
@@ -1033,8 +1032,8 @@ DVec3 DVec3::Cross(DVec3Arg inV2) const
 	return cross_result;
 #else
 	return DVec3(mF64[1] * inV2.mF64[2] - mF64[2] * inV2.mF64[1],
-				 mF64[2] * inV2.mF64[0] - mF64[0] * inV2.mF64[2],
-				 mF64[0] * inV2.mF64[1] - mF64[1] * inV2.mF64[0]);
+		mF64[2] * inV2.mF64[0] - mF64[0] * inV2.mF64[2],
+		mF64[0] * inV2.mF64[1] - mF64[1] * inV2.mF64[0]);
 #endif
 }
 
@@ -1157,9 +1156,9 @@ DVec3 DVec3::GetSign() const
 	__riscv_vse64_v_f64m2(res.mF64, rvv_signs, 3);
 	return res;
 #else
-	return DVec3(std::signbit(mF64[0])? -1.0 : 1.0,
-				 std::signbit(mF64[1])? -1.0 : 1.0,
-				 std::signbit(mF64[2])? -1.0 : 1.0);
+	return DVec3(std::signbit(mF64[0]) ? -1.0 : 1.0,
+		std::signbit(mF64[1]) ? -1.0 : 1.0,
+		std::signbit(mF64[2]) ? -1.0 : 1.0);
 #endif
 }
 
@@ -1250,9 +1249,9 @@ DVec3 DVec3::PrepareRoundToInf() const
 	uint64 uy = BitCast<uint64>(mF64[1]);
 	uint64 uz = BitCast<uint64>(mF64[2]);
 
-	double x = BitCast<double>((ux & cDoubleToFloatMantissaLoss) == 0? ux : (ux | cDoubleToFloatMantissaLoss));
-	double y = BitCast<double>((uy & cDoubleToFloatMantissaLoss) == 0? uy : (uy | cDoubleToFloatMantissaLoss));
-	double z = BitCast<double>((uz & cDoubleToFloatMantissaLoss) == 0? uz : (uz | cDoubleToFloatMantissaLoss));
+	double x = BitCast<double>((ux & cDoubleToFloatMantissaLoss) == 0 ? ux : (ux | cDoubleToFloatMantissaLoss));
+	double y = BitCast<double>((uy & cDoubleToFloatMantissaLoss) == 0 ? uy : (uy | cDoubleToFloatMantissaLoss));
+	double z = BitCast<double>((uz & cDoubleToFloatMantissaLoss) == 0 ? uz : (uz | cDoubleToFloatMantissaLoss));
 
 	return DVec3(x, y, z);
 #endif

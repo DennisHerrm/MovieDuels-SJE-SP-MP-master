@@ -17,10 +17,10 @@ class JPH_EXPORT FixedConstraintSettings final : public TwoBodyConstraintSetting
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// This determines in which space the constraint is setup, all properties below should be in the specified space
 	EConstraintSpace			mSpace = EConstraintSpace::WorldSpace;
@@ -40,7 +40,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A fixed constraint welds two bodies together removing all degrees of freedom between them.
@@ -50,31 +50,31 @@ class JPH_EXPORT FixedConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-								FixedConstraint(Body &inBody1, Body &inBody2, const FixedConstraintSettings &inSettings);
+		/// Constructor
+		FixedConstraint(Body& inBody1, Body& inBody2, const FixedConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override									{ return EConstraintSubType::Fixed; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::Fixed; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override;
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
-	virtual Mat44				GetConstraintToBody1Matrix() const override					{ return Mat44::sTranslation(mLocalSpacePosition1); }
-	virtual Mat44				GetConstraintToBody2Matrix() const override					{ return Mat44::sRotationTranslation(mInvInitialOrientation, mLocalSpacePosition2); }
+	virtual Mat44				GetConstraintToBody1Matrix() const override { return Mat44::sTranslation(mLocalSpacePosition1); }
+	virtual Mat44				GetConstraintToBody2Matrix() const override { return Mat44::sRotationTranslation(mInvInitialOrientation, mLocalSpacePosition2); }
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline Vec3					GetTotalLambdaPosition() const								{ return mPointConstraintPart.GetTotalLambda(); }
-	inline Vec3					GetTotalLambdaRotation() const								{ return mRotationConstraintPart.GetTotalLambda(); }
+	inline Vec3					GetTotalLambdaPosition() const { return mPointConstraintPart.GetTotalLambda(); }
+	inline Vec3					GetTotalLambdaRotation() const { return mRotationConstraintPart.GetTotalLambda(); }
 
 private:
 	// CONFIGURATION PROPERTIES FOLLOW

@@ -28,8 +28,8 @@ class PhysicsUpdateContext : public NonCopyable
 {
 public:
 	/// Destructor
-	explicit				PhysicsUpdateContext(TempAllocator &inTempAllocator);
-							~PhysicsUpdateContext();
+	explicit				PhysicsUpdateContext(TempAllocator& inTempAllocator);
+	~PhysicsUpdateContext();
 
 	static constexpr int	cMaxConcurrency = 32;									///< Maximum supported amount of concurrent jobs
 
@@ -39,10 +39,10 @@ public:
 
 	struct BodyPairQueue
 	{
-		atomic<uint32>		mWriteIdx { 0 };										///< Next index to write in mBodyPair array (need to add thread index * mMaxBodyPairsPerQueue and modulo mMaxBodyPairsPerQueue)
+		atomic<uint32>		mWriteIdx{ 0 };										///< Next index to write in mBodyPair array (need to add thread index * mMaxBodyPairsPerQueue and modulo mMaxBodyPairsPerQueue)
 		uint8				mPadding1[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Moved to own cache line to avoid conflicts with consumer jobs
 
-		atomic<uint32>		mReadIdx { 0 };											///< Next index to read in mBodyPair array (need to add thread index * mMaxBodyPairsPerQueue and modulo mMaxBodyPairsPerQueue)
+		atomic<uint32>		mReadIdx{ 0 };											///< Next index to read in mBodyPair array (need to add thread index * mMaxBodyPairsPerQueue and modulo mMaxBodyPairsPerQueue)
 		uint8				mPadding2[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Moved to own cache line to avoid conflicts with producer/consumer jobs
 	};
 
@@ -54,10 +54,10 @@ public:
 	/// Structure that contains data needed for each collision step.
 	struct Step
 	{
-							Step() = default;
-							Step(const Step &)										{ JPH_ASSERT(false); } // vector needs a copy constructor, but we're never going to call it
+		Step() = default;
+		Step(const Step&) { JPH_ASSERT(false); } // vector needs a copy constructor, but we're never going to call it
 
-		PhysicsUpdateContext *mContext;												///< The physics update context
+		PhysicsUpdateContext* mContext;												///< The physics update context
 
 		bool				mIsFirst;												///< If this is the first step
 		bool				mIsLast;												///< If this is the last step
@@ -66,22 +66,22 @@ public:
 
 		uint32				mNumActiveBodiesAtStepStart;							///< Number of bodies that were active at the start of the physics update step. Only these bodies will receive gravity (they are the first N in the active body list).
 
-		atomic<uint32>		mDetermineActiveConstraintReadIdx { 0 };				///< Next constraint for determine active constraints
+		atomic<uint32>		mDetermineActiveConstraintReadIdx{ 0 };				///< Next constraint for determine active constraints
 		uint8				mPadding1[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
-		atomic<uint32>		mNumActiveConstraints { 0 };							///< Number of constraints in the mActiveConstraints array
+		atomic<uint32>		mNumActiveConstraints{ 0 };							///< Number of constraints in the mActiveConstraints array
 		uint8				mPadding2[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
-		atomic<uint32>		mSetupVelocityConstraintsReadIdx { 0 };					///< Next constraint for setting up velocity constraints
+		atomic<uint32>		mSetupVelocityConstraintsReadIdx{ 0 };					///< Next constraint for setting up velocity constraints
 		uint8				mPadding3[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
-		atomic<uint32>		mStepListenerReadIdx { 0 };								///< Next step listener to call
+		atomic<uint32>		mStepListenerReadIdx{ 0 };								///< Next step listener to call
 		uint8				mPadding4[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
-		atomic<uint32>		mApplyGravityReadIdx { 0 };								///< Next body to apply gravity to
+		atomic<uint32>		mApplyGravityReadIdx{ 0 };								///< Next body to apply gravity to
 		uint8				mPadding5[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
-		atomic<uint32>		mActiveBodyReadIdx { 0 };								///< Index of fist active body that has not yet been processed by the broadphase
+		atomic<uint32>		mActiveBodyReadIdx{ 0 };								///< Index of fist active body that has not yet been processed by the broadphase
 		uint8				mPadding6[JPH_CACHE_LINE_SIZE - sizeof(atomic<uint32>)];///< Padding to avoid sharing cache line with the next atomic
 
 		BodyPairQueues		mBodyPairQueues;										///< Queues in which to put body pairs that need to be tested by the narrowphase
@@ -90,16 +90,16 @@ public:
 
 		atomic<JobMask>		mActiveFindCollisionJobs;								///< A bitmask that indicates which jobs are still active
 
-		atomic<uint>		mNumBodyPairs { 0 };									///< The number of body pairs found in this step (used to size the contact cache in the next step)
-		atomic<uint>		mNumManifolds { 0 };									///< The number of manifolds found in this step (used to size the contact cache in the next step)
+		atomic<uint>		mNumBodyPairs{ 0 };									///< The number of body pairs found in this step (used to size the contact cache in the next step)
+		atomic<uint>		mNumManifolds{ 0 };									///< The number of manifolds found in this step (used to size the contact cache in the next step)
 
-		atomic<uint32>		mSolveVelocityConstraintsNextIsland { 0 };				///< Next island that needs to be processed for the solve velocity constraints step (doesn't need own cache line since position jobs don't run at same time)
-		atomic<uint32>		mSolvePositionConstraintsNextIsland { 0 };				///< Next island that needs to be processed for the solve position constraints step (doesn't need own cache line since velocity jobs don't run at same time)
+		atomic<uint32>		mSolveVelocityConstraintsNextIsland{ 0 };				///< Next island that needs to be processed for the solve velocity constraints step (doesn't need own cache line since position jobs don't run at same time)
+		atomic<uint32>		mSolvePositionConstraintsNextIsland{ 0 };				///< Next island that needs to be processed for the solve position constraints step (doesn't need own cache line since velocity jobs don't run at same time)
 
 		/// Contains the information needed to cast a body through the scene to do continuous collision detection
 		struct CCDBody
 		{
-							CCDBody(BodyID inBodyID1, Vec3Arg inDeltaPosition, float inLinearCastThresholdSq, float inMaxPenetration) : mDeltaPosition(inDeltaPosition), mBodyID1(inBodyID1), mLinearCastThresholdSq(inLinearCastThresholdSq), mMaxPenetration(inMaxPenetration) { }
+			CCDBody(BodyID inBodyID1, Vec3Arg inDeltaPosition, float inLinearCastThresholdSq, float inMaxPenetration) : mDeltaPosition(inDeltaPosition), mBodyID1(inBodyID1), mLinearCastThresholdSq(inLinearCastThresholdSq), mMaxPenetration(inMaxPenetration) {}
 
 			Vec3			mDeltaPosition;											///< Desired position step
 			Vec3			mContactNormal;											///< World space normal of closest hit (only valid if mFractionPlusSlop < 1)
@@ -113,12 +113,12 @@ public:
 			float			mMaxPenetration;										///< Maximum allowed penetration (determined by inner radius of shape)
 			ContactSettings	mContactSettings;										///< The contact settings for this contact
 		};
-		atomic<uint32>		mIntegrateVelocityReadIdx { 0 };						///< Next active body index to take when integrating velocities
-		CCDBody *			mCCDBodies = nullptr;									///< List of bodies that need to do continuous collision detection
+		atomic<uint32>		mIntegrateVelocityReadIdx{ 0 };						///< Next active body index to take when integrating velocities
+		CCDBody* mCCDBodies = nullptr;									///< List of bodies that need to do continuous collision detection
 		uint32				mCCDBodiesCapacity = 0;									///< Capacity of the mCCDBodies list
 		atomic<uint32>		mNumCCDBodies = 0;										///< Number of CCD bodies in mCCDBodies
-		atomic<uint32>		mNextCCDBody { 0 };										///< Next unprocessed body index in mCCDBodies
-		int *				mActiveBodyToCCDBody = nullptr;							///< A mapping between an index in BodyManager::mActiveBodies and the index in mCCDBodies
+		atomic<uint32>		mNextCCDBody{ 0 };										///< Next unprocessed body index in mCCDBodies
+		int* mActiveBodyToCCDBody = nullptr;							///< A mapping between an index in BodyManager::mActiveBodies and the index in mCCDBodies
 		uint32				mNumActiveBodyToCCDBody = 0;							///< Number of indices in mActiveBodyToCCDBody
 
 		// Jobs in order of execution (some run in parallel)
@@ -149,29 +149,29 @@ public:
 	using Steps = Array<Step, STLTempAllocator<Step>>;
 
 	/// Maximum amount of concurrent jobs on this machine
-	int						GetMaxConcurrency() const								{ const int max_concurrency = PhysicsUpdateContext::cMaxConcurrency; return min(max_concurrency, mJobSystem->GetMaxConcurrency()); } ///< Need to put max concurrency in temp var as min requires a reference
+	int						GetMaxConcurrency() const { const int max_concurrency = PhysicsUpdateContext::cMaxConcurrency; return min(max_concurrency, mJobSystem->GetMaxConcurrency()); } ///< Need to put max concurrency in temp var as min requires a reference
 
-	PhysicsSystem *			mPhysicsSystem;											///< The physics system we belong to
-	TempAllocator *			mTempAllocator;											///< Temporary allocator used during the update
-	JobSystem *				mJobSystem;												///< Job system that processes jobs
-	JobSystem::Barrier *	mBarrier;												///< Barrier used to wait for all physics jobs to complete
+	PhysicsSystem* mPhysicsSystem;											///< The physics system we belong to
+	TempAllocator* mTempAllocator;											///< Temporary allocator used during the update
+	JobSystem* mJobSystem;												///< Job system that processes jobs
+	JobSystem::Barrier* mBarrier;												///< Barrier used to wait for all physics jobs to complete
 
 	float					mStepDeltaTime;											///< Delta time for a simulation step (collision step)
 	float					mWarmStartImpulseRatio;									///< Ratio of this step delta time vs last step
-	atomic<uint32>			mErrors { 0 };											///< Errors that occurred during the update, actual type is EPhysicsUpdateError
+	atomic<uint32>			mErrors{ 0 };											///< Errors that occurred during the update, actual type is EPhysicsUpdateError
 
-	Constraint **			mActiveConstraints = nullptr;							///< Constraints that were active at the start of the physics update step (activating bodies can activate constraints and we need a consistent snapshot). Only these constraints will be resolved.
+	Constraint** mActiveConstraints = nullptr;							///< Constraints that were active at the start of the physics update step (activating bodies can activate constraints and we need a consistent snapshot). Only these constraints will be resolved.
 
-	BodyPair *				mBodyPairs = nullptr;									///< A list of body pairs found by the broadphase
+	BodyPair* mBodyPairs = nullptr;									///< A list of body pairs found by the broadphase
 
-	BodyManager *			mBodyManager;											///< Keeps track of all bodies in the simulation
-	IslandBuilder *			mIslandBuilder;											///< Keeps track of connected bodies and builds islands for multithreaded velocity/position update
+	BodyManager* mBodyManager;											///< Keeps track of all bodies in the simulation
+	IslandBuilder* mIslandBuilder;											///< Keeps track of connected bodies and builds islands for multithreaded velocity/position update
 
 	Steps					mSteps;
 
 	uint					mNumSoftBodies;											///< Number of active soft bodies in the simulation
-	SoftBodyUpdateContext *	mSoftBodyUpdateContexts = nullptr;						///< Contexts for updating soft bodies
-	atomic<uint>			mSoftBodyToCollide { 0 };								///< Next soft body to take when running SoftBodyCollide jobs
+	SoftBodyUpdateContext* mSoftBodyUpdateContexts = nullptr;						///< Contexts for updating soft bodies
+	atomic<uint>			mSoftBodyToCollide{ 0 };								///< Next soft body to take when running SoftBodyCollide jobs
 };
 /// @endcond
 

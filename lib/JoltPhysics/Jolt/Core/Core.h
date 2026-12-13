@@ -11,76 +11,76 @@
 
 // Always turn on asserts in Debug mode
 #if defined(JPH_DEBUG) && !defined(JPH_ENABLE_ASSERTS)
-	#define JPH_ENABLE_ASSERTS
+#define JPH_ENABLE_ASSERTS
 #endif
 
 // Default to 16-bits object layer
 #ifndef JPH_OBJECT_LAYER_BITS
-	#define JPH_OBJECT_LAYER_BITS 16
+#define JPH_OBJECT_LAYER_BITS 16
 #endif
 
 // Determine which features the library was compiled with
 #ifdef JPH_DOUBLE_PRECISION
-	#define JPH_VERSION_FEATURE_BIT_1 1
+#define JPH_VERSION_FEATURE_BIT_1 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_1 0
+#define JPH_VERSION_FEATURE_BIT_1 0
 #endif
 #ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-	#define JPH_VERSION_FEATURE_BIT_2 1
+#define JPH_VERSION_FEATURE_BIT_2 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_2 0
+#define JPH_VERSION_FEATURE_BIT_2 0
 #endif
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-	#define JPH_VERSION_FEATURE_BIT_3 1
+#define JPH_VERSION_FEATURE_BIT_3 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_3 0
+#define JPH_VERSION_FEATURE_BIT_3 0
 #endif
 #ifdef JPH_PROFILE_ENABLED
-	#define JPH_VERSION_FEATURE_BIT_4 1
+#define JPH_VERSION_FEATURE_BIT_4 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_4 0
+#define JPH_VERSION_FEATURE_BIT_4 0
 #endif
 #ifdef JPH_EXTERNAL_PROFILE
-	#define JPH_VERSION_FEATURE_BIT_5 1
+#define JPH_VERSION_FEATURE_BIT_5 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_5 0
+#define JPH_VERSION_FEATURE_BIT_5 0
 #endif
 #ifdef JPH_DEBUG_RENDERER
-	#define JPH_VERSION_FEATURE_BIT_6 1
+#define JPH_VERSION_FEATURE_BIT_6 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_6 0
+#define JPH_VERSION_FEATURE_BIT_6 0
 #endif
 #ifdef JPH_DISABLE_TEMP_ALLOCATOR
-	#define JPH_VERSION_FEATURE_BIT_7 1
+#define JPH_VERSION_FEATURE_BIT_7 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_7 0
+#define JPH_VERSION_FEATURE_BIT_7 0
 #endif
 #ifdef JPH_DISABLE_CUSTOM_ALLOCATOR
-	#define JPH_VERSION_FEATURE_BIT_8 1
+#define JPH_VERSION_FEATURE_BIT_8 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_8 0
+#define JPH_VERSION_FEATURE_BIT_8 0
 #endif
 #if JPH_OBJECT_LAYER_BITS == 16
-	#define JPH_VERSION_FEATURE_BIT_9 0
-	#define JPH_VERSION_FEATURE_BIT_10 0
+#define JPH_VERSION_FEATURE_BIT_9 0
+#define JPH_VERSION_FEATURE_BIT_10 0
 #elif JPH_OBJECT_LAYER_BITS == 32
-	#define JPH_VERSION_FEATURE_BIT_9 0
-	#define JPH_VERSION_FEATURE_BIT_10 1
+#define JPH_VERSION_FEATURE_BIT_9 0
+#define JPH_VERSION_FEATURE_BIT_10 1
 #elif JPH_OBJECT_LAYER_BITS == 64
-	#define JPH_VERSION_FEATURE_BIT_9 1
-	#define JPH_VERSION_FEATURE_BIT_10 0
+#define JPH_VERSION_FEATURE_BIT_9 1
+#define JPH_VERSION_FEATURE_BIT_10 0
 #else
-	#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
+#error Invalid value for JPH_OBJECT_LAYER_BITS. Must be 16, 32 or 64.
 #endif
 #ifdef JPH_ENABLE_ASSERTS
-	#define JPH_VERSION_FEATURE_BIT_11 1
+#define JPH_VERSION_FEATURE_BIT_11 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_11 0
+#define JPH_VERSION_FEATURE_BIT_11 0
 #endif
 #ifdef JPH_OBJECT_STREAM
-	#define JPH_VERSION_FEATURE_BIT_12 1
+#define JPH_VERSION_FEATURE_BIT_12 1
 #else
-	#define JPH_VERSION_FEATURE_BIT_12 0
+#define JPH_VERSION_FEATURE_BIT_12 0
 #endif
 #define JPH_VERSION_FEATURES (uint64(JPH_VERSION_FEATURE_BIT_1) | (JPH_VERSION_FEATURE_BIT_2 << 1) | (JPH_VERSION_FEATURE_BIT_3 << 2) | (JPH_VERSION_FEATURE_BIT_4 << 3) | (JPH_VERSION_FEATURE_BIT_5 << 4) | (JPH_VERSION_FEATURE_BIT_6 << 5) | (JPH_VERSION_FEATURE_BIT_7 << 6) | (JPH_VERSION_FEATURE_BIT_8 << 7) | (JPH_VERSION_FEATURE_BIT_9 << 8) | (JPH_VERSION_FEATURE_BIT_10 << 9) | (JPH_VERSION_FEATURE_BIT_11 << 10) | (JPH_VERSION_FEATURE_BIT_12 << 11))
 
@@ -91,223 +91,223 @@
 #if defined(JPH_PLATFORM_BLUE)
 	// Correct define already defined, this overrides everything else
 #elif defined(_WIN32) || defined(_WIN64)
-	#include <winapifamily.h>
-	#if WINAPI_FAMILY == WINAPI_FAMILY_APP
-		#define JPH_PLATFORM_WINDOWS_UWP // Building for Universal Windows Platform
-	#endif
-	#define JPH_PLATFORM_WINDOWS
+#include <winapifamily.h>
+#if WINAPI_FAMILY == WINAPI_FAMILY_APP
+#define JPH_PLATFORM_WINDOWS_UWP // Building for Universal Windows Platform
+#endif
+#define JPH_PLATFORM_WINDOWS
 #elif defined(__ANDROID__) // Android is linux too, so that's why we check it first
-	#define JPH_PLATFORM_ANDROID
+#define JPH_PLATFORM_ANDROID
 #elif defined(__linux__)
-	#define JPH_PLATFORM_LINUX
+#define JPH_PLATFORM_LINUX
 #elif defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
-	#define JPH_PLATFORM_BSD
+#define JPH_PLATFORM_BSD
 #elif defined(__APPLE__)
-	#include <TargetConditionals.h>
-	#if defined(TARGET_OS_IPHONE) && !TARGET_OS_IPHONE
-		#define JPH_PLATFORM_MACOS
-	#else
-		#define JPH_PLATFORM_IOS
-	#endif
+#include <TargetConditionals.h>
+#if defined(TARGET_OS_IPHONE) && !TARGET_OS_IPHONE
+#define JPH_PLATFORM_MACOS
+#else
+#define JPH_PLATFORM_IOS
+#endif
 #elif defined(__EMSCRIPTEN__)
-	#define JPH_PLATFORM_WASM
+#define JPH_PLATFORM_WASM
 #endif
 
 // Platform helper macros
 #ifdef JPH_PLATFORM_ANDROID
-	#define JPH_IF_NOT_ANDROID(x)
+#define JPH_IF_NOT_ANDROID(x)
 #else
-	#define JPH_IF_NOT_ANDROID(x) x
+#define JPH_IF_NOT_ANDROID(x) x
 #endif
 
 // Determine compiler
 #if defined(__clang__)
-	#define JPH_COMPILER_CLANG
+#define JPH_COMPILER_CLANG
 #elif defined(__GNUC__)
-	#define JPH_COMPILER_GCC
+#define JPH_COMPILER_GCC
 #elif defined(_MSC_VER)
-	#define JPH_COMPILER_MSVC
+#define JPH_COMPILER_MSVC
 #endif
 
 #if defined(__MINGW64__) || defined (__MINGW32__)
-	#define JPH_COMPILER_MINGW
+#define JPH_COMPILER_MINGW
 #endif
 
 // Detect CPU architecture
 #if defined(__aarch64__) || defined(_M_ARM64) || defined(__arm__) || defined(_M_ARM) || defined(_M_ARM64EC)
 	// ARM CPU architecture
-	#define JPH_CPU_ARM
-	#if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
-		#define JPH_CPU_ARCH_BITS 64
-		#define JPH_USE_NEON
-		#define JPH_VECTOR_ALIGNMENT 16
-		#define JPH_DVECTOR_ALIGNMENT 32
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-		#define JPH_VECTOR_ALIGNMENT 8 // 32-bit ARM does not support aligning on the stack on 16 byte boundaries
-		#define JPH_DVECTOR_ALIGNMENT 8
-	#endif
-	#ifndef JPH_CROSS_PLATFORM_DETERMINISTIC // FMA is not compatible with cross platform determinism
-		#if defined(__ARM_FEATURE_FMA) && !defined(JPH_USE_FMADD)
-			#define JPH_USE_FMADD
-		#endif
-	#endif
+#define JPH_CPU_ARM
+#if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#define JPH_CPU_ARCH_BITS 64
+#define JPH_USE_NEON
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 32
+#else
+#define JPH_CPU_ARCH_BITS 32
+#define JPH_VECTOR_ALIGNMENT 8 // 32-bit ARM does not support aligning on the stack on 16 byte boundaries
+#define JPH_DVECTOR_ALIGNMENT 8
+#endif
+#ifndef JPH_CROSS_PLATFORM_DETERMINISTIC // FMA is not compatible with cross platform determinism
+#if defined(__ARM_FEATURE_FMA) && !defined(JPH_USE_FMADD)
+#define JPH_USE_FMADD
+#endif
+#endif
 #elif defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 	// X86 CPU architecture
-	#define JPH_CPU_X86
-	#if defined(__x86_64__) || defined(_M_X64)
-		#define JPH_CPU_ARCH_BITS 64
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-	#endif
-	#define JPH_USE_SSE
-	#define JPH_VECTOR_ALIGNMENT 16
-	#define JPH_DVECTOR_ALIGNMENT 32
+#define JPH_CPU_X86
+#if defined(__x86_64__) || defined(_M_X64)
+#define JPH_CPU_ARCH_BITS 64
+#else
+#define JPH_CPU_ARCH_BITS 32
+#endif
+#define JPH_USE_SSE
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 32
 
-	// Detect enabled instruction sets
-	#if defined(__AVX512F__) && defined(__AVX512VL__) && defined(__AVX512DQ__) && !defined(JPH_USE_AVX512)
-		#define JPH_USE_AVX512
-	#endif
-	#if (defined(__AVX2__) || defined(JPH_USE_AVX512)) && !defined(JPH_USE_AVX2)
-		#define JPH_USE_AVX2
-	#endif
-	#if (defined(__AVX__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_AVX)
-		#define JPH_USE_AVX
-	#endif
-	#if (defined(__SSE4_2__) || defined(JPH_USE_AVX)) && !defined(JPH_USE_SSE4_2)
-		#define JPH_USE_SSE4_2
-	#endif
-	#if (defined(__SSE4_1__) || defined(JPH_USE_SSE4_2)) && !defined(JPH_USE_SSE4_1)
-		#define JPH_USE_SSE4_1
-	#endif
-	#if (defined(__F16C__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_F16C)
-		#define JPH_USE_F16C
-	#endif
-	#if (defined(__LZCNT__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_LZCNT)
-		#define JPH_USE_LZCNT
-	#endif
-	#if (defined(__BMI__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_TZCNT)
-		#define JPH_USE_TZCNT
-	#endif
-	#ifndef JPH_CROSS_PLATFORM_DETERMINISTIC // FMA is not compatible with cross platform determinism
-		#if defined(JPH_COMPILER_CLANG) || defined(JPH_COMPILER_GCC)
-			#if defined(__FMA__) && !defined(JPH_USE_FMADD)
-				#define JPH_USE_FMADD
-			#endif
-		#elif defined(JPH_COMPILER_MSVC)
-			#if defined(__AVX2__) && !defined(JPH_USE_FMADD) // AVX2 also enables fused multiply add
-				#define JPH_USE_FMADD
-			#endif
-		#else
-			#error Undefined compiler
-		#endif
-	#endif
+// Detect enabled instruction sets
+#if defined(__AVX512F__) && defined(__AVX512VL__) && defined(__AVX512DQ__) && !defined(JPH_USE_AVX512)
+#define JPH_USE_AVX512
+#endif
+#if (defined(__AVX2__) || defined(JPH_USE_AVX512)) && !defined(JPH_USE_AVX2)
+#define JPH_USE_AVX2
+#endif
+#if (defined(__AVX__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_AVX)
+#define JPH_USE_AVX
+#endif
+#if (defined(__SSE4_2__) || defined(JPH_USE_AVX)) && !defined(JPH_USE_SSE4_2)
+#define JPH_USE_SSE4_2
+#endif
+#if (defined(__SSE4_1__) || defined(JPH_USE_SSE4_2)) && !defined(JPH_USE_SSE4_1)
+#define JPH_USE_SSE4_1
+#endif
+#if (defined(__F16C__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_F16C)
+#define JPH_USE_F16C
+#endif
+#if (defined(__LZCNT__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_LZCNT)
+#define JPH_USE_LZCNT
+#endif
+#if (defined(__BMI__) || defined(JPH_USE_AVX2)) && !defined(JPH_USE_TZCNT)
+#define JPH_USE_TZCNT
+#endif
+#ifndef JPH_CROSS_PLATFORM_DETERMINISTIC // FMA is not compatible with cross platform determinism
+#if defined(JPH_COMPILER_CLANG) || defined(JPH_COMPILER_GCC)
+#if defined(__FMA__) && !defined(JPH_USE_FMADD)
+#define JPH_USE_FMADD
+#endif
+#elif defined(JPH_COMPILER_MSVC)
+#if defined(__AVX2__) && !defined(JPH_USE_FMADD) // AVX2 also enables fused multiply add
+#define JPH_USE_FMADD
+#endif
+#else
+#error Undefined compiler
+#endif
+#endif
 #elif defined(__riscv)
 	// RISC-V CPU architecture
-	#define JPH_CPU_RISCV
-	#if __riscv_xlen == 64
-		#define JPH_CPU_ARCH_BITS 64
-		#define JPH_VECTOR_ALIGNMENT 16
-		#define JPH_DVECTOR_ALIGNMENT 32
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-		#define JPH_VECTOR_ALIGNMENT 16
-		#define JPH_DVECTOR_ALIGNMENT 8
-	#endif
-	#if defined(__riscv_vector)
-		#define JPH_USE_RVV
-	#endif
+#define JPH_CPU_RISCV
+#if __riscv_xlen == 64
+#define JPH_CPU_ARCH_BITS 64
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 32
+#else
+#define JPH_CPU_ARCH_BITS 32
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 8
+#endif
+#if defined(__riscv_vector)
+#define JPH_USE_RVV
+#endif
 #elif defined(JPH_PLATFORM_WASM)
 	// WebAssembly CPU architecture
-	#define JPH_CPU_WASM
-	#if defined(__wasm64__)
-		#define JPH_CPU_ARCH_BITS 64
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-	#endif
-	#define JPH_VECTOR_ALIGNMENT 16
-	#define JPH_DVECTOR_ALIGNMENT 32
-	#ifdef __wasm_simd128__
-		#define JPH_USE_SSE
-		#define JPH_USE_SSE4_1
-		#define JPH_USE_SSE4_2
-	#endif
+#define JPH_CPU_WASM
+#if defined(__wasm64__)
+#define JPH_CPU_ARCH_BITS 64
+#else
+#define JPH_CPU_ARCH_BITS 32
+#endif
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 32
+#ifdef __wasm_simd128__
+#define JPH_USE_SSE
+#define JPH_USE_SSE4_1
+#define JPH_USE_SSE4_2
+#endif
 #elif defined(__powerpc__) || defined(__powerpc64__)
 	// PowerPC CPU architecture
-	#define JPH_CPU_PPC
-	#if defined(__powerpc64__)
-		#define JPH_CPU_ARCH_BITS 64
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-	#endif
-	#ifdef _BIG_ENDIAN
-		#define JPH_CPU_BIG_ENDIAN
-	#endif
-	#define JPH_VECTOR_ALIGNMENT 16
-	#define JPH_DVECTOR_ALIGNMENT 8
+#define JPH_CPU_PPC
+#if defined(__powerpc64__)
+#define JPH_CPU_ARCH_BITS 64
+#else
+#define JPH_CPU_ARCH_BITS 32
+#endif
+#ifdef _BIG_ENDIAN
+#define JPH_CPU_BIG_ENDIAN
+#endif
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 8
 #elif defined(__loongarch__)
 	// LoongArch CPU architecture
-	#define JPH_CPU_LOONGARCH
-	#if defined(__loongarch64)
-		#define JPH_CPU_ARCH_BITS 64
-	#else
-		#define JPH_CPU_ARCH_BITS 32
-	#endif
-	#define JPH_VECTOR_ALIGNMENT 16
-	#define JPH_DVECTOR_ALIGNMENT 8
+#define JPH_CPU_LOONGARCH
+#if defined(__loongarch64)
+#define JPH_CPU_ARCH_BITS 64
+#else
+#define JPH_CPU_ARCH_BITS 32
+#endif
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 8
 #elif defined(__e2k__)
 	// E2K CPU architecture (MCST Elbrus 2000)
-	#define JPH_CPU_E2K
-	#define JPH_CPU_ARCH_BITS 64
-	#define JPH_VECTOR_ALIGNMENT 16
-	#define JPH_DVECTOR_ALIGNMENT 32
+#define JPH_CPU_E2K
+#define JPH_CPU_ARCH_BITS 64
+#define JPH_VECTOR_ALIGNMENT 16
+#define JPH_DVECTOR_ALIGNMENT 32
 
-	// Compiler flags on e2k arch determine CPU features
-	#if defined(__SSE__) && !defined(JPH_USE_SSE)
-		#define JPH_USE_SSE
-	#endif
+// Compiler flags on e2k arch determine CPU features
+#if defined(__SSE__) && !defined(JPH_USE_SSE)
+#define JPH_USE_SSE
+#endif
 #else
-	#error Unsupported CPU architecture
+#error Unsupported CPU architecture
 #endif
 
 // If this define is set, Jolt is compiled as a shared library
 #ifdef JPH_SHARED_LIBRARY
-	#ifdef JPH_BUILD_SHARED_LIBRARY
-		// While building the shared library, we must export these symbols
-		#if defined(JPH_PLATFORM_WINDOWS) && !defined(JPH_COMPILER_MINGW)
-			#define JPH_EXPORT __declspec(dllexport)
-		#else
-			#define JPH_EXPORT __attribute__ ((visibility ("default")))
-			#if defined(JPH_COMPILER_GCC)
-				// Prevents an issue with GCC attribute parsing (see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=69585)
-				#define JPH_EXPORT_GCC_BUG_WORKAROUND [[gnu::visibility("default")]]
-			#endif
-		#endif
-	#else
-		// When linking against Jolt, we must import these symbols
-		#if defined(JPH_PLATFORM_WINDOWS) && !defined(JPH_COMPILER_MINGW)
-			#define JPH_EXPORT __declspec(dllimport)
-		#else
-			#define JPH_EXPORT __attribute__ ((visibility ("default")))
-			#if defined(JPH_COMPILER_GCC)
-				// Prevents an issue with GCC attribute parsing (see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=69585)
-				#define JPH_EXPORT_GCC_BUG_WORKAROUND [[gnu::visibility("default")]]
-			#endif
-		#endif
-	#endif
+#ifdef JPH_BUILD_SHARED_LIBRARY
+	// While building the shared library, we must export these symbols
+#if defined(JPH_PLATFORM_WINDOWS) && !defined(JPH_COMPILER_MINGW)
+#define JPH_EXPORT __declspec(dllexport)
+#else
+#define JPH_EXPORT __attribute__ ((visibility ("default")))
+#if defined(JPH_COMPILER_GCC)
+	// Prevents an issue with GCC attribute parsing (see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=69585)
+#define JPH_EXPORT_GCC_BUG_WORKAROUND [[gnu::visibility("default")]]
+#endif
+#endif
+#else
+	// When linking against Jolt, we must import these symbols
+#if defined(JPH_PLATFORM_WINDOWS) && !defined(JPH_COMPILER_MINGW)
+#define JPH_EXPORT __declspec(dllimport)
+#else
+#define JPH_EXPORT __attribute__ ((visibility ("default")))
+#if defined(JPH_COMPILER_GCC)
+	// Prevents an issue with GCC attribute parsing (see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=69585)
+#define JPH_EXPORT_GCC_BUG_WORKAROUND [[gnu::visibility("default")]]
+#endif
+#endif
+#endif
 
-	#define JPH_IF_SHARED_LIBRARY(x) x
-	#define JPH_IF_NOT_SHARED_LIBRARY(x)
+#define JPH_IF_SHARED_LIBRARY(x) x
+#define JPH_IF_NOT_SHARED_LIBRARY(x)
 #else
 	// If the define is not set, we use static linking and symbols don't need to be imported or exported
-	#define JPH_EXPORT
+#define JPH_EXPORT
 
-	#define JPH_IF_SHARED_LIBRARY(x)
-	#define JPH_IF_NOT_SHARED_LIBRARY(x) x
+#define JPH_IF_SHARED_LIBRARY(x)
+#define JPH_IF_NOT_SHARED_LIBRARY(x) x
 #endif
 
 #ifndef JPH_EXPORT_GCC_BUG_WORKAROUND
-	#define JPH_EXPORT_GCC_BUG_WORKAROUND JPH_EXPORT
+#define JPH_EXPORT_GCC_BUG_WORKAROUND JPH_EXPORT
 #endif
 
 // Macro used by the RTTI macros to not export a function
@@ -315,78 +315,78 @@
 
 // Pragmas to store / restore the warning state and to disable individual warnings
 #ifdef JPH_COMPILER_CLANG
-	#define JPH_PRAGMA(x)					_Pragma(#x)
-	#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(clang diagnostic push)
-	#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(clang diagnostic pop)
-	#define JPH_CLANG_SUPPRESS_WARNING(w)	JPH_PRAGMA(clang diagnostic ignored w)
-	#if __has_warning("-Wdeprecated-copy")
-		#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wdeprecated-copy")
-	#endif
-	#if __has_warning("-Wdeprecated-copy-with-dtor")
-		#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WITH_DTOR_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wdeprecated-copy-with-dtor")
-	#endif
-	#if __has_warning("-Wunsafe-buffer-usage")
-		#define JPH_CLANG_SUPPRESS_UNSAFE_BUFFER_USAGE_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wunsafe-buffer-usage")
-	#endif
-	#if __has_warning("-Wimplicit-int-float-conversion")
-		#define JPH_CLANG_SUPPRESS_IMPLICIT_INT_FLOAT_CONVERSION_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wimplicit-int-float-conversion")
-	#endif
-	#if __has_warning("-Wunique-object-duplication")
-		#define JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wunique-object-duplication")
-	#endif
-	#if __has_warning("-Wnrvo")
-		#define JPH_CLANG_SUPPRESS_NRVO_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wnrvo")
-	#endif
+#define JPH_PRAGMA(x)					_Pragma(#x)
+#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(clang diagnostic push)
+#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(clang diagnostic pop)
+#define JPH_CLANG_SUPPRESS_WARNING(w)	JPH_PRAGMA(clang diagnostic ignored w)
+#if __has_warning("-Wdeprecated-copy")
+#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wdeprecated-copy")
+#endif
+#if __has_warning("-Wdeprecated-copy-with-dtor")
+#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WITH_DTOR_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wdeprecated-copy-with-dtor")
+#endif
+#if __has_warning("-Wunsafe-buffer-usage")
+#define JPH_CLANG_SUPPRESS_UNSAFE_BUFFER_USAGE_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wunsafe-buffer-usage")
+#endif
+#if __has_warning("-Wimplicit-int-float-conversion")
+#define JPH_CLANG_SUPPRESS_IMPLICIT_INT_FLOAT_CONVERSION_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wimplicit-int-float-conversion")
+#endif
+#if __has_warning("-Wunique-object-duplication")
+#define JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wunique-object-duplication")
+#endif
+#if __has_warning("-Wnrvo")
+#define JPH_CLANG_SUPPRESS_NRVO_WARNING JPH_CLANG_SUPPRESS_WARNING("-Wnrvo")
+#endif
 #else
-	#define JPH_CLANG_SUPPRESS_WARNING(w)
+#define JPH_CLANG_SUPPRESS_WARNING(w)
 #endif
 #ifndef JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WARNING
-	#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WARNING
+#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WARNING
 #endif
 #ifndef JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WITH_DTOR_WARNING
-	#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WITH_DTOR_WARNING
+#define JPH_CLANG_SUPPRESS_DEPRECATED_COPY_WITH_DTOR_WARNING
 #endif
 #ifndef JPH_CLANG_SUPPRESS_UNSAFE_BUFFER_USAGE_WARNING
-	#define JPH_CLANG_SUPPRESS_UNSAFE_BUFFER_USAGE_WARNING
+#define JPH_CLANG_SUPPRESS_UNSAFE_BUFFER_USAGE_WARNING
 #endif
 #ifndef JPH_CLANG_SUPPRESS_IMPLICIT_INT_FLOAT_CONVERSION_WARNING
-	#define JPH_CLANG_SUPPRESS_IMPLICIT_INT_FLOAT_CONVERSION_WARNING
+#define JPH_CLANG_SUPPRESS_IMPLICIT_INT_FLOAT_CONVERSION_WARNING
 #endif
 #ifndef JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING
-	#define JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING
+#define JPH_CLANG_SUPPRESS_UNIQUE_OBJECT_DUPLICATION_WARNING
 #endif
 #ifndef JPH_CLANG_SUPPRESS_NRVO_WARNING
-	#define JPH_CLANG_SUPPRESS_NRVO_WARNING
+#define JPH_CLANG_SUPPRESS_NRVO_WARNING
 #endif
 
 #ifdef JPH_COMPILER_GCC
-	#define JPH_PRAGMA(x)					_Pragma(#x)
-	#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(GCC diagnostic push)
-	#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(GCC diagnostic pop)
-	#define JPH_GCC_SUPPRESS_WARNING(w)		JPH_PRAGMA(GCC diagnostic ignored w)
+#define JPH_PRAGMA(x)					_Pragma(#x)
+#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(GCC diagnostic push)
+#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(GCC diagnostic pop)
+#define JPH_GCC_SUPPRESS_WARNING(w)		JPH_PRAGMA(GCC diagnostic ignored w)
 #else
-	#define JPH_GCC_SUPPRESS_WARNING(w)
+#define JPH_GCC_SUPPRESS_WARNING(w)
 #endif
 
 #ifdef JPH_COMPILER_MSVC
-	#define JPH_PRAGMA(x)					__pragma(x)
-	#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(warning (push))
-	#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(warning (pop))
-	#define JPH_MSVC_SUPPRESS_WARNING(w)	JPH_PRAGMA(warning (disable : w))
-	#if _MSC_VER >= 1920 && _MSC_VER < 1930
-		#define JPH_MSVC2019_SUPPRESS_WARNING(w) JPH_MSVC_SUPPRESS_WARNING(w)
-	#else
-		#define JPH_MSVC2019_SUPPRESS_WARNING(w)
-	#endif
-	#if _MSC_VER >= 1950
-	#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w) JPH_MSVC_SUPPRESS_WARNING(w)
-	#else
-	#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w)
-	#endif
+#define JPH_PRAGMA(x)					__pragma(x)
+#define JPH_SUPPRESS_WARNING_PUSH		JPH_PRAGMA(warning (push))
+#define JPH_SUPPRESS_WARNING_POP		JPH_PRAGMA(warning (pop))
+#define JPH_MSVC_SUPPRESS_WARNING(w)	JPH_PRAGMA(warning (disable : w))
+#if _MSC_VER >= 1920 && _MSC_VER < 1930
+#define JPH_MSVC2019_SUPPRESS_WARNING(w) JPH_MSVC_SUPPRESS_WARNING(w)
 #else
-	#define JPH_MSVC_SUPPRESS_WARNING(w)
-	#define JPH_MSVC2019_SUPPRESS_WARNING(w)
-	#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w)
+#define JPH_MSVC2019_SUPPRESS_WARNING(w)
+#endif
+#if _MSC_VER >= 1950
+#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w) JPH_MSVC_SUPPRESS_WARNING(w)
+#else
+#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w)
+#endif
+#else
+#define JPH_MSVC_SUPPRESS_WARNING(w)
+#define JPH_MSVC2019_SUPPRESS_WARNING(w)
+#define JPH_MSVC2026_PLUS_SUPPRESS_WARNING(w)
 #endif
 
 // Disable common warnings triggered by Jolt when compiling with -Wall
@@ -456,25 +456,25 @@
 
 // OS-specific includes
 #if defined(JPH_PLATFORM_WINDOWS)
-	#define JPH_BREAKPOINT		__debugbreak()
+#define JPH_BREAKPOINT		__debugbreak()
 #elif defined(JPH_PLATFORM_BLUE)
 	// Configuration for a popular game console.
 	// This file is not distributed because it would violate an NDA.
 	// Creating one should only be a couple of minutes of work if you have the documentation for the platform
 	// (you only need to define JPH_BREAKPOINT, JPH_PLATFORM_BLUE_GET_TICKS, JPH_PLATFORM_BLUE_MUTEX*, JPH_PLATFORM_BLUE_RWLOCK*, JPH_PLATFORM_BLUE_SEMAPHORE* and include the right header).
-	#include <Jolt/Core/PlatformBlue.h>
+#include <Jolt/Core/PlatformBlue.h>
 #elif defined(JPH_PLATFORM_LINUX) || defined(JPH_PLATFORM_ANDROID) || defined(JPH_PLATFORM_MACOS) || defined(JPH_PLATFORM_IOS) || defined(JPH_PLATFORM_BSD)
-	#if defined(JPH_CPU_X86)
-		#define JPH_BREAKPOINT	__asm volatile ("int $0x3")
-	#elif defined(JPH_CPU_ARM) || defined(JPH_CPU_RISCV) || defined(JPH_CPU_E2K) || defined(JPH_CPU_PPC) || defined(JPH_CPU_LOONGARCH)
-		#define JPH_BREAKPOINT	__builtin_trap()
-	#else
-		#error Unknown CPU architecture
-	#endif
-#elif defined(JPH_PLATFORM_WASM)
-	#define JPH_BREAKPOINT		do { } while (false) // Not supported
+#if defined(JPH_CPU_X86)
+#define JPH_BREAKPOINT	__asm volatile ("int $0x3")
+#elif defined(JPH_CPU_ARM) || defined(JPH_CPU_RISCV) || defined(JPH_CPU_E2K) || defined(JPH_CPU_PPC) || defined(JPH_CPU_LOONGARCH)
+#define JPH_BREAKPOINT	__builtin_trap()
 #else
-	#error Unknown platform
+#error Unknown CPU architecture
+#endif
+#elif defined(JPH_PLATFORM_WASM)
+#define JPH_BREAKPOINT		do { } while (false) // Not supported
+#else
+#error Unknown platform
 #endif
 
 // Begin the JPH namespace
@@ -482,7 +482,6 @@
 	JPH_SUPPRESS_WARNING_PUSH																	\
 	JPH_SUPPRESS_WARNINGS																		\
 	namespace JPH {
-
 // End the JPH namespace
 #define JPH_NAMESPACE_END																		\
 	}																							\
@@ -508,7 +507,7 @@
 
 // MSVC STL requires _HAS_EXCEPTIONS=0 if exceptions are turned off
 #if defined(JPH_COMPILER_MSVC) && (!defined(__cpp_exceptions) || !__cpp_exceptions) && !defined(_HAS_EXCEPTIONS)
-	#define _HAS_EXCEPTIONS 0
+#define _HAS_EXCEPTIONS 0
 #endif
 
 // Standard C++ includes
@@ -525,19 +524,19 @@ JPH_SUPPRESS_WARNINGS_STD_BEGIN
 #include <cstdint>
 #include <type_traits>
 #if defined(JPH_COMPILER_MSVC) || (defined(JPH_COMPILER_CLANG) && defined(_MSC_VER)) // MSVC or clang-cl
-	#include <malloc.h> // for alloca
+#include <malloc.h> // for alloca
 #endif
 #if defined(JPH_USE_SSE)
-	#include <immintrin.h>
+#include <immintrin.h>
 #elif defined(JPH_USE_NEON)
-	#ifdef JPH_COMPILER_MSVC
-		#include <intrin.h>
-		#include <arm64_neon.h>
-	#else
-		#include <arm_neon.h>
-	#endif
+#ifdef JPH_COMPILER_MSVC
+#include <intrin.h>
+#include <arm64_neon.h>
+#else
+#include <arm_neon.h>
+#endif
 #elif defined(JPH_USE_RVV)
-	#include <riscv_vector.h>
+#include <riscv_vector.h>
 #endif
 JPH_SUPPRESS_WARNINGS_STD_END
 
@@ -578,48 +577,48 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 
 // Define inline macro
 #if defined(JPH_NO_FORCE_INLINE)
-	#define JPH_INLINE inline
+#define JPH_INLINE inline
 #elif defined(JPH_COMPILER_CLANG)
-	#define JPH_INLINE __inline__ __attribute__((always_inline))
+#define JPH_INLINE __inline__ __attribute__((always_inline))
 #elif defined(JPH_COMPILER_GCC)
 	// On gcc 14 using always_inline in debug mode causes error: "inlining failed in call to 'always_inline' 'XXX': function not considered for inlining"
 	// See: https://github.com/jrouwe/JoltPhysics/issues/1096
-	#if __GNUC__ >= 14 && defined(JPH_DEBUG)
-		#define JPH_INLINE inline
-	#else
-		#define JPH_INLINE __inline__ __attribute__((always_inline))
-	#endif
-#elif defined(JPH_COMPILER_MSVC)
-	#define JPH_INLINE __forceinline
+#if __GNUC__ >= 14 && defined(JPH_DEBUG)
+#define JPH_INLINE inline
 #else
-	#error Undefined
+#define JPH_INLINE __inline__ __attribute__((always_inline))
+#endif
+#elif defined(JPH_COMPILER_MSVC)
+#define JPH_INLINE __forceinline
+#else
+#error Undefined
 #endif
 
 // Default memory allocation alignment.
 // This define can be overridden in case the user provides an Allocate function that has a different alignment than the platform default.
 #ifndef JPH_DEFAULT_ALLOCATE_ALIGNMENT
-	#if defined(JPH_COMPILER_MINGW) && JPH_CPU_ARCH_BITS == 32
-		// 32-bit MinGW g++ lies that __STDCPP_DEFAULT_NEW_ALIGNMENT__ is 16, but it is actually 8.
-		// See: https://github.com/godotengine/godot/issues/121608#issuecomment-5142806330
-		// Note: See similar fix for the definition of JPH_INTERNAL_DEFAULT_ALLOCATE.
-		#define JPH_DEFAULT_ALLOCATE_ALIGNMENT 8
-	#else
-		#define JPH_DEFAULT_ALLOCATE_ALIGNMENT __STDCPP_DEFAULT_NEW_ALIGNMENT__
-	#endif
+#if defined(JPH_COMPILER_MINGW) && JPH_CPU_ARCH_BITS == 32
+	// 32-bit MinGW g++ lies that __STDCPP_DEFAULT_NEW_ALIGNMENT__ is 16, but it is actually 8.
+	// See: https://github.com/godotengine/godot/issues/121608#issuecomment-5142806330
+	// Note: See similar fix for the definition of JPH_INTERNAL_DEFAULT_ALLOCATE.
+#define JPH_DEFAULT_ALLOCATE_ALIGNMENT 8
+#else
+#define JPH_DEFAULT_ALLOCATE_ALIGNMENT __STDCPP_DEFAULT_NEW_ALIGNMENT__
+#endif
 #endif
 
 // Cache line size (used for aligning to cache line)
 #ifndef JPH_CACHE_LINE_SIZE
-	#define JPH_CACHE_LINE_SIZE 64
+#define JPH_CACHE_LINE_SIZE 64
 #endif
 
 // Define macro to get current function name
 #if defined(JPH_COMPILER_CLANG) || defined(JPH_COMPILER_GCC)
-	#define JPH_FUNCTION_NAME	__PRETTY_FUNCTION__
+#define JPH_FUNCTION_NAME	__PRETTY_FUNCTION__
 #elif defined(JPH_COMPILER_MSVC)
-	#define JPH_FUNCTION_NAME	__FUNCTION__
+#define JPH_FUNCTION_NAME	__FUNCTION__
 #else
-	#error Undefined
+#error Undefined
 #endif
 
 // Stack allocation
@@ -627,38 +626,38 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 
 // Shorthand for #ifdef JPH_DEBUG / #endif
 #ifdef JPH_DEBUG
-	#define JPH_IF_DEBUG(...)	__VA_ARGS__
-	#define JPH_IF_NOT_DEBUG(...)
+#define JPH_IF_DEBUG(...)	__VA_ARGS__
+#define JPH_IF_NOT_DEBUG(...)
 #else
-	#define JPH_IF_DEBUG(...)
-	#define JPH_IF_NOT_DEBUG(...) __VA_ARGS__
+#define JPH_IF_DEBUG(...)
+#define JPH_IF_NOT_DEBUG(...) __VA_ARGS__
 #endif
 
 // Shorthand for #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED / #endif
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-	#define JPH_IF_FLOATING_POINT_EXCEPTIONS_ENABLED(...)	__VA_ARGS__
+#define JPH_IF_FLOATING_POINT_EXCEPTIONS_ENABLED(...)	__VA_ARGS__
 #else
-	#define JPH_IF_FLOATING_POINT_EXCEPTIONS_ENABLED(...)
+#define JPH_IF_FLOATING_POINT_EXCEPTIONS_ENABLED(...)
 #endif
 
 // Helper macros to detect if we're running in single or double precision mode
 #ifdef JPH_DOUBLE_PRECISION
-	#define JPH_IF_SINGLE_PRECISION(...)
-	#define JPH_IF_SINGLE_PRECISION_ELSE(s, d) d
-	#define JPH_IF_DOUBLE_PRECISION(...) __VA_ARGS__
+#define JPH_IF_SINGLE_PRECISION(...)
+#define JPH_IF_SINGLE_PRECISION_ELSE(s, d) d
+#define JPH_IF_DOUBLE_PRECISION(...) __VA_ARGS__
 #else
-	#define JPH_IF_SINGLE_PRECISION(...) __VA_ARGS__
-	#define JPH_IF_SINGLE_PRECISION_ELSE(s, d) s
-	#define JPH_IF_DOUBLE_PRECISION(...)
+#define JPH_IF_SINGLE_PRECISION(...) __VA_ARGS__
+#define JPH_IF_SINGLE_PRECISION_ELSE(s, d) s
+#define JPH_IF_DOUBLE_PRECISION(...)
 #endif
 
 // Helper macro to detect if the debug renderer is active
 #ifdef JPH_DEBUG_RENDERER
-	#define JPH_IF_DEBUG_RENDERER(...) __VA_ARGS__
-	#define JPH_IF_NOT_DEBUG_RENDERER(...)
+#define JPH_IF_DEBUG_RENDERER(...) __VA_ARGS__
+#define JPH_IF_NOT_DEBUG_RENDERER(...)
 #else
-	#define JPH_IF_DEBUG_RENDERER(...)
-	#define JPH_IF_NOT_DEBUG_RENDERER(...) __VA_ARGS__
+#define JPH_IF_DEBUG_RENDERER(...)
+#define JPH_IF_NOT_DEBUG_RENDERER(...) __VA_ARGS__
 #endif
 
 // Macro to indicate that a parameter / variable is unused
@@ -666,63 +665,63 @@ static_assert(sizeof(uint64) == 8, "Invalid size of uint64");
 
 // Macro to enable floating point precise mode
 #if defined(JPH_COMPILER_CLANG)
-	#define JPH_PRECISE_MATH_ON										\
+#define JPH_PRECISE_MATH_ON										\
 		_Pragma("clang diagnostic push")							\
 		_Pragma("clang diagnostic ignored \"-Wignored-pragmas\"")	\
 		_Pragma("float_control(precise, on, push)")					\
 		_Pragma("clang diagnostic pop")
-	#define JPH_PRECISE_MATH_OFF									\
+#define JPH_PRECISE_MATH_OFF									\
 		_Pragma("clang diagnostic push")							\
 		_Pragma("clang diagnostic ignored \"-Wignored-pragmas\"")	\
 		_Pragma("float_control(pop)")								\
 		_Pragma("clang diagnostic pop")
 #elif defined(JPH_COMPILER_MSVC)
-	#define JPH_PRECISE_MATH_ON										\
+#define JPH_PRECISE_MATH_ON										\
 		__pragma(float_control(precise, on, push))
-	#define JPH_PRECISE_MATH_OFF									\
+#define JPH_PRECISE_MATH_OFF									\
 		__pragma(float_control(pop))
 #else
-	#define JPH_PRECISE_MATH_ON
-	#define JPH_PRECISE_MATH_OFF
+#define JPH_PRECISE_MATH_ON
+#define JPH_PRECISE_MATH_OFF
 #endif
 
 // Check if Thread Sanitizer is enabled
 #ifdef __has_feature
-	#if __has_feature(thread_sanitizer)
-		#define JPH_TSAN_ENABLED
-	#endif
+#if __has_feature(thread_sanitizer)
+#define JPH_TSAN_ENABLED
+#endif
 #else
-	#ifdef __SANITIZE_THREAD__
-		#define JPH_TSAN_ENABLED
-	#endif
+#ifdef __SANITIZE_THREAD__
+#define JPH_TSAN_ENABLED
+#endif
 #endif
 
 // Attribute to disable Thread Sanitizer for a particular function
 #ifdef JPH_TSAN_ENABLED
-	#define JPH_TSAN_NO_SANITIZE __attribute__((no_sanitize("thread")))
+#define JPH_TSAN_NO_SANITIZE __attribute__((no_sanitize("thread")))
 #else
-	#define JPH_TSAN_NO_SANITIZE
+#define JPH_TSAN_NO_SANITIZE
 #endif
 
 // Check if Address Sanitizer is enabled
 #ifdef __has_feature
-	#if __has_feature(address_sanitizer)
-		#define JPH_ASAN_ENABLED
-	#endif
+#if __has_feature(address_sanitizer)
+#define JPH_ASAN_ENABLED
+#endif
 #else
-	#ifdef __SANITIZE_ADDRESS__
-		#define JPH_ASAN_ENABLED
-	#endif
+#ifdef __SANITIZE_ADDRESS__
+#define JPH_ASAN_ENABLED
+#endif
 #endif
 
 // DirectX 12 is only supported on Windows
 #if defined(JPH_USE_DX12) && !defined(JPH_PLATFORM_WINDOWS)
-	#undef JPH_USE_DX12
+#undef JPH_USE_DX12
 #endif // JPH_PLATFORM_WINDOWS
 
 // Metal is only supported on Apple platforms
 #if defined(JPH_USE_MTL) && !defined(JPH_PLATFORM_MACOS) && !defined(JPH_PLATFORM_IOS)
-	#undef JPH_USE_MTL
+#undef JPH_USE_MTL
 #endif // !JPH_PLATFORM_MACOS && !JPH_PLATFORM_IOS
 
 JPH_NAMESPACE_END

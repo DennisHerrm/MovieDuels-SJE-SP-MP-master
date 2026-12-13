@@ -26,7 +26,7 @@ JPH_NAMESPACE_BEGIN
 /// @param outEigVec will contain a matrix whose columns contain the normalized eigenvectors (must be identity before call)
 /// @param outEigVal will contain the eigenvalues
 template <class Vector, class Matrix>
-bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outEigVal)
+bool EigenValueSymmetric(const Matrix& inMatrix, Matrix& outEigVec, Vector& outEigVal)
 {
 	// This algorithm can generate infinite values, see comment below
 	FPExceptionDisableInvalid disable_invalid;
@@ -76,18 +76,18 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
 		if (avg_sm < FLT_MIN) // Original code: sm == 0.0f, when the average is denormal, we also consider it machine underflow
 		{
 			// Sanity checks
-			#ifdef JPH_ENABLE_ASSERTS
-				for (uint c = 0; c < n; ++c)
-				{
-					// Check if the eigenvector is normalized
-					JPH_ASSERT(outEigVec.GetColumn(c).IsNormalized());
+#ifdef JPH_ENABLE_ASSERTS
+			for (uint c = 0; c < n; ++c)
+			{
+				// Check if the eigenvector is normalized
+				JPH_ASSERT(outEigVec.GetColumn(c).IsNormalized());
 
-					// Check if inMatrix * eigen_vector = eigen_value * eigen_vector
-					Vector mat_eigvec = inMatrix * outEigVec.GetColumn(c);
-					Vector eigval_eigvec = outEigVal[c] * outEigVec.GetColumn(c);
-					JPH_ASSERT(mat_eigvec.IsClose(eigval_eigvec, max(mat_eigvec.LengthSq(), eigval_eigvec.LengthSq()) * 1.0e-6f));
-				}
-			#endif
+				// Check if inMatrix * eigen_vector = eigen_value * eigen_vector
+				Vector mat_eigvec = inMatrix * outEigVec.GetColumn(c);
+				Vector eigval_eigvec = outEigVal[c] * outEigVec.GetColumn(c);
+				JPH_ASSERT(mat_eigvec.IsClose(eigval_eigvec, max(mat_eigvec.LengthSq(), eigval_eigvec.LengthSq()) * 1.0e-6f));
+			}
+#endif
 
 			// Success
 			return true;
@@ -95,14 +95,14 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
 
 		// On the first three sweeps use a fraction of the sum of the off diagonal elements as threshold
 		// Note that we pick a minimum threshold of FLT_MIN because dividing by a denormalized number is likely to result in infinity.
-		float thresh = sweep < 4? 0.2f * avg_sm : FLT_MIN; // Original code: 0.0f instead of FLT_MIN
+		float thresh = sweep < 4 ? 0.2f * avg_sm : FLT_MIN; // Original code: 0.0f instead of FLT_MIN
 
 		for (uint ip = 0; ip < n - 1; ++ip)
 			for (uint iq = ip + 1; iq < n; ++iq)
 			{
-				float &a_pq = a(ip, iq);
-				float &eigval_p = outEigVal[ip];
-				float &eigval_q = outEigVal[iq];
+				float& a_pq = a(ip, iq);
+				float& eigval_p = outEigVal[ip];
+				float& eigval_q = outEigVal[iq];
 
 				float abs_a_pq = abs(a_pq);
 				float g = 100.0f * abs_a_pq;
@@ -144,7 +144,7 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
 					eigval_p -= h;
 					eigval_q += h;
 
-					#define JPH_EVS_ROTATE(a, i, j, k, l)		\
+#define JPH_EVS_ROTATE(a, i, j, k, l)		\
 						g = a(i, j),							\
 						h = a(k, l),							\
 						a(i, j) = g - s * (h + g * tau),		\
@@ -156,7 +156,7 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
 					for (j = iq + 1; j < n; ++j)	JPH_EVS_ROTATE(a, ip, j, iq, j);
 					for (j = 0; j < n; ++j)			JPH_EVS_ROTATE(outEigVec, j, ip, j, iq);
 
-					#undef JPH_EVS_ROTATE
+#undef JPH_EVS_ROTATE
 				}
 			}
 

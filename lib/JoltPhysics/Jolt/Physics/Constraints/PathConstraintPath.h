@@ -42,31 +42,31 @@ public:
 	/// @param outPathTangent Returns the tangent to the path at outPathPosition (the vector that follows the direction of the path)
 	/// @param outPathNormal Return the normal to the path at outPathPosition (a vector that's perpendicular to outPathTangent)
 	/// @param outPathBinormal Returns the binormal to the path at outPathPosition (a vector so that normal cross tangent = binormal)
-	virtual void		GetPointOnPath(float inFraction, Vec3 &outPathPosition, Vec3 &outPathTangent, Vec3 &outPathNormal, Vec3 &outPathBinormal) const = 0;
+	virtual void		GetPointOnPath(float inFraction, Vec3& outPathPosition, Vec3& outPathTangent, Vec3& outPathNormal, Vec3& outPathBinormal) const = 0;
 
 	/// If the path is looping or not. If a path is looping, the first and last point are automatically connected to each other. They should not be the same points.
-	void				SetIsLooping(bool inIsLooping)						{ mIsLooping = inIsLooping; }
-	bool				IsLooping() const									{ return mIsLooping; }
+	void				SetIsLooping(bool inIsLooping) { mIsLooping = inIsLooping; }
+	bool				IsLooping() const { return mIsLooping; }
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Draw the path relative to inBaseTransform. Used for debug purposes.
-	void				DrawPath(DebugRenderer *inRenderer, RMat44Arg inBaseTransform) const;
+	void				DrawPath(DebugRenderer* inRenderer, RMat44Arg inBaseTransform) const;
 #endif // JPH_DEBUG_RENDERER
 
 	/// Saves the contents of the path in binary form to inStream.
-	virtual void		SaveBinaryState(StreamOut &inStream) const;
+	virtual void		SaveBinaryState(StreamOut& inStream) const;
 
 	/// Creates a Shape of the correct type and restores its contents from the binary stream inStream.
-	static PathResult	sRestoreFromBinaryState(StreamIn &inStream);
+	static PathResult	sRestoreFromBinaryState(StreamIn& inStream);
 
 protected:
 	/// Don't allow (copy) constructing this base class, but allow derived classes to (copy) construct themselves
-						PathConstraintPath() = default;
-						PathConstraintPath(const PathConstraintPath &) = default;
-	PathConstraintPath &operator = (const PathConstraintPath &) = default;
+	PathConstraintPath() = default;
+	PathConstraintPath(const PathConstraintPath&) = default;
+	PathConstraintPath& operator = (const PathConstraintPath&) = default;
 
 	/// This function should not be called directly, it is used by sRestoreFromBinaryState.
-	virtual void		RestoreBinaryState(StreamIn &inStream);
+	virtual void		RestoreBinaryState(StreamIn& inStream);
 
 private:
 	/// If the path is looping or not. If a path is looping, the first and last point are automatically connected to each other. They should not be the same points.

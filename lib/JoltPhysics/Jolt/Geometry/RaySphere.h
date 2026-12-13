@@ -23,7 +23,7 @@ JPH_INLINE float RaySphere(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, Vec3Arg 
 	float c = center_origin.LengthSq() - inSphereRadius * inSphereRadius;
 	float fraction1, fraction2;
 	if (FindRoot(a, b, c, fraction1, fraction2) == 0)
-		return c <= 0.0f? 0.0f : FLT_MAX; // Return if origin is inside the sphere
+		return c <= 0.0f ? 0.0f : FLT_MAX; // Return if origin is inside the sphere
 
 	// Sort so that the smallest is first
 	if (fraction1 > fraction2)
@@ -51,7 +51,7 @@ JPH_INLINE float RaySphere(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, Vec3Arg 
 /// @param outMaxFraction Returned highest intersection fraction
 /// @return The amount of intersections with the sphere.
 /// If 1 intersection is returned outMinFraction will be equal to outMaxFraction
-JPH_INLINE int RaySphere(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, Vec3Arg inSphereCenter, float inSphereRadius, float &outMinFraction, float &outMaxFraction)
+JPH_INLINE int RaySphere(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, Vec3Arg inSphereCenter, float inSphereRadius, float& outMinFraction, float& outMaxFraction)
 {
 	// Solve: |RayOrigin + fraction * RayDirection - SphereCenter|^2 = SphereRadius^2 for fraction
 	Vec3 center_origin = inRayOrigin - inSphereCenter;

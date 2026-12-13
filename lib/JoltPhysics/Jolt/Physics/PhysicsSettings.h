@@ -31,9 +31,9 @@ struct PhysicsSettings
 {
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Size of body pairs array, corresponds to the maximum amount of potential body pairs that can be in flight at any time.
-	/// Setting this to a low value will use less memory but slow down simulation as threads may run out of narrow phase work.
-	int			mMaxInFlightBodyPairs = 16384;
+		/// Size of body pairs array, corresponds to the maximum amount of potential body pairs that can be in flight at any time.
+		/// Setting this to a low value will use less memory but slow down simulation as threads may run out of narrow phase work.
+		int			mMaxInFlightBodyPairs = 16384;
 
 	/// How many PhysicsStepListeners to notify in 1 batch
 	int			mStepListenersBatchSize = 8;
@@ -103,7 +103,6 @@ struct PhysicsSettings
 
 	///@name These variables are mainly for debugging purposes, they allow turning on/off certain subsystems. You probably want to leave them alone.
 	///@{
-
 	/// Whether or not to use warm starting for constraints (initially applying previous frames impulses)
 	bool		mConstraintWarmStart = true;
 

@@ -19,31 +19,31 @@ void Vec3::CheckW() const
 {
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
 	// Avoid asserts when both components are NaN
-	JPH_ASSERT(reinterpret_cast<const uint32 *>(mF32)[2] == reinterpret_cast<const uint32 *>(mF32)[3]);
+	JPH_ASSERT(reinterpret_cast<const uint32*>(mF32)[2] == reinterpret_cast<const uint32*>(mF32)[3]);
 #endif // JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
 }
 
 JPH_INLINE Vec3::Type Vec3::sFixW(Type inValue)
 {
 #ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-	#if defined(JPH_USE_SSE)
-		return _mm_shuffle_ps(inValue, inValue, _MM_SHUFFLE(2, 2, 1, 0));
-	#elif defined(JPH_USE_NEON)
-		return JPH_NEON_SHUFFLE_F32x4(inValue, inValue, 0, 1, 2, 2);
-	#elif defined(JPH_USE_RVV)
-		Type value;
-		const vfloat32m1_t v = __riscv_vle32_v_f32m1(inValue.mData, 3);
-		__riscv_vse32_v_f32m1(value.mData, v, 3);
-		value.mData[3] = value.mData[2];
-		return value;
-	#else
-		Type value;
-		value.mData[0] = inValue.mData[0];
-		value.mData[1] = inValue.mData[1];
-		value.mData[2] = inValue.mData[2];
-		value.mData[3] = inValue.mData[2];
-		return value;
-	#endif
+#if defined(JPH_USE_SSE)
+	return _mm_shuffle_ps(inValue, inValue, _MM_SHUFFLE(2, 2, 1, 0));
+#elif defined(JPH_USE_NEON)
+	return JPH_NEON_SHUFFLE_F32x4(inValue, inValue, 0, 1, 2, 2);
+#elif defined(JPH_USE_RVV)
+	Type value;
+	const vfloat32m1_t v = __riscv_vle32_v_f32m1(inValue.mData, 3);
+	__riscv_vse32_v_f32m1(value.mData, v, 3);
+	value.mData[3] = value.mData[2];
+	return value;
+#else
+	Type value;
+	value.mData[0] = inValue.mData[0];
+	value.mData[1] = inValue.mData[1];
+	value.mData[2] = inValue.mData[2];
+	value.mData[3] = inValue.mData[2];
+	return value;
+#endif
 #else
 	return inValue;
 #endif // JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
@@ -51,10 +51,9 @@ JPH_INLINE Vec3::Type Vec3::sFixW(Type inValue)
 
 Vec3::Vec3(Vec4Arg inRHS) :
 	mValue(sFixW(inRHS.mValue))
-{
-}
+{}
 
-Vec3::Vec3(const Float3 &inV)
+Vec3::Vec3(const Float3& inV)
 {
 #if defined(JPH_USE_SSE)
 	Type x = _mm_load_ss(&inV.x);
@@ -164,7 +163,7 @@ Vec3 Vec3::sNaN()
 	return sReplicate(numeric_limits<float>::quiet_NaN());
 }
 
-Vec3 Vec3::sLoadFloat3Unsafe(const Float3 &inV)
+Vec3 Vec3::sLoadFloat3Unsafe(const Float3& inV)
 {
 #if defined(JPH_USE_SSE)
 	Type v = _mm_loadu_ps(&inV.x);
@@ -195,8 +194,8 @@ Vec3 Vec3::sMin(Vec3Arg inV1, Vec3Arg inV2)
 	return res;
 #else
 	return Vec3(min(inV1.mF32[0], inV2.mF32[0]),
-				min(inV1.mF32[1], inV2.mF32[1]),
-				min(inV1.mF32[2], inV2.mF32[2]));
+		min(inV1.mF32[1], inV2.mF32[1]),
+		min(inV1.mF32[2], inV2.mF32[2]));
 #endif
 }
 
@@ -215,8 +214,8 @@ Vec3 Vec3::sMax(Vec3Arg inV1, Vec3Arg inV2)
 	return res;
 #else
 	return Vec3(max(inV1.mF32[0], inV2.mF32[0]),
-				max(inV1.mF32[1], inV2.mF32[1]),
-				max(inV1.mF32[2], inV2.mF32[2]));
+		max(inV1.mF32[1], inV2.mF32[1]),
+		max(inV1.mF32[2], inV2.mF32[2]));
 #endif
 }
 
@@ -242,11 +241,11 @@ UVec4 Vec3::sEquals(Vec3Arg inV1, Vec3Arg inV2)
 	res.mU32[3] = res.mU32[2];
 	return res;
 #else
-	uint32 z = inV1.mF32[2] == inV2.mF32[2]? 0xffffffffu : 0;
-	return UVec4(inV1.mF32[0] == inV2.mF32[0]? 0xffffffffu : 0,
-				 inV1.mF32[1] == inV2.mF32[1]? 0xffffffffu : 0,
-				 z,
-				 z);
+	uint32 z = inV1.mF32[2] == inV2.mF32[2] ? 0xffffffffu : 0;
+	return UVec4(inV1.mF32[0] == inV2.mF32[0] ? 0xffffffffu : 0,
+		inV1.mF32[1] == inV2.mF32[1] ? 0xffffffffu : 0,
+		z,
+		z);
 #endif
 }
 
@@ -267,11 +266,11 @@ UVec4 Vec3::sLess(Vec3Arg inV1, Vec3Arg inV2)
 	res.mU32[3] = res.mU32[2];
 	return res;
 #else
-	uint32 z = inV1.mF32[2] < inV2.mF32[2]? 0xffffffffu : 0;
-	return UVec4(inV1.mF32[0] < inV2.mF32[0]? 0xffffffffu : 0,
-				 inV1.mF32[1] < inV2.mF32[1]? 0xffffffffu : 0,
-				 z,
-				 z);
+	uint32 z = inV1.mF32[2] < inV2.mF32[2] ? 0xffffffffu : 0;
+	return UVec4(inV1.mF32[0] < inV2.mF32[0] ? 0xffffffffu : 0,
+		inV1.mF32[1] < inV2.mF32[1] ? 0xffffffffu : 0,
+		z,
+		z);
 #endif
 }
 
@@ -292,11 +291,11 @@ UVec4 Vec3::sLessOrEqual(Vec3Arg inV1, Vec3Arg inV2)
 	res.mU32[3] = res.mU32[2];
 	return res;
 #else
-	uint32 z = inV1.mF32[2] <= inV2.mF32[2]? 0xffffffffu : 0;
-	return UVec4(inV1.mF32[0] <= inV2.mF32[0]? 0xffffffffu : 0,
-				 inV1.mF32[1] <= inV2.mF32[1]? 0xffffffffu : 0,
-				 z,
-				 z);
+	uint32 z = inV1.mF32[2] <= inV2.mF32[2] ? 0xffffffffu : 0;
+	return UVec4(inV1.mF32[0] <= inV2.mF32[0] ? 0xffffffffu : 0,
+		inV1.mF32[1] <= inV2.mF32[1] ? 0xffffffffu : 0,
+		z,
+		z);
 #endif
 }
 
@@ -317,11 +316,11 @@ UVec4 Vec3::sGreater(Vec3Arg inV1, Vec3Arg inV2)
 	res.mU32[3] = res.mU32[2];
 	return res;
 #else
-	uint32 z = inV1.mF32[2] > inV2.mF32[2]? 0xffffffffu : 0;
-	return UVec4(inV1.mF32[0] > inV2.mF32[0]? 0xffffffffu : 0,
-				 inV1.mF32[1] > inV2.mF32[1]? 0xffffffffu : 0,
-				 z,
-				 z);
+	uint32 z = inV1.mF32[2] > inV2.mF32[2] ? 0xffffffffu : 0;
+	return UVec4(inV1.mF32[0] > inV2.mF32[0] ? 0xffffffffu : 0,
+		inV1.mF32[1] > inV2.mF32[1] ? 0xffffffffu : 0,
+		z,
+		z);
 #endif
 }
 
@@ -342,32 +341,32 @@ UVec4 Vec3::sGreaterOrEqual(Vec3Arg inV1, Vec3Arg inV2)
 	res.mU32[3] = res.mU32[2];
 	return res;
 #else
-	uint32 z = inV1.mF32[2] >= inV2.mF32[2]? 0xffffffffu : 0;
-	return UVec4(inV1.mF32[0] >= inV2.mF32[0]? 0xffffffffu : 0,
-				 inV1.mF32[1] >= inV2.mF32[1]? 0xffffffffu : 0,
-				 z,
-				 z);
+	uint32 z = inV1.mF32[2] >= inV2.mF32[2] ? 0xffffffffu : 0;
+	return UVec4(inV1.mF32[0] >= inV2.mF32[0] ? 0xffffffffu : 0,
+		inV1.mF32[1] >= inV2.mF32[1] ? 0xffffffffu : 0,
+		z,
+		z);
 #endif
 }
 
 Vec3 Vec3::sFusedMultiplyAdd(Vec3Arg inMul1, Vec3Arg inMul2, Vec3Arg inAdd)
 {
 #ifdef JPH_USE_FMADD
-	#ifdef JPH_USE_SSE
-		return _mm_fmadd_ps(inMul1.mValue, inMul2.mValue, inAdd.mValue);
-	#elif defined(JPH_USE_NEON)
-		return vfmaq_f32(inAdd.mValue, inMul1.mValue, inMul2.mValue);
-	#elif defined(JPH_USE_RVV)
-		Vec3 res;
-		const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(inMul1.mF32, 3);
-		const vfloat32m1_t v2 = __riscv_vle32_v_f32m1(inMul2.mF32, 3);
-		const vfloat32m1_t rvv_add = __riscv_vle32_v_f32m1(inAdd.mF32, 3);
-		const vfloat32m1_t fmadd = __riscv_vfmacc_vv_f32m1(rvv_add, v1, v2, 3);
-		__riscv_vse32_v_f32m1(res.mF32, fmadd, 3);
-		return res;
-	#else
-		return inMul1 * inMul2 + inAdd;
-	#endif
+#ifdef JPH_USE_SSE
+	return _mm_fmadd_ps(inMul1.mValue, inMul2.mValue, inAdd.mValue);
+#elif defined(JPH_USE_NEON)
+	return vfmaq_f32(inAdd.mValue, inMul1.mValue, inMul2.mValue);
+#elif defined(JPH_USE_RVV)
+	Vec3 res;
+	const vfloat32m1_t v1 = __riscv_vle32_v_f32m1(inMul1.mF32, 3);
+	const vfloat32m1_t v2 = __riscv_vle32_v_f32m1(inMul2.mF32, 3);
+	const vfloat32m1_t rvv_add = __riscv_vle32_v_f32m1(inAdd.mF32, 3);
+	const vfloat32m1_t fmadd = __riscv_vfmacc_vv_f32m1(rvv_add, v1, v2, 3);
+	__riscv_vse32_v_f32m1(res.mF32, fmadd, 3);
+	return res;
+#else
+	return inMul1 * inMul2 + inAdd;
+#endif
 #else
 	return inMul1 * inMul2 + inAdd;
 #endif
@@ -416,10 +415,10 @@ Vec3 Vec3::sOr(Vec3Arg inV1, Vec3Arg inV2)
 	return vreinterpretq_f32_u32(vorrq_u32(vreinterpretq_u32_f32(inV1.mValue), vreinterpretq_u32_f32(inV2.mValue)));
 #elif defined(JPH_USE_RVV)
 	Vec3 or_result;
-	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV1.mF32), 3);
-	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV2.mF32), 3);
+	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV1.mF32), 3);
+	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV2.mF32), 3);
 	const vuint32m1_t res = __riscv_vor_vv_u32m1(v1, v2, 3);
-	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(or_result.mF32), res, 3);
+	__riscv_vse32_v_u32m1(reinterpret_cast<uint32*>(or_result.mF32), res, 3);
 	return or_result;
 #else
 	return Vec3(UVec4::sOr(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
@@ -434,10 +433,10 @@ Vec3 Vec3::sXor(Vec3Arg inV1, Vec3Arg inV2)
 	return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(inV1.mValue), vreinterpretq_u32_f32(inV2.mValue)));
 #elif defined(JPH_USE_RVV)
 	Vec3 xor_result;
-	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV1.mF32), 3);
-	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV2.mF32), 3);
+	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV1.mF32), 3);
+	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV2.mF32), 3);
 	const vuint32m1_t res = __riscv_vxor_vv_u32m1(v1, v2, 3);
-	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(xor_result.mF32), res, 3);
+	__riscv_vse32_v_u32m1(reinterpret_cast<uint32*>(xor_result.mF32), res, 3);
 	return xor_result;
 #else
 	return Vec3(UVec4::sXor(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
@@ -452,10 +451,10 @@ Vec3 Vec3::sAnd(Vec3Arg inV1, Vec3Arg inV2)
 	return vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(inV1.mValue), vreinterpretq_u32_f32(inV2.mValue)));
 #elif defined(JPH_USE_RVV)
 	Vec3 and_result;
-	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV1.mF32), 3);
-	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32 *>(inV2.mF32), 3);
+	const vuint32m1_t v1 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV1.mF32), 3);
+	const vuint32m1_t v2 = __riscv_vle32_v_u32m1(reinterpret_cast<const uint32*>(inV2.mF32), 3);
 	const vuint32m1_t res = __riscv_vand_vv_u32m1(v1, v2, 3);
-	__riscv_vse32_v_u32m1(reinterpret_cast<uint32 *>(and_result.mF32), res, 3);
+	__riscv_vse32_v_u32m1(reinterpret_cast<uint32*>(and_result.mF32), res, 3);
 	return and_result;
 #else
 	return Vec3(UVec4::sAnd(inV1.ReinterpretAsInt(), inV2.ReinterpretAsInt()).ReinterpretAsFloat());
@@ -470,7 +469,7 @@ Vec3 Vec3::sUnitSpherical(float inTheta, float inPhi)
 }
 
 template <class Random>
-Vec3 Vec3::sRandom(Random &inRandom)
+Vec3 Vec3::sRandom(Random& inRandom)
 {
 	// Generating uniform unit random vectors in Rn - Andersen Ang
 	// See: https://angms.science/doc/RM/randUnitVec.pdf
@@ -566,7 +565,7 @@ Vec3 Vec3::operator / (float inV2) const
 #endif
 }
 
-Vec3 &Vec3::operator *= (float inV2)
+Vec3& Vec3::operator *= (float inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_mul_ps(mValue, _mm_set1_ps(inV2));
@@ -579,14 +578,14 @@ Vec3 &Vec3::operator *= (float inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] *= inV2;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF32[3] = mF32[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF32[3] = mF32[2];
+#endif
 #endif
 	return *this;
 }
 
-Vec3 &Vec3::operator *= (Vec3Arg inV2)
+Vec3& Vec3::operator *= (Vec3Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_mul_ps(mValue, inV2.mValue);
@@ -600,14 +599,14 @@ Vec3 &Vec3::operator *= (Vec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] *= inV2.mF32[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF32[3] = mF32[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF32[3] = mF32[2];
+#endif
 #endif
 	return *this;
 }
 
-Vec3 &Vec3::operator /= (float inV2)
+Vec3& Vec3::operator /= (float inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_div_ps(mValue, _mm_set1_ps(inV2));
@@ -620,9 +619,9 @@ Vec3 &Vec3::operator /= (float inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] /= inV2;
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF32[3] = mF32[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF32[3] = mF32[2];
+#endif
 #endif
 	return *this;
 }
@@ -645,7 +644,7 @@ Vec3 Vec3::operator + (Vec3Arg inV2) const
 #endif
 }
 
-Vec3 &Vec3::operator += (Vec3Arg inV2)
+Vec3& Vec3::operator += (Vec3Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_add_ps(mValue, inV2.mValue);
@@ -659,9 +658,9 @@ Vec3 &Vec3::operator += (Vec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] += inV2.mF32[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF32[3] = mF32[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF32[3] = mF32[2];
+#endif
 #endif
 	return *this;
 }
@@ -671,32 +670,32 @@ Vec3 Vec3::operator - () const
 #if defined(JPH_USE_SSE)
 	return _mm_sub_ps(_mm_setzero_ps(), mValue);
 #elif defined(JPH_USE_NEON)
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		return vsubq_f32(vdupq_n_f32(0), mValue);
-	#else
-		return vnegq_f32(mValue);
-	#endif
-#elif defined(JPH_USE_RVV)
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		Vec3 res;
-		const vfloat32m1_t rvv_zero = __riscv_vfmv_v_f_f32m1(0.0f, 3);
-		const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
-		const vfloat32m1_t rvv_neg = __riscv_vfsub_vv_f32m1(rvv_zero, v, 3);
-		__riscv_vse32_v_f32m1(res.mF32, rvv_neg, 3);
-		return res;
-	#else
-		Vec3 res;
-		const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
-		const vfloat32m1_t rvv_neg = __riscv_vfsgnjn_vv_f32m1(v, v, 3);
-		__riscv_vse32_v_f32m1(res.mF32, rvv_neg, 3);
-		return res;
-	#endif
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	return vsubq_f32(vdupq_n_f32(0), mValue);
 #else
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		return Vec3(0.0f - mF32[0], 0.0f - mF32[1], 0.0f - mF32[2]);
-	#else
-		return Vec3(-mF32[0], -mF32[1], -mF32[2]);
-	#endif
+	return vnegq_f32(mValue);
+#endif
+#elif defined(JPH_USE_RVV)
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	Vec3 res;
+	const vfloat32m1_t rvv_zero = __riscv_vfmv_v_f_f32m1(0.0f, 3);
+	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
+	const vfloat32m1_t rvv_neg = __riscv_vfsub_vv_f32m1(rvv_zero, v, 3);
+	__riscv_vse32_v_f32m1(res.mF32, rvv_neg, 3);
+	return res;
+#else
+	Vec3 res;
+	const vfloat32m1_t v = __riscv_vle32_v_f32m1(mF32, 3);
+	const vfloat32m1_t rvv_neg = __riscv_vfsgnjn_vv_f32m1(v, v, 3);
+	__riscv_vse32_v_f32m1(res.mF32, rvv_neg, 3);
+	return res;
+#endif
+#else
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	return Vec3(0.0f - mF32[0], 0.0f - mF32[1], 0.0f - mF32[2]);
+#else
+	return Vec3(-mF32[0], -mF32[1], -mF32[2]);
+#endif
 #endif
 }
 
@@ -718,7 +717,7 @@ Vec3 Vec3::operator - (Vec3Arg inV2) const
 #endif
 }
 
-Vec3 &Vec3::operator -= (Vec3Arg inV2)
+Vec3& Vec3::operator -= (Vec3Arg inV2)
 {
 #if defined(JPH_USE_SSE)
 	mValue = _mm_sub_ps(mValue, inV2.mValue);
@@ -732,9 +731,9 @@ Vec3 &Vec3::operator -= (Vec3Arg inV2)
 #else
 	for (int i = 0; i < 3; ++i)
 		mF32[i] -= inV2.mF32[i];
-	#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-		mF32[3] = mF32[2];
-	#endif
+#ifdef JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
+	mF32[3] = mF32[2];
+#endif
 #endif
 	return *this;
 }
@@ -885,8 +884,8 @@ Vec3 Vec3::Cross(Vec3Arg inV2) const
 	return cross_result;
 #else
 	return Vec3(mF32[1] * inV2.mF32[2] - mF32[2] * inV2.mF32[1],
-				mF32[2] * inV2.mF32[0] - mF32[0] * inV2.mF32[2],
-				mF32[0] * inV2.mF32[1] - mF32[1] * inV2.mF32[0]);
+		mF32[2] * inV2.mF32[0] - mF32[0] * inV2.mF32[2],
+		mF32[0] * inV2.mF32[1] - mF32[1] * inV2.mF32[0]);
 #endif
 }
 
@@ -899,16 +898,16 @@ float Vec3::ReduceSum() const
 {
 	// Ensure that we handle -0.0f correctly when cross platform deterministic behavior is required.
 #if defined(JPH_USE_SSE4_1)
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		Type val = _mm_blend_ps(mValue, _mm_setzero_ps(), 0x8); // [x, y, z, 0]
-		Type shuf = _mm_movehdup_ps(val); // [y, y, 0, 0]
-		Type sums = _mm_add_ps(val, shuf); // [x + y, y + y, z + 0, 0]
-		shuf = _mm_movehl_ps(shuf, sums); // [z + 0, 0, 0, 0]
-	#else
-		Type shuf = _mm_movehdup_ps(mValue); // [y, y, w, w]
-		Type sums = _mm_add_ps(mValue, shuf); // [x + y, y + y, z + w, w + w]
-		shuf = _mm_movehl_ps(mValue, mValue); // [z, w, z, w]
-	#endif
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	Type val = _mm_blend_ps(mValue, _mm_setzero_ps(), 0x8); // [x, y, z, 0]
+	Type shuf = _mm_movehdup_ps(val); // [y, y, 0, 0]
+	Type sums = _mm_add_ps(val, shuf); // [x + y, y + y, z + 0, 0]
+	shuf = _mm_movehl_ps(shuf, sums); // [z + 0, 0, 0, 0]
+#else
+	Type shuf = _mm_movehdup_ps(mValue); // [y, y, w, w]
+	Type sums = _mm_add_ps(mValue, shuf); // [x + y, y + y, z + w, w + w]
+	shuf = _mm_movehl_ps(mValue, mValue); // [z, w, z, w]
+#endif
 	sums = _mm_add_ps(sums, shuf); // Deterministic: [(x + y) + (z + 0), ...], non-deterministic: [(x + y) + z, ...]
 	return _mm_cvtss_f32(sums);
 #elif defined(JPH_USE_NEON)
@@ -920,11 +919,11 @@ float Vec3::ReduceSum() const
 	const vfloat32m1_t sum = __riscv_vfredosum_vs_f32m1_f32m1(v, zeros, 3);
 	return __riscv_vfmv_f_s_f32m1_f32(sum);
 #else
-	#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
-		return (mF32[0] + mF32[1]) + (mF32[2] + 0.0f);
-	#else
-		return mF32[0] + mF32[1] + mF32[2];
-	#endif
+#ifdef JPH_CROSS_PLATFORM_DETERMINISTIC
+	return (mF32[0] + mF32[1]) + (mF32[2] + 0.0f);
+#else
+	return mF32[0] + mF32[1] + mF32[2];
+#endif
 #endif
 }
 
@@ -1052,7 +1051,7 @@ bool Vec3::IsNaN() const
 #endif
 }
 
-void Vec3::StoreFloat3(Float3 *outV) const
+void Vec3::StoreFloat3(Float3* outV) const
 {
 #if defined(JPH_USE_SSE)
 	_mm_store_ss(&outV->x, mValue);
@@ -1098,7 +1097,7 @@ UVec4 Vec3::ReinterpretAsInt() const
 #elif defined(JPH_USE_NEON)
 	return vreinterpretq_u32_f32(mValue);
 #else
-	return *reinterpret_cast<const UVec4 *>(this);
+	return *reinterpret_cast<const UVec4*>(this);
 #endif
 }
 
@@ -1179,9 +1178,9 @@ Vec3 Vec3::GetSign() const
 	__riscv_vse32_v_f32m1(res.mF32, rvv_signs, 3);
 	return res;
 #else
-	return Vec3(std::signbit(mF32[0])? -1.0f : 1.0f,
-				std::signbit(mF32[1])? -1.0f : 1.0f,
-				std::signbit(mF32[2])? -1.0f : 1.0f);
+	return Vec3(std::signbit(mF32[0]) ? -1.0f : 1.0f,
+		std::signbit(mF32[1]) ? -1.0f : 1.0f,
+		std::signbit(mF32[2]) ? -1.0f : 1.0f);
 #endif
 }
 
@@ -1191,7 +1190,7 @@ JPH_INLINE Vec3 Vec3::FlipSign() const
 	static_assert(X == 1 || X == -1, "X must be 1 or -1");
 	static_assert(Y == 1 || Y == -1, "Y must be 1 or -1");
 	static_assert(Z == 1 || Z == -1, "Z must be 1 or -1");
-	return Vec3::sXor(*this, Vec3(UVec4(X > 0? 0 : 0x80000000, Y > 0? 0 : 0x80000000, Z > 0? 0 : 0x80000000, Z > 0? 0 : 0x80000000).ReinterpretAsFloat()));
+	return Vec3::sXor(*this, Vec3(UVec4(X > 0 ? 0 : 0x80000000, Y > 0 ? 0 : 0x80000000, Z > 0 ? 0 : 0x80000000, Z > 0 ? 0 : 0x80000000).ReinterpretAsFloat()));
 }
 
 uint32 Vec3::CompressUnitVector() const

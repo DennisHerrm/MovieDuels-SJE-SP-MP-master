@@ -5608,7 +5608,6 @@ static void Cmd_AddBot_f(const gentity_t* ent)
 		va("print \"%s.\n\"", G_GetStringEdString("MD_MP_SVGAME", "ONLY_ADD_BOTS_AS_SERVER")));
 }
 
-
 /*
 =================
 ClientCommand

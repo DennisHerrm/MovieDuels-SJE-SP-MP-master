@@ -16,14 +16,14 @@
 
 JPH_NAMESPACE_BEGIN
 
-bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter) const
+bool NarrowPhaseQuery::CastRay(const RRayCast& inRay, RayCastResult& ioHit, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	class MyCollector : public RayCastBodyCollector
 	{
 	public:
-							MyCollector(const RRayCast &inRay, RayCastResult &ioHit, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter) :
+		MyCollector(const RRayCast& inRay, RayCastResult& ioHit, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter) :
 			mRay(inRay),
 			mHit(ioHit),
 			mBodyLockInterface(inBodyLockInterface),
@@ -32,7 +32,7 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 			ResetEarlyOutFraction(ioHit.mFraction);
 		}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			JPH_ASSERT(inResult.mFraction < mHit.mFraction, "This hit should not have been passed on to the collector");
 
@@ -43,7 +43,7 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 				BodyLockRead lock(mBodyLockInterface, inResult.mBodyID);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -69,9 +69,9 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 		}
 
 		RRayCast					mRay;
-		RayCastResult &				mHit;
-		const BodyLockInterface &	mBodyLockInterface;
-		const BodyFilter &			mBodyFilter;
+		RayCastResult& mHit;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
 	};
 
 	// Do broadphase test, note that the broadphase uses floats so we drop precision here
@@ -80,14 +80,14 @@ bool NarrowPhaseQuery::CastRay(const RRayCast &inRay, RayCastResult &ioHit, cons
 	return ioHit.mFraction <= 1.0f;
 }
 
-void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inRayCastSettings, CastRayCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CastRay(const RRayCast& inRay, const RayCastSettings& inRayCastSettings, CastRayCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	class MyCollector : public RayCastBodyCollector
 	{
 	public:
-							MyCollector(const RRayCast &inRay, const RayCastSettings &inRayCastSettings, CastRayCollector &ioCollector, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) :
+		MyCollector(const RRayCast& inRay, const RayCastSettings& inRayCastSettings, CastRayCollector& ioCollector, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) :
 			RayCastBodyCollector(ioCollector),
 			mRay(inRay),
 			mRayCastSettings(inRayCastSettings),
@@ -95,10 +95,9 @@ void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inR
 			mBodyLockInterface(inBodyLockInterface),
 			mBodyFilter(inBodyFilter),
 			mShapeFilter(inShapeFilter)
-		{
-		}
+		{}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			JPH_ASSERT(inResult.mFraction < mCollector.GetEarlyOutFraction(), "This hit should not have been passed on to the collector");
 
@@ -109,7 +108,7 @@ void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inR
 				BodyLockRead lock(mBodyLockInterface, inResult.mBodyID);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -139,10 +138,10 @@ void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inR
 
 		RRayCast					mRay;
 		RayCastSettings				mRayCastSettings;
-		CastRayCollector &			mCollector;
-		const BodyLockInterface &	mBodyLockInterface;
-		const BodyFilter &			mBodyFilter;
-		const ShapeFilter &			mShapeFilter;
+		CastRayCollector& mCollector;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
+		const ShapeFilter& mShapeFilter;
 	};
 
 	// Do broadphase test, note that the broadphase uses floats so we drop precision here
@@ -150,24 +149,23 @@ void NarrowPhaseQuery::CastRay(const RRayCast &inRay, const RayCastSettings &inR
 	mBroadPhaseQuery->CastRay(RayCast(inRay), collector, inBroadPhaseLayerFilter, inObjectLayerFilter);
 }
 
-void NarrowPhaseQuery::CollidePoint(RVec3Arg inPoint, CollidePointCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CollidePoint(RVec3Arg inPoint, CollidePointCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	class MyCollector : public CollideShapeBodyCollector
 	{
 	public:
-							MyCollector(RVec3Arg inPoint, CollidePointCollector &ioCollector, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) :
+		MyCollector(RVec3Arg inPoint, CollidePointCollector& ioCollector, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) :
 			CollideShapeBodyCollector(ioCollector),
 			mPoint(inPoint),
 			mCollector(ioCollector),
 			mBodyLockInterface(inBodyLockInterface),
 			mBodyFilter(inBodyFilter),
 			mShapeFilter(inShapeFilter)
-		{
-		}
+		{}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			// Only test shape if it passes the body filter
 			if (mBodyFilter.ShouldCollide(inResult))
@@ -176,7 +174,7 @@ void NarrowPhaseQuery::CollidePoint(RVec3Arg inPoint, CollidePointCollector &ioC
 				BodyLockRead lock(mBodyLockInterface, inResult);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -205,10 +203,10 @@ void NarrowPhaseQuery::CollidePoint(RVec3Arg inPoint, CollidePointCollector &ioC
 		}
 
 		RVec3							mPoint;
-		CollidePointCollector &			mCollector;
-		const BodyLockInterface &		mBodyLockInterface;
-		const BodyFilter &				mBodyFilter;
-		const ShapeFilter &				mShapeFilter;
+		CollidePointCollector& mCollector;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
+		const ShapeFilter& mShapeFilter;
 	};
 
 	// Do broadphase test (note: truncates double to single precision since the broadphase uses single precision)
@@ -216,14 +214,14 @@ void NarrowPhaseQuery::CollidePoint(RVec3Arg inPoint, CollidePointCollector &ioC
 	mBroadPhaseQuery->CollidePoint(Vec3(inPoint), collector, inBroadPhaseLayerFilter, inObjectLayerFilter);
 }
 
-void NarrowPhaseQuery::CollideShape(const Shape *inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings &inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CollideShape(const Shape* inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings& inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	class MyCollector : public CollideShapeBodyCollector
 	{
 	public:
-							MyCollector(const Shape *inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings &inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector &ioCollector, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) :
+		MyCollector(const Shape* inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings& inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector& ioCollector, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) :
 			CollideShapeBodyCollector(ioCollector),
 			mShape(inShape),
 			mShapeScale(inShapeScale),
@@ -234,10 +232,9 @@ void NarrowPhaseQuery::CollideShape(const Shape *inShape, Vec3Arg inShapeScale, 
 			mBodyLockInterface(inBodyLockInterface),
 			mBodyFilter(inBodyFilter),
 			mShapeFilter(inShapeFilter)
-		{
-		}
+		{}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			// Only test shape if it passes the body filter
 			if (mBodyFilter.ShouldCollide(inResult))
@@ -246,7 +243,7 @@ void NarrowPhaseQuery::CollideShape(const Shape *inShape, Vec3Arg inShapeScale, 
 				BodyLockRead lock(mBodyLockInterface, inResult);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -274,15 +271,15 @@ void NarrowPhaseQuery::CollideShape(const Shape *inShape, Vec3Arg inShapeScale, 
 			}
 		}
 
-		const Shape *					mShape;
+		const Shape* mShape;
 		Vec3							mShapeScale;
 		RMat44							mCenterOfMassTransform;
-		const CollideShapeSettings &	mCollideShapeSettings;
+		const CollideShapeSettings& mCollideShapeSettings;
 		RVec3							mBaseOffset;
-		CollideShapeCollector &			mCollector;
-		const BodyLockInterface &		mBodyLockInterface;
-		const BodyFilter &				mBodyFilter;
-		const ShapeFilter &				mShapeFilter;
+		CollideShapeCollector& mCollector;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
+		const ShapeFilter& mShapeFilter;
 	};
 
 	// Calculate bounds for shape and expand by max separation distance
@@ -294,7 +291,7 @@ void NarrowPhaseQuery::CollideShape(const Shape *inShape, Vec3Arg inShapeScale, 
 	mBroadPhaseQuery->CollideAABox(bounds, collector, inBroadPhaseLayerFilter, inObjectLayerFilter);
 }
 
-void NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval(const Shape *inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings &inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval(const Shape* inShape, Vec3Arg inShapeScale, RMat44Arg inCenterOfMassTransform, const CollideShapeSettings& inCollideShapeSettings, RVec3Arg inBaseOffset, CollideShapeCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	// We require these settings for internal edge removal to work
 	CollideShapeSettings settings = inCollideShapeSettings;
@@ -302,21 +299,21 @@ void NarrowPhaseQuery::CollideShapeWithInternalEdgeRemoval(const Shape *inShape,
 	settings.mCollectFacesMode = ECollectFacesMode::CollectFaces;
 
 	InternalEdgeRemovingCollector wrapper(ioCollector, settings.mInternalEdgeRemovalVertexToleranceSq
-	#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#ifdef JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 		, inBaseOffset
-	#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
+#endif // JPH_INTERNAL_EDGE_REMOVING_COLLECTOR_DEBUG
 	);
 	CollideShape(inShape, inShapeScale, inCenterOfMassTransform, settings, inBaseOffset, wrapper, inBroadPhaseLayerFilter, inObjectLayerFilter, inBodyFilter, inShapeFilter);
 }
 
-void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastSettings &inShapeCastSettings, RVec3Arg inBaseOffset, CastShapeCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CastShape(const RShapeCast& inShapeCast, const ShapeCastSettings& inShapeCastSettings, RVec3Arg inBaseOffset, CastShapeCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	JPH_PROFILE_FUNCTION();
 
 	class MyCollector : public CastShapeBodyCollector
 	{
 	public:
-							MyCollector(const RShapeCast &inShapeCast, const ShapeCastSettings &inShapeCastSettings, RVec3Arg inBaseOffset, CastShapeCollector &ioCollector, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) :
+		MyCollector(const RShapeCast& inShapeCast, const ShapeCastSettings& inShapeCastSettings, RVec3Arg inBaseOffset, CastShapeCollector& ioCollector, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) :
 			CastShapeBodyCollector(ioCollector),
 			mShapeCast(inShapeCast),
 			mShapeCastSettings(inShapeCastSettings),
@@ -325,10 +322,9 @@ void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastS
 			mBodyLockInterface(inBodyLockInterface),
 			mBodyFilter(inBodyFilter),
 			mShapeFilter(inShapeFilter)
-		{
-		}
+		{}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			JPH_ASSERT(inResult.mFraction <= max(0.0f, mCollector.GetEarlyOutFraction()), "This hit should not have been passed on to the collector");
 
@@ -339,7 +335,7 @@ void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastS
 				BodyLockRead lock(mBodyLockInterface, inResult.mBodyID);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -368,12 +364,12 @@ void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastS
 		}
 
 		RShapeCast					mShapeCast;
-		const ShapeCastSettings &	mShapeCastSettings;
+		const ShapeCastSettings& mShapeCastSettings;
 		RVec3						mBaseOffset;
-		CastShapeCollector &		mCollector;
-		const BodyLockInterface &	mBodyLockInterface;
-		const BodyFilter &			mBodyFilter;
-		const ShapeFilter &			mShapeFilter;
+		CastShapeCollector& mCollector;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
+		const ShapeFilter& mShapeFilter;
 	};
 
 	// Calculate bounds for shape and expand by extra convex radius
@@ -385,22 +381,21 @@ void NarrowPhaseQuery::CastShape(const RShapeCast &inShapeCast, const ShapeCastS
 	mBroadPhaseQuery->CastAABox({ bounds, inShapeCast.mDirection }, collector, inBroadPhaseLayerFilter, inObjectLayerFilter);
 }
 
-void NarrowPhaseQuery::CollectTransformedShapes(const AABox &inBox, TransformedShapeCollector &ioCollector, const BroadPhaseLayerFilter &inBroadPhaseLayerFilter, const ObjectLayerFilter &inObjectLayerFilter, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) const
+void NarrowPhaseQuery::CollectTransformedShapes(const AABox& inBox, TransformedShapeCollector& ioCollector, const BroadPhaseLayerFilter& inBroadPhaseLayerFilter, const ObjectLayerFilter& inObjectLayerFilter, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) const
 {
 	class MyCollector : public CollideShapeBodyCollector
 	{
 	public:
-							MyCollector(const AABox &inBox, TransformedShapeCollector &ioCollector, const BodyLockInterface &inBodyLockInterface, const BodyFilter &inBodyFilter, const ShapeFilter &inShapeFilter) :
+		MyCollector(const AABox& inBox, TransformedShapeCollector& ioCollector, const BodyLockInterface& inBodyLockInterface, const BodyFilter& inBodyFilter, const ShapeFilter& inShapeFilter) :
 			CollideShapeBodyCollector(ioCollector),
 			mBox(inBox),
 			mCollector(ioCollector),
 			mBodyLockInterface(inBodyLockInterface),
 			mBodyFilter(inBodyFilter),
 			mShapeFilter(inShapeFilter)
-		{
-		}
+		{}
 
-		virtual void		AddHit(const ResultType &inResult) override
+		virtual void		AddHit(const ResultType& inResult) override
 		{
 			// Only test shape if it passes the body filter
 			if (mBodyFilter.ShouldCollide(inResult))
@@ -409,7 +404,7 @@ void NarrowPhaseQuery::CollectTransformedShapes(const AABox &inBox, TransformedS
 				BodyLockRead lock(mBodyLockInterface, inResult);
 				if (lock.SucceededAndIsInBroadPhase()) // Race condition: body could have been removed since it has been found in the broadphase, ensures body is in the broadphase while we call the callbacks
 				{
-					const Body &body = lock.GetBody();
+					const Body& body = lock.GetBody();
 
 					// Check body filter again now that we've locked the body
 					if (mBodyFilter.ShouldCollideLocked(body))
@@ -437,11 +432,11 @@ void NarrowPhaseQuery::CollectTransformedShapes(const AABox &inBox, TransformedS
 			}
 		}
 
-		const AABox &					mBox;
-		TransformedShapeCollector &		mCollector;
-		const BodyLockInterface &		mBodyLockInterface;
-		const BodyFilter &				mBodyFilter;
-		const ShapeFilter &				mShapeFilter;
+		const AABox& mBox;
+		TransformedShapeCollector& mCollector;
+		const BodyLockInterface& mBodyLockInterface;
+		const BodyFilter& mBodyFilter;
+		const ShapeFilter& mShapeFilter;
 	};
 
 	// Do broadphase test

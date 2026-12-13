@@ -27,16 +27,16 @@ class JPH_EXPORT JobSystemThreadPool final : public JobSystemWithBarrier
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Creates a thread pool.
-	/// @see JobSystemThreadPool::Init
-							JobSystemThreadPool(uint inMaxJobs, uint inMaxBarriers, int inNumThreads = -1);
-							JobSystemThreadPool() = default;
+		/// Creates a thread pool.
+		/// @see JobSystemThreadPool::Init
+		JobSystemThreadPool(uint inMaxJobs, uint inMaxBarriers, int inNumThreads = -1);
+	JobSystemThreadPool() = default;
 	virtual					~JobSystemThreadPool() override;
 
 	/// Functions to call when a thread is initialized or exits, must be set before calling Init()
 	using InitExitFunction = function<void(int)>;
-	void					SetThreadInitFunction(const InitExitFunction &inInitFunction)	{ mThreadInitFunction = inInitFunction; }
-	void					SetThreadExitFunction(const InitExitFunction &inExitFunction)	{ mThreadExitFunction = inExitFunction; }
+	void					SetThreadInitFunction(const InitExitFunction& inInitFunction) { mThreadInitFunction = inInitFunction; }
+	void					SetThreadExitFunction(const InitExitFunction& inExitFunction) { mThreadExitFunction = inExitFunction; }
 
 	/// Initialize the thread pool
 	/// @param inMaxJobs Max number of jobs that can be allocated at any time (note that the actual number of jobs that can be queued is inMaxJobs - 1 because the queue always contains a dummy node)
@@ -45,18 +45,18 @@ public:
 	void					Init(uint inMaxJobs, uint inMaxBarriers, int inNumThreads = -1);
 
 	// See JobSystem
-	virtual int				GetMaxConcurrency() const override				{ return int(mThreads.size()) + 1; }
-	virtual JobHandle		CreateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies = 0) override;
-	virtual void			CreateJobs(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, JobHandle *outJobs, uint32 inNumJobs, uint32 inNumDependencies = 0) override;
+	virtual int				GetMaxConcurrency() const override { return int(mThreads.size()) + 1; }
+	virtual JobHandle		CreateJob(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, uint32 inNumDependencies = 0) override;
+	virtual void			CreateJobs(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, JobHandle* outJobs, uint32 inNumJobs, uint32 inNumDependencies = 0) override;
 
 	/// Change the max concurrency after initialization
-	void					SetNumThreads(int inNumThreads)					{ StopThreads(); StartThreads(inNumThreads); }
+	void					SetNumThreads(int inNumThreads) { StopThreads(); StartThreads(inNumThreads); }
 
 protected:
 	// See JobSystem
-	virtual void			QueueJob(Job *inJob) override;
-	virtual void			QueueJobs(Job **inJobs, uint inNumJobs) override;
-	virtual void			FreeJob(Job *inJob) override;
+	virtual void			QueueJob(Job* inJob) override;
+	virtual void			QueueJobs(Job** inJobs, uint inNumJobs) override;
+	virtual void			FreeJob(Job* inJob) override;
 
 private:
 	/// A job that is also a node of the queue. The queue is a Michael-Scott multi producer multi consumer queue.
@@ -65,7 +65,7 @@ private:
 	class Node : public Job
 	{
 	public:
-							Node(const char *inJobName, ColorArg inColor, JobSystem *inJobSystem, const JobFunction &inJobFunction, uint32 inNumDependencies)
+		Node(const char* inJobName, ColorArg inColor, JobSystem* inJobSystem, const JobFunction& inJobFunction, uint32 inNumDependencies)
 			: Job(inJobName, inColor, inJobSystem, inJobFunction, inNumDependencies)
 		{
 			// Work around TSAN false positive. We can read mNext from a freed and then recyled node. So instead of constructing, we atomically intialize mNext to 0
@@ -76,18 +76,18 @@ private:
 	};
 
 	static constexpr uint32	cNullIndex = 0xffffffff;
-	static uint64			sMakePointer(uint32 inIndex, uint32 inCount)	{ return (uint64(inCount) << 32) | inIndex; }
-	static uint32			sGetIndex(uint64 inPointer)						{ return uint32(inPointer); }
-	static uint32			sGetCount(uint64 inPointer)						{ return uint32(inPointer >> 32); }
+	static uint64			sMakePointer(uint32 inIndex, uint32 inCount) { return (uint64(inCount) << 32) | inIndex; }
+	static uint32			sGetIndex(uint64 inPointer) { return uint32(inPointer); }
+	static uint32			sGetCount(uint64 inPointer) { return uint32(inPointer >> 32); }
 
 	/// Allocate a job
-	Job *					AllocateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies);
+	Job* AllocateJob(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, uint32 inNumDependencies);
 
 	/// Add a job to the queue
-	void					Enqueue(Job *inJob);
+	void					Enqueue(Job* inJob);
 
 	/// Take a job from the queue, returns nullptr when the queue is empty. The caller must Release() the returned job after executing it.
-	Job *					Dequeue();
+	Job* Dequeue();
 
 	/// Start/stop the worker threads
 	void					StartThreads(int inNumThreads);
@@ -100,8 +100,8 @@ private:
 	void					ExecuteJobs();
 
 	/// Functions to call when initializing or exiting a thread
-	InitExitFunction		mThreadInitFunction = [](int) { };
-	InitExitFunction		mThreadExitFunction = [](int) { };
+	InitExitFunction		mThreadInitFunction = [](int) {};
+	InitExitFunction		mThreadExitFunction = [](int) {};
 
 	/// Array of jobs (fixed size)
 	using AvailableJobs = FixedSizeFreeList<Node>;

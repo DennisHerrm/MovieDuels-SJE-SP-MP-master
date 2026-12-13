@@ -13,16 +13,16 @@ class JPH_EXPORT TriangleSplitterMean : public TriangleSplitter
 {
 public:
 	/// Constructor
-							TriangleSplitterMean(const VertexList &inVertices, const IndexedTriangleList &inTriangles);
+	TriangleSplitterMean(const VertexList& inVertices, const IndexedTriangleList& inTriangles);
 
 	// See TriangleSplitter::GetStats
-	virtual void			GetStats(Stats &outStats) const override
+	virtual void			GetStats(Stats& outStats) const override
 	{
 		outStats.mSplitterName = "TriangleSplitterMean";
 	}
 
 	// See TriangleSplitter::Split
-	virtual bool			Split(const Range &inTriangles, Range &outLeft, Range &outRight) override;
+	virtual bool			Split(const Range& inTriangles, Range& outLeft, Range& outRight) override;
 };
 
 JPH_NAMESPACE_END

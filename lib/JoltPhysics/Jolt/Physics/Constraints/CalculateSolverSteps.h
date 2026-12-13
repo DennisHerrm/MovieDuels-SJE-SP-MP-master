@@ -14,11 +14,11 @@ class CalculateSolverSteps
 {
 public:
 	/// Constructor
-	JPH_INLINE explicit			CalculateSolverSteps(const PhysicsSettings &inSettings) : mSettings(inSettings) { }
+	JPH_INLINE explicit			CalculateSolverSteps(const PhysicsSettings& inSettings) : mSettings(inSettings) {}
 
 	/// Combine the number of velocity and position steps for this body/constraint with the current values
 	template <class Type>
-	JPH_INLINE void				operator () (const Type *inObject)
+	JPH_INLINE void				operator () (const Type* inObject)
 	{
 		uint num_velocity_steps = inObject->GetNumVelocityStepsOverride();
 		mNumVelocitySteps = max(mNumVelocitySteps, num_velocity_steps);
@@ -40,11 +40,11 @@ public:
 	}
 
 	/// Get the results of the calculation
-	JPH_INLINE uint				GetNumPositionSteps() const					{ return mNumPositionSteps; }
-	JPH_INLINE uint				GetNumVelocitySteps() const					{ return mNumVelocitySteps; }
+	JPH_INLINE uint				GetNumPositionSteps() const { return mNumPositionSteps; }
+	JPH_INLINE uint				GetNumVelocitySteps() const { return mNumVelocitySteps; }
 
 private:
-	const PhysicsSettings &		mSettings;
+	const PhysicsSettings& mSettings;
 
 	uint						mNumVelocitySteps = 0;
 	uint						mNumPositionSteps = 0;
@@ -60,7 +60,7 @@ class DummyCalculateSolverSteps
 {
 public:
 	template <class Type>
-	JPH_INLINE void				operator () (const Type *) const
+	JPH_INLINE void				operator () (const Type*) const
 	{
 		/* Nothing to do */
 	}

@@ -14,9 +14,9 @@ public:
 	/// Access rules, used to detect race conditions during simulation
 	enum class EAccess : uint8
 	{
-		None		= 0,
-		Read		= 1,
-		ReadWrite	= 3,
+		None = 0,
+		Read = 1,
+		ReadWrite = 3,
 	};
 
 	/// Grant a scope specific access rights on the current thread
@@ -25,8 +25,8 @@ public:
 	public:
 		inline							Grant(EAccess inVelocity, EAccess inPosition)
 		{
-			EAccess &velocity = sVelocityAccess();
-			EAccess &position = sPositionAccess();
+			EAccess& velocity = sVelocityAccess();
+			EAccess& position = sPositionAccess();
 
 			JPH_ASSERT(velocity == EAccess::ReadWrite);
 			JPH_ASSERT(position == EAccess::ReadWrite);
@@ -49,14 +49,14 @@ public:
 	}
 
 	/// Access to read/write velocities
-	static inline EAccess &				sVelocityAccess()
+	static inline EAccess& sVelocityAccess()
 	{
 		static thread_local EAccess sAccess = BodyAccess::EAccess::ReadWrite;
 		return sAccess;
 	}
 
 	/// Access to read/write positions
-	static inline EAccess &				sPositionAccess()
+	static inline EAccess& sPositionAccess()
 	{
 		static thread_local EAccess sAccess = BodyAccess::EAccess::ReadWrite;
 		return sAccess;

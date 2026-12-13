@@ -14,10 +14,10 @@ class [[nodiscard]] Float3
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-				Float3() = default; ///< Intentionally not initialized for performance reasons
-				Float3(const Float3 &inRHS) = default;
-	Float3 &	operator = (const Float3 &inRHS) = default;
-	constexpr	Float3(float inX, float inY, float inZ) : x(inX), y(inY), z(inZ) { }
+		Float3() = default; ///< Intentionally not initialized for performance reasons
+	Float3(const Float3& inRHS) = default;
+	Float3& operator = (const Float3& inRHS) = default;
+	constexpr	Float3(float inX, float inY, float inZ) : x(inX), y(inY), z(inZ) {}
 
 	float		operator [] (int inCoordinate) const
 	{
@@ -25,12 +25,12 @@ public:
 		return *(&x + inCoordinate);
 	}
 
-	bool		operator == (const Float3 &inRHS) const
+	bool		operator == (const Float3& inRHS) const
 	{
 		return x == inRHS.x && y == inRHS.y && z == inRHS.z;
 	}
 
-	bool		operator != (const Float3 &inRHS) const
+	bool		operator != (const Float3& inRHS) const
 	{
 		return x != inRHS.x || y != inRHS.y || z != inRHS.z;
 	}

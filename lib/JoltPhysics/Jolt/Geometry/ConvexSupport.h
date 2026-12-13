@@ -14,11 +14,10 @@ template <typename ConvexObject>
 struct TransformedConvexObject
 {
 	/// Create transformed convex object.
-	TransformedConvexObject(Mat44Arg inTransform, const ConvexObject &inObject) :
+	TransformedConvexObject(Mat44Arg inTransform, const ConvexObject& inObject) :
 		mTransform(inTransform),
 		mObject(inObject)
-	{
-	}
+	{}
 
 	/// Calculate the support vector for this convex shape.
 	Vec3					GetSupport(Vec3Arg inDirection) const
@@ -28,27 +27,26 @@ struct TransformedConvexObject
 
 	/// Get the vertices of the face that faces inDirection the most
 	template <class VERTEX_ARRAY>
-	void					GetSupportingFace(Vec3Arg inDirection, VERTEX_ARRAY &outVertices) const
+	void					GetSupportingFace(Vec3Arg inDirection, VERTEX_ARRAY& outVertices) const
 	{
 		mObject.GetSupportingFace(mTransform.Multiply3x3Transposed(inDirection), outVertices);
 
-		for (Vec3 &v : outVertices)
+		for (Vec3& v : outVertices)
 			v = mTransform * v;
 	}
 
 	Mat44					mTransform;
-	const ConvexObject &	mObject;
+	const ConvexObject& mObject;
 };
 
 /// Structure that adds a convex radius
 template <typename ConvexObject>
 struct AddConvexRadius
 {
-	AddConvexRadius(const ConvexObject &inObject, float inRadius) :
+	AddConvexRadius(const ConvexObject& inObject, float inRadius) :
 		mObject(inObject),
 		mRadius(inRadius)
-	{
-	}
+	{}
 
 	/// Calculate the support vector for this convex shape.
 	Vec3					GetSupport(Vec3Arg inDirection) const
@@ -57,7 +55,7 @@ struct AddConvexRadius
 		return length > 0.0f ? mObject.GetSupport(inDirection) + (mRadius / length) * inDirection : mObject.GetSupport(inDirection);
 	}
 
-	const ConvexObject &	mObject;
+	const ConvexObject& mObject;
 	float					mRadius;
 };
 
@@ -65,11 +63,10 @@ struct AddConvexRadius
 template <typename ConvexObjectA, typename ConvexObjectB>
 struct MinkowskiDifference
 {
-	MinkowskiDifference(const ConvexObjectA &inObjectA, const ConvexObjectB &inObjectB) :
+	MinkowskiDifference(const ConvexObjectA& inObjectA, const ConvexObjectB& inObjectB) :
 		mObjectA(inObjectA),
 		mObjectB(inObjectB)
-	{
-	}
+	{}
 
 	/// Calculate the support vector for this convex shape.
 	Vec3					GetSupport(Vec3Arg inDirection) const
@@ -77,8 +74,8 @@ struct MinkowskiDifference
 		return mObjectA.GetSupport(inDirection) - mObjectB.GetSupport(-inDirection);
 	}
 
-	const ConvexObjectA &	mObjectA;
-	const ConvexObjectB &	mObjectB;
+	const ConvexObjectA& mObjectA;
+	const ConvexObjectB& mObjectB;
 };
 
 /// Class that wraps a point so that it can be used with convex collision detection
@@ -97,12 +94,11 @@ struct PointConvexSupport
 struct TriangleConvexSupport
 {
 	/// Constructor
-							TriangleConvexSupport(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3) :
+	TriangleConvexSupport(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3) :
 		mV1(inV1),
 		mV2(inV2),
 		mV3(inV3)
-	{
-	}
+	{}
 
 	/// Calculate the support vector for this convex shape.
 	Vec3					GetSupport(Vec3Arg inDirection) const
@@ -131,7 +127,7 @@ struct TriangleConvexSupport
 
 	/// Get the vertices of the face that faces inDirection the most
 	template <class VERTEX_ARRAY>
-	void					GetSupportingFace([[maybe_unused]] Vec3Arg inDirection, VERTEX_ARRAY &outVertices) const
+	void					GetSupportingFace([[maybe_unused]] Vec3Arg inDirection, VERTEX_ARRAY& outVertices) const
 	{
 		outVertices.push_back(mV1);
 		outVertices.push_back(mV2);
@@ -149,10 +145,9 @@ template <class VERTEX_ARRAY>
 struct PolygonConvexSupport
 {
 	/// Constructor
-	explicit				PolygonConvexSupport(const VERTEX_ARRAY &inVertices) :
+	explicit				PolygonConvexSupport(const VERTEX_ARRAY& inVertices) :
 		mVertices(inVertices)
-	{
-	}
+	{}
 
 	/// Calculate the support vector for this convex shape.
 	Vec3					GetSupport(Vec3Arg inDirection) const
@@ -175,14 +170,14 @@ struct PolygonConvexSupport
 
 	/// Get the vertices of the face that faces inDirection the most
 	template <class VERTEX_ARRAY_ARG>
-	void					GetSupportingFace([[maybe_unused]] Vec3Arg inDirection, VERTEX_ARRAY_ARG &outVertices) const
+	void					GetSupportingFace([[maybe_unused]] Vec3Arg inDirection, VERTEX_ARRAY_ARG& outVertices) const
 	{
 		for (Vec3 v : mVertices)
 			outVertices.push_back(v);
 	}
 
 	/// The vertices of the polygon
-	const VERTEX_ARRAY &	mVertices;
+	const VERTEX_ARRAY& mVertices;
 };
 
 JPH_NAMESPACE_END

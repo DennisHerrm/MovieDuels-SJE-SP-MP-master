@@ -27,10 +27,10 @@ class JPH_EXPORT VehicleTrackSettings
 
 public:
 	/// Saves the contents in binary form to inStream.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restores the contents in binary form to inStream.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	uint					mDrivenWheel;								///< Which wheel on the track is connected to the engine
 	Array<uint>				mWheels;									///< Indices of wheels that are inside this track, should include the driven wheel too
@@ -45,8 +45,8 @@ class JPH_EXPORT VehicleTrack : public VehicleTrackSettings
 {
 public:
 	/// Saving state for replay
-	void					SaveState(StateRecorder &inStream) const;
-	void					RestoreState(StateRecorder &inStream);
+	void					SaveState(StateRecorder& inStream) const;
+	void					RestoreState(StateRecorder& inStream);
 
 	float					mAngularVelocity = 0.0f;					///< Angular velocity of the driven wheel, will determine the speed of the entire track
 };

@@ -23,12 +23,12 @@ private:
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct the table
-	/// @param inBroadPhaseLayerInterface The broad phase layer interface that maps object layers to broad phase layers
-	/// @param inNumBroadPhaseLayers Number of broad phase layers
-	/// @param inObjectLayerPairFilter The object layer pair filter that determines which object layers can collide
-	/// @param inNumObjectLayers Number of object layers
-							ObjectVsBroadPhaseLayerFilterTable(const BroadPhaseLayerInterface &inBroadPhaseLayerInterface, uint inNumBroadPhaseLayers, const ObjectLayerPairFilter &inObjectLayerPairFilter, uint inNumObjectLayers) :
+		/// Construct the table
+		/// @param inBroadPhaseLayerInterface The broad phase layer interface that maps object layers to broad phase layers
+		/// @param inNumBroadPhaseLayers Number of broad phase layers
+		/// @param inObjectLayerPairFilter The object layer pair filter that determines which object layers can collide
+		/// @param inNumObjectLayers Number of object layers
+		ObjectVsBroadPhaseLayerFilterTable(const BroadPhaseLayerInterface& inBroadPhaseLayerInterface, uint inNumBroadPhaseLayers, const ObjectLayerPairFilter& inObjectLayerPairFilter, uint inNumObjectLayers) :
 		mNumBroadPhaseLayers(inNumBroadPhaseLayers)
 	{
 		// Resize table and set all entries to false

@@ -18,14 +18,14 @@ class MutexArray : public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor, constructs an empty mutex array that you need to initialize with Init()
-							MutexArray() = default;
+		/// Constructor, constructs an empty mutex array that you need to initialize with Init()
+		MutexArray() = default;
 
 	/// Constructor, constructs an array with inNumMutexes entries
 	explicit				MutexArray(uint inNumMutexes) { Init(inNumMutexes); }
 
 	/// Destructor
-							~MutexArray() { delete [] mMutexStorage; }
+	~MutexArray() { delete[] mMutexStorage; }
 
 	/// Initialization
 	/// @param inNumMutexes The amount of mutexes to allocate
@@ -52,13 +52,13 @@ public:
 	}
 
 	/// Get the mutex belonging to a certain object by index
-	inline MutexType &		GetMutexByObjectIndex(uint32 inObjectIndex)
+	inline MutexType& GetMutexByObjectIndex(uint32 inObjectIndex)
 	{
 		return mMutexStorage[GetMutexIndex(inObjectIndex)].mMutex;
 	}
 
 	/// Get a mutex by index in the array
-	inline MutexType &		GetMutexByIndex(uint32 inMutexIndex)
+	inline MutexType& GetMutexByIndex(uint32 inMutexIndex)
 	{
 		return mMutexStorage[inMutexIndex].mMutex;
 	}
@@ -68,8 +68,8 @@ public:
 	{
 		JPH_PROFILE_FUNCTION();
 
-		MutexStorage *end = mMutexStorage + mNumMutexes;
-		for (MutexStorage *m = mMutexStorage; m < end; ++m)
+		MutexStorage* end = mMutexStorage + mNumMutexes;
+		for (MutexStorage* m = mMutexStorage; m < end; ++m)
 			m->mMutex.lock();
 	}
 
@@ -78,8 +78,8 @@ public:
 	{
 		JPH_PROFILE_FUNCTION();
 
-		MutexStorage *end = mMutexStorage + mNumMutexes;
-		for (MutexStorage *m = mMutexStorage; m < end; ++m)
+		MutexStorage* end = mMutexStorage + mNumMutexes;
+		for (MutexStorage* m = mMutexStorage; m < end; ++m)
 			m->mMutex.unlock();
 	}
 
@@ -89,12 +89,11 @@ private:
 	{
 		JPH_OVERRIDE_NEW_DELETE
 
-		MutexType			mMutex;
+			MutexType			mMutex;
 	};
 
-	MutexStorage *			mMutexStorage = nullptr;
+	MutexStorage* mMutexStorage = nullptr;
 	uint					mNumMutexes = 0;
 };
 
 JPH_NAMESPACE_END
-

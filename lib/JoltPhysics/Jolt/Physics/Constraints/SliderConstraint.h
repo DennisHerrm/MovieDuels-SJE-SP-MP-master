@@ -19,11 +19,11 @@ class JPH_EXPORT SliderConstraintSettings final : public TwoBodyConstraintSettin
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint.
 	/// Note that the rotation constraint will be solved from body 1. This means that if body 1 and body 2 have different masses / inertias (kinematic body = infinite mass / inertia), body 1 should be the heaviest body.
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// Simple way of setting the slider and normal axis in world space (assumes the bodies are already oriented correctly when the constraint is created)
 	void						SetSliderAxis(Vec3Arg inSliderAxis);
@@ -60,7 +60,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A slider constraint allows movement in only 1 axis (and no rotation). Also known as a prismatic constraint.
@@ -69,23 +69,23 @@ class JPH_EXPORT SliderConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct slider constraint
-								SliderConstraint(Body &inBody1, Body &inBody2, const SliderConstraintSettings &inSettings);
+		/// Construct slider constraint
+		SliderConstraint(Body& inBody1, Body& inBody2, const SliderConstraintSettings& inSettings);
 
 	// Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override								{ return EConstraintSubType::Slider; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::Slider; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override;
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
-	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
+	virtual void				DrawConstraintLimits(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
@@ -96,37 +96,37 @@ public:
 	float						GetCurrentPosition() const;
 
 	/// Friction control
-	void						SetMaxFrictionForce(float inFrictionForce)				{ mMaxFrictionForce = inFrictionForce; }
-	float						GetMaxFrictionForce() const								{ return mMaxFrictionForce; }
+	void						SetMaxFrictionForce(float inFrictionForce) { mMaxFrictionForce = inFrictionForce; }
+	float						GetMaxFrictionForce() const { return mMaxFrictionForce; }
 
 	/// Motor settings
-	MotorSettings &				GetMotorSettings()										{ return mMotorSettings; }
-	const MotorSettings &		GetMotorSettings() const								{ return mMotorSettings; }
+	MotorSettings& GetMotorSettings() { return mMotorSettings; }
+	const MotorSettings& GetMotorSettings() const { return mMotorSettings; }
 
 	// Motor controls
-	void						SetMotorState(EMotorState inState)						{ JPH_ASSERT(inState == EMotorState::Off || mMotorSettings.IsValid()); mMotorState = inState; }
-	EMotorState					GetMotorState() const									{ return mMotorState; }
-	void						SetTargetVelocity(float inVelocity)						{ mTargetVelocity = inVelocity; }
-	float						GetTargetVelocity() const								{ return mTargetVelocity; }
-	void						SetTargetPosition(float inPosition)						{ mTargetPosition = mHasLimits? Clamp(inPosition, mLimitsMin, mLimitsMax) : inPosition; }
-	float						GetTargetPosition() const								{ return mTargetPosition; }
+	void						SetMotorState(EMotorState inState) { JPH_ASSERT(inState == EMotorState::Off || mMotorSettings.IsValid()); mMotorState = inState; }
+	EMotorState					GetMotorState() const { return mMotorState; }
+	void						SetTargetVelocity(float inVelocity) { mTargetVelocity = inVelocity; }
+	float						GetTargetVelocity() const { return mTargetVelocity; }
+	void						SetTargetPosition(float inPosition) { mTargetPosition = mHasLimits ? Clamp(inPosition, mLimitsMin, mLimitsMax) : inPosition; }
+	float						GetTargetPosition() const { return mTargetPosition; }
 
 	/// Update the limits of the slider constraint (see SliderConstraintSettings)
 	void						SetLimits(float inLimitsMin, float inLimitsMax);
-	float						GetLimitsMin() const									{ return mLimitsMin; }
-	float						GetLimitsMax() const									{ return mLimitsMax; }
-	bool						HasLimits() const										{ return mHasLimits; }
+	float						GetLimitsMin() const { return mLimitsMin; }
+	float						GetLimitsMax() const { return mLimitsMax; }
+	bool						HasLimits() const { return mHasLimits; }
 
 	/// Update the limits spring settings
-	const SpringSettings &		GetLimitsSpringSettings() const							{ return mLimitsSpringSettings; }
-	SpringSettings &			GetLimitsSpringSettings()								{ return mLimitsSpringSettings; }
-	void						SetLimitsSpringSettings(const SpringSettings &inLimitsSpringSettings) { mLimitsSpringSettings = inLimitsSpringSettings; }
+	const SpringSettings& GetLimitsSpringSettings() const { return mLimitsSpringSettings; }
+	SpringSettings& GetLimitsSpringSettings() { return mLimitsSpringSettings; }
+	void						SetLimitsSpringSettings(const SpringSettings& inLimitsSpringSettings) { mLimitsSpringSettings = inLimitsSpringSettings; }
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline Vector<2>			GetTotalLambdaPosition() const							{ return mPositionConstraintPart.GetTotalLambda(); }
-	inline float				GetTotalLambdaPositionLimits() const					{ return mPositionLimitsConstraintPart.GetTotalLambda(); }
-	inline Vec3					GetTotalLambdaRotation() const							{ return mRotationConstraintPart.GetTotalLambda(); }
-	inline float				GetTotalLambdaMotor() const								{ return mMotorConstraintPart.GetTotalLambda(); }
+	inline Vector<2>			GetTotalLambdaPosition() const { return mPositionConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambdaPositionLimits() const { return mPositionLimitsConstraintPart.GetTotalLambda(); }
+	inline Vec3					GetTotalLambdaRotation() const { return mRotationConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambdaMotor() const { return mMotorConstraintPart.GetTotalLambda(); }
 
 private:
 	// Internal helper function to calculate the values below

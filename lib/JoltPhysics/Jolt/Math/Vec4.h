@@ -15,22 +15,22 @@ class [[nodiscard]] alignas(JPH_VECTOR_ALIGNMENT) Vec4
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// Underlying vector type
+		// Underlying vector type
 #if defined(JPH_USE_SSE)
-	using Type = __m128;
+		using Type = __m128;
 #elif defined(JPH_USE_NEON)
-	using Type = float32x4_t;
+		using Type = float32x4_t;
 #else
-	using Type = struct { float mData[4]; };
+		using Type = struct { float mData[4]; };
 #endif
 
 	/// Constructor
-								Vec4() = default; ///< Intentionally not initialized for performance reasons
-								Vec4(const Vec4 &inRHS) = default;
-	Vec4 &						operator = (const Vec4 &inRHS) = default;
+	Vec4() = default; ///< Intentionally not initialized for performance reasons
+	Vec4(const Vec4& inRHS) = default;
+	Vec4& operator = (const Vec4& inRHS) = default;
 	explicit JPH_INLINE			Vec4(Vec3Arg inRHS);							///< WARNING: W component undefined!
 	JPH_INLINE					Vec4(Vec3Arg inRHS, float inW);
-	JPH_INLINE					Vec4(Type inRHS) : mValue(inRHS)				{ }
+	JPH_INLINE					Vec4(Type inRHS) : mValue(inRHS) {}
 
 	/// Create a vector from 4 components
 	JPH_INLINE					Vec4(float inX, float inY, float inZ, float inW);
@@ -48,14 +48,14 @@ public:
 	static JPH_INLINE Vec4		sReplicate(float inV);
 
 	/// Load 4 floats from memory
-	static JPH_INLINE Vec4		sLoadFloat4(const Float4 *inV);
+	static JPH_INLINE Vec4		sLoadFloat4(const Float4* inV);
 
 	/// Load 4 floats from memory, 16 bytes aligned
-	static JPH_INLINE Vec4		sLoadFloat4Aligned(const Float4 *inV);
+	static JPH_INLINE Vec4		sLoadFloat4Aligned(const Float4* inV);
 
 	/// Gather 4 floats from memory at inBase + inOffsets[i] * Scale
 	template <const int Scale>
-	static JPH_INLINE Vec4		sGatherFloat4(const float *inBase, UVec4Arg inOffsets);
+	static JPH_INLINE Vec4		sGatherFloat4(const float* inBase, UVec4Arg inOffsets);
 
 	/// Return the minimum value of each of the components
 	static JPH_INLINE Vec4		sMin(Vec4Arg inV1, Vec4Arg inV2);
@@ -98,46 +98,46 @@ public:
 
 	/// Sort the four elements of ioValue and sort ioIndex at the same time.
 	/// Based on a sorting network: http://en.wikipedia.org/wiki/Sorting_network
-	static JPH_INLINE void		sSort4(Vec4 &ioValue, UVec4 &ioIndex);
+	static JPH_INLINE void		sSort4(Vec4& ioValue, UVec4& ioIndex);
 
 	/// Reverse sort the four elements of ioValue (highest first) and sort ioIndex at the same time.
 	/// Based on a sorting network: http://en.wikipedia.org/wiki/Sorting_network
-	static JPH_INLINE void		sSort4Reverse(Vec4 &ioValue, UVec4 &ioIndex);
+	static JPH_INLINE void		sSort4Reverse(Vec4& ioValue, UVec4& ioIndex);
 
 	/// Get individual components
 #if defined(JPH_USE_SSE)
-	JPH_INLINE float			GetX() const									{ return _mm_cvtss_f32(mValue); }
-	JPH_INLINE float			GetY() const									{ return mF32[1]; }
-	JPH_INLINE float			GetZ() const									{ return mF32[2]; }
-	JPH_INLINE float			GetW() const									{ return mF32[3]; }
+	JPH_INLINE float			GetX() const { return _mm_cvtss_f32(mValue); }
+	JPH_INLINE float			GetY() const { return mF32[1]; }
+	JPH_INLINE float			GetZ() const { return mF32[2]; }
+	JPH_INLINE float			GetW() const { return mF32[3]; }
 #elif defined(JPH_USE_NEON)
-	JPH_INLINE float			GetX() const									{ return vgetq_lane_f32(mValue, 0); }
-	JPH_INLINE float			GetY() const									{ return vgetq_lane_f32(mValue, 1); }
-	JPH_INLINE float			GetZ() const									{ return vgetq_lane_f32(mValue, 2); }
-	JPH_INLINE float			GetW() const									{ return vgetq_lane_f32(mValue, 3); }
+	JPH_INLINE float			GetX() const { return vgetq_lane_f32(mValue, 0); }
+	JPH_INLINE float			GetY() const { return vgetq_lane_f32(mValue, 1); }
+	JPH_INLINE float			GetZ() const { return vgetq_lane_f32(mValue, 2); }
+	JPH_INLINE float			GetW() const { return vgetq_lane_f32(mValue, 3); }
 #else
-	JPH_INLINE float			GetX() const									{ return mF32[0]; }
-	JPH_INLINE float			GetY() const									{ return mF32[1]; }
-	JPH_INLINE float			GetZ() const									{ return mF32[2]; }
-	JPH_INLINE float			GetW() const									{ return mF32[3]; }
+	JPH_INLINE float			GetX() const { return mF32[0]; }
+	JPH_INLINE float			GetY() const { return mF32[1]; }
+	JPH_INLINE float			GetZ() const { return mF32[2]; }
+	JPH_INLINE float			GetW() const { return mF32[3]; }
 #endif
 
 	/// Set individual components
-	JPH_INLINE void				SetX(float inX)									{ mF32[0] = inX; }
-	JPH_INLINE void				SetY(float inY)									{ mF32[1] = inY; }
-	JPH_INLINE void				SetZ(float inZ)									{ mF32[2] = inZ; }
-	JPH_INLINE void				SetW(float inW)									{ mF32[3] = inW; }
+	JPH_INLINE void				SetX(float inX) { mF32[0] = inX; }
+	JPH_INLINE void				SetY(float inY) { mF32[1] = inY; }
+	JPH_INLINE void				SetZ(float inZ) { mF32[2] = inZ; }
+	JPH_INLINE void				SetW(float inW) { mF32[3] = inW; }
 
 	/// Set all components
-	JPH_INLINE void				Set(float inX, float inY, float inZ, float inW)	{ *this = Vec4(inX, inY, inZ, inW); }
+	JPH_INLINE void				Set(float inX, float inY, float inZ, float inW) { *this = Vec4(inX, inY, inZ, inW); }
 
 	/// Get float component by index
-	JPH_INLINE float			operator [] (uint inCoordinate) const			{ JPH_ASSERT(inCoordinate < 4); return mF32[inCoordinate]; }
-	JPH_INLINE float &			operator [] (uint inCoordinate)					{ JPH_ASSERT(inCoordinate < 4); return mF32[inCoordinate]; }
+	JPH_INLINE float			operator [] (uint inCoordinate) const { JPH_ASSERT(inCoordinate < 4); return mF32[inCoordinate]; }
+	JPH_INLINE float& operator [] (uint inCoordinate) { JPH_ASSERT(inCoordinate < 4); return mF32[inCoordinate]; }
 
 	/// Comparison
 	JPH_INLINE bool				operator == (Vec4Arg inV2) const;
-	JPH_INLINE bool				operator != (Vec4Arg inV2) const			{ return !(*this == inV2); }
+	JPH_INLINE bool				operator != (Vec4Arg inV2) const { return !(*this == inV2); }
 
 	/// Test if two vectors are close
 	JPH_INLINE bool				IsClose(Vec4Arg inV2, float inMaxDistSq = 1.0e-12f) const;
@@ -164,19 +164,19 @@ public:
 	JPH_INLINE Vec4				operator / (float inV2) const;
 
 	/// Multiply vector with float
-	JPH_INLINE Vec4 &			operator *= (float inV2);
+	JPH_INLINE Vec4& operator *= (float inV2);
 
 	/// Multiply vector with vector
-	JPH_INLINE Vec4 &			operator *= (Vec4Arg inV2);
+	JPH_INLINE Vec4& operator *= (Vec4Arg inV2);
 
 	/// Divide vector by float
-	JPH_INLINE Vec4 &			operator /= (float inV2);
+	JPH_INLINE Vec4& operator /= (float inV2);
 
 	/// Add two float vectors (component wise)
 	JPH_INLINE Vec4				operator + (Vec4Arg inV2) const;
 
 	/// Add two float vectors (component wise)
-	JPH_INLINE Vec4 &			operator += (Vec4Arg inV2);
+	JPH_INLINE Vec4& operator += (Vec4Arg inV2);
 
 	/// Negate
 	JPH_INLINE Vec4				operator - () const;
@@ -185,7 +185,7 @@ public:
 	JPH_INLINE Vec4				operator - (Vec4Arg inV2) const;
 
 	/// Subtract two float vectors (component wise)
-	JPH_INLINE Vec4 &			operator -= (Vec4Arg inV2);
+	JPH_INLINE Vec4& operator -= (Vec4Arg inV2);
 
 	/// Divide (component wise)
 	JPH_INLINE Vec4				operator / (Vec4Arg inV2) const;
@@ -249,7 +249,7 @@ public:
 	JPH_INLINE Vec4				Normalized() const;
 
 	/// Store 4 floats to memory
-	JPH_INLINE void				StoreFloat4(Float4 *outV) const;
+	JPH_INLINE void				StoreFloat4(Float4* outV) const;
 
 	/// Convert each component from a float to an int
 	JPH_INLINE UVec4			ToInt() const;
@@ -280,7 +280,7 @@ public:
 	JPH_INLINE Vec4				FlipSign() const;
 
 	/// Calculate the sine and cosine for each element of this vector (input in radians)
-	inline void					SinCos(Vec4 &outSin, Vec4 &outCos) const;
+	inline void					SinCos(Vec4& outSin, Vec4& outCos) const;
 
 	/// Calculate the tangent for each element of this vector (input in radians)
 	inline Vec4					Tan() const;
@@ -306,7 +306,7 @@ public:
 	JPH_INLINE static Vec4		sDecompressUnitVector(uint32 inValue);
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, Vec4Arg inV)
+	friend ostream& operator << (ostream& inStream, Vec4Arg inV)
 	{
 		inStream << inV.mF32[0] << ", " << inV.mF32[1] << ", " << inV.mF32[2] << ", " << inV.mF32[3];
 		return inStream;

@@ -1052,7 +1052,7 @@ void CG_PredictPlayerState(void)
 
 	// dead, his body moved by the server's physics (g_ragphys.c, DH 2026-12-12): where it lies is the server's, not predicted
 	{
-		extern int CG_JoltRagState(const centity_t* cent);
+		extern int CG_JoltRagState(const centity_t * cent);
 		if (cg.snap->ps.stats[STAT_HEALTH] <= 0 && cg.snap->ps.clientNum >= 0 && cg.snap->ps.clientNum < MAX_CLIENTS
 			&& CG_JoltRagState(&cg_entities[cg.snap->ps.clientNum]) == 1)
 		{

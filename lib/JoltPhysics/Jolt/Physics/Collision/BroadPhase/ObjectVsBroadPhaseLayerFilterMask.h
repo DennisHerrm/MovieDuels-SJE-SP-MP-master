@@ -15,11 +15,10 @@ class ObjectVsBroadPhaseLayerFilterMask : public ObjectVsBroadPhaseLayerFilter
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-					ObjectVsBroadPhaseLayerFilterMask(const BroadPhaseLayerInterfaceMask &inBroadPhaseLayerInterface) :
+		/// Constructor
+		ObjectVsBroadPhaseLayerFilterMask(const BroadPhaseLayerInterfaceMask& inBroadPhaseLayerInterface) :
 		mBroadPhaseLayerInterface(inBroadPhaseLayerInterface)
-	{
-	}
+	{}
 
 	/// Returns true if an object layer should collide with a broadphase layer
 	virtual bool	ShouldCollide(ObjectLayer inLayer1, BroadPhaseLayer inLayer2) const override
@@ -29,7 +28,7 @@ public:
 	}
 
 private:
-	const BroadPhaseLayerInterfaceMask &mBroadPhaseLayerInterface;
+	const BroadPhaseLayerInterfaceMask& mBroadPhaseLayerInterface;
 };
 
 JPH_NAMESPACE_END

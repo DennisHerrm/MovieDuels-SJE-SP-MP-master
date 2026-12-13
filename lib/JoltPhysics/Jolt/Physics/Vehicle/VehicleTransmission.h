@@ -25,14 +25,14 @@ class JPH_EXPORT VehicleTransmissionSettings
 
 public:
 	/// Saves the contents in binary form to inStream.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restores the contents in binary form to inStream.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	ETransmissionMode		mMode = ETransmissionMode::Auto;			///< How to switch gears
-	Array<float>			mGearRatios { 2.66f, 1.78f, 1.3f, 1.0f, 0.74f }; ///< Ratio in rotation rate between engine and gear box, first element is 1st gear, 2nd element 2nd gear etc.
-	Array<float>			mReverseGearRatios { -2.90f };				///< Ratio in rotation rate between engine and gear box when driving in reverse
+	Array<float>			mGearRatios{ 2.66f, 1.78f, 1.3f, 1.0f, 0.74f }; ///< Ratio in rotation rate between engine and gear box, first element is 1st gear, 2nd element 2nd gear etc.
+	Array<float>			mReverseGearRatios{ -2.90f };				///< Ratio in rotation rate between engine and gear box when driving in reverse
 	float					mSwitchTime = 0.5f;							///< How long it takes to switch gears (s), only used in auto mode
 	float					mClutchReleaseTime = 0.3f;					///< How long it takes to release the clutch (go to full friction), only used in auto mode
 	float					mSwitchLatency = 0.5f;						///< How long to wait after releasing the clutch before another switch is attempted (s), only used in auto mode
@@ -58,23 +58,23 @@ public:
 	void					Update(float inDeltaTime, float inCurrentRPM, float inForwardInput, bool inCanShiftUp);
 
 	/// Current gear, -1 = reverse, 0 = neutral, 1 = 1st gear etc.
-	int						GetCurrentGear() const						{ return mCurrentGear; }
+	int						GetCurrentGear() const { return mCurrentGear; }
 
 	/// Value between 0 and 1 indicating how much friction the clutch gives (0 = no friction, 1 = full friction)
-	float					GetClutchFriction() const					{ return mClutchFriction; }
+	float					GetClutchFriction() const { return mClutchFriction; }
 
 	/// If the auto box is currently switching gears
-	bool					IsSwitchingGear() const						{ return mGearSwitchTimeLeft > 0.0f; }
+	bool					IsSwitchingGear() const { return mGearSwitchTimeLeft > 0.0f; }
 
 	/// Return the transmission ratio based on the current gear (ratio between engine and differential)
 	float					GetCurrentRatio() const;
 
 	/// Only allow sleeping when the transmission is idle
-	bool					AllowSleep() const							{ return mGearSwitchTimeLeft <= 0.0f && mClutchReleaseTimeLeft <= 0.0f && mGearSwitchLatencyTimeLeft <= 0.0f; }
+	bool					AllowSleep() const { return mGearSwitchTimeLeft <= 0.0f && mClutchReleaseTimeLeft <= 0.0f && mGearSwitchLatencyTimeLeft <= 0.0f; }
 
 	/// Saving state for replay
-	void					SaveState(StateRecorder &inStream) const;
-	void					RestoreState(StateRecorder &inStream);
+	void					SaveState(StateRecorder& inStream) const;
+	void					RestoreState(StateRecorder& inStream);
 
 private:
 	int						mCurrentGear = 0;							///< Current gear, -1 = reverse, 0 = neutral, 1 = 1st gear etc.

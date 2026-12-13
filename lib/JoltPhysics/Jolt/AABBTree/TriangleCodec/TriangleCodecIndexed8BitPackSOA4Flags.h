@@ -91,9 +91,9 @@ public:
 	/// A triangle header, will be followed by one or more TriangleBlocks
 	struct TriangleBlockHeader
 	{
-		const VertexData *			GetVertexData() const		{ return reinterpret_cast<const VertexData *>(reinterpret_cast<const uint8 *>(this) + ((mFlags & OFFSET_TO_VERTICES_MASK) << OFFSET_NON_SIGNIFICANT_BITS)); }
-		const TriangleBlock *		GetTriangleBlock() const	{ return reinterpret_cast<const TriangleBlock *>(reinterpret_cast<const uint8 *>(this) + sizeof(TriangleBlockHeader)); }
-		const uint32 *				GetUserData() const			{ uint32 offset = mFlags >> OFFSET_TO_VERTICES_BITS; return offset == 0? nullptr : reinterpret_cast<const uint32 *>(GetTriangleBlock() + offset); }
+		const VertexData* GetVertexData() const { return reinterpret_cast<const VertexData*>(reinterpret_cast<const uint8*>(this) + ((mFlags & OFFSET_TO_VERTICES_MASK) << OFFSET_NON_SIGNIFICANT_BITS)); }
+		const TriangleBlock* GetTriangleBlock() const { return reinterpret_cast<const TriangleBlock*>(reinterpret_cast<const uint8*>(this) + sizeof(TriangleBlockHeader)); }
+		const uint32* GetUserData() const { uint32 offset = mFlags >> OFFSET_TO_VERTICES_BITS; return offset == 0 ? nullptr : reinterpret_cast<const uint32*>(GetTriangleBlock() + offset); }
 
 		uint32						mFlags;
 	};
@@ -105,17 +105,17 @@ public:
 	{
 	public:
 		/// Constructor
-									ValidationContext(const IndexedTriangleList &inTriangles, const VertexList &inVertices) :
+		ValidationContext(const IndexedTriangleList& inTriangles, const VertexList& inVertices) :
 			mVertices(inVertices)
 		{
 			// Only used the referenced triangles, just like EncodingContext::Finalize does
-			for (const IndexedTriangle &i : inTriangles)
+			for (const IndexedTriangle& i : inTriangles)
 				for (uint32 idx : i.mIdx)
 					mBounds.Encapsulate(Vec3(inVertices[idx]));
 		}
 
 		/// Test if a triangle will be degenerate after quantization
-		bool						IsDegenerate(const IndexedTriangle &inTriangle) const
+		bool						IsDegenerate(const IndexedTriangle& inTriangle) const
 		{
 			// Quantize the triangle in the same way as EncodingContext::Finalize does
 			UVec4 quantized_vertex[3];
@@ -126,7 +126,7 @@ public:
 		}
 
 	private:
-		const VertexList &			mVertices;
+		const VertexList& mVertices;
 		AABox						mBounds;
 	};
 
@@ -138,13 +138,12 @@ public:
 		static constexpr uint32		cNotFound = 0xffffffff;
 
 		/// Construct the encoding context
-		explicit					EncodingContext(const VertexList &inVertices) :
+		explicit					EncodingContext(const VertexList& inVertices) :
 			mVertexMap(inVertices.size(), cNotFound)
-		{
-		}
+		{}
 
 		/// Mimics the size a call to Pack() would add to the buffer
-		void						PreparePack(const IndexedTriangle *inTriangles, uint inNumTriangles, bool inStoreUserData, uint64 &ioBufferSize)
+		void						PreparePack(const IndexedTriangle* inTriangles, uint inNumTriangles, bool inStoreUserData, uint64& ioBufferSize)
 		{
 			// Add triangle block header
 			ioBufferSize += sizeof(TriangleBlockHeader);
@@ -164,10 +163,10 @@ public:
 					{
 						// Fetch vertex index. Create degenerate triangles for padding triangles.
 						bool triangle_available = t + block_tri_idx < inNumTriangles;
-						uint32 src_vertex_index = triangle_available? inTriangles[t + block_tri_idx].mIdx[vertex_nr] : inTriangles[inNumTriangles - 1].mIdx[0];
+						uint32 src_vertex_index = triangle_available ? inTriangles[t + block_tri_idx].mIdx[vertex_nr] : inTriangles[inNumTriangles - 1].mIdx[0];
 
 						// Check if we've seen this vertex before and if it is in the range that we can encode
-						uint32 &vertex_index = mVertexMap[src_vertex_index];
+						uint32& vertex_index = mVertexMap[src_vertex_index];
 						if (vertex_index == cNotFound || vertex_index < start_vertex)
 						{
 							// Add vertex
@@ -183,7 +182,7 @@ public:
 		}
 
 		/// Mimics the size the Finalize() call would add to ioBufferSize
-		void						FinalizePreparePack(uint64 &ioBufferSize)
+		void						FinalizePreparePack(uint64& ioBufferSize)
 		{
 			// Remember where the vertices are going to start in the output buffer
 			JPH_ASSERT(IsAligned(ioBufferSize, 4));
@@ -196,13 +195,13 @@ public:
 			mVertices.reserve(mVertexCount);
 
 			// Set vertex map back to 'not found'
-			for (uint32 &v : mVertexMap)
+			for (uint32& v : mVertexMap)
 				v = cNotFound;
 		}
 
 		/// Pack the triangles in inContainer to ioBuffer. This stores the mMaterialIndex of a triangle in the 8 bit flags.
 		/// Returns size_t(-1) on error.
-		size_t						Pack(const IndexedTriangle *inTriangles, uint inNumTriangles, bool inStoreUserData, ByteBuffer &ioBuffer, const char *&outError)
+		size_t						Pack(const IndexedTriangle* inTriangles, uint inNumTriangles, bool inStoreUserData, ByteBuffer& ioBuffer, const char*& outError)
 		{
 			JPH_ASSERT(inNumTriangles > 0);
 
@@ -210,7 +209,7 @@ public:
 			size_t triangle_block_start = ioBuffer.size();
 
 			// Allocate triangle block header
-			TriangleBlockHeader *header = ioBuffer.Allocate<TriangleBlockHeader>();
+			TriangleBlockHeader* header = ioBuffer.Allocate<TriangleBlockHeader>();
 
 			// Compute first vertex that this batch will use (ensuring there's enough room if none of the vertices are shared)
 			uint start_vertex = Clamp((int)mVertices.size() - 256 + (int)inNumTriangles * 3, 0, (int)mVertices.size());
@@ -242,16 +241,16 @@ public:
 			// Pack vertices
 			for (uint t = 0; t < padded_triangle_count; t += 4)
 			{
-				TriangleBlock *block = ioBuffer.Allocate<TriangleBlock>();
+				TriangleBlock* block = ioBuffer.Allocate<TriangleBlock>();
 				for (uint vertex_nr = 0; vertex_nr < 3; ++vertex_nr)
 					for (uint block_tri_idx = 0; block_tri_idx < 4; ++block_tri_idx)
 					{
 						// Fetch vertex index. Create degenerate triangles for padding triangles.
 						bool triangle_available = t + block_tri_idx < inNumTriangles;
-						uint32 src_vertex_index = triangle_available? inTriangles[t + block_tri_idx].mIdx[vertex_nr] : inTriangles[inNumTriangles - 1].mIdx[0];
+						uint32 src_vertex_index = triangle_available ? inTriangles[t + block_tri_idx].mIdx[vertex_nr] : inTriangles[inNumTriangles - 1].mIdx[0];
 
 						// Check if we've seen this vertex before and if it is in the range that we can encode
-						uint32 &vertex_index = mVertexMap[src_vertex_index];
+						uint32& vertex_index = mVertexMap[src_vertex_index];
 						if (vertex_index == cNotFound || vertex_index < start_vertex)
 						{
 							// Add vertex
@@ -269,7 +268,7 @@ public:
 						block->mIndices[vertex_nr][block_tri_idx] = (uint8)vertex_offset;
 
 						// Store flags
-						uint32 flags = triangle_available? inTriangles[t + block_tri_idx].mMaterialIndex : 0;
+						uint32 flags = triangle_available ? inTriangles[t + block_tri_idx].mMaterialIndex : 0;
 						if (flags > 0xff)
 						{
 							outError = "TriangleCodecIndexed8BitPackSOA4Flags: Material index doesn't fit in 8 bit";
@@ -282,7 +281,7 @@ public:
 			// Store user data
 			if (inStoreUserData)
 			{
-				uint32 *user_data = ioBuffer.Allocate<uint32>(inNumTriangles);
+				uint32* user_data = ioBuffer.Allocate<uint32>(inNumTriangles);
 				for (uint t = 0; t < inNumTriangles; ++t)
 					user_data[t] = inTriangles[t].mUserData;
 			}
@@ -291,7 +290,7 @@ public:
 		}
 
 		/// After all triangles have been packed, this finalizes the header and triangle buffer
-		void						Finalize(const VertexList &inVertices, TriangleHeader *ioHeader, ByteBuffer &ioBuffer) const
+		void						Finalize(const VertexList& inVertices, TriangleHeader* ioHeader, ByteBuffer& ioBuffer) const
 		{
 			// Assert that our reservations were correct
 			JPH_ASSERT(mVertices.size() == mVertexCount);
@@ -307,7 +306,7 @@ public:
 				bounds.Encapsulate(Vec3(inVertices[v]));
 
 			// Compress vertices
-			VertexData *vertices = ioBuffer.Allocate<VertexData>(mVertices.size());
+			VertexData* vertices = ioBuffer.Allocate<VertexData>(mVertices.size());
 			Vec3 compress_scale = Vec3::sReplicate(COMPONENT_MASK) / Vec3::sMax(bounds.GetSize(), Vec3::sReplicate(1.0e-20f));
 			for (uint32 v : mVertices)
 			{
@@ -339,7 +338,7 @@ public:
 	{
 	private:
 		/// Private helper function to unpack the 1 vertex of 4 triangles (outX contains the x coordinate of triangle 0 .. 3 etc.)
-		JPH_INLINE void				Unpack(const VertexData *inVertices, UVec4Arg inIndex, Vec4 &outX, Vec4 &outY, Vec4 &outZ) const
+		JPH_INLINE void				Unpack(const VertexData* inVertices, UVec4Arg inIndex, Vec4& outX, Vec4& outY, Vec4& outZ) const
 		{
 			// Get compressed data
 			UVec4 c1 = UVec4::sGatherInt4<8>(&inVertices->mVertexXY, inIndex);
@@ -357,20 +356,20 @@ public:
 		}
 
 		/// Private helper function to unpack 4 triangles from a triangle block
-		JPH_INLINE void				Unpack(const TriangleBlock *inBlock, const VertexData *inVertices, Vec4 &outX1, Vec4 &outY1, Vec4 &outZ1, Vec4 &outX2, Vec4 &outY2, Vec4 &outZ2, Vec4 &outX3, Vec4 &outY3, Vec4 &outZ3) const
+		JPH_INLINE void				Unpack(const TriangleBlock* inBlock, const VertexData* inVertices, Vec4& outX1, Vec4& outY1, Vec4& outZ1, Vec4& outX2, Vec4& outY2, Vec4& outZ2, Vec4& outX3, Vec4& outY3, Vec4& outZ3) const
 		{
 			// Get the indices for the three vertices (reads 4 bytes extra, but these are the flags so that's ok)
-			UVec4 indices = UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(&inBlock->mIndices[0]));
+			UVec4 indices = UVec4::sLoadInt4(reinterpret_cast<const uint32*>(&inBlock->mIndices[0]));
 			UVec4 iv1 = indices.Expand4Byte0();
 			UVec4 iv2 = indices.Expand4Byte4();
 			UVec4 iv3 = indices.Expand4Byte8();
 
-		#ifdef JPH_CPU_BIG_ENDIAN
+#ifdef JPH_CPU_BIG_ENDIAN
 			// On big endian systems we need to reverse the bytes
 			iv1 = iv1.Swizzle<SWIZZLE_W, SWIZZLE_Z, SWIZZLE_Y, SWIZZLE_X>();
 			iv2 = iv2.Swizzle<SWIZZLE_W, SWIZZLE_Z, SWIZZLE_Y, SWIZZLE_X>();
 			iv3 = iv3.Swizzle<SWIZZLE_W, SWIZZLE_Z, SWIZZLE_Y, SWIZZLE_X>();
-		#endif
+#endif
 
 			// Decompress the triangle data
 			Unpack(inVertices, iv1, outX1, outY1, outZ1);
@@ -379,24 +378,23 @@ public:
 		}
 
 	public:
-		JPH_INLINE explicit			DecodingContext(const TriangleHeader *inHeader) :
+		JPH_INLINE explicit			DecodingContext(const TriangleHeader* inHeader) :
 			mOffsetX(Vec4::sReplicate(inHeader->mOffset.x)),
 			mOffsetY(Vec4::sReplicate(inHeader->mOffset.y)),
 			mOffsetZ(Vec4::sReplicate(inHeader->mOffset.z)),
 			mScaleX(Vec4::sReplicate(inHeader->mScale.x)),
 			mScaleY(Vec4::sReplicate(inHeader->mScale.y)),
 			mScaleZ(Vec4::sReplicate(inHeader->mScale.z))
-		{
-		}
+		{}
 
 		/// Unpacks triangles in the format t1v1,t1v2,t1v3, t2v1,t2v2,t2v3, ...
-		JPH_INLINE void				Unpack(const void *inTriangleStart, uint32 inNumTriangles, Vec3 *outTriangles) const
+		JPH_INLINE void				Unpack(const void* inTriangleStart, uint32 inNumTriangles, Vec3* outTriangles) const
 		{
 			JPH_ASSERT(inNumTriangles > 0);
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const VertexData *vertices = header->GetVertexData();
-			const TriangleBlock *t = header->GetTriangleBlock();
-			const TriangleBlock *end = t + ((inNumTriangles + 3) >> 2);
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const VertexData* vertices = header->GetVertexData();
+			const TriangleBlock* t = header->GetTriangleBlock();
+			const TriangleBlock* end = t + ((inNumTriangles + 3) >> 2);
 
 			int triangles_left = inNumTriangles;
 
@@ -420,18 +418,17 @@ public:
 				}
 
 				++t;
-			}
-			while (t < end);
+			} while (t < end);
 		}
 
 		/// Tests a ray against the packed triangles
-		JPH_INLINE float			TestRay(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, const void *inTriangleStart, uint32 inNumTriangles, float inClosest, uint32 &outClosestTriangleIndex) const
+		JPH_INLINE float			TestRay(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, const void* inTriangleStart, uint32 inNumTriangles, float inClosest, uint32& outClosestTriangleIndex) const
 		{
 			JPH_ASSERT(inNumTriangles > 0);
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const VertexData *vertices = header->GetVertexData();
-			const TriangleBlock *t = header->GetTriangleBlock();
-			const TriangleBlock *end = t + ((inNumTriangles + 3) >> 2);
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const VertexData* vertices = header->GetVertexData();
+			const TriangleBlock* t = header->GetTriangleBlock();
+			const TriangleBlock* end = t + ((inNumTriangles + 3) >> 2);
 
 			Vec4 closest = Vec4::sReplicate(inClosest);
 			UVec4 closest_triangle_idx = UVec4::sZero();
@@ -457,8 +454,7 @@ public:
 				// Next block
 				++t;
 				start_triangle_idx += UVec4::sReplicate(4);
-			}
-			while (t < end);
+			} while (t < end);
 
 			// Get the smallest component
 			Vec4::sSort4(closest, closest_triangle_idx);
@@ -467,17 +463,17 @@ public:
 		}
 
 		/// Decode a single triangle
-		inline void					GetTriangle(const void *inTriangleStart, uint32 inTriangleIdx, Vec3 &outV1, Vec3 &outV2, Vec3 &outV3) const
+		inline void					GetTriangle(const void* inTriangleStart, uint32 inTriangleIdx, Vec3& outV1, Vec3& outV2, Vec3& outV3) const
 		{
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const VertexData *vertices = header->GetVertexData();
-			const TriangleBlock *block = header->GetTriangleBlock() + (inTriangleIdx >> 2);
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const VertexData* vertices = header->GetVertexData();
+			const TriangleBlock* block = header->GetTriangleBlock() + (inTriangleIdx >> 2);
 			uint32 block_triangle_idx = inTriangleIdx & 0b11;
 
 			// Get the 3 vertices
-			const VertexData &v1 = vertices[block->mIndices[0][block_triangle_idx]];
-			const VertexData &v2 = vertices[block->mIndices[1][block_triangle_idx]];
-			const VertexData &v3 = vertices[block->mIndices[2][block_triangle_idx]];
+			const VertexData& v1 = vertices[block->mIndices[0][block_triangle_idx]];
+			const VertexData& v2 = vertices[block->mIndices[1][block_triangle_idx]];
+			const VertexData& v3 = vertices[block->mIndices[2][block_triangle_idx]];
 
 			// Pack the vertices
 			UVec4 c1(v1.mVertexXY, v2.mVertexXY, v3.mVertexXY, 0);
@@ -501,20 +497,20 @@ public:
 		}
 
 		/// Get user data for a triangle
-		JPH_INLINE uint32			GetUserData(const void *inTriangleStart, uint32 inTriangleIdx) const
+		JPH_INLINE uint32			GetUserData(const void* inTriangleStart, uint32 inTriangleIdx) const
 		{
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const uint32 *user_data = header->GetUserData();
-			return user_data != nullptr? user_data[inTriangleIdx] : 0;
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const uint32* user_data = header->GetUserData();
+			return user_data != nullptr ? user_data[inTriangleIdx] : 0;
 		}
 
 		/// Get flags for entire triangle block
-		JPH_INLINE static void		sGetFlags(const void *inTriangleStart, uint32 inNumTriangles, uint8 *outTriangleFlags)
+		JPH_INLINE static void		sGetFlags(const void* inTriangleStart, uint32 inNumTriangles, uint8* outTriangleFlags)
 		{
 			JPH_ASSERT(inNumTriangles > 0);
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const TriangleBlock *t = header->GetTriangleBlock();
-			const TriangleBlock *end = t + ((inNumTriangles + 3) >> 2);
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const TriangleBlock* t = header->GetTriangleBlock();
+			const TriangleBlock* end = t + ((inNumTriangles + 3) >> 2);
 
 			int triangles_left = inNumTriangles;
 			do
@@ -523,20 +519,19 @@ public:
 					*outTriangleFlags++ = t->mFlags[i];
 
 				++t;
-			}
-			while (t < end);
+			} while (t < end);
 		}
 
 		/// Get flags for a particular triangle
-		JPH_INLINE static uint8		sGetFlags(const void *inTriangleStart, int inTriangleIndex)
+		JPH_INLINE static uint8		sGetFlags(const void* inTriangleStart, int inTriangleIndex)
 		{
-			const TriangleBlockHeader *header = reinterpret_cast<const TriangleBlockHeader *>(inTriangleStart);
-			const TriangleBlock *first_block = header->GetTriangleBlock();
+			const TriangleBlockHeader* header = reinterpret_cast<const TriangleBlockHeader*>(inTriangleStart);
+			const TriangleBlock* first_block = header->GetTriangleBlock();
 			return first_block[inTriangleIndex >> 2].mFlags[inTriangleIndex & 0b11];
 		}
 
 		/// Unpacks triangles and flags, convenience function
-		JPH_INLINE void				Unpack(const void *inTriangleStart, uint32 inNumTriangles, Vec3 *outTriangles, uint8 *outTriangleFlags) const
+		JPH_INLINE void				Unpack(const void* inTriangleStart, uint32 inNumTriangles, Vec3* outTriangles, uint8* outTriangleFlags) const
 		{
 			Unpack(inTriangleStart, inNumTriangles, outTriangles);
 			sGetFlags(inTriangleStart, inNumTriangles, outTriangleFlags);

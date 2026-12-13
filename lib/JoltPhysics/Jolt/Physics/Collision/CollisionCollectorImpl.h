@@ -26,7 +26,7 @@ public:
 	}
 
 	// See: CollectorType::AddHit
-	virtual void		AddHit(const ResultType &inResult) override
+	virtual void		AddHit(const ResultType& inResult) override
 	{
 		mHits.push_back(inResult);
 	}
@@ -34,7 +34,7 @@ public:
 	/// Order hits on closest first
 	void				Sort()
 	{
-		QuickSort(mHits.begin(), mHits.end(), [](const ResultType &inLHS, const ResultType &inRHS) { return inLHS.GetEarlyOutFraction() < inRHS.GetEarlyOutFraction(); });
+		QuickSort(mHits.begin(), mHits.end(), [](const ResultType& inLHS, const ResultType& inRHS) { return inLHS.GetEarlyOutFraction() < inRHS.GetEarlyOutFraction(); });
 	}
 
 	/// Check if any hits were collected
@@ -63,7 +63,7 @@ public:
 	}
 
 	// See: CollectorType::AddHit
-	virtual void		AddHit(const ResultType &inResult) override
+	virtual void		AddHit(const ResultType& inResult) override
 	{
 		float early_out = inResult.GetEarlyOutFraction();
 		if (!mHadHit || early_out < mHit.GetEarlyOutFraction())
@@ -107,14 +107,14 @@ public:
 	}
 
 	// See: CollectorType::OnBody
-	virtual void		OnBody(const Body &inBody) override
+	virtual void		OnBody(const Body& inBody) override
 	{
 		// Store the early out fraction so we can restore it after we've collected all hits for this body
 		mPreviousEarlyOutFraction = CollectorType::GetEarlyOutFraction();
 	}
 
 	// See: CollectorType::AddHit
-	virtual void		AddHit(const ResultType &inResult) override
+	virtual void		AddHit(const ResultType& inResult) override
 	{
 		float early_out = inResult.GetEarlyOutFraction();
 		if (!mHadHit || early_out < CollectorType::GetEarlyOutFraction())
@@ -155,7 +155,7 @@ public:
 	/// Order hits on closest first
 	void				Sort()
 	{
-		QuickSort(mHits.begin(), mHits.end(), [](const ResultType &inLHS, const ResultType &inRHS) { return inLHS.GetEarlyOutFraction() < inRHS.GetEarlyOutFraction(); });
+		QuickSort(mHits.begin(), mHits.end(), [](const ResultType& inLHS, const ResultType& inRHS) { return inLHS.GetEarlyOutFraction() < inRHS.GetEarlyOutFraction(); });
 	}
 
 	/// Check if any hits were collected
@@ -191,7 +191,7 @@ public:
 	}
 
 	// See: CollectorType::AddHit
-	virtual void		AddHit(const ResultType &inResult) override
+	virtual void		AddHit(const ResultType& inResult) override
 	{
 		// Test that the collector is not collecting more hits after forcing an early out
 		JPH_ASSERT(!mHadHit);

@@ -15,7 +15,7 @@ JPH_NAMESPACE_BEGIN
 
 JobSystemWithBarrier::BarrierImpl::BarrierImpl()
 {
-	for (atomic<Job *> &j : mJobs)
+	for (atomic<Job*>& j : mJobs)
 		j.store(nullptr, memory_order_relaxed);
 }
 
@@ -24,7 +24,7 @@ JobSystemWithBarrier::BarrierImpl::~BarrierImpl()
 	JPH_ASSERT(IsEmpty());
 }
 
-void JobSystemWithBarrier::BarrierImpl::AddJob(const JobHandle &inJob)
+void JobSystemWithBarrier::BarrierImpl::AddJob(const JobHandle& inJob)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -33,7 +33,7 @@ void JobSystemWithBarrier::BarrierImpl::AddJob(const JobHandle &inJob)
 	mNumToAcquire.fetch_add(1, memory_order_relaxed);
 
 	// Set the barrier on the job, this returns true if the barrier was successfully set (otherwise the job is already done and we don't need to add it to our list)
-	Job *job = inJob.GetPtr();
+	Job* job = inJob.GetPtr();
 	if (job->SetBarrier(this))
 	{
 		bool release_semaphore = false;
@@ -70,20 +70,20 @@ void JobSystemWithBarrier::BarrierImpl::AddJob(const JobHandle &inJob)
 	}
 }
 
-void JobSystemWithBarrier::BarrierImpl::AddJobs(const JobHandle *inHandles, uint inNumHandles)
+void JobSystemWithBarrier::BarrierImpl::AddJobs(const JobHandle* inHandles, uint inNumHandles)
 {
 	JPH_PROFILE_FUNCTION();
 
 	bool release_semaphore = false;
 
-	for (const JobHandle *handle = inHandles, *handles_end = inHandles + inNumHandles; handle < handles_end; ++handle)
+	for (const JobHandle* handle = inHandles, *handles_end = inHandles + inNumHandles; handle < handles_end; ++handle)
 	{
 		// First increment mNumToAcquire so that the barrier knows to wait for it. If we do this after SetBarrier, it is possible for
 		// the job to finish and call OnJobFinished before we increment mNumToAcquire, which would cause WaitForJobs to return too early.
 		mNumToAcquire.fetch_add(1, memory_order_relaxed);
 
 		// Set the barrier on the job, this returns true if the barrier was successfully set (otherwise the job is already done and we don't need to add it to our list)
-		Job *job = handle->GetPtr();
+		Job* job = handle->GetPtr();
 		if (job->SetBarrier(this))
 		{
 			// If the job can be executed we want to release the semaphore an extra time to allow the waiting thread to start executing it
@@ -119,7 +119,7 @@ void JobSystemWithBarrier::BarrierImpl::AddJobs(const JobHandle *inHandles, uint
 		mSemaphore.Release();
 }
 
-void JobSystemWithBarrier::BarrierImpl::OnJobFinished(Job *inJob)
+void JobSystemWithBarrier::BarrierImpl::OnJobFinished(Job* inJob)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -143,8 +143,8 @@ void JobSystemWithBarrier::BarrierImpl::Wait()
 				// Note that we use != instead of < for all index comparisons since the indices can wrap around
 				while (mJobReadIndex.load(memory_order_relaxed) != mJobWriteIndex.load(memory_order_relaxed))
 				{
-					atomic<Job *> &job = mJobs[mJobReadIndex.load(memory_order_relaxed) & (cMaxJobs - 1)];
-					Job *job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
+					atomic<Job*>& job = mJobs[mJobReadIndex.load(memory_order_relaxed) & (cMaxJobs - 1)];
+					Job* job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
 					if (job_ptr == nullptr || !job_ptr->IsDone())
 						break;
 
@@ -157,8 +157,8 @@ void JobSystemWithBarrier::BarrierImpl::Wait()
 				// Loop through the jobs and execute the first executable job
 				for (uint index = mJobReadIndex.load(memory_order_relaxed), end_index = mJobWriteIndex.load(memory_order_relaxed); index != end_index; ++index)
 				{
-					const atomic<Job *> &job = mJobs[index & (cMaxJobs - 1)];
-					Job *job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
+					const atomic<Job*>& job = mJobs[index & (cMaxJobs - 1)];
+					Job* job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
 					if (job_ptr != nullptr && job_ptr->CanBeExecuted())
 					{
 						// This will only execute the job if it has not already executed
@@ -167,7 +167,6 @@ void JobSystemWithBarrier::BarrierImpl::Wait()
 						break;
 					}
 				}
-
 			} while (has_executed);
 		}
 
@@ -186,8 +185,8 @@ void JobSystemWithBarrier::BarrierImpl::Wait()
 	// All jobs should be done now, release them
 	while (mJobReadIndex.load(memory_order_relaxed) != mJobWriteIndex.load(memory_order_relaxed))
 	{
-		atomic<Job *> &job = mJobs[mJobReadIndex.load(memory_order_relaxed) & (cMaxJobs - 1)];
-		Job *job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
+		atomic<Job*>& job = mJobs[mJobReadIndex.load(memory_order_relaxed) & (cMaxJobs - 1)];
+		Job* job_ptr = job.load(memory_order_acquire); // Acquire so that we see the contents of the job
 		JPH_ASSERT(job_ptr != nullptr && job_ptr->IsDone());
 		job_ptr->Release();
 		job.store(nullptr, memory_order_relaxed);
@@ -201,7 +200,7 @@ void JobSystemWithBarrier::Init(uint inMaxBarriers)
 
 	// Init freelist of barriers
 	mMaxBarriers = inMaxBarriers;
-	mBarriers = new BarrierImpl [inMaxBarriers];
+	mBarriers = new BarrierImpl[inMaxBarriers];
 }
 
 JobSystemWithBarrier::JobSystemWithBarrier(uint inMaxBarriers)
@@ -213,13 +212,13 @@ JobSystemWithBarrier::~JobSystemWithBarrier()
 {
 	// Ensure that none of the barriers are used
 #ifdef JPH_ENABLE_ASSERTS
-	for (const BarrierImpl *b = mBarriers, *b_end = mBarriers + mMaxBarriers; b < b_end; ++b)
+	for (const BarrierImpl* b = mBarriers, *b_end = mBarriers + mMaxBarriers; b < b_end; ++b)
 		JPH_ASSERT(!b->mInUse);
 #endif // JPH_ENABLE_ASSERTS
-	delete [] mBarriers;
+	delete[] mBarriers;
 }
 
-JobSystem::Barrier *JobSystemWithBarrier::CreateBarrier()
+JobSystem::Barrier* JobSystemWithBarrier::CreateBarrier()
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -234,25 +233,25 @@ JobSystem::Barrier *JobSystemWithBarrier::CreateBarrier()
 	return nullptr;
 }
 
-void JobSystemWithBarrier::DestroyBarrier(Barrier *inBarrier)
+void JobSystemWithBarrier::DestroyBarrier(Barrier* inBarrier)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Check that no jobs are in the barrier
-	JPH_ASSERT(static_cast<BarrierImpl *>(inBarrier)->IsEmpty());
+	JPH_ASSERT(static_cast<BarrierImpl*>(inBarrier)->IsEmpty());
 
 	// Flag the barrier as unused
 	bool expected = true;
-	static_cast<BarrierImpl *>(inBarrier)->mInUse.compare_exchange_strong(expected, false, memory_order_release, memory_order_relaxed);
+	static_cast<BarrierImpl*>(inBarrier)->mInUse.compare_exchange_strong(expected, false, memory_order_release, memory_order_relaxed);
 	JPH_ASSERT(expected);
 }
 
-void JobSystemWithBarrier::WaitForJobs(Barrier *inBarrier)
+void JobSystemWithBarrier::WaitForJobs(Barrier* inBarrier)
 {
 	JPH_PROFILE_FUNCTION();
 
 	// Let our barrier implementation wait for the jobs
-	static_cast<BarrierImpl *>(inBarrier)->Wait();
+	static_cast<BarrierImpl*>(inBarrier)->Wait();
 }
 
 JPH_NAMESPACE_END

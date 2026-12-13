@@ -47,7 +47,7 @@ JPH_NAMESPACE_BEGIN
 class IndependentAxisConstraintPart
 {
 	/// Internal helper function to update velocities of bodies after Lagrange multiplier is calculated
-	JPH_INLINE bool				ApplyVelocityStep(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(Body& ioBody1, Body& ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inLambda) const
 	{
 		// Apply impulse if delta is not zero
 		if (inLambda != 0.0f)
@@ -61,13 +61,13 @@ class IndependentAxisConstraintPart
 			// v' = v + M^-1 P
 			if (ioBody1.IsDynamic())
 			{
-				MotionProperties *mp1 = ioBody1.GetMotionProperties();
+				MotionProperties* mp1 = ioBody1.GetMotionProperties();
 				mp1->AddLinearVelocityStep((mp1->GetInverseMass() * inLambda) * inN1);
 				mp1->AddAngularVelocityStep(mInvI1_R1xN1 * inLambda);
 			}
 			if (ioBody2.IsDynamic())
 			{
-				MotionProperties *mp2 = ioBody2.GetMotionProperties();
+				MotionProperties* mp2 = ioBody2.GetMotionProperties();
 				mp2->AddLinearVelocityStep((inRatio * mp2->GetInverseMass() * inLambda) * inN2);
 				mp2->AddAngularVelocityStep(mInvI2_RatioR2xN2 * inLambda);
 			}
@@ -86,7 +86,7 @@ public:
 	/// @param inR2 The position on which the constraint operates on body 1 relative to COM
 	/// @param inN2 The world space normal in which the constraint operates for body 2
 	/// @param inRatio The ratio how forces are applied between bodies
-	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, Vec3Arg inR1, Vec3Arg inN1, Vec3Arg inR2, Vec3Arg inN2, float inRatio)
+	inline void					CalculateConstraintProperties(const Body& inBody1, const Body& inBody2, Vec3Arg inR1, Vec3Arg inN1, Vec3Arg inR2, Vec3Arg inN2, float inRatio)
 	{
 		JPH_ASSERT(inN1.IsNormalized(1.0e-4f) && inN2.IsNormalized(1.0e-4f));
 
@@ -94,7 +94,7 @@ public:
 
 		if (!inBody1.IsStatic())
 		{
-			const MotionProperties *mp1 = inBody1.GetMotionProperties();
+			const MotionProperties* mp1 = inBody1.GetMotionProperties();
 
 			mR1xN1 = inR1.Cross(inN1);
 			mInvI1_R1xN1 = mp1->MultiplyWorldSpaceInverseInertiaByVector(inBody1.GetRotation(), mR1xN1);
@@ -104,7 +104,7 @@ public:
 
 		if (!inBody2.IsStatic())
 		{
-			const MotionProperties *mp2 = inBody2.GetMotionProperties();
+			const MotionProperties* mp2 = inBody2.GetMotionProperties();
 
 			mRatioR2xN2 = inRatio * inR2.Cross(inN2);
 			mInvI2_RatioR2xN2 = mp2->MultiplyWorldSpaceInverseInertiaByVector(inBody2.GetRotation(), mRatioR2xN2);
@@ -139,7 +139,7 @@ public:
 	/// @param inN2 The world space normal in which the constraint operates for body 2
 	/// @param inRatio The ratio how forces are applied between bodies
 	/// @param inWarmStartImpulseRatio Ratio of new step to old time step (dt_new / dt_old) for scaling the lagrange multiplier of the previous frame
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inWarmStartImpulseRatio)
+	inline void					WarmStart(Body& ioBody1, Body& ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inWarmStartImpulseRatio)
 	{
 		mTotalLambda *= inWarmStartImpulseRatio;
 		ApplyVelocityStep(ioBody1, ioBody2, inN1, inN2, inRatio, mTotalLambda);
@@ -153,7 +153,7 @@ public:
 	/// @param inRatio The ratio how forces are applied between bodies
 	/// @param inMinLambda Minimum angular impulse to apply (N m s)
 	/// @param inMaxLambda Maximum angular impulse to apply (N m s)
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inMinLambda, float inMaxLambda)
+	inline bool					SolveVelocityConstraint(Body& ioBody1, Body& ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inMinLambda, float inMaxLambda)
 	{
 		// Lagrange multiplier is:
 		//
@@ -180,7 +180,7 @@ public:
 	/// @param inRatio The ratio how forces are applied between bodies
 	/// @param inC Value of the constraint equation (C)
 	/// @param inBaumgarte Baumgarte constant (fraction of the error to correct)
-	inline bool					SolvePositionConstraint(Body &ioBody1, Body &ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inC, float inBaumgarte) const
+	inline bool					SolvePositionConstraint(Body& ioBody1, Body& ioBody2, Vec3Arg inN1, Vec3Arg inN2, float inRatio, float inC, float inBaumgarte) const
 	{
 		if (inC != 0.0f)
 		{
@@ -223,13 +223,13 @@ public:
 	}
 
 	/// Save state of this constraint part
-	void						SaveState(StateRecorder &inStream) const
+	void						SaveState(StateRecorder& inStream) const
 	{
 		inStream.Write(mTotalLambda);
 	}
 
 	/// Restore state of this constraint part
-	void						RestoreState(StateRecorder &inStream)
+	void						RestoreState(StateRecorder& inStream)
 	{
 		inStream.Read(mTotalLambda);
 	}

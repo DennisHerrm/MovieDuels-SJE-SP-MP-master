@@ -32,13 +32,13 @@ private:
 		using iterator_category = std::forward_iterator_tag;
 
 		/// Copy constructor
-							IteratorBase(const IteratorBase &inRHS) = default;
+		IteratorBase(const IteratorBase& inRHS) = default;
 
 		/// Assignment operator
-		IteratorBase &		operator = (const IteratorBase &inRHS) = default;
+		IteratorBase& operator = (const IteratorBase& inRHS) = default;
 
 		/// Iterator at start of table
-		explicit			IteratorBase(Table *inTable) :
+		explicit			IteratorBase(Table* inTable) :
 			mTable(inTable),
 			mIndex(0)
 		{
@@ -47,24 +47,22 @@ private:
 		}
 
 		/// Iterator at specific index
-							IteratorBase(Table *inTable, size_type inIndex) :
+		IteratorBase(Table* inTable, size_type inIndex) :
 			mTable(inTable),
 			mIndex(inIndex)
-		{
-		}
+		{}
 
 		/// Prefix increment
-		Iterator &			operator ++ ()
+		Iterator& operator ++ ()
 		{
 			JPH_ASSERT(IsValid());
 
 			do
 			{
 				++mIndex;
-			}
-			while (mIndex < mTable->mMaxSize && (mTable->mControl[mIndex] & cBucketUsed) == 0);
+			} while (mIndex < mTable->mMaxSize && (mTable->mControl[mIndex] & cBucketUsed) == 0);
 
-			return static_cast<Iterator &>(*this);
+			return static_cast<Iterator&>(*this);
 		}
 
 		/// Postfix increment
@@ -76,27 +74,27 @@ private:
 		}
 
 		/// Access to key value pair
-		const KeyValue &	operator * () const
+		const KeyValue& operator * () const
 		{
 			JPH_ASSERT(IsValid());
 			return mTable->mData[mIndex];
 		}
 
 		/// Access to key value pair
-		const KeyValue *	operator -> () const
+		const KeyValue* operator -> () const
 		{
 			JPH_ASSERT(IsValid());
 			return mTable->mData + mIndex;
 		}
 
 		/// Equality operator
-		bool				operator == (const Iterator &inRHS) const
+		bool				operator == (const Iterator& inRHS) const
 		{
 			return mIndex == inRHS.mIndex && mTable == inRHS.mTable;
 		}
 
 		/// Inequality operator
-		bool				operator != (const Iterator &inRHS) const
+		bool				operator != (const Iterator& inRHS) const
 		{
 			return !(*this == inRHS);
 		}
@@ -108,7 +106,7 @@ private:
 				&& (mTable->mControl[mIndex] & cBucketUsed) != 0;
 		}
 
-		Table *				mTable;
+		Table* mTable;
 		size_type			mIndex;
 	};
 
@@ -135,10 +133,10 @@ private:
 	}
 
 	/// Get the index and control value for a particular key
-	JPH_INLINE void			GetIndexAndControlValue(const Key &inKey, size_type &outIndex, uint8 &outControl) const
+	JPH_INLINE void			GetIndexAndControlValue(const Key& inKey, size_type& outIndex, uint8& outControl) const
 	{
 		// Calculate hash
-		uint64 hash_value = Hash { } (inKey);
+		uint64 hash_value = Hash{} (inKey);
 
 		// Split hash into index and control value
 		outIndex = size_type(hash_value >> 7) & (mMaxSize - 1);
@@ -154,14 +152,14 @@ private:
 		mLoadLeft = sGetMaxLoad(inMaxSize);
 		size_t required_size = size_t(mMaxSize) * (sizeof(KeyValue) + 1) + 15; // Add 15 bytes to mirror the first 15 bytes of the control values
 		if constexpr (cNeedsAlignedAllocate)
-			mData = reinterpret_cast<KeyValue *>(AlignedAllocate(required_size, alignof(KeyValue)));
+			mData = reinterpret_cast<KeyValue*>(AlignedAllocate(required_size, alignof(KeyValue)));
 		else
-			mData = reinterpret_cast<KeyValue *>(Allocate(required_size));
-		mControl = reinterpret_cast<uint8 *>(mData + mMaxSize);
+			mData = reinterpret_cast<KeyValue*>(Allocate(required_size));
+		mControl = reinterpret_cast<uint8*>(mData + mMaxSize);
 	}
 
 	/// Copy the contents of another hash table
-	void					CopyTable(const HashTable &inRHS)
+	void					CopyTable(const HashTable& inRHS)
 	{
 		if (inRHS.empty())
 			return;
@@ -173,7 +171,7 @@ private:
 
 		// Copy elements
 		uint index = 0;
-		for (const uint8 *control = mControl, *control_end = mControl + mMaxSize; control != control_end; ++control, ++index)
+		for (const uint8* control = mControl, *control_end = mControl + mMaxSize; control != control_end; ++control, ++index)
 			if (*control & cBucketUsed)
 				new (mData + index) KeyValue(inRHS.mData[index]);
 		mSize = inRHS.mSize;
@@ -184,8 +182,8 @@ private:
 	{
 		// Move the old table to a temporary structure
 		size_type old_max_size = mMaxSize;
-		KeyValue *old_data = mData;
-		const uint8 *old_control = mControl;
+		KeyValue* old_data = mData;
+		const uint8* old_control = mControl;
 		mData = nullptr;
 		mControl = nullptr;
 		mSize = 0;
@@ -205,8 +203,8 @@ private:
 				if (old_control[i] & cBucketUsed)
 				{
 					size_type index;
-					KeyValue *element = old_data + i;
-					JPH_IF_ENABLE_ASSERTS(bool inserted =) InsertKey</* InsertAfterGrow= */ true>(HashTableDetail::sGetKey(*element), index);
+					KeyValue* element = old_data + i;
+					JPH_IF_ENABLE_ASSERTS(bool inserted = ) InsertKey</* InsertAfterGrow= */ true>(HashTableDetail::sGetKey(*element), index);
 					JPH_ASSERT(inserted);
 					new (mData + index) KeyValue(std::move(*element));
 					element->~KeyValue();
@@ -222,7 +220,7 @@ private:
 
 protected:
 	/// Get an element by index
-	KeyValue &				GetElement(size_type inIndex) const
+	KeyValue& GetElement(size_type inIndex) const
 	{
 		return mData[inIndex];
 	}
@@ -230,7 +228,7 @@ protected:
 	/// Insert a key into the map, returns true if the element was inserted, false if it already existed.
 	/// outIndex is the index at which the element should be constructed / where it is located.
 	template <bool InsertAfterGrow = false>
-	bool					InsertKey(const Key &inKey, size_type &outIndex)
+	bool					InsertKey(const Key& inKey, size_type& outIndex)
 	{
 		// Ensure we have enough space
 		if (mLoadLeft == 0)
@@ -367,21 +365,21 @@ public:
 		using IteratorBase<HashTable, iterator>::operator ==;
 
 		/// Properties
-		using reference = typename Base::value_type &;
-		using pointer = typename Base::value_type *;
+		using reference = typename Base::value_type&;
+		using pointer = typename Base::value_type*;
 
 		/// Constructors
-		explicit			iterator(HashTable *inTable) : Base(inTable) { }
-							iterator(HashTable *inTable, size_type inIndex) : Base(inTable, inIndex) { }
-							iterator(const iterator &inIterator) : Base(inIterator) { }
+		explicit			iterator(HashTable* inTable) : Base(inTable) {}
+		iterator(HashTable* inTable, size_type inIndex) : Base(inTable, inIndex) {}
+		iterator(const iterator& inIterator) : Base(inIterator) {}
 
 		/// Assignment
-		iterator &			operator = (const iterator &inRHS) { Base::operator = (inRHS); return *this; }
+		iterator& operator = (const iterator& inRHS) { Base::operator = (inRHS); return *this; }
 
 		using Base::operator *;
 
 		/// Non-const access to key value pair
-		KeyValue &			operator * ()
+		KeyValue& operator * ()
 		{
 			JPH_ASSERT(this->IsValid());
 			return this->mTable->mData[this->mIndex];
@@ -390,7 +388,7 @@ public:
 		using Base::operator ->;
 
 		/// Non-const access to key value pair
-		KeyValue *			operator -> ()
+		KeyValue* operator -> ()
 		{
 			JPH_ASSERT(this->IsValid());
 			return this->mTable->mData + this->mIndex;
@@ -406,31 +404,31 @@ public:
 		using IteratorBase<const HashTable, const_iterator>::operator ==;
 
 		/// Properties
-		using reference = const typename Base::value_type &;
-		using pointer = const typename Base::value_type *;
+		using reference = const typename Base::value_type&;
+		using pointer = const typename Base::value_type*;
 
 		/// Constructors
-		explicit			const_iterator(const HashTable *inTable) : Base(inTable) { }
-							const_iterator(const HashTable *inTable, size_type inIndex) : Base(inTable, inIndex) { }
-							const_iterator(const const_iterator &inRHS) : Base(inRHS) { }
-							const_iterator(const iterator &inIterator) : Base(inIterator.mTable, inIterator.mIndex) { }
+		explicit			const_iterator(const HashTable* inTable) : Base(inTable) {}
+		const_iterator(const HashTable* inTable, size_type inIndex) : Base(inTable, inIndex) {}
+		const_iterator(const const_iterator& inRHS) : Base(inRHS) {}
+		const_iterator(const iterator& inIterator) : Base(inIterator.mTable, inIterator.mIndex) {}
 
 		/// Assignment
-		const_iterator &	operator = (const iterator &inRHS) { this->mTable = inRHS.mTable; this->mIndex = inRHS.mIndex; return *this; }
-		const_iterator &	operator = (const const_iterator &inRHS) { Base::operator = (inRHS); return *this; }
+		const_iterator& operator = (const iterator& inRHS) { this->mTable = inRHS.mTable; this->mIndex = inRHS.mIndex; return *this; }
+		const_iterator& operator = (const const_iterator& inRHS) { Base::operator = (inRHS); return *this; }
 	};
 
 	/// Default constructor
-							HashTable() = default;
+	HashTable() = default;
 
 	/// Copy constructor
-							HashTable(const HashTable &inRHS)
+	HashTable(const HashTable& inRHS)
 	{
 		CopyTable(inRHS);
 	}
 
 	/// Move constructor
-							HashTable(HashTable &&ioRHS) noexcept :
+	HashTable(HashTable&& ioRHS) noexcept :
 		mData(ioRHS.mData),
 		mControl(ioRHS.mControl),
 		mSize(ioRHS.mSize),
@@ -445,7 +443,7 @@ public:
 	}
 
 	/// Assignment operator
-	HashTable &				operator = (const HashTable &inRHS)
+	HashTable& operator = (const HashTable& inRHS)
 	{
 		if (this != &inRHS)
 		{
@@ -458,7 +456,7 @@ public:
 	}
 
 	/// Move assignment operator
-	HashTable &				operator = (HashTable &&ioRHS) noexcept
+	HashTable& operator = (HashTable&& ioRHS) noexcept
 	{
 		if (this != &ioRHS)
 		{
@@ -481,7 +479,7 @@ public:
 	}
 
 	/// Destructor
-							~HashTable()
+	~HashTable()
 	{
 		clear();
 	}
@@ -618,7 +616,7 @@ public:
 	}
 
 	/// Insert a new element, returns iterator and if the element was inserted
-	std::pair<iterator, bool> insert(const value_type &inValue)
+	std::pair<iterator, bool> insert(const value_type& inValue)
 	{
 		size_type index;
 		bool inserted = InsertKey(HashTableDetail::sGetKey(inValue), index);
@@ -628,7 +626,7 @@ public:
 	}
 
 	/// Find an element, returns iterator to element or end() if not found
-	const_iterator			find(const Key &inKey) const
+	const_iterator			find(const Key& inKey) const
 	{
 		// Check if we have any data
 		if (empty())
@@ -697,7 +695,7 @@ public:
 	}
 
 	/// @brief Erase an element by iterator
-	void					erase(const const_iterator &inIterator)
+	void					erase(const const_iterator& inIterator)
 	{
 		JPH_ASSERT(inIterator.IsValid());
 
@@ -713,7 +711,7 @@ public:
 		// a probe looking for some element needs to continue probing so we cannot mark the bucket as empty
 		// but must mark it as deleted instead.
 		// Note that we use: CountLeadingZeros(uint16) = CountLeadingZeros(uint32) - 16.
-		uint8 control_value = CountLeadingZeros(control_empty_before) - 16 + CountTrailingZeros(control_empty_after) < 16? cBucketEmpty : cBucketDeleted;
+		uint8 control_value = CountLeadingZeros(control_empty_before) - 16 + CountTrailingZeros(control_empty_after) < 16 ? cBucketEmpty : cBucketDeleted;
 
 		// Mark the bucket as empty/deleted
 		SetControlValue(inIterator.mIndex, control_value);
@@ -730,7 +728,7 @@ public:
 	}
 
 	/// @brief Erase an element by key
-	size_type				erase(const Key &inKey)
+	size_type				erase(const Key& inKey)
 	{
 		const_iterator it = find(inKey);
 		if (it == cend())
@@ -741,7 +739,7 @@ public:
 	}
 
 	/// Swap the contents of two hash tables
-	void					swap(HashTable &ioRHS) noexcept
+	void					swap(HashTable& ioRHS) noexcept
 	{
 		std::swap(mData, ioRHS.mData);
 		std::swap(mControl, ioRHS.mControl);
@@ -757,7 +755,7 @@ public:
 		// Update the control value for all buckets
 		for (size_type i = 0; i < mMaxSize; ++i)
 		{
-			uint8 &control = mControl[i];
+			uint8& control = mControl[i];
 			switch (control)
 			{
 			case cBucketDeleted:
@@ -858,10 +856,10 @@ private:
 	static constexpr uint8	cBucketUsed = 0x80;	// Lowest 7 bits are lowest 7 bits of the hash value
 
 	/// The buckets, an array of size mMaxSize
-	KeyValue *				mData = nullptr;
+	KeyValue* mData = nullptr;
 
 	/// Control bytes, an array of size mMaxSize + 15
-	uint8 *					mControl = nullptr;
+	uint8* mControl = nullptr;
 
 	/// Number of elements in the table
 	size_type				mSize = 0;

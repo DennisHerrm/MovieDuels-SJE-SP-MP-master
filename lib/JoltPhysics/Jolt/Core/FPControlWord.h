@@ -20,13 +20,13 @@ template <uint Value, uint Mask>
 class FPControlWord : public NonCopyable
 {
 public:
-				FPControlWord()
+	FPControlWord()
 	{
 		mPrevState = _mm_getcsr();
 		_mm_setcsr((mPrevState & ~Mask) | Value);
 	}
 
-				~FPControlWord()
+	~FPControlWord()
 	{
 		_mm_setcsr((_mm_getcsr() & ~Mask) | (mPrevState & Mask));
 	}
@@ -43,7 +43,7 @@ template <unsigned int Value, unsigned int Mask>
 class FPControlWord : public NonCopyable
 {
 public:
-				FPControlWord()
+	FPControlWord()
 	{
 		// Read state before change
 		_controlfp_s(&mPrevState, 0, 0);
@@ -53,7 +53,7 @@ public:
 		_controlfp_s(&dummy, Value, Mask);
 	}
 
-				~FPControlWord()
+	~FPControlWord()
 	{
 		// Restore state
 		unsigned int dummy;
@@ -72,7 +72,7 @@ template <uint64 Value, uint64 Mask>
 class FPControlWord : public NonCopyable
 {
 public:
-				FPControlWord()
+	FPControlWord()
 	{
 		uint64 val;
 		asm volatile("mrs %0, fpcr" : "=r" (val));
@@ -82,7 +82,7 @@ public:
 		asm volatile("msr fpcr, %0" : /* no output */ : "r" (val));
 	}
 
-				~FPControlWord()
+	~FPControlWord()
 	{
 		uint64 val;
 		asm volatile("mrs %0, fpcr" : "=r" (val));

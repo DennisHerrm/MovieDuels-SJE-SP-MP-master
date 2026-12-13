@@ -47,7 +47,7 @@ g_missionCheckpointState 0: none of this.
 #define MS_WRITE_DELAY		200			// a checkpoint's state is taken this much later (SP: "wait 2;save auto")
 #define MS_RECREATE_TIME	250			// the NPCs of the state come back (the map's own auto-spawners: 200 ms)
 #define MS_FIX_TIMEOUT		60000		// ... and get their state as soon as they have begun (NPC_Begin waits while a
-										// player stands in its place), within this
+// player stands in its place), within this
 #define MS_FILE_MAXSIZE		(1024 * 1024)
 #define MS_MAX_NPCS			512
 #define MS_MAX_NAMES		256

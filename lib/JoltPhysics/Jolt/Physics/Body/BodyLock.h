@@ -14,7 +14,7 @@ class BodyLockBase : public NonCopyable
 {
 public:
 	/// Constructor will lock the body
-								BodyLockBase(const BodyLockInterface &inBodyLockInterface, const BodyID &inBodyID) :
+	BodyLockBase(const BodyLockInterface& inBodyLockInterface, const BodyID& inBodyID) :
 		mBodyLockInterface(inBodyLockInterface)
 	{
 		if (inBodyID == BodyID())
@@ -26,7 +26,7 @@ public:
 		else
 		{
 			// Get mutex
-			mBodyLockMutex = Write? inBodyLockInterface.LockWrite(inBodyID) : inBodyLockInterface.LockRead(inBodyID);
+			mBodyLockMutex = Write ? inBodyLockInterface.LockWrite(inBodyID) : inBodyLockInterface.LockRead(inBodyID);
 
 			// Get a reference to the body or nullptr when it is no longer valid
 			mBody = inBodyLockInterface.TryGetBody(inBodyID);
@@ -49,7 +49,7 @@ public:
 	}
 
 	/// Destructor will unlock the body
-								~BodyLockBase()
+	~BodyLockBase()
 	{
 		ReleaseLock();
 	}
@@ -67,16 +67,16 @@ public:
 	}
 
 	/// Access the body
-	inline BodyType &			GetBody() const
+	inline BodyType& GetBody() const
 	{
 		JPH_ASSERT(mBody != nullptr, "Should check Succeeded() first");
 		return *mBody;
 	}
 
 private:
-	const BodyLockInterface &	mBodyLockInterface;
-	SharedMutex *				mBodyLockMutex;
-	BodyType *					mBody;
+	const BodyLockInterface& mBodyLockInterface;
+	SharedMutex* mBodyLockMutex;
+	BodyType* mBody;
 };
 
 /// A body lock takes a body ID and locks the underlying body so that other threads cannot access its members

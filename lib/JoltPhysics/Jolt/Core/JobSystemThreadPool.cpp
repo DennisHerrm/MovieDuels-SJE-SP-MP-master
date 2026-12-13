@@ -10,10 +10,10 @@
 #include <Jolt/Core/IncludeWindows.h>
 
 #ifdef JPH_PLATFORM_LINUX
-	#include <sys/prctl.h>
+#include <sys/prctl.h>
 #elif defined(JPH_PLATFORM_MACOS) || defined(JPH_PLATFORM_IOS)
-	#include <pthread.h>
-	#include <sys/qos.h>
+#include <pthread.h>
+#include <sys/qos.h>
 #endif
 
 JPH_NAMESPACE_BEGIN
@@ -49,7 +49,7 @@ void JobSystemThreadPool::StartThreads([[maybe_unused]] int inNumThreads)
 	mQuit.store(false, std::memory_order_relaxed);
 
 	// Reset the queue: create the dummy node that is the only node in the queue, the queue holds a reference to it
-	Node *dummy = &mJobs.Get(mJobs.ConstructObject("Dummy", Color::sBlack, this, JobFunction(), 0));
+	Node* dummy = &mJobs.Get(mJobs.ConstructObject("Dummy", Color::sBlack, this, JobFunction(), 0));
 	dummy->AddRef();
 	dummy->mNext.store(sMakePointer(cNullIndex, 0), std::memory_order_relaxed);
 	uint64 dummy_pointer = sMakePointer(mJobs.GetObjectIndex(dummy), 0);
@@ -88,7 +88,7 @@ void JobSystemThreadPool::StopThreads()
 	mSemaphore.Release((uint)mThreads.size());
 
 	// Wait for all threads to finish
-	for (thread &t : mThreads)
+	for (thread& t : mThreads)
 		if (t.joinable())
 			t.join();
 
@@ -103,7 +103,7 @@ void JobSystemThreadPool::StopThreads()
 	mJobs.DestructObject(sGetIndex(dummy));
 }
 
-JobSystemThreadPool::Job *JobSystemThreadPool::AllocateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies)
+JobSystemThreadPool::Job* JobSystemThreadPool::AllocateJob(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, uint32 inNumDependencies)
 {
 	// Loop until we can get a job from the free list
 	uint32 index;
@@ -118,11 +118,11 @@ JobSystemThreadPool::Job *JobSystemThreadPool::AllocateJob(const char *inName, C
 	return &mJobs.Get(index);
 }
 
-JobHandle JobSystemThreadPool::CreateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies)
+JobHandle JobSystemThreadPool::CreateJob(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, uint32 inNumDependencies)
 {
 	JPH_PROFILE_FUNCTION();
 
-	Job *job = AllocateJob(inName, inColor, inJobFunction, inNumDependencies);
+	Job* job = AllocateJob(inName, inColor, inJobFunction, inNumDependencies);
 
 	// Construct handle to keep a reference, the job is queued below and may immediately complete
 	JobHandle handle(job);
@@ -135,32 +135,32 @@ JobHandle JobSystemThreadPool::CreateJob(const char *inName, ColorArg inColor, c
 	return handle;
 }
 
-void JobSystemThreadPool::CreateJobs(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, JobHandle *outJobs, uint32 inNumJobs, uint32 inNumDependencies)
+void JobSystemThreadPool::CreateJobs(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, JobHandle* outJobs, uint32 inNumJobs, uint32 inNumDependencies)
 {
 	JPH_PROFILE_FUNCTION();
 
 	for (uint32 i = 0; i < inNumJobs; ++i)
 	{
-		Job *job = AllocateJob(inName, inColor, inJobFunction, inNumDependencies);
+		Job* job = AllocateJob(inName, inColor, inJobFunction, inNumDependencies);
 		outJobs[i] = JobHandle(job);
 	}
 
 	// If there are no dependencies, queue the jobs now
 	if (inNumDependencies == 0)
 	{
-		static_assert(sizeof(JobHandle) == sizeof(Job *));
-		QueueJobs(reinterpret_cast<Job **>(outJobs), inNumJobs);
+		static_assert(sizeof(JobHandle) == sizeof(Job*));
+		QueueJobs(reinterpret_cast<Job**>(outJobs), inNumJobs);
 	}
 }
 
-void JobSystemThreadPool::FreeJob(Job *inJob)
+void JobSystemThreadPool::FreeJob(Job* inJob)
 {
-	mJobs.DestructObject(static_cast<Node *>(inJob));
+	mJobs.DestructObject(static_cast<Node*>(inJob));
 }
 
-void JobSystemThreadPool::Enqueue(Job *inJob)
+void JobSystemThreadPool::Enqueue(Job* inJob)
 {
-	Node *node = static_cast<Node *>(inJob);
+	Node* node = static_cast<Node*>(inJob);
 	uint32 node_index = mJobs.GetObjectIndex(node);
 
 	// Add references to the job: one for the queue (held until the node is no longer the dummy node) and one for the thread that will execute it
@@ -172,7 +172,7 @@ void JobSystemThreadPool::Enqueue(Job *inJob)
 	for (;;)
 	{
 		uint64 tail = mTail.load(std::memory_order_acquire);
-		Node &tail_node = mJobs.Get(sGetIndex(tail));
+		Node& tail_node = mJobs.Get(sGetIndex(tail));
 		uint64 next = tail_node.mNext.load(std::memory_order_acquire); // Node could be deleted but since we used a fixed freelist, the memory is still accessible
 		if (tail == mTail.load(std::memory_order_relaxed)) // Are tail and next consistent?
 		{
@@ -195,7 +195,7 @@ void JobSystemThreadPool::Enqueue(Job *inJob)
 	}
 }
 
-JobSystem::Job *JobSystemThreadPool::Dequeue()
+JobSystem::Job* JobSystemThreadPool::Dequeue()
 {
 	for (;;)
 	{
@@ -228,7 +228,7 @@ JobSystem::Job *JobSystemThreadPool::Dequeue()
 	}
 }
 
-void JobSystemThreadPool::QueueJob(Job *inJob)
+void JobSystemThreadPool::QueueJob(Job* inJob)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -242,7 +242,7 @@ void JobSystemThreadPool::QueueJob(Job *inJob)
 	mSemaphore.Release();
 }
 
-void JobSystemThreadPool::QueueJobs(Job **inJobs, uint inNumJobs)
+void JobSystemThreadPool::QueueJobs(Job** inJobs, uint inNumJobs)
 {
 	// If no jobs are scheduled, do nothing
 	if (inNumJobs == 0)
@@ -254,7 +254,7 @@ void JobSystemThreadPool::QueueJobs(Job **inJobs, uint inNumJobs)
 	if (mThreads.empty())
 		return;
 
-	for (Job **job = inJobs, **job_end = inJobs + inNumJobs; job < job_end; ++job)
+	for (Job** job = inJobs, **job_end = inJobs + inNumJobs; job < job_end; ++job)
 		Enqueue(*job);
 
 	// Wake up threads
@@ -265,7 +265,7 @@ void JobSystemThreadPool::ExecuteJobs()
 {
 	JPH_PROFILE("Executing Jobs");
 
-	while (Job *job = Dequeue())
+	while (Job* job = Dequeue())
 	{
 		// Execute the associated job
 		job->Execute();
@@ -276,40 +276,40 @@ void JobSystemThreadPool::ExecuteJobs()
 #if defined(JPH_PLATFORM_WINDOWS)
 
 #if !defined(JPH_COMPILER_MINGW) // MinGW doesn't support __try/__except)
-	// Sets the current thread name in MSVC debugger
-	static void RaiseThreadNameException(const char *inName)
+// Sets the current thread name in MSVC debugger
+static void RaiseThreadNameException(const char* inName)
+{
+#pragma pack(push, 8)
+
+	struct THREADNAME_INFO
 	{
-		#pragma pack(push, 8)
+		DWORD	dwType;			// Must be 0x1000.
+		LPCSTR	szName;			// Pointer to name (in user addr space).
+		DWORD	dwThreadID;		// Thread ID (-1=caller thread).
+		DWORD	dwFlags;		// Reserved for future use, must be zero.
+	};
 
-		struct THREADNAME_INFO
-		{
-			DWORD	dwType;			// Must be 0x1000.
-			LPCSTR	szName;			// Pointer to name (in user addr space).
-			DWORD	dwThreadID;		// Thread ID (-1=caller thread).
-			DWORD	dwFlags;		// Reserved for future use, must be zero.
-		};
+#pragma pack(pop)
 
-		#pragma pack(pop)
+	THREADNAME_INFO info;
+	info.dwType = 0x1000;
+	info.szName = inName;
+	info.dwThreadID = (DWORD)-1;
+	info.dwFlags = 0;
 
-		THREADNAME_INFO info;
-		info.dwType = 0x1000;
-		info.szName = inName;
-		info.dwThreadID = (DWORD)-1;
-		info.dwFlags = 0;
-
-		__try
-		{
-			RaiseException(0x406D1388, 0, sizeof(info) / sizeof(ULONG_PTR), (ULONG_PTR *)&info);
-		}
-		__except(EXCEPTION_EXECUTE_HANDLER)
-		{
-		}
+	__try
+	{
+		RaiseException(0x406D1388, 0, sizeof(info) / sizeof(ULONG_PTR), (ULONG_PTR*)&info);
 	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
 #endif // !JPH_COMPILER_MINGW
 
-	static void SetThreadName(const char* inName)
-	{
-		JPH_SUPPRESS_WARNING_PUSH
+static void SetThreadName(const char* inName)
+{
+	JPH_SUPPRESS_WARNING_PUSH
 
 		// Suppress casting warning, it's fine here as GetProcAddress doesn't really return a FARPROC
 		JPH_CLANG_SUPPRESS_WARNING("-Wcast-function-type") // error : cast from 'FARPROC' (aka 'long long (*)()') to 'SetThreadDescriptionFunc' (aka 'long (*)(void *, const wchar_t *)') converts to incompatible function type
@@ -317,9 +317,9 @@ void JobSystemThreadPool::ExecuteJobs()
 		JPH_MSVC_SUPPRESS_WARNING(4191) // reinterpret_cast' : unsafe conversion from 'FARPROC' to 'SetThreadDescriptionFunc'. Calling this function through the result pointer may cause your program to fail
 
 		using SetThreadDescriptionFunc = HRESULT(WINAPI*)(HANDLE hThread, PCWSTR lpThreadDescription);
-		static SetThreadDescriptionFunc SetThreadDescription = reinterpret_cast<SetThreadDescriptionFunc>(GetProcAddress(GetModuleHandleW(L"Kernel32.dll"), "SetThreadDescription"));
+	static SetThreadDescriptionFunc SetThreadDescription = reinterpret_cast<SetThreadDescriptionFunc>(GetProcAddress(GetModuleHandleW(L"Kernel32.dll"), "SetThreadDescription"));
 
-		JPH_SUPPRESS_WARNING_POP
+	JPH_SUPPRESS_WARNING_POP
 
 		if (SetThreadDescription)
 		{
@@ -333,13 +333,13 @@ void JobSystemThreadPool::ExecuteJobs()
 		else if (IsDebuggerPresent())
 			RaiseThreadNameException(inName);
 #endif // !JPH_COMPILER_MINGW
-	}
+}
 #elif defined(JPH_PLATFORM_LINUX)
-	static void SetThreadName(const char *inName)
-	{
-		JPH_ASSERT(strlen(inName) < 16); // String will be truncated if it is longer
-		prctl(PR_SET_NAME, inName, 0, 0, 0);
-	}
+static void SetThreadName(const char* inName)
+{
+	JPH_ASSERT(strlen(inName) < 16); // String will be truncated if it is longer
+	prctl(PR_SET_NAME, inName, 0, 0, 0);
+}
 #endif // JPH_PLATFORM_LINUX
 
 #if defined(JPH_PLATFORM_MACOS) || defined(JPH_PLATFORM_IOS)

@@ -18,10 +18,10 @@ class JPH_EXPORT VehicleAntiRollBar
 
 public:
 	/// Saves the contents in binary form to inStream.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restores the contents in binary form to inStream.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	int						mLeftWheel = 0;								///< Index (in mWheels) that represents the left wheel of this anti-rollbar
 	int						mRightWheel = 1;							///< Index (in mWheels) that represents the right wheel of this anti-rollbar

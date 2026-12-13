@@ -10,7 +10,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-void DebugRendererPlayback::Parse(StreamIn &inStream)
+void DebugRendererPlayback::Parse(StreamIn& inStream)
 {
 	using ECommand = DebugRendererRecorder::ECommand;
 
@@ -31,12 +31,12 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			uint32 triangle_count;
 			inStream.Read(triangle_count);
 
-			DebugRenderer::Triangle *triangles = new DebugRenderer::Triangle [triangle_count];
+			DebugRenderer::Triangle* triangles = new DebugRenderer::Triangle[triangle_count];
 			inStream.ReadBytes(triangles, triangle_count * sizeof(DebugRenderer::Triangle));
 
 			mBatches.insert({ id, mRenderer.CreateTriangleBatch(triangles, triangle_count) });
 
-			delete [] triangles;
+			delete[] triangles;
 		}
 		else if (command == ECommand::CreateBatchIndexed)
 		{
@@ -46,19 +46,19 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			uint32 vertex_count;
 			inStream.Read(vertex_count);
 
-			DebugRenderer::Vertex *vertices = new DebugRenderer::Vertex [vertex_count];
+			DebugRenderer::Vertex* vertices = new DebugRenderer::Vertex[vertex_count];
 			inStream.ReadBytes(vertices, vertex_count * sizeof(DebugRenderer::Vertex));
 
 			uint32 index_count;
 			inStream.Read(index_count);
 
-			uint32 *indices = (uint32 *)Allocate(index_count * sizeof(uint32));
+			uint32* indices = (uint32*)Allocate(index_count * sizeof(uint32));
 			inStream.ReadBytes(indices, index_count * sizeof(uint32));
 
 			mBatches.insert({ id, mRenderer.CreateTriangleBatch(vertices, vertex_count, indices, index_count) });
 
 			Free(indices);
-			delete [] vertices;
+			delete[] vertices;
 		}
 		else if (command == ECommand::CreateGeometry)
 		{
@@ -89,13 +89,13 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 		else if (command == ECommand::EndFrame)
 		{
 			mFrames.push_back({});
-			Frame &frame = mFrames.back();
+			Frame& frame = mFrames.back();
 
 			// Read all lines
 			uint32 num_lines = 0;
 			inStream.Read(num_lines);
 			frame.mLines.resize(num_lines);
-			for (DebugRendererRecorder::LineBlob &line : frame.mLines)
+			for (DebugRendererRecorder::LineBlob& line : frame.mLines)
 			{
 				inStream.Read(line.mFrom);
 				inStream.Read(line.mTo);
@@ -106,7 +106,7 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			uint32 num_triangles = 0;
 			inStream.Read(num_triangles);
 			frame.mTriangles.resize(num_triangles);
-			for (DebugRendererRecorder::TriangleBlob &triangle : frame.mTriangles)
+			for (DebugRendererRecorder::TriangleBlob& triangle : frame.mTriangles)
 			{
 				inStream.Read(triangle.mV1);
 				inStream.Read(triangle.mV2);
@@ -119,7 +119,7 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			uint32 num_texts = 0;
 			inStream.Read(num_texts);
 			frame.mTexts.resize(num_texts);
-			for (DebugRendererRecorder::TextBlob &text : frame.mTexts)
+			for (DebugRendererRecorder::TextBlob& text : frame.mTexts)
 			{
 				inStream.Read(text.mPosition);
 				inStream.Read(text.mString);
@@ -131,7 +131,7 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 			uint32 num_geometries = 0;
 			inStream.Read(num_geometries);
 			frame.mGeometries.resize(num_geometries);
-			for (DebugRendererRecorder::GeometryBlob &geom : frame.mGeometries)
+			for (DebugRendererRecorder::GeometryBlob& geom : frame.mGeometries)
 			{
 				inStream.Read(geom.mModelMatrix);
 				inStream.Read(geom.mModelColor);
@@ -148,18 +148,18 @@ void DebugRendererPlayback::Parse(StreamIn &inStream)
 
 void DebugRendererPlayback::DrawFrame(uint inFrameNumber) const
 {
-	const Frame &frame = mFrames[inFrameNumber];
+	const Frame& frame = mFrames[inFrameNumber];
 
-	for (const DebugRendererRecorder::LineBlob &line : frame.mLines)
+	for (const DebugRendererRecorder::LineBlob& line : frame.mLines)
 		mRenderer.DrawLine(line.mFrom, line.mTo, line.mColor);
 
-	for (const DebugRendererRecorder::TriangleBlob &triangle : frame.mTriangles)
+	for (const DebugRendererRecorder::TriangleBlob& triangle : frame.mTriangles)
 		mRenderer.DrawTriangle(triangle.mV1, triangle.mV2, triangle.mV3, triangle.mColor, triangle.mCastShadow);
 
-	for (const DebugRendererRecorder::TextBlob &text : frame.mTexts)
+	for (const DebugRendererRecorder::TextBlob& text : frame.mTexts)
 		mRenderer.DrawText3D(text.mPosition, text.mString, text.mColor, text.mHeight);
 
-	for (const DebugRendererRecorder::GeometryBlob &geom : frame.mGeometries)
+	for (const DebugRendererRecorder::GeometryBlob& geom : frame.mGeometries)
 		mRenderer.DrawGeometry(geom.mModelMatrix, geom.mModelColor, mGeometries.find(geom.mGeometryID)->second, geom.mCullMode, geom.mCastShadow, geom.mDrawMode);
 }
 

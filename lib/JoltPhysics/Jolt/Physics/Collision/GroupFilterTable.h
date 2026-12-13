@@ -68,7 +68,7 @@ public:
 	}
 
 	/// Copy constructor
-							GroupFilterTable(const GroupFilterTable &inRHS) : mNumSubGroups(inRHS.mNumSubGroups), mTable(inRHS.mTable) { }
+	GroupFilterTable(const GroupFilterTable& inRHS) : mNumSubGroups(inRHS.mNumSubGroups), mTable(inRHS.mTable) {}
 
 	/// Disable collision between two sub groups
 	void					DisableCollision(SubGroupID inSubGroup1, SubGroupID inSubGroup2)
@@ -93,7 +93,7 @@ public:
 	}
 
 	/// Checks if two CollisionGroups collide
-	virtual bool			CanCollide(const CollisionGroup &inGroup1, const CollisionGroup &inGroup2) const override
+	virtual bool			CanCollide(const CollisionGroup& inGroup1, const CollisionGroup& inGroup2) const override
 	{
 		// If one of the groups is cInvalidGroup the objects will collide (note that the if following this if will ensure that group2 is not cInvalidGroup)
 		if (inGroup1.GetGroupID() == CollisionGroup::cInvalidGroup)
@@ -116,11 +116,11 @@ public:
 	}
 
 	// See: GroupFilter::SaveBinaryState
-	virtual void			SaveBinaryState(StreamOut &inStream) const override;
+	virtual void			SaveBinaryState(StreamOut& inStream) const override;
 
 protected:
 	// See: GroupFilter::RestoreBinaryState
-	virtual void			RestoreBinaryState(StreamIn &inStream) override;
+	virtual void			RestoreBinaryState(StreamIn& inStream) override;
 
 private:
 	uint					mNumSubGroups;									///< The number of subgroups that this group filter supports

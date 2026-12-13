@@ -15,41 +15,39 @@ class CollideSoftBodyVertexIterator
 {
 public:
 	/// Default constructor
-									CollideSoftBodyVertexIterator() = default;
-									CollideSoftBodyVertexIterator(const CollideSoftBodyVertexIterator &) = default;
+	CollideSoftBodyVertexIterator() = default;
+	CollideSoftBodyVertexIterator(const CollideSoftBodyVertexIterator&) = default;
 
 	/// Construct using (strided) pointers
-									CollideSoftBodyVertexIterator(const StridedPtr<const Vec3> &inPosition, const StridedPtr<const float> &inInvMass, const StridedPtr<Plane> &inCollisionPlane, const StridedPtr<float> &inLargestPenetration, const StridedPtr<int> &inCollidingShapeIndex) :
+	CollideSoftBodyVertexIterator(const StridedPtr<const Vec3>& inPosition, const StridedPtr<const float>& inInvMass, const StridedPtr<Plane>& inCollisionPlane, const StridedPtr<float>& inLargestPenetration, const StridedPtr<int>& inCollidingShapeIndex) :
 		mPosition(inPosition),
 		mInvMass(inInvMass),
 		mCollisionPlane(inCollisionPlane),
 		mLargestPenetration(inLargestPenetration),
 		mCollidingShapeIndex(inCollidingShapeIndex)
-	{
-	}
+	{}
 
 	/// Construct using a soft body vertex
-	explicit						CollideSoftBodyVertexIterator(SoftBodyVertex *inVertices) :
+	explicit						CollideSoftBodyVertexIterator(SoftBodyVertex* inVertices) :
 		mPosition(&inVertices->mPosition, sizeof(SoftBodyVertex)),
 		mInvMass(&inVertices->mInvMass, sizeof(SoftBodyVertex)),
 		mCollisionPlane(&inVertices->mCollisionPlane, sizeof(SoftBodyVertex)),
 		mLargestPenetration(&inVertices->mLargestPenetration, sizeof(SoftBodyVertex)),
 		mCollidingShapeIndex(&inVertices->mCollidingShapeIndex, sizeof(SoftBodyVertex))
-	{
-	}
+	{}
 
 	/// Default assignment
-	CollideSoftBodyVertexIterator &	operator = (const CollideSoftBodyVertexIterator &) = default;
+	CollideSoftBodyVertexIterator& operator = (const CollideSoftBodyVertexIterator&) = default;
 
 	/// Equality operator.
 	/// Note: Only used to determine end iterator, so we only compare position.
-	bool							operator != (const CollideSoftBodyVertexIterator &inRHS) const
+	bool							operator != (const CollideSoftBodyVertexIterator& inRHS) const
 	{
 		return mPosition != inRHS.mPosition;
 	}
 
 	/// Next vertex
-	CollideSoftBodyVertexIterator &	operator ++ ()
+	CollideSoftBodyVertexIterator& operator ++ ()
 	{
 		++mPosition;
 		++mInvMass;
@@ -82,7 +80,7 @@ public:
 	/// @return Returns true if the vertex has the largest penetration so far, this means you need to follow up by calling SetCollision
 	bool							UpdatePenetration(float inLargestPenetration) const
 	{
-		float &penetration = *mLargestPenetration;
+		float& penetration = *mLargestPenetration;
 		if (penetration >= inLargestPenetration)
 			return false;
 		penetration = inLargestPenetration;
@@ -90,7 +88,7 @@ public:
 	}
 
 	/// Update the collision of the current vertex
-	void							SetCollision(const Plane &inCollisionPlane, int inCollidingShapeIndex) const
+	void							SetCollision(const Plane& inCollisionPlane, int inCollidingShapeIndex) const
 	{
 		*mCollisionPlane = inCollisionPlane;
 		*mCollidingShapeIndex = inCollidingShapeIndex;

@@ -74,7 +74,6 @@ struct joltRag_t
 
 static joltRag_t s_jrag[MAX_GENTITIES];
 
-
 static qboolean JoltRag_Cvars()
 {
 	if (!g_joltRag)
@@ -124,7 +123,6 @@ static void JR_Between(const float a[4], const float b[4], const float f, float 
 		out[i] /= len;
 	}
 }
-
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -178,11 +176,11 @@ static qboolean JoltRag_LooksHuman(const mdrPose_t& p, const int gone)
 {
 	// the two bones; the parts they go with (either cut off: not looked at)
 	static const int along[][4] = {
-		{ MDR_B_PELVIS, MDR_B_LOWER_LUMBAR, MDR_PELVIS, MDR_BELLY }, { MDR_B_THORACIC, MDR_B_CERVICAL, MDR_CHEST, MDR_HEAD },
-		{ MDR_B_RHUMERUS, MDR_B_RRADIUS, MDR_UPPERARM_R, MDR_FOREARM_R }, { MDR_B_RRADIUS, MDR_B_RHAND, MDR_FOREARM_R, MDR_FOREARM_R },
-		{ MDR_B_LHUMERUS, MDR_B_LRADIUS, MDR_UPPERARM_L, MDR_FOREARM_L }, { MDR_B_LRADIUS, MDR_B_LHAND, MDR_FOREARM_L, MDR_FOREARM_L },
-		{ MDR_B_RFEMUR, MDR_B_RTIBIA, MDR_THIGH_R, MDR_SHIN_R }, { MDR_B_RTIBIA, MDR_B_RTALUS, MDR_SHIN_R, MDR_FOOT_R },
-		{ MDR_B_LFEMUR, MDR_B_LTIBIA, MDR_THIGH_L, MDR_SHIN_L }, { MDR_B_LTIBIA, MDR_B_LTALUS, MDR_SHIN_L, MDR_FOOT_L } };
+		{ MDR_B_PELVIS, MDR_B_LOWER_LUMBAR, MDR_PELVIS, MDR_BELLY },{ MDR_B_THORACIC, MDR_B_CERVICAL, MDR_CHEST, MDR_HEAD },
+		{ MDR_B_RHUMERUS, MDR_B_RRADIUS, MDR_UPPERARM_R, MDR_FOREARM_R },{ MDR_B_RRADIUS, MDR_B_RHAND, MDR_FOREARM_R, MDR_FOREARM_R },
+		{ MDR_B_LHUMERUS, MDR_B_LRADIUS, MDR_UPPERARM_L, MDR_FOREARM_L },{ MDR_B_LRADIUS, MDR_B_LHAND, MDR_FOREARM_L, MDR_FOREARM_L },
+		{ MDR_B_RFEMUR, MDR_B_RTIBIA, MDR_THIGH_R, MDR_SHIN_R },{ MDR_B_RTIBIA, MDR_B_RTALUS, MDR_SHIN_R, MDR_FOOT_R },
+		{ MDR_B_LFEMUR, MDR_B_LTIBIA, MDR_THIGH_L, MDR_SHIN_L },{ MDR_B_LTIBIA, MDR_B_LTALUS, MDR_SHIN_L, MDR_FOOT_L } };
 	for (const auto& pair : along)
 	{
 		if (gone & (1 << pair[2] | 1 << pair[3]))
@@ -253,7 +251,6 @@ static void JoltRag_MendCut(mdrPose_t& p, const int gone)
 		memcpy(p.axes[m.bone], p.axes[m.from], sizeof p.axes[m.bone]);
 	}
 }
-
 
 // the bones are the animation's again
 static void JoltRag_Undraw(gentity_t* ent, joltRag_t& r)
@@ -1095,9 +1092,9 @@ static void JoltRag_StandPlace(const gentity_t* ent, const vec3_t hips, const ve
 {
 	const int mask = ent->clipmask ? ent->clipmask : MASK_NPCSOLID;
 	const float top = hips[2] + 4.0f - mins[2]; // (the box's bottom a little over the hips' middle)
-	static const float round[][2] = { { 0.0f, 0.0f }, { 16.0f, 0.0f }, { -16.0f, 0.0f }, { 0.0f, 16.0f }, { 0.0f, -16.0f },
-		{ 32.0f, 0.0f }, { -32.0f, 0.0f }, { 0.0f, 32.0f }, { 0.0f, -32.0f }, { 23.0f, 23.0f }, { -23.0f, 23.0f },
-		{ 23.0f, -23.0f }, { -23.0f, -23.0f } };
+	static const float round[][2] = { { 0.0f, 0.0f },{ 16.0f, 0.0f },{ -16.0f, 0.0f },{ 0.0f, 16.0f },{ 0.0f, -16.0f },
+		{ 32.0f, 0.0f },{ -32.0f, 0.0f },{ 0.0f, 32.0f },{ 0.0f, -32.0f },{ 23.0f, 23.0f },{ -23.0f, 23.0f },
+		{ 23.0f, -23.0f },{ -23.0f, -23.0f } };
 	for (const auto& d : round)
 	{
 		const vec3_t start = { hips[0] + d[0], hips[1] + d[1], top };

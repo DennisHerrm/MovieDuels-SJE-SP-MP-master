@@ -81,9 +81,9 @@ Quat Quat::operator * (QuatArg inRHS) const
 	float w = inRHS.mValue.GetW();
 
 	return Quat((a * w + b * z) + (d * x - c * y),
-				(b * w + c * x) + (d * y - a * z),
-				(c * w + a * y) + (d * z - b * x),
-				-(a * x + b * y) + (d * w - c * z));
+		(b * w + c * x) + (d * y - a * z),
+		(c * w + a * y) + (d * z - b * x),
+		-(a * x + b * y) + (d * w - c * z));
 #endif
 }
 
@@ -151,9 +151,9 @@ Quat Quat::sMultiplyImaginary(Vec3Arg inLHS, QuatArg inRHS)
 	float w = inRHS.mValue.GetW();
 
 	return Quat((a * w + b * z) - c * y,
-				(b * w + c * x) - a * z,
-				(c * w + a * y) - b * x,
-				-(a * x + b * y) - c * z);
+		(b * w + c * x) - a * z,
+		(c * w + a * y) - b * x,
+		-(a * x + b * y) - c * z);
 #endif
 }
 
@@ -166,7 +166,7 @@ Quat Quat::sRotation(Vec3Arg inAxis, float inAngle)
 	return Quat(Vec4::sSelect(Vec4(inAxis) * s, c, UVec4(0, 0, 0, 0xffffffffU)));
 }
 
-void Quat::GetAxisAngle(Vec3 &outAxis, float &outAngle) const
+void Quat::GetAxisAngle(Vec3& outAxis, float& outAngle) const
 {
 	JPH_ASSERT(IsNormalized());
 	Quat w_pos = EnsureWPositive();
@@ -257,7 +257,7 @@ Quat Quat::sFromTo(Vec3Arg inFrom, Vec3Arg inTo)
 }
 
 template <class Random>
-Quat Quat::sRandom(Random &inRandom)
+Quat Quat::sRandom(Random& inRandom)
 {
 	// Using Uniform Random Rotations - Graphics Gems III - Ken Shoemake
 	float x0 = float(inRandom() - inRandom.min()) / float(inRandom.max() - inRandom.min());
@@ -300,8 +300,8 @@ Vec3 Quat::GetEulerAngles() const
 
 	// Y
 	float t2 = 2.0f * (w * y - z * x);
-	t2 = t2 > 1.0f? 1.0f : t2;
-	t2 = t2 < -1.0f? -1.0f : t2;
+	t2 = t2 > 1.0f ? 1.0f : t2;
+	t2 = t2 < -1.0f ? -1.0f : t2;
 
 	// Z
 	float t3 = 2.0f * (w * z + x * y);
@@ -320,7 +320,7 @@ Quat Quat::GetTwist(Vec3Arg inAxis) const
 		return Quat::sIdentity();
 }
 
-void Quat::GetSwingTwist(Quat &outSwing, Quat &outTwist) const
+void Quat::GetSwingTwist(Quat& outSwing, Quat& outTwist) const
 {
 	float x = GetX(), y = GetY(), z = GetZ(), w = GetW();
 	float s = Sqrt(Square(w) + Square(x));
@@ -439,18 +439,18 @@ Vec3 Quat::RotateAxisZ() const
 	return Vec3(t.SplatZ() * mValue + (t.SplatW() * mValue.Swizzle<SWIZZLE_Y, SWIZZLE_X, SWIZZLE_W, SWIZZLE_Z>()).FlipSign<1, -1, 1, 1>() - Vec4(0, 0, 1, 0));
 }
 
-void Quat::StoreFloat3(Float3 *outV) const
+void Quat::StoreFloat3(Float3* outV) const
 {
 	JPH_ASSERT(IsNormalized());
 	EnsureWPositive().GetXYZ().StoreFloat3(outV);
 }
 
-void Quat::StoreFloat4(Float4 *outV) const
+void Quat::StoreFloat4(Float4* outV) const
 {
 	mValue.StoreFloat4(outV);
 }
 
-Quat Quat::sLoadFloat3Unsafe(const Float3 &inV)
+Quat Quat::sLoadFloat3Unsafe(const Float3& inV)
 {
 	Vec3 v = Vec3::sLoadFloat3Unsafe(inV);
 	float w = Sqrt(max(1.0f - v.LengthSq(), 0.0f)); // It is possible that the length of v is a fraction above 1, and we don't want to introduce NaN's in that case so we clamp to 0

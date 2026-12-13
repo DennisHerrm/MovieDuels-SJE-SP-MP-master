@@ -16,20 +16,20 @@ class SubShapeIDPair
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-							SubShapeIDPair() = default;
-							SubShapeIDPair(const BodyID &inBody1ID, const SubShapeID &inSubShapeID1, const BodyID &inBody2ID, const SubShapeID &inSubShapeID2) : mBody1ID(inBody1ID), mSubShapeID1(inSubShapeID1), mBody2ID(inBody2ID), mSubShapeID2(inSubShapeID2) { }
-	SubShapeIDPair &		operator = (const SubShapeIDPair &) = default;
-							SubShapeIDPair(const SubShapeIDPair &) = default;
+		/// Constructor
+		SubShapeIDPair() = default;
+	SubShapeIDPair(const BodyID& inBody1ID, const SubShapeID& inSubShapeID1, const BodyID& inBody2ID, const SubShapeID& inSubShapeID2) : mBody1ID(inBody1ID), mSubShapeID1(inSubShapeID1), mBody2ID(inBody2ID), mSubShapeID2(inSubShapeID2) {}
+	SubShapeIDPair& operator = (const SubShapeIDPair&) = default;
+	SubShapeIDPair(const SubShapeIDPair&) = default;
 
 	/// Equality operator
-	inline bool				operator == (const SubShapeIDPair &inRHS) const
+	inline bool				operator == (const SubShapeIDPair& inRHS) const
 	{
-		return UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(this)) == UVec4::sLoadInt4(reinterpret_cast<const uint32 *>(&inRHS));
+		return UVec4::sLoadInt4(reinterpret_cast<const uint32*>(this)) == UVec4::sLoadInt4(reinterpret_cast<const uint32*>(&inRHS));
 	}
 
 	/// Less than operator, used to consistently order contact points for a deterministic simulation
-	inline bool				operator < (const SubShapeIDPair &inRHS) const
+	inline bool				operator < (const SubShapeIDPair& inRHS) const
 	{
 		if (mBody1ID != inRHS.mBody1ID)
 			return mBody1ID < inRHS.mBody1ID;
@@ -43,12 +43,12 @@ public:
 		return mSubShapeID2.GetValue() < inRHS.mSubShapeID2.GetValue();
 	}
 
-	const BodyID &			GetBody1ID() const				{ return mBody1ID; }
-	const SubShapeID &		GetSubShapeID1() const			{ return mSubShapeID1; }
-	const BodyID &			GetBody2ID() const				{ return mBody2ID; }
-	const SubShapeID &		GetSubShapeID2() const			{ return mSubShapeID2; }
+	const BodyID& GetBody1ID() const { return mBody1ID; }
+	const SubShapeID& GetSubShapeID1() const { return mSubShapeID1; }
+	const BodyID& GetBody2ID() const { return mBody2ID; }
+	const SubShapeID& GetSubShapeID2() const { return mSubShapeID2; }
 
-	uint64					GetHash() const					{ return HashBytes(this, sizeof(SubShapeIDPair)); }
+	uint64					GetHash() const { return HashBytes(this, sizeof(SubShapeIDPair)); }
 
 private:
 	BodyID					mBody1ID;

@@ -16,37 +16,37 @@ JPH_NAMESPACE_BEGIN
 //////////////////////////////////////////////////////////////////////////////////////////
 
 template <class MemberType>
-inline void AddSerializableAttributeEnum(RTTI &inRTTI, uint inOffset, const char *inName)
+inline void AddSerializableAttributeEnum(RTTI& inRTTI, uint inOffset, const char* inName)
 {
 	static_assert(sizeof(MemberType) <= sizeof(uint64));
 	using SerializationType = std::conditional_t<sizeof(MemberType) <= sizeof(uint32), uint32, uint64>;
-	static constexpr EOSDataType serialization_data_type = sizeof(MemberType) <= sizeof(uint32)? EOSDataType::T_uint32 : EOSDataType::T_uint64;
+	static constexpr EOSDataType serialization_data_type = sizeof(MemberType) <= sizeof(uint32) ? EOSDataType::T_uint32 : EOSDataType::T_uint64;
 
 	inRTTI.AddAttribute(SerializableAttribute(inName, inOffset,
-		[]() -> const RTTI *
+		[]() -> const RTTI*
 		{
 			return nullptr;
 		},
-		[](int inArrayDepth, EOSDataType inDataType, [[maybe_unused]] const char *inClassName)
+		[](int inArrayDepth, EOSDataType inDataType, [[maybe_unused]] const char* inClassName)
 		{
 			return inArrayDepth == 0 && inDataType == serialization_data_type;
 		},
-		[](IObjectStreamIn &ioStream, void *inObject)
+		[](IObjectStreamIn& ioStream, void* inObject)
 		{
 			SerializationType temporary;
 			if (OSReadData(ioStream, temporary))
 			{
-				*reinterpret_cast<MemberType *>(inObject) = static_cast<MemberType>(temporary);
+				*reinterpret_cast<MemberType*>(inObject) = static_cast<MemberType>(temporary);
 				return true;
 			}
 			return false;
 		},
-		[](IObjectStreamOut &ioStream, const void *inObject)
+		[](IObjectStreamOut& ioStream, const void* inObject)
 		{
-			SerializationType temporary = SerializationType(*reinterpret_cast<const MemberType *>(inObject));
+			SerializationType temporary = SerializationType(*reinterpret_cast<const MemberType*>(inObject));
 			OSWriteData(ioStream, temporary);
 		},
-		[](IObjectStreamOut &ioStream)
+		[](IObjectStreamOut& ioStream)
 		{
 			ioStream.WriteDataType(serialization_data_type);
 		}));

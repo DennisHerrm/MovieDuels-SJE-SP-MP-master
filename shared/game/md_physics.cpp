@@ -263,19 +263,19 @@ namespace
 	};
 	struct BspPatch // a curved surface of the map (round pillars, arches, pipes): not a brush, its control grid
 	{
-		int surface; // (its number: the model it belongs to has it among its surfaces)
-		int width, height; // control points across / up, each odd
+		int surface = 0; // (its number: the model it belongs to has it among its surfaces)
+		int width = 0, height = 0; // control points across / up, each odd
 		std::vector<double> points; // x y z of each, row by row
 	};
 
 	struct Body
 	{
 		JPH::BodyID id;
-		JPH::Vec3 local; // where the body's place (the middle of its box) is from the entity's origin, unturned, in units
-		JPH::Quat look; // how the entity was drawn when the body was made unturned (a crate the map turned by its yaw)
-		bool dynamic;
-		float mass; // (a box: what it weighs)
-		float half[3]; // a box: half its length, width, height, in units (0: no box - a brush model)
+		JPH::Vec3 local = JPH::Vec3::sZero(); // where the body's place (the middle of its box) is from the entity's origin, unturned, in units
+		JPH::Quat look = JPH::Quat::sIdentity(); // how the entity was drawn when the body was made unturned (a crate the map turned by its yaw)
+		bool dynamic = false;
+		float mass = 0.0f; // (a box: what it weighs)
+		float half[3] = {}; // a box: half its length, width, height, in units (0: no box - a brush model)
 	};
 
 	bool s_started = false;
@@ -299,7 +299,7 @@ namespace
 	struct Apart
 	{
 		std::vector<int> brushes;
-		float mins[3], maxs[3]; // (units)
+		float mins[3] = {}, maxs[3] = {}; // (units)
 	};
 	constexpr float APART_MOST = 160.0f; // units: a clip brush bigger than this on any side is part of the room, not a thing's
 	constexpr float APART_THIN = 16.0f; // units: a clip brush against a thing's own one, no thicker than this, is a part of it
@@ -574,10 +574,10 @@ namespace
 	{
 		auto at = [&](const int col, const int row) { return &p.points[(row * p.width + col) * 3]; };
 		auto bend = [](const double* a, const double* b, const double* c)
-		{
-			const double x = a[0] - 2.0 * b[0] + c[0], y = a[1] - 2.0 * b[1] + c[1], z = a[2] - 2.0 * b[2] + c[2];
-			return sqrt(x * x + y * y + z * z);
-		};
+			{
+				const double x = a[0] - 2.0 * b[0] + c[0], y = a[1] - 2.0 * b[1] + c[1], z = a[2] - 2.0 * b[2] + c[2];
+				return sqrt(x * x + y * y + z * z);
+			};
 		double most_across = 0.0, most_up = 0.0;
 		for (int row = 0; row < p.height; row++)
 		{
@@ -649,22 +649,22 @@ namespace
 		JPH::IndexedTriangleList front, back;
 		int taken = 0;
 		auto add = [&]()
-		{
-			for (const JPH::IndexedTriangleList* side : { &front, &back })
 			{
-				JPH::MeshShapeSettings mesh(verts, *side);
-				JPH::ShapeSettings::ShapeResult made = mesh.Create();
-				if (made.HasError())
+				for (const JPH::IndexedTriangleList* side : { &front, &back })
 				{
-					Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
-					break;
+					JPH::MeshShapeSettings mesh(verts, *side);
+					JPH::ShapeSettings::ShapeResult made = mesh.Create();
+					if (made.HasError())
+					{
+						Say("^3physics: model %d curves: %s\n", model, made.GetError().c_str());
+						break;
+					}
+					compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
 				}
-				compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
-			}
-			verts.clear();
-			front.clear();
-			back.clear();
-		};
+				verts.clear();
+				front.clear();
+				back.clear();
+			};
 		for (const BspPatch& p : s_patches)
 		{
 			if (p.surface >= m.firstSurface && p.surface < m.firstSurface + m.numSurfaces)
@@ -1141,23 +1141,23 @@ namespace
 	{
 		int count = 0;
 		JPH::BodyID part[MDP_RAG_PARTS];
-		JPH::Quat made[MDP_RAG_PARTS]; // each part's turn as it was made
-		JPH::RVec3 madeAt[MDP_RAG_PARTS]; // ... and its place
+		JPH::Quat made[MDP_RAG_PARTS] = {}; // each part's turn as it was made
+		JPH::RVec3 madeAt[MDP_RAG_PARTS] = {}; // ... and its place
 		int held = -1; // the part that is held (it hangs on 'anchor' by a point joint, 'holdJoint'), -1 none
 		JPH::Vec3 heldPoint = JPH::Vec3::sZero(); // ... the point it is held by, from the part as it was made (metres)
 		JPH::BodyID anchor; // where the game leads the held point (kinematic, meets nothing)
 		JPH::Ref<JPH::Constraint> holdJoint;
 		JPH::Ref<JPH::Constraint> joint[MDP_RAG_PARTS]; // [i]: part i on its parent (none for the root)
 		int kind[MDP_RAG_PARTS] = {};
-		JPH::Quat relMade[MDP_RAG_PARTS]; // parent^-1 x part as made (what the motors hold)
+		JPH::Quat relMade[MDP_RAG_PARTS] = {}; // parent^-1 x part as made (what the motors hold)
 		float bendMade[MDP_RAG_PARTS] = {}; // a hinge's angle as made
 		float holdTorque[MDP_RAG_PARTS] = {}; // what a joint's motors give at full strength (N m)
 		float mass[MDP_RAG_PARTS] = {};
 		float strength = 0.0f;
 		float rest = 0.0f; // how long it has (nearly) not moved (s): no part further than RAG_REST_MOVE / _TURN from ...
 		bool restSet = false;
-		JPH::RVec3 restAt[MDP_RAG_PARTS]; // ... where it was when that began
-		JPH::Quat restTurn[MDP_RAG_PARTS];
+		JPH::RVec3 restAt[MDP_RAG_PARTS] = {}; // ... where it was when that began
+		JPH::Quat restTurn[MDP_RAG_PARTS] = {};
 		float motion = 0.0f; // how fast its fastest part went in the last step (m/s, its turn counted at 15 cm out)
 		JPH::Ref<JPH::GroupFilterTable> filter;
 	};
@@ -1321,1239 +1321,1236 @@ namespace
 }
 
 extern "C" {
-
-int MDP_Start(const mdPhysImport_t* imp)
-{
-	s_imp = imp;
-	if (s_started)
+	int MDP_Start(const mdPhysImport_t* imp)
 	{
+		s_imp = imp;
+		if (s_started)
+		{
+			return 1;
+		}
+		JPH::RegisterDefaultAllocator();
+		JPH::Trace = JoltTrace;
+		JPH::Factory::sInstance = new JPH::Factory();
+		JPH::RegisterTypes();
+		s_temp = new JPH::TempAllocatorImpl(16 * 1024 * 1024);
+		s_jobs = new JPH::JobSystemSingleThreaded(JPH::cMaxPhysicsJobs);
+		s_system = new JPH::PhysicsSystem();
+		s_system->Init(MAX_ENTS + 64 + MAX_RAGS * MDP_RAG_PARTS, 0, 16384, 8192, s_bpLayers, s_objVsBp, s_objPairs);
+		s_system->SetContactListener(&s_contactListener);
+		JPH::PhysicsSettings settings = s_system->GetPhysicsSettings();
+		settings.mPenetrationSlop = 0.005f; // (the default 2 cm is near a game unit: a crate at rest sank that far into the floor)
+		s_system->SetPhysicsSettings(settings);
+		for (Body& body : s_bodies)
+		{
+			body.id = JPH::BodyID();
+			body.look = JPH::Quat::sIdentity();
+			body.dynamic = false;
+		}
+		s_mapBody = JPH::BodyID();
+		s_curveBody = JPH::BodyID();
+		s_started = true;
 		return 1;
 	}
-	JPH::RegisterDefaultAllocator();
-	JPH::Trace = JoltTrace;
-	JPH::Factory::sInstance = new JPH::Factory();
-	JPH::RegisterTypes();
-	s_temp = new JPH::TempAllocatorImpl(16 * 1024 * 1024);
-	s_jobs = new JPH::JobSystemSingleThreaded(JPH::cMaxPhysicsJobs);
-	s_system = new JPH::PhysicsSystem();
-	s_system->Init(MAX_ENTS + 64 + MAX_RAGS * MDP_RAG_PARTS, 0, 16384, 8192, s_bpLayers, s_objVsBp, s_objPairs);
-	s_system->SetContactListener(&s_contactListener);
-	JPH::PhysicsSettings settings = s_system->GetPhysicsSettings();
-	settings.mPenetrationSlop = 0.005f; // (the default 2 cm is near a game unit: a crate at rest sank that far into the floor)
-	s_system->SetPhysicsSettings(settings);
-	for (Body& body : s_bodies)
-	{
-		body.id = JPH::BodyID();
-		body.look = JPH::Quat::sIdentity();
-		body.dynamic = false;
-	}
-	s_mapBody = JPH::BodyID();
-	s_curveBody = JPH::BodyID();
-	s_started = true;
-	return 1;
-}
 
-void MDP_Stop(void)
-{
-	if (!s_started)
+	void MDP_Stop(void)
 	{
-		return;
-	}
-	MDP_ClearAll();
-	delete s_system;
-	s_system = nullptr;
-	delete s_jobs;
-	s_jobs = nullptr;
-	delete s_temp;
-	s_temp = nullptr;
-	JPH::UnregisterTypes();
-	delete JPH::Factory::sInstance;
-	JPH::Factory::sInstance = nullptr;
-	s_started = false;
-}
-
-void MDP_ClearAll(void)
-{
-	if (!s_system)
-	{
-		return;
-	}
-	for (Body& body : s_bodies)
-	{
-		RemoveBody(body);
-	}
-	for (int ent = 0; ent < MAX_ENTS; ent++)
-	{
-		RemoveRag(ent);
-	}
-	for (KnockRule& rule : s_knockRule)
-	{
-		rule = {};
-	}
-	RemoveAparts();
-	for (JPH::BodyID* world : { &s_mapBody, &s_curveBody })
-	{
-		if (!world->IsInvalid())
+		if (!s_started)
 		{
-			Bodies().RemoveBody(*world);
-			Bodies().DestroyBody(*world);
-			*world = JPH::BodyID();
+			return;
+		}
+		MDP_ClearAll();
+		delete s_system;
+		s_system = nullptr;
+		delete s_jobs;
+		s_jobs = nullptr;
+		delete s_temp;
+		s_temp = nullptr;
+		JPH::UnregisterTypes();
+		delete JPH::Factory::sInstance;
+		JPH::Factory::sInstance = nullptr;
+		s_started = false;
+	}
+
+	void MDP_ClearAll(void)
+	{
+		if (!s_system)
+		{
+			return;
+		}
+		for (Body& body : s_bodies)
+		{
+			RemoveBody(body);
+		}
+		for (int ent = 0; ent < MAX_ENTS; ent++)
+		{
+			RemoveRag(ent);
+		}
+		for (KnockRule& rule : s_knockRule)
+		{
+			rule = {};
+		}
+		RemoveAparts();
+		for (JPH::BodyID* world : { &s_mapBody, &s_curveBody })
+		{
+			if (!world->IsInvalid())
+			{
+				Bodies().RemoveBody(*world);
+				Bodies().DestroyBody(*world);
+				*world = JPH::BodyID();
+			}
+		}
+		s_planes.clear();
+		s_sidePlanes.clear();
+		s_brushes.clear();
+		s_models.clear();
+		s_patches.clear();
+		std::lock_guard<std::mutex> lock(s_contactLock);
+		s_contacts.clear();
+	}
+
+	int MDP_MapLoaded(void)
+	{
+		return s_system && !s_mapBody.IsInvalid() ? 1 : 0;
+	}
+
+	void MDP_MapApartPoints(const float (*points)[3], const int* brushes, const int count)
+	{
+		s_apartPending.clear();
+		s_apartPendingBrush.clear();
+		for (int k = 0; points && k < count; k++)
+		{
+			s_apartPending.push_back(points[k][0]);
+			s_apartPending.push_back(points[k][1]);
+			s_apartPending.push_back(points[k][2]);
+			s_apartPendingBrush.push_back(brushes ? brushes[k] : -1);
 		}
 	}
-	s_planes.clear();
-	s_sidePlanes.clear();
-	s_brushes.clear();
-	s_models.clear();
-	s_patches.clear();
-	std::lock_guard<std::mutex> lock(s_contactLock);
-	s_contacts.clear();
-}
 
-int MDP_MapLoaded(void)
-{
-	return s_system && !s_mapBody.IsInvalid() ? 1 : 0;
-}
-
-void MDP_MapApartPoints(const float (*points)[3], const int* brushes, const int count)
-{
-	s_apartPending.clear();
-	s_apartPendingBrush.clear();
-	for (int k = 0; points && k < count; k++)
+	int MDP_MapApart(const int index, int* brushes, const int most, float mins[3], float maxs[3])
 	{
-		s_apartPending.push_back(points[k][0]);
-		s_apartPending.push_back(points[k][1]);
-		s_apartPending.push_back(points[k][2]);
-		s_apartPendingBrush.push_back(brushes ? brushes[k] : -1);
-	}
-}
-
-int MDP_MapApart(const int index, int* brushes, const int most, float mins[3], float maxs[3])
-{
-	if (index < 0 || index >= static_cast<int>(s_aparts.size()) || s_aparts[index].brushes.empty())
-	{
-		return 0;
-	}
-	const Apart& a = s_aparts[index];
-	int n = 0;
-	for (const int b : a.brushes)
-	{
-		if (brushes && n < most)
+		if (index < 0 || index >= static_cast<int>(s_aparts.size()) || s_aparts[index].brushes.empty())
 		{
-			brushes[n] = b;
-		}
-		n++;
-	}
-	for (int i = 0; i < 3; i++)
-	{
-		if (mins)
-		{
-			mins[i] = a.mins[i];
-		}
-		if (maxs)
-		{
-			maxs[i] = a.maxs[i];
-		}
-	}
-	return n < most || !brushes ? n : most;
-}
-
-void MDP_MapApartOff(const int index)
-{
-	if (!s_system || index < 0 || index >= static_cast<int>(s_aparts.size()))
-	{
-		return;
-	}
-	for (const int b : s_aparts[index].brushes)
-	{
-		if (b < 0 || b >= static_cast<int>(s_apartBodies.size()) || s_apartBodies[b].IsInvalid())
-		{
-			continue;
-		}
-		// what lay on it falls (a sleeping body is not woken by the going of what it lay on)
-		float lo[3], hi[3];
-		if (BrushBounds(b, lo, hi))
-		{
-			const JPH::AABox around(JPH::Vec3((lo[0] - 4.0f) * U2M, (lo[1] - 4.0f) * U2M, (lo[2] - 4.0f) * U2M),
-				JPH::Vec3((hi[0] + 4.0f) * U2M, (hi[1] + 4.0f) * U2M, (hi[2] + 8.0f) * U2M));
-			const JPH::BroadPhaseLayerFilter any_layer;
-			const JPH::ObjectLayerFilter any_object;
-			Bodies().ActivateBodiesInAABox(around, any_layer, any_object);
-		}
-		Bodies().RemoveBody(s_apartBodies[b]);
-		Bodies().DestroyBody(s_apartBodies[b]);
-		s_apartBodies[b] = JPH::BodyID();
-	}
-}
-
-int MDP_LoadMap(const char* bsp_path, const int solid_contents)
-{
-	if (!s_system || !s_imp || !s_imp->ReadFile)
-	{
-		return -1;
-	}
-	const std::vector<float> apart_points = std::move(s_apartPending); // (MDP_MapApartPoints: for this map)
-	const std::vector<int> apart_brushes = std::move(s_apartPendingBrush);
-	s_apartPending.clear();
-	s_apartPendingBrush.clear();
-	MDP_ClearAll();
-	s_solidContents = solid_contents;
-	void* buffer = nullptr;
-	const int length = s_imp->ReadFile(bsp_path, &buffer);
-	if (length < 8 + 18 * 8 || !buffer)
-	{
-		if (buffer)
-		{
-			s_imp->FreeFile(buffer);
-		}
-		Say("^3physics: no map %s\n", bsp_path);
-		return -1;
-	}
-	const unsigned char* data = static_cast<const unsigned char*>(buffer);
-	auto read_int = [&](const int at) { int v; memcpy(&v, data + at, 4); return v; };
-	auto read_float = [&](const int at) { float v; memcpy(&v, data + at, 4); return v; };
-	const int ident = read_int(0), version = read_int(4);
-	if (ident != ('R' | 'B' << 8 | 'S' << 16 | 'P' << 24) || version != 1)
-	{
-		s_imp->FreeFile(buffer);
-		Say("^3physics: %s is no Jedi Academy map\n", bsp_path);
-		return -1;
-	}
-	auto lump = [&](const int n, const int size, int* count) -> int
-	{
-		const int ofs = read_int(8 + n * 8), len = read_int(8 + n * 8 + 4);
-		if (ofs < 0 || len < 0 || ofs + len > length || len % size)
-		{
-			*count = 0;
 			return 0;
 		}
-		*count = len / size;
-		return ofs;
-	};
-	int num_shaders = 0, num_planes = 0, num_models = 0, num_brushes = 0, num_sides = 0, num_verts = 0, num_surfaces = 0;
-	const int shaders = lump(1, 64 + 8, &num_shaders);
-	const int planes = lump(2, 16, &num_planes);
-	const int models = lump(7, 40, &num_models);
-	const int brushes = lump(8, 12, &num_brushes);
-	const int sides = lump(9, 12, &num_sides);
-	const int verts = lump(10, 80, &num_verts); // (a vertex: xyz first)
-	const int surfaces = lump(13, 148, &num_surfaces);
-	s_planes.resize(num_planes);
-	for (int p = 0; p < num_planes; p++)
-	{
+		const Apart& a = s_aparts[index];
+		int n = 0;
+		for (const int b : a.brushes)
+		{
+			if (brushes && n < most)
+			{
+				brushes[n] = b;
+			}
+			n++;
+		}
 		for (int i = 0; i < 3; i++)
 		{
-			s_planes[p].normal[i] = read_float(planes + p * 16 + i * 4);
-		}
-		s_planes[p].dist = read_float(planes + p * 16 + 12);
-	}
-	s_sidePlanes.resize(num_sides);
-	for (int s = 0; s < num_sides; s++)
-	{
-		s_sidePlanes[s] = read_int(sides + s * 12);
-	}
-	s_brushes.resize(num_brushes);
-	for (int b = 0; b < num_brushes; b++)
-	{
-		s_brushes[b].firstSide = read_int(brushes + b * 12);
-		s_brushes[b].numSides = read_int(brushes + b * 12 + 4);
-		const int shader = read_int(brushes + b * 12 + 8);
-		s_brushes[b].contents = shader >= 0 && shader < num_shaders ? read_int(shaders + shader * 72 + 68) : 0;
-		s_brushes[b].clip = false;
-		if (shader >= 0 && shader < num_shaders)
-		{
-			char name[65] = {};
-			memcpy(name, data + shaders + shader * 72, 64);
-			for (char* c = name; *c; c++)
+			if (mins)
 			{
-				*c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
+				mins[i] = a.mins[i];
 			}
-			s_brushes[b].clip = strstr(name, "textures/system/") == name && strstr(name, "clip") ? true : false;
+			if (maxs)
+			{
+				maxs[i] = a.maxs[i];
+			}
 		}
+		return n < most || !brushes ? n : most;
 	}
-	s_models.resize(num_models);
-	for (int m = 0; m < num_models; m++)
+
+	void MDP_MapApartOff(const int index)
 	{
-		s_models[m].firstSurface = read_int(models + m * 40 + 24);
-		s_models[m].numSurfaces = read_int(models + m * 40 + 28);
-		s_models[m].firstBrush = read_int(models + m * 40 + 32);
-		s_models[m].numBrushes = read_int(models + m * 40 + 36);
-	}
-	for (int s = 0; s < num_surfaces; s++)
-	{
-		const int at = surfaces + s * 148;
-		const int shader = read_int(at), type = read_int(at + 8), first_vert = read_int(at + 12);
-		const int width = read_int(at + 140), height = read_int(at + 144);
-		if (type != 2 || shader < 0 || shader >= num_shaders || !(read_int(shaders + shader * 72 + 68) & s_solidContents))
+		if (!s_system || index < 0 || index >= static_cast<int>(s_aparts.size()))
 		{
-			continue; // (2: a patch; not solid ones the game does not collide with either)
+			return;
 		}
-		if (width < 3 || height < 3 || !(width & 1) || !(height & 1) || first_vert < 0 || first_vert + width * height > num_verts)
+		for (const int b : s_aparts[index].brushes)
 		{
-			continue;
+			if (b < 0 || b >= static_cast<int>(s_apartBodies.size()) || s_apartBodies[b].IsInvalid())
+			{
+				continue;
+			}
+			// what lay on it falls (a sleeping body is not woken by the going of what it lay on)
+			float lo[3], hi[3];
+			if (BrushBounds(b, lo, hi))
+			{
+				const JPH::AABox around(JPH::Vec3((lo[0] - 4.0f) * U2M, (lo[1] - 4.0f) * U2M, (lo[2] - 4.0f) * U2M),
+					JPH::Vec3((hi[0] + 4.0f) * U2M, (hi[1] + 4.0f) * U2M, (hi[2] + 8.0f) * U2M));
+				const JPH::BroadPhaseLayerFilter any_layer;
+				const JPH::ObjectLayerFilter any_object;
+				Bodies().ActivateBodiesInAABox(around, any_layer, any_object);
+			}
+			Bodies().RemoveBody(s_apartBodies[b]);
+			Bodies().DestroyBody(s_apartBodies[b]);
+			s_apartBodies[b] = JPH::BodyID();
 		}
-		BspPatch patch;
-		patch.surface = s;
-		patch.width = width;
-		patch.height = height;
-		patch.points.resize(static_cast<size_t>(width) * height * 3);
-		for (int k = 0; k < width * height * 3; k++)
+	}
+
+	int MDP_LoadMap(const char* bsp_path, const int solid_contents)
+	{
+		if (!s_system || !s_imp || !s_imp->ReadFile)
 		{
-			patch.points[k] = read_float(verts + (first_vert + k / 3) * 80 + (k % 3) * 4);
+			return -1;
 		}
-		s_patches.push_back(std::move(patch));
-	}
-	s_imp->FreeFile(buffer);
-	FindAparts(apart_points, apart_brushes); // (before the world's body: those brushes are left out of it)
+		const std::vector<float> apart_points = std::move(s_apartPending); // (MDP_MapApartPoints: for this map)
+		const std::vector<int> apart_brushes = std::move(s_apartPendingBrush);
+		s_apartPending.clear();
+		s_apartPendingBrush.clear();
+		MDP_ClearAll();
+		s_solidContents = solid_contents;
+		void* buffer = nullptr;
+		const int length = s_imp->ReadFile(bsp_path, &buffer);
+		if (length < 8 + 18 * 8 || !buffer)
+		{
+			if (buffer)
+			{
+				s_imp->FreeFile(buffer);
+			}
+			Say("^3physics: no map %s\n", bsp_path);
+			return -1;
+		}
+		const unsigned char* data = static_cast<const unsigned char*>(buffer);
+		auto read_int = [&](const int at) { int v; memcpy(&v, data + at, 4); return v; };
+		auto read_float = [&](const int at) { float v; memcpy(&v, data + at, 4); return v; };
+		const int ident = read_int(0), version = read_int(4);
+		if (ident != ('R' | 'B' << 8 | 'S' << 16 | 'P' << 24) || version != 1)
+		{
+			s_imp->FreeFile(buffer);
+			Say("^3physics: %s is no Jedi Academy map\n", bsp_path);
+			return -1;
+		}
+		auto lump = [&](const int n, const int size, int* count) -> int
+			{
+				const int ofs = read_int(8 + n * 8), len = read_int(8 + n * 8 + 4);
+				if (ofs < 0 || len < 0 || ofs + len > length || len % size)
+				{
+					*count = 0;
+					return 0;
+				}
+				*count = len / size;
+				return ofs;
+			};
+		int num_shaders = 0, num_planes = 0, num_models = 0, num_brushes = 0, num_sides = 0, num_verts = 0, num_surfaces = 0;
+		const int shaders = lump(1, 64 + 8, &num_shaders);
+		const int planes = lump(2, 16, &num_planes);
+		const int models = lump(7, 40, &num_models);
+		const int brushes = lump(8, 12, &num_brushes);
+		const int sides = lump(9, 12, &num_sides);
+		const int verts = lump(10, 80, &num_verts); // (a vertex: xyz first)
+		const int surfaces = lump(13, 148, &num_surfaces);
+		s_planes.resize(num_planes);
+		for (int p = 0; p < num_planes; p++)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				s_planes[p].normal[i] = read_float(planes + p * 16 + i * 4);
+			}
+			s_planes[p].dist = read_float(planes + p * 16 + 12);
+		}
+		s_sidePlanes.resize(num_sides);
+		for (int s = 0; s < num_sides; s++)
+		{
+			s_sidePlanes[s] = read_int(sides + s * 12);
+		}
+		s_brushes.resize(num_brushes);
+		for (int b = 0; b < num_brushes; b++)
+		{
+			s_brushes[b].firstSide = read_int(brushes + b * 12);
+			s_brushes[b].numSides = read_int(brushes + b * 12 + 4);
+			const int shader = read_int(brushes + b * 12 + 8);
+			s_brushes[b].contents = shader >= 0 && shader < num_shaders ? read_int(shaders + shader * 72 + 68) : 0;
+			s_brushes[b].clip = false;
+			if (shader >= 0 && shader < num_shaders)
+			{
+				char name[65] = {};
+				memcpy(name, data + shaders + shader * 72, 64);
+				for (char* c = name; *c; c++)
+				{
+					*c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
+				}
+				s_brushes[b].clip = strstr(name, "textures/system/") == name && strstr(name, "clip") ? true : false;
+			}
+		}
+		s_models.resize(num_models);
+		for (int m = 0; m < num_models; m++)
+		{
+			s_models[m].firstSurface = read_int(models + m * 40 + 24);
+			s_models[m].numSurfaces = read_int(models + m * 40 + 28);
+			s_models[m].firstBrush = read_int(models + m * 40 + 32);
+			s_models[m].numBrushes = read_int(models + m * 40 + 36);
+		}
+		for (int s = 0; s < num_surfaces; s++)
+		{
+			const int at = surfaces + s * 148;
+			const int shader = read_int(at), type = read_int(at + 8), first_vert = read_int(at + 12);
+			const int width = read_int(at + 140), height = read_int(at + 144);
+			if (type != 2 || shader < 0 || shader >= num_shaders || !(read_int(shaders + shader * 72 + 68) & s_solidContents))
+			{
+				continue; // (2: a patch; not solid ones the game does not collide with either)
+			}
+			if (width < 3 || height < 3 || !(width & 1) || !(height & 1) || first_vert < 0 || first_vert + width * height > num_verts)
+			{
+				continue;
+			}
+			BspPatch patch;
+			patch.surface = s;
+			patch.width = width;
+			patch.height = height;
+			patch.points.resize(static_cast<size_t>(width) * height * 3);
+			for (int k = 0; k < width * height * 3; k++)
+			{
+				patch.points[k] = read_float(verts + (first_vert + k / 3) * 80 + (k % 3) * 4);
+			}
+			s_patches.push_back(std::move(patch));
+		}
+		s_imp->FreeFile(buffer);
+		FindAparts(apart_points, apart_brushes); // (before the world's body: those brushes are left out of it)
 
-	int taken = 0, curves = 0;
-	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, nullptr);
-	if (!shape)
-	{
-		Say("^3physics: %s: no solid brushes\n", bsp_path);
-		return 0;
+		int taken = 0, curves = 0;
+		const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, nullptr);
+		if (!shape)
+		{
+			Say("^3physics: %s: no solid brushes\n", bsp_path);
+			return 0;
+		}
+		JPH::BodyCreationSettings settings(shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, LAYER_STATIC);
+		settings.mFriction = 0.7f;
+		settings.mRestitution = 0.1f;
+		settings.mUserData = 0; // (the world: the curves' body too)
+		s_mapBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+		const JPH::RefConst<JPH::Shape> curved = CurveShape(0, &curves);
+		if (curved)
+		{
+			settings.SetShape(curved);
+			s_curveBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+		}
+		MakeAparts();
+		s_system->OptimizeBroadPhase();
+		Say("physics: %s - %d of %d brushes solid, %d curved surfaces\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes,
+			curves);
+		return taken;
 	}
-	JPH::BodyCreationSettings settings(shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, LAYER_STATIC);
-	settings.mFriction = 0.7f;
-	settings.mRestitution = 0.1f;
-	settings.mUserData = 0; // (the world: the curves' body too)
-	s_mapBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
-	const JPH::RefConst<JPH::Shape> curved = CurveShape(0, &curves);
-	if (curved)
-	{
-		settings.SetShape(curved);
-		s_curveBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
-	}
-	MakeAparts();
-	s_system->OptimizeBroadPhase();
-	Say("physics: %s - %d of %d brushes solid, %d curved surfaces\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes,
-		curves);
-	return taken;
-}
 
-int MDP_AddBox(const int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
-	const float mass, const int dynamic)
-{
-	if (!s_system || ent < 0 || ent >= MAX_ENTS)
+	int MDP_AddBox(const int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
+		const float mass, const int dynamic)
 	{
-		return 0;
+		if (!s_system || ent < 0 || ent >= MAX_ENTS)
+		{
+			return 0;
+		}
+		// its box is the one given, as it stands now: the body starts unturned, drawn turned by the angles
+		const float half[3] = { 0.5f * (maxs[0] - mins[0]), 0.5f * (maxs[1] - mins[1]), 0.5f * (maxs[2] - mins[2]) };
+		const JPH::Vec3 local(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
+		return MakeBox(ent, origin, half, local, TurnOf(angles), JPH::Quat::sIdentity(), mass, dynamic);
 	}
-	// its box is the one given, as it stands now: the body starts unturned, drawn turned by the angles
-	const float half[3] = { 0.5f * (maxs[0] - mins[0]), 0.5f * (maxs[1] - mins[1]), 0.5f * (maxs[2] - mins[2]) };
-	const JPH::Vec3 local(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
-	return MakeBox(ent, origin, half, local, TurnOf(angles), JPH::Quat::sIdentity(), mass, dynamic);
-}
 
-int MDP_AddTurnedBox(const int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
-	const float half[3], const float box_angles[3], const float mass, const int dynamic)
-{
-	if (!s_system || ent < 0 || ent >= MAX_ENTS)
+	int MDP_AddTurnedBox(const int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
+		const float half[3], const float box_angles[3], const float mass, const int dynamic)
 	{
-		return 0;
+		if (!s_system || ent < 0 || ent >= MAX_ENTS)
+		{
+			return 0;
+		}
+		// the middle of the bounds round a turned box is its own middle
+		const JPH::Quat turn = TurnOf(box_angles);
+		const JPH::Vec3 middle(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
+		return MakeBox(ent, origin, half, turn.Conjugated() * middle, (turn.Conjugated() * TurnOf(angles)).Normalized(), turn, mass,
+			dynamic);
 	}
-	// the middle of the bounds round a turned box is its own middle
-	const JPH::Quat turn = TurnOf(box_angles);
-	const JPH::Vec3 middle(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
-	return MakeBox(ent, origin, half, turn.Conjugated() * middle, (turn.Conjugated() * TurnOf(angles)).Normalized(), turn, mass,
-		dynamic);
-}
 
-int MDP_AddBrushModel(const int ent, const int model, const float origin[3], const float angles[3])
-{
-	if (!s_system || ent < 0 || ent >= MAX_ENTS)
+	int MDP_AddBrushModel(const int ent, const int model, const float origin[3], const float angles[3])
 	{
-		return 0;
+		if (!s_system || ent < 0 || ent >= MAX_ENTS)
+		{
+			return 0;
+		}
+		Body& body = s_bodies[ent];
+		RemoveBody(body);
+		int taken = 0, curves = 0;
+		const JPH::RefConst<JPH::Shape> shape = ModelShape(model, &taken, &curves);
+		if (!shape)
+		{
+			return 0;
+		}
+		body.local = JPH::Vec3::sZero();
+		body.look = JPH::Quat::sIdentity();
+		body.half[0] = body.half[1] = body.half[2] = 0.0f;
+		const JPH::Quat turn = TurnOf(angles);
+		JPH::BodyCreationSettings settings(shape, Metres(origin), turn, JPH::EMotionType::Kinematic, LAYER_MOVING);
+		settings.mFriction = 0.7f;
+		settings.mRestitution = 0.1f;
+		settings.mUserData = static_cast<JPH::uint64>(ent + 16);
+		body.id = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+		body.dynamic = false;
+		return body.id.IsInvalid() ? 0 : 1;
 	}
-	Body& body = s_bodies[ent];
-	RemoveBody(body);
-	int taken = 0, curves = 0;
-	const JPH::RefConst<JPH::Shape> shape = ModelShape(model, &taken, &curves);
-	if (!shape)
+
+	int MDP_Has(const int ent)
 	{
-		return 0;
+		return Valid(ent) ? 1 : 0;
 	}
-	body.local = JPH::Vec3::sZero();
-	body.look = JPH::Quat::sIdentity();
-	body.half[0] = body.half[1] = body.half[2] = 0.0f;
-	const JPH::Quat turn = TurnOf(angles);
-	JPH::BodyCreationSettings settings(shape, Metres(origin), turn, JPH::EMotionType::Kinematic, LAYER_MOVING);
-	settings.mFriction = 0.7f;
-	settings.mRestitution = 0.1f;
-	settings.mUserData = static_cast<JPH::uint64>(ent + 16);
-	body.id = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
-	body.dynamic = false;
-	return body.id.IsInvalid() ? 0 : 1;
-}
 
-int MDP_Has(const int ent)
-{
-	return Valid(ent) ? 1 : 0;
-}
-
-int MDP_IsDynamic(const int ent)
-{
-	return Valid(ent) && s_bodies[ent].dynamic ? 1 : 0;
-}
-
-void MDP_Remove(const int ent)
-{
-	if (Valid(ent))
+	int MDP_IsDynamic(const int ent)
 	{
-		RemoveBody(s_bodies[ent]);
+		return Valid(ent) && s_bodies[ent].dynamic ? 1 : 0;
 	}
-}
 
-void MDP_MakeDynamic(const int ent, const int dynamic)
-{
-	if (!Valid(ent) || s_bodies[ent].dynamic == (dynamic != 0))
+	void MDP_Remove(const int ent)
 	{
-		return;
+		if (Valid(ent))
+		{
+			RemoveBody(s_bodies[ent]);
+		}
 	}
-	Body& body = s_bodies[ent];
-	if (!dynamic)
+
+	void MDP_MakeDynamic(const int ent, const int dynamic)
 	{
+		if (!Valid(ent) || s_bodies[ent].dynamic == (dynamic != 0))
+		{
+			return;
+		}
+		Body& body = s_bodies[ent];
+		if (!dynamic)
+		{
+			Bodies().SetLinearVelocity(body.id, JPH::Vec3::sZero());
+			Bodies().SetAngularVelocity(body.id, JPH::Vec3::sZero());
+		}
+		Bodies().SetMotionType(body.id, dynamic ? JPH::EMotionType::Dynamic : JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
+		body.dynamic = dynamic != 0;
+	}
+
+	void MDP_MoveTo(const int ent, const float origin[3], const float angles[3], const float dt)
+	{
+		if (!Valid(ent))
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		const JPH::Quat turn = TurnFor(body, angles);
+		const JPH::RVec3 place = PlaceOf(body, origin, turn);
+		if (dt > 0.0f)
+		{
+			Bodies().MoveKinematic(body.id, place, turn, dt);
+		}
+		else
+		{
+			Bodies().SetPositionAndRotation(body.id, place, turn, JPH::EActivation::Activate);
+		}
+	}
+
+	void MDP_Teleport(const int ent, const float origin[3], const float angles[3])
+	{
+		if (!Valid(ent))
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		const JPH::Quat turn = TurnFor(body, angles);
+		Bodies().SetPositionAndRotation(body.id, PlaceOf(body, origin, turn), turn, JPH::EActivation::Activate);
 		Bodies().SetLinearVelocity(body.id, JPH::Vec3::sZero());
 		Bodies().SetAngularVelocity(body.id, JPH::Vec3::sZero());
 	}
-	Bodies().SetMotionType(body.id, dynamic ? JPH::EMotionType::Dynamic : JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
-	body.dynamic = dynamic != 0;
-}
 
-void MDP_MoveTo(const int ent, const float origin[3], const float angles[3], const float dt)
-{
-	if (!Valid(ent))
+	void MDP_Get(const int ent, float origin[3], float angles[3], float vel[3])
 	{
-		return;
+		if (!Valid(ent))
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		JPH::RVec3 place;
+		JPH::Quat turn;
+		Bodies().GetPositionAndRotation(body.id, place, turn);
+		const JPH::RVec3 at = place - turn * (body.local * U2M);
+		for (int i = 0; i < 3; i++)
+		{
+			origin[i] = static_cast<float>(at[i]) * M2U;
+		}
+		if (angles)
+		{
+			AnglesOf(DrawnOf(body, turn), angles);
+		}
+		if (vel)
+		{
+			const JPH::Vec3 v = Bodies().GetLinearVelocity(body.id);
+			for (int i = 0; i < 3; i++)
+			{
+				vel[i] = v[i] * M2U;
+			}
+		}
 	}
-	const Body& body = s_bodies[ent];
-	const JPH::Quat turn = TurnFor(body, angles);
-	const JPH::RVec3 place = PlaceOf(body, origin, turn);
-	if (dt > 0.0f)
-	{
-		Bodies().MoveKinematic(body.id, place, turn, dt);
-	}
-	else
-	{
-		Bodies().SetPositionAndRotation(body.id, place, turn, JPH::EActivation::Activate);
-	}
-}
 
-void MDP_Teleport(const int ent, const float origin[3], const float angles[3])
-{
-	if (!Valid(ent))
+	void MDP_GetBounds(const int ent, float mins[3], float maxs[3])
 	{
-		return;
+		if (!Valid(ent))
+		{
+			return;
+		}
+		float origin[3];
+		MDP_Get(ent, origin, nullptr, nullptr);
+		JPH::BodyLockRead lock(s_system->GetBodyLockInterface(), s_bodies[ent].id);
+		if (!lock.Succeeded())
+		{
+			return;
+		}
+		const JPH::AABox& box = lock.GetBody().GetWorldSpaceBounds();
+		for (int i = 0; i < 3; i++)
+		{
+			mins[i] = box.mMin[i] * M2U - origin[i];
+			maxs[i] = box.mMax[i] * M2U - origin[i];
+		}
 	}
-	const Body& body = s_bodies[ent];
-	const JPH::Quat turn = TurnFor(body, angles);
-	Bodies().SetPositionAndRotation(body.id, PlaceOf(body, origin, turn), turn, JPH::EActivation::Activate);
-	Bodies().SetLinearVelocity(body.id, JPH::Vec3::sZero());
-	Bodies().SetAngularVelocity(body.id, JPH::Vec3::sZero());
-}
 
-void MDP_Get(const int ent, float origin[3], float angles[3], float vel[3])
-{
-	if (!Valid(ent))
+	int MDP_GetBox(const int ent, float half[3], float angles[3])
 	{
-		return;
+		if (!Valid(ent) || s_bodies[ent].half[0] <= 0.0f)
+		{
+			return 0;
+		}
+		const Body& body = s_bodies[ent];
+		AnglesOf(Bodies().GetRotation(body.id), angles); // (its own turn: not the drawn one, which has the map's look in it)
+		for (int i = 0; i < 3; i++)
+		{
+			half[i] = body.half[i];
+		}
+		return 1;
 	}
-	const Body& body = s_bodies[ent];
-	JPH::RVec3 place;
-	JPH::Quat turn;
-	Bodies().GetPositionAndRotation(body.id, place, turn);
-	const JPH::RVec3 at = place - turn * (body.local * U2M);
-	for (int i = 0; i < 3; i++)
+
+	void MDP_GetCentre(const int ent, float centre[3])
 	{
-		origin[i] = static_cast<float>(at[i]) * M2U;
+		if (!Valid(ent))
+		{
+			return;
+		}
+		const JPH::RVec3 place = Bodies().GetPosition(s_bodies[ent].id);
+		for (int i = 0; i < 3; i++)
+		{
+			centre[i] = static_cast<float>(place[i]) * M2U;
+		}
 	}
-	if (angles)
+
+	int MDP_Awake(const int ent)
 	{
-		AnglesOf(DrawnOf(body, turn), angles);
+		return Valid(ent) && Bodies().IsActive(s_bodies[ent].id) ? 1 : 0;
 	}
-	if (vel)
+
+	void MDP_Wake(const int ent)
 	{
-		const JPH::Vec3 v = Bodies().GetLinearVelocity(body.id);
+		if (Valid(ent))
+		{
+			Bodies().ActivateBody(s_bodies[ent].id);
+		}
+	}
+
+	void MDP_SetVelocity(const int ent, const float vel[3])
+	{
+		if (Valid(ent) && s_bodies[ent].dynamic)
+		{
+			Bodies().SetLinearVelocity(s_bodies[ent].id, Metres(vel));
+			Bodies().ActivateBody(s_bodies[ent].id);
+		}
+	}
+
+	void MDP_AddVelocity(const int ent, const float vel[3])
+	{
+		if (Valid(ent) && s_bodies[ent].dynamic)
+		{
+			Bodies().AddLinearVelocity(s_bodies[ent].id, Metres(vel));
+		}
+	}
+
+	float MDP_Mass(const int ent)
+	{
+		return Valid(ent) && s_bodies[ent].dynamic ? s_bodies[ent].mass : 0.0f;
+	}
+
+	void MDP_Kick(const int ent, const float dv[3], const float point[3])
+	{
+		if (!Valid(ent) || !s_bodies[ent].dynamic)
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		const JPH::Vec3 impulse = JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * body.mass);
+		Bodies().AddImpulse(body.id, impulse, Metres(point)); // (off its middle: it turns too)
+	}
+
+	void MDP_Press(const int ent, const float force[3], const float point[3], const int wake)
+	{
+		if (!Valid(ent) || !s_bodies[ent].dynamic)
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		if (!wake && !Bodies().IsActive(body.id))
+		{
+			return; // (it rests under it as it is: a force on a sleeping body would wait there, summed, until it woke)
+		}
+		Bodies().AddForce(body.id, JPH::Vec3(force[0], force[1], force[2]) * U2M, Metres(point), JPH::EActivation::Activate);
+	}
+
+	void MDP_Shove(const int ent, const float dv[3], const float point[3], const float most_turn)
+	{
+		if (!Valid(ent) || !s_bodies[ent].dynamic)
+		{
+			return;
+		}
+		const Body& body = s_bodies[ent];
+		const float before = Bodies().GetAngularVelocity(body.id).Length();
+		Bodies().AddImpulse(body.id, JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * body.mass), Metres(point));
+		const float most = before + most_turn * JPH::JPH_PI / 180.0f;
+		const JPH::Vec3 spin = Bodies().GetAngularVelocity(body.id);
+		if (spin.Length() > most)
+		{
+			Bodies().SetAngularVelocity(body.id, spin * (most / spin.Length()));
+		}
+	}
+
+	void MDP_ScaleSpin(const int ent, const float scale)
+	{
+		if (Valid(ent) && s_bodies[ent].dynamic)
+		{
+			Bodies().SetAngularVelocity(s_bodies[ent].id, Bodies().GetAngularVelocity(s_bodies[ent].id) * scale);
+		}
+	}
+
+	void MDP_SetFriction(const int ent, const float friction)
+	{
+		if (Valid(ent))
+		{
+			Bodies().SetFriction(s_bodies[ent].id, friction);
+		}
+	}
+
+	void MDP_SetGravityFactor(const int ent, const float factor)
+	{
+		if (Valid(ent) && s_bodies[ent].dynamic)
+		{
+			Bodies().SetGravityFactor(s_bodies[ent].id, factor);
+		}
+	}
+
+	void MDP_Step(float dt, const float gravity)
+	{
+		if (!s_system)
+		{
+			return;
+		}
+		{
+			std::lock_guard<std::mutex> lock(s_contactLock);
+			s_contacts.clear();
+			s_knocks.clear();
+		}
+		if (dt <= 0.0f)
+		{
+			return;
+		}
+		if (dt > 0.1f)
+		{
+			dt = 0.1f; // (a hitch: the world goes on as if a tenth of a second had passed)
+		}
+		s_system->SetGravity(JPH::Vec3(0.0f, 0.0f, -gravity * U2M));
+		const int steps = static_cast<int>(ceilf(dt * 60.0f - 0.01f));
+		s_system->Update(dt, steps < 1 ? 1 : steps, s_temp, s_jobs);
+		// A body that settles on its limbs can creep on for long - a foot pressed under the heavy hips shook there, the island
+		// awake after 10 s, its parts turning to and fro at 20 - 50 degrees / s and getting nowhere (patchtest ragtest "fall",
+		// "dying"). One whose parts have not gone anywhere for RAG_REST_TIME is put to sleep (a crate that lands on it, a kick
+		// wakes it again).
+		for (int ent = 0; ent < MAX_ENTS && s_ragCount > 0; ent++)
+		{
+			Rag* rag = s_rags[ent];
+			if (!rag)
+			{
+				continue;
+			}
+			float fastest = 0.0f;
+			bool active = false;
+			for (int i = 0; i < rag->count; i++)
+			{
+				if (!Bodies().IsActive(rag->part[i]))
+				{
+					continue;
+				}
+				active = true;
+				const float v = Bodies().GetLinearVelocity(rag->part[i]).Length() + Bodies().GetAngularVelocity(rag->part[i]).Length() * 0.15f;
+				fastest = v > fastest ? v : fastest;
+			}
+			rag->motion = fastest;
+			if (!active || rag->strength > 0.0f || rag->held >= 0)
+			{
+				rag->rest = 0.0f;
+				rag->restSet = false;
+				continue;
+			}
+			bool moved = !rag->restSet;
+			for (int i = 0; i < rag->count && !moved; i++)
+			{
+				JPH::RVec3 at;
+				JPH::Quat turn;
+				Bodies().GetPositionAndRotation(rag->part[i], at, turn);
+				const float w = fabsf((turn * rag->restTurn[i].Conjugated()).GetW());
+				moved = (at - rag->restAt[i]).Length() > RAG_REST_MOVE || 2.0f * acosf(w > 1.0f ? 1.0f : w) > RAG_REST_TURN;
+			}
+			if (moved)
+			{
+				for (int i = 0; i < rag->count; i++)
+				{
+					Bodies().GetPositionAndRotation(rag->part[i], rag->restAt[i], rag->restTurn[i]);
+				}
+				rag->restSet = true;
+				rag->rest = 0.0f;
+				continue;
+			}
+			rag->rest += dt;
+			if (rag->rest >= RAG_REST_TIME)
+			{
+				// What lies on it and has come to rest with it sleeps with it (a crate on the body, crept on at 0.1 units / s and
+				// woke it again at once). Something on it that still moves leaves it awake.
+				JPH::AABox box;
+				for (int i = 0; i < rag->count; i++)
+				{
+					box.Encapsulate(Bodies().GetTransformedShape(rag->part[i]).GetWorldSpaceBounds());
+				}
+				box.ExpandBy(JPH::Vec3::sReplicate(0.03f));
+				JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+				s_system->GetBroadPhaseQuery().CollideAABox(box, found);
+				std::vector<JPH::BodyID> sleepers(rag->part, rag->part + rag->count);
+				bool still = true;
+				for (const JPH::BodyID& id : found.mHits)
+				{
+					if (Bodies().GetMotionType(id) != JPH::EMotionType::Dynamic || !Bodies().IsActive(id)
+						|| static_cast<int>(Bodies().GetUserData(id) & 0xffffffffu) == ent + 16)
+					{
+						continue;
+					}
+					if (Bodies().GetLinearVelocity(id).Length() > RAG_REST_TOUCH || Bodies().GetAngularVelocity(id).Length() > RAG_REST_TOUCH_TURN)
+					{
+						still = false;
+						break;
+					}
+					sleepers.push_back(id);
+				}
+				if (still)
+				{
+					Bodies().DeactivateBodies(sleepers.data(), static_cast<int>(sleepers.size()));
+				}
+				rag->rest = 0.0f;
+				rag->restSet = false;
+			}
+		}
+	}
+
+	void MDP_SetKnockable(const int ent, const float least_kg, const float stand_kg, const float knock_speed)
+	{
+		if (ent < 0 || ent >= MAX_ENTS)
+		{
+			return;
+		}
+		s_knockRule[ent].least = least_kg;
+		s_knockRule[ent].stand = stand_kg;
+		s_knockRule[ent].speed = knock_speed;
+	}
+
+	int MDP_Knocks(mdPhysKnock_t* out, const int most)
+	{
+		std::lock_guard<std::mutex> lock(s_contactLock);
+		int n = 0;
+		for (const mdPhysKnock_t& k : s_knocks)
+		{
+			if (n >= most)
+			{
+				break;
+			}
+			out[n++] = k;
+		}
+		return n;
+	}
+
+	int MDP_Contacts(mdPhysContact_t* out, const int most)
+	{
+		std::lock_guard<std::mutex> lock(s_contactLock);
+		int n = 0;
+		for (const mdPhysContact_t& c : s_contacts)
+		{
+			if (n >= most)
+			{
+				break;
+			}
+			out[n++] = c;
+		}
+		return n;
+	}
+
+	int MDP_RagAdd(const int ent, const mdPhysRagPart_t* parts, const int count, const float (*vel)[3])
+	{
+		if (!s_system || ent < 0 || ent >= MAX_ENTS || count < 1 || count > MDP_RAG_PARTS)
+		{
+			return 0;
+		}
+		RemoveRag(ent);
+		if (s_ragCount >= MAX_RAGS)
+		{
+			return 0;
+		}
+		Rag* rag = new Rag();
+		s_rags[ent] = rag;
+		s_ragCount++;
+		rag->count = count;
+		rag->filter = new JPH::GroupFilterTable(static_cast<JPH::uint>(count));
+		for (int i = 0; i < count; i++)
+		{
+			if (parts[i].parent >= 0 && parts[i].parent < count)
+			{
+				rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
+					static_cast<JPH::CollisionGroup::SubGroupID>(parts[i].parent));
+			}
+			for (int j = 0; j < count; j++)
+			{
+				if (j != i && parts[i].apart & 1 << j)
+				{
+					rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
+						static_cast<JPH::CollisionGroup::SubGroupID>(j));
+				}
+			}
+		}
+		// the parts
+		for (int i = 0; i < count; i++)
+		{
+			const mdPhysRagPart_t& p = parts[i];
+			JPH::RefConst<JPH::Shape> shape;
+			JPH::RVec3 place;
+			JPH::Quat turn = JPH::Quat::sIdentity();
+			if (p.shape == MDP_RAG_CAPSULE)
+			{
+				const JPH::Vec3 a = Metres(p.a), b = Metres(p.b);
+				const JPH::Vec3 line = b - a;
+				const float len = line.Length();
+				const float radius = p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f;
+				shape = new JPH::CapsuleShape(len * 0.5f > 0.005f ? len * 0.5f : 0.005f, radius);
+				place = (a + b) * 0.5f;
+				if (len > 1.0e-5f)
+				{
+					turn = JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), line / len); // (a capsule lies along its own y)
+				}
+			}
+			else if (p.shape == MDP_RAG_BOX)
+			{
+				JPH::Vec3 x = Unit(p.axes[0]), y = Unit(p.axes[1]);
+				y = (y - x * x.Dot(y)).NormalizedOr(x.GetNormalizedPerpendicular());
+				const JPH::Vec3 z = x.Cross(y);
+				const JPH::Mat44 m(JPH::Vec4(x, 0.0f), JPH::Vec4(y, 0.0f), JPH::Vec4(z, 0.0f), JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+				turn = m.GetQuaternion().Normalized();
+				JPH::Vec3 half(p.half[0] * U2M, p.half[1] * U2M, p.half[2] * U2M);
+				half = JPH::Vec3::sMax(half, JPH::Vec3::sReplicate(0.02f));
+				const float smallest = half.ReduceMin();
+				shape = new JPH::BoxShape(half, smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f);
+				place = Metres(p.a);
+			}
+			else
+			{
+				shape = new JPH::SphereShape(p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f);
+				place = Metres(p.a);
+			}
+			JPH::BodyCreationSettings settings(shape, place, turn, JPH::EMotionType::Dynamic, LAYER_MOVING);
+			settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+			settings.mMassPropertiesOverride.mMass = p.mass > 0.2f ? p.mass : 0.2f;
+			settings.mFriction = 0.8f;
+			settings.mRestitution = 0.0f;
+			settings.mLinearDamping = RAG_DAMP_MOVE;
+			settings.mAngularDamping = RAG_DAMP_TURN;
+			settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (thrown hard, a limb does not go through a wall)
+			settings.mCollisionGroup = JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(ent),
+				static_cast<JPH::CollisionGroup::SubGroupID>(i));
+			settings.mUserData = static_cast<JPH::uint64>(ent + 16) | static_cast<JPH::uint64>(i + 1) << 32;
+			rag->part[i] = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
+			rag->mass[i] = settings.mMassPropertiesOverride.mMass;
+			rag->made[i] = turn;
+			rag->madeAt[i] = place;
+			if (rag->part[i].IsInvalid())
+			{
+				RemoveRag(ent);
+				return 0;
+			}
+			if (vel)
+			{
+				Bodies().SetLinearVelocity(rag->part[i], Metres(vel[i]));
+			}
+		}
+		// the joints
+		for (int i = 0; i < count; i++)
+		{
+			const mdPhysRagPart_t& p = parts[i];
+			rag->relMade[i] = JPH::Quat::sIdentity();
+			if (p.parent < 0 || p.parent >= count || p.parent == i || p.joint == MDP_JOINT_NONE)
+			{
+				continue;
+			}
+			const JPH::BodyID one = rag->part[p.parent], two = rag->part[i];
+			rag->relMade[i] = (rag->made[p.parent].Conjugated() * rag->made[i]).Normalized();
+			const float child_mass = p.mass > 0.2f ? p.mass : 0.2f;
+			rag->holdTorque[i] = child_mass * 9.8f * 0.35f * 3.0f; // (holds the limb out against its weight, with some to spare)
+			JPH::TwoBodyConstraintSettings* made = nullptr;
+			JPH::SwingTwistConstraintSettings cone;
+			JPH::HingeConstraintSettings hinge;
+			if (p.joint == MDP_JOINT_CONE)
+			{
+				const JPH::Vec3 middle = Unit(p.axis), own = Unit(p.from);
+				const JPH::Vec3 given(p.plane[0], p.plane[1], p.plane[2]);
+				const JPH::Vec3 across = given - middle * middle.Dot(given);
+				const bool has_plane = across.LengthSq() > 1.0e-4f;
+				const JPH::Vec3 plane = has_plane ? across.Normalized() : middle.GetNormalizedPerpendicular();
+				cone.mSpace = JPH::EConstraintSpace::WorldSpace;
+				cone.mPosition1 = cone.mPosition2 = Metres(p.pivot);
+				cone.mTwistAxis1 = middle;
+				cone.mPlaneAxis1 = plane;
+				cone.mTwistAxis2 = own;
+				cone.mPlaneAxis2 = (JPH::Quat::sFromTo(middle, own) * plane).Normalized(); // (no twist as it is made)
+				// (Jolt: the plane half angle is the swing about the plane axis, the normal one about the third)
+				cone.mPlaneHalfConeAngle = p.cone * D2R;
+				cone.mNormalHalfConeAngle = (has_plane && p.cone2 > 0.0f ? p.cone2 : p.cone) * D2R;
+				cone.mTwistMinAngle = -p.twist * D2R;
+				cone.mTwistMaxAngle = p.twist * D2R;
+				cone.mMaxFrictionTorque = p.friction;
+				cone.mSwingMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+				cone.mTwistMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+				made = &cone;
+			}
+			else
+			{
+				const JPH::Vec3 axis = Unit(p.axis);
+				const JPH::Vec3 from = Unit(p.from), to = Unit(p.to);
+				const JPH::Vec3 n1 = (from - axis * axis.Dot(from)).NormalizedOr(axis.GetNormalizedPerpendicular());
+				const JPH::Vec3 n2 = (to - axis * axis.Dot(to)).NormalizedOr(n1);
+				hinge.mSpace = JPH::EConstraintSpace::WorldSpace;
+				hinge.mPoint1 = hinge.mPoint2 = Metres(p.pivot);
+				hinge.mHingeAxis1 = hinge.mHingeAxis2 = axis;
+				hinge.mNormalAxis1 = n1;
+				hinge.mNormalAxis2 = n2;
+				float lo = p.bendMin * D2R, hi = p.bendMax * D2R;
+				lo = lo > 0.0f ? 0.0f : lo < -JPH::JPH_PI ? -JPH::JPH_PI : lo;
+				hi = hi < 0.0f ? 0.0f : hi > JPH::JPH_PI ? JPH::JPH_PI : hi;
+				hinge.mLimitsMin = lo;
+				hinge.mLimitsMax = hi;
+				hinge.mMaxFrictionTorque = p.friction;
+				hinge.mMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+				rag->bendMade[i] = atan2f(n1.Cross(n2).Dot(axis), n1.Dot(n2));
+				made = &hinge;
+			}
+			made->mNumVelocityStepsOverride = 15; // (a chain of limbs: more solver passes keep its joints together)
+			made->mNumPositionStepsOverride = 4;
+			JPH::Constraint* joint = Bodies().CreateConstraint(made, one, two);
+			if (!joint)
+			{
+				RemoveRag(ent);
+				return 0;
+			}
+			rag->joint[i] = joint;
+			rag->kind[i] = p.joint;
+			s_system->AddConstraint(joint);
+		}
+		return 1;
+	}
+
+	// The ragdoll of entity 'from' goes on as entity 'to's (MP: a player who respawns leaves his body behind as another
+	// entity, g_client.c CopyToBodyQue - it lies on as it lay). Its parts carry the new number (what they meet is told as
+	// that entity's) and the new group (two ragdolls of one number would let parts of each other through).
+	int MDP_RagRenumber(const int from, const int to)
+	{
+		if (!s_system || from < 0 || from >= MAX_ENTS || to < 0 || to >= MAX_ENTS || from == to || !s_rags[from] || s_rags[to])
+		{
+			return 0;
+		}
+		Rag* rag = s_rags[from];
+		if (rag->held >= 0)
+		{
+			RagLetGo(rag);
+		}
+		for (int i = 0; i < rag->count; i++)
+		{
+			if (rag->part[i].IsInvalid())
+			{
+				continue;
+			}
+			Bodies().SetUserData(rag->part[i], static_cast<JPH::uint64>(to + 16) | static_cast<JPH::uint64>(i + 1) << 32);
+			Bodies().SetCollisionGroup(rag->part[i], JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(to),
+				static_cast<JPH::CollisionGroup::SubGroupID>(i)));
+		}
+		s_rags[to] = rag;
+		s_rags[from] = nullptr;
+		return 1;
+	}
+
+	void MDP_RagRemove(const int ent)
+	{
+		if (RagOf(ent))
+		{
+			RemoveRag(ent);
+		}
+	}
+
+	int MDP_RagHas(const int ent)
+	{
+		return RagOf(ent) ? 1 : 0;
+	}
+
+	int MDP_RagCount(const int ent)
+	{
+		const Rag* rag = RagOf(ent);
+		return rag ? rag->count : 0;
+	}
+
+	int MDP_RagPart(const int ent, const int part, float origin[3], float turn[4])
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || part < 0 || part >= rag->count)
+		{
+			return 0;
+		}
+		JPH::RVec3 place;
+		JPH::Quat now;
+		Bodies().GetPositionAndRotation(rag->part[part], place, now);
+		const JPH::Quat since = (now * rag->made[part].Conjugated()).Normalized();
+		for (int i = 0; i < 3; i++)
+		{
+			origin[i] = static_cast<float>(place[i]) * M2U;
+		}
+		turn[0] = since.GetX();
+		turn[1] = since.GetY();
+		turn[2] = since.GetZ();
+		turn[3] = since.GetW();
+		return 1;
+	}
+
+	void MDP_RagPartVelocity(const int ent, const int part, float vel[3])
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || part < 0 || part >= rag->count)
+		{
+			vel[0] = vel[1] = vel[2] = 0.0f;
+			return;
+		}
+		const JPH::Vec3 v = Bodies().GetLinearVelocity(rag->part[part]);
 		for (int i = 0; i < 3; i++)
 		{
 			vel[i] = v[i] * M2U;
 		}
 	}
-}
 
-void MDP_GetBounds(const int ent, float mins[3], float maxs[3])
-{
-	if (!Valid(ent))
+	float MDP_RagMotion(const int ent)
 	{
-		return;
+		const Rag* rag = RagOf(ent);
+		return rag ? rag->motion * M2U : 0.0f;
 	}
-	float origin[3];
-	MDP_Get(ent, origin, nullptr, nullptr);
-	JPH::BodyLockRead lock(s_system->GetBodyLockInterface(), s_bodies[ent].id);
-	if (!lock.Succeeded())
-	{
-		return;
-	}
-	const JPH::AABox& box = lock.GetBody().GetWorldSpaceBounds();
-	for (int i = 0; i < 3; i++)
-	{
-		mins[i] = box.mMin[i] * M2U - origin[i];
-		maxs[i] = box.mMax[i] * M2U - origin[i];
-	}
-}
 
-int MDP_GetBox(const int ent, float half[3], float angles[3])
-{
-	if (!Valid(ent) || s_bodies[ent].half[0] <= 0.0f)
+	int MDP_RagAwake(const int ent)
 	{
-		return 0;
-	}
-	const Body& body = s_bodies[ent];
-	AnglesOf(Bodies().GetRotation(body.id), angles); // (its own turn: not the drawn one, which has the map's look in it)
-	for (int i = 0; i < 3; i++)
-	{
-		half[i] = body.half[i];
-	}
-	return 1;
-}
-
-void MDP_GetCentre(const int ent, float centre[3])
-{
-	if (!Valid(ent))
-	{
-		return;
-	}
-	const JPH::RVec3 place = Bodies().GetPosition(s_bodies[ent].id);
-	for (int i = 0; i < 3; i++)
-	{
-		centre[i] = static_cast<float>(place[i]) * M2U;
-	}
-}
-
-int MDP_Awake(const int ent)
-{
-	return Valid(ent) && Bodies().IsActive(s_bodies[ent].id) ? 1 : 0;
-}
-
-void MDP_Wake(const int ent)
-{
-	if (Valid(ent))
-	{
-		Bodies().ActivateBody(s_bodies[ent].id);
-	}
-}
-
-void MDP_SetVelocity(const int ent, const float vel[3])
-{
-	if (Valid(ent) && s_bodies[ent].dynamic)
-	{
-		Bodies().SetLinearVelocity(s_bodies[ent].id, Metres(vel));
-		Bodies().ActivateBody(s_bodies[ent].id);
-	}
-}
-
-void MDP_AddVelocity(const int ent, const float vel[3])
-{
-	if (Valid(ent) && s_bodies[ent].dynamic)
-	{
-		Bodies().AddLinearVelocity(s_bodies[ent].id, Metres(vel));
-	}
-}
-
-float MDP_Mass(const int ent)
-{
-	return Valid(ent) && s_bodies[ent].dynamic ? s_bodies[ent].mass : 0.0f;
-}
-
-void MDP_Kick(const int ent, const float dv[3], const float point[3])
-{
-	if (!Valid(ent) || !s_bodies[ent].dynamic)
-	{
-		return;
-	}
-	const Body& body = s_bodies[ent];
-	const JPH::Vec3 impulse = JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * body.mass);
-	Bodies().AddImpulse(body.id, impulse, Metres(point)); // (off its middle: it turns too)
-}
-
-void MDP_Press(const int ent, const float force[3], const float point[3], const int wake)
-{
-	if (!Valid(ent) || !s_bodies[ent].dynamic)
-	{
-		return;
-	}
-	const Body& body = s_bodies[ent];
-	if (!wake && !Bodies().IsActive(body.id))
-	{
-		return; // (it rests under it as it is: a force on a sleeping body would wait there, summed, until it woke)
-	}
-	Bodies().AddForce(body.id, JPH::Vec3(force[0], force[1], force[2]) * U2M, Metres(point), JPH::EActivation::Activate);
-}
-
-void MDP_Shove(const int ent, const float dv[3], const float point[3], const float most_turn)
-{
-	if (!Valid(ent) || !s_bodies[ent].dynamic)
-	{
-		return;
-	}
-	const Body& body = s_bodies[ent];
-	const float before = Bodies().GetAngularVelocity(body.id).Length();
-	Bodies().AddImpulse(body.id, JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * body.mass), Metres(point));
-	const float most = before + most_turn * JPH::JPH_PI / 180.0f;
-	const JPH::Vec3 spin = Bodies().GetAngularVelocity(body.id);
-	if (spin.Length() > most)
-	{
-		Bodies().SetAngularVelocity(body.id, spin * (most / spin.Length()));
-	}
-}
-
-void MDP_ScaleSpin(const int ent, const float scale)
-{
-	if (Valid(ent) && s_bodies[ent].dynamic)
-	{
-		Bodies().SetAngularVelocity(s_bodies[ent].id, Bodies().GetAngularVelocity(s_bodies[ent].id) * scale);
-	}
-}
-
-void MDP_SetFriction(const int ent, const float friction)
-{
-	if (Valid(ent))
-	{
-		Bodies().SetFriction(s_bodies[ent].id, friction);
-	}
-}
-
-void MDP_SetGravityFactor(const int ent, const float factor)
-{
-	if (Valid(ent) && s_bodies[ent].dynamic)
-	{
-		Bodies().SetGravityFactor(s_bodies[ent].id, factor);
-	}
-}
-
-void MDP_Step(float dt, const float gravity)
-{
-	if (!s_system)
-	{
-		return;
-	}
-	{
-		std::lock_guard<std::mutex> lock(s_contactLock);
-		s_contacts.clear();
-		s_knocks.clear();
-	}
-	if (dt <= 0.0f)
-	{
-		return;
-	}
-	if (dt > 0.1f)
-	{
-		dt = 0.1f; // (a hitch: the world goes on as if a tenth of a second had passed)
-	}
-	s_system->SetGravity(JPH::Vec3(0.0f, 0.0f, -gravity * U2M));
-	const int steps = static_cast<int>(ceilf(dt * 60.0f - 0.01f));
-	s_system->Update(dt, steps < 1 ? 1 : steps, s_temp, s_jobs);
-	// A body that settles on its limbs can creep on for long - a foot pressed under the heavy hips shook there, the island
-	// awake after 10 s, its parts turning to and fro at 20 - 50 degrees / s and getting nowhere (patchtest ragtest "fall",
-	// "dying"). One whose parts have not gone anywhere for RAG_REST_TIME is put to sleep (a crate that lands on it, a kick
-	// wakes it again).
-	for (int ent = 0; ent < MAX_ENTS && s_ragCount > 0; ent++)
-	{
-		Rag* rag = s_rags[ent];
+		const Rag* rag = RagOf(ent);
 		if (!rag)
 		{
-			continue;
+			return 0;
 		}
-		float fastest = 0.0f;
-		bool active = false;
 		for (int i = 0; i < rag->count; i++)
 		{
-			if (!Bodies().IsActive(rag->part[i]))
+			if (Bodies().IsActive(rag->part[i]))
+			{
+				return 1;
+			}
+		}
+		return 0;
+	}
+
+	void MDP_RagWake(const int ent)
+	{
+		const Rag* rag = RagOf(ent);
+		if (rag)
+		{
+			Bodies().ActivateBodies(rag->part, rag->count);
+		}
+	}
+
+	void MDP_RagKick(const int ent, const int part, const float dv[3], const float point[3])
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || part < 0 || part >= rag->count)
+		{
+			return;
+		}
+		Bodies().AddImpulse(rag->part[part], JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * rag->mass[part]), Metres(point));
+	}
+
+	void MDP_RagPull(const int ent, const int part, const float target[3], const float most, const float dt)
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || part < 0 || part >= rag->count || dt <= 0.0f)
+		{
+			return;
+		}
+		const JPH::RVec3 place = Bodies().GetCenterOfMassPosition(rag->part[part]);
+		JPH::Vec3 want = (Metres(target) - JPH::Vec3(place)) / dt;
+		const float limit = most * U2M;
+		if (want.Length() > limit)
+		{
+			want = want.Normalized() * limit;
+		}
+		Bodies().SetLinearVelocity(rag->part[part], want);
+		Bodies().ActivateBody(rag->part[part]);
+	}
+
+	void MDP_RagPartOff(const int ent, const int part, const int off)
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || part < 0 || part >= rag->count)
+		{
+			return;
+		}
+		Bodies().SetObjectLayer(rag->part[part], off ? LAYER_GHOST : LAYER_MOVING);
+	}
+
+	void MDP_RagHold(const int ent, const int part, const float point[3], const float target[3], const float lag, const float speed,
+		const float rise, const float dt)
+	{
+		// The held part stays a body of the physics: it hangs by the held point on a point joint, on an anchor the game leads
+		// (a kinematic body that meets nothing) - as one picks up a body in a physics game. It turns about that point as it
+		// will: a body lifted by its head hangs down from it. (Made kinematic itself, it kept the turn it had lying, and the
+		// neck's cone held the whole body out level from it: a plank lifted by one end.)
+		Rag* rag = RagOf(ent);
+		if (!rag)
+		{
+			return;
+		}
+		if (rag->held >= 0 && rag->held != part)
+		{
+			RagLetGo(rag);
+		}
+		if (part < 0 || part >= rag->count || !point || !target)
+		{
+			return;
+		}
+		const JPH::BodyID id = rag->part[part];
+		if (rag->held != part)
+		{
+			// the point (as it lay when the ragdoll was made) where it is now: the anchor is put there, joined to it
+			JPH::RVec3 at;
+			JPH::Quat now;
+			Bodies().GetPositionAndRotation(id, at, now);
+			const JPH::RVec3 grip = at + (now * rag->made[part].Conjugated()) * (Metres(point) - JPH::Vec3(rag->madeAt[part]));
+			JPH::BodyCreationSettings settings(new JPH::SphereShape(0.02f), grip, JPH::Quat::sIdentity(), JPH::EMotionType::Kinematic, LAYER_GHOST);
+			rag->anchor = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
+			if (rag->anchor.IsInvalid())
+			{
+				return;
+			}
+			JPH::PointConstraintSettings pin;
+			pin.mSpace = JPH::EConstraintSpace::WorldSpace;
+			pin.mPoint1 = pin.mPoint2 = grip;
+			pin.mNumVelocityStepsOverride = 15;
+			pin.mNumPositionStepsOverride = 4;
+			rag->holdJoint = Bodies().CreateConstraint(&pin, rag->anchor, id);
+			if (!rag->holdJoint)
+			{
+				RagLetGo(rag);
+				return;
+			}
+			s_system->AddConstraint(rag->holdJoint);
+			rag->held = part;
+			rag->heldPoint = Metres(point) - JPH::Vec3(rag->madeAt[part]);
+			RagDamping(rag, RAG_HELD_DAMP_MOVE, RAG_HELD_DAMP_TURN);
+		}
+		// 'lag': the pin goes the way to the target over about that long (s), not in one step - a grip that yanks a body up
+		// and stops dead brakes harder than its weight falls: the legs flew on up over the head. At most RAG_HOLD_STEP a step:
+		// a holder who is put somewhere else at once (a teleport, a cut scene) does not tear the held part off the body - it
+		// gets there over a few steps, the body after it.
+		const float step = dt > 0.001f ? dt : 0.05f;
+		const JPH::RVec3 now_at = Bodies().GetPosition(rag->anchor);
+		JPH::Vec3 way = Metres(target) - JPH::Vec3(now_at);
+		if (lag > step)
+		{
+			way *= step / lag;
+		}
+		// 'speed' (units / s): no faster than that either - and up no faster than 'rise': led up fast and stopped, the legs flew
+		// on over the head even so (jp_jr22: the head lifted 130 units in 0.5 s, its parts at 600 units / s, the feet 24 over
+		// the head). To a side and down it may go faster: held back there as well, the body trailed far behind the hand that
+		// carried it, a sack (DH 2026-12-12: "ist es normal das die leichen so schwer sind")
+		const float most = (speed > 0.0f && speed * step < RAG_HOLD_STEP ? speed * step : RAG_HOLD_STEP) * U2M;
+		const float up_speed = rise > 0.0f ? rise : speed;
+		const float most_up = (up_speed > 0.0f && up_speed * step < RAG_HOLD_STEP ? up_speed * step : RAG_HOLD_STEP) * U2M;
+		const float up = way.GetZ() > 0.0f ? (way.GetZ() < most_up ? way.GetZ() : most_up) : 0.0f;
+		if (way.GetZ() > 0.0f)
+		{
+			way.SetZ(0.0f);
+		}
+		if (way.Length() > most)
+		{
+			way = way.Normalized() * most;
+		}
+		way.SetZ(way.GetZ() + up);
+		Bodies().MoveKinematic(rag->anchor, now_at + way, JPH::Quat::sIdentity(), step);
+		Bodies().ActivateBodies(rag->part, rag->count);
+	}
+
+	int MDP_RagHeld(const int ent)
+	{
+		const Rag* rag = RagOf(ent);
+		return rag ? rag->held : -1;
+	}
+
+	float MDP_RagHeldStretch(const int ent)
+	{
+		const Rag* rag = RagOf(ent);
+		if (!rag || rag->held < 0 || rag->anchor.IsInvalid())
+		{
+			return 0.0f;
+		}
+		JPH::RVec3 at;
+		JPH::Quat now;
+		Bodies().GetPositionAndRotation(rag->part[rag->held], at, now);
+		const JPH::RVec3 point = at + (now * rag->made[rag->held].Conjugated()) * rag->heldPoint;
+		return static_cast<float>((Bodies().GetPosition(rag->anchor) - point).Length()) * M2U;
+	}
+
+	void MDP_RagStiffness(const int ent, float strength)
+	{
+		Rag* rag = RagOf(ent);
+		if (!rag)
+		{
+			return;
+		}
+		strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+		if (strength == rag->strength)
+		{
+			return;
+		}
+		const bool on = strength > 0.0f;
+		rag->strength = strength;
+		for (int i = 0; i < rag->count; i++)
+		{
+			JPH::Constraint* joint = rag->joint[i];
+			if (!joint)
 			{
 				continue;
 			}
-			active = true;
-			const float v = Bodies().GetLinearVelocity(rag->part[i]).Length() + Bodies().GetAngularVelocity(rag->part[i]).Length() * 0.15f;
-			fastest = v > fastest ? v : fastest;
-		}
-		rag->motion = fastest;
-		if (!active || rag->strength > 0.0f || rag->held >= 0)
-		{
-			rag->rest = 0.0f;
-			rag->restSet = false;
-			continue;
-		}
-		bool moved = !rag->restSet;
-		for (int i = 0; i < rag->count && !moved; i++)
-		{
-			JPH::RVec3 at;
-			JPH::Quat turn;
-			Bodies().GetPositionAndRotation(rag->part[i], at, turn);
-			const float w = fabsf((turn * rag->restTurn[i].Conjugated()).GetW());
-			moved = (at - rag->restAt[i]).Length() > RAG_REST_MOVE || 2.0f * acosf(w > 1.0f ? 1.0f : w) > RAG_REST_TURN;
-		}
-		if (moved)
-		{
-			for (int i = 0; i < rag->count; i++)
+			const float torque = rag->holdTorque[i] * strength;
+			if (rag->kind[i] == MDP_JOINT_CONE)
 			{
-				Bodies().GetPositionAndRotation(rag->part[i], rag->restAt[i], rag->restTurn[i]);
-			}
-			rag->restSet = true;
-			rag->rest = 0.0f;
-			continue;
-		}
-		rag->rest += dt;
-		if (rag->rest >= RAG_REST_TIME)
-		{
-			// What lies on it and has come to rest with it sleeps with it (a crate on the body, crept on at 0.1 units / s and
-			// woke it again at once). Something on it that still moves leaves it awake.
-			JPH::AABox box;
-			for (int i = 0; i < rag->count; i++)
-			{
-				box.Encapsulate(Bodies().GetTransformedShape(rag->part[i]).GetWorldSpaceBounds());
-			}
-			box.ExpandBy(JPH::Vec3::sReplicate(0.03f));
-			JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
-			s_system->GetBroadPhaseQuery().CollideAABox(box, found);
-			std::vector<JPH::BodyID> sleepers(rag->part, rag->part + rag->count);
-			bool still = true;
-			for (const JPH::BodyID& id : found.mHits)
-			{
-				if (Bodies().GetMotionType(id) != JPH::EMotionType::Dynamic || !Bodies().IsActive(id)
-					|| static_cast<int>(Bodies().GetUserData(id) & 0xffffffffu) == ent + 16)
+				JPH::SwingTwistConstraint* cone = static_cast<JPH::SwingTwistConstraint*>(joint);
+				cone->GetSwingMotorSettings().SetTorqueLimit(torque);
+				cone->GetTwistMotorSettings().SetTorqueLimit(torque);
+				cone->SetSwingMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+				cone->SetTwistMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+				if (on)
 				{
-					continue;
+					cone->SetTargetOrientationBS(rag->relMade[i]);
 				}
-				if (Bodies().GetLinearVelocity(id).Length() > RAG_REST_TOUCH || Bodies().GetAngularVelocity(id).Length() > RAG_REST_TOUCH_TURN)
+			}
+			else
+			{
+				JPH::HingeConstraint* hinge = static_cast<JPH::HingeConstraint*>(joint);
+				hinge->GetMotorSettings().SetTorqueLimit(torque);
+				hinge->SetMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+				if (on)
 				{
-					still = false;
-					break;
+					hinge->SetTargetAngle(rag->bendMade[i]);
 				}
-				sleepers.push_back(id);
-			}
-			if (still)
-			{
-				Bodies().DeactivateBodies(sleepers.data(), static_cast<int>(sleepers.size()));
-			}
-			rag->rest = 0.0f;
-			rag->restSet = false;
-		}
-	}
-}
-
-void MDP_SetKnockable(const int ent, const float least_kg, const float stand_kg, const float knock_speed)
-{
-	if (ent < 0 || ent >= MAX_ENTS)
-	{
-		return;
-	}
-	s_knockRule[ent].least = least_kg;
-	s_knockRule[ent].stand = stand_kg;
-	s_knockRule[ent].speed = knock_speed;
-}
-
-int MDP_Knocks(mdPhysKnock_t* out, const int most)
-{
-	std::lock_guard<std::mutex> lock(s_contactLock);
-	int n = 0;
-	for (const mdPhysKnock_t& k : s_knocks)
-	{
-		if (n >= most)
-		{
-			break;
-		}
-		out[n++] = k;
-	}
-	return n;
-}
-
-int MDP_Contacts(mdPhysContact_t* out, const int most)
-{
-	std::lock_guard<std::mutex> lock(s_contactLock);
-	int n = 0;
-	for (const mdPhysContact_t& c : s_contacts)
-	{
-		if (n >= most)
-		{
-			break;
-		}
-		out[n++] = c;
-	}
-	return n;
-}
-
-int MDP_RagAdd(const int ent, const mdPhysRagPart_t* parts, const int count, const float (*vel)[3])
-{
-	if (!s_system || ent < 0 || ent >= MAX_ENTS || count < 1 || count > MDP_RAG_PARTS)
-	{
-		return 0;
-	}
-	RemoveRag(ent);
-	if (s_ragCount >= MAX_RAGS)
-	{
-		return 0;
-	}
-	Rag* rag = new Rag();
-	s_rags[ent] = rag;
-	s_ragCount++;
-	rag->count = count;
-	rag->filter = new JPH::GroupFilterTable(static_cast<JPH::uint>(count));
-	for (int i = 0; i < count; i++)
-	{
-		if (parts[i].parent >= 0 && parts[i].parent < count)
-		{
-			rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
-				static_cast<JPH::CollisionGroup::SubGroupID>(parts[i].parent));
-		}
-		for (int j = 0; j < count; j++)
-		{
-			if (j != i && parts[i].apart & 1 << j)
-			{
-				rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
-					static_cast<JPH::CollisionGroup::SubGroupID>(j));
 			}
 		}
+		MDP_RagWake(ent);
 	}
-	// the parts
-	for (int i = 0; i < count; i++)
-	{
-		const mdPhysRagPart_t& p = parts[i];
-		JPH::RefConst<JPH::Shape> shape;
-		JPH::RVec3 place;
-		JPH::Quat turn = JPH::Quat::sIdentity();
-		if (p.shape == MDP_RAG_CAPSULE)
-		{
-			const JPH::Vec3 a = Metres(p.a), b = Metres(p.b);
-			const JPH::Vec3 line = b - a;
-			const float len = line.Length();
-			const float radius = p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f;
-			shape = new JPH::CapsuleShape(len * 0.5f > 0.005f ? len * 0.5f : 0.005f, radius);
-			place = (a + b) * 0.5f;
-			if (len > 1.0e-5f)
-			{
-				turn = JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), line / len); // (a capsule lies along its own y)
-			}
-		}
-		else if (p.shape == MDP_RAG_BOX)
-		{
-			JPH::Vec3 x = Unit(p.axes[0]), y = Unit(p.axes[1]);
-			y = (y - x * x.Dot(y)).NormalizedOr(x.GetNormalizedPerpendicular());
-			const JPH::Vec3 z = x.Cross(y);
-			const JPH::Mat44 m(JPH::Vec4(x, 0.0f), JPH::Vec4(y, 0.0f), JPH::Vec4(z, 0.0f), JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-			turn = m.GetQuaternion().Normalized();
-			JPH::Vec3 half(p.half[0] * U2M, p.half[1] * U2M, p.half[2] * U2M);
-			half = JPH::Vec3::sMax(half, JPH::Vec3::sReplicate(0.02f));
-			const float smallest = half.ReduceMin();
-			shape = new JPH::BoxShape(half, smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f);
-			place = Metres(p.a);
-		}
-		else
-		{
-			shape = new JPH::SphereShape(p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f);
-			place = Metres(p.a);
-		}
-		JPH::BodyCreationSettings settings(shape, place, turn, JPH::EMotionType::Dynamic, LAYER_MOVING);
-		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-		settings.mMassPropertiesOverride.mMass = p.mass > 0.2f ? p.mass : 0.2f;
-		settings.mFriction = 0.8f;
-		settings.mRestitution = 0.0f;
-		settings.mLinearDamping = RAG_DAMP_MOVE;
-		settings.mAngularDamping = RAG_DAMP_TURN;
-		settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (thrown hard, a limb does not go through a wall)
-		settings.mCollisionGroup = JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(ent),
-			static_cast<JPH::CollisionGroup::SubGroupID>(i));
-		settings.mUserData = static_cast<JPH::uint64>(ent + 16) | static_cast<JPH::uint64>(i + 1) << 32;
-		rag->part[i] = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
-		rag->mass[i] = settings.mMassPropertiesOverride.mMass;
-		rag->made[i] = turn;
-		rag->madeAt[i] = place;
-		if (rag->part[i].IsInvalid())
-		{
-			RemoveRag(ent);
-			return 0;
-		}
-		if (vel)
-		{
-			Bodies().SetLinearVelocity(rag->part[i], Metres(vel[i]));
-		}
-	}
-	// the joints
-	for (int i = 0; i < count; i++)
-	{
-		const mdPhysRagPart_t& p = parts[i];
-		rag->relMade[i] = JPH::Quat::sIdentity();
-		if (p.parent < 0 || p.parent >= count || p.parent == i || p.joint == MDP_JOINT_NONE)
-		{
-			continue;
-		}
-		const JPH::BodyID one = rag->part[p.parent], two = rag->part[i];
-		rag->relMade[i] = (rag->made[p.parent].Conjugated() * rag->made[i]).Normalized();
-		const float child_mass = p.mass > 0.2f ? p.mass : 0.2f;
-		rag->holdTorque[i] = child_mass * 9.8f * 0.35f * 3.0f; // (holds the limb out against its weight, with some to spare)
-		JPH::TwoBodyConstraintSettings* made = nullptr;
-		JPH::SwingTwistConstraintSettings cone;
-		JPH::HingeConstraintSettings hinge;
-		if (p.joint == MDP_JOINT_CONE)
-		{
-			const JPH::Vec3 middle = Unit(p.axis), own = Unit(p.from);
-			const JPH::Vec3 given(p.plane[0], p.plane[1], p.plane[2]);
-			const JPH::Vec3 across = given - middle * middle.Dot(given);
-			const bool has_plane = across.LengthSq() > 1.0e-4f;
-			const JPH::Vec3 plane = has_plane ? across.Normalized() : middle.GetNormalizedPerpendicular();
-			cone.mSpace = JPH::EConstraintSpace::WorldSpace;
-			cone.mPosition1 = cone.mPosition2 = Metres(p.pivot);
-			cone.mTwistAxis1 = middle;
-			cone.mPlaneAxis1 = plane;
-			cone.mTwistAxis2 = own;
-			cone.mPlaneAxis2 = (JPH::Quat::sFromTo(middle, own) * plane).Normalized(); // (no twist as it is made)
-			// (Jolt: the plane half angle is the swing about the plane axis, the normal one about the third)
-			cone.mPlaneHalfConeAngle = p.cone * D2R;
-			cone.mNormalHalfConeAngle = (has_plane && p.cone2 > 0.0f ? p.cone2 : p.cone) * D2R;
-			cone.mTwistMinAngle = -p.twist * D2R;
-			cone.mTwistMaxAngle = p.twist * D2R;
-			cone.mMaxFrictionTorque = p.friction;
-			cone.mSwingMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
-			cone.mTwistMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
-			made = &cone;
-		}
-		else
-		{
-			const JPH::Vec3 axis = Unit(p.axis);
-			const JPH::Vec3 from = Unit(p.from), to = Unit(p.to);
-			const JPH::Vec3 n1 = (from - axis * axis.Dot(from)).NormalizedOr(axis.GetNormalizedPerpendicular());
-			const JPH::Vec3 n2 = (to - axis * axis.Dot(to)).NormalizedOr(n1);
-			hinge.mSpace = JPH::EConstraintSpace::WorldSpace;
-			hinge.mPoint1 = hinge.mPoint2 = Metres(p.pivot);
-			hinge.mHingeAxis1 = hinge.mHingeAxis2 = axis;
-			hinge.mNormalAxis1 = n1;
-			hinge.mNormalAxis2 = n2;
-			float lo = p.bendMin * D2R, hi = p.bendMax * D2R;
-			lo = lo > 0.0f ? 0.0f : lo < -JPH::JPH_PI ? -JPH::JPH_PI : lo;
-			hi = hi < 0.0f ? 0.0f : hi > JPH::JPH_PI ? JPH::JPH_PI : hi;
-			hinge.mLimitsMin = lo;
-			hinge.mLimitsMax = hi;
-			hinge.mMaxFrictionTorque = p.friction;
-			hinge.mMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
-			rag->bendMade[i] = atan2f(n1.Cross(n2).Dot(axis), n1.Dot(n2));
-			made = &hinge;
-		}
-		made->mNumVelocityStepsOverride = 15; // (a chain of limbs: more solver passes keep its joints together)
-		made->mNumPositionStepsOverride = 4;
-		JPH::Constraint* joint = Bodies().CreateConstraint(made, one, two);
-		if (!joint)
-		{
-			RemoveRag(ent);
-			return 0;
-		}
-		rag->joint[i] = joint;
-		rag->kind[i] = p.joint;
-		s_system->AddConstraint(joint);
-	}
-	return 1;
-}
-
-// The ragdoll of entity 'from' goes on as entity 'to's (MP: a player who respawns leaves his body behind as another
-// entity, g_client.c CopyToBodyQue - it lies on as it lay). Its parts carry the new number (what they meet is told as
-// that entity's) and the new group (two ragdolls of one number would let parts of each other through).
-int MDP_RagRenumber(const int from, const int to)
-{
-	if (!s_system || from < 0 || from >= MAX_ENTS || to < 0 || to >= MAX_ENTS || from == to || !s_rags[from] || s_rags[to])
-	{
-		return 0;
-	}
-	Rag* rag = s_rags[from];
-	if (rag->held >= 0)
-	{
-		RagLetGo(rag);
-	}
-	for (int i = 0; i < rag->count; i++)
-	{
-		if (rag->part[i].IsInvalid())
-		{
-			continue;
-		}
-		Bodies().SetUserData(rag->part[i], static_cast<JPH::uint64>(to + 16) | static_cast<JPH::uint64>(i + 1) << 32);
-		Bodies().SetCollisionGroup(rag->part[i], JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(to),
-			static_cast<JPH::CollisionGroup::SubGroupID>(i)));
-	}
-	s_rags[to] = rag;
-	s_rags[from] = nullptr;
-	return 1;
-}
-
-void MDP_RagRemove(const int ent)
-{
-	if (RagOf(ent))
-	{
-		RemoveRag(ent);
-	}
-}
-
-int MDP_RagHas(const int ent)
-{
-	return RagOf(ent) ? 1 : 0;
-}
-
-
-int MDP_RagCount(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	return rag ? rag->count : 0;
-}
-
-int MDP_RagPart(const int ent, const int part, float origin[3], float turn[4])
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || part < 0 || part >= rag->count)
-	{
-		return 0;
-	}
-	JPH::RVec3 place;
-	JPH::Quat now;
-	Bodies().GetPositionAndRotation(rag->part[part], place, now);
-	const JPH::Quat since = (now * rag->made[part].Conjugated()).Normalized();
-	for (int i = 0; i < 3; i++)
-	{
-		origin[i] = static_cast<float>(place[i]) * M2U;
-	}
-	turn[0] = since.GetX();
-	turn[1] = since.GetY();
-	turn[2] = since.GetZ();
-	turn[3] = since.GetW();
-	return 1;
-}
-
-void MDP_RagPartVelocity(const int ent, const int part, float vel[3])
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || part < 0 || part >= rag->count)
-	{
-		vel[0] = vel[1] = vel[2] = 0.0f;
-		return;
-	}
-	const JPH::Vec3 v = Bodies().GetLinearVelocity(rag->part[part]);
-	for (int i = 0; i < 3; i++)
-	{
-		vel[i] = v[i] * M2U;
-	}
-}
-
-float MDP_RagMotion(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	return rag ? rag->motion * M2U : 0.0f;
-}
-
-int MDP_RagAwake(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag)
-	{
-		return 0;
-	}
-	for (int i = 0; i < rag->count; i++)
-	{
-		if (Bodies().IsActive(rag->part[i]))
-		{
-			return 1;
-		}
-	}
-	return 0;
-}
-
-void MDP_RagWake(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	if (rag)
-	{
-		Bodies().ActivateBodies(rag->part, rag->count);
-	}
-}
-
-void MDP_RagKick(const int ent, const int part, const float dv[3], const float point[3])
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || part < 0 || part >= rag->count)
-	{
-		return;
-	}
-	Bodies().AddImpulse(rag->part[part], JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * rag->mass[part]), Metres(point));
-}
-
-void MDP_RagPull(const int ent, const int part, const float target[3], const float most, const float dt)
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || part < 0 || part >= rag->count || dt <= 0.0f)
-	{
-		return;
-	}
-	const JPH::RVec3 place = Bodies().GetCenterOfMassPosition(rag->part[part]);
-	JPH::Vec3 want = (Metres(target) - JPH::Vec3(place)) / dt;
-	const float limit = most * U2M;
-	if (want.Length() > limit)
-	{
-		want = want.Normalized() * limit;
-	}
-	Bodies().SetLinearVelocity(rag->part[part], want);
-	Bodies().ActivateBody(rag->part[part]);
-}
-
-void MDP_RagPartOff(const int ent, const int part, const int off)
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || part < 0 || part >= rag->count)
-	{
-		return;
-	}
-	Bodies().SetObjectLayer(rag->part[part], off ? LAYER_GHOST : LAYER_MOVING);
-}
-
-void MDP_RagHold(const int ent, const int part, const float point[3], const float target[3], const float lag, const float speed,
-	const float rise, const float dt)
-{
-	// The held part stays a body of the physics: it hangs by the held point on a point joint, on an anchor the game leads
-	// (a kinematic body that meets nothing) - as one picks up a body in a physics game. It turns about that point as it
-	// will: a body lifted by its head hangs down from it. (Made kinematic itself, it kept the turn it had lying, and the
-	// neck's cone held the whole body out level from it: a plank lifted by one end.)
-	Rag* rag = RagOf(ent);
-	if (!rag)
-	{
-		return;
-	}
-	if (rag->held >= 0 && rag->held != part)
-	{
-		RagLetGo(rag);
-	}
-	if (part < 0 || part >= rag->count || !point || !target)
-	{
-		return;
-	}
-	const JPH::BodyID id = rag->part[part];
-	if (rag->held != part)
-	{
-		// the point (as it lay when the ragdoll was made) where it is now: the anchor is put there, joined to it
-		JPH::RVec3 at;
-		JPH::Quat now;
-		Bodies().GetPositionAndRotation(id, at, now);
-		const JPH::RVec3 grip = at + (now * rag->made[part].Conjugated()) * (Metres(point) - JPH::Vec3(rag->madeAt[part]));
-		JPH::BodyCreationSettings settings(new JPH::SphereShape(0.02f), grip, JPH::Quat::sIdentity(), JPH::EMotionType::Kinematic, LAYER_GHOST);
-		rag->anchor = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
-		if (rag->anchor.IsInvalid())
-		{
-			return;
-		}
-		JPH::PointConstraintSettings pin;
-		pin.mSpace = JPH::EConstraintSpace::WorldSpace;
-		pin.mPoint1 = pin.mPoint2 = grip;
-		pin.mNumVelocityStepsOverride = 15;
-		pin.mNumPositionStepsOverride = 4;
-		rag->holdJoint = Bodies().CreateConstraint(&pin, rag->anchor, id);
-		if (!rag->holdJoint)
-		{
-			RagLetGo(rag);
-			return;
-		}
-		s_system->AddConstraint(rag->holdJoint);
-		rag->held = part;
-		rag->heldPoint = Metres(point) - JPH::Vec3(rag->madeAt[part]);
-		RagDamping(rag, RAG_HELD_DAMP_MOVE, RAG_HELD_DAMP_TURN);
-	}
-	// 'lag': the pin goes the way to the target over about that long (s), not in one step - a grip that yanks a body up
-	// and stops dead brakes harder than its weight falls: the legs flew on up over the head. At most RAG_HOLD_STEP a step:
-	// a holder who is put somewhere else at once (a teleport, a cut scene) does not tear the held part off the body - it
-	// gets there over a few steps, the body after it.
-	const float step = dt > 0.001f ? dt : 0.05f;
-	const JPH::RVec3 now_at = Bodies().GetPosition(rag->anchor);
-	JPH::Vec3 way = Metres(target) - JPH::Vec3(now_at);
-	if (lag > step)
-	{
-		way *= step / lag;
-	}
-	// 'speed' (units / s): no faster than that either - and up no faster than 'rise': led up fast and stopped, the legs flew
-	// on over the head even so (jp_jr22: the head lifted 130 units in 0.5 s, its parts at 600 units / s, the feet 24 over
-	// the head). To a side and down it may go faster: held back there as well, the body trailed far behind the hand that
-	// carried it, a sack (DH 2026-12-12: "ist es normal das die leichen so schwer sind")
-	const float most = (speed > 0.0f && speed * step < RAG_HOLD_STEP ? speed * step : RAG_HOLD_STEP) * U2M;
-	const float up_speed = rise > 0.0f ? rise : speed;
-	const float most_up = (up_speed > 0.0f && up_speed * step < RAG_HOLD_STEP ? up_speed * step : RAG_HOLD_STEP) * U2M;
-	const float up = way.GetZ() > 0.0f ? (way.GetZ() < most_up ? way.GetZ() : most_up) : 0.0f;
-	if (way.GetZ() > 0.0f)
-	{
-		way.SetZ(0.0f);
-	}
-	if (way.Length() > most)
-	{
-		way = way.Normalized() * most;
-	}
-	way.SetZ(way.GetZ() + up);
-	Bodies().MoveKinematic(rag->anchor, now_at + way, JPH::Quat::sIdentity(), step);
-	Bodies().ActivateBodies(rag->part, rag->count);
-}
-
-int MDP_RagHeld(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	return rag ? rag->held : -1;
-}
-
-float MDP_RagHeldStretch(const int ent)
-{
-	const Rag* rag = RagOf(ent);
-	if (!rag || rag->held < 0 || rag->anchor.IsInvalid())
-	{
-		return 0.0f;
-	}
-	JPH::RVec3 at;
-	JPH::Quat now;
-	Bodies().GetPositionAndRotation(rag->part[rag->held], at, now);
-	const JPH::RVec3 point = at + (now * rag->made[rag->held].Conjugated()) * rag->heldPoint;
-	return static_cast<float>((Bodies().GetPosition(rag->anchor) - point).Length()) * M2U;
-}
-
-void MDP_RagStiffness(const int ent, float strength)
-{
-	Rag* rag = RagOf(ent);
-	if (!rag)
-	{
-		return;
-	}
-	strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
-	if (strength == rag->strength)
-	{
-		return;
-	}
-	const bool on = strength > 0.0f;
-	rag->strength = strength;
-	for (int i = 0; i < rag->count; i++)
-	{
-		JPH::Constraint* joint = rag->joint[i];
-		if (!joint)
-		{
-			continue;
-		}
-		const float torque = rag->holdTorque[i] * strength;
-		if (rag->kind[i] == MDP_JOINT_CONE)
-		{
-			JPH::SwingTwistConstraint* cone = static_cast<JPH::SwingTwistConstraint*>(joint);
-			cone->GetSwingMotorSettings().SetTorqueLimit(torque);
-			cone->GetTwistMotorSettings().SetTorqueLimit(torque);
-			cone->SetSwingMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
-			cone->SetTwistMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
-			if (on)
-			{
-				cone->SetTargetOrientationBS(rag->relMade[i]);
-			}
-		}
-		else
-		{
-			JPH::HingeConstraint* hinge = static_cast<JPH::HingeConstraint*>(joint);
-			hinge->GetMotorSettings().SetTorqueLimit(torque);
-			hinge->SetMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
-			if (on)
-			{
-				hinge->SetTargetAngle(rag->bendMade[i]);
-			}
-		}
-	}
-	MDP_RagWake(ent);
-}
-
 } // extern "C"

@@ -20,11 +20,11 @@ class CollideShapeResult
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Default constructor
-								CollideShapeResult() = default;
+		/// Default constructor
+		CollideShapeResult() = default;
 
 	/// Constructor
-								CollideShapeResult(Vec3Arg inContactPointOn1, Vec3Arg inContactPointOn2, Vec3Arg inPenetrationAxis, float inPenetrationDepth, const SubShapeID &inSubShapeID1, const SubShapeID &inSubShapeID2, const BodyID &inBodyID2) :
+	CollideShapeResult(Vec3Arg inContactPointOn1, Vec3Arg inContactPointOn2, Vec3Arg inPenetrationAxis, float inPenetrationDepth, const SubShapeID& inSubShapeID1, const SubShapeID& inSubShapeID2, const BodyID& inBodyID2) :
 		mContactPointOn1(inContactPointOn1),
 		mContactPointOn2(inContactPointOn2),
 		mPenetrationAxis(inPenetrationAxis),
@@ -32,11 +32,10 @@ public:
 		mSubShapeID1(inSubShapeID1),
 		mSubShapeID2(inSubShapeID2),
 		mBodyID2(inBodyID2)
-	{
-	}
+	{}
 
 	/// Function required by the CollisionCollector. A smaller fraction is considered to be a 'better hit'. We use -penetration depth to get the hit with the biggest penetration depth
-	inline float				GetEarlyOutFraction() const	{ return -mPenetrationDepth; }
+	inline float				GetEarlyOutFraction() const { return -mPenetrationDepth; }
 
 	/// Reverses the hit result, swapping contact point 1 with contact point 2 etc.
 	inline CollideShapeResult	Reversed() const
@@ -73,17 +72,17 @@ class CollideSettingsBase
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// How active edges (edges that a moving object should bump into) are handled
-	EActiveEdgeMode				mActiveEdgeMode				= EActiveEdgeMode::CollideOnlyWithActive;
+		/// How active edges (edges that a moving object should bump into) are handled
+		EActiveEdgeMode				mActiveEdgeMode = EActiveEdgeMode::CollideOnlyWithActive;
 
 	/// If colliding faces should be collected or only the collision point
-	ECollectFacesMode			mCollectFacesMode			= ECollectFacesMode::NoFaces;
+	ECollectFacesMode			mCollectFacesMode = ECollectFacesMode::NoFaces;
 
 	/// If objects are closer than this distance, they are considered to be colliding (used for GJK) (unit: meter)
-	float						mCollisionTolerance			= cDefaultCollisionTolerance;
+	float						mCollisionTolerance = cDefaultCollisionTolerance;
 
 	/// A factor that determines the accuracy of the penetration depth calculation. If the change of the squared distance is less than tolerance * current_penetration_depth^2 the algorithm will terminate. (unit: dimensionless)
-	float						mPenetrationTolerance		= cDefaultPenetrationTolerance;
+	float						mPenetrationTolerance = cDefaultPenetrationTolerance;
 
 	/// When mActiveEdgeMode is CollideOnlyWithActive a movement direction can be provided. When hitting an inactive edge, the system will select the triangle normal as penetration depth only if it impedes the movement less than with the calculated penetration depth.
 	Vec3						mActiveEdgeMovementDirection = Vec3::sZero();
@@ -95,12 +94,12 @@ class CollideShapeSettings : public CollideSettingsBase
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// When > 0 contacts in the vicinity of the query shape can be found. All nearest contacts that are not further away than this distance will be found.
-	/// Note that in this case CollideShapeResult::mPenetrationDepth can become negative to indicate that objects are not overlapping. (unit: meter)
-	float						mMaxSeparationDistance		= 0.0f;
+		/// When > 0 contacts in the vicinity of the query shape can be found. All nearest contacts that are not further away than this distance will be found.
+		/// Note that in this case CollideShapeResult::mPenetrationDepth can become negative to indicate that objects are not overlapping. (unit: meter)
+		float						mMaxSeparationDistance = 0.0f;
 
 	/// How backfacing triangles should be treated
-	EBackFaceMode				mBackFaceMode				= EBackFaceMode::IgnoreBackFaces;
+	EBackFaceMode				mBackFaceMode = EBackFaceMode::IgnoreBackFaces;
 
 	/// Max squared distance to consider a vertex to be the same as another vertex, used by the internal edge removal algorithm to determine if two edges are shared. (unit: meter^2)
 	float						mInternalEdgeRemovalVertexToleranceSq = cDefaultInternalEdgeRemovalVertexToleranceSq;

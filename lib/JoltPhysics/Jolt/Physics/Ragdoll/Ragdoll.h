@@ -44,36 +44,36 @@ public:
 	///
 	/// When you create an instance using Ragdoll::CreateRagdoll pass in a unique GroupID for each ragdoll (e.g. a simple counter), note that this number
 	/// should be unique throughout the PhysicsSystem, so if you have different types of ragdolls they should not share the same GroupID.
-	void								DisableParentChildCollisions(const Mat44 *inJointMatrices = nullptr, float inMinSeparationDistance = 0.0f);
+	void								DisableParentChildCollisions(const Mat44* inJointMatrices = nullptr, float inMinSeparationDistance = 0.0f);
 
 	/// Saves the state of this object in binary form to inStream.
 	/// @param inStream The stream to save the state to
 	/// @param inSaveShapes If the shapes should be saved as well (these could be shared between ragdolls, in which case the calling application may want to write custom code to restore them)
 	/// @param inSaveGroupFilter If the group filter should be saved as well (these could be shared)
-	void								SaveBinaryState(StreamOut &inStream, bool inSaveShapes, bool inSaveGroupFilter) const;
+	void								SaveBinaryState(StreamOut& inStream, bool inSaveShapes, bool inSaveGroupFilter) const;
 
 	using RagdollResult = Result<Ref<RagdollSettings>>;
 
 	/// Restore a saved ragdoll from inStream
-	static RagdollResult				sRestoreFromBinaryState(StreamIn &inStream);
+	static RagdollResult				sRestoreFromBinaryState(StreamIn& inStream);
 
 	/// Create ragdoll instance from these settings
 	/// @return Newly created ragdoll or null when out of bodies
-	Ragdoll *							CreateRagdoll(CollisionGroup::GroupID inCollisionGroup, uint64 inUserData, PhysicsSystem *inSystem) const;
+	Ragdoll* CreateRagdoll(CollisionGroup::GroupID inCollisionGroup, uint64 inUserData, PhysicsSystem* inSystem) const;
 
 	/// Access to the skeleton of this ragdoll
-	const Skeleton *					GetSkeleton() const												{ return mSkeleton; }
-	Skeleton *							GetSkeleton()													{ return mSkeleton; }
+	const Skeleton* GetSkeleton() const { return mSkeleton; }
+	Skeleton* GetSkeleton() { return mSkeleton; }
 
 	/// Calculate the map needed for GetBodyIndexToConstraintIndex()
 	void								CalculateBodyIndexToConstraintIndex();
 
 	/// Get table that maps a body index to the constraint index with which it is connected to its parent. -1 if there is no constraint associated with the body.
 	/// Note that this will only tell you which constraint connects the body to its parent, it will not look in the additional constraint list.
-	const Array<int> &					GetBodyIndexToConstraintIndex() const							{ return mBodyIndexToConstraintIndex; }
+	const Array<int>& GetBodyIndexToConstraintIndex() const { return mBodyIndexToConstraintIndex; }
 
 	/// Map a single body index to a constraint index
-	int									GetConstraintIndexForBodyIndex(int inBodyIndex) const			{ return mBodyIndexToConstraintIndex[inBodyIndex]; }
+	int									GetConstraintIndexForBodyIndex(int inBodyIndex) const { return mBodyIndexToConstraintIndex[inBodyIndex]; }
 
 	/// Calculate the map needed for GetConstraintIndexToBodyIdxPair()
 	void								CalculateConstraintIndexToBodyIdxPair();
@@ -81,10 +81,10 @@ public:
 	using BodyIdxPair = std::pair<int, int>;
 
 	/// Table that maps a constraint index (index in mConstraints) to the indices of the bodies that the constraint is connected to (index in mBodyIDs)
-	const Array<BodyIdxPair> &			GetConstraintIndexToBodyIdxPair() const							{ return mConstraintIndexToBodyIdxPair; }
+	const Array<BodyIdxPair>& GetConstraintIndexToBodyIdxPair() const { return mConstraintIndexToBodyIdxPair; }
 
 	/// Map a single constraint index (index in mConstraints) to the indices of the bodies that the constraint is connected to (index in mBodyIDs)
-	BodyIdxPair							GetBodyIndicesForConstraintIndex(int inConstraintIndex) const	{ return mConstraintIndexToBodyIdxPair[inConstraintIndex]; }
+	BodyIdxPair							GetBodyIndicesForConstraintIndex(int inConstraintIndex) const { return mConstraintIndexToBodyIdxPair[inConstraintIndex]; }
 
 	/// A single rigid body sub part of the ragdoll
 	class Part : public BodyCreationSettings
@@ -105,8 +105,8 @@ public:
 
 	public:
 		/// Constructors
-										AdditionalConstraint() = default;
-										AdditionalConstraint(int inBodyIdx1, int inBodyIdx2, TwoBodyConstraintSettings *inConstraint) : mBodyIdx { inBodyIdx1, inBodyIdx2 }, mConstraint(inConstraint) { }
+		AdditionalConstraint() = default;
+		AdditionalConstraint(int inBodyIdx1, int inBodyIdx2, TwoBodyConstraintSettings* inConstraint) : mBodyIdx{ inBodyIdx1, inBodyIdx2 }, mConstraint(inConstraint) {}
 
 		int								mBodyIdx[2];												///< Indices of the bodies that this constraint connects
 		Ref<TwoBodyConstraintSettings>	mConstraint;												///< The constraint that connects these bodies
@@ -138,11 +138,11 @@ class JPH_EXPORT Ragdoll : public RefTarget<Ragdoll>, public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	explicit							Ragdoll(PhysicsSystem *inSystem) : mSystem(inSystem) { }
+		/// Constructor
+		explicit							Ragdoll(PhysicsSystem* inSystem) : mSystem(inSystem) {}
 
 	/// Destructor
-										~Ragdoll();
+	~Ragdoll();
 
 	/// Add bodies and constraints to the system and optionally activate the bodies
 	void								AddToPhysicsSystem(EActivation inActivationMode, bool inLockBodies = true);
@@ -163,34 +163,34 @@ public:
 	void								SetGroupID(CollisionGroup::GroupID inGroupID, bool inLockBodies = true);
 
 	/// Set the ragdoll to a pose (calls BodyInterface::SetPositionAndRotation to instantly move the ragdoll)
-	void								SetPose(const SkeletonPose &inPose, bool inLockBodies = true);
+	void								SetPose(const SkeletonPose& inPose, bool inLockBodies = true);
 
 	/// Lower level version of SetPose that directly takes the world space joint matrices
-	void								SetPose(RVec3Arg inRootOffset, const Mat44 *inJointMatrices, bool inLockBodies = true);
+	void								SetPose(RVec3Arg inRootOffset, const Mat44* inJointMatrices, bool inLockBodies = true);
 
 	/// Get the ragdoll pose (uses the world transform of the bodies to calculate the pose)
-	void								GetPose(SkeletonPose &outPose, bool inLockBodies = true);
+	void								GetPose(SkeletonPose& outPose, bool inLockBodies = true);
 
 	/// Lower level version of GetPose that directly returns the world space joint matrices
-	void								GetPose(RVec3 &outRootOffset, Mat44 *outJointMatrices, bool inLockBodies = true);
+	void								GetPose(RVec3& outRootOffset, Mat44* outJointMatrices, bool inLockBodies = true);
 
 	/// This function calls ResetWarmStart on all constraints. It can be used after calling SetPose to reset previous frames impulses. See: Constraint::ResetWarmStart.
 	void								ResetWarmStart();
 
 	/// Drive the ragdoll to a specific pose by setting velocities on each of the bodies so that it will reach inPose in inDeltaTime
-	void								DriveToPoseUsingKinematics(const SkeletonPose &inPose, float inDeltaTime, bool inLockBodies = true);
+	void								DriveToPoseUsingKinematics(const SkeletonPose& inPose, float inDeltaTime, bool inLockBodies = true);
 
 	/// Lower level version of DriveToPoseUsingKinematics that directly takes the world space joint matrices
-	void								DriveToPoseUsingKinematics(RVec3Arg inRootOffset, const Mat44 *inJointMatrices, float inDeltaTime, bool inLockBodies = true);
+	void								DriveToPoseUsingKinematics(RVec3Arg inRootOffset, const Mat44* inJointMatrices, float inDeltaTime, bool inLockBodies = true);
 
 	/// Drive the ragdoll to a specific pose by activating the motors on each constraint.
-	void								DriveToPoseUsingMotors(const SkeletonPose &inPose);
+	void								DriveToPoseUsingMotors(const SkeletonPose& inPose);
 
 	/// Drive the ragdoll to a specific pose by activating the motors on each constraint. Drives both to target position and velocity.
 	/// @param inPrevPose The previous pose of the ragdoll, used to calculate the target velocity for each motor
 	/// @param inPose The target pose of the ragdoll, used to calculate the target position for each motor
 	/// @param inDeltaTime The time between inPrevPose and inPose, used to calculate the target velocity for each motor
-	void								DriveToPoseUsingMotors(const SkeletonPose &inPrevPose, const SkeletonPose &inPose, float inDeltaTime);
+	void								DriveToPoseUsingMotors(const SkeletonPose& inPrevPose, const SkeletonPose& inPose, float inDeltaTime);
 
 	/// Control the linear and velocity of all bodies in the ragdoll
 	void								SetLinearAndAngularVelocity(Vec3Arg inLinearVelocity, Vec3Arg inAngularVelocity, bool inLockBodies = true);
@@ -205,31 +205,31 @@ public:
 	void								AddImpulse(Vec3Arg inImpulse, bool inLockBodies = true);
 
 	/// Get the position and orientation of the root of the ragdoll
-	void								GetRootTransform(RVec3 &outPosition, Quat &outRotation, bool inLockBodies = true) const;
+	void								GetRootTransform(RVec3& outPosition, Quat& outRotation, bool inLockBodies = true) const;
 
 	/// Get number of bodies in the ragdoll
-	size_t								GetBodyCount() const									{ return mBodyIDs.size(); }
+	size_t								GetBodyCount() const { return mBodyIDs.size(); }
 
 	/// Access a body ID
-	BodyID								GetBodyID(int inBodyIndex) const						{ return mBodyIDs[inBodyIndex]; }
+	BodyID								GetBodyID(int inBodyIndex) const { return mBodyIDs[inBodyIndex]; }
 
 	/// Access to the array of body IDs
-	const Array<BodyID> &				GetBodyIDs() const										{ return mBodyIDs; }
+	const Array<BodyID>& GetBodyIDs() const { return mBodyIDs; }
 
 	/// Get number of constraints in the ragdoll
-	size_t								GetConstraintCount() const								{ return mConstraints.size(); }
+	size_t								GetConstraintCount() const { return mConstraints.size(); }
 
 	/// Access a constraint by index
-	TwoBodyConstraint *					GetConstraint(int inConstraintIndex)					{ return mConstraints[inConstraintIndex]; }
+	TwoBodyConstraint* GetConstraint(int inConstraintIndex) { return mConstraints[inConstraintIndex]; }
 
 	/// Access a constraint by index
-	const TwoBodyConstraint *			GetConstraint(int inConstraintIndex) const				{ return mConstraints[inConstraintIndex]; }
+	const TwoBodyConstraint* GetConstraint(int inConstraintIndex) const { return mConstraints[inConstraintIndex]; }
 
 	/// Get world space bounding box for all bodies of the ragdoll
 	AABox								GetWorldSpaceBounds(bool inLockBodies = true) const;
 
 	/// Get the settings object that created this ragdoll
-	const RagdollSettings *				GetRagdollSettings() const								{ return mRagdollSettings; }
+	const RagdollSettings* GetRagdollSettings() const { return mRagdollSettings; }
 
 private:
 	/// For RagdollSettings::CreateRagdoll function
@@ -245,7 +245,7 @@ private:
 	Array<Ref<TwoBodyConstraint>>		mConstraints;
 
 	/// Cached physics system
-	PhysicsSystem *						mSystem;
+	PhysicsSystem* mSystem;
 };
 
 JPH_NAMESPACE_END

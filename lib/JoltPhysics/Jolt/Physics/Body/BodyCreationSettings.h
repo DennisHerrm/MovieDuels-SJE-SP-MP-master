@@ -33,36 +33,36 @@ class JPH_EXPORT BodyCreationSettings
 
 public:
 	/// Constructor
-							BodyCreationSettings() = default;
-							BodyCreationSettings(const ShapeSettings *inShape, RVec3Arg inPosition, QuatArg inRotation, EMotionType inMotionType, ObjectLayer inObjectLayer) : mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer), mMotionType(inMotionType), mShape(inShape) { }
-							BodyCreationSettings(const Shape *inShape, RVec3Arg inPosition, QuatArg inRotation, EMotionType inMotionType, ObjectLayer inObjectLayer) : mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer), mMotionType(inMotionType), mShapePtr(inShape) { }
+	BodyCreationSettings() = default;
+	BodyCreationSettings(const ShapeSettings* inShape, RVec3Arg inPosition, QuatArg inRotation, EMotionType inMotionType, ObjectLayer inObjectLayer) : mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer), mMotionType(inMotionType), mShape(inShape) {}
+	BodyCreationSettings(const Shape* inShape, RVec3Arg inPosition, QuatArg inRotation, EMotionType inMotionType, ObjectLayer inObjectLayer) : mPosition(inPosition), mRotation(inRotation), mObjectLayer(inObjectLayer), mMotionType(inMotionType), mShapePtr(inShape) {}
 
 	/// Test if two BodyCreationSettings are equal
-	bool					operator == (const BodyCreationSettings &inRHS) const;
-	bool					operator != (const BodyCreationSettings &inRHS) const			{ return !(*this == inRHS); }
+	bool					operator == (const BodyCreationSettings& inRHS) const;
+	bool					operator != (const BodyCreationSettings& inRHS) const { return !(*this == inRHS); }
 
 	/// Access to the shape settings object. This contains serializable (non-runtime optimized) information about the Shape.
-	const ShapeSettings *	GetShapeSettings() const										{ return mShape; }
-	void					SetShapeSettings(const ShapeSettings *inShape)					{ mShape = inShape; mShapePtr = nullptr; }
+	const ShapeSettings* GetShapeSettings() const { return mShape; }
+	void					SetShapeSettings(const ShapeSettings* inShape) { mShape = inShape; mShapePtr = nullptr; }
 
 	/// Convert ShapeSettings object into a Shape object. This will free the ShapeSettings object and make the object ready for runtime. Serialization is no longer possible after this.
 	Shape::ShapeResult		ConvertShapeSettings();
 
 	/// Access to the run-time shape object. Will convert from ShapeSettings object if needed.
-	const Shape *			GetShape() const;
-	void					SetShape(const Shape *inShape)									{ mShapePtr = inShape; mShape = nullptr; }
+	const Shape* GetShape() const;
+	void					SetShape(const Shape* inShape) { mShapePtr = inShape; mShape = nullptr; }
 
 	/// Check if the mass properties of this body will be calculated (only relevant for kinematic or dynamic objects that need a MotionProperties object)
-	bool					HasMassProperties() const										{ return mAllowDynamicOrKinematic || mMotionType != EMotionType::Static; }
+	bool					HasMassProperties() const { return mAllowDynamicOrKinematic || mMotionType != EMotionType::Static; }
 
 	/// Calculate (or return when overridden) the mass and inertia for this body
 	MassProperties			GetMassProperties() const;
 
 	/// Saves the state of this object in binary form to inStream. Doesn't store the shape nor the group filter.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restore the state of this object from inStream. Doesn't restore the shape nor the group filter.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	using GroupFilterToIDMap = StreamUtils::ObjectToIDMap<GroupFilter>;
 	using IDToGroupFilterMap = StreamUtils::IDToObjectMap<GroupFilter>;
@@ -74,12 +74,12 @@ public:
 	/// Save body creation settings, its shape, materials and group filter. Pass in an empty map in ioShapeMap / ioMaterialMap / ioGroupFilterMap or reuse the same map while saving multiple shapes to the same stream in order to avoid writing duplicates.
 	/// Pass nullptr to ioShapeMap and ioMaterial map to skip saving shapes
 	/// Pass nullptr to ioGroupFilterMap to skip saving group filters
-	void					SaveWithChildren(StreamOut &inStream, ShapeToIDMap *ioShapeMap, MaterialToIDMap *ioMaterialMap, GroupFilterToIDMap *ioGroupFilterMap) const;
+	void					SaveWithChildren(StreamOut& inStream, ShapeToIDMap* ioShapeMap, MaterialToIDMap* ioMaterialMap, GroupFilterToIDMap* ioGroupFilterMap) const;
 
 	using BCSResult = Result<BodyCreationSettings>;
 
 	/// Restore body creation settings, its shape, materials and group filter. Pass in an empty map in ioShapeMap / ioMaterialMap / ioGroupFilterMap or reuse the same map while reading multiple shapes from the same stream in order to restore duplicates.
-	static BCSResult		sRestoreWithChildren(StreamIn &inStream, IDToShapeMap &ioShapeMap, IDToMaterialMap &ioMaterialMap, IDToGroupFilterMap &ioGroupFilterMap);
+	static BCSResult		sRestoreWithChildren(StreamIn& inStream, IDToShapeMap& ioShapeMap, IDToMaterialMap& ioMaterialMap, IDToGroupFilterMap& ioGroupFilterMap);
 
 	RVec3					mPosition = RVec3::sZero();										///< Position of the body (not of the center of mass)
 	Quat					mRotation = Quat::sIdentity();									///< Rotation of the body

@@ -14,17 +14,16 @@ class BodyID
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	static constexpr uint32	cInvalidBodyID = 0xffffffff;	///< The value for an invalid body ID
+		static constexpr uint32	cInvalidBodyID = 0xffffffff;	///< The value for an invalid body ID
 	static constexpr uint32	cBroadPhaseBit = 0x80000000;	///< This bit is used by the broadphase
 	static constexpr uint32	cMaxBodyIndex = 0x7fffff;		///< Maximum value for body index (also the maximum amount of bodies supported - 1)
 	static constexpr uint8	cMaxSequenceNumber = 0xff;		///< Maximum value for the sequence number
 	static constexpr uint	cSequenceNumberShift = 23;		///< Number of bits to shift to get the sequence number
 
 	/// Construct invalid body ID
-							BodyID() :
+	BodyID() :
 		mID(cInvalidBodyID)
-	{
-	}
+	{}
 
 	/// Construct from index and sequence number combined in a single uint32 (use with care!)
 	explicit				BodyID(uint32 inID) :
@@ -68,25 +67,25 @@ public:
 	}
 
 	/// Equals check
-	inline bool				operator == (const BodyID &inRHS) const
+	inline bool				operator == (const BodyID& inRHS) const
 	{
 		return mID == inRHS.mID;
 	}
 
 	/// Not equals check
-	inline bool				operator != (const BodyID &inRHS) const
+	inline bool				operator != (const BodyID& inRHS) const
 	{
 		return mID != inRHS.mID;
 	}
 
 	/// Smaller than operator, can be used for sorting bodies
-	inline bool				operator < (const BodyID &inRHS) const
+	inline bool				operator < (const BodyID& inRHS) const
 	{
 		return mID < inRHS.mID;
 	}
 
 	/// Greater than operator, can be used for sorting bodies
-	inline bool				operator > (const BodyID &inRHS) const
+	inline bool				operator > (const BodyID& inRHS) const
 	{
 		return mID > inRHS.mID;
 	}

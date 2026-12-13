@@ -17,21 +17,21 @@ class JPH_EXPORT ComputeSystem : public RefTarget<ComputeSystem>, public NonCopy
 public:
 	JPH_DECLARE_RTTI_ABSTRACT_BASE(JPH_EXPORT, ComputeSystem)
 
-	/// Destructor
-	virtual								~ComputeSystem() = default;
+		/// Destructor
+		virtual								~ComputeSystem() = default;
 
 	/// Compile a compute shader
-	virtual ComputeShaderResult			CreateComputeShader(const char *inName, uint32 inGroupSizeX, uint32 inGroupSizeY = 1, uint32 inGroupSizeZ = 1) = 0;
+	virtual ComputeShaderResult			CreateComputeShader(const char* inName, uint32 inGroupSizeX, uint32 inGroupSizeY = 1, uint32 inGroupSizeZ = 1) = 0;
 
 	/// Create a buffer for use with a compute shader
-	virtual ComputeBufferResult			CreateComputeBuffer(ComputeBuffer::EType inType, uint64 inSize, uint inStride, const void *inData = nullptr) = 0;
+	virtual ComputeBufferResult			CreateComputeBuffer(ComputeBuffer::EType inType, uint64 inSize, uint inStride, const void* inData = nullptr) = 0;
 
 	/// Create a queue for executing compute shaders
 	virtual ComputeQueueResult			CreateComputeQueue() = 0;
 
 	/// Callback used when loading shaders
-	using ShaderLoader = std::function<bool(const char *inName, Array<uint8> &outData, String &outError)>;
-	ShaderLoader						mShaderLoader = [](const char *, Array<uint8> &, String &outError) { JPH_ASSERT(false, "Override this function"); outError = "Not implemented"; return false; };
+	using ShaderLoader = std::function<bool(const char* inName, Array<uint8>& outData, String& outError)>;
+	ShaderLoader						mShaderLoader = [](const char*, Array<uint8>&, String& outError) { JPH_ASSERT(false, "Override this function"); outError = "Not implemented"; return false; };
 };
 
 using ComputeSystemResult = Result<Ref<ComputeSystem>>;
@@ -53,7 +53,7 @@ extern JPH_EXPORT ComputeSystemResult	CreateComputeSystemCPU();
 extern JPH_EXPORT ComputeSystemResult	CreateComputeSystemDX12();
 
 /// Factory function to create the default compute system for this platform
-inline ComputeSystemResult 				CreateComputeSystem()		{ return CreateComputeSystemDX12(); }
+inline ComputeSystemResult 				CreateComputeSystem() { return CreateComputeSystemDX12(); }
 
 #elif defined(JPH_USE_MTL)
 
@@ -61,17 +61,17 @@ inline ComputeSystemResult 				CreateComputeSystem()		{ return CreateComputeSyst
 extern JPH_EXPORT ComputeSystemResult	CreateComputeSystemMTL();
 
 /// Factory function to create the default compute system for this platform
-inline ComputeSystemResult 				CreateComputeSystem()		{ return CreateComputeSystemMTL(); }
+inline ComputeSystemResult 				CreateComputeSystem() { return CreateComputeSystemMTL(); }
 
 #elif defined(JPH_USE_VK)
 
 /// Factory function to create the default compute system for this platform
-inline ComputeSystemResult 				CreateComputeSystem()		{ return CreateComputeSystemVK(); }
+inline ComputeSystemResult 				CreateComputeSystem() { return CreateComputeSystemVK(); }
 
 #else
 
 /// Fallback implementation when no compute system is available
-inline ComputeSystemResult 				CreateComputeSystem()		{ ComputeSystemResult result; result.SetError("Not implemented"); return result; }
+inline ComputeSystemResult 				CreateComputeSystem() { ComputeSystemResult result; result.SetError("Not implemented"); return result; }
 
 #endif
 

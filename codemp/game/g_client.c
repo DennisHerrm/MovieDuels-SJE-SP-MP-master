@@ -1742,7 +1742,7 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 	VectorCopy(body->s.pos.trBase, body->r.currentOrigin);
 	trap->LinkEntity((sharedEntity_t*)body);
 	{
-		extern void G_JoltRagToBody(gentity_t* ent, gentity_t* body);
+		extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
 		G_JoltRagToBody(ent, body); // (DH 2026-12-12: his ragdoll of the physics lies on as the body's - g_ragphys.c)
 	}
 
@@ -1807,7 +1807,7 @@ void MaintainBodyQueue(gentity_t* ent)
 		trap->SendServerCommand(-1, va("rcg %i", ent->s.clientNum));
 	}
 	{
-		extern void G_JoltRagToBody(gentity_t* ent, gentity_t* body);
+		extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
 		G_JoltRagToBody(ent, NULL); // (no body took his ragdoll of the physics: it ends before he spawns - g_ragphys.c)
 	}
 }

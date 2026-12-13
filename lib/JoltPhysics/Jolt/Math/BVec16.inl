@@ -69,10 +69,10 @@ BVec16 BVec16::sReplicate(uint8 inV)
 #endif
 }
 
-BVec16 BVec16::sLoadByte16(const uint8 *inV)
+BVec16 BVec16::sLoadByte16(const uint8* inV)
 {
 #if defined(JPH_USE_SSE)
-	return _mm_loadu_si128(reinterpret_cast<const __m128i *>(inV));
+	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(inV));
 #elif defined(JPH_USE_NEON)
 	return vld1q_u8(inV);
 #else
@@ -94,7 +94,7 @@ BVec16 BVec16::sEquals(BVec16Arg inV1, BVec16Arg inV2)
 		r &= r << 4; // Combine bit 0 through 7
 		r &= 0x8080808080808080UL; // Keep only the highest bit of each byte
 		return r;
-	};
+		};
 	return BVec16(equals(inV1.mU64[0], inV2.mU64[0]), equals(inV1.mU64[1], inV2.mU64[1]));
 #endif
 }
@@ -131,7 +131,6 @@ BVec16 BVec16::sAnd(BVec16Arg inV1, BVec16Arg inV2)
 	return BVec16(inV1.mU64[0] & inV2.mU64[0], inV1.mU64[1] & inV2.mU64[1]);
 #endif
 }
-
 
 BVec16 BVec16::sNot(BVec16Arg inV1)
 {

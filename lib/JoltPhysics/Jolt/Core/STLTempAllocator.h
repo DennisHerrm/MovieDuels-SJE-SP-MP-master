@@ -16,13 +16,13 @@ public:
 	using value_type = T;
 
 	/// Pointer to type
-	using pointer = T *;
-	using const_pointer = const T *;
+	using pointer = T*;
+	using const_pointer = const T*;
 
 	/// Reference to type.
 	/// Can be removed in C++20.
-	using reference = T &;
-	using const_reference = const T &;
+	using reference = T&;
+	using const_reference = const T&;
 
 	using size_type = size_t;
 	using difference_type = ptrdiff_t;
@@ -31,11 +31,11 @@ public:
 	using is_always_equal = std::false_type;
 
 	/// Constructor
-	inline					STLTempAllocator(TempAllocator &inAllocator) : mAllocator(inAllocator) { }
+	inline					STLTempAllocator(TempAllocator& inAllocator) : mAllocator(inAllocator) {}
 
 	/// Constructor from other allocator
 	template <typename T2>
-	inline explicit			STLTempAllocator(const STLTempAllocator<T2> &inRHS) : mAllocator(inRHS.GetAllocator()) { }
+	inline explicit			STLTempAllocator(const STLTempAllocator<T2>& inRHS) : mAllocator(inRHS.GetAllocator()) {}
 
 	/// Allocate memory
 	inline pointer			allocate(size_type inN)
@@ -50,12 +50,12 @@ public:
 	}
 
 	/// Allocators are not-stateless, assume if allocator address matches that the allocators are the same
-	inline bool				operator == (const STLTempAllocator<T> &inRHS) const
+	inline bool				operator == (const STLTempAllocator<T>& inRHS) const
 	{
 		return &mAllocator == &inRHS.mAllocator;
 	}
 
-	inline bool				operator != (const STLTempAllocator<T> &inRHS) const
+	inline bool				operator != (const STLTempAllocator<T>& inRHS) const
 	{
 		return &mAllocator != &inRHS.mAllocator;
 	}
@@ -68,13 +68,13 @@ public:
 	};
 
 	/// Get our temp allocator
-	TempAllocator &			GetAllocator() const
+	TempAllocator& GetAllocator() const
 	{
 		return mAllocator;
 	}
 
 private:
-	TempAllocator &			mAllocator;
+	TempAllocator& mAllocator;
 };
 
 JPH_NAMESPACE_END

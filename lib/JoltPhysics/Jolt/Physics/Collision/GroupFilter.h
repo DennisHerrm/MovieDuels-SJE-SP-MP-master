@@ -23,24 +23,24 @@ public:
 	virtual						~GroupFilter() override = default;
 
 	/// Check if two groups collide
-	virtual bool				CanCollide(const CollisionGroup &inGroup1, const CollisionGroup &inGroup2) const = 0;
+	virtual bool				CanCollide(const CollisionGroup& inGroup1, const CollisionGroup& inGroup2) const = 0;
 
 	/// Saves the contents of the group filter in binary form to inStream.
-	virtual void				SaveBinaryState(StreamOut &inStream) const;
+	virtual void				SaveBinaryState(StreamOut& inStream) const;
 
 	using GroupFilterResult = Result<Ref<GroupFilter>>;
 
 	/// Creates a GroupFilter of the correct type and restores its contents from the binary stream inStream.
-	static GroupFilterResult	sRestoreFromBinaryState(StreamIn &inStream);
+	static GroupFilterResult	sRestoreFromBinaryState(StreamIn& inStream);
 
 protected:
 	/// Don't allow (copy) constructing this base class, but allow derived classes to (copy) construct themselves
-								GroupFilter() = default;
-								GroupFilter(const GroupFilter &) = default;
-	GroupFilter &				operator = (const GroupFilter &) = default;
+	GroupFilter() = default;
+	GroupFilter(const GroupFilter&) = default;
+	GroupFilter& operator = (const GroupFilter&) = default;
 
 	/// This function should not be called directly, it is used by sRestoreFromBinaryState.
-	virtual void				RestoreBinaryState(StreamIn &inStream);
+	virtual void				RestoreBinaryState(StreamIn& inStream);
 };
 
 JPH_NAMESPACE_END

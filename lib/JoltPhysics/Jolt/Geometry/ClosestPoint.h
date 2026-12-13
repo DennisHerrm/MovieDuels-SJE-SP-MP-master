@@ -12,7 +12,7 @@ namespace ClosestPoint
 	/// Compute barycentric coordinates of closest point to origin for infinite line defined by (inA, inB)
 	/// Point can then be computed as inA * outU + inB * outV
 	/// Returns false if the points inA, inB do not form a line (are at the same point)
-	inline bool GetBaryCentricCoordinates(Vec3Arg inA, Vec3Arg inB, float &outU, float &outV)
+	inline bool GetBaryCentricCoordinates(Vec3Arg inA, Vec3Arg inB, float& outU, float& outV)
 	{
 		Vec3 ab = inB - inA;
 		float denominator = ab.LengthSq();
@@ -44,7 +44,7 @@ namespace ClosestPoint
 	/// Compute barycentric coordinates of closest point to origin for plane defined by (inA, inB, inC)
 	/// Point can then be computed as inA * outU + inB * outV + inC * outW
 	/// Returns false if the points inA, inB, inC do not form a plane (are on the same line or at the same point)
-	inline bool GetBaryCentricCoordinates(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, float &outU, float &outV, float &outW)
+	inline bool GetBaryCentricCoordinates(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, float& outU, float& outV, float& outW)
 	{
 		// Taken from: Real-Time Collision Detection - Christer Ericson (Section: Barycentric Coordinates)
 		// With p = 0
@@ -127,7 +127,7 @@ namespace ClosestPoint
 
 	/// Get the closest point to the origin of line (inA, inB)
 	/// outSet describes which features are closest: 1 = a, 2 = b, 3 = line segment ab
-	inline Vec3	GetClosestPointOnLine(Vec3Arg inA, Vec3Arg inB, uint32 &outSet)
+	inline Vec3	GetClosestPointOnLine(Vec3Arg inA, Vec3Arg inB, uint32& outSet)
 	{
 		float u, v;
 		GetBaryCentricCoordinates(inA, inB, u, v);
@@ -155,7 +155,7 @@ namespace ClosestPoint
 	/// outSet describes which features are closest: 1 = a, 2 = b, 4 = c, 5 = line segment ac, 7 = triangle interior etc.
 	/// If MustIncludeC is true, the function assumes that C is part of the closest feature (vertex, edge, face) and does less work, if the assumption is not true then a closest point to the other features is returned.
 	template <bool MustIncludeC = false>
-	inline Vec3	GetClosestPointOnTriangle(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, uint32 &outSet)
+	inline Vec3	GetClosestPointOnTriangle(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, uint32& outSet)
 	{
 		// Taken from: Real-Time Collision Detection - Christer Ericson (Section: Closest Point on Triangle to Point)
 		// With p = 0
@@ -274,7 +274,7 @@ namespace ClosestPoint
 		float d2 = ac.Dot(ap);
 		if (d1 <= 0.0f && d2 <= 0.0f)
 		{
-			outSet = swap_ac.GetX()? 0b0100 : 0b0001;
+			outSet = swap_ac.GetX() ? 0b0100 : 0b0001;
 			return a; // barycentric coordinates (1,0,0)
 		}
 
@@ -292,7 +292,7 @@ namespace ClosestPoint
 		if (d1 * d4 <= d3 * d2 && d1 >= 0.0f && d3 <= 0.0f)
 		{
 			float v = d1 / (d1 - d3);
-			outSet = swap_ac.GetX()? 0b0110 : 0b0011;
+			outSet = swap_ac.GetX() ? 0b0110 : 0b0011;
 			return a + v * ab; // barycentric coordinates (1-v,v,0)
 		}
 
@@ -302,7 +302,7 @@ namespace ClosestPoint
 		float d6 = ac.Dot(cp);
 		if (d6 >= 0.0f && d5 <= d6)
 		{
-			outSet = swap_ac.GetX()? 0b0001 : 0b0100;
+			outSet = swap_ac.GetX() ? 0b0001 : 0b0100;
 			return c; // barycentric coordinates (0,0,1)
 		}
 
@@ -320,7 +320,7 @@ namespace ClosestPoint
 		if (d3 * d6 <= d5 * d4 && d4_d3 >= 0.0f && d5_d6 >= 0.0f)
 		{
 			float w = d4_d3 / (d4_d3 + d5_d6);
-			outSet = swap_ac.GetX()? 0b0011 : 0b0110;
+			outSet = swap_ac.GetX() ? 0b0011 : 0b0110;
 			return inB + w * (c - inB); // barycentric coordinates (0,1-w,w)
 		}
 
@@ -408,7 +408,7 @@ namespace ClosestPoint
 	/// outSet specifies which feature was closest, 1 = a, 2 = b, 4 = c, 8 = d. Edges have 2 bits set, triangles 3 and if the point is in the interior 4 bits are set.
 	/// If MustIncludeD is true, the function assumes that D is part of the closest feature (vertex, edge, face, tetrahedron) and does less work, if the assumption is not true then a closest point to the other features is returned.
 	template <bool MustIncludeD = false>
-	inline Vec3	GetClosestPointOnTetrahedron(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, Vec3Arg inD, uint32 &outSet)
+	inline Vec3	GetClosestPointOnTetrahedron(Vec3Arg inA, Vec3Arg inB, Vec3Arg inC, Vec3Arg inD, uint32& outSet)
 	{
 		// Taken from: Real-Time Collision Detection - Christer Ericson (Section: Closest Point on Tetrahedron to Point)
 		// With p = 0

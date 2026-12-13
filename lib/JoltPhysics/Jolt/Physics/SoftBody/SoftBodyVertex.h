@@ -24,7 +24,7 @@ public:
 	}
 
 	/// Mark this vertex as being in contact with inBodyID
-	inline void		MarkCCDContact(const BodyID &inBodyID, const Plane &inContactPlane)
+	inline void		MarkCCDContact(const BodyID& inBodyID, const Plane& inContactPlane)
 	{
 		mCollisionPlane = inContactPlane;
 		mCollidingShapeIndex = int(inBodyID.GetIndexAndSequenceNumber() | BodyID::cBroadPhaseBit); // We reuse the broad phase bit to indicate this is a CCD contact

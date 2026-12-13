@@ -228,9 +228,9 @@ static void SV_ViewPointInLevel(vec3_t point)
 	}
 	static const float ring[] = { 16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 192.0f, 256.0f };
 	static const float dirs[10][3] = {
-		{ 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
-		{ 0.707f, 0.707f, 0.0f }, { -0.707f, 0.707f, 0.0f }, { 0.707f, -0.707f, 0.0f }, { -0.707f, -0.707f, 0.0f },
-		{ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } };
+		{ 1.0f, 0.0f, 0.0f },{ -1.0f, 0.0f, 0.0f },{ 0.0f, 1.0f, 0.0f },{ 0.0f, -1.0f, 0.0f },
+		{ 0.707f, 0.707f, 0.0f },{ -0.707f, 0.707f, 0.0f },{ 0.707f, -0.707f, 0.0f },{ -0.707f, -0.707f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f },{ 0.0f, 0.0f, -1.0f } };
 	for (const float radius : ring)
 	{
 		for (const auto& dir : dirs)

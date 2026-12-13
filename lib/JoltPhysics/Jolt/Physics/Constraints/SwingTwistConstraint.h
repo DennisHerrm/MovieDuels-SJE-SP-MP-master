@@ -23,10 +23,10 @@ class JPH_EXPORT SwingTwistConstraintSettings final : public TwoBodyConstraintSe
 
 public:
 	// See: ConstraintSettings::SaveBinaryState
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
 
 	/// Create an instance of this constraint
-	virtual TwoBodyConstraint *	Create(Body &inBody1, Body &inBody2) const override;
+	virtual TwoBodyConstraint* Create(Body& inBody1, Body& inBody2) const override;
 
 	/// This determines in which space the constraint is setup, all properties below should be in the specified space
 	EConstraintSpace			mSpace = EConstraintSpace::WorldSpace;
@@ -61,7 +61,7 @@ public:
 
 protected:
 	// See: ConstraintSettings::RestoreBinaryState
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 };
 
 /// A swing twist constraint is a specialized constraint for humanoid ragdolls that allows limited rotation only
@@ -72,88 +72,88 @@ class JPH_EXPORT SwingTwistConstraint final : public TwoBodyConstraint
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Construct swing twist constraint
-								SwingTwistConstraint(Body &inBody1, Body &inBody2, const SwingTwistConstraintSettings &inSettings);
+		/// Construct swing twist constraint
+		SwingTwistConstraint(Body& inBody1, Body& inBody2, const SwingTwistConstraintSettings& inSettings);
 
 	///@name Generic interface of a constraint
-	virtual EConstraintSubType	GetSubType() const override									{ return EConstraintSubType::SwingTwist; }
-	virtual void				NotifyShapeChanged(const BodyID &inBodyID, Vec3Arg inDeltaCOM) override;
+	virtual EConstraintSubType	GetSubType() const override { return EConstraintSubType::SwingTwist; }
+	virtual void				NotifyShapeChanged(const BodyID& inBodyID, Vec3Arg inDeltaCOM) override;
 	virtual void				SetupVelocityConstraint(float inDeltaTime) override;
 	virtual void				ResetWarmStart() override;
 	virtual void				WarmStartVelocityConstraint(float inWarmStartImpulseRatio) override;
 	virtual bool				SolveVelocityConstraint(float inDeltaTime) override;
 	virtual bool				SolvePositionConstraint(float inDeltaTime, float inBaumgarte) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				DrawConstraint(DebugRenderer *inRenderer) const override;
-	virtual void				DrawConstraintLimits(DebugRenderer *inRenderer) const override;
+	virtual void				DrawConstraint(DebugRenderer* inRenderer) const override;
+	virtual void				DrawConstraintLimits(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 	virtual Ref<ConstraintSettings> GetConstraintSettings() const override;
 
 	// See: TwoBodyConstraint
-	virtual Mat44				GetConstraintToBody1Matrix() const override					{ return Mat44::sRotationTranslation(mConstraintToBody1, mLocalSpacePosition1); }
-	virtual Mat44				GetConstraintToBody2Matrix() const override					{ return Mat44::sRotationTranslation(mConstraintToBody2, mLocalSpacePosition2); }
+	virtual Mat44				GetConstraintToBody1Matrix() const override { return Mat44::sRotationTranslation(mConstraintToBody1, mLocalSpacePosition1); }
+	virtual Mat44				GetConstraintToBody2Matrix() const override { return Mat44::sRotationTranslation(mConstraintToBody2, mLocalSpacePosition2); }
 
 	///@name Constraint reference frame
-	inline Vec3					GetLocalSpacePosition1() const								{ return mLocalSpacePosition1; }
-	inline Vec3					GetLocalSpacePosition2() const								{ return mLocalSpacePosition2; }
-	inline Quat					GetConstraintToBody1() const								{ return mConstraintToBody1; }
-	inline Quat					GetConstraintToBody2() const								{ return mConstraintToBody2; }
+	inline Vec3					GetLocalSpacePosition1() const { return mLocalSpacePosition1; }
+	inline Vec3					GetLocalSpacePosition2() const { return mLocalSpacePosition2; }
+	inline Quat					GetConstraintToBody1() const { return mConstraintToBody1; }
+	inline Quat					GetConstraintToBody2() const { return mConstraintToBody2; }
 
 	///@name Constraint limits
-	inline float				GetNormalHalfConeAngle() const								{ return mNormalHalfConeAngle; }
-	inline void					SetNormalHalfConeAngle(float inAngle)						{ mNormalHalfConeAngle = inAngle; UpdateLimits(); }
-	inline float				GetPlaneHalfConeAngle() const								{ return mPlaneHalfConeAngle; }
-	inline void					SetPlaneHalfConeAngle(float inAngle)						{ mPlaneHalfConeAngle = inAngle; UpdateLimits(); }
-	inline float				GetTwistMinAngle() const									{ return mTwistMinAngle; }
-	inline void					SetTwistMinAngle(float inAngle)								{ mTwistMinAngle = inAngle; UpdateLimits(); }
-	inline float				GetTwistMaxAngle() const									{ return mTwistMaxAngle; }
-	inline void					SetTwistMaxAngle(float inAngle)								{ mTwistMaxAngle = inAngle; UpdateLimits(); }
+	inline float				GetNormalHalfConeAngle() const { return mNormalHalfConeAngle; }
+	inline void					SetNormalHalfConeAngle(float inAngle) { mNormalHalfConeAngle = inAngle; UpdateLimits(); }
+	inline float				GetPlaneHalfConeAngle() const { return mPlaneHalfConeAngle; }
+	inline void					SetPlaneHalfConeAngle(float inAngle) { mPlaneHalfConeAngle = inAngle; UpdateLimits(); }
+	inline float				GetTwistMinAngle() const { return mTwistMinAngle; }
+	inline void					SetTwistMinAngle(float inAngle) { mTwistMinAngle = inAngle; UpdateLimits(); }
+	inline float				GetTwistMaxAngle() const { return mTwistMaxAngle; }
+	inline void					SetTwistMaxAngle(float inAngle) { mTwistMaxAngle = inAngle; UpdateLimits(); }
 
 	///@name Motor settings
-	const MotorSettings &		GetSwingMotorSettings() const								{ return mSwingMotorSettings; }
-	MotorSettings &				GetSwingMotorSettings()										{ return mSwingMotorSettings; }
-	const MotorSettings &		GetTwistMotorSettings() const								{ return mTwistMotorSettings; }
-	MotorSettings &				GetTwistMotorSettings()										{ return mTwistMotorSettings; }
+	const MotorSettings& GetSwingMotorSettings() const { return mSwingMotorSettings; }
+	MotorSettings& GetSwingMotorSettings() { return mSwingMotorSettings; }
+	const MotorSettings& GetTwistMotorSettings() const { return mTwistMotorSettings; }
+	MotorSettings& GetTwistMotorSettings() { return mTwistMotorSettings; }
 
 	///@name Friction control
-	void						SetMaxFrictionTorque(float inFrictionTorque)				{ mMaxFrictionTorque = inFrictionTorque; }
-	float						GetMaxFrictionTorque() const								{ return mMaxFrictionTorque; }
+	void						SetMaxFrictionTorque(float inFrictionTorque) { mMaxFrictionTorque = inFrictionTorque; }
+	float						GetMaxFrictionTorque() const { return mMaxFrictionTorque; }
 
 	///@name Motor controls
 
 	/// Controls if the motors are on or off
 	void						SetSwingMotorState(EMotorState inState);
-	EMotorState					GetSwingMotorState() const									{ return mSwingMotorState; }
+	EMotorState					GetSwingMotorState() const { return mSwingMotorState; }
 	void						SetTwistMotorState(EMotorState inState);
-	EMotorState					GetTwistMotorState() const									{ return mTwistMotorState; }
+	EMotorState					GetTwistMotorState() const { return mTwistMotorState; }
 
 	/// Set the target angular velocity of body 2 in constraint space of body 2
-	void						SetTargetAngularVelocityCS(Vec3Arg inAngularVelocity)		{ mTargetAngularVelocity = inAngularVelocity; }
-	Vec3						GetTargetAngularVelocityCS() const							{ return mTargetAngularVelocity; }
+	void						SetTargetAngularVelocityCS(Vec3Arg inAngularVelocity) { mTargetAngularVelocity = inAngularVelocity; }
+	Vec3						GetTargetAngularVelocityCS() const { return mTargetAngularVelocity; }
 
 	/// Set the target angular velocity of body 2 in body 2 space
-	void						SetTargetAngularVelocityBS(Vec3Arg inAngularVelocity)		{ mTargetAngularVelocity = mConstraintToBody2.InverseRotate(inAngularVelocity); }
+	void						SetTargetAngularVelocityBS(Vec3Arg inAngularVelocity) { mTargetAngularVelocity = mConstraintToBody2.InverseRotate(inAngularVelocity); }
 
 	/// Set the target orientation in constraint space (drives constraint to: GetRotationInConstraintSpace() == inOrientation)
 	void						SetTargetOrientationCS(QuatArg inOrientation);
-	Quat						GetTargetOrientationCS() const								{ return mTargetOrientation; }
+	Quat						GetTargetOrientationCS() const { return mTargetOrientation; }
 
 	/// Set the target orientation in body space (R2 = R1 * inOrientation, where R1 and R2 are the world space rotations for body 1 and 2).
 	/// Solve: R2 * ConstraintToBody2 = R1 * ConstraintToBody1 * q (see SwingTwistConstraint::GetSwingTwist) and R2 = R1 * inOrientation for q.
-	void						SetTargetOrientationBS(QuatArg inOrientation)				{ SetTargetOrientationCS(mConstraintToBody1.Conjugated() * inOrientation * mConstraintToBody2); }
+	void						SetTargetOrientationBS(QuatArg inOrientation) { SetTargetOrientationCS(mConstraintToBody1.Conjugated() * inOrientation * mConstraintToBody2); }
 
 	/// Get current rotation of constraint in constraint space.
 	/// Solve: R2 * ConstraintToBody2 = R1 * ConstraintToBody1 * q for q.
 	Quat						GetRotationInConstraintSpace() const;
 
 	///@name Get Lagrange multiplier from last physics update (the linear/angular impulse applied to satisfy the constraint)
-	inline Vec3					GetTotalLambdaPosition() const								{ return mPointConstraintPart.GetTotalLambda(); }
-	inline float				GetTotalLambdaTwist() const									{ return mSwingTwistConstraintPart.GetTotalTwistLambda(); }
-	inline float				GetTotalLambdaSwingY() const								{ return mSwingTwistConstraintPart.GetTotalSwingYLambda(); }
-	inline float				GetTotalLambdaSwingZ() const								{ return mSwingTwistConstraintPart.GetTotalSwingZLambda(); }
-	inline Vec3					GetTotalLambdaMotor() const									{ return Vec3(mMotorConstraintPart[0].GetTotalLambda(), mMotorConstraintPart[1].GetTotalLambda(), mMotorConstraintPart[2].GetTotalLambda()); }
+	inline Vec3					GetTotalLambdaPosition() const { return mPointConstraintPart.GetTotalLambda(); }
+	inline float				GetTotalLambdaTwist() const { return mSwingTwistConstraintPart.GetTotalTwistLambda(); }
+	inline float				GetTotalLambdaSwingY() const { return mSwingTwistConstraintPart.GetTotalSwingYLambda(); }
+	inline float				GetTotalLambdaSwingZ() const { return mSwingTwistConstraintPart.GetTotalSwingZLambda(); }
+	inline Vec3					GetTotalLambdaMotor() const { return Vec3(mMotorConstraintPart[0].GetTotalLambda(), mMotorConstraintPart[1].GetTotalLambda(), mMotorConstraintPart[2].GetTotalLambda()); }
 
 private:
 	// Update the limits in the swing twist constraint part

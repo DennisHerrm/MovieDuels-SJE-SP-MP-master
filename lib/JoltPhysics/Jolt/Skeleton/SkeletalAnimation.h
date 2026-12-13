@@ -30,7 +30,7 @@ public:
 		void							FromMatrix(Mat44Arg inMatrix);
 
 		/// Convert to matrix representation
-		inline Mat44					ToMatrix() const									{ return Mat44::sRotationTranslation(mRotation, mTranslation); }
+		inline Mat44					ToMatrix() const { return Mat44::sRotationTranslation(mRotation, mTranslation); }
 
 		Quat							mRotation = Quat::sIdentity();						///< Local space rotation of the joint
 		Vec3							mTranslation = Vec3::sZero();						///< Local space translation of the joint
@@ -66,23 +66,23 @@ public:
 	void								ScaleJoints(float inScale);
 
 	/// If the animation is looping or not. If an animation is looping, the animation will continue playing after completion
-	void 								SetIsLooping(bool inIsLooping)						{ mIsLooping = inIsLooping; }
-	bool								IsLooping() const									{ return mIsLooping; }
+	void 								SetIsLooping(bool inIsLooping) { mIsLooping = inIsLooping; }
+	bool								IsLooping() const { return mIsLooping; }
 
 	/// Get the (interpolated) joint transforms at time inTime
-	void								Sample(float inTime, SkeletonPose &ioPose) const;
+	void								Sample(float inTime, SkeletonPose& ioPose) const;
 
 	/// Get joint samples
-	const AnimatedJointVector &			GetAnimatedJoints() const							{ return mAnimatedJoints; }
-	AnimatedJointVector &				GetAnimatedJoints()									{ return mAnimatedJoints; }
+	const AnimatedJointVector& GetAnimatedJoints() const { return mAnimatedJoints; }
+	AnimatedJointVector& GetAnimatedJoints() { return mAnimatedJoints; }
 
 	/// Saves the state of this animation in binary form to inStream.
-	void								SaveBinaryState(StreamOut &inStream) const;
+	void								SaveBinaryState(StreamOut& inStream) const;
 
 	using AnimationResult = Result<Ref<SkeletalAnimation>>;
 
 	/// Restore a saved ragdoll from inStream
-	static AnimationResult				sRestoreFromBinaryState(StreamIn &inStream);
+	static AnimationResult				sRestoreFromBinaryState(StreamIn& inStream);
 
 private:
 	AnimatedJointVector					mAnimatedJoints;									///< List of joints and keyframes

@@ -280,7 +280,7 @@ static void ProcessOrientCommands(const Vehicle_t* p_veh)
 		return;
 	}
 
-	if (rider)
+	if (rider && rider->playerState)
 	{
 		const playerState_t* rider_ps = rider->playerState;
 		float angDif = AngleSubtract(p_veh->m_vOrientation[YAW], rider_ps->viewangles[YAW]);

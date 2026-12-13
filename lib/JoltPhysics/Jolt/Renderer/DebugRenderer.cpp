@@ -12,7 +12,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-DebugRenderer *DebugRenderer::sInstance = nullptr;
+DebugRenderer* DebugRenderer::sInstance = nullptr;
 
 // Number of LOD levels to create
 static const int sMaxLevel = 4;
@@ -82,7 +82,7 @@ DebugRenderer::~DebugRenderer()
 	sInstance = nullptr;
 }
 
-void DebugRenderer::DrawWireBox(const AABox &inBox, ColorArg inColor)
+void DebugRenderer::DrawWireBox(const AABox& inBox, ColorArg inColor)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -111,7 +111,7 @@ void DebugRenderer::DrawWireBox(const AABox &inBox, ColorArg inColor)
 	DrawLine(v7, v8, inColor);
 }
 
-void DebugRenderer::DrawWireBox(const OrientedBox &inBox, ColorArg inColor)
+void DebugRenderer::DrawWireBox(const OrientedBox& inBox, ColorArg inColor)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -140,7 +140,7 @@ void DebugRenderer::DrawWireBox(const OrientedBox &inBox, ColorArg inColor)
 	DrawLine(v7, v8, inColor);
 }
 
-void DebugRenderer::DrawWireBox(RMat44Arg inMatrix, const AABox &inBox, ColorArg inColor)
+void DebugRenderer::DrawWireBox(RMat44Arg inMatrix, const AABox& inBox, ColorArg inColor)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -294,7 +294,7 @@ void DebugRenderer::DrawWireUnitSphereRecursive(RMat44Arg inMatrix, ColorArg inC
 	}
 }
 
-void DebugRenderer::Create8thSphereRecursive(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inDir1, uint32 &ioIdx1, Vec3Arg inDir2, uint32 &ioIdx2, Vec3Arg inDir3, uint32 &ioIdx3, const Float2 &inUV, SupportFunction inGetSupport, int inLevel)
+void DebugRenderer::Create8thSphereRecursive(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inDir1, uint32& ioIdx1, Vec3Arg inDir2, uint32& ioIdx2, Vec3Arg inDir3, uint32& ioIdx3, const Float2& inUV, SupportFunction inGetSupport, int inLevel)
 {
 	if (inLevel == 0)
 	{
@@ -339,14 +339,14 @@ void DebugRenderer::Create8thSphereRecursive(Array<uint32> &ioIndices, Array<Ver
 		uint32 idx2 = 0xffffffff;
 		uint32 idx3 = 0xffffffff;
 
-		Create8thSphereRecursive(ioIndices, ioVertices, inDir1,  ioIdx1, center1, idx1,   center3, idx3,   inUV, inGetSupport, inLevel - 1);
-		Create8thSphereRecursive(ioIndices, ioVertices, center1, idx1,	 center2, idx2,   center3, idx3,   inUV, inGetSupport, inLevel - 1);
-		Create8thSphereRecursive(ioIndices, ioVertices, center1, idx1,   inDir2,  ioIdx2, center2, idx2,   inUV, inGetSupport, inLevel - 1);
-		Create8thSphereRecursive(ioIndices, ioVertices, center3, idx3,   center2, idx2,   inDir3,  ioIdx3, inUV, inGetSupport, inLevel - 1);
+		Create8thSphereRecursive(ioIndices, ioVertices, inDir1, ioIdx1, center1, idx1, center3, idx3, inUV, inGetSupport, inLevel - 1);
+		Create8thSphereRecursive(ioIndices, ioVertices, center1, idx1, center2, idx2, center3, idx3, inUV, inGetSupport, inLevel - 1);
+		Create8thSphereRecursive(ioIndices, ioVertices, center1, idx1, inDir2, ioIdx2, center2, idx2, inUV, inGetSupport, inLevel - 1);
+		Create8thSphereRecursive(ioIndices, ioVertices, center3, idx3, center2, idx2, inDir3, ioIdx3, inUV, inGetSupport, inLevel - 1);
 	}
 }
 
-void DebugRenderer::Create8thSphere(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inDir1, Vec3Arg inDir2, Vec3Arg inDir3, const Float2 &inUV, SupportFunction inGetSupport, int inLevel)
+void DebugRenderer::Create8thSphere(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inDir1, Vec3Arg inDir2, Vec3Arg inDir3, const Float2& inUV, SupportFunction inGetSupport, int inLevel)
 {
 	uint32 idx1 = 0xffffffff;
 	uint32 idx2 = 0xffffffff;
@@ -362,7 +362,7 @@ DebugRenderer::Batch DebugRenderer::CreateCylinder(float inTop, float inBottom, 
 
 	for (int q = 0; q < 4; ++q)
 	{
-		Float2 uv = (q & 1) == 0? Float2(0.25f, 0.75f) : Float2(0.25f, 0.25f);
+		Float2 uv = (q & 1) == 0 ? Float2(0.25f, 0.75f) : Float2(0.25f, 0.25f);
 
 		uint32 center_start_idx = (uint32)cylinder_vertices.size();
 
@@ -422,12 +422,12 @@ DebugRenderer::Batch DebugRenderer::CreateCylinder(float inTop, float inBottom, 
 	return CreateTriangleBatch(cylinder_vertices, cylinder_indices);
 }
 
-void DebugRenderer::CreateQuad(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4)
+void DebugRenderer::CreateQuad(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4)
 {
 	// Make room
 	uint32 start_idx = uint32(ioVertices.size());
 	ioVertices.resize(start_idx + 4);
-	Vertex *vertices = &ioVertices[start_idx];
+	Vertex* vertices = &ioVertices[start_idx];
 
 	// Set position
 	inV1.StoreFloat3(&vertices[0].mPosition);
@@ -468,14 +468,14 @@ void DebugRenderer::Initialize()
 		Array<uint32> box_indices;
 
 		// Get corner points
-		Vec3 v0 = Vec3(-1,  1, -1);
-		Vec3 v1 = Vec3( 1,  1, -1);
-		Vec3 v2 = Vec3( 1,  1,  1);
-		Vec3 v3 = Vec3(-1,  1,  1);
+		Vec3 v0 = Vec3(-1, 1, -1);
+		Vec3 v1 = Vec3(1, 1, -1);
+		Vec3 v2 = Vec3(1, 1, 1);
+		Vec3 v3 = Vec3(-1, 1, 1);
 		Vec3 v4 = Vec3(-1, -1, -1);
-		Vec3 v5 = Vec3( 1, -1, -1);
-		Vec3 v6 = Vec3( 1, -1,  1);
-		Vec3 v7 = Vec3(-1, -1,  1);
+		Vec3 v5 = Vec3(1, -1, -1);
+		Vec3 v6 = Vec3(1, -1, 1);
+		Vec3 v7 = Vec3(-1, -1, 1);
 
 		// Top
 		CreateQuad(box_indices, box_vertices, v0, v3, v2, v1);
@@ -522,9 +522,9 @@ void DebugRenderer::Initialize()
 		{
 			Array<Vertex> capsule_bottom_vertices;
 			Array<uint32> capsule_bottom_indices;
-			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, -Vec3::sAxisX(), -Vec3::sAxisY(),  Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
-			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, -Vec3::sAxisY(),  Vec3::sAxisX(),  Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
-			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices,  Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
+			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, -Vec3::sAxisX(), -Vec3::sAxisY(), Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
+			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, -Vec3::sAxisY(), Vec3::sAxisX(), Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
+			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
 			Create8thSphere(capsule_bottom_indices, capsule_bottom_vertices, -Vec3::sAxisY(), -Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
 			mCapsuleBottom->mLODs.push_back({ CreateTriangleBatch(capsule_bottom_vertices, capsule_bottom_indices), distance });
 		}
@@ -533,10 +533,10 @@ void DebugRenderer::Initialize()
 		{
 			Array<Vertex> capsule_top_vertices;
 			Array<uint32> capsule_top_indices;
-			Create8thSphere(capsule_top_indices, capsule_top_vertices,  Vec3::sAxisX(),  Vec3::sAxisY(),  Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
-			Create8thSphere(capsule_top_indices, capsule_top_vertices,  Vec3::sAxisY(), -Vec3::sAxisX(),  Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
-			Create8thSphere(capsule_top_indices, capsule_top_vertices,  Vec3::sAxisY(),  Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
-			Create8thSphere(capsule_top_indices, capsule_top_vertices, -Vec3::sAxisX(),  Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
+			Create8thSphere(capsule_top_indices, capsule_top_vertices, Vec3::sAxisX(), Vec3::sAxisY(), Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
+			Create8thSphere(capsule_top_indices, capsule_top_vertices, Vec3::sAxisY(), -Vec3::sAxisX(), Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
+			Create8thSphere(capsule_top_indices, capsule_top_vertices, Vec3::sAxisY(), Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), sphere_support, level);
+			Create8thSphere(capsule_top_indices, capsule_top_vertices, -Vec3::sAxisX(), Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), sphere_support, level);
 			mCapsuleTop->mLODs.push_back({ CreateTriangleBatch(capsule_top_vertices, capsule_top_indices), distance });
 		}
 
@@ -546,7 +546,7 @@ void DebugRenderer::Initialize()
 			Array<uint32> capsule_mid_indices;
 			for (int q = 0; q < 4; ++q)
 			{
-				Float2 uv = (q & 1) == 0? Float2(0.25f, 0.25f) : Float2(0.25f, 0.75f);
+				Float2 uv = (q & 1) == 0 ? Float2(0.25f, 0.25f) : Float2(0.25f, 0.75f);
 
 				uint32 start_idx = (uint32)capsule_mid_vertices.size();
 
@@ -586,7 +586,7 @@ void DebugRenderer::Initialize()
 			Array<uint32> open_cone_indices;
 			for (int q = 0; q < 4; ++q)
 			{
-				Float2 uv = (q & 1) == 0? Float2(0.25f, 0.25f) : Float2(0.25f, 0.75f);
+				Float2 uv = (q & 1) == 0 ? Float2(0.25f, 0.25f) : Float2(0.25f, 0.75f);
 
 				uint32 start_idx = (uint32)open_cone_vertices.size();
 
@@ -627,15 +627,15 @@ void DebugRenderer::Initialize()
 	}
 }
 
-AABox DebugRenderer::sCalculateBounds(const Vertex *inVertices, int inVertexCount)
+AABox DebugRenderer::sCalculateBounds(const Vertex* inVertices, int inVertexCount)
 {
 	AABox bounds;
-	for (const Vertex *v = inVertices, *v_end = inVertices + inVertexCount; v < v_end; ++v)
+	for (const Vertex* v = inVertices, *v_end = inVertices + inVertexCount; v < v_end; ++v)
 		bounds.Encapsulate(Vec3(v->mPosition));
 	return bounds;
 }
 
-DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Float3 *inVertices, int inVertexCount, const IndexedTriangleNoMaterial *inTriangles, int inTriangleCount)
+DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Float3* inVertices, int inVertexCount, const IndexedTriangleNoMaterial* inTriangles, int inTriangleCount)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -654,7 +654,7 @@ DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Float3 *inVertices
 	// Calculate normals
 	for (int i = 0; i < inTriangleCount; ++i)
 	{
-		const IndexedTriangleNoMaterial &tri = inTriangles[i];
+		const IndexedTriangleNoMaterial& tri = inTriangles[i];
 
 		// Calculate normal of face
 		Vec3 vtx[3];
@@ -674,19 +674,19 @@ DebugRenderer::Batch DebugRenderer::CreateTriangleBatch(const Float3 *inVertices
 	return CreateTriangleBatch(&vertices[0], (int)vertices.size(), &inTriangles[0].mIdx[0], 3 * inTriangleCount);
 }
 
-DebugRenderer::Batch DebugRenderer::CreateTriangleBatchForConvex(SupportFunction inGetSupport, int inLevel, AABox *outBounds)
+DebugRenderer::Batch DebugRenderer::CreateTriangleBatchForConvex(SupportFunction inGetSupport, int inLevel, AABox* outBounds)
 {
 	JPH_PROFILE_FUNCTION();
 
 	Array<Vertex> vertices;
 	Array<uint32> indices;
-	Create8thSphere(indices, vertices,  Vec3::sAxisX(),  Vec3::sAxisY(),  Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices,  Vec3::sAxisY(), -Vec3::sAxisX(),  Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices, -Vec3::sAxisY(),  Vec3::sAxisX(),  Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices, -Vec3::sAxisX(), -Vec3::sAxisY(),  Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices,  Vec3::sAxisY(),  Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices, -Vec3::sAxisX(),  Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
-	Create8thSphere(indices, vertices,  Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, Vec3::sAxisX(), Vec3::sAxisY(), Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, Vec3::sAxisY(), -Vec3::sAxisX(), Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, -Vec3::sAxisY(), Vec3::sAxisX(), Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, -Vec3::sAxisX(), -Vec3::sAxisY(), Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, Vec3::sAxisY(), Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, -Vec3::sAxisX(), Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
+	Create8thSphere(indices, vertices, Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), Float2(0.25f, 0.25f), inGetSupport, inLevel);
 	Create8thSphere(indices, vertices, -Vec3::sAxisY(), -Vec3::sAxisX(), -Vec3::sAxisZ(), Float2(0.25f, 0.75f), inGetSupport, inLevel);
 
 	if (outBounds != nullptr)
@@ -707,7 +707,7 @@ DebugRenderer::GeometryRef DebugRenderer::CreateTriangleGeometryForConvex(Suppor
 
 		// Create triangle batch and only calculate bounds for highest LOD level
 		AABox bounds;
-		Batch batch = CreateTriangleBatchForConvex(inGetSupport, level, geometry == nullptr? &bounds : nullptr);
+		Batch batch = CreateTriangleBatchForConvex(inGetSupport, level, geometry == nullptr ? &bounds : nullptr);
 
 		// Construct geometry in the first iteration
 		if (geometry == nullptr)
@@ -720,7 +720,7 @@ DebugRenderer::GeometryRef DebugRenderer::CreateTriangleGeometryForConvex(Suppor
 	return geometry;
 }
 
-void DebugRenderer::DrawBox(const AABox &inBox, ColorArg inColor, ECastShadow inCastShadow, EDrawMode inDrawMode)
+void DebugRenderer::DrawBox(const AABox& inBox, ColorArg inColor, ECastShadow inCastShadow, EDrawMode inDrawMode)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -729,7 +729,7 @@ void DebugRenderer::DrawBox(const AABox &inBox, ColorArg inColor, ECastShadow in
 	DrawGeometry(m, inColor, mBox, ECullMode::CullBackFace, inCastShadow, inDrawMode);
 }
 
-void DebugRenderer::DrawBox(RMat44Arg inMatrix, const AABox &inBox, ColorArg inColor, ECastShadow inCastShadow, EDrawMode inDrawMode)
+void DebugRenderer::DrawBox(RMat44Arg inMatrix, const AABox& inBox, ColorArg inColor, ECastShadow inCastShadow, EDrawMode inDrawMode)
 {
 	JPH_PROFILE_FUNCTION();
 
@@ -807,25 +807,25 @@ void DebugRenderer::DrawOpenCone(RVec3Arg inTop, Vec3Arg inAxis, Vec3Arg inPerpe
 	}
 }
 
-DebugRenderer::Geometry *DebugRenderer::CreateSwingLimitGeometry(int inNumSegments, const Vec3 *inVertices)
+DebugRenderer::Geometry* DebugRenderer::CreateSwingLimitGeometry(int inNumSegments, const Vec3* inVertices)
 {
 	// Allocate space for vertices
 	int num_vertices = 2 * inNumSegments;
-	Vertex *vertices_start = (Vertex *)JPH_STACK_ALLOC(num_vertices * sizeof(Vertex));
-	Vertex *vertices = vertices_start;
+	Vertex* vertices_start = (Vertex*)JPH_STACK_ALLOC(num_vertices * sizeof(Vertex));
+	Vertex* vertices = vertices_start;
 
 	for (int i = 0; i < inNumSegments; ++i)
 	{
 		// Get output vertices
-		Vertex &top = *(vertices++);
-		Vertex &bottom = *(vertices++);
+		Vertex& top = *(vertices++);
+		Vertex& bottom = *(vertices++);
 
 		// Get local position
-		const Vec3 &pos = inVertices[i];
+		const Vec3& pos = inVertices[i];
 
 		// Get local normal
-		const Vec3 &prev_pos = inVertices[(i + inNumSegments - 1) % inNumSegments];
-		const Vec3 &next_pos = inVertices[(i + 1) % inNumSegments];
+		const Vec3& prev_pos = inVertices[(i + inNumSegments - 1) % inNumSegments];
+		const Vec3& next_pos = inVertices[(i + 1) % inNumSegments];
 		Vec3 normal = 0.5f * (next_pos.Cross(pos).NormalizedOr(Vec3::sZero()) + pos.Cross(prev_pos).NormalizedOr(Vec3::sZero()));
 
 		// Store top vertex
@@ -843,8 +843,8 @@ DebugRenderer::Geometry *DebugRenderer::CreateSwingLimitGeometry(int inNumSegmen
 
 	// Allocate space for indices
 	int num_indices = 3 * inNumSegments;
-	uint32 *indices_start = (uint32 *)JPH_STACK_ALLOC(num_indices * sizeof(uint32));
-	uint32 *indices = indices_start;
+	uint32* indices_start = (uint32*)JPH_STACK_ALLOC(num_indices * sizeof(uint32));
+	uint32* indices = indices_start;
 
 	// Calculate indices
 	for (int i = 0; i < inNumSegments; ++i)
@@ -873,8 +873,8 @@ void DebugRenderer::DrawSwingConeLimits(RMat44Arg inMatrix, float inSwingYHalfAn
 	JPH_ASSERT(inEdgeLength > 0.0f);
 
 	// Check cache
-	SwingConeLimits limits { inSwingYHalfAngle, inSwingZHalfAngle };
-	GeometryRef &geometry = mSwingConeLimits[limits];
+	SwingConeLimits limits{ inSwingYHalfAngle, inSwingZHalfAngle };
+	GeometryRef& geometry = mSwingConeLimits[limits];
 	if (geometry == nullptr)
 	{
 		SwingConeBatches::iterator it = mPrevSwingConeLimits.find(limits);
@@ -913,7 +913,7 @@ void DebugRenderer::DrawSwingConeLimits(RMat44Arg inMatrix, float inSwingYHalfAn
 
 					// Calculate the corresponding z value of the quaternion
 					float z_sq = e1_sq - e1_sq / e2_sq * Square(y);
-					z = z_sq <= 0.0f? 0.0f : Sqrt(z_sq);
+					z = z_sq <= 0.0f ? 0.0f : Sqrt(z_sq);
 				}
 				else
 				{
@@ -922,7 +922,7 @@ void DebugRenderer::DrawSwingConeLimits(RMat44Arg inMatrix, float inSwingYHalfAn
 
 					// Calculate the corresponding y value of the quaternion
 					float y_sq = e2_sq - e2_sq / e1_sq * Square(z);
-					y = y_sq <= 0.0f? 0.0f : Sqrt(y_sq);
+					y = y_sq <= 0.0f ? 0.0f : Sqrt(y_sq);
 				}
 
 				// If we're tracing the opposite side, flip the values
@@ -956,8 +956,8 @@ void DebugRenderer::DrawSwingPyramidLimits(RMat44Arg inMatrix, float inMinSwingY
 	JPH_ASSERT(inEdgeLength > 0.0f);
 
 	// Check cache
-	SwingPyramidLimits limits { inMinSwingYAngle, inMaxSwingYAngle, inMinSwingZAngle, inMaxSwingZAngle };
-	GeometryRef &geometry = mSwingPyramidLimits[limits];
+	SwingPyramidLimits limits{ inMinSwingYAngle, inMaxSwingYAngle, inMinSwingZAngle, inMaxSwingZAngle };
+	GeometryRef& geometry = mSwingPyramidLimits[limits];
 	if (geometry == nullptr)
 	{
 		SwingPyramidBatches::iterator it = mPrevSwingPyramidLimits.find(limits);
@@ -978,7 +978,7 @@ void DebugRenderer::DrawSwingPyramidLimits(RMat44Arg inMatrix, float inMinSwingY
 			float cos_hy = Cos(hy);
 			float cos_hz = Cos(hz);
 			return Quat(0, Sin(hy) * cos_hz, cos_hy * Sin(hz), cos_hy * cos_hz).Normalized().RotateAxisX();
-		};
+			};
 
 		// Calculate local space vertices for shape
 		Vec3 ls_vertices[num_segments];
@@ -1011,7 +1011,7 @@ void DebugRenderer::DrawPie(RVec3Arg inCenter, float inRadius, Vec3Arg inNormal,
 
 	// Pies have a unique batch based on the difference between min and max angle
 	float delta_angle = inMaxAngle - inMinAngle;
-	GeometryRef &geometry = mPieLimits[delta_angle];
+	GeometryRef& geometry = mPieLimits[delta_angle];
 	if (geometry == nullptr)
 	{
 		PieBatces::iterator it = mPrevPieLimits.find(delta_angle);
@@ -1027,11 +1027,11 @@ void DebugRenderer::DrawPie(RVec3Arg inCenter, float inRadius, Vec3Arg inNormal,
 
 		// Allocate space for vertices
 		int num_vertices = num_parts + 2;
-		Vertex *vertices_start = (Vertex *)JPH_STACK_ALLOC(num_vertices * sizeof(Vertex));
-		Vertex *vertices = vertices_start;
+		Vertex* vertices_start = (Vertex*)JPH_STACK_ALLOC(num_vertices * sizeof(Vertex));
+		Vertex* vertices = vertices_start;
 
 		// Center of circle
-		*vertices++ = { center, normal, { 0, 0 }, Color::sWhite };
+		*vertices++ = { center, normal,{ 0, 0 }, Color::sWhite };
 
 		// Outer edge of pie
 		for (int i = 0; i <= num_parts; ++i)
@@ -1039,13 +1039,13 @@ void DebugRenderer::DrawPie(RVec3Arg inCenter, float inRadius, Vec3Arg inNormal,
 			float angle = float(i) / float(num_parts) * delta_angle;
 
 			Float3 pos = { Cos(angle), 0, Sin(angle) };
-			*vertices++ = { pos, normal, { 0, 0 }, Color::sWhite };
+			*vertices++ = { pos, normal,{ 0, 0 }, Color::sWhite };
 		}
 
 		// Allocate space for indices
 		int num_indices = num_parts * 3;
-		uint32 *indices_start = (uint32 *)JPH_STACK_ALLOC(num_indices * sizeof(uint32));
-		uint32 *indices = indices_start;
+		uint32* indices_start = (uint32*)JPH_STACK_ALLOC(num_indices * sizeof(uint32));
+		uint32* indices = indices_start;
 
 		for (int i = 0; i < num_parts; ++i)
 		{
@@ -1066,9 +1066,9 @@ void DebugRenderer::DrawPie(RVec3Arg inCenter, float inRadius, Vec3Arg inNormal,
 
 void DebugRenderer::DrawTaperedCylinder(RMat44Arg inMatrix, float inTop, float inBottom, float inTopRadius, float inBottomRadius, ColorArg inColor, ECastShadow inCastShadow, EDrawMode inDrawMode)
 {
-	TaperedCylinder tapered_cylinder { inTop, inBottom, inTopRadius, inBottomRadius };
+	TaperedCylinder tapered_cylinder{ inTop, inBottom, inTopRadius, inBottomRadius };
 
-	GeometryRef &geometry = mTaperedCylinders[tapered_cylinder];
+	GeometryRef& geometry = mTaperedCylinders[tapered_cylinder];
 	if (geometry == nullptr)
 	{
 		TaperedCylinderBatces::iterator it = mPrevTaperedCylinders.find(tapered_cylinder);

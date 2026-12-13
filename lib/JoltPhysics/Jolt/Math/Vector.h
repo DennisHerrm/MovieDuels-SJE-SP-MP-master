@@ -13,10 +13,10 @@ class [[nodiscard]] Vector
 public:
 	/// Constructor
 	inline						Vector() = default;
-	inline						Vector(const Vector &) = default;
+	inline						Vector(const Vector&) = default;
 
 	/// Dimensions
-	inline uint					GetRows() const											{ return Rows; }
+	inline uint					GetRows() const { return Rows; }
 
 	/// Vector with all zeros
 	inline void					SetZero()
@@ -25,15 +25,15 @@ public:
 			mF32[r] = 0.0f;
 	}
 
-	inline static Vector		sZero()													{ Vector v; v.SetZero(); return v; }
+	inline static Vector		sZero() { Vector v; v.SetZero(); return v; }
 
 	/// Copy a (part) of another vector into this vector
 	template <class OtherVector>
-		void					CopyPart(const OtherVector &inV, uint inSourceRow, uint inNumRows, uint inDestRow)
-		{
-			for (uint r = 0; r < inNumRows; ++r)
-				mF32[inDestRow + r] = inV[inSourceRow + r];
-		}
+	void					CopyPart(const OtherVector& inV, uint inSourceRow, uint inNumRows, uint inDestRow)
+	{
+		for (uint r = 0; r < inNumRows; ++r)
+			mF32[inDestRow + r] = inV[inSourceRow + r];
+	}
 
 	/// Get float component by index
 	inline float				operator [] (uint inCoordinate) const
@@ -42,14 +42,14 @@ public:
 		return mF32[inCoordinate];
 	}
 
-	inline float &				operator [] (uint inCoordinate)
+	inline float& operator [] (uint inCoordinate)
 	{
 		JPH_ASSERT(inCoordinate < Rows);
 		return mF32[inCoordinate];
 	}
 
 	/// Comparison
-	inline bool					operator == (const Vector &inV2) const
+	inline bool					operator == (const Vector& inV2) const
 	{
 		for (uint r = 0; r < Rows; ++r)
 			if (mF32[r] != inV2.mF32[r])
@@ -57,7 +57,7 @@ public:
 		return true;
 	}
 
-	inline bool					operator != (const Vector &inV2) const
+	inline bool					operator != (const Vector& inV2) const
 	{
 		for (uint r = 0; r < Rows; ++r)
 			if (mF32[r] != inV2.mF32[r])
@@ -81,13 +81,13 @@ public:
 	}
 
 	/// Test if two vectors are close to each other
-	inline bool					IsClose(const Vector &inV2, float inMaxDistSq = 1.0e-12f) const
+	inline bool					IsClose(const Vector& inV2, float inMaxDistSq = 1.0e-12f) const
 	{
 		return (inV2 - *this).LengthSq() <= inMaxDistSq;
 	}
 
 	/// Assignment
-	inline Vector &				operator = (const Vector &) = default;
+	inline Vector& operator = (const Vector&) = default;
 
 	/// Multiply vector with float
 	inline Vector				operator * (const float inV2) const
@@ -98,7 +98,7 @@ public:
 		return v;
 	}
 
-	inline Vector &				operator *= (const float inV2)
+	inline Vector& operator *= (const float inV2)
 	{
 		for (uint r = 0; r < Rows; ++r)
 			mF32[r] *= inV2;
@@ -106,7 +106,7 @@ public:
 	}
 
 	/// Multiply vector with float
-	inline friend Vector		operator * (const float inV1, const Vector &inV2)
+	inline friend Vector		operator * (const float inV1, const Vector& inV2)
 	{
 		return inV2 * inV1;
 	}
@@ -120,7 +120,7 @@ public:
 		return v;
 	}
 
-	inline Vector &				operator /= (float inV2)
+	inline Vector& operator /= (float inV2)
 	{
 		for (uint r = 0; r < Rows; ++r)
 			mF32[r] /= inV2;
@@ -128,7 +128,7 @@ public:
 	}
 
 	/// Add two float vectors (component wise)
-	inline Vector				operator + (const Vector &inV2) const
+	inline Vector				operator + (const Vector& inV2) const
 	{
 		Vector v;
 		for (uint r = 0; r < Rows; ++r)
@@ -136,7 +136,7 @@ public:
 		return v;
 	}
 
-	inline Vector &				operator += (const Vector &inV2)
+	inline Vector& operator += (const Vector& inV2)
 	{
 		for (uint r = 0; r < Rows; ++r)
 			mF32[r] += inV2.mF32[r];
@@ -153,7 +153,7 @@ public:
 	}
 
 	/// Subtract two float vectors (component wise)
-	inline Vector				operator - (const Vector &inV2) const
+	inline Vector				operator - (const Vector& inV2) const
 	{
 		Vector v;
 		for (uint r = 0; r < Rows; ++r)
@@ -161,7 +161,7 @@ public:
 		return v;
 	}
 
-	inline Vector &				operator -= (const Vector &inV2)
+	inline Vector& operator -= (const Vector& inV2)
 	{
 		for (uint r = 0; r < Rows; ++r)
 			mF32[r] -= inV2.mF32[r];
@@ -169,7 +169,7 @@ public:
 	}
 
 	/// Dot product
-	inline float				Dot(const Vector &inV2) const
+	inline float				Dot(const Vector& inV2) const
 	{
 		float dot = 0.0f;
 		for (uint r = 0; r < Rows; ++r)
@@ -202,7 +202,7 @@ public:
 	}
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, const Vector &inV)
+	friend ostream& operator << (ostream& inStream, const Vector& inV)
 	{
 		inStream << "[";
 		for (uint i = 0; i < Rows - 1; ++i)

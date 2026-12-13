@@ -11,7 +11,7 @@ JPH_NAMESPACE_BEGIN
 /// Clip inPolygonToClip against the positive halfspace of plane defined by inPlaneOrigin and inPlaneNormal.
 /// inPlaneNormal does not need to be normalized.
 template <class VERTEX_ARRAY>
-void ClipPolyVsPlane(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inPlaneOrigin, Vec3Arg inPlaneNormal, VERTEX_ARRAY &outClippedPolygon)
+void ClipPolyVsPlane(const VERTEX_ARRAY& inPolygonToClip, Vec3Arg inPlaneOrigin, Vec3Arg inPlaneNormal, VERTEX_ARRAY& outClippedPolygon)
 {
 	JPH_ASSERT(inPolygonToClip.size() >= 2);
 	JPH_ASSERT(outClippedPolygon.empty());
@@ -59,7 +59,7 @@ void ClipPolyVsPlane(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inPlaneOrigin,
 /// @param inPolygonToClip is the polygon that is clipped
 /// @param outClippedPolygon will contain clipped polygon when function returns
 template <class VERTEX_ARRAY>
-void ClipPolyVsPoly(const VERTEX_ARRAY &inPolygonToClip, const VERTEX_ARRAY &inClippingPolygon, Vec3Arg inClippingPolygonNormal, VERTEX_ARRAY &outClippedPolygon)
+void ClipPolyVsPoly(const VERTEX_ARRAY& inPolygonToClip, const VERTEX_ARRAY& inClippingPolygon, Vec3Arg inClippingPolygonNormal, VERTEX_ARRAY& outClippedPolygon)
 {
 	JPH_ASSERT(inPolygonToClip.size() >= 2);
 	JPH_ASSERT(inClippingPolygon.size() >= 3);
@@ -75,9 +75,9 @@ void ClipPolyVsPoly(const VERTEX_ARRAY &inPolygonToClip, const VERTEX_ARRAY &inC
 		Vec3 clip_normal = inClippingPolygonNormal.Cross(clip_e2 - clip_e1); // Pointing inward to the clipping polygon
 
 		// Get source and target polygon
-		const VERTEX_ARRAY &src_polygon = (i == 0)? inPolygonToClip : tmp_vertices[tmp_vertices_idx];
+		const VERTEX_ARRAY& src_polygon = (i == 0) ? inPolygonToClip : tmp_vertices[tmp_vertices_idx];
 		tmp_vertices_idx ^= 1;
-		VERTEX_ARRAY &tgt_polygon = (i == inClippingPolygon.size() - 1)? outClippedPolygon : tmp_vertices[tmp_vertices_idx];
+		VERTEX_ARRAY& tgt_polygon = (i == inClippingPolygon.size() - 1) ? outClippedPolygon : tmp_vertices[tmp_vertices_idx];
 		tgt_polygon.clear();
 
 		// Clip against the edge
@@ -95,7 +95,7 @@ void ClipPolyVsPoly(const VERTEX_ARRAY &inPolygonToClip, const VERTEX_ARRAY &inC
 /// Clip inPolygonToClip against an edge, the edge is projected on inPolygonToClip using inClippingEdgeNormal.
 /// The positive half space (the side on the edge in the direction of inClippingEdgeNormal) is cut away.
 template <class VERTEX_ARRAY>
-void ClipPolyVsEdge(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inEdgeVertex1, Vec3Arg inEdgeVertex2, Vec3Arg inClippingEdgeNormal, VERTEX_ARRAY &outClippedPolygon)
+void ClipPolyVsEdge(const VERTEX_ARRAY& inPolygonToClip, Vec3Arg inEdgeVertex1, Vec3Arg inEdgeVertex2, Vec3Arg inClippingEdgeNormal, VERTEX_ARRAY& outClippedPolygon)
 {
 	JPH_ASSERT(inPolygonToClip.size() >= 3);
 	JPH_ASSERT(outClippedPolygon.empty());
@@ -131,7 +131,7 @@ void ClipPolyVsEdge(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inEdgeVertex1, 
 			// Solve: (inEdgeVertex1 - X) . edge_normal = 0 and X = e1 + t * (e2 - e1) for X
 			Vec3 e12 = e2 - e1;
 			float denom = e12.Dot(edge_normal);
-			Vec3 clipped_point = denom != 0.0f? e1 + (prev_num / denom) * e12 : e1;
+			Vec3 clipped_point = denom != 0.0f ? e1 + (prev_num / denom) * e12 : e1;
 
 			// Project point on line segment v1, v2 so see if it falls outside if the edge
 			float projection = (clipped_point - v1).Dot(v12);
@@ -153,7 +153,7 @@ void ClipPolyVsEdge(const VERTEX_ARRAY &inPolygonToClip, Vec3Arg inEdgeVertex1, 
 /// Clip polygon vs axis aligned box, inPolygonToClip is assume to be in counter clockwise order.
 /// Output will be stored in outClippedPolygon. Everything inside inAABox will be kept.
 template <class VERTEX_ARRAY>
-void ClipPolyVsAABox(const VERTEX_ARRAY &inPolygonToClip, const AABox &inAABox, VERTEX_ARRAY &outClippedPolygon)
+void ClipPolyVsAABox(const VERTEX_ARRAY& inPolygonToClip, const AABox& inAABox, VERTEX_ARRAY& outClippedPolygon)
 {
 	JPH_ASSERT(inPolygonToClip.size() >= 2);
 
@@ -177,9 +177,9 @@ void ClipPolyVsAABox(const VERTEX_ARRAY &inPolygonToClip, const AABox &inAABox, 
 			}
 
 			// Get source and target polygon
-			const VERTEX_ARRAY &src_polygon = tmp_vertices_idx == 0? inPolygonToClip : tmp_vertices[tmp_vertices_idx & 1];
+			const VERTEX_ARRAY& src_polygon = tmp_vertices_idx == 0 ? inPolygonToClip : tmp_vertices[tmp_vertices_idx & 1];
 			tmp_vertices_idx++;
-			VERTEX_ARRAY &tgt_polygon = tmp_vertices_idx == 6? outClippedPolygon : tmp_vertices[tmp_vertices_idx & 1];
+			VERTEX_ARRAY& tgt_polygon = tmp_vertices_idx == 6 ? outClippedPolygon : tmp_vertices[tmp_vertices_idx & 1];
 			tgt_polygon.clear();
 
 			// Clip against the edge

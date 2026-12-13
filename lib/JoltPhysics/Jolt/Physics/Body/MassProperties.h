@@ -18,12 +18,12 @@ class JPH_EXPORT MassProperties
 
 public:
 	/// Test if two MassProperties are equal
-	bool					operator == (const MassProperties &inRHS) const
+	bool					operator == (const MassProperties& inRHS) const
 	{
 		return mMass == inRHS.mMass && mInertia == inRHS.mInertia;
 	}
 
-	bool					operator != (const MassProperties &inRHS) const
+	bool					operator != (const MassProperties& inRHS) const
 	{
 		return !(*this == inRHS);
 	}
@@ -33,7 +33,7 @@ public:
 	/// @param outRotation The rotation matrix R
 	/// @param outDiagonal The diagonal of the diagonal matrix D
 	/// @return True if successful, false if failed
-	bool					DecomposePrincipalMomentsOfInertia(Mat44 &outRotation, Vec3 &outDiagonal) const;
+	bool					DecomposePrincipalMomentsOfInertia(Mat44& outRotation, Vec3& outDiagonal) const;
 
 	/// Set the mass and inertia of a box with edge size inBoxSize and density inDensity
 	void					SetMassAndInertiaOfSolidBox(Vec3Arg inBoxSize, float inDensity);
@@ -54,10 +54,10 @@ public:
 	void					Scale(Vec3Arg inScale);
 
 	/// Saves the state of this object in binary form to inStream.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restore the state of this object from inStream.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	/// Mass of the shape (kg)
 	float					mMass = 0.0f;

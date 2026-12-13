@@ -19,7 +19,7 @@ class BroadPhaseLayerInterfaceMask : public BroadPhaseLayerInterface
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	explicit				BroadPhaseLayerInterfaceMask(uint inNumBroadPhaseLayers)
+		explicit				BroadPhaseLayerInterfaceMask(uint inNumBroadPhaseLayers)
 	{
 		JPH_ASSERT(inNumBroadPhaseLayers > 0);
 		mMapping.resize(inNumBroadPhaseLayers);
@@ -33,7 +33,7 @@ public:
 	void					ConfigureLayer(BroadPhaseLayer inBroadPhaseLayer, uint32 inGroupsToInclude, uint32 inGroupsToExclude)
 	{
 		JPH_ASSERT((BroadPhaseLayer::Type)inBroadPhaseLayer < (uint)mMapping.size());
-		Mapping &m = mMapping[(BroadPhaseLayer::Type)inBroadPhaseLayer];
+		Mapping& m = mMapping[(BroadPhaseLayer::Type)inBroadPhaseLayer];
 		m.mGroupsToInclude = inGroupsToInclude;
 		m.mGroupsToExclude = inGroupsToExclude;
 	}
@@ -47,7 +47,7 @@ public:
 	{
 		// Try to find the first broadphase layer that matches
 		uint32 group = ObjectLayerPairFilterMask::sGetGroup(inLayer);
-		for (const Mapping &m : mMapping)
+		for (const Mapping& m : mMapping)
 			if ((group & m.mGroupsToInclude) != 0 && (group & m.mGroupsToExclude) == 0)
 				return BroadPhaseLayer(BroadPhaseLayer::Type(&m - mMapping.data()));
 
@@ -59,18 +59,18 @@ public:
 	inline bool				ShouldCollide(ObjectLayer inLayer1, BroadPhaseLayer inLayer2) const
 	{
 		uint32 mask = ObjectLayerPairFilterMask::sGetMask(inLayer1);
-		const Mapping &m = mMapping[(BroadPhaseLayer::Type)inLayer2];
+		const Mapping& m = mMapping[(BroadPhaseLayer::Type)inLayer2];
 		return &m == &mMapping.back() // Last layer may collide with anything
 			|| (m.mGroupsToInclude & mask) != 0; // Mask allows it to collide with objects that could reside in this layer
 	}
 
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	void					SetBroadPhaseLayerName(BroadPhaseLayer inLayer, const char *inName)
+	void					SetBroadPhaseLayerName(BroadPhaseLayer inLayer, const char* inName)
 	{
 		mBroadPhaseLayerNames[(BroadPhaseLayer::Type)inLayer] = inName;
 	}
 
-	virtual const char *	GetBroadPhaseLayerName(BroadPhaseLayer inLayer) const override
+	virtual const char* GetBroadPhaseLayerName(BroadPhaseLayer inLayer) const override
 	{
 		return mBroadPhaseLayerNames[(BroadPhaseLayer::Type)inLayer];
 	}
@@ -85,7 +85,7 @@ private:
 	Array<Mapping>			mMapping;
 
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	Array<const char *>		mBroadPhaseLayerNames;
+	Array<const char*>		mBroadPhaseLayerNames;
 #endif // JPH_EXTERNAL_PROFILE || JPH_PROFILE_ENABLED
 };
 

@@ -210,13 +210,13 @@ namespace
 		const double turn = area > 0.0 ? 1.0 : -1.0;
 		std::vector<int> left(loop);
 		auto cross = [&](const int a, const int b, const int c)
-		{
-			const float* p = corners[a].p;
-			const float* q = corners[b].p;
-			const float* r = corners[c].p;
-			return (static_cast<double>(q[0]) - p[0]) * (static_cast<double>(r[1]) - p[1])
-				- (static_cast<double>(q[1]) - p[1]) * (static_cast<double>(r[0]) - p[0]);
-		};
+			{
+				const float* p = corners[a].p;
+				const float* q = corners[b].p;
+				const float* r = corners[c].p;
+				return (static_cast<double>(q[0]) - p[0]) * (static_cast<double>(r[1]) - p[1])
+					- (static_cast<double>(q[1]) - p[1]) * (static_cast<double>(r[0]) - p[0]);
+			};
 		while (left.size() > 3)
 		{
 			const int m = static_cast<int>(left.size());
@@ -285,547 +285,545 @@ namespace
 }
 
 extern "C" {
-
-int MDM_ClosedName(const char* model, char* out, const int size)
-{
-	const size_t dir = strlen(MDM_CLOSED_DIR);
-	if (!model || !out || size <= 0)
+	int MDM_ClosedName(const char* model, char* out, const int size)
 	{
-		return 0;
-	}
-	const size_t len = strlen(model);
-	if (len < 12 || len + dir - 7 >= static_cast<size_t>(size) || !StartsNoCase(model, "models/")
-		|| StartsNoCase(model, MDM_CLOSED_DIR) || !StartsNoCase(model + len - 4, ".md3"))
-	{
-		return 0;
-	}
-	snprintf(out, size, "%s%s", MDM_CLOSED_DIR, model + 7);
-	for (char* c = out; *c; c++)
-	{
-		*c = *c == '\\' ? '/' : *c;
-	}
-	return 1;
-}
-
-int MDM_OpenName(const char* name, char* out, const int size)
-{
-	const size_t dir = strlen(MDM_CLOSED_DIR);
-	if (!name || !out || size <= 0 || !StartsNoCase(name, MDM_CLOSED_DIR) || strlen(name) - dir + 7 >= static_cast<size_t>(size))
-	{
-		return 0;
-	}
-	snprintf(out, size, "models/%s", name + dir);
-	return 1;
-}
-
-int MDM_Close(const unsigned char* in, const int len, const unsigned char** out, int* caps)
-{
-	if (caps)
-	{
-		*caps = 0;
-	}
-	if (!out)
-	{
-		return 0;
-	}
-	*out = in;
-	if (!in || len < HEADER_SIZE || memcmp(in, "IDP3", 4) != 0 || GetInt(in + 4) != MD3_VERSION)
-	{
-		return len > 0 ? len : 0;
-	}
-	const int frames = GetInt(in + 76);
-	const int num_surfaces = GetInt(in + 84);
-	const int ofs_surfaces = GetInt(in + 100);
-	const int ofs_end = GetInt(in + 104);
-	if (frames < 1 || num_surfaces < 1 || num_surfaces >= SURFACES_MOST || ofs_surfaces < HEADER_SIZE || ofs_end > len)
-	{
-		return len;
+		const size_t dir = strlen(MDM_CLOSED_DIR);
+		if (!model || !out || size <= 0)
+		{
+			return 0;
+		}
+		const size_t len = strlen(model);
+		if (len < 12 || len + dir - 7 >= static_cast<size_t>(size) || !StartsNoCase(model, "models/")
+			|| StartsNoCase(model, MDM_CLOSED_DIR) || !StartsNoCase(model + len - 4, ".md3"))
+		{
+			return 0;
+		}
+		snprintf(out, size, "%s%s", MDM_CLOSED_DIR, model + 7);
+		for (char* c = out; *c; c++)
+		{
+			*c = *c == '\\' ? '/' : *c;
+		}
+		return 1;
 	}
 
-	// its surfaces, one after the other up to its end
-	std::vector<Surface> surfaces;
-	int at = ofs_surfaces;
-	for (int i = 0; i < num_surfaces; i++)
+	int MDM_OpenName(const char* name, char* out, const int size)
 	{
-		if (at < 0 || at + SURFACE_HEADER_SIZE > ofs_end || memcmp(in + at, "IDP3", 4) != 0)
+		const size_t dir = strlen(MDM_CLOSED_DIR);
+		if (!name || !out || size <= 0 || !StartsNoCase(name, MDM_CLOSED_DIR) || strlen(name) - dir + 7 >= static_cast<size_t>(size))
+		{
+			return 0;
+		}
+		snprintf(out, size, "models/%s", name + dir);
+		return 1;
+	}
+
+	int MDM_Close(const unsigned char* in, const int len, const unsigned char** out, int* caps)
+	{
+		if (caps)
+		{
+			*caps = 0;
+		}
+		if (!out)
+		{
+			return 0;
+		}
+		*out = in;
+		if (!in || len < HEADER_SIZE || memcmp(in, "IDP3", 4) != 0 || GetInt(in + 4) != MD3_VERSION)
+		{
+			return len > 0 ? len : 0;
+		}
+		const int frames = GetInt(in + 76);
+		const int num_surfaces = GetInt(in + 84);
+		const int ofs_surfaces = GetInt(in + 100);
+		const int ofs_end = GetInt(in + 104);
+		if (frames < 1 || num_surfaces < 1 || num_surfaces >= SURFACES_MOST || ofs_surfaces < HEADER_SIZE || ofs_end > len)
 		{
 			return len;
 		}
-		Surface s = {};
-		s.at = at;
-		s.frames = GetInt(in + at + 72);
-		const int shaders = GetInt(in + at + 76);
-		s.verts = GetInt(in + at + 80);
-		s.tris = GetInt(in + at + 84);
-		s.ofsTris = GetInt(in + at + 88);
-		s.ofsShaders = GetInt(in + at + 92);
-		s.ofsSt = GetInt(in + at + 96);
-		s.ofsXyz = GetInt(in + at + 100);
-		s.ofsEnd = GetInt(in + at + 104);
-		if (s.frames != frames || s.verts < 0 || s.tris < 0 || shaders < 1 || s.ofsEnd <= 0 || at + s.ofsEnd > ofs_end
-			|| s.ofsTris + static_cast<long long>(s.tris) * 12 > s.ofsEnd || s.ofsSt + static_cast<long long>(s.verts) * 8 > s.ofsEnd
-			|| s.ofsXyz + static_cast<long long>(s.verts) * 8 * frames > s.ofsEnd || s.ofsShaders + SHADER_SIZE > s.ofsEnd)
-		{
-			return len;
-		}
-		memcpy(s.shader, in + at + s.ofsShaders, 64);
-		s.shader[63] = 0;
-		surfaces.push_back(s);
-		at += s.ofsEnd;
-	}
-	if (at != ofs_end)
-	{
-		return len; // (something after them: not a model this writes on)
-	}
 
-	// the places of the model: points of all surfaces at the same place are one corner (their places are whole numbers)
-	std::vector<Corner> corners;
-	std::map<uint64_t, int> corner_at;
-	std::vector<std::vector<int>> corner_of(surfaces.size());
-	for (size_t s = 0; s < surfaces.size(); s++)
-	{
-		corner_of[s].resize(surfaces[s].verts);
-		for (int v = 0; v < surfaces[s].verts; v++)
+		// its surfaces, one after the other up to its end
+		std::vector<Surface> surfaces;
+		int at = ofs_surfaces;
+		for (int i = 0; i < num_surfaces; i++)
 		{
-			const unsigned char* xyz = XyzOf(in, surfaces[s], 0, v);
-			const uint64_t key = static_cast<uint64_t>(static_cast<uint16_t>(GetShort(xyz))) << 32
-				| static_cast<uint64_t>(static_cast<uint16_t>(GetShort(xyz + 2))) << 16 | static_cast<uint16_t>(GetShort(xyz + 4));
-			const auto found = corner_at.find(key);
-			if (found != corner_at.end())
+			if (at < 0 || at + SURFACE_HEADER_SIZE > ofs_end || memcmp(in + at, "IDP3", 4) != 0)
 			{
-				corner_of[s][v] = found->second;
-				continue;
+				return len;
 			}
-			Corner c = {};
-			for (int k = 0; k < 3; k++)
+			Surface s = {};
+			s.at = at;
+			s.frames = GetInt(in + at + 72);
+			const int shaders = GetInt(in + at + 76);
+			s.verts = GetInt(in + at + 80);
+			s.tris = GetInt(in + at + 84);
+			s.ofsTris = GetInt(in + at + 88);
+			s.ofsShaders = GetInt(in + at + 92);
+			s.ofsSt = GetInt(in + at + 96);
+			s.ofsXyz = GetInt(in + at + 100);
+			s.ofsEnd = GetInt(in + at + 104);
+			if (s.frames != frames || s.verts < 0 || s.tris < 0 || shaders < 1 || s.ofsEnd <= 0 || at + s.ofsEnd > ofs_end
+				|| s.ofsTris + static_cast<long long>(s.tris) * 12 > s.ofsEnd || s.ofsSt + static_cast<long long>(s.verts) * 8 > s.ofsEnd
+				|| s.ofsXyz + static_cast<long long>(s.verts) * 8 * frames > s.ofsEnd || s.ofsShaders + SHADER_SIZE > s.ofsEnd)
 			{
-				c.p[k] = GetShort(xyz + 2 * k) / 64.0f;
+				return len;
 			}
-			c.surface = static_cast<int>(s);
-			c.vert = v;
-			corner_of[s][v] = static_cast<int>(corners.size());
-			corner_at[key] = static_cast<int>(corners.size());
-			corners.push_back(c);
+			memcpy(s.shader, in + at + s.ofsShaders, 64);
+			s.shader[63] = 0;
+			surfaces.push_back(s);
+			at += s.ofsEnd;
 		}
-	}
+		if (at != ofs_end)
+		{
+			return len; // (something after them: not a model this writes on)
+		}
 
-	// the triangles, and which way round they go seen from outside (by the normals the model has)
-	std::vector<Triangle> triangles;
-	int along = 0, against = 0;
-	for (size_t s = 0; s < surfaces.size(); s++)
-	{
-		const Surface& surf = surfaces[s];
-		for (int t = 0; t < surf.tris; t++)
+		// the places of the model: points of all surfaces at the same place are one corner (their places are whole numbers)
+		std::vector<Corner> corners;
+		std::map<uint64_t, int> corner_at;
+		std::vector<std::vector<int>> corner_of(surfaces.size());
+		for (size_t s = 0; s < surfaces.size(); s++)
 		{
-			Triangle tri = {};
-			tri.surface = static_cast<int>(s);
-			bool ok = true;
-			for (int k = 0; k < 3; k++)
+			corner_of[s].resize(surfaces[s].verts);
+			for (int v = 0; v < surfaces[s].verts; v++)
 			{
-				tri.vert[k] = GetInt(in + surf.at + surf.ofsTris + t * 12 + k * 4);
-				ok = ok && tri.vert[k] >= 0 && tri.vert[k] < surf.verts;
-				tri.corner[k] = ok ? corner_of[s][tri.vert[k]] : -1;
-			}
-			if (!ok || tri.corner[0] == tri.corner[1] || tri.corner[1] == tri.corner[2] || tri.corner[0] == tri.corner[2])
-			{
-				continue;
-			}
-			const float* a = corners[tri.corner[0]].p;
-			const float* b = corners[tri.corner[1]].p;
-			const float* c = corners[tri.corner[2]].p;
-			const float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
-			const float w[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
-			const float g[3] = { u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0] };
-			float n[3] = {};
-			for (int k = 0; k < 3; k++)
-			{
-				float vn[3];
-				UnpackNormal(GetShort(XyzOf(in, surf, 0, tri.vert[k]) + 6), vn);
-				n[0] += vn[0];
-				n[1] += vn[1];
-				n[2] += vn[2];
-			}
-			const float dot = g[0] * n[0] + g[1] * n[1] + g[2] * n[2];
-			along += dot > 0.0f ? 1 : 0;
-			against += dot < 0.0f ? 1 : 0;
-			triangles.push_back(tri);
-		}
-	}
-	if (along + against < 4 || (along > against ? against : along) * 10 > (along + against) * 3)
-	{
-		return len; // (its normals do not say which side is out)
-	}
-	const float outward = along > against ? 1.0f : -1.0f; // (b - a) x (c - a) times this points out
-
-	// the sides of the triangles that have no other triangle going the other way along them: the edges of its holes
-	std::map<uint64_t, int> sides;
-	std::vector<Edge> edges;
-	for (size_t t = 0; t < triangles.size(); t++)
-	{
-		for (int k = 0; k < 3; k++)
-		{
-			Edge e = { triangles[t].corner[k], triangles[t].corner[(k + 1) % 3], static_cast<int>(t) };
-			sides[static_cast<uint64_t>(e.from) << 32 | static_cast<uint32_t>(e.to)] = static_cast<int>(edges.size());
-			edges.push_back(e);
-		}
-	}
-	// a hole's surface goes round it the other way: from each edge's end back to its start
-	std::vector<Edge> rim;
-	std::vector<std::vector<int>> leaving(corners.size());
-	for (const Edge& e : edges)
-	{
-		if (sides.find(static_cast<uint64_t>(e.to) << 32 | static_cast<uint32_t>(e.from)) == sides.end())
-		{
-			leaving[e.to].push_back(static_cast<int>(rim.size()));
-			rim.push_back({ e.to, e.from, e.tri });
-		}
-	}
-	if (rim.empty())
-	{
-		return len;
-	}
-
-	// the pieces of the model's top: triangles facing up that hang together by their points (one texture's piece each);
-	// those whose texture lies on them as a plane
-	std::vector<TopPiece> tops;
-	{
-		std::vector<int> up; // triangles
-		std::vector<float> up_area;
-		for (size_t t = 0; t < triangles.size(); t++)
-		{
-			const float* a = corners[triangles[t].corner[0]].p;
-			const float* b = corners[triangles[t].corner[1]].p;
-			const float* c = corners[triangles[t].corner[2]].p;
-			const float gx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
-			const float gy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-			const float gz = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * outward;
-			const float length = sqrtf(gx * gx + gy * gy + gz * gz);
-			if (length > 0.0f && gz >= TOP_UP * length)
-			{
-				up.push_back(static_cast<int>(t));
-				up_area.push_back(0.5f * length);
-			}
-		}
-		// (together: two that share a point of their surface - the same place and the same place in the texture)
-		std::vector<int> group(up.size());
-		for (size_t i = 0; i < up.size(); i++)
-		{
-			group[i] = static_cast<int>(i);
-		}
-		std::function<int(int)> root = [&](const int i) { return group[i] == i ? i : group[i] = root(group[i]); };
-		std::map<uint64_t, int> first_at;
-		for (size_t i = 0; i < up.size(); i++)
-		{
-			const Triangle& tri = triangles[up[i]];
-			for (const int v : tri.vert)
-			{
-				const uint64_t key = static_cast<uint64_t>(tri.surface) << 32 | static_cast<uint32_t>(v);
-				const auto had = first_at.find(key);
-				if (had == first_at.end())
+				const unsigned char* xyz = XyzOf(in, surfaces[s], 0, v);
+				const uint64_t key = static_cast<uint64_t>(static_cast<uint16_t>(GetShort(xyz))) << 32
+					| static_cast<uint64_t>(static_cast<uint16_t>(GetShort(xyz + 2))) << 16 | static_cast<uint16_t>(GetShort(xyz + 4));
+				const auto found = corner_at.find(key);
+				if (found != corner_at.end())
 				{
-					first_at[key] = static_cast<int>(i);
+					corner_of[s][v] = found->second;
+					continue;
 				}
-				else
+				Corner c = {};
+				for (int k = 0; k < 3; k++)
 				{
-					group[root(static_cast<int>(i))] = root(had->second);
+					c.p[k] = GetShort(xyz + 2 * k) / 64.0f;
 				}
+				c.surface = static_cast<int>(s);
+				c.vert = v;
+				corner_of[s][v] = static_cast<int>(corners.size());
+				corner_at[key] = static_cast<int>(corners.size());
+				corners.push_back(c);
 			}
 		}
-		std::map<int, std::vector<int>> pieces;
-		for (size_t i = 0; i < up.size(); i++)
-		{
-			pieces[root(static_cast<int>(i))].push_back(static_cast<int>(i));
-		}
-		for (const auto& piece : pieces)
-		{
-			TopPiece top = {};
-			top.surface = triangles[up[piece.second[0]]].surface;
-			top.lo[0] = top.lo[1] = 1.0e9f;
-			top.hi[0] = top.hi[1] = -1.0e9f;
-			std::vector<float> xs, ys, ss, ts;
-			std::map<int, char> taken;
-			for (const int i : piece.second)
-			{
-				const Triangle& tri = triangles[up[i]];
-				top.area += up_area[i];
-				for (const int v : tri.vert)
-				{
-					if (taken[v])
-					{
-						continue;
-					}
-					taken[v] = 1;
-					const float* p = corners[corner_of[tri.surface][v]].p;
-					xs.push_back(p[0]);
-					ys.push_back(p[1]);
-					const unsigned char* st = in + surfaces[tri.surface].at + surfaces[tri.surface].ofsSt + v * 8;
-					ss.push_back(GetFloat(st));
-					ts.push_back(GetFloat(st + 4));
-					for (int k = 0; k < 2; k++)
-					{
-						top.lo[k] = p[k] < top.lo[k] ? p[k] : top.lo[k];
-						top.hi[k] = p[k] > top.hi[k] ? p[k] : top.hi[k];
-					}
-				}
-			}
-			if (xs.size() < 3 || top.hi[0] - top.lo[0] < 1.0f || top.hi[1] - top.lo[1] < 1.0f || !FitPlane(xs, ys, ss, top.s)
-				|| !FitPlane(xs, ys, ts, top.t))
-			{
-				continue;
-			}
-			bool fits = true;
-			for (size_t i = 0; i < xs.size() && fits; i++)
-			{
-				fits = fabsf(top.s[0] * xs[i] + top.s[1] * ys[i] + top.s[2] - ss[i]) <= TOP_FIT
-					&& fabsf(top.t[0] * xs[i] + top.t[1] * ys[i] + top.t[2] - ts[i]) <= TOP_FIT;
-			}
-			if (fits)
-			{
-				tops.push_back(top);
-			}
-		}
-	}
 
-	// the holes: round their edges, those level and looking down made surfaces
-	std::vector<Cap> found;
-	std::vector<char> used(rim.size(), 0);
-	for (size_t first = 0; first < rim.size(); first++)
-	{
-		if (used[first])
+		// the triangles, and which way round they go seen from outside (by the normals the model has)
+		std::vector<Triangle> triangles;
+		int along = 0, against = 0;
+		for (size_t s = 0; s < surfaces.size(); s++)
 		{
-			continue;
-		}
-		used[first] = 1;
-		std::vector<int> loop(1, rim[first].from);
-		std::vector<int> loop_edges(1, static_cast<int>(first));
-		int now = rim[first].to;
-		bool closed = true;
-		while (now != rim[first].from)
-		{
-			int next = -1;
-			for (const int e : leaving[now])
+			const Surface& surf = surfaces[s];
+			for (int t = 0; t < surf.tris; t++)
 			{
-				if (!used[e])
+				Triangle tri = {};
+				tri.surface = static_cast<int>(s);
+				bool ok = true;
+				for (int k = 0; k < 3; k++)
 				{
-					next = e;
-					break;
+					tri.vert[k] = GetInt(in + surf.at + surf.ofsTris + t * 12 + k * 4);
+					ok = ok && tri.vert[k] >= 0 && tri.vert[k] < surf.verts;
+					tri.corner[k] = ok ? corner_of[s][tri.vert[k]] : -1;
 				}
-			}
-			if (next < 0 || static_cast<int>(loop.size()) >= LOOP_MOST)
-			{
-				closed = false;
-				break;
-			}
-			used[next] = 1;
-			loop.push_back(now);
-			loop_edges.push_back(next);
-			now = rim[next].to;
-		}
-		if (!closed || loop.size() < 3)
-		{
-			continue;
-		}
-		std::vector<int> seen(loop);
-		std::sort(seen.begin(), seen.end());
-		if (std::adjacent_find(seen.begin(), seen.end()) != seen.end())
-		{
-			continue; // (it goes through a point twice)
-		}
-		// which way it faces (from the way round it goes), how level it is, how big
-		float n[3] = {}, lo[3] = { 1.0e9f, 1.0e9f, 1.0e9f }, hi[3] = { -1.0e9f, -1.0e9f, -1.0e9f };
-		for (size_t i = 0; i < loop.size(); i++)
-		{
-			const float* a = corners[loop[i]].p;
-			const float* b = corners[loop[(i + 1) % loop.size()]].p;
-			n[0] += (a[1] - b[1]) * (a[2] + b[2]);
-			n[1] += (a[2] - b[2]) * (a[0] + b[0]);
-			n[2] += (a[0] - b[0]) * (a[1] + b[1]);
-			for (int k = 0; k < 3; k++)
-			{
-				lo[k] = a[k] < lo[k] ? a[k] : lo[k];
-				hi[k] = a[k] > hi[k] ? a[k] : hi[k];
-			}
-		}
-		// (Newell's sum is twice the area along (b - a) x (c - a) of a loop going round as a, b, c)
-		for (float& k : n)
-		{
-			k *= outward;
-		}
-		const float twice_area = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-		const float width = sqrtf((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]));
-		if (twice_area < 2.0f * CAP_LEAST || n[2] > -FACING_DOWN * twice_area
-			|| hi[2] - lo[2] > (LEVEL_SLACK > 0.03f * width ? LEVEL_SLACK : 0.03f * width))
-		{
-			continue;
-		}
-		Cap cap = {};
-		if (!Triangulate(corners, loop, cap.tris))
-		{
-			continue;
-		}
-		for (int& k : cap.tris)
-		{
-			k = static_cast<int>(std::find(loop.begin(), loop.end(), k) - loop.begin());
-		}
-		cap.points = loop;
-		for (int k = 0; k < 3; k++)
-		{
-			cap.normal[k] = n[k] / twice_area;
-		}
-		// its texture: the biggest piece of the top that is no smaller than a fifth of it, stretched over it (a crate's lid
-		// on its bottom); else that of the surface most of its edge is of, at one spot of the triangle by its edge
-		int best = -1;
-		const float cap_box = (hi[0] - lo[0]) * (hi[1] - lo[1]);
-		for (size_t t = 0; t < tops.size(); t++)
-		{
-			const float top_box = (tops[t].hi[0] - tops[t].lo[0]) * (tops[t].hi[1] - tops[t].lo[1]);
-			if (top_box >= TOP_LEAST * cap_box && (best < 0 || tops[t].area > tops[best].area))
-			{
-				best = static_cast<int>(t);
-			}
-		}
-		if (best >= 0 && hi[0] - lo[0] >= 1.0f && hi[1] - lo[1] >= 1.0f)
-		{
-			const TopPiece& top = tops[best];
-			cap.surface = top.surface;
-			cap.mapped = true;
-			for (int k = 0; k < 2; k++)
-			{
-				const float scale = (top.hi[k] - top.lo[k]) / (hi[k] - lo[k]);
-				// (where a point of it lies on the piece: lo -> top.lo, hi -> top.hi)
-				cap.along[k][0] = scale;
-				cap.along[k][1] = top.lo[k] - lo[k] * scale;
-			}
-			memcpy(cap.s, top.s, sizeof cap.s);
-			memcpy(cap.t, top.t, sizeof cap.t);
-		}
-		else
-		{
-			std::vector<int> count(surfaces.size(), 0);
-			for (const int e : loop_edges)
-			{
-				count[triangles[rim[e].tri].surface]++;
-			}
-			cap.surface = static_cast<int>(std::max_element(count.begin(), count.end()) - count.begin());
-			for (const int e : loop_edges)
-			{
-				const Triangle& tri = triangles[rim[e].tri];
-				if (tri.surface != cap.surface)
+				if (!ok || tri.corner[0] == tri.corner[1] || tri.corner[1] == tri.corner[2] || tri.corner[0] == tri.corner[2])
 				{
 					continue;
 				}
-				for (const int v : tri.vert)
+				const float* a = corners[tri.corner[0]].p;
+				const float* b = corners[tri.corner[1]].p;
+				const float* c = corners[tri.corner[2]].p;
+				const float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+				const float w[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+				const float g[3] = { u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0] };
+				float n[3] = {};
+				for (int k = 0; k < 3; k++)
 				{
-					const unsigned char* st = in + surfaces[tri.surface].at + surfaces[tri.surface].ofsSt + v * 8;
-					cap.st[0] += GetFloat(st) / 3.0f;
-					cap.st[1] += GetFloat(st + 4) / 3.0f;
+					float vn[3];
+					UnpackNormal(GetShort(XyzOf(in, surf, 0, tri.vert[k]) + 6), vn);
+					n[0] += vn[0];
+					n[1] += vn[1];
+					n[2] += vn[2];
 				}
-				break;
+				const float dot = g[0] * n[0] + g[1] * n[1] + g[2] * n[2];
+				along += dot > 0.0f ? 1 : 0;
+				against += dot < 0.0f ? 1 : 0;
+				triangles.push_back(tri);
 			}
 		}
-		found.push_back(cap);
-	}
-	if (found.empty())
-	{
-		return len;
-	}
-
-	// the model with them: its surfaces, then one more for the caps of each texture (more if one has too many points)
-	s_out.assign(in, in + ofs_end);
-	int surfaces_now = num_surfaces;
-	int closed_count = 0;
-	std::vector<char> done(found.size(), 0);
-	for (size_t c = 0; c < found.size() && surfaces_now < SURFACES_MOST; c++)
-	{
-		if (done[c])
+		if (along + against < 4 || (along > against ? against : along) * 10 >(along + against) * 3)
 		{
-			continue;
+			return len; // (its normals do not say which side is out)
 		}
-		const int texture = found[c].surface;
-		std::vector<size_t> these;
-		int verts = 0, tris = 0;
-		for (size_t d = c; d < found.size(); d++)
+		const float outward = along > against ? 1.0f : -1.0f; // (b - a) x (c - a) times this points out
+
+		// the sides of the triangles that have no other triangle going the other way along them: the edges of its holes
+		std::map<uint64_t, int> sides;
+		std::vector<Edge> edges;
+		for (size_t t = 0; t < triangles.size(); t++)
 		{
-			const int adds = static_cast<int>(found[d].points.size());
-			if (done[d] || found[d].surface != texture || verts + adds > CAP_VERTS_MOST)
+			for (int k = 0; k < 3; k++)
+			{
+				Edge e = { triangles[t].corner[k], triangles[t].corner[(k + 1) % 3], static_cast<int>(t) };
+				sides[static_cast<uint64_t>(e.from) << 32 | static_cast<uint32_t>(e.to)] = static_cast<int>(edges.size());
+				edges.push_back(e);
+			}
+		}
+		// a hole's surface goes round it the other way: from each edge's end back to its start
+		std::vector<Edge> rim;
+		std::vector<std::vector<int>> leaving(corners.size());
+		for (const Edge& e : edges)
+		{
+			if (sides.find(static_cast<uint64_t>(e.to) << 32 | static_cast<uint32_t>(e.from)) == sides.end())
+			{
+				leaving[e.to].push_back(static_cast<int>(rim.size()));
+				rim.push_back({ e.to, e.from, e.tri });
+			}
+		}
+		if (rim.empty())
+		{
+			return len;
+		}
+
+		// the pieces of the model's top: triangles facing up that hang together by their points (one texture's piece each);
+		// those whose texture lies on them as a plane
+		std::vector<TopPiece> tops;
+		{
+			std::vector<int> up; // triangles
+			std::vector<float> up_area;
+			for (size_t t = 0; t < triangles.size(); t++)
+			{
+				const float* a = corners[triangles[t].corner[0]].p;
+				const float* b = corners[triangles[t].corner[1]].p;
+				const float* c = corners[triangles[t].corner[2]].p;
+				const float gx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+				const float gy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+				const float gz = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * outward;
+				const float length = sqrtf(gx * gx + gy * gy + gz * gz);
+				if (length > 0.0f && gz >= TOP_UP * length)
+				{
+					up.push_back(static_cast<int>(t));
+					up_area.push_back(0.5f * length);
+				}
+			}
+			// (together: two that share a point of their surface - the same place and the same place in the texture)
+			std::vector<int> group(up.size());
+			for (size_t i = 0; i < up.size(); i++)
+			{
+				group[i] = static_cast<int>(i);
+			}
+			std::function<int(int)> root = [&](const int i) { return group[i] == i ? i : group[i] = root(group[i]); };
+			std::map<uint64_t, int> first_at;
+			for (size_t i = 0; i < up.size(); i++)
+			{
+				const Triangle& tri = triangles[up[i]];
+				for (const int v : tri.vert)
+				{
+					const uint64_t key = static_cast<uint64_t>(tri.surface) << 32 | static_cast<uint32_t>(v);
+					const auto had = first_at.find(key);
+					if (had == first_at.end())
+					{
+						first_at[key] = static_cast<int>(i);
+					}
+					else
+					{
+						group[root(static_cast<int>(i))] = root(had->second);
+					}
+				}
+			}
+			std::map<int, std::vector<int>> pieces;
+			for (size_t i = 0; i < up.size(); i++)
+			{
+				pieces[root(static_cast<int>(i))].push_back(static_cast<int>(i));
+			}
+			for (const auto& piece : pieces)
+			{
+				TopPiece top = {};
+				top.surface = triangles[up[piece.second[0]]].surface;
+				top.lo[0] = top.lo[1] = 1.0e9f;
+				top.hi[0] = top.hi[1] = -1.0e9f;
+				std::vector<float> xs, ys, ss, ts;
+				std::map<int, char> taken;
+				for (const int i : piece.second)
+				{
+					const Triangle& tri = triangles[up[i]];
+					top.area += up_area[i];
+					for (const int v : tri.vert)
+					{
+						if (taken[v])
+						{
+							continue;
+						}
+						taken[v] = 1;
+						const float* p = corners[corner_of[tri.surface][v]].p;
+						xs.push_back(p[0]);
+						ys.push_back(p[1]);
+						const unsigned char* st = in + surfaces[tri.surface].at + surfaces[tri.surface].ofsSt + v * 8;
+						ss.push_back(GetFloat(st));
+						ts.push_back(GetFloat(st + 4));
+						for (int k = 0; k < 2; k++)
+						{
+							top.lo[k] = p[k] < top.lo[k] ? p[k] : top.lo[k];
+							top.hi[k] = p[k] > top.hi[k] ? p[k] : top.hi[k];
+						}
+					}
+				}
+				if (xs.size() < 3 || top.hi[0] - top.lo[0] < 1.0f || top.hi[1] - top.lo[1] < 1.0f || !FitPlane(xs, ys, ss, top.s)
+					|| !FitPlane(xs, ys, ts, top.t))
+				{
+					continue;
+				}
+				bool fits = true;
+				for (size_t i = 0; i < xs.size() && fits; i++)
+				{
+					fits = fabsf(top.s[0] * xs[i] + top.s[1] * ys[i] + top.s[2] - ss[i]) <= TOP_FIT
+						&& fabsf(top.t[0] * xs[i] + top.t[1] * ys[i] + top.t[2] - ts[i]) <= TOP_FIT;
+				}
+				if (fits)
+				{
+					tops.push_back(top);
+				}
+			}
+		}
+
+		// the holes: round their edges, those level and looking down made surfaces
+		std::vector<Cap> found;
+		std::vector<char> used(rim.size(), 0);
+		for (size_t first = 0; first < rim.size(); first++)
+		{
+			if (used[first])
 			{
 				continue;
 			}
-			done[d] = 1;
-			these.push_back(d);
-			verts += adds;
-			tris += static_cast<int>(found[d].tris.size()) / 3;
-		}
-		const size_t start = s_out.size();
-		Put(s_out, "IDP3", 4);
-		PutName(s_out, "md_cap", 64);
-		PutInt(s_out, 0); // flags
-		PutInt(s_out, frames);
-		PutInt(s_out, 1); // shaders
-		PutInt(s_out, verts);
-		PutInt(s_out, tris);
-		const size_t at_tris = s_out.size();
-		PutInt(s_out, 0);
-		const size_t at_shaders = s_out.size();
-		PutInt(s_out, 0);
-		const size_t at_st = s_out.size();
-		PutInt(s_out, 0);
-		const size_t at_xyz = s_out.size();
-		PutInt(s_out, 0);
-		const size_t at_end = s_out.size();
-		PutInt(s_out, 0);
-		SetInt(s_out, at_shaders, static_cast<int>(s_out.size() - start));
-		PutName(s_out, surfaces[texture].shader, 64);
-		PutInt(s_out, 0);
-		SetInt(s_out, at_tris, static_cast<int>(s_out.size() - start));
-		int base = 0;
-		for (const size_t d : these)
-		{
-			for (const int k : found[d].tris)
+			used[first] = 1;
+			std::vector<int> loop(1, rim[first].from);
+			std::vector<int> loop_edges(1, static_cast<int>(first));
+			int now = rim[first].to;
+			bool closed = true;
+			while (now != rim[first].from)
 			{
-				PutInt(s_out, base + k);
-			}
-			base += static_cast<int>(found[d].points.size());
-		}
-		SetInt(s_out, at_st, static_cast<int>(s_out.size() - start));
-		for (const size_t d : these)
-		{
-			const Cap& cap = found[d];
-			for (const int corner : cap.points)
-			{
-				const float* p = corners[corner].p;
-				const float x = p[0] * cap.along[0][0] + cap.along[0][1], y = p[1] * cap.along[1][0] + cap.along[1][1];
-				PutFloat(s_out, cap.mapped ? cap.s[0] * x + cap.s[1] * y + cap.s[2] : cap.st[0]);
-				PutFloat(s_out, cap.mapped ? cap.t[0] * x + cap.t[1] * y + cap.t[2] : cap.st[1]);
-			}
-		}
-		SetInt(s_out, at_xyz, static_cast<int>(s_out.size() - start));
-		for (int f = 0; f < frames; f++)
-		{
-			for (const size_t d : these)
-			{
-				const short normal = PackNormal(found[d].normal);
-				for (const int corner : found[d].points)
+				int next = -1;
+				for (const int e : leaving[now])
 				{
-					// (each frame its point where the surface it is of has it then)
-					const unsigned char* xyz = XyzOf(in, surfaces[corners[corner].surface], f, corners[corner].vert);
-					Put(s_out, xyz, 6);
-					Put(s_out, &normal, 2);
+					if (!used[e])
+					{
+						next = e;
+						break;
+					}
+				}
+				if (next < 0 || static_cast<int>(loop.size()) >= LOOP_MOST)
+				{
+					closed = false;
+					break;
+				}
+				used[next] = 1;
+				loop.push_back(now);
+				loop_edges.push_back(next);
+				now = rim[next].to;
+			}
+			if (!closed || loop.size() < 3)
+			{
+				continue;
+			}
+			std::vector<int> seen(loop);
+			std::sort(seen.begin(), seen.end());
+			if (std::adjacent_find(seen.begin(), seen.end()) != seen.end())
+			{
+				continue; // (it goes through a point twice)
+			}
+			// which way it faces (from the way round it goes), how level it is, how big
+			float n[3] = {}, lo[3] = { 1.0e9f, 1.0e9f, 1.0e9f }, hi[3] = { -1.0e9f, -1.0e9f, -1.0e9f };
+			for (size_t i = 0; i < loop.size(); i++)
+			{
+				const float* a = corners[loop[i]].p;
+				const float* b = corners[loop[(i + 1) % loop.size()]].p;
+				n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+				n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+				n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+				for (int k = 0; k < 3; k++)
+				{
+					lo[k] = a[k] < lo[k] ? a[k] : lo[k];
+					hi[k] = a[k] > hi[k] ? a[k] : hi[k];
 				}
 			}
+			// (Newell's sum is twice the area along (b - a) x (c - a) of a loop going round as a, b, c)
+			for (float& k : n)
+			{
+				k *= outward;
+			}
+			const float twice_area = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+			const float width = sqrtf((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]));
+			if (twice_area < 2.0f * CAP_LEAST || n[2] > -FACING_DOWN * twice_area
+				|| hi[2] - lo[2] > (LEVEL_SLACK > 0.03f * width ? LEVEL_SLACK : 0.03f * width))
+			{
+				continue;
+			}
+			Cap cap = {};
+			if (!Triangulate(corners, loop, cap.tris))
+			{
+				continue;
+			}
+			for (int& k : cap.tris)
+			{
+				k = static_cast<int>(std::find(loop.begin(), loop.end(), k) - loop.begin());
+			}
+			cap.points = loop;
+			for (int k = 0; k < 3; k++)
+			{
+				cap.normal[k] = n[k] / twice_area;
+			}
+			// its texture: the biggest piece of the top that is no smaller than a fifth of it, stretched over it (a crate's lid
+			// on its bottom); else that of the surface most of its edge is of, at one spot of the triangle by its edge
+			int best = -1;
+			const float cap_box = (hi[0] - lo[0]) * (hi[1] - lo[1]);
+			for (size_t t = 0; t < tops.size(); t++)
+			{
+				const float top_box = (tops[t].hi[0] - tops[t].lo[0]) * (tops[t].hi[1] - tops[t].lo[1]);
+				if (top_box >= TOP_LEAST * cap_box && (best < 0 || tops[t].area > tops[best].area))
+				{
+					best = static_cast<int>(t);
+				}
+			}
+			if (best >= 0 && hi[0] - lo[0] >= 1.0f && hi[1] - lo[1] >= 1.0f)
+			{
+				const TopPiece& top = tops[best];
+				cap.surface = top.surface;
+				cap.mapped = true;
+				for (int k = 0; k < 2; k++)
+				{
+					const float scale = (top.hi[k] - top.lo[k]) / (hi[k] - lo[k]);
+					// (where a point of it lies on the piece: lo -> top.lo, hi -> top.hi)
+					cap.along[k][0] = scale;
+					cap.along[k][1] = top.lo[k] - lo[k] * scale;
+				}
+				memcpy(cap.s, top.s, sizeof cap.s);
+				memcpy(cap.t, top.t, sizeof cap.t);
+			}
+			else
+			{
+				std::vector<int> count(surfaces.size(), 0);
+				for (const int e : loop_edges)
+				{
+					count[triangles[rim[e].tri].surface]++;
+				}
+				cap.surface = static_cast<int>(std::max_element(count.begin(), count.end()) - count.begin());
+				for (const int e : loop_edges)
+				{
+					const Triangle& tri = triangles[rim[e].tri];
+					if (tri.surface != cap.surface)
+					{
+						continue;
+					}
+					for (const int v : tri.vert)
+					{
+						const unsigned char* st = in + surfaces[tri.surface].at + surfaces[tri.surface].ofsSt + v * 8;
+						cap.st[0] += GetFloat(st) / 3.0f;
+						cap.st[1] += GetFloat(st + 4) / 3.0f;
+					}
+					break;
+				}
+			}
+			found.push_back(cap);
 		}
-		SetInt(s_out, at_end, static_cast<int>(s_out.size() - start));
-		surfaces_now++;
-		closed_count += static_cast<int>(these.size());
-	}
-	SetInt(s_out, 84, surfaces_now);
-	SetInt(s_out, 104, static_cast<int>(s_out.size()));
-	if (caps)
-	{
-		*caps = closed_count;
-	}
-	*out = s_out.data();
-	return static_cast<int>(s_out.size());
-}
+		if (found.empty())
+		{
+			return len;
+		}
 
+		// the model with them: its surfaces, then one more for the caps of each texture (more if one has too many points)
+		s_out.assign(in, in + ofs_end);
+		int surfaces_now = num_surfaces;
+		int closed_count = 0;
+		std::vector<char> done(found.size(), 0);
+		for (size_t c = 0; c < found.size() && surfaces_now < SURFACES_MOST; c++)
+		{
+			if (done[c])
+			{
+				continue;
+			}
+			const int texture = found[c].surface;
+			std::vector<size_t> these;
+			int verts = 0, tris = 0;
+			for (size_t d = c; d < found.size(); d++)
+			{
+				const int adds = static_cast<int>(found[d].points.size());
+				if (done[d] || found[d].surface != texture || verts + adds > CAP_VERTS_MOST)
+				{
+					continue;
+				}
+				done[d] = 1;
+				these.push_back(d);
+				verts += adds;
+				tris += static_cast<int>(found[d].tris.size()) / 3;
+			}
+			const size_t start = s_out.size();
+			Put(s_out, "IDP3", 4);
+			PutName(s_out, "md_cap", 64);
+			PutInt(s_out, 0); // flags
+			PutInt(s_out, frames);
+			PutInt(s_out, 1); // shaders
+			PutInt(s_out, verts);
+			PutInt(s_out, tris);
+			const size_t at_tris = s_out.size();
+			PutInt(s_out, 0);
+			const size_t at_shaders = s_out.size();
+			PutInt(s_out, 0);
+			const size_t at_st = s_out.size();
+			PutInt(s_out, 0);
+			const size_t at_xyz = s_out.size();
+			PutInt(s_out, 0);
+			const size_t at_end = s_out.size();
+			PutInt(s_out, 0);
+			SetInt(s_out, at_shaders, static_cast<int>(s_out.size() - start));
+			PutName(s_out, surfaces[texture].shader, 64);
+			PutInt(s_out, 0);
+			SetInt(s_out, at_tris, static_cast<int>(s_out.size() - start));
+			int base = 0;
+			for (const size_t d : these)
+			{
+				for (const int k : found[d].tris)
+				{
+					PutInt(s_out, base + k);
+				}
+				base += static_cast<int>(found[d].points.size());
+			}
+			SetInt(s_out, at_st, static_cast<int>(s_out.size() - start));
+			for (const size_t d : these)
+			{
+				const Cap& cap = found[d];
+				for (const int corner : cap.points)
+				{
+					const float* p = corners[corner].p;
+					const float x = p[0] * cap.along[0][0] + cap.along[0][1], y = p[1] * cap.along[1][0] + cap.along[1][1];
+					PutFloat(s_out, cap.mapped ? cap.s[0] * x + cap.s[1] * y + cap.s[2] : cap.st[0]);
+					PutFloat(s_out, cap.mapped ? cap.t[0] * x + cap.t[1] * y + cap.t[2] : cap.st[1]);
+				}
+			}
+			SetInt(s_out, at_xyz, static_cast<int>(s_out.size() - start));
+			for (int f = 0; f < frames; f++)
+			{
+				for (const size_t d : these)
+				{
+					const short normal = PackNormal(found[d].normal);
+					for (const int corner : found[d].points)
+					{
+						// (each frame its point where the surface it is of has it then)
+						const unsigned char* xyz = XyzOf(in, surfaces[corners[corner].surface], f, corners[corner].vert);
+						Put(s_out, xyz, 6);
+						Put(s_out, &normal, 2);
+					}
+				}
+			}
+			SetInt(s_out, at_end, static_cast<int>(s_out.size() - start));
+			surfaces_now++;
+			closed_count += static_cast<int>(these.size());
+		}
+		SetInt(s_out, 84, surfaces_now);
+		SetInt(s_out, 104, static_cast<int>(s_out.size()));
+		if (caps)
+		{
+			*caps = closed_count;
+		}
+		*out = s_out.data();
+		return static_cast<int>(s_out.size());
+	}
 } // extern "C"

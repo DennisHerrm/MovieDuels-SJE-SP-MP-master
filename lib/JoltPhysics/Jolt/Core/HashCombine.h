@@ -12,10 +12,10 @@ JPH_NAMESPACE_BEGIN
 /// @param inSize Number of bytes
 /// @param inSeed Seed of the hash (can be used to pass in the hash of a previous operation, otherwise leave default)
 /// @return Hash
-inline uint64 HashBytes(const void *inData, uint inSize, uint64 inSeed = 0xcbf29ce484222325UL)
+inline uint64 HashBytes(const void* inData, uint inSize, uint64 inSeed = 0xcbf29ce484222325UL)
 {
 	uint64 hash = inSeed;
-	for (const uint8 *data = reinterpret_cast<const uint8 *>(inData); data < reinterpret_cast<const uint8 *>(inData) + inSize; ++data)
+	for (const uint8* data = reinterpret_cast<const uint8*>(inData); data < reinterpret_cast<const uint8*>(inData) + inSize; ++data)
 	{
 		hash ^= uint64(*data);
 		hash *= 0x100000001b3UL;
@@ -25,10 +25,10 @@ inline uint64 HashBytes(const void *inData, uint inSize, uint64 inSeed = 0xcbf29
 
 /// Calculate the FNV-1a hash of inString.
 /// @see https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function
-constexpr uint64 HashString(const char *inString, uint64 inSeed = 0xcbf29ce484222325UL)
+constexpr uint64 HashString(const char* inString, uint64 inSeed = 0xcbf29ce484222325UL)
 {
 	uint64 hash = inSeed;
-	for (const char *c = inString; *c != 0; ++c)
+	for (const char* c = inString; *c != 0; ++c)
 	{
 		hash ^= uint64(*c);
 		hash *= 0x100000001b3UL;
@@ -57,7 +57,7 @@ inline uint64 Hash64(uint64 inValue)
 template <class T>
 struct Hash
 {
-	uint64		operator () (const T &inValue) const
+	uint64		operator () (const T& inValue) const
 	{
 		return inValue.GetHash();
 	}
@@ -69,7 +69,7 @@ struct Hash<float>
 {
 	uint64		operator () (float inValue) const
 	{
-		float value = inValue == 0.0f? 0.0f : inValue; // Convert -0.0f to 0.0f
+		float value = inValue == 0.0f ? 0.0f : inValue; // Convert -0.0f to 0.0f
 		return HashBytes(&value, sizeof(value));
 	}
 };
@@ -80,16 +80,16 @@ struct Hash<double>
 {
 	uint64		operator () (double inValue) const
 	{
-		double value = inValue == 0.0? 0.0 : inValue; // Convert -0.0 to 0.0
+		double value = inValue == 0.0 ? 0.0 : inValue; // Convert -0.0 to 0.0
 		return HashBytes(&value, sizeof(value));
 	}
 };
 
 /// A hash function for character pointers
 template <>
-struct Hash<const char *>
+struct Hash<const char*>
 {
-	uint64		operator () (const char *inValue) const
+	uint64		operator () (const char* inValue) const
 	{
 		return HashString(inValue);
 	}
@@ -99,7 +99,7 @@ struct Hash<const char *>
 template <>
 struct Hash<std::string_view>
 {
-	uint64		operator () (const std::string_view &inValue) const
+	uint64		operator () (const std::string_view& inValue) const
 	{
 		return HashBytes(inValue.data(), uint(inValue.size()));
 	}
@@ -109,7 +109,7 @@ struct Hash<std::string_view>
 template <>
 struct Hash<String>
 {
-	uint64		operator () (const String &inValue) const
+	uint64		operator () (const String& inValue) const
 	{
 		return HashBytes(inValue.data(), uint(inValue.size()));
 	}
@@ -117,9 +117,9 @@ struct Hash<String>
 
 /// A fallback function for generic pointers
 template <class T>
-struct Hash<T *>
+struct Hash<T*>
 {
-	uint64		operator () (T *inValue) const
+	uint64		operator () (T* inValue) const
 	{
 		return HashBytes(&inValue, sizeof(inValue));
 	}
@@ -145,12 +145,12 @@ JPH_DEFINE_TRIVIAL_HASH(uint64)
 /// Helper function that hashes a single value into ioSeed
 /// Based on https://github.com/jonmaiga/mx3 by Jon Maiga
 template <typename T>
-inline void HashCombine(uint64 &ioSeed, const T &inValue)
+inline void HashCombine(uint64& ioSeed, const T& inValue)
 {
 	constexpr uint64 c = 0xbea225f9eb34556dUL;
 
 	uint64 h = ioSeed;
-	uint64 x = Hash<T> { } (inValue);
+	uint64 x = Hash<T>{} (inValue);
 
 	// See: https://github.com/jonmaiga/mx3/blob/master/mx3.h
 	// mix_stream(h, x)
@@ -184,10 +184,10 @@ inline void HashCombine(uint64 &ioSeed, const T &inValue)
 ///
 ///		JPH_MAKE_HASHABLE(SomeHashKey, t.key1, t.key2, t.key3)
 template <typename FirstValue, typename... Values>
-inline uint64 HashCombineArgs(const FirstValue &inFirstValue, Values... inValues)
+inline uint64 HashCombineArgs(const FirstValue& inFirstValue, Values... inValues)
 {
 	// Prime the seed by hashing the first value
-	uint64 seed = Hash<FirstValue> { } (inFirstValue);
+	uint64 seed = Hash<FirstValue>{} (inFirstValue);
 
 	// Hash all remaining values together using a fold expression
 	(HashCombine(seed, inValues), ...);

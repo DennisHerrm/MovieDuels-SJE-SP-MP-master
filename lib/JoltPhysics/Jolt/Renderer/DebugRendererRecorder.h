@@ -5,7 +5,7 @@
 #pragma once
 
 #ifndef JPH_DEBUG_RENDERER
-	#error This file should only be included when JPH_DEBUG_RENDERER is defined
+#error This file should only be included when JPH_DEBUG_RENDERER is defined
 #endif // !JPH_DEBUG_RENDERER
 
 #include <Jolt/Renderer/DebugRenderer.h>
@@ -21,16 +21,16 @@ class JPH_DEBUG_RENDERER_EXPORT DebugRendererRecorder final : public DebugRender
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-										DebugRendererRecorder(StreamOut &inStream) : mStream(inStream) { Initialize(); }
+		/// Constructor
+		DebugRendererRecorder(StreamOut& inStream) : mStream(inStream) { Initialize(); }
 
 	/// Implementation of DebugRenderer interface
 	virtual void						DrawLine(RVec3Arg inFrom, RVec3Arg inTo, ColorArg inColor) override;
 	virtual void						DrawTriangle(RVec3Arg inV1, RVec3Arg inV2, RVec3Arg inV3, ColorArg inColor, ECastShadow inCastShadow) override;
-	virtual Batch						CreateTriangleBatch(const Triangle *inTriangles, int inTriangleCount) override;
-	virtual Batch						CreateTriangleBatch(const Vertex *inVertices, int inVertexCount, const uint32 *inIndices, int inIndexCount) override;
-	virtual void						DrawGeometry(RMat44Arg inModelMatrix, const AABox &inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef &inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode) override;
-	virtual void						DrawText3D(RVec3Arg inPosition, const string_view &inString, ColorArg inColor, float inHeight) override;
+	virtual Batch						CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount) override;
+	virtual Batch						CreateTriangleBatch(const Vertex* inVertices, int inVertexCount, const uint32* inIndices, int inIndexCount) override;
+	virtual void						DrawGeometry(RMat44Arg inModelMatrix, const AABox& inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef& inGeometry, ECullMode inCullMode, ECastShadow inCastShadow, EDrawMode inDrawMode) override;
+	virtual void						DrawText3D(RVec3Arg inPosition, const string_view& inString, ColorArg inColor, float inHeight) override;
 
 	/// Mark the end of a frame
 	void								EndFrame();
@@ -65,8 +65,8 @@ public:
 	/// Holds a single text entry
 	struct TextBlob
 	{
-										TextBlob() = default;
-										TextBlob(RVec3Arg inPosition, const string_view &inString, ColorArg inColor, float inHeight) : mPosition(inPosition), mString(inString), mColor(inColor), mHeight(inHeight) { }
+		TextBlob() = default;
+		TextBlob(RVec3Arg inPosition, const string_view& inString, ColorArg inColor, float inHeight) : mPosition(inPosition), mString(inString), mColor(inColor), mHeight(inHeight) {}
 
 		RVec3							mPosition;
 		String							mString;
@@ -101,10 +101,10 @@ private:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-										BatchImpl(uint32 inID)		: mID(inID) {  }
+			BatchImpl(uint32 inID) : mID(inID) {}
 
-		virtual void					AddRef() override			{ ++mRefCount; }
-		virtual void					Release() override			{ if (--mRefCount == 0) delete this; }
+		virtual void					AddRef() override { ++mRefCount; }
+		virtual void					Release() override { if (--mRefCount == 0) delete this; }
 
 		atomic<uint32>					mRefCount = 0;
 		uint32							mID;
@@ -114,7 +114,7 @@ private:
 	Mutex								mMutex;
 
 	/// Stream that recorded data will be sent to
-	StreamOut &							mStream;
+	StreamOut& mStream;
 
 	/// Next available ID
 	uint32								mNextBatchID = 1;

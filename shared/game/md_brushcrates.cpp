@@ -132,7 +132,7 @@ namespace
 	void FaceFrame(const mdCrate_t& c, const int f, float n[3], float right[3], float up[3], float corner[3], float* w,
 		float* h)
 	{
-		static const float axes[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+		static const float axes[6][3] = { { 1, 0, 0 },{ -1, 0, 0 },{ 0, 1, 0 },{ 0, -1, 0 },{ 0, 0, 1 },{ 0, 0, -1 } };
 		for (int k = 0; k < 3; k++)
 		{
 			n[k] = axes[f][k];
@@ -304,8 +304,8 @@ namespace
 		// its own sides (not the bevels the compiler added to a turned brush, "noshader")
 		struct Side
 		{
-			float n[3], d;
-			int surface;
+			float n[3] = {}, d = 0.0f;
+			int surface = 0;
 			std::string shader;
 		};
 		std::vector<Side> own;
@@ -508,9 +508,9 @@ namespace
 			bool v;
 		};
 		static const Along along[3][4] = {
-			{ { 2, false }, { 3, false }, { 4, false }, { 5, false } },
-			{ { 0, false }, { 1, false }, { 4, true }, { 5, true } },
-			{ { 0, true }, { 1, true }, { 2, true }, { 3, true } },
+			{ { 2, false },{ 3, false },{ 4, false },{ 5, false } },
+			{ { 0, false },{ 1, false },{ 4, true },{ 5, true } },
+			{ { 0, true },{ 1, true },{ 2, true },{ 3, true } },
 		};
 		int count[PIECES_MOST + 1] = {};
 		int valid = 0;
@@ -668,9 +668,9 @@ namespace
 		const int brushes = m.Count(LUMP_BRUSHES, BRUSH_SIZE);
 		// a surface with triangles in it?
 		auto drawn = [&](const int s)
-		{
-			return s >= 0 && s < surfaces && m.Int(LUMP_SURFACES, SURFACE_SIZE, s, 24) > 0;
-		};
+			{
+				return s >= 0 && s < surfaces && m.Int(LUMP_SURFACES, SURFACE_SIZE, s, 24) > 0;
+			};
 		std::vector<int> surface_crate(surfaces > 0 ? surfaces : 1, -1); // the crate a surface is of (-2: of something else too)
 		struct Found
 		{
@@ -942,229 +942,227 @@ namespace
 }
 
 extern "C" {
-
-int MDC_Load(const char* map, const mdcReadFile_t read_file, const mdcFreeFile_t free_file)
-{
-	if (!map || !read_file || !free_file)
+	int MDC_Load(const char* map, const mdcReadFile_t read_file, const mdcFreeFile_t free_file)
 	{
-		return 0;
-	}
-	if (s_map == map)
-	{
-		return static_cast<int>(s_crates.size());
-	}
-	MDC_Clear();
-	s_map = map;
-	char path[256];
-	snprintf(path, sizeof path, "maps/%s.bsp", map);
-	void* buffer = nullptr;
-	const long size = read_file(path, &buffer);
-	if (!buffer || size <= 0)
-	{
-		return 0;
-	}
-	Map m;
-	if (m.Read(static_cast<const unsigned char*>(buffer), static_cast<int>(size)))
-	{
-		Load(m);
-	}
-	free_file(buffer);
-	return static_cast<int>(s_crates.size());
-}
-
-void MDC_Clear(void)
-{
-	s_map.clear();
-	s_crates.clear();
-	s_shaders.clear();
-}
-
-int MDC_Count(void)
-{
-	return static_cast<int>(s_crates.size());
-}
-
-const char* MDC_Map(void)
-{
-	return s_map.c_str();
-}
-
-const mdCrate_t* MDC_Crate(const int crate)
-{
-	return crate >= 0 && crate < static_cast<int>(s_crates.size()) ? &s_crates[crate].pub : nullptr;
-}
-
-int MDC_Touch(const int a, const int b)
-{
-	const mdCrate_t* p = MDC_Crate(a);
-	const mdCrate_t* q = MDC_Crate(b);
-	if (!p || !q || a == b)
-	{
-		return 0;
-	}
-	for (int k = 0; k < 3; k++)
-	{
-		if (p->mins[k] > q->maxs[k] + 1.0f || q->mins[k] > p->maxs[k] + 1.0f)
+		if (!map || !read_file || !free_file)
 		{
 			return 0;
 		}
-	}
-	return 1;
-}
-
-void MDC_ModelName(const int crate, char* name, const int size)
-{
-	if (!name || size <= 0)
-	{
-		return;
-	}
-	// (the map's name in it: a renderer keeps a model it has read by its name, from map to map)
-	snprintf(name, static_cast<size_t>(size), "models/md_crates/%s/%d.md3", s_map.c_str(), crate);
-}
-
-int MDC_Model(const int crate, unsigned char* out, const int most)
-{
-	if (crate < 0 || crate >= static_cast<int>(s_crates.size()) || !out)
-	{
-		return 0;
-	}
-	const Crate& c = s_crates[crate];
-	// one surface for each texture
-	std::vector<int> textures;
-	for (const Face& f : c.faces)
-	{
-		bool have = false;
-		for (const int t : textures)
+		if (s_map == map)
 		{
-			have = have || t == f.shader;
+			return static_cast<int>(s_crates.size());
 		}
-		if (!have)
+		MDC_Clear();
+		s_map = map;
+		char path[256];
+		snprintf(path, sizeof path, "maps/%s.bsp", map);
+		void* buffer = nullptr;
+		const long size = read_file(path, &buffer);
+		if (!buffer || size <= 0)
 		{
-			textures.push_back(f.shader);
+			return 0;
 		}
-	}
-	std::vector<unsigned char> md3;
-	// the header
-	Put(md3, "IDP3", 4);
-	PutInt(md3, 15);
-	PutName(md3, "md_crate", 64);
-	PutInt(md3, 0); // flags
-	PutInt(md3, 1); // frames
-	PutInt(md3, 0); // tags
-	PutInt(md3, static_cast<int>(textures.size()));
-	PutInt(md3, 0); // skins
-	const size_t ofs_frames = md3.size();
-	PutInt(md3, 0);
-	const size_t ofs_tags = md3.size();
-	PutInt(md3, 0);
-	const size_t ofs_surfaces = md3.size();
-	PutInt(md3, 0);
-	const size_t ofs_end = md3.size();
-	PutInt(md3, 0);
-	// its one frame
-	SetInt(md3, ofs_frames, static_cast<int>(md3.size()));
-	for (int k = 0; k < 3; k++)
-	{
-		PutFloat(md3, -c.pub.half[k]);
-	}
-	for (int k = 0; k < 3; k++)
-	{
-		PutFloat(md3, c.pub.half[k]);
-	}
-	for (int k = 0; k < 3; k++)
-	{
-		PutFloat(md3, 0.0f);
-	}
-	PutFloat(md3, sqrtf(c.pub.half[0] * c.pub.half[0] + c.pub.half[1] * c.pub.half[1] + c.pub.half[2] * c.pub.half[2]));
-	PutName(md3, "md_crate", 16);
-	SetInt(md3, ofs_tags, static_cast<int>(md3.size()));
-	SetInt(md3, ofs_surfaces, static_cast<int>(md3.size()));
-	for (size_t t = 0; t < textures.size(); t++)
-	{
-		std::vector<int> faces;
-		for (int f = 0; f < 6; f++)
+		Map m;
+		if (m.Read(static_cast<const unsigned char*>(buffer), static_cast<int>(size)))
 		{
-			if (c.faces[f].shader == textures[t])
+			Load(m);
+		}
+		free_file(buffer);
+		return static_cast<int>(s_crates.size());
+	}
+
+	void MDC_Clear(void)
+	{
+		s_map.clear();
+		s_crates.clear();
+		s_shaders.clear();
+	}
+
+	int MDC_Count(void)
+	{
+		return static_cast<int>(s_crates.size());
+	}
+
+	const char* MDC_Map(void)
+	{
+		return s_map.c_str();
+	}
+
+	const mdCrate_t* MDC_Crate(const int crate)
+	{
+		return crate >= 0 && crate < static_cast<int>(s_crates.size()) ? &s_crates[crate].pub : nullptr;
+	}
+
+	int MDC_Touch(const int a, const int b)
+	{
+		const mdCrate_t* p = MDC_Crate(a);
+		const mdCrate_t* q = MDC_Crate(b);
+		if (!p || !q || a == b)
+		{
+			return 0;
+		}
+		for (int k = 0; k < 3; k++)
+		{
+			if (p->mins[k] > q->maxs[k] + 1.0f || q->mins[k] > p->maxs[k] + 1.0f)
 			{
-				faces.push_back(f);
+				return 0;
 			}
 		}
-		const size_t start = md3.size();
-		const int num_verts = static_cast<int>(faces.size()) * 4;
-		const int num_tris = static_cast<int>(faces.size()) * 2;
+		return 1;
+	}
+
+	void MDC_ModelName(const int crate, char* name, const int size)
+	{
+		if (!name || size <= 0)
+		{
+			return;
+		}
+		// (the map's name in it: a renderer keeps a model it has read by its name, from map to map)
+		snprintf(name, static_cast<size_t>(size), "models/md_crates/%s/%d.md3", s_map.c_str(), crate);
+	}
+
+	int MDC_Model(const int crate, unsigned char* out, const int most)
+	{
+		if (crate < 0 || crate >= static_cast<int>(s_crates.size()) || !out)
+		{
+			return 0;
+		}
+		const Crate& c = s_crates[crate];
+		// one surface for each texture
+		std::vector<int> textures;
+		for (const Face& f : c.faces)
+		{
+			bool have = false;
+			for (const int t : textures)
+			{
+				have = have || t == f.shader;
+			}
+			if (!have)
+			{
+				textures.push_back(f.shader);
+			}
+		}
+		std::vector<unsigned char> md3;
+		// the header
 		Put(md3, "IDP3", 4);
-		char name[32];
-		snprintf(name, sizeof name, "crate%d", static_cast<int>(t));
-		PutName(md3, name, 64);
+		PutInt(md3, 15);
+		PutName(md3, "md_crate", 64);
 		PutInt(md3, 0); // flags
 		PutInt(md3, 1); // frames
-		PutInt(md3, 1); // shaders
-		PutInt(md3, num_verts);
-		PutInt(md3, num_tris);
-		const size_t at_tris = md3.size();
+		PutInt(md3, 0); // tags
+		PutInt(md3, static_cast<int>(textures.size()));
+		PutInt(md3, 0); // skins
+		const size_t ofs_frames = md3.size();
 		PutInt(md3, 0);
-		const size_t at_shaders = md3.size();
+		const size_t ofs_tags = md3.size();
 		PutInt(md3, 0);
-		const size_t at_st = md3.size();
+		const size_t ofs_surfaces = md3.size();
 		PutInt(md3, 0);
-		const size_t at_xyz = md3.size();
+		const size_t ofs_end = md3.size();
 		PutInt(md3, 0);
-		const size_t at_end = md3.size();
-		PutInt(md3, 0);
-		SetInt(md3, at_shaders, static_cast<int>(md3.size() - start));
-		PutName(md3, s_shaders[textures[t]].c_str(), 64);
-		PutInt(md3, 0);
-		// two triangles a side, turned as the map's are: (b - a) x (c - a) against the side's normal
-		SetInt(md3, at_tris, static_cast<int>(md3.size() - start));
-		for (int i = 0; i < static_cast<int>(faces.size()); i++)
+		// its one frame
+		SetInt(md3, ofs_frames, static_cast<int>(md3.size()));
+		for (int k = 0; k < 3; k++)
 		{
-			const int v = i * 4;
-			const int tris[6] = { v, v + 2, v + 1, v, v + 3, v + 2 };
-			for (const int x : tris)
-			{
-				PutInt(md3, x);
-			}
+			PutFloat(md3, -c.pub.half[k]);
 		}
-		SetInt(md3, at_st, static_cast<int>(md3.size() - start));
-		for (const int f : faces)
+		for (int k = 0; k < 3; k++)
 		{
-			float n[3], r[3], up[3], corner[3], w, h;
-			FaceFrame(c.pub, f, n, r, up, corner, &w, &h);
-			const float uv[4][2] = { { 0.0f, 0.0f }, { w, 0.0f }, { w, h }, { 0.0f, h } };
-			const float* st = c.faces[f].st;
-			for (const auto& p : uv)
-			{
-				PutFloat(md3, st[0] * p[0] + st[1] * p[1] + st[2]);
-				PutFloat(md3, st[3] * p[0] + st[4] * p[1] + st[5]);
-			}
+			PutFloat(md3, c.pub.half[k]);
 		}
-		SetInt(md3, at_xyz, static_cast<int>(md3.size() - start));
-		for (const int f : faces)
+		for (int k = 0; k < 3; k++)
 		{
-			float n[3], r[3], up[3], corner[3], w, h;
-			FaceFrame(c.pub, f, n, r, up, corner, &w, &h);
-			const float uv[4][2] = { { 0.0f, 0.0f }, { w, 0.0f }, { w, h }, { 0.0f, h } };
-			const short normal = PackNormal(n);
-			for (const auto& p : uv)
+			PutFloat(md3, 0.0f);
+		}
+		PutFloat(md3, sqrtf(c.pub.half[0] * c.pub.half[0] + c.pub.half[1] * c.pub.half[1] + c.pub.half[2] * c.pub.half[2]));
+		PutName(md3, "md_crate", 16);
+		SetInt(md3, ofs_tags, static_cast<int>(md3.size()));
+		SetInt(md3, ofs_surfaces, static_cast<int>(md3.size()));
+		for (size_t t = 0; t < textures.size(); t++)
+		{
+			std::vector<int> faces;
+			for (int f = 0; f < 6; f++)
 			{
-				for (int k = 0; k < 3; k++)
+				if (c.faces[f].shader == textures[t])
 				{
-					const float x = corner[k] + r[k] * p[0] + up[k] * p[1];
-					const short xyz = static_cast<short>(lrintf(x * 64.0f));
-					Put(md3, &xyz, 2);
+					faces.push_back(f);
 				}
-				Put(md3, &normal, 2);
 			}
+			const size_t start = md3.size();
+			const int num_verts = static_cast<int>(faces.size()) * 4;
+			const int num_tris = static_cast<int>(faces.size()) * 2;
+			Put(md3, "IDP3", 4);
+			char name[32];
+			snprintf(name, sizeof name, "crate%d", static_cast<int>(t));
+			PutName(md3, name, 64);
+			PutInt(md3, 0); // flags
+			PutInt(md3, 1); // frames
+			PutInt(md3, 1); // shaders
+			PutInt(md3, num_verts);
+			PutInt(md3, num_tris);
+			const size_t at_tris = md3.size();
+			PutInt(md3, 0);
+			const size_t at_shaders = md3.size();
+			PutInt(md3, 0);
+			const size_t at_st = md3.size();
+			PutInt(md3, 0);
+			const size_t at_xyz = md3.size();
+			PutInt(md3, 0);
+			const size_t at_end = md3.size();
+			PutInt(md3, 0);
+			SetInt(md3, at_shaders, static_cast<int>(md3.size() - start));
+			PutName(md3, s_shaders[textures[t]].c_str(), 64);
+			PutInt(md3, 0);
+			// two triangles a side, turned as the map's are: (b - a) x (c - a) against the side's normal
+			SetInt(md3, at_tris, static_cast<int>(md3.size() - start));
+			for (int i = 0; i < static_cast<int>(faces.size()); i++)
+			{
+				const int v = i * 4;
+				const int tris[6] = { v, v + 2, v + 1, v, v + 3, v + 2 };
+				for (const int x : tris)
+				{
+					PutInt(md3, x);
+				}
+			}
+			SetInt(md3, at_st, static_cast<int>(md3.size() - start));
+			for (const int f : faces)
+			{
+				float n[3], r[3], up[3], corner[3], w, h;
+				FaceFrame(c.pub, f, n, r, up, corner, &w, &h);
+				const float uv[4][2] = { { 0.0f, 0.0f },{ w, 0.0f },{ w, h },{ 0.0f, h } };
+				const float* st = c.faces[f].st;
+				for (const auto& p : uv)
+				{
+					PutFloat(md3, st[0] * p[0] + st[1] * p[1] + st[2]);
+					PutFloat(md3, st[3] * p[0] + st[4] * p[1] + st[5]);
+				}
+			}
+			SetInt(md3, at_xyz, static_cast<int>(md3.size() - start));
+			for (const int f : faces)
+			{
+				float n[3], r[3], up[3], corner[3], w, h;
+				FaceFrame(c.pub, f, n, r, up, corner, &w, &h);
+				const float uv[4][2] = { { 0.0f, 0.0f },{ w, 0.0f },{ w, h },{ 0.0f, h } };
+				const short normal = PackNormal(n);
+				for (const auto& p : uv)
+				{
+					for (int k = 0; k < 3; k++)
+					{
+						const float x = corner[k] + r[k] * p[0] + up[k] * p[1];
+						const short xyz = static_cast<short>(lrintf(x * 64.0f));
+						Put(md3, &xyz, 2);
+					}
+					Put(md3, &normal, 2);
+				}
+			}
+			SetInt(md3, at_end, static_cast<int>(md3.size() - start));
 		}
-		SetInt(md3, at_end, static_cast<int>(md3.size() - start));
+		SetInt(md3, ofs_end, static_cast<int>(md3.size()));
+		if (static_cast<int>(md3.size()) > most)
+		{
+			return 0;
+		}
+		memcpy(out, md3.data(), md3.size());
+		return static_cast<int>(md3.size());
 	}
-	SetInt(md3, ofs_end, static_cast<int>(md3.size()));
-	if (static_cast<int>(md3.size()) > most)
-	{
-		return 0;
-	}
-	memcpy(out, md3.data(), md3.size());
-	return static_cast<int>(md3.size());
-}
-
 } // extern "C"

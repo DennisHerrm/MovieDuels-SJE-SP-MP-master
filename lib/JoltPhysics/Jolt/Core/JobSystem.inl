@@ -6,7 +6,7 @@ JPH_NAMESPACE_BEGIN
 
 void JobSystem::Job::AddDependency(int inCount)
 {
-	JPH_IF_ENABLE_ASSERTS(uint32 old_value =) mNumDependencies.fetch_add(inCount, memory_order_relaxed);
+	JPH_IF_ENABLE_ASSERTS(uint32 old_value = ) mNumDependencies.fetch_add(inCount, memory_order_relaxed);
 	JPH_ASSERT(old_value > 0 && old_value != cExecutingState && old_value != cDoneState, "Job is queued, running or done, it is not allowed to add a dependency to a running job");
 }
 
@@ -25,23 +25,23 @@ void JobSystem::Job::RemoveDependencyAndQueue(int inCount)
 		mJobSystem->QueueJob(this);
 }
 
-void JobSystem::JobHandle::sRemoveDependencies(const JobHandle *inHandles, uint inNumHandles, int inCount)
+void JobSystem::JobHandle::sRemoveDependencies(const JobHandle* inHandles, uint inNumHandles, int inCount)
 {
 	JPH_PROFILE_FUNCTION();
 
 	JPH_ASSERT(inNumHandles > 0);
 
 	// Get the job system, all jobs should be part of the same job system
-	JobSystem *job_system = inHandles->GetPtr()->GetJobSystem();
+	JobSystem* job_system = inHandles->GetPtr()->GetJobSystem();
 
 	// Allocate a buffer to store the jobs that need to be queued
-	Job **jobs_to_queue = (Job **)JPH_STACK_ALLOC(inNumHandles * sizeof(Job *));
-	Job **next_job = jobs_to_queue;
+	Job** jobs_to_queue = (Job**)JPH_STACK_ALLOC(inNumHandles * sizeof(Job*));
+	Job** next_job = jobs_to_queue;
 
 	// Remove the dependencies on all jobs
-	for (const JobHandle *handle = inHandles, *handle_end = inHandles + inNumHandles; handle < handle_end; ++handle)
+	for (const JobHandle* handle = inHandles, *handle_end = inHandles + inNumHandles; handle < handle_end; ++handle)
 	{
-		Job *job = handle->GetPtr();
+		Job* job = handle->GetPtr();
 		JPH_ASSERT(job->GetJobSystem() == job_system); // All jobs should belong to the same job system
 		if (job->RemoveDependency(inCount))
 			*(next_job++) = job;

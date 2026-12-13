@@ -15,7 +15,7 @@ class UnorderedSetDetail
 {
 public:
 	/// The key is the key, just return it
-	static const Key &		sGetKey(const Key &inKey)
+	static const Key& sGetKey(const Key& inKey)
 	{
 		return inKey;
 	}
@@ -27,7 +27,6 @@ public:
 /// @tparam KeyEqual Equality comparison function
 template <class Key, class Hash, class KeyEqual>
 class UnorderedSet : public HashTable<Key, Key, UnorderedSetDetail<Key>, Hash, KeyEqual>
-{
-};
+{};
 
 JPH_NAMESPACE_END

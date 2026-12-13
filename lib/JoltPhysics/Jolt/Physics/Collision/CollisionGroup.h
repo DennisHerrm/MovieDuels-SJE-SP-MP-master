@@ -21,38 +21,37 @@ class JPH_EXPORT CollisionGroup
 	JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL(JPH_EXPORT, CollisionGroup)
 
 public:
-	using GroupID			= uint32;
-	using SubGroupID		= uint32;
+	using GroupID = uint32;
+	using SubGroupID = uint32;
 
 	static const GroupID	cInvalidGroup = ~GroupID(0);
 	static const SubGroupID	cInvalidSubGroup = ~SubGroupID(0);
 
 	/// Default constructor
-							CollisionGroup() = default;
+	CollisionGroup() = default;
 
 	/// Construct with all properties
-							CollisionGroup(const GroupFilter *inFilter, GroupID inGroupID, SubGroupID inSubGroupID) : mGroupFilter(inFilter), mGroupID(inGroupID), mSubGroupID(inSubGroupID) { }
-
+	CollisionGroup(const GroupFilter* inFilter, GroupID inGroupID, SubGroupID inSubGroupID) : mGroupFilter(inFilter), mGroupID(inGroupID), mSubGroupID(inSubGroupID) {}
 
 	/// Test if two collision groups are equal
-	bool					operator == (const CollisionGroup &inRHS) const
+	bool					operator == (const CollisionGroup& inRHS) const
 	{
 		return mGroupFilter == inRHS.mGroupFilter && mGroupID == inRHS.mGroupID && mSubGroupID == inRHS.mSubGroupID;
 	}
 
-	bool					operator != (const CollisionGroup &inRHS) const
+	bool					operator != (const CollisionGroup& inRHS) const
 	{
 		return !(*this == inRHS);
 	}
 
 	/// Set the collision group filter
-	inline void				SetGroupFilter(const GroupFilter *inFilter)
+	inline void				SetGroupFilter(const GroupFilter* inFilter)
 	{
 		mGroupFilter = inFilter;
 	}
 
 	/// Get the collision group filter
-	inline const GroupFilter *GetGroupFilter() const
+	inline const GroupFilter* GetGroupFilter() const
 	{
 		return mGroupFilter;
 	}
@@ -80,7 +79,7 @@ public:
 	}
 
 	/// Check if this object collides with another object
-	bool					CanCollide(const CollisionGroup &inOther) const
+	bool					CanCollide(const CollisionGroup& inOther) const
 	{
 		// Call the CanCollide function of the first group filter that's not null
 		if (mGroupFilter != nullptr)
@@ -92,10 +91,10 @@ public:
 	}
 
 	/// Saves the state of this object in binary form to inStream. Does not save group filter.
-	void					SaveBinaryState(StreamOut &inStream) const;
+	void					SaveBinaryState(StreamOut& inStream) const;
 
 	/// Restore the state of this object from inStream. Does not save group filter.
-	void					RestoreBinaryState(StreamIn &inStream);
+	void					RestoreBinaryState(StreamIn& inStream);
 
 	/// An invalid collision group
 	static const CollisionGroup	sInvalid;

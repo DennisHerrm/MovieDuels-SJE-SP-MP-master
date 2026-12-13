@@ -17,17 +17,17 @@ class JPH_EXPORT TempAllocator : public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// If this allocator needs to fall back to aligned allocations because JPH_RVECTOR_ALIGNMENT is bigger than the platform default
-	static constexpr bool			needs_aligned_allocate = JPH_RVECTOR_ALIGNMENT > JPH_DEFAULT_ALLOCATE_ALIGNMENT;
+		/// If this allocator needs to fall back to aligned allocations because JPH_RVECTOR_ALIGNMENT is bigger than the platform default
+		static constexpr bool			needs_aligned_allocate = JPH_RVECTOR_ALIGNMENT > JPH_DEFAULT_ALLOCATE_ALIGNMENT;
 
 	/// Destructor
 	virtual							~TempAllocator() = default;
 
 	/// Allocates inSize bytes of memory, returned memory address must be JPH_RVECTOR_ALIGNMENT byte aligned
-	virtual void *					Allocate(uint inSize) = 0;
+	virtual void* Allocate(uint inSize) = 0;
 
 	/// Frees inSize bytes of memory located at inAddress
-	virtual void					Free(void *inAddress, uint inSize) = 0;
+	virtual void					Free(void* inAddress, uint inSize) = 0;
 };
 
 /// Default implementation of the temp allocator that allocates a large block through malloc upfront
@@ -36,13 +36,13 @@ class JPH_EXPORT TempAllocatorImpl final : public TempAllocator
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructs the allocator with a maximum allocatable size of inSize
-	explicit						TempAllocatorImpl(size_t inSize) : mSize(inSize)
+		/// Constructs the allocator with a maximum allocatable size of inSize
+		explicit						TempAllocatorImpl(size_t inSize) : mSize(inSize)
 	{
 		if constexpr (needs_aligned_allocate)
-			mBase = static_cast<uint8 *>(AlignedAllocate(inSize, JPH_RVECTOR_ALIGNMENT));
+			mBase = static_cast<uint8*>(AlignedAllocate(inSize, JPH_RVECTOR_ALIGNMENT));
 		else
-			mBase = static_cast<uint8 *>(JPH::Allocate(inSize));
+			mBase = static_cast<uint8*>(JPH::Allocate(inSize));
 	}
 
 	/// Destructor, frees the block
@@ -56,7 +56,7 @@ public:
 	}
 
 	// See: TempAllocator
-	virtual void *					Allocate(uint inSize) override
+	virtual void* Allocate(uint inSize) override
 	{
 		if (inSize == 0)
 		{
@@ -70,14 +70,14 @@ public:
 				Trace("TempAllocator: Out of memory trying to allocate %u bytes", inSize);
 				std::abort();
 			}
-			void *address = mBase + mTop;
+			void* address = mBase + mTop;
 			mTop = new_top;
 			return address;
 		}
 	}
 
 	// See: TempAllocator
-	virtual void					Free(void *inAddress, uint inSize) override
+	virtual void					Free(void* inAddress, uint inSize) override
 	{
 		if (inAddress == nullptr)
 		{
@@ -119,13 +119,13 @@ public:
 	}
 
 	/// Check if memory block at inAddress is owned by this allocator
-	bool							OwnsMemory(const void *inAddress) const
+	bool							OwnsMemory(const void* inAddress) const
 	{
 		return inAddress >= mBase && inAddress < mBase + mSize;
 	}
 
 private:
-	uint8 *							mBase;							///< Base address of the memory block
+	uint8* mBase;							///< Base address of the memory block
 	size_t							mSize;							///< Size of the memory block
 	size_t							mTop = 0;						///< End of currently allocated area
 };
@@ -137,8 +137,8 @@ class JPH_EXPORT TempAllocatorMalloc final : public TempAllocator
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// See: TempAllocator
-	virtual void *					Allocate(uint inSize) override
+		// See: TempAllocator
+		virtual void* Allocate(uint inSize) override
 	{
 		if (inSize > 0)
 		{
@@ -152,7 +152,7 @@ public:
 	}
 
 	// See: TempAllocator
-	virtual void					Free(void *inAddress, [[maybe_unused]] uint inSize) override
+	virtual void					Free(void* inAddress, [[maybe_unused]] uint inSize) override
 	{
 		if (inAddress != nullptr)
 		{
@@ -170,14 +170,13 @@ class JPH_EXPORT TempAllocatorImplWithMallocFallback final : public TempAllocato
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructs the allocator with an initial fixed block if inSize
-	explicit						TempAllocatorImplWithMallocFallback(uint inSize) :
+		/// Constructs the allocator with an initial fixed block if inSize
+		explicit						TempAllocatorImplWithMallocFallback(uint inSize) :
 		mAllocator(inSize)
-	{
-	}
+	{}
 
 	// See: TempAllocator
-	virtual void *					Allocate(uint inSize) override
+	virtual void* Allocate(uint inSize) override
 	{
 		if (mAllocator.CanAllocate(inSize))
 			return mAllocator.Allocate(inSize);
@@ -186,7 +185,7 @@ public:
 	}
 
 	// See: TempAllocator
-	virtual void					Free(void *inAddress, uint inSize) override
+	virtual void					Free(void* inAddress, uint inSize) override
 	{
 		if (inAddress == nullptr)
 		{

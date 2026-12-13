@@ -2726,12 +2726,12 @@ struct ragStepPoint_t
 	int effector;
 };
 static const ragStepPoint_t s_ragStepPoints[] = {
-	{ "thoracic", CRagDollParams::RE_THORACIC }, { "ceyebrow", CRagDollParams::RE_CEYEBROW },
-	{ "rhand", CRagDollParams::RE_RHAND }, { "lhand", CRagDollParams::RE_LHAND },
-	{ "rradiusX", CRagDollParams::RE_RRADIUSX }, { "lradiusX", CRagDollParams::RE_LRADIUSX },
-	{ "rfemurX", CRagDollParams::RE_RFEMURX }, { "lfemurX", CRagDollParams::RE_LFEMURX },
-	{ "rtibia", CRagDollParams::RE_RTIBIA }, { "ltibia", CRagDollParams::RE_LTIBIA },
-	{ "rtalus", CRagDollParams::RE_RTALUS }, { "ltalus", CRagDollParams::RE_LTALUS } };
+	{ "thoracic", CRagDollParams::RE_THORACIC },{ "ceyebrow", CRagDollParams::RE_CEYEBROW },
+	{ "rhand", CRagDollParams::RE_RHAND },{ "lhand", CRagDollParams::RE_LHAND },
+	{ "rradiusX", CRagDollParams::RE_RRADIUSX },{ "lradiusX", CRagDollParams::RE_LRADIUSX },
+	{ "rfemurX", CRagDollParams::RE_RFEMURX },{ "lfemurX", CRagDollParams::RE_LFEMURX },
+	{ "rtibia", CRagDollParams::RE_RTIBIA },{ "ltibia", CRagDollParams::RE_LTIBIA },
+	{ "rtalus", CRagDollParams::RE_RTALUS },{ "ltalus", CRagDollParams::RE_LTALUS } };
 constexpr int RAGSTEP_POINTS = sizeof s_ragStepPoints / sizeof s_ragStepPoints[0];
 static int s_ragStepNext[MAX_GENTITIES]; // the next push not before
 static int s_ragStepLed[MAX_GENTITIES]; // the points led by us (bit i: s_ragStepPoints[i])

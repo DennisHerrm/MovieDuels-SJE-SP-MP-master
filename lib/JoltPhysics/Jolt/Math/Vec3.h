@@ -18,27 +18,27 @@ class [[nodiscard]] alignas(JPH_VECTOR_ALIGNMENT) Vec3
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// Underlying vector type
+		// Underlying vector type
 #if defined(JPH_USE_SSE)
-	using Type = __m128;
+		using Type = __m128;
 #elif defined(JPH_USE_NEON)
-	using Type = float32x4_t;
+		using Type = float32x4_t;
 #else
-	using Type = Vec4::Type;
+		using Type = Vec4::Type;
 #endif
 
 	// Argument type
 	using ArgType = Vec3Arg;
 
 	/// Constructor
-								Vec3() = default; ///< Intentionally not initialized for performance reasons
-								Vec3(const Vec3 &inRHS) = default;
-	Vec3 &						operator = (const Vec3 &inRHS) = default;
+	Vec3() = default; ///< Intentionally not initialized for performance reasons
+	Vec3(const Vec3& inRHS) = default;
+	Vec3& operator = (const Vec3& inRHS) = default;
 	explicit JPH_INLINE			Vec3(Vec4Arg inRHS);
-	JPH_INLINE					Vec3(Type inRHS) : mValue(inRHS)				{ CheckW(); }
+	JPH_INLINE					Vec3(Type inRHS) : mValue(inRHS) { CheckW(); }
 
 	/// Load 3 floats from memory
-	explicit JPH_INLINE			Vec3(const Float3 &inV);
+	explicit JPH_INLINE			Vec3(const Float3& inV);
 
 	/// Create a vector from 3 components
 	JPH_INLINE					Vec3(float inX, float inY, float inZ);
@@ -53,15 +53,15 @@ public:
 	static JPH_INLINE Vec3		sNaN();
 
 	/// Vectors with the principal axis
-	static JPH_INLINE Vec3		sAxisX()										{ return Vec3(1, 0, 0); }
-	static JPH_INLINE Vec3		sAxisY()										{ return Vec3(0, 1, 0); }
-	static JPH_INLINE Vec3		sAxisZ()										{ return Vec3(0, 0, 1); }
+	static JPH_INLINE Vec3		sAxisX() { return Vec3(1, 0, 0); }
+	static JPH_INLINE Vec3		sAxisY() { return Vec3(0, 1, 0); }
+	static JPH_INLINE Vec3		sAxisZ() { return Vec3(0, 0, 1); }
 
 	/// Replicate inV across all components
 	static JPH_INLINE Vec3		sReplicate(float inV);
 
 	/// Load 3 floats from memory (reads 32 bits extra which it doesn't use)
-	static JPH_INLINE Vec3		sLoadFloat3Unsafe(const Float3 &inV);
+	static JPH_INLINE Vec3		sLoadFloat3Unsafe(const Float3& inV);
 
 	/// Return the minimum value of each of the components
 	static JPH_INLINE Vec3		sMin(Vec3Arg inV1, Vec3Arg inV2);
@@ -112,40 +112,40 @@ public:
 
 	/// Get random unit vector
 	template <class Random>
-	static inline Vec3			sRandom(Random &inRandom);
+	static inline Vec3			sRandom(Random& inRandom);
 
 	/// Get individual components
 #if defined(JPH_USE_SSE)
-	JPH_INLINE float			GetX() const									{ return _mm_cvtss_f32(mValue); }
-	JPH_INLINE float			GetY() const									{ return mF32[1]; }
-	JPH_INLINE float			GetZ() const									{ return mF32[2]; }
+	JPH_INLINE float			GetX() const { return _mm_cvtss_f32(mValue); }
+	JPH_INLINE float			GetY() const { return mF32[1]; }
+	JPH_INLINE float			GetZ() const { return mF32[2]; }
 #elif defined(JPH_USE_NEON)
-	JPH_INLINE float			GetX() const									{ return vgetq_lane_f32(mValue, 0); }
-	JPH_INLINE float			GetY() const									{ return vgetq_lane_f32(mValue, 1); }
-	JPH_INLINE float			GetZ() const									{ return vgetq_lane_f32(mValue, 2); }
+	JPH_INLINE float			GetX() const { return vgetq_lane_f32(mValue, 0); }
+	JPH_INLINE float			GetY() const { return vgetq_lane_f32(mValue, 1); }
+	JPH_INLINE float			GetZ() const { return vgetq_lane_f32(mValue, 2); }
 #else
-	JPH_INLINE float			GetX() const									{ return mF32[0]; }
-	JPH_INLINE float			GetY() const									{ return mF32[1]; }
-	JPH_INLINE float			GetZ() const									{ return mF32[2]; }
+	JPH_INLINE float			GetX() const { return mF32[0]; }
+	JPH_INLINE float			GetY() const { return mF32[1]; }
+	JPH_INLINE float			GetZ() const { return mF32[2]; }
 #endif
 
 	/// Set individual components
-	JPH_INLINE void				SetX(float inX)									{ mF32[0] = inX; }
-	JPH_INLINE void				SetY(float inY)									{ mF32[1] = inY; }
-	JPH_INLINE void				SetZ(float inZ)									{ mF32[2] = mF32[3] = inZ; } // Assure Z and W are the same
+	JPH_INLINE void				SetX(float inX) { mF32[0] = inX; }
+	JPH_INLINE void				SetY(float inY) { mF32[1] = inY; }
+	JPH_INLINE void				SetZ(float inZ) { mF32[2] = mF32[3] = inZ; } // Assure Z and W are the same
 
 	/// Set all components
-	JPH_INLINE void				Set(float inX, float inY, float inZ)			{ *this = Vec3(inX, inY, inZ); }
+	JPH_INLINE void				Set(float inX, float inY, float inZ) { *this = Vec3(inX, inY, inZ); }
 
 	/// Get float component by index
-	JPH_INLINE float			operator [] (uint inCoordinate) const			{ JPH_ASSERT(inCoordinate < 3); return mF32[inCoordinate]; }
+	JPH_INLINE float			operator [] (uint inCoordinate) const { JPH_ASSERT(inCoordinate < 3); return mF32[inCoordinate]; }
 
 	/// Set float component by index
-	JPH_INLINE void				SetComponent(uint inCoordinate, float inValue)	{ JPH_ASSERT(inCoordinate < 3); mF32[inCoordinate] = inValue; mValue = sFixW(mValue); } // Assure Z and W are the same
+	JPH_INLINE void				SetComponent(uint inCoordinate, float inValue) { JPH_ASSERT(inCoordinate < 3); mF32[inCoordinate] = inValue; mValue = sFixW(mValue); } // Assure Z and W are the same
 
 	/// Comparison
 	JPH_INLINE bool				operator == (Vec3Arg inV2) const;
-	JPH_INLINE bool				operator != (Vec3Arg inV2) const				{ return !(*this == inV2); }
+	JPH_INLINE bool				operator != (Vec3Arg inV2) const { return !(*this == inV2); }
 
 	/// Test if two vectors are close
 	JPH_INLINE bool				IsClose(Vec3Arg inV2, float inMaxDistSq = 1.0e-12f) const;
@@ -172,19 +172,19 @@ public:
 	JPH_INLINE Vec3				operator / (float inV2) const;
 
 	/// Multiply vector with float
-	JPH_INLINE Vec3 &			operator *= (float inV2);
+	JPH_INLINE Vec3& operator *= (float inV2);
 
 	/// Multiply vector with vector
-	JPH_INLINE Vec3 &			operator *= (Vec3Arg inV2);
+	JPH_INLINE Vec3& operator *= (Vec3Arg inV2);
 
 	/// Divide vector by float
-	JPH_INLINE Vec3 &			operator /= (float inV2);
+	JPH_INLINE Vec3& operator /= (float inV2);
 
 	/// Add two float vectors (component wise)
 	JPH_INLINE Vec3				operator + (Vec3Arg inV2) const;
 
 	/// Add two float vectors (component wise)
-	JPH_INLINE Vec3 &			operator += (Vec3Arg inV2);
+	JPH_INLINE Vec3& operator += (Vec3Arg inV2);
 
 	/// Negate
 	JPH_INLINE Vec3				operator - () const;
@@ -193,7 +193,7 @@ public:
 	JPH_INLINE Vec3				operator - (Vec3Arg inV2) const;
 
 	/// Subtract two float vectors (component wise)
-	JPH_INLINE Vec3 &			operator -= (Vec3Arg inV2);
+	JPH_INLINE Vec3& operator -= (Vec3Arg inV2);
 
 	/// Divide (component wise)
 	JPH_INLINE Vec3				operator / (Vec3Arg inV2) const;
@@ -254,7 +254,7 @@ public:
 	JPH_INLINE Vec3				NormalizedOr(Vec3Arg inZeroValue) const;
 
 	/// Store 3 floats to memory
-	JPH_INLINE void				StoreFloat3(Float3 *outV) const;
+	JPH_INLINE void				StoreFloat3(Float3* outV) const;
 
 	/// Convert each component from a float to an int
 	JPH_INLINE UVec4			ToInt() const;
@@ -291,7 +291,7 @@ public:
 	JPH_INLINE static Vec3		sDecompressUnitVector(uint32 inValue);
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, Vec3Arg inV)
+	friend ostream& operator << (ostream& inStream, Vec3Arg inV)
 	{
 		inStream << inV.mF32[0] << ", " << inV.mF32[1] << ", " << inV.mF32[2];
 		return inStream;

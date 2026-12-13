@@ -10,25 +10,25 @@ JPH_MSVC2026_PLUS_SUPPRESS_WARNING(4865) // wingdi.h(2806,1): '<unnamed-enum-DIS
 JPH_CLANG_SUPPRESS_WARNING("-Wreserved-macro-identifier") // Complains about _WIN32_WINNT being reserved
 
 #ifndef WINVER
-	#define WINVER 0x0A00 // Targeting Windows 10 and above
+#define WINVER 0x0A00 // Targeting Windows 10 and above
 #endif
 
 #ifndef _WIN32_WINNT
-	#define _WIN32_WINNT 0x0A00
+#define _WIN32_WINNT 0x0A00
 #endif
 
 #ifndef WIN32_LEAN_AND_MEAN
-	#define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #endif
 
 #ifndef NOMINMAX
-	#define NOMINMAX
+#define NOMINMAX
 #endif
 
 #ifndef JPH_COMPILER_MINGW
-	#include <Windows.h>
+#include <Windows.h>
 #else
-	#include <windows.h>
+#include <windows.h>
 #endif
 
 JPH_SUPPRESS_WARNING_POP

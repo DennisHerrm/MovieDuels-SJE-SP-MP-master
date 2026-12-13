@@ -17,17 +17,17 @@ class [[nodiscard]] AABox
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-					AABox()												: mMin(Vec3::sReplicate(FLT_MAX)), mMax(Vec3::sReplicate(-FLT_MAX)) { }
-					AABox(Vec3Arg inMin, Vec3Arg inMax)					: mMin(inMin), mMax(inMax) { }
-					AABox(DVec3Arg inMin, DVec3Arg inMax)				: mMin(inMin.ToVec3RoundDown()), mMax(inMax.ToVec3RoundUp()) { }
-					AABox(Vec3Arg inCenter, float inRadius)				: mMin(inCenter - Vec3::sReplicate(inRadius)), mMax(inCenter + Vec3::sReplicate(inRadius)) { }
+		/// Constructor
+		AABox() : mMin(Vec3::sReplicate(FLT_MAX)), mMax(Vec3::sReplicate(-FLT_MAX)) {}
+	AABox(Vec3Arg inMin, Vec3Arg inMax) : mMin(inMin), mMax(inMax) {}
+	AABox(DVec3Arg inMin, DVec3Arg inMax) : mMin(inMin.ToVec3RoundDown()), mMax(inMax.ToVec3RoundUp()) {}
+	AABox(Vec3Arg inCenter, float inRadius) : mMin(inCenter - Vec3::sReplicate(inRadius)), mMax(inCenter + Vec3::sReplicate(inRadius)) {}
 
 	/// Create box from 2 points
-	static AABox	sFromTwoPoints(Vec3Arg inP1, Vec3Arg inP2)			{ return AABox(Vec3::sMin(inP1, inP2), Vec3::sMax(inP1, inP2)); }
+	static AABox	sFromTwoPoints(Vec3Arg inP1, Vec3Arg inP2) { return AABox(Vec3::sMin(inP1, inP2), Vec3::sMax(inP1, inP2)); }
 
 	/// Create box from indexed triangle
-	static AABox	sFromTriangle(const VertexList &inVertices, const IndexedTriangle &inTriangle)
+	static AABox	sFromTriangle(const VertexList& inVertices, const IndexedTriangle& inTriangle)
 	{
 		AABox box = sFromTwoPoints(Vec3(inVertices[inTriangle.mIdx[0]]), Vec3(inVertices[inTriangle.mIdx[1]]));
 		box.Encapsulate(Vec3(inVertices[inTriangle.mIdx[2]]));
@@ -42,8 +42,8 @@ public:
 	}
 
 	/// Comparison operators
-	bool			operator == (const AABox &inRHS) const				{ return mMin == inRHS.mMin && mMax == inRHS.mMax; }
-	bool			operator != (const AABox &inRHS) const				{ return mMin != inRHS.mMin || mMax != inRHS.mMax; }
+	bool			operator == (const AABox& inRHS) const { return mMin == inRHS.mMin && mMax == inRHS.mMax; }
+	bool			operator != (const AABox& inRHS) const { return mMin != inRHS.mMin || mMax != inRHS.mMax; }
 
 	/// Reset the bounding box to an empty bounding box
 	void			SetEmpty()
@@ -66,14 +66,14 @@ public:
 	}
 
 	/// Encapsulate bounding box in bounding box
-	void			Encapsulate(const AABox &inRHS)
+	void			Encapsulate(const AABox& inRHS)
 	{
 		mMin = Vec3::sMin(mMin, inRHS.mMin);
 		mMax = Vec3::sMax(mMax, inRHS.mMax);
 	}
 
 	/// Encapsulate triangle in bounding box
-	void			Encapsulate(const Triangle &inRHS)
+	void			Encapsulate(const Triangle& inRHS)
 	{
 		Vec3 v = Vec3::sLoadFloat3Unsafe(inRHS.mV[0]);
 		Encapsulate(v);
@@ -84,14 +84,14 @@ public:
 	}
 
 	/// Encapsulate triangle in bounding box
-	void			Encapsulate(const VertexList &inVertices, const IndexedTriangle &inTriangle)
+	void			Encapsulate(const VertexList& inVertices, const IndexedTriangle& inTriangle)
 	{
 		for (uint32 idx : inTriangle.mIdx)
 			Encapsulate(Vec3(inVertices[idx]));
 	}
 
 	/// Intersect this bounding box with inOther, returns the intersection
-	AABox			Intersect(const AABox &inOther) const
+	AABox			Intersect(const AABox& inOther) const
 	{
 		return AABox(Vec3::sMax(mMin, inOther.mMin), Vec3::sMin(mMax, inOther.mMax));
 	}
@@ -143,7 +143,7 @@ public:
 	}
 
 	/// Check if this box contains another box
-	bool			Contains(const AABox &inOther) const
+	bool			Contains(const AABox& inOther) const
 	{
 		return UVec4::sAnd(Vec3::sLessOrEqual(mMin, inOther.mMin), Vec3::sGreaterOrEqual(mMax, inOther.mMax)).TestAllXYZTrue();
 	}
@@ -161,13 +161,13 @@ public:
 	}
 
 	/// Check if this box overlaps with another box
-	bool			Overlaps(const AABox &inOther) const
+	bool			Overlaps(const AABox& inOther) const
 	{
 		return !UVec4::sOr(Vec3::sGreater(mMin, inOther.mMax), Vec3::sLess(mMax, inOther.mMin)).TestAnyXYZTrue();
 	}
 
 	/// Check if this box overlaps with a plane
-	bool			Overlaps(const Plane &inPlane) const
+	bool			Overlaps(const Plane& inPlane) const
 	{
 		Vec3 normal = inPlane.GetNormal();
 		float dist_normal = inPlane.SignedDistance(GetSupport(normal));
@@ -234,7 +234,7 @@ public:
 
 	/// Get the vertices of the face that faces inDirection the most
 	template <class VERTEX_ARRAY>
-	void			GetSupportingFace(Vec3Arg inDirection, VERTEX_ARRAY &outVertices) const
+	void			GetSupportingFace(Vec3Arg inDirection, VERTEX_ARRAY& outVertices) const
 	{
 		outVertices.resize(4);
 

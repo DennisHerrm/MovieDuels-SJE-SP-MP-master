@@ -30,17 +30,17 @@ public:
 
 	/// Allocate block of data of inSize elements and return the pointer
 	template <class Type>
-	Type *			Allocate(size_t inSize = 1)
+	Type* Allocate(size_t inSize = 1)
 	{
 		// Reserve space
 		size_t s = size();
 		resize(s + inSize * sizeof(Type));
 
 		// Get data pointer
-		Type *data = reinterpret_cast<Type *>(&at(s));
+		Type* data = reinterpret_cast<Type*>(&at(s));
 
 		// Construct elements
-		for (Type *d = data, *d_end = data + inSize; d < d_end; ++d)
+		for (Type* d = data, *d_end = data + inSize; d < d_end; ++d)
 			new (d) Type;
 
 		// Return pointer
@@ -49,25 +49,25 @@ public:
 
 	/// Append inData to the buffer
 	template <class Type>
-	void			AppendVector(const Array<Type> &inData)
+	void			AppendVector(const Array<Type>& inData)
 	{
 		size_t size = inData.size() * sizeof(Type);
-		uint8 *data = Allocate<uint8>(size);
+		uint8* data = Allocate<uint8>(size);
 		memcpy(data, &inData[0], size);
 	}
 
 	/// Get object at inPosition (an offset in bytes)
 	template <class Type>
-	const Type *	Get(size_t inPosition) const
+	const Type* Get(size_t inPosition) const
 	{
-		return reinterpret_cast<const Type *>(&at(inPosition));
+		return reinterpret_cast<const Type*>(&at(inPosition));
 	}
 
 	/// Get object at inPosition (an offset in bytes)
 	template <class Type>
-	Type *			Get(size_t inPosition)
+	Type* Get(size_t inPosition)
 	{
-		return reinterpret_cast<Type *>(&at(inPosition));
+		return reinterpret_cast<Type*>(&at(inPosition));
 	}
 };
 

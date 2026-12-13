@@ -122,93 +122,93 @@ class JPH_EXPORT RTTI
 {
 public:
 	/// Function to create an object
-	using pCreateObjectFunction = void *(*)();
+	using pCreateObjectFunction = void* (*)();
 
 	/// Function to destroy an object
-	using pDestructObjectFunction = void (*)(void *inObject);
+	using pDestructObjectFunction = void (*)(void* inObject);
 
 	/// Function to initialize the runtime type info structure
-	using pCreateRTTIFunction = void (*)(RTTI &inRTTI);
+	using pCreateRTTIFunction = void (*)(RTTI& inRTTI);
 
 	/// Constructor
-								RTTI(const char *inName, int inSize, pCreateObjectFunction inCreateObject, pDestructObjectFunction inDestructObject);
-								RTTI(const char *inName, int inSize, pCreateObjectFunction inCreateObject, pDestructObjectFunction inDestructObject, pCreateRTTIFunction inCreateRTTI);
+	RTTI(const char* inName, int inSize, pCreateObjectFunction inCreateObject, pDestructObjectFunction inDestructObject);
+	RTTI(const char* inName, int inSize, pCreateObjectFunction inCreateObject, pDestructObjectFunction inDestructObject, pCreateRTTIFunction inCreateRTTI);
 
 	// Properties
-	inline const char *			GetName() const												{ return mName; }
-	void						SetName(const char *inName)									{ mName = inName; }
-	inline int					GetSize() const												{ return mSize; }
-	bool						IsAbstract() const											{ return mCreate == nullptr || mDestruct == nullptr; }
+	inline const char* GetName() const { return mName; }
+	void						SetName(const char* inName) { mName = inName; }
+	inline int					GetSize() const { return mSize; }
+	bool						IsAbstract() const { return mCreate == nullptr || mDestruct == nullptr; }
 	int							GetBaseClassCount() const;
-	const RTTI *				GetBaseClass(int inIdx) const;
+	const RTTI* GetBaseClass(int inIdx) const;
 	uint32						GetHash() const;
 
 	/// Create an object of this type (returns nullptr if the object is abstract)
-	void *						CreateObject() const;
+	void* CreateObject() const;
 
 	/// Destruct object of this type (does nothing if the object is abstract)
-	void						DestructObject(void *inObject) const;
+	void						DestructObject(void* inObject) const;
 
 	/// Add base class
-	void						AddBaseClass(const RTTI *inRTTI, int inOffset);
+	void						AddBaseClass(const RTTI* inRTTI, int inOffset);
 
 	/// Equality operators
-	bool						operator == (const RTTI &inRHS) const;
-	bool						operator != (const RTTI &inRHS) const						{ return !(*this == inRHS); }
+	bool						operator == (const RTTI& inRHS) const;
+	bool						operator != (const RTTI& inRHS) const { return !(*this == inRHS); }
 
 	/// Test if this class is derived from class of type inRTTI
-	bool						IsKindOf(const RTTI *inRTTI) const;
+	bool						IsKindOf(const RTTI* inRTTI) const;
 
 	/// Cast inObject of this type to object of type inRTTI, returns nullptr if the cast is unsuccessful
-	const void *				CastTo(const void *inObject, const RTTI *inRTTI) const;
+	const void* CastTo(const void* inObject, const RTTI* inRTTI) const;
 
 #ifdef JPH_OBJECT_STREAM
 	/// Attribute access
-	void						AddAttribute(const SerializableAttribute &inAttribute);
+	void						AddAttribute(const SerializableAttribute& inAttribute);
 	int							GetAttributeCount() const;
-	const SerializableAttribute & GetAttribute(int inIdx) const;
+	const SerializableAttribute& GetAttribute(int inIdx) const;
 #endif // JPH_OBJECT_STREAM
 
 	/// Create an object of type T for types that cannot use JPH_OVERRIDE_NEW_DELETE (e.g. primitive types)
 	template <class T>
-	static void *				sCreateObjectInternal()
+	static void* sCreateObjectInternal()
 	{
-	#ifdef JPH_DISABLE_CUSTOM_ALLOCATOR
+#ifdef JPH_DISABLE_CUSTOM_ALLOCATOR
 		return new T;
-	#else
-		void *object;
+#else
+		void* object;
 		if constexpr (alignof(T) > JPH_DEFAULT_ALLOCATE_ALIGNMENT)
 			object = AlignedAllocate(sizeof(T), alignof(T));
 		else
 			object = JPH_INTERNAL_DEFAULT_ALLOCATE(sizeof(T));
 		return ::new (object) T;
-	#endif
+#endif
 	}
 
 	/// Destruct an object created with sCreateObjectInternal
 	template <class T>
-	static void					sDestructObjectInternal(void *inObject)
+	static void					sDestructObjectInternal(void* inObject)
 	{
-	#ifdef JPH_DISABLE_CUSTOM_ALLOCATOR
-		delete static_cast<T *>(inObject);
-	#else
-		static_cast<T *>(inObject)->~T();
+#ifdef JPH_DISABLE_CUSTOM_ALLOCATOR
+		delete static_cast<T*>(inObject);
+#else
+		static_cast<T*>(inObject)->~T();
 		if constexpr (alignof(T) > JPH_DEFAULT_ALLOCATE_ALIGNMENT)
 			AlignedFree(inObject);
 		else
 			JPH_INTERNAL_DEFAULT_FREE(inObject);
-	#endif
+#endif
 	}
 
 protected:
 	/// Base class information
 	struct BaseClass
 	{
-		const RTTI *			mRTTI;
+		const RTTI* mRTTI;
 		int						mOffset;
 	};
 
-	const char *				mName;														///< Class name
+	const char* mName;														///< Class name
 	int							mSize;														///< Class size
 	StaticArray<BaseClass, 4>	mBaseClasses;												///< Names of base classes
 	pCreateObjectFunction		mCreate;													///< Pointer to a function that will create a new instance of this class
@@ -378,90 +378,90 @@ public:																												\
 
 /// Check if inObject is of DstType
 template <class Type>
-inline bool IsType(const Type *inObject, const RTTI *inRTTI)
+inline bool IsType(const Type* inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || *inObject->GetRTTI() == *inRTTI;
 }
 
 template <class Type>
-inline bool IsType(const RefConst<Type> &inObject, const RTTI *inRTTI)
+inline bool IsType(const RefConst<Type>& inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || *inObject->GetRTTI() == *inRTTI;
 }
 
 template <class Type>
-inline bool IsType(const Ref<Type> &inObject, const RTTI *inRTTI)
+inline bool IsType(const Ref<Type>& inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || *inObject->GetRTTI() == *inRTTI;
 }
 
 /// Check if inObject is or is derived from DstType
 template <class Type>
-inline bool IsKindOf(const Type *inObject, const RTTI *inRTTI)
+inline bool IsKindOf(const Type* inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || inObject->GetRTTI()->IsKindOf(inRTTI);
 }
 
 template <class Type>
-inline bool IsKindOf(const RefConst<Type> &inObject, const RTTI *inRTTI)
+inline bool IsKindOf(const RefConst<Type>& inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || inObject->GetRTTI()->IsKindOf(inRTTI);
 }
 
 template <class Type>
-inline bool IsKindOf(const Ref<Type> &inObject, const RTTI *inRTTI)
+inline bool IsKindOf(const Ref<Type>& inObject, const RTTI* inRTTI)
 {
 	return inObject == nullptr || inObject->GetRTTI()->IsKindOf(inRTTI);
 }
 
 /// Cast inObject to DstType, asserts on failure
 template <class DstType, class SrcType, std::enable_if_t<std::is_base_of_v<DstType, SrcType> || std::is_base_of_v<SrcType, DstType>, bool> = true>
-inline const DstType *StaticCast(const SrcType *inObject)
+inline const DstType * StaticCast(const SrcType * inObject)
 {
-	return static_cast<const DstType *>(inObject);
+	return static_cast<const DstType*>(inObject);
 }
 
 template <class DstType, class SrcType, std::enable_if_t<std::is_base_of_v<DstType, SrcType> || std::is_base_of_v<SrcType, DstType>, bool> = true>
-inline DstType *StaticCast(SrcType *inObject)
+inline DstType * StaticCast(SrcType * inObject)
 {
-	return static_cast<DstType *>(inObject);
+	return static_cast<DstType*>(inObject);
 }
 
 template <class DstType, class SrcType, std::enable_if_t<std::is_base_of_v<DstType, SrcType> || std::is_base_of_v<SrcType, DstType>, bool> = true>
-inline const DstType *StaticCast(const RefConst<SrcType> &inObject)
+inline const DstType * StaticCast(const RefConst<SrcType> &inObject)
 {
-	return static_cast<const DstType *>(inObject.GetPtr());
+	return static_cast<const DstType*>(inObject.GetPtr());
 }
 
 template <class DstType, class SrcType, std::enable_if_t<std::is_base_of_v<DstType, SrcType> || std::is_base_of_v<SrcType, DstType>, bool> = true>
-inline DstType *StaticCast(const Ref<SrcType> &inObject)
+inline DstType * StaticCast(const Ref<SrcType> &inObject)
 {
-	return static_cast<DstType *>(inObject.GetPtr());
+	return static_cast<DstType*>(inObject.GetPtr());
 }
 
 /// Cast inObject to DstType, returns nullptr on failure
 template <class DstType, class SrcType>
-inline const DstType *DynamicCast(const SrcType *inObject)
+inline const DstType* DynamicCast(const SrcType* inObject)
 {
-	return inObject != nullptr? reinterpret_cast<const DstType *>(inObject->CastTo(JPH_RTTI(DstType))) : nullptr;
+	return inObject != nullptr ? reinterpret_cast<const DstType*>(inObject->CastTo(JPH_RTTI(DstType))) : nullptr;
 }
 
 template <class DstType, class SrcType>
-inline DstType *DynamicCast(SrcType *inObject)
+inline DstType* DynamicCast(SrcType* inObject)
 {
-	return inObject != nullptr? const_cast<DstType *>(reinterpret_cast<const DstType *>(inObject->CastTo(JPH_RTTI(DstType)))) : nullptr;
+	return inObject != nullptr ? const_cast<DstType*>(reinterpret_cast<const DstType*>(inObject->CastTo(JPH_RTTI(DstType)))) : nullptr;
 }
 
 template <class DstType, class SrcType>
-inline const DstType *DynamicCast(const RefConst<SrcType> &inObject)
+inline const DstType* DynamicCast(const RefConst<SrcType>& inObject)
 {
-	return inObject != nullptr? reinterpret_cast<const DstType *>(inObject->CastTo(JPH_RTTI(DstType))) : nullptr;
+	return inObject != nullptr ? reinterpret_cast<const DstType*>(inObject->CastTo(JPH_RTTI(DstType))) : nullptr;
 }
 
 template <class DstType, class SrcType>
-inline DstType *DynamicCast(const Ref<SrcType> &inObject)
+inline DstType* DynamicCast(const Ref<SrcType>& inObject)
 {
-	return inObject != nullptr? const_cast<DstType *>(reinterpret_cast<const DstType *>(inObject->CastTo(JPH_RTTI(DstType)))) : nullptr;
+	return inObject != nullptr ? const_cast<DstType*>(reinterpret_cast<const DstType*>(inObject->CastTo(JPH_RTTI(DstType)))) : nullptr;
 }
 
 JPH_NAMESPACE_END

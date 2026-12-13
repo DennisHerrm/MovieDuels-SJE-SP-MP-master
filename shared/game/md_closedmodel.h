@@ -21,14 +21,14 @@ extern "C" {
 
 #define MDM_CLOSED_DIR "models/md_closed/" // "models/x/y.md3" is drawn closed as "models/md_closed/x/y.md3"
 
-// the closed one's name of 'model' in 'out' (1), or 0: it is none of the models this makes closed (not an .md3 under
-// models/, or the name would be too long for 'size')
-int MDM_ClosedName(const char* model, char* out, int size);
-// is 'name' a closed one's? Then 1, the model it is made of in 'out'
-int MDM_OpenName(const char* name, char* out, int size);
-// the closed model of the md3 file 'in' ('len' bytes): its bytes in '*out' (until the next call), how many in the
-// return value; 'caps' the holes closed (0: the same model - also one that is no md3 this reads)
-int MDM_Close(const unsigned char* in, int len, const unsigned char** out, int* caps);
+	// the closed one's name of 'model' in 'out' (1), or 0: it is none of the models this makes closed (not an .md3 under
+	// models/, or the name would be too long for 'size')
+	int MDM_ClosedName(const char* model, char* out, int size);
+	// is 'name' a closed one's? Then 1, the model it is made of in 'out'
+	int MDM_OpenName(const char* name, char* out, int size);
+	// the closed model of the md3 file 'in' ('len' bytes): its bytes in '*out' (until the next call), how many in the
+	// return value; 'caps' the holes closed (0: the same model - also one that is no md3 this reads)
+	int MDM_Close(const unsigned char* in, int len, const unsigned char** out, int* caps);
 
 #ifdef __cplusplus
 }

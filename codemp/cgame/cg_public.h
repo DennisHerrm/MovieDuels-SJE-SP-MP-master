@@ -728,7 +728,7 @@ typedef struct cgameImport_s {
 	// before the world is loaded, hidden while drawn as models (qfalse: the renderer cannot); their models made in memory,
 	// read as files (FS_VirtualFile). Kept last.
 	void (*R_WorldSurfacesApart)							(const int* surfaces, int count);
-	qboolean (*R_HideWorldSurface)							(int surface, qboolean hide);
+	qboolean(*R_HideWorldSurface)							(int surface, qboolean hide);
 	void (*FS_VirtualFile)								(const char* qpath, const void* data, int len);
 } cgameImport_t;
 

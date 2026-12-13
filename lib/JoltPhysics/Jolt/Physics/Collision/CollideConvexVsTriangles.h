@@ -26,19 +26,19 @@ public:
 	/// @param inSubShapeID1 Sub shape ID of the convex object
 	/// @param inCollideShapeSettings Settings for the collide shape query
 	/// @param ioCollector The collector that will receive the results
-									CollideConvexVsTriangles(const ConvexShape *inShape1, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeID &inSubShapeID1, const CollideShapeSettings &inCollideShapeSettings, CollideShapeCollector &ioCollector);
+	CollideConvexVsTriangles(const ConvexShape* inShape1, Vec3Arg inScale1, Vec3Arg inScale2, Mat44Arg inCenterOfMassTransform1, Mat44Arg inCenterOfMassTransform2, const SubShapeID& inSubShapeID1, const CollideShapeSettings& inCollideShapeSettings, CollideShapeCollector& ioCollector);
 
 	/// Collide convex object with a single triangle
 	/// @param inV0 , inV1 , inV2: CCW triangle vertices
 	/// @param inActiveEdges bit 0 = edge v0..v1 is active, bit 1 = edge v1..v2 is active, bit 2 = edge v2..v0 is active
 	/// An active edge is an edge that is not connected to another triangle in such a way that it is impossible to collide with the edge
 	/// @param inSubShapeID2 The sub shape ID for the triangle
-	void							Collide(Vec3Arg inV0, Vec3Arg inV1, Vec3Arg inV2, uint8 inActiveEdges, const SubShapeID &inSubShapeID2);
+	void							Collide(Vec3Arg inV0, Vec3Arg inV1, Vec3Arg inV2, uint8 inActiveEdges, const SubShapeID& inSubShapeID2);
 
 protected:
-	const CollideShapeSettings &	mCollideShapeSettings;					///< Settings for this collision operation
-	CollideShapeCollector &			mCollector;								///< The collector that will receive the results
-	const ConvexShape *				mShape1;								///< The shape that we're colliding with
+	const CollideShapeSettings& mCollideShapeSettings;					///< Settings for this collision operation
+	CollideShapeCollector& mCollector;								///< The collector that will receive the results
+	const ConvexShape* mShape1;								///< The shape that we're colliding with
 	Vec3							mScale1;								///< The scale of the shape (in shape local space) of the shape we're colliding with
 	Vec3							mScale2;								///< The scale of the shape (in shape local space) of the shape we're colliding against
 	Mat44							mTransform1;							///< Transform of the shape we're colliding with
@@ -49,8 +49,8 @@ protected:
 	float							mScaleSign2;							///< Sign of the scale of object 2, -1 if object is inside out, 1 if not
 	ConvexShape::SupportBuffer		mBufferExCvxRadius;						///< Buffer that holds the support function data excluding convex radius
 	ConvexShape::SupportBuffer		mBufferIncCvxRadius;					///< Buffer that holds the support function data including convex radius
-	const ConvexShape::Support *	mShape1ExCvxRadius = nullptr;			///< Actual support function object excluding convex radius
-	const ConvexShape::Support *	mShape1IncCvxRadius = nullptr;			///< Actual support function object including convex radius
+	const ConvexShape::Support* mShape1ExCvxRadius = nullptr;			///< Actual support function object excluding convex radius
+	const ConvexShape::Support* mShape1IncCvxRadius = nullptr;			///< Actual support function object including convex radius
 };
 
 JPH_NAMESPACE_END

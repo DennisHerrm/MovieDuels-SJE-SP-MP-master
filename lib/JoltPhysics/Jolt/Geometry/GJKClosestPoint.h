@@ -10,8 +10,8 @@
 
 //#define JPH_GJK_DEBUG
 #ifdef JPH_GJK_DEBUG
-	#include <Jolt/Core/StringTools.h>
-	#include <Jolt/Renderer/DebugRenderer.h>
+#include <Jolt/Core/StringTools.h>
+#include <Jolt/Renderer/DebugRenderer.h>
 #endif
 
 JPH_NAMESPACE_BEGIN
@@ -33,7 +33,7 @@ private:
 	/// @return True if new closest point was found.
 	/// False if the function failed, in this case the output variables are not modified
 	template <bool LastPointPartOfClosestFeature>
-	bool		GetClosest(float inPrevVLenSq, Vec3 &outV, float &outVLenSq, uint32 &outSet) const
+	bool		GetClosest(float inPrevVLenSq, Vec3& outV, float& outVLenSq, uint32& outSet) const
 	{
 #ifdef JPH_GJK_DEBUG
 		for (int i = 0; i < mNumPoints; ++i)
@@ -157,7 +157,7 @@ private:
 	}
 
 	// Calculate closest points on A and B
-	void		CalculatePointAAndB(Vec3 &outPointA, Vec3 &outPointB) const
+	void		CalculatePointAAndB(Vec3& outPointA, Vec3& outPointB) const
 	{
 		switch (mNumPoints)
 		{
@@ -167,28 +167,28 @@ private:
 			break;
 
 		case 2:
-			{
-				float u, v;
-				ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], u, v);
-				outPointA = u * mP[0] + v * mP[1];
-				outPointB = u * mQ[0] + v * mQ[1];
-			}
-			break;
+		{
+			float u, v;
+			ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], u, v);
+			outPointA = u * mP[0] + v * mP[1];
+			outPointB = u * mQ[0] + v * mQ[1];
+		}
+		break;
 
 		case 3:
-			{
-				float u, v, w;
-				ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], mY[2], u, v, w);
-				outPointA = u * mP[0] + v * mP[1] + w * mP[2];
-				outPointB = u * mQ[0] + v * mQ[1] + w * mQ[2];
-			}
-			break;
+		{
+			float u, v, w;
+			ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], mY[2], u, v, w);
+			outPointA = u * mP[0] + v * mP[1] + w * mP[2];
+			outPointB = u * mQ[0] + v * mQ[1] + w * mQ[2];
+		}
+		break;
 
 		case 4:
-		#ifdef JPH_DEBUG
+#ifdef JPH_DEBUG
 			memset(&outPointA, 0xcd, sizeof(outPointA));
 			memset(&outPointB, 0xcd, sizeof(outPointB));
-		#endif
+#endif
 			break;
 		}
 	}
@@ -204,7 +204,7 @@ public:
 	///	@return True if they intersect (in which case ioV = (0, 0, 0)).
 	///	False if they don't intersect in which case ioV is a separating axis in the direction from A to B (magnitude is meaningless)
 	template <typename A, typename B>
-	bool		Intersects(const A &inA, const B &inB, float inTolerance, Vec3 &ioV)
+	bool		Intersects(const A& inA, const B& inB, float inTolerance, Vec3& ioV)
 	{
 		float tolerance_sq = Square(inTolerance);
 
@@ -324,7 +324,7 @@ public:
 	///
 	///	@return The squared distance between A and B or FLT_MAX when they are further away than inMaxDistSq.
 	template <typename A, typename B>
-	float		GetClosestPoints(const A &inA, const B &inB, float inTolerance, float inMaxDistSq, Vec3 &ioV, Vec3 &outPointA, Vec3 &outPointB)
+	float		GetClosestPoints(const A& inA, const B& inB, float inTolerance, float inMaxDistSq, Vec3& ioV, Vec3& outPointA, Vec3& outPointB)
 	{
 		float tolerance_sq = Square(inTolerance);
 
@@ -492,7 +492,7 @@ public:
 
 	/// Get the resulting simplex after the GetClosestPoints algorithm finishes.
 	/// If it returned a squared distance of 0, the origin will be contained in the simplex.
-	void		GetClosestPointsSimplex(Vec3 *outY, Vec3 *outP, Vec3 *outQ, uint &outNumPoints) const
+	void		GetClosestPointsSimplex(Vec3* outY, Vec3* outP, Vec3* outQ, uint& outNumPoints) const
 	{
 		uint size = sizeof(Vec3) * mNumPoints;
 		memcpy(outY, mY, size);
@@ -513,7 +513,7 @@ public:
 	///
 	///	@return true if a hit was found, ioLambda is the solution for lambda.
 	template <typename A>
-	bool		CastRay(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, float inTolerance, const A &inA, float &ioLambda)
+	bool		CastRay(Vec3Arg inRayOrigin, Vec3Arg inRayDirection, float inTolerance, const A& inA, float& ioLambda)
 	{
 		float tolerance_sq = Square(inTolerance);
 
@@ -655,7 +655,7 @@ public:
 	///
 	/// @return true if a hit was found, ioLambda is the solution for lambda.
 	template <typename A, typename B>
-	bool		CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inTolerance, const A &inA, const B &inB, float &ioLambda)
+	bool		CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inTolerance, const A& inA, const B& inB, float& ioLambda)
 	{
 		// Transform the shape to be cast to the starting position
 		TransformedConvexObject transformed_a(inStart, inA);
@@ -686,7 +686,7 @@ public:
 	///
 	///	@return true if a hit was found, ioLambda is the solution for lambda and outPoint and outSeparatingAxis are valid.
 	template <typename A, typename B>
-	bool		CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inTolerance, const A &inA, const B &inB, float inConvexRadiusA, float inConvexRadiusB, float &ioLambda, Vec3 &outPointA, Vec3 &outPointB, Vec3 &outSeparatingAxis)
+	bool		CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inTolerance, const A& inA, const B& inB, float inConvexRadiusA, float inConvexRadiusB, float& ioLambda, Vec3& outPointA, Vec3& outPointB, Vec3& outSeparatingAxis)
 	{
 		float tolerance_sq = Square(inTolerance);
 
@@ -861,32 +861,32 @@ public:
 		{
 		case 1:
 			outPointB = mQ[0] + convex_radius_b;
-			outPointA = lambda > 0.0f? outPointB : mP[0] - convex_radius_a;
+			outPointA = lambda > 0.0f ? outPointB : mP[0] - convex_radius_a;
 			break;
 
 		case 2:
-			{
-				float bu, bv;
-				ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], bu, bv);
-				outPointB = bu * mQ[0] + bv * mQ[1] + convex_radius_b;
-				outPointA = lambda > 0.0f? outPointB : bu * mP[0] + bv * mP[1] - convex_radius_a;
-			}
-			break;
+		{
+			float bu, bv;
+			ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], bu, bv);
+			outPointB = bu * mQ[0] + bv * mQ[1] + convex_radius_b;
+			outPointA = lambda > 0.0f ? outPointB : bu * mP[0] + bv * mP[1] - convex_radius_a;
+		}
+		break;
 
 		case 3:
 		case 4: // A full simplex, we can't properly determine a contact point! As contact point we take the closest point of the previous iteration.
-			{
-				float bu, bv, bw;
-				ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], mY[2], bu, bv, bw);
-				outPointB = bu * mQ[0] + bv * mQ[1] + bw * mQ[2] + convex_radius_b;
-				outPointA = lambda > 0.0f? outPointB : bu * mP[0] + bv * mP[1] + bw * mP[2] - convex_radius_a;
-			}
-			break;
+		{
+			float bu, bv, bw;
+			ClosestPoint::GetBaryCentricCoordinates(mY[0], mY[1], mY[2], bu, bv, bw);
+			outPointB = bu * mQ[0] + bv * mQ[1] + bw * mQ[2] + convex_radius_b;
+			outPointA = lambda > 0.0f ? outPointB : bu * mP[0] + bv * mP[1] + bw * mP[2] - convex_radius_a;
+		}
+		break;
 		}
 
 		// Store separating axis, in case we have a convex radius we can just return v,
 		// otherwise v will be very small and we resort to returning previous v as an approximation.
-		outSeparatingAxis = sum_convex_radius > 0.0f? -v : -prev_v;
+		outSeparatingAxis = sum_convex_radius > 0.0f ? -v : -prev_v;
 
 		// Store hit fraction
 		ioLambda = lambda;

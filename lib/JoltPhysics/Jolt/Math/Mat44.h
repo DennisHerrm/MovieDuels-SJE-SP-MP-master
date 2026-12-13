@@ -14,18 +14,18 @@ class [[nodiscard]] alignas(JPH_VECTOR_ALIGNMENT) Mat44
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	// Underlying column type
-	using Type = Vec4::Type;
+		// Underlying column type
+		using Type = Vec4::Type;
 
 	// Argument type
 	using ArgType = Mat44Arg;
 
 	/// Constructor
-								Mat44() = default; ///< Intentionally not initialized for performance reasons
+	Mat44() = default; ///< Intentionally not initialized for performance reasons
 	JPH_INLINE					Mat44(Vec4Arg inC1, Vec4Arg inC2, Vec4Arg inC3, Vec4Arg inC4);
 	JPH_INLINE					Mat44(Vec4Arg inC1, Vec4Arg inC2, Vec4Arg inC3, Vec3Arg inC4);
-								Mat44(const Mat44 &inM2) = default;
-	Mat44 &						operator = (const Mat44 &inM2) = default;
+	Mat44(const Mat44& inM2) = default;
+	Mat44& operator = (const Mat44& inM2) = default;
 	JPH_INLINE					Mat44(Type inC1, Type inC2, Type inC3, Type inC4);
 
 	/// Zero matrix
@@ -38,10 +38,10 @@ public:
 	static JPH_INLINE Mat44		sNaN();
 
 	/// Load 16 floats from memory
-	static JPH_INLINE Mat44		sLoadFloat4x4(const Float4 *inV);
+	static JPH_INLINE Mat44		sLoadFloat4x4(const Float4* inV);
 
 	/// Load 16 floats from memory, 16 bytes aligned
-	static JPH_INLINE Mat44		sLoadFloat4x4Aligned(const Float4 *inV);
+	static JPH_INLINE Mat44		sLoadFloat4x4Aligned(const Float4* inV);
 
 	/// Rotate around X, Y or Z axis (angle in radians)
 	static JPH_INLINE Mat44		sRotationX(float inX);
@@ -91,12 +91,12 @@ public:
 	static JPH_INLINE Mat44		sPerspective(float inFovY, float inAspect, float inNear, float inFar);
 
 	/// Get float component by element index
-	JPH_INLINE float			operator () (uint inRow, uint inColumn) const			{ JPH_ASSERT(inRow < 4); JPH_ASSERT(inColumn < 4); return mCol[inColumn].mF32[inRow]; }
-	JPH_INLINE float &			operator () (uint inRow, uint inColumn)					{ JPH_ASSERT(inRow < 4); JPH_ASSERT(inColumn < 4); return mCol[inColumn].mF32[inRow]; }
+	JPH_INLINE float			operator () (uint inRow, uint inColumn) const { JPH_ASSERT(inRow < 4); JPH_ASSERT(inColumn < 4); return mCol[inColumn].mF32[inRow]; }
+	JPH_INLINE float& operator () (uint inRow, uint inColumn) { JPH_ASSERT(inRow < 4); JPH_ASSERT(inColumn < 4); return mCol[inColumn].mF32[inRow]; }
 
 	/// Comparison
 	JPH_INLINE bool				operator == (Mat44Arg inM2) const;
-	JPH_INLINE bool				operator != (Mat44Arg inM2) const						{ return !(*this == inM2); }
+	JPH_INLINE bool				operator != (Mat44Arg inM2) const { return !(*this == inM2); }
 
 	/// Test if two matrices are close
 	JPH_INLINE bool				IsClose(Mat44Arg inM2, float inMaxDistSq = 1.0e-12f) const;
@@ -125,10 +125,10 @@ public:
 
 	/// Multiply matrix with float
 	JPH_INLINE Mat44			operator * (float inV) const;
-	friend JPH_INLINE Mat44		operator * (float inV, Mat44Arg inM)					{ return inM * inV; }
+	friend JPH_INLINE Mat44		operator * (float inV, Mat44Arg inM) { return inM * inV; }
 
 	/// Multiply matrix with float
-	JPH_INLINE Mat44 &			operator *= (float inV);
+	JPH_INLINE Mat44& operator *= (float inV);
 
 	/// Per element addition of matrix
 	JPH_INLINE Mat44			operator + (Mat44Arg inM) const;
@@ -140,28 +140,28 @@ public:
 	JPH_INLINE Mat44			operator - (Mat44Arg inM) const;
 
 	/// Per element addition of matrix
-	JPH_INLINE Mat44 &			operator += (Mat44Arg inM);
+	JPH_INLINE Mat44& operator += (Mat44Arg inM);
 
 	/// Access to the columns
-	JPH_INLINE Vec3				GetAxisX() const										{ return Vec3(mCol[0]); }
-	JPH_INLINE void				SetAxisX(Vec3Arg inV)									{ mCol[0] = Vec4(inV, 0.0f); }
-	JPH_INLINE Vec3				GetAxisY() const										{ return Vec3(mCol[1]); }
-	JPH_INLINE void				SetAxisY(Vec3Arg inV)									{ mCol[1] = Vec4(inV, 0.0f); }
-	JPH_INLINE Vec3				GetAxisZ() const										{ return Vec3(mCol[2]); }
-	JPH_INLINE void				SetAxisZ(Vec3Arg inV)									{ mCol[2] = Vec4(inV, 0.0f); }
-	JPH_INLINE Vec3				GetTranslation() const									{ return Vec3(mCol[3]); }
-	JPH_INLINE void				SetTranslation(Vec3Arg inV)								{ mCol[3] = Vec4(inV, 1.0f); }
-	JPH_INLINE Vec3				GetDiagonal3() const									{ return Vec3(mCol[0][0], mCol[1][1], mCol[2][2]); }
-	JPH_INLINE void				SetDiagonal3(Vec3Arg inV)								{ mCol[0][0] = inV.GetX(); mCol[1][1] = inV.GetY(); mCol[2][2] = inV.GetZ(); }
-	JPH_INLINE Vec4				GetDiagonal4() const									{ return Vec4(mCol[0][0], mCol[1][1], mCol[2][2], mCol[3][3]); }
-	JPH_INLINE void				SetDiagonal4(Vec4Arg inV)								{ mCol[0][0] = inV.GetX(); mCol[1][1] = inV.GetY(); mCol[2][2] = inV.GetZ(); mCol[3][3] = inV.GetW(); }
-	JPH_INLINE Vec3				GetColumn3(uint inCol) const							{ JPH_ASSERT(inCol < 4); return Vec3(mCol[inCol]); }
-	JPH_INLINE void				SetColumn3(uint inCol, Vec3Arg inV)						{ JPH_ASSERT(inCol < 4); mCol[inCol] = Vec4(inV, inCol == 3? 1.0f : 0.0f); }
-	JPH_INLINE Vec4				GetColumn4(uint inCol) const							{ JPH_ASSERT(inCol < 4); return mCol[inCol]; }
-	JPH_INLINE void				SetColumn4(uint inCol, Vec4Arg inV)						{ JPH_ASSERT(inCol < 4); mCol[inCol] = inV; }
+	JPH_INLINE Vec3				GetAxisX() const { return Vec3(mCol[0]); }
+	JPH_INLINE void				SetAxisX(Vec3Arg inV) { mCol[0] = Vec4(inV, 0.0f); }
+	JPH_INLINE Vec3				GetAxisY() const { return Vec3(mCol[1]); }
+	JPH_INLINE void				SetAxisY(Vec3Arg inV) { mCol[1] = Vec4(inV, 0.0f); }
+	JPH_INLINE Vec3				GetAxisZ() const { return Vec3(mCol[2]); }
+	JPH_INLINE void				SetAxisZ(Vec3Arg inV) { mCol[2] = Vec4(inV, 0.0f); }
+	JPH_INLINE Vec3				GetTranslation() const { return Vec3(mCol[3]); }
+	JPH_INLINE void				SetTranslation(Vec3Arg inV) { mCol[3] = Vec4(inV, 1.0f); }
+	JPH_INLINE Vec3				GetDiagonal3() const { return Vec3(mCol[0][0], mCol[1][1], mCol[2][2]); }
+	JPH_INLINE void				SetDiagonal3(Vec3Arg inV) { mCol[0][0] = inV.GetX(); mCol[1][1] = inV.GetY(); mCol[2][2] = inV.GetZ(); }
+	JPH_INLINE Vec4				GetDiagonal4() const { return Vec4(mCol[0][0], mCol[1][1], mCol[2][2], mCol[3][3]); }
+	JPH_INLINE void				SetDiagonal4(Vec4Arg inV) { mCol[0][0] = inV.GetX(); mCol[1][1] = inV.GetY(); mCol[2][2] = inV.GetZ(); mCol[3][3] = inV.GetW(); }
+	JPH_INLINE Vec3				GetColumn3(uint inCol) const { JPH_ASSERT(inCol < 4); return Vec3(mCol[inCol]); }
+	JPH_INLINE void				SetColumn3(uint inCol, Vec3Arg inV) { JPH_ASSERT(inCol < 4); mCol[inCol] = Vec4(inV, inCol == 3 ? 1.0f : 0.0f); }
+	JPH_INLINE Vec4				GetColumn4(uint inCol) const { JPH_ASSERT(inCol < 4); return mCol[inCol]; }
+	JPH_INLINE void				SetColumn4(uint inCol, Vec4Arg inV) { JPH_ASSERT(inCol < 4); mCol[inCol] = inV; }
 
 	/// Store matrix to memory
-	JPH_INLINE void				StoreFloat4x4(Float4 *outV) const;
+	JPH_INLINE void				StoreFloat4x4(Float4* outV) const;
 
 	/// Transpose matrix
 	JPH_INLINE Mat44			Transposed() const;
@@ -200,7 +200,7 @@ public:
 	JPH_INLINE Quat				GetQuaternion() const;
 
 	/// Get matrix that transforms a direction with the same transform as this matrix (length is not preserved)
-	JPH_INLINE Mat44			GetDirectionPreservingMatrix() const					{ return GetRotation().Inversed3x3().Transposed3x3(); }
+	JPH_INLINE Mat44			GetDirectionPreservingMatrix() const { return GetRotation().Inversed3x3().Transposed3x3(); }
 
 	/// Pre multiply by translation matrix: result = this * Mat44::sTranslation(inTranslation)
 	JPH_INLINE Mat44			PreTranslated(Vec3Arg inTranslation) const;
@@ -218,15 +218,15 @@ public:
 	/// this = return_value * Mat44::sScale(outScale).
 	/// This equation only holds when the matrix is orthogonal, if it is not the returned matrix
 	/// will be made orthogonal using the modified Gram-Schmidt algorithm (see: https://en.wikipedia.org/wiki/Gram%E2%80%93Schmidt_process)
-	JPH_INLINE Mat44			Decompose(Vec3 &outScale) const;
+	JPH_INLINE Mat44			Decompose(Vec3& outScale) const;
 
 #ifndef JPH_DOUBLE_PRECISION
 	/// In single precision mode just return the matrix itself
-	JPH_INLINE Mat44			ToMat44() const											{ return *this; }
+	JPH_INLINE Mat44			ToMat44() const { return *this; }
 #endif // !JPH_DOUBLE_PRECISION
 
 	/// To String
-	friend ostream &			operator << (ostream &inStream, Mat44Arg inM)
+	friend ostream& operator << (ostream& inStream, Mat44Arg inM)
 	{
 		inStream << inM.mCol[0] << ", " << inM.mCol[1] << ", " << inM.mCol[2] << ", " << inM.mCol[3];
 		return inStream;

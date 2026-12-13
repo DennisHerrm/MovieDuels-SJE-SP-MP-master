@@ -19,13 +19,13 @@ public:
 	using value_type = T;
 
 	/// Pointer to type
-	using pointer = T *;
-	using const_pointer = const T *;
+	using pointer = T*;
+	using const_pointer = const T*;
 
 	/// Reference to type.
 	/// Can be removed in C++20.
-	using reference = T &;
-	using const_reference = const T &;
+	using reference = T&;
+	using const_reference = const T&;
 
 	using size_type = size_t;
 	using difference_type = ptrdiff_t;
@@ -41,7 +41,7 @@ public:
 
 	/// Constructor from other allocator
 	template <typename T2>
-	inline					STLAllocator(const STLAllocator<T2> &) { }
+	inline					STLAllocator(const STLAllocator<T2>&) {}
 
 	/// If this allocator needs to fall back to aligned allocations because the type requires it
 	static constexpr bool	needs_aligned_allocate = alignof(T) > JPH_DEFAULT_ALLOCATE_ALIGNMENT;
@@ -76,12 +76,12 @@ public:
 	}
 
 	/// Allocators are stateless so assumed to be equal
-	inline bool				operator == (const STLAllocator<T> &) const
+	inline bool				operator == (const STLAllocator<T>&) const
 	{
 		return true;
 	}
 
-	inline bool				operator != (const STLAllocator<T> &) const
+	inline bool				operator != (const STLAllocator<T>&) const
 	{
 		return false;
 	}
@@ -117,7 +117,7 @@ namespace std
 	template <>
 	struct hash<JPH::String>
 	{
-		inline size_t operator () (const JPH::String &inRHS) const
+		inline size_t operator () (const JPH::String& inRHS) const
 		{
 			return hash<string_view> { } (inRHS);
 		}

@@ -14,19 +14,17 @@ class JPH_EXPORT CharacterID
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	static constexpr uint32	cInvalidCharacterID = 0xffffffff;	///< The value for an invalid character ID
+		static constexpr uint32	cInvalidCharacterID = 0xffffffff;	///< The value for an invalid character ID
 
 	/// Construct invalid character ID
-							CharacterID() :
+	CharacterID() :
 		mID(cInvalidCharacterID)
-	{
-	}
+	{}
 
 	/// Construct with specific value, make sure you don't use the same value twice!
 	explicit				CharacterID(uint32 inID) :
 		mID(inID)
-	{
-	}
+	{}
 
 	/// Get the numeric value of the ID
 	inline uint32			GetValue() const
@@ -41,25 +39,25 @@ public:
 	}
 
 	/// Equals check
-	inline bool				operator == (const CharacterID &inRHS) const
+	inline bool				operator == (const CharacterID& inRHS) const
 	{
 		return mID == inRHS.mID;
 	}
 
 	/// Not equals check
-	inline bool				operator != (const CharacterID &inRHS) const
+	inline bool				operator != (const CharacterID& inRHS) const
 	{
 		return mID != inRHS.mID;
 	}
 
 	/// Smaller than operator, can be used for sorting characters
-	inline bool				operator < (const CharacterID &inRHS) const
+	inline bool				operator < (const CharacterID& inRHS) const
 	{
 		return mID < inRHS.mID;
 	}
 
 	/// Greater than operator, can be used for sorting characters
-	inline bool				operator > (const CharacterID &inRHS) const
+	inline bool				operator > (const CharacterID& inRHS) const
 	{
 		return mID > inRHS.mID;
 	}

@@ -13,30 +13,30 @@ class [[nodiscard]] Sphere
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	inline				Sphere() = default;
-	inline				Sphere(const Float3 &inCenter, float inRadius)			: mCenter(inCenter), mRadius(inRadius) { }
-	inline				Sphere(Vec3Arg inCenter, float inRadius)				: mRadius(inRadius) { inCenter.StoreFloat3(&mCenter); }
+		/// Constructor
+		inline				Sphere() = default;
+	inline				Sphere(const Float3& inCenter, float inRadius) : mCenter(inCenter), mRadius(inRadius) {}
+	inline				Sphere(Vec3Arg inCenter, float inRadius) : mRadius(inRadius) { inCenter.StoreFloat3(&mCenter); }
 
 	/// Calculate the support vector for this convex shape.
 	inline Vec3			GetSupport(Vec3Arg inDirection) const
 	{
 		float length = inDirection.Length();
-		return length > 0.0f ? Vec3::sLoadFloat3Unsafe(mCenter) + (mRadius/ length) * inDirection : Vec3::sLoadFloat3Unsafe(mCenter);
+		return length > 0.0f ? Vec3::sLoadFloat3Unsafe(mCenter) + (mRadius / length) * inDirection : Vec3::sLoadFloat3Unsafe(mCenter);
 	}
 
 	// Properties
-	inline Vec3			GetCenter() const										{ return Vec3::sLoadFloat3Unsafe(mCenter); }
-	inline float		GetRadius() const										{ return mRadius; }
+	inline Vec3			GetCenter() const { return Vec3::sLoadFloat3Unsafe(mCenter); }
+	inline float		GetRadius() const { return mRadius; }
 
 	/// Test if two spheres overlap
-	inline bool			Overlaps(const Sphere &inB) const
+	inline bool			Overlaps(const Sphere& inB) const
 	{
 		return (Vec3::sLoadFloat3Unsafe(mCenter) - Vec3::sLoadFloat3Unsafe(inB.mCenter)).LengthSq() <= Square(mRadius + inB.mRadius);
 	}
 
 	/// Check if this sphere overlaps with a box
-	inline bool			Overlaps(const AABox &inOther) const
+	inline bool			Overlaps(const AABox& inOther) const
 	{
 		return inOther.GetSqDistanceTo(GetCenter()) <= Square(mRadius);
 	}

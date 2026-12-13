@@ -74,42 +74,42 @@ protected:
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// A job handle contains a reference to a job. The job will be deleted as soon as there are no JobHandles.
-	/// referring to the job and when it is not in the job queue / being processed.
-	class JobHandle : private Ref<Job>
+		/// A job handle contains a reference to a job. The job will be deleted as soon as there are no JobHandles.
+		/// referring to the job and when it is not in the job queue / being processed.
+		class JobHandle : private Ref<Job>
 	{
 	public:
 		/// Constructor
-		inline				JobHandle()									= default;
-		inline				JobHandle(const JobHandle &inHandle)		= default;
-		inline				JobHandle(JobHandle &&inHandle) noexcept	: Ref<Job>(std::move(inHandle)) { }
+		inline				JobHandle() = default;
+		inline				JobHandle(const JobHandle& inHandle) = default;
+		inline				JobHandle(JobHandle&& inHandle) noexcept : Ref<Job>(std::move(inHandle)) {}
 
 		/// Constructor, only to be used by JobSystem
-		inline explicit		JobHandle(Job *inJob)						: Ref<Job>(inJob) { }
+		inline explicit		JobHandle(Job* inJob) : Ref<Job>(inJob) {}
 
 		/// Assignment
-		inline JobHandle &	operator = (const JobHandle &inHandle)		= default;
-		inline JobHandle &	operator = (JobHandle &&inHandle) noexcept	= default;
+		inline JobHandle& operator = (const JobHandle& inHandle) = default;
+		inline JobHandle& operator = (JobHandle&& inHandle) noexcept = default;
 
 		/// Check if this handle contains a job
-		inline bool			IsValid() const								{ return GetPtr() != nullptr; }
+		inline bool			IsValid() const { return GetPtr() != nullptr; }
 
 		/// Check if this job has finished executing
-		inline bool			IsDone() const								{ return GetPtr() != nullptr && GetPtr()->IsDone(); }
+		inline bool			IsDone() const { return GetPtr() != nullptr && GetPtr()->IsDone(); }
 
 		/// Add to the dependency counter.
-		inline void			AddDependency(int inCount = 1) const		{ GetPtr()->AddDependency(inCount); }
+		inline void			AddDependency(int inCount = 1) const { GetPtr()->AddDependency(inCount); }
 
 		/// Remove from the dependency counter. Job will start whenever the dependency counter reaches zero
 		/// and if it does it is no longer valid to call the AddDependency/RemoveDependency functions.
-		inline void			RemoveDependency(int inCount = 1) const		{ GetPtr()->RemoveDependencyAndQueue(inCount); }
+		inline void			RemoveDependency(int inCount = 1) const { GetPtr()->RemoveDependencyAndQueue(inCount); }
 
 		/// Remove a dependency from a batch of jobs at once, this can be more efficient than removing them one by one as it requires less locking
-		static inline void	sRemoveDependencies(const JobHandle *inHandles, uint inNumHandles, int inCount = 1);
+		static inline void	sRemoveDependencies(const JobHandle* inHandles, uint inNumHandles, int inCount = 1);
 
 		/// Helper function to remove dependencies on a static array of job handles
 		template <uint N>
-		static inline void	sRemoveDependencies(StaticArray<JobHandle, N> &inHandles, int inCount = 1)
+		static inline void	sRemoveDependencies(StaticArray<JobHandle, N>& inHandles, int inCount = 1)
 		{
 			sRemoveDependencies(inHandles.data(), inHandles.size(), inCount);
 		}
@@ -124,13 +124,13 @@ public:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		/// Add a job to this barrier
-		/// Note that jobs can keep being added to the barrier while waiting for the barrier
-		virtual void		AddJob(const JobHandle &inJob) = 0;
+			/// Add a job to this barrier
+			/// Note that jobs can keep being added to the barrier while waiting for the barrier
+			virtual void		AddJob(const JobHandle& inJob) = 0;
 
 		/// Add multiple jobs to this barrier
 		/// Note that jobs can keep being added to the barrier while waiting for the barrier
-		virtual void		AddJobs(const JobHandle *inHandles, uint inNumHandles) = 0;
+		virtual void		AddJobs(const JobHandle* inHandles, uint inNumHandles) = 0;
 
 	protected:
 		/// Job needs to be able to call OnJobFinished
@@ -140,7 +140,7 @@ public:
 		virtual				~Barrier() = default;
 
 		/// Called by a Job to mark that it is finished
-		virtual void		OnJobFinished(Job *inJob) = 0;
+		virtual void		OnJobFinished(Job* inJob) = 0;
 	};
 
 	/// Main function of the job
@@ -154,20 +154,20 @@ public:
 
 	/// Create a new job, the job is started immediately if inNumDependencies == 0 otherwise it starts when
 	/// RemoveDependency causes the dependency counter to reach 0.
-	virtual JobHandle		CreateJob(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, uint32 inNumDependencies = 0) = 0;
+	virtual JobHandle		CreateJob(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, uint32 inNumDependencies = 0) = 0;
 
 	/// Create a number of similar jobs, the jobs are started immediately if inNumDependencies == 0 otherwise they start when
 	/// RemoveDependency causes the dependency counter to reach 0.
-	virtual void			CreateJobs(const char *inName, ColorArg inColor, const JobFunction &inJobFunction, JobHandle *outJobs, uint32 inNumJobs, uint32 inNumDependencies = 0) = 0;
+	virtual void			CreateJobs(const char* inName, ColorArg inColor, const JobFunction& inJobFunction, JobHandle* outJobs, uint32 inNumJobs, uint32 inNumDependencies = 0) = 0;
 
 	/// Create a new barrier, used to wait on jobs
-	virtual Barrier *		CreateBarrier() = 0;
+	virtual Barrier* CreateBarrier() = 0;
 
 	/// Destroy a barrier when it is no longer used. The barrier should be empty at this point.
-	virtual void			DestroyBarrier(Barrier *inBarrier) = 0;
+	virtual void			DestroyBarrier(Barrier* inBarrier) = 0;
 
 	/// Wait for a set of jobs to be finished, note that only 1 thread can be waiting on a barrier at a time
-	virtual void			WaitForJobs(Barrier *inBarrier) = 0;
+	virtual void			WaitForJobs(Barrier* inBarrier) = 0;
 
 protected:
 	/// A class that contains information for a single unit of work
@@ -176,20 +176,19 @@ protected:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		/// Constructor
-							Job([[maybe_unused]] const char *inJobName, [[maybe_unused]] ColorArg inColor, JobSystem *inJobSystem, const JobFunction &inJobFunction, uint32 inNumDependencies) :
+			/// Constructor
+			Job([[maybe_unused]] const char* inJobName, [[maybe_unused]] ColorArg inColor, JobSystem* inJobSystem, const JobFunction& inJobFunction, uint32 inNumDependencies) :
 			mJobFunction(inJobFunction),
-		#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
 			mJobName(inJobName),
 			mColor(inColor),
-		#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
 			mJobSystem(inJobSystem),
 			mNumDependencies(inNumDependencies)
-		{
-		}
+		{}
 
 		/// Get the jobs system to which this job belongs
-		inline JobSystem *	GetJobSystem()								{ return mJobSystem; }
+		inline JobSystem* GetJobSystem() { return mJobSystem; }
 
 		/// Add or release a reference to this object
 		inline void			AddRef(uint32 inCount = 1)
@@ -199,7 +198,7 @@ protected:
 		}
 		inline void			Release()
 		{
-		#ifndef JPH_TSAN_ENABLED
+#ifndef JPH_TSAN_ENABLED
 			// Releasing a reference must use release semantics...
 			if (mReferenceCount.fetch_sub(1, memory_order_release) == 1)
 			{
@@ -207,11 +206,11 @@ protected:
 				atomic_thread_fence(memory_order_acquire);
 				mJobSystem->FreeJob(this);
 			}
-		#else
+#else
 			// But under TSAN, we cannot use atomic_thread_fence, so we use an acq_rel operation unconditionally instead
 			if (mReferenceCount.fetch_sub(1, memory_order_acq_rel) == 1)
 				mJobSystem->FreeJob(this);
-		#endif
+#endif
 		}
 
 		/// Add to the dependency counter.
@@ -226,7 +225,7 @@ protected:
 		inline void			RemoveDependencyAndQueue(int inCount);
 
 		/// Set the job barrier that this job belongs to and returns false if this was not possible because the job already finished
-		inline bool			SetBarrier(Barrier *inBarrier)
+		inline bool			SetBarrier(Barrier* inBarrier)
 		{
 			// Acquire on failure so that, if the job already finished, the caller sees all side effects of the job function
 			intptr_t barrier = 0;
@@ -271,47 +270,47 @@ protected:
 
 			// Notify the barrier after we've changed the job to the done state so that any thread reading the state after receiving the callback will see that the job has finished
 			if (barrier != 0)
-				reinterpret_cast<Barrier *>(barrier)->OnJobFinished(this);
+				reinterpret_cast<Barrier*>(barrier)->OnJobFinished(this);
 
 			return cDoneState;
 		}
 
 		/// Test if the job can be executed
-		inline bool			CanBeExecuted() const						{ return mNumDependencies.load(memory_order_relaxed) == 0; }
+		inline bool			CanBeExecuted() const { return mNumDependencies.load(memory_order_relaxed) == 0; }
 
 		/// Test if the job finished executing. If this returns true, the side effects of the job function are visible to the calling thread.
-		inline bool			IsDone() const								{ return mNumDependencies.load(memory_order_acquire) == cDoneState; }
+		inline bool			IsDone() const { return mNumDependencies.load(memory_order_acquire) == cDoneState; }
 
-	#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
 		/// Get the name of the job
-		const char *		GetName() const								{ return mJobName; }
-	#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+		const char* GetName() const { return mJobName; }
+#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
 
 		static constexpr uint32 cExecutingState = 0xe0e0e0e0;			///< Value of mNumDependencies when job is executing
-		static constexpr uint32 cDoneState		= 0xd0d0d0d0;			///< Value of mNumDependencies when job is done executing
+		static constexpr uint32 cDoneState = 0xd0d0d0d0;			///< Value of mNumDependencies when job is done executing
 
 		static constexpr intptr_t cBarrierDoneState = ~intptr_t(0);		///< Value to use when the barrier has been triggered
 
-private:
+	private:
 		JobFunction			mJobFunction;								///< Main job function (first member because it fills an entire cache line)
-	#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-		const char *		mJobName;									///< Name of the job
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+		const char* mJobName;									///< Name of the job
 		Color				mColor;										///< Color of the job in the profiler
-	#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-		JobSystem *			mJobSystem;									///< The job system we belong to
+#endif // defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+		JobSystem* mJobSystem;									///< The job system we belong to
 		atomic<intptr_t>	mBarrier = 0;								///< Barrier that this job is associated with (is a Barrier pointer)
 		atomic<uint32>		mReferenceCount = 0;						///< Amount of JobHandles pointing to this job
 		atomic<uint32>		mNumDependencies;							///< Amount of jobs that need to complete before this job can run
 	};
 
 	/// Adds a job to the job queue
-	virtual void			QueueJob(Job *inJob) = 0;
+	virtual void			QueueJob(Job* inJob) = 0;
 
 	/// Adds a number of jobs at once to the job queue
-	virtual void			QueueJobs(Job **inJobs, uint inNumJobs) = 0;
+	virtual void			QueueJobs(Job** inJobs, uint inNumJobs) = 0;
 
 	/// Frees a job
-	virtual void			FreeJob(Job *inJob) = 0;
+	virtual void			FreeJob(Job* inJob) = 0;
 };
 
 using JobHandle = JobSystem::JobHandle;

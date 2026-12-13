@@ -366,7 +366,7 @@ static void Wampa_Move(const qboolean visible)
 	}
 }
 #else // MP keeps its own version of this function
-void Wampa_Move(const qboolean visible)
+static void Wampa_Move(const qboolean visible)
 {
 	if (NPCS.NPCInfo->localState != LSTATE_WAITING)
 	{
@@ -583,7 +583,7 @@ static void Wampa_Slash(const int bolt_index, const qboolean backhand)
 	}
 }
 #else // MP keeps its own version of this function
-void Wampa_Slash(const int boltIndex, const qboolean backhand)
+static void Wampa_Slash(const int boltIndex, const qboolean backhand)
 {
 	int radius_ent_nums[128] = { 0 };
 	const float radius = 88;
@@ -768,7 +768,7 @@ static void Wampa_Attack(const float distance, const qboolean do_charge)
 	}
 }
 #else // MP keeps its own version of this function
-void Wampa_Attack(const float distance, const qboolean do_charge)
+static void Wampa_Attack(const float distance, const qboolean do_charge)
 {
 	if (!TIMER_Exists(NPCS.NPC, "attacking"))
 	{

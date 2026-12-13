@@ -6,7 +6,7 @@
 
 #include <Jolt/Geometry/Plane.h>
 #ifdef JPH_DEBUG_RENDERER
-	#include <Jolt/Renderer/DebugRenderer.h>
+#include <Jolt/Renderer/DebugRenderer.h>
 #endif // JPH_DEBUG_RENDERER
 
 JPH_NAMESPACE_BEGIN
@@ -19,7 +19,7 @@ class PolyhedronSubmergedVolumeCalculator
 private:
 	// Calculate submerged volume * 6 and center of mass * 4 for a tetrahedron with 4 vertices submerged
 	// inV1 .. inV4 are submerged
-	inline static void	sTetrahedronVolume4(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4, float &outVolumeTimes6, Vec3 &outCenterTimes4)
+	inline static void	sTetrahedronVolume4(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4, float& outVolumeTimes6, Vec3& outCenterTimes4)
 	{
 		// Calculate center of mass and mass of this tetrahedron,
 		// see: https://en.wikipedia.org/wiki/Tetrahedron#Volume
@@ -42,14 +42,14 @@ private:
 	// Calculate submerged volume * 6 and center of mass * 4 for a tetrahedron with 1 vertex submerged
 	// inV1 is submerged, inV2 .. inV4 are not
 	// inD1 .. inD4 are the distances from the points to the plane
-	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume1(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float &outVolumeTimes6, Vec3 &outCenterTimes4)
+	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume1(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float& outVolumeTimes6, Vec3& outCenterTimes4)
 	{
 		// A tetrahedron with 1 point submerged is cut along 3 edges forming a new tetrahedron
 		Vec3 v2 = sGetPlaneIntersection(inV1, inD1, inV2, inD2);
 		Vec3 v3 = sGetPlaneIntersection(inV1, inD1, inV3, inD3);
 		Vec3 v4 = sGetPlaneIntersection(inV1, inD1, inV4, inD4);
 
-	#ifdef JPH_DEBUG_RENDERER
+#ifdef JPH_DEBUG_RENDERER
 		// Draw intersection between tetrahedron and surface
 		if (Shape::sDrawSubmergedVolumes)
 		{
@@ -60,7 +60,7 @@ private:
 			DebugRenderer::sInstance->DrawTriangle(v4w, v3w, v2w, Color::sGreen);
 			DebugRenderer::sInstance->DrawWireTriangle(v4w, v3w, v2w, Color::sWhite);
 		}
-	#endif // JPH_DEBUG_RENDERER
+#endif // JPH_DEBUG_RENDERER
 
 		sTetrahedronVolume4(inV1, v2, v3, v4, outVolumeTimes6, outCenterTimes4);
 	}
@@ -68,7 +68,7 @@ private:
 	// Calculate submerged volume * 6 and center of mass * 4 for a tetrahedron with 2 vertices submerged
 	// inV1, inV2 are submerged, inV3, inV4 are not
 	// inD1 .. inD4 are the distances from the points to the plane
-	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume2(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float &outVolumeTimes6, Vec3 &outCenterTimes4)
+	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume2(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float& outVolumeTimes6, Vec3& outCenterTimes4)
 	{
 		// A tetrahedron with 2 points submerged is cut along 4 edges forming a quad
 		Vec3 c = sGetPlaneIntersection(inV1, inD1, inV3, inD3);
@@ -76,7 +76,7 @@ private:
 		Vec3 e = sGetPlaneIntersection(inV2, inD2, inV4, inD4);
 		Vec3 f = sGetPlaneIntersection(inV2, inD2, inV3, inD3);
 
-	#ifdef JPH_DEBUG_RENDERER
+#ifdef JPH_DEBUG_RENDERER
 		// Draw intersection between tetrahedron and surface
 		if (Shape::sDrawSubmergedVolumes)
 		{
@@ -90,7 +90,7 @@ private:
 			DebugRenderer::sInstance->DrawWireTriangle(cw, ew, dw, Color::sWhite);
 			DebugRenderer::sInstance->DrawWireTriangle(cw, fw, ew, Color::sWhite);
 		}
-	#endif // JPH_DEBUG_RENDERER
+#endif // JPH_DEBUG_RENDERER
 
 		// We pick point c as reference (which is on the cut off surface)
 		// This leaves us with three tetrahedrons to sum up (any faces that are in the same plane as c will have zero volume)
@@ -102,20 +102,20 @@ private:
 
 		// Tally up the totals
 		outVolumeTimes6 = volume1 + volume2 + volume3;
-		outCenterTimes4 = outVolumeTimes6 > 0.0f? (volume1 * center1 + volume2 * center2 + volume3 * center3) / outVolumeTimes6 : Vec3::sZero();
+		outCenterTimes4 = outVolumeTimes6 > 0.0f ? (volume1 * center1 + volume2 * center2 + volume3 * center3) / outVolumeTimes6 : Vec3::sZero();
 	}
 
 	// Calculate submerged volume * 6 and center of mass * 4 for a tetrahedron with 3 vertices submerged
 	// inV1, inV2, inV3 are submerged, inV4 is not
 	// inD1 .. inD4 are the distances from the points to the plane
-	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume3(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float &outVolumeTimes6, Vec3 &outCenterTimes4)
+	inline JPH_IF_NOT_DEBUG_RENDERER(static) void sTetrahedronVolume3(Vec3Arg inV1, float inD1, Vec3Arg inV2, float inD2, Vec3Arg inV3, float inD3, Vec3Arg inV4, float inD4, float& outVolumeTimes6, Vec3& outCenterTimes4)
 	{
 		// A tetrahedron with 1 point above the surface is cut along 3 edges forming a new tetrahedron
 		Vec3 v1 = sGetPlaneIntersection(inV1, inD1, inV4, inD4);
 		Vec3 v2 = sGetPlaneIntersection(inV2, inD2, inV4, inD4);
 		Vec3 v3 = sGetPlaneIntersection(inV3, inD3, inV4, inD4);
 
-	#ifdef JPH_DEBUG_RENDERER
+#ifdef JPH_DEBUG_RENDERER
 		// Draw intersection between tetrahedron and surface
 		if (Shape::sDrawSubmergedVolumes)
 		{
@@ -126,7 +126,7 @@ private:
 			DebugRenderer::sInstance->DrawTriangle(v3w, v2w, v1w, Color::sGreen);
 			DebugRenderer::sInstance->DrawWireTriangle(v3w, v2w, v1w, Color::sWhite);
 		}
-	#endif // JPH_DEBUG_RENDERER
+#endif // JPH_DEBUG_RENDERER
 
 		Vec3 dry_center, total_center;
 		float dry_volume, total_volume;
@@ -139,7 +139,7 @@ private:
 
 		// From this we can calculate the center and volume of the submerged part
 		outVolumeTimes6 = max(total_volume - dry_volume, 0.0f);
-		outCenterTimes4 = outVolumeTimes6 > 0.0f? (total_center * total_volume - dry_center * dry_volume) / outVolumeTimes6 : Vec3::sZero();
+		outCenterTimes4 = outVolumeTimes6 > 0.0f ? (total_center * total_volume - dry_center * dry_volume) / outVolumeTimes6 : Vec3::sZero();
 	}
 
 public:
@@ -162,11 +162,11 @@ public:
 #ifdef JPH_DEBUG_RENDERER
 	/// @param inBaseOffset The offset to transform inTransform to world space (in double precision mode this can be used to shift the whole operation closer to the origin). Only used for debug drawing.
 #endif // JPH_DEBUG_RENDERER
-						PolyhedronSubmergedVolumeCalculator(const Mat44 &inTransform, const Vec3 *inPoints, int inPointStride, int inNumPoints, const Plane &inSurface, Point *ioBuffer
+	PolyhedronSubmergedVolumeCalculator(const Mat44& inTransform, const Vec3* inPoints, int inPointStride, int inNumPoints, const Plane& inSurface, Point* ioBuffer
 #ifdef JPH_DEBUG_RENDERER // Not using JPH_IF_DEBUG_RENDERER for Doxygen
 		, RVec3 inBaseOffset
 #endif // JPH_DEBUG_RENDERER
-		) :
+	) :
 		mPoints(ioBuffer)
 #ifdef JPH_DEBUG_RENDERER
 		, mBaseOffset(inBaseOffset)
@@ -177,7 +177,7 @@ public:
 		for (int p = 0; p < inNumPoints; ++p)
 		{
 			// Calculate values
-			Vec3 transformed_point = inTransform * *reinterpret_cast<const Vec3 *>(reinterpret_cast<const uint8 *>(inPoints) + p * inPointStride);
+			Vec3 transformed_point = inTransform * *reinterpret_cast<const Vec3*>(reinterpret_cast<const uint8*>(inPoints) + p * inPointStride);
 			float dist = inSurface.SignedDistance(transformed_point);
 			bool above = dist >= 0.0f;
 
@@ -224,13 +224,13 @@ public:
 		JPH_ASSERT(inIdx1 != mReferencePointIdx && inIdx2 != mReferencePointIdx && inIdx3 != mReferencePointIdx, "A face using the reference point will not contribute to the volume");
 
 		// Find the points
-		const Point &ref = mPoints[mReferencePointIdx];
-		const Point &p1 = mPoints[inIdx1];
-		const Point &p2 = mPoints[inIdx2];
-		const Point &p3 = mPoints[inIdx3];
+		const Point& ref = mPoints[mReferencePointIdx];
+		const Point& p1 = mPoints[inIdx1];
+		const Point& p2 = mPoints[inIdx2];
+		const Point& p3 = mPoints[inIdx3];
 
 		// Determine which vertices are submerged
-		uint code = (p1.mAboveSurface? 0 : 0b001) | (p2.mAboveSurface? 0 : 0b010) | (p3.mAboveSurface? 0 : 0b100);
+		uint code = (p1.mAboveSurface ? 0 : 0b001) | (p2.mAboveSurface ? 0 : 0b010) | (p3.mAboveSurface ? 0 : 0b100);
 
 		float volume;
 		Vec3 center;
@@ -289,15 +289,15 @@ public:
 	}
 
 	/// Call after all faces have been added. Returns the submerged volume and the center of buoyancy for the submerged volume.
-	void				GetResult(float &outSubmergedVolume, Vec3 &outCenterOfBuoyancy) const
+	void				GetResult(float& outSubmergedVolume, Vec3& outCenterOfBuoyancy) const
 	{
-		outCenterOfBuoyancy = mSubmergedVolume > 0.0f? mCenterOfBuoyancy / (4.0f * mSubmergedVolume) : Vec3::sZero(); // Do this before dividing submerged volume by 6 to get correct weight factor
+		outCenterOfBuoyancy = mSubmergedVolume > 0.0f ? mCenterOfBuoyancy / (4.0f * mSubmergedVolume) : Vec3::sZero(); // Do this before dividing submerged volume by 6 to get correct weight factor
 		outSubmergedVolume = mSubmergedVolume / 6.0f;
 	}
 
 private:
 	// The precalculated points for this polyhedron
-	const Point *		mPoints;
+	const Point* mPoints;
 
 	// If all points are above/below the surface
 	bool				mAllBelow = true;

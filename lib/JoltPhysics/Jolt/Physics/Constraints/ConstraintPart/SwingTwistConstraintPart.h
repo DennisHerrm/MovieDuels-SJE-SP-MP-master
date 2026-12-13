@@ -172,7 +172,7 @@ public:
 	}
 
 	/// Clamp twist and swing against the constraint limits, returns which parts were clamped (everything assumed in constraint space)
-	inline void					ClampSwingTwist(Quat &ioSwing, Quat &ioTwist, uint &outClampedAxis) const
+	inline void					ClampSwingTwist(Quat& ioSwing, Quat& ioTwist, uint& outClampedAxis) const
 	{
 		// Start with not clamped
 		outClampedAxis = 0;
@@ -193,7 +193,7 @@ public:
 		if (mRotationFlags & TwistXLocked)
 		{
 			// Twist axis is locked, clamp whenever twist is not identity
-			outClampedAxis |= ioTwist.GetX() != 0.0f? (cClampedTwistMin | cClampedTwistMax) : 0;
+			outClampedAxis |= ioTwist.GetX() != 0.0f ? (cClampedTwistMin | cClampedTwistMax) : 0;
 			ioTwist = Quat::sIdentity();
 		}
 		else if ((mRotationFlags & TwistXFree) == 0)
@@ -223,14 +223,14 @@ public:
 			if (mRotationFlags & SwingZLocked)
 			{
 				// Both swing Y and Z are disabled, no degrees of freedom in swing
-				outClampedAxis |= ioSwing.GetY() != 0.0f? (cClampedSwingYMin | cClampedSwingYMax) : 0;
-				outClampedAxis |= ioSwing.GetZ() != 0.0f? (cClampedSwingZMin | cClampedSwingZMax) : 0;
+				outClampedAxis |= ioSwing.GetY() != 0.0f ? (cClampedSwingYMin | cClampedSwingYMax) : 0;
+				outClampedAxis |= ioSwing.GetZ() != 0.0f ? (cClampedSwingZMin | cClampedSwingZMax) : 0;
 				ioSwing = Quat::sIdentity();
 			}
 			else
 			{
 				// Swing Y angle disabled, only 1 degree of freedom in swing
-				outClampedAxis |= ioSwing.GetY() != 0.0f? (cClampedSwingYMin | cClampedSwingYMax) : 0;
+				outClampedAxis |= ioSwing.GetY() != 0.0f ? (cClampedSwingYMin | cClampedSwingYMax) : 0;
 				float delta_min = mSinSwingZHalfMinAngle - ioSwing.GetZ();
 				float delta_max = ioSwing.GetZ() - mSinSwingZHalfMaxAngle;
 				if (delta_min > 0.0f || delta_max > 0.0f)
@@ -257,7 +257,7 @@ public:
 		else if (mRotationFlags & SwingZLocked)
 		{
 			// Swing Z angle disabled, only 1 degree of freedom in swing
-			outClampedAxis |= ioSwing.GetZ() != 0.0f? (cClampedSwingZMin | cClampedSwingZMax) : 0;
+			outClampedAxis |= ioSwing.GetZ() != 0.0f ? (cClampedSwingZMin | cClampedSwingZMax) : 0;
 			float delta_min = mSinSwingYHalfMinAngle - ioSwing.GetY();
 			float delta_max = ioSwing.GetY() - mSinSwingYHalfMaxAngle;
 			if (delta_min > 0.0f || delta_max > 0.0f)
@@ -334,7 +334,7 @@ public:
 	/// @param inBody2 The second body that this constraint is attached to
 	/// @param inConstraintRotation The current rotation of the constraint in constraint space
 	/// @param inConstraintToWorld Rotates from constraint space into world space
-	inline void					CalculateConstraintProperties(const Body &inBody1, const Body &inBody2, QuatArg inConstraintRotation, QuatArg inConstraintToWorld)
+	inline void					CalculateConstraintProperties(const Body& inBody1, const Body& inBody2, QuatArg inConstraintRotation, QuatArg inConstraintToWorld)
 	{
 		// Decompose into swing and twist
 		Quat q_swing, q_twist;
@@ -458,7 +458,7 @@ public:
 	}
 
 	/// Must be called from the WarmStartVelocityConstraint call to apply the previous frame's impulses
-	inline void					WarmStart(Body &ioBody1, Body &ioBody2, float inWarmStartImpulseRatio)
+	inline void					WarmStart(Body& ioBody1, Body& ioBody2, float inWarmStartImpulseRatio)
 	{
 		mSwingLimitYConstraintPart.WarmStart(ioBody1, ioBody2, inWarmStartImpulseRatio);
 		mSwingLimitZConstraintPart.WarmStart(ioBody1, ioBody2, inWarmStartImpulseRatio);
@@ -466,20 +466,20 @@ public:
 	}
 
 	/// Iteratively update the velocity constraint. Makes sure d/dt C(...) = 0, where C is the constraint equation.
-	inline bool					SolveVelocityConstraint(Body &ioBody1, Body &ioBody2)
+	inline bool					SolveVelocityConstraint(Body& ioBody1, Body& ioBody2)
 	{
 		bool impulse = false;
 
 		// Solve swing constraint
 		if (mSwingLimitYConstraintPart.IsActive())
-			impulse |= mSwingLimitYConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle? FLT_MAX : 0.0f);
+			impulse |= mSwingLimitYConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceSwingLimitYRotationAxis, -FLT_MAX, mSinSwingYHalfMinAngle == mSinSwingYHalfMaxAngle ? FLT_MAX : 0.0f);
 
 		if (mSwingLimitZConstraintPart.IsActive())
-			impulse |= mSwingLimitZConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle? FLT_MAX : 0.0f);
+			impulse |= mSwingLimitZConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceSwingLimitZRotationAxis, -FLT_MAX, mSinSwingZHalfMinAngle == mSinSwingZHalfMaxAngle ? FLT_MAX : 0.0f);
 
 		// Solve twist constraint
 		if (mTwistLimitConstraintPart.IsActive())
-			impulse |= mTwistLimitConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle? FLT_MAX : 0.0f);
+			impulse |= mTwistLimitConstraintPart.SolveVelocityConstraint(ioBody1, ioBody2, mWorldSpaceTwistLimitRotationAxis, -FLT_MAX, mSinTwistHalfMinAngle == mSinTwistHalfMaxAngle ? FLT_MAX : 0.0f);
 
 		return impulse;
 	}
@@ -490,7 +490,7 @@ public:
 	/// @param inConstraintRotation The current rotation of the constraint in constraint space
 	/// @param inConstraintToBody1 , inConstraintToBody2 Rotates from constraint space to body 1/2 space
 	/// @param inBaumgarte Baumgarte constant (fraction of the error to correct)
-	inline bool					SolvePositionConstraint(Body &ioBody1, Body &ioBody2, QuatArg inConstraintRotation, QuatArg inConstraintToBody1, QuatArg inConstraintToBody2, float inBaumgarte) const
+	inline bool					SolvePositionConstraint(Body& ioBody1, Body& ioBody2, QuatArg inConstraintRotation, QuatArg inConstraintToBody1, QuatArg inConstraintToBody2, float inBaumgarte) const
 	{
 		Quat q_swing, q_twist;
 		inConstraintRotation.GetSwingTwist(q_swing, q_twist);
@@ -528,7 +528,7 @@ public:
 	}
 
 	/// Save state of this constraint part
-	void						SaveState(StateRecorder &inStream) const
+	void						SaveState(StateRecorder& inStream) const
 	{
 		mSwingLimitYConstraintPart.SaveState(inStream);
 		mSwingLimitZConstraintPart.SaveState(inStream);
@@ -536,7 +536,7 @@ public:
 	}
 
 	/// Restore state of this constraint part
-	void						RestoreState(StateRecorder &inStream)
+	void						RestoreState(StateRecorder& inStream)
 	{
 		mSwingLimitYConstraintPart.RestoreState(inStream);
 		mSwingLimitZConstraintPart.RestoreState(inStream);
@@ -549,15 +549,15 @@ private:
 	enum ERotationFlags
 	{
 		/// Indicates that axis is completely locked (cannot rotate around this axis)
-		TwistXLocked			= 1 << 0,
-		SwingYLocked			= 1 << 1,
-		SwingZLocked			= 1 << 2,
+		TwistXLocked = 1 << 0,
+		SwingYLocked = 1 << 1,
+		SwingZLocked = 1 << 2,
 
 		/// Indicates that axis is completely free (can rotate around without limits)
-		TwistXFree				= 1 << 3,
-		SwingYFree				= 1 << 4,
-		SwingZFree				= 1 << 5,
-		SwingYZFree				= SwingYFree | SwingZFree
+		TwistXFree = 1 << 3,
+		SwingYFree = 1 << 4,
+		SwingZFree = 1 << 5,
+		SwingYZFree = SwingYFree | SwingZFree
 	};
 
 	uint8						mRotationFlags;

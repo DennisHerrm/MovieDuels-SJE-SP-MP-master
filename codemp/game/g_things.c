@@ -913,6 +913,11 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	Thing_Aside(stack, count, contents, qtrue);
 	for (p = 0; p < passenger_count; p++)
 	{
+		passenger_contents[p] = 0;
+		if (!passengers[p])
+		{
+			continue;
+		}
 		passenger_contents[p] = passengers[p]->r.contents;
 		passengers[p]->r.contents = 0;
 	}
@@ -930,6 +935,10 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	for (p = 0; p < passenger_count; p++)
 	{
 		const gentity_t* who = passengers[p];
+		if (!who)
+		{
+			continue;
+		}
 		trace_t tr = { 0 };
 		vec3_t to = { 0 };
 		VectorAdd(who->r.currentOrigin, p < on_thing ? move : up, to);
@@ -949,6 +958,10 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	for (p = 0; p < passenger_count; p++)
 	{
 		gentity_t* who = passengers[p];
+		if (!who)
+		{
+			continue;
+		}
 		who->r.contents = passenger_contents[p];
 		if (room > 0.0f)
 		{
@@ -4320,4 +4333,3 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 	}
 	return looked_at ? looked_at : best;
 }
-

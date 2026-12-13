@@ -14,8 +14,8 @@
 #include <Jolt/Core/BinaryHeap.h>
 
 #ifdef JPH_EPA_CONVEX_BUILDER_DRAW
-	#include <Jolt/Renderer/DebugRenderer.h>
-	#include <Jolt/Core/StringTools.h>
+#include <Jolt/Renderer/DebugRenderer.h>
+#include <Jolt/Core/StringTools.h>
 #endif
 
 JPH_NAMESPACE_BEGIN
@@ -49,21 +49,21 @@ public:
 	{
 	public:
 		/// Information about neighbouring triangle
-		Triangle *		mNeighbourTriangle;					///< Triangle that neighbours this triangle
+		Triangle* mNeighbourTriangle;					///< Triangle that neighbours this triangle
 		int				mNeighbourEdge;						///< Index in mEdge that specifies edge that this Edge is connected to
 
 		int				mStartIdx;							///< Vertex index in mPositions that indicates the start vertex of this edge
 	};
 
 	using Edges = StaticArray<Edge, cMaxEdgeLength>;
-	using NewTriangles = StaticArray<Triangle *, cMaxEdgeLength>;
+	using NewTriangles = StaticArray<Triangle*, cMaxEdgeLength>;
 
 	/// Class that holds the information of one triangle
 	class Triangle : public NonCopyable
 	{
 	public:
 		/// Constructor
-		inline			Triangle(int inIdx0, int inIdx1, int inIdx2, const Vec3 *inPositions);
+		inline			Triangle(int inIdx0, int inIdx1, int inIdx2, const Vec3* inPositions);
 
 		/// Check if triangle is facing inPosition
 		inline bool		IsFacing(Vec3Arg inPosition) const
@@ -80,7 +80,7 @@ public:
 		}
 
 		/// Get the next edge of edge inIndex
-		inline const Edge & GetNextEdge(int inIndex) const
+		inline const Edge& GetNextEdge(int inIndex) const
 		{
 			return mEdge[(inIndex + 1) % 3];
 		}
@@ -107,12 +107,12 @@ public:
 		union alignas(Triangle) Block
 		{
 			uint8		mTriangle[sizeof(Triangle)];
-			Block *		mNextFree;
+			Block* mNextFree;
 		};
 
 		/// Storage for triangle data
 		Block			mTriangles[cMaxTriangles];			///< Storage for triangles
-		Block *			mNextFree = nullptr;				///< List of free triangles
+		Block* mNextFree = nullptr;				///< List of free triangles
 		int				mHighWatermark = 0;					///< High water mark for used triangles (if mNextFree == nullptr we can take one from here)
 
 	public:
@@ -124,13 +124,13 @@ public:
 		}
 
 		/// Allocate a new triangle with 3 indexes
-		Triangle *		CreateTriangle(int inIdx0, int inIdx1, int inIdx2, const Vec3 *inPositions)
+		Triangle* CreateTriangle(int inIdx0, int inIdx1, int inIdx2, const Vec3* inPositions)
 		{
-			Triangle *t;
+			Triangle* t;
 			if (mNextFree != nullptr)
 			{
 				// Entry available from the free list
-				t = reinterpret_cast<Triangle *>(&mNextFree->mTriangle);
+				t = reinterpret_cast<Triangle*>(&mNextFree->mTriangle);
 				mNextFree = mNextFree->mNextFree;
 			}
 			else
@@ -138,7 +138,7 @@ public:
 				// Allocate from never used before triangle store
 				if (mHighWatermark >= cMaxTriangles)
 					return nullptr; // Buffer full
-				t = reinterpret_cast<Triangle *>(&mTriangles[mHighWatermark].mTriangle);
+				t = reinterpret_cast<Triangle*>(&mTriangles[mHighWatermark].mTriangle);
 				++mHighWatermark;
 			}
 
@@ -149,7 +149,7 @@ public:
 		}
 
 		/// Free a triangle
-		void			FreeTriangle(Triangle *inT)
+		void			FreeTriangle(Triangle* inT)
 		{
 			// Destruct triangle
 			inT->~Triangle();
@@ -158,7 +158,7 @@ public:
 #endif
 
 			// Add triangle to the free list
-			Block *tu = reinterpret_cast<Block *>(inT);
+			Block* tu = reinterpret_cast<Block*>(inT);
 			tu->mNextFree = mNextFree;
 			mNextFree = tu;
 		}
@@ -166,13 +166,13 @@ public:
 
 	// Typedefs
 	using PointsBase = StaticArray<Vec3, cMaxPoints>;
-	using Triangles = StaticArray<Triangle *, cMaxTriangles>;
+	using Triangles = StaticArray<Triangle*, cMaxTriangles>;
 
 	/// Specialized points list that allows direct access to the size
 	class Points : public PointsBase
 	{
 	public:
-		size_type &		GetSizeRef()
+		size_type& GetSizeRef()
 		{
 			return mSize;
 		}
@@ -183,13 +183,13 @@ public:
 	{
 	public:
 		/// Function to sort triangles on closest distance to origin
-		static bool		sTriangleSorter(const Triangle *inT1, const Triangle *inT2)
+		static bool		sTriangleSorter(const Triangle* inT1, const Triangle* inT2)
 		{
 			return inT1->mClosestLenSq > inT2->mClosestLenSq;
 		}
 
 		/// Add triangle to the list
-		void			push_back(Triangle *inT)
+		void			push_back(Triangle* inT)
 		{
 			// Add to base
 			Triangles::push_back(inT);
@@ -202,26 +202,26 @@ public:
 		}
 
 		/// Peek the next closest triangle without removing it
-		Triangle *		PeekClosest()
+		Triangle* PeekClosest()
 		{
 			return front();
 		}
 
 		/// Get next closest triangle
-		Triangle *		PopClosest()
+		Triangle* PopClosest()
 		{
 			// Move closest to end
 			BinaryHeapPop(begin(), end(), sTriangleSorter);
 
 			// Remove last triangle
-			Triangle *t = back();
+			Triangle* t = back();
 			pop_back();
 			return t;
 		}
 	};
 
 	/// Constructor
-	explicit			EPAConvexHullBuilder(const Points &inPositions) :
+	explicit			EPAConvexHullBuilder(const Points& inPositions) :
 		mPositions(inPositions)
 	{
 #ifdef JPH_EPA_CONVEX_BUILDER_DRAW
@@ -237,8 +237,8 @@ public:
 		mFactory.Clear();
 
 		// Create triangles (back to back)
-		Triangle *t1 = CreateTriangle(inIdx1, inIdx2, inIdx3);
-		Triangle *t2 = CreateTriangle(inIdx1, inIdx3, inIdx2);
+		Triangle* t1 = CreateTriangle(inIdx1, inIdx2, inIdx3);
+		Triangle* t2 = CreateTriangle(inIdx1, inIdx3, inIdx2);
 
 		// Link triangles edges
 		sLinkTriangle(t1, 0, t2, 2);
@@ -265,25 +265,25 @@ public:
 	}
 
 	/// Access to the next closest triangle to the origin (won't remove it from the queue).
-	Triangle *			PeekClosestTriangleInQueue()
+	Triangle* PeekClosestTriangleInQueue()
 	{
 		return mTriangleQueue.PeekClosest();
 	}
 
 	/// Access to the next closest triangle to the origin and remove it from the queue.
-	Triangle *			PopClosestTriangleFromQueue()
+	Triangle* PopClosestTriangleFromQueue()
 	{
 		return mTriangleQueue.PopClosest();
 	}
 
 	/// Find the triangle on which inPosition is the furthest to the front
 	/// Note this function works as long as all points added have been added with AddPoint(..., FLT_MAX).
-	Triangle *			FindFacingTriangle(Vec3Arg inPosition, float &outBestDistSq)
+	Triangle* FindFacingTriangle(Vec3Arg inPosition, float& outBestDistSq)
 	{
-		Triangle *best = nullptr;
+		Triangle* best = nullptr;
 		float best_dist_sq = 0.0f;
 
-		for (Triangle *t : mTriangleQueue)
+		for (Triangle* t : mTriangleQueue)
 			if (!t->mRemoved)
 			{
 				float dot = t->mNormal.Dot(inPosition - t->mCentroid);
@@ -303,7 +303,7 @@ public:
 	}
 
 	/// Add a new point to the convex hull
-	bool				AddPoint(Triangle *inFacingTriangle, int inIdx, float inClosestDistSq, NewTriangles &outTriangles)
+	bool				AddPoint(Triangle* inFacingTriangle, int inIdx, float inClosestDistSq, NewTriangles& outTriangles)
 	{
 		// Get position
 		Vec3 pos = mPositions[inIdx];
@@ -328,7 +328,7 @@ public:
 		for (int i = 0; i < num_edges; ++i)
 		{
 			// Create new triangle
-			Triangle *nt = CreateTriangle(edges[i].mStartIdx, edges[(i + 1) % num_edges].mStartIdx, inIdx);
+			Triangle* nt = CreateTriangle(edges[i].mStartIdx, edges[(i + 1) % num_edges].mStartIdx, inIdx);
 			if (nt == nullptr)
 				return false;
 			outTriangles.push_back(nt);
@@ -363,12 +363,12 @@ public:
 	}
 
 	/// Free a triangle
-	void				FreeTriangle(Triangle *inT)
+	void				FreeTriangle(Triangle* inT)
 	{
 #ifdef JPH_ENABLE_ASSERTS
 		// Make sure that this triangle is not connected
 		JPH_ASSERT(inT->mRemoved);
-		for (const Edge &e : inT->mEdge)
+		for (const Edge& e : inT->mEdge)
 			JPH_ASSERT(e.mNeighbourTriangle == nullptr);
 #endif
 
@@ -384,10 +384,10 @@ public:
 
 private:
 	/// Create a new triangle
-	Triangle *			CreateTriangle(int inIdx1, int inIdx2, int inIdx3)
+	Triangle* CreateTriangle(int inIdx1, int inIdx2, int inIdx3)
 	{
 		// Call provider to create triangle
-		Triangle *t = mFactory.CreateTriangle(inIdx1, inIdx2, inIdx3, mPositions.data());
+		Triangle* t = mFactory.CreateTriangle(inIdx1, inIdx2, inIdx3, mPositions.data());
 		if (t == nullptr)
 			return nullptr;
 
@@ -405,12 +405,12 @@ private:
 	}
 
 	/// Link triangle edge to other triangle edge
-	static void			sLinkTriangle(Triangle *inT1, int inEdge1, Triangle *inT2, int inEdge2)
+	static void			sLinkTriangle(Triangle* inT1, int inEdge1, Triangle* inT2, int inEdge2)
 	{
 		JPH_ASSERT(inEdge1 >= 0 && inEdge1 < 3);
 		JPH_ASSERT(inEdge2 >= 0 && inEdge2 < 3);
-		Edge &e1 = inT1->mEdge[inEdge1];
-		Edge &e2 = inT2->mEdge[inEdge2];
+		Edge& e1 = inT1->mEdge[inEdge1];
+		Edge& e2 = inT2->mEdge[inEdge2];
 
 		// Check not connected yet
 		JPH_ASSERT(e1.mNeighbourTriangle == nullptr);
@@ -428,15 +428,15 @@ private:
 	}
 
 	/// Unlink this triangle
-	void				UnlinkTriangle(Triangle *inT)
+	void				UnlinkTriangle(Triangle* inT)
 	{
 		// Unlink from neighbours
 		for (int i = 0; i < 3; ++i)
 		{
-			Edge &edge = inT->mEdge[i];
+			Edge& edge = inT->mEdge[i];
 			if (edge.mNeighbourTriangle != nullptr)
 			{
-				Edge &neighbour_edge = edge.mNeighbourTriangle->mEdge[edge.mNeighbourEdge];
+				Edge& neighbour_edge = edge.mNeighbourTriangle->mEdge[edge.mNeighbourEdge];
 
 				// Validate that neighbour points to us
 				JPH_ASSERT(neighbour_edge.mNeighbourTriangle == inT);
@@ -455,7 +455,7 @@ private:
 
 	/// Given one triangle that faces inVertex, find the edges of the triangles that are not facing inVertex.
 	/// Will flag all those triangles for removal.
-	bool				FindEdge(Triangle *inFacingTriangle, Vec3Arg inVertex, Edges &outEdges)
+	bool				FindEdge(Triangle* inFacingTriangle, Vec3Arg inVertex, Edges& outEdges)
 	{
 		// Assert that we were given an empty array
 		JPH_ASSERT(outEdges.empty());
@@ -469,7 +469,7 @@ private:
 		// Instead of recursing, we build our own stack with the information we need
 		struct StackEntry
 		{
-			Triangle *	mTriangle;
+			Triangle* mTriangle;
 			int			mEdge;
 			int			mIter;
 		};
@@ -486,7 +486,7 @@ private:
 
 		for (;;)
 		{
-			StackEntry &cur_entry = stack[cur_stack_pos];
+			StackEntry& cur_entry = stack[cur_stack_pos];
 
 			// Next iteration
 			if (++cur_entry.mIter >= 3)
@@ -501,8 +501,8 @@ private:
 			else
 			{
 				// Visit neighbour
-				Edge &e = cur_entry.mTriangle->mEdge[(cur_entry.mEdge + cur_entry.mIter) % 3];
-				Triangle *n = e.mNeighbourTriangle;
+				Edge& e = cur_entry.mTriangle->mEdge[(cur_entry.mEdge + cur_entry.mIter) % 3];
+				Triangle* n = e.mNeighbourTriangle;
 				if (n != nullptr && !n->mRemoved)
 				{
 					// Check if vertex is on the front side of this triangle
@@ -514,7 +514,7 @@ private:
 						// Add element to the stack of elements to visit
 						cur_stack_pos++;
 						JPH_ASSERT(cur_stack_pos < cMaxEdgeLength);
-						StackEntry &new_entry = stack[cur_stack_pos];
+						StackEntry& new_entry = stack[cur_stack_pos];
 						new_entry.mTriangle = n;
 						new_entry.mEdge = e.mNeighbourEdge;
 						new_entry.mIter = 0; // Is incremented before use, we don't need to test this edge again since we came from it
@@ -564,37 +564,37 @@ private:
 
 #ifdef JPH_EPA_CONVEX_BUILDER_VALIDATE
 	/// Check consistency of 1 triangle
-	void				ValidateTriangle(const Triangle *inT) const
+	void				ValidateTriangle(const Triangle* inT) const
 	{
 		if (inT->mRemoved)
 		{
 			// Validate that removed triangles are not connected to anything
-			for (const Edge &my_edge : inT->mEdge)
+			for (const Edge& my_edge : inT->mEdge)
 				JPH_ASSERT(my_edge.mNeighbourTriangle == nullptr);
 		}
 		else
 		{
 			for (int i = 0; i < 3; ++i)
 			{
-				const Edge &my_edge = inT->mEdge[i];
+				const Edge& my_edge = inT->mEdge[i];
 
 				// Assert that we have a neighbour
-				const Triangle *nb = my_edge.mNeighbourTriangle;
+				const Triangle* nb = my_edge.mNeighbourTriangle;
 				JPH_ASSERT(nb != nullptr);
 
 				if (nb != nullptr)
 				{
 					// Assert that our neighbours edge points to us
-					const Edge &nb_edge = nb->mEdge[my_edge.mNeighbourEdge];
+					const Edge& nb_edge = nb->mEdge[my_edge.mNeighbourEdge];
 					JPH_ASSERT(nb_edge.mNeighbourTriangle == inT);
 					JPH_ASSERT(nb_edge.mNeighbourEdge == i);
 
 					// Assert that the next edge of the neighbour points to the same vertex as this edge's vertex
-					const Edge &nb_next_edge = nb->GetNextEdge(my_edge.mNeighbourEdge);
+					const Edge& nb_next_edge = nb->GetNextEdge(my_edge.mNeighbourEdge);
 					JPH_ASSERT(nb_next_edge.mStartIdx == my_edge.mStartIdx);
 
 					// Assert that my next edge points to the same vertex as my neighbours vertex
-					const Edge &my_next_edge = inT->GetNextEdge(i);
+					const Edge& my_next_edge = inT->GetNextEdge(i);
 					JPH_ASSERT(my_next_edge.mStartIdx == nb_edge.mStartIdx);
 				}
 			}
@@ -604,7 +604,7 @@ private:
 	/// Check consistency of all triangles
 	void				ValidateTriangles() const
 	{
-		for (const Triangle *t : mTriangles)
+		for (const Triangle* t : mTriangles)
 			ValidateTriangle(t);
 	}
 #endif
@@ -618,7 +618,7 @@ public:
 		DebugRenderer::sInstance->DrawCoordinateSystem(RMat44::sTranslation(cDrawScale * mOffset), 1.0f);
 
 		// Draw triangles
-		for (const Triangle *t : mTriangles)
+		for (const Triangle* t : mTriangles)
 			if (!t->mRemoved)
 			{
 				// Calculate the triangle vertices
@@ -651,7 +651,7 @@ public:
 	}
 
 	/// Draw a label to indicate the next stage in the algorithm
-	void				DrawLabel(const string_view &inText)
+	void				DrawLabel(const string_view& inText)
 	{
 		DebugRenderer::sInstance->DrawText3D(cDrawScale * mOffset, inText, Color::sWhite, 0.1f * cDrawScale);
 
@@ -659,7 +659,7 @@ public:
 	}
 
 	/// Draw geometry for debugging purposes
-	void				DrawGeometry(const DebugRenderer::GeometryRef &inGeometry, ColorArg inColor)
+	void				DrawGeometry(const DebugRenderer::GeometryRef& inGeometry, ColorArg inColor)
 	{
 		RMat44 origin = RMat44::sScale(Vec3::sReplicate(cDrawScale)) * RMat44::sTranslation(mOffset);
 		DebugRenderer::sInstance->DrawGeometry(origin, inGeometry->mBounds.Transformed(origin), inGeometry->mBounds.GetExtent().LengthSq(), inColor, inGeometry);
@@ -668,10 +668,10 @@ public:
 	}
 
 	/// Draw a triangle for debugging purposes
-	void				DrawWireTriangle(const Triangle &inTriangle, ColorArg inColor)
+	void				DrawWireTriangle(const Triangle& inTriangle, ColorArg inColor)
 	{
 		RVec3 prev = cDrawScale * (mOffset + mPositions[inTriangle.mEdge[2].mStartIdx]);
-		for (const Edge &edge : inTriangle.mEdge)
+		for (const Edge& edge : inTriangle.mEdge)
 		{
 			RVec3 cur = cDrawScale * (mOffset + mPositions[edge.mStartIdx]);
 			DebugRenderer::sInstance->DrawArrow(prev, cur, inColor, 0.01f);
@@ -694,7 +694,7 @@ public:
 
 private:
 	TriangleFactory		mFactory;							///< Factory to create new triangles and remove old ones
-	const Points &		mPositions;							///< List of positions (some of them are part of the hull)
+	const Points& mPositions;							///< List of positions (some of them are part of the hull)
 	TriangleQueue		mTriangleQueue;						///< List of triangles that are part of the hull that still need to be checked (if !mRemoved)
 
 #if defined(JPH_EPA_CONVEX_BUILDER_VALIDATE) || defined(JPH_EPA_CONVEX_BUILDER_DRAW)
@@ -709,7 +709,7 @@ private:
 
 JPH_PRECISE_MATH_ON
 
-EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, const Vec3 *inPositions)
+EPAConvexHullBuilder::Triangle::Triangle(int inIdx0, int inIdx1, int inIdx2, const Vec3* inPositions)
 {
 	// Fill in indexes
 	JPH_ASSERT(inIdx0 != inIdx1 && inIdx0 != inIdx2 && inIdx1 != inIdx2);

@@ -10,7 +10,7 @@ JPH_NAMESPACE_BEGIN
 /// @return The number of roots, actual roots in outX1 and outX2.
 /// If number of roots returned is 1 then outX1 == outX2.
 template <typename T>
-inline int FindRoot(const T inA, const T inB, const T inC, T &outX1, T &outX2)
+inline int FindRoot(const T inA, const T inB, const T inC, T& outX1, T& outX2)
 {
 	// Check if this is a linear equation
 	if (inA == T(0))

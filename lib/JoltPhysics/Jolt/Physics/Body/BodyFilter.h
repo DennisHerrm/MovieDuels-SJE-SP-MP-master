@@ -19,13 +19,13 @@ public:
 	virtual					~BodyFilter() = default;
 
 	/// Filter function. Returns true if we should collide with inBodyID
-	virtual bool			ShouldCollide([[maybe_unused]] const BodyID &inBodyID) const
+	virtual bool			ShouldCollide([[maybe_unused]] const BodyID& inBodyID) const
 	{
 		return true;
 	}
 
 	/// Filter function. Returns true if we should collide with inBody (this is called after the body is locked and makes it possible to filter based on body members)
-	virtual bool			ShouldCollideLocked([[maybe_unused]] const Body &inBody) const
+	virtual bool			ShouldCollideLocked([[maybe_unused]] const Body& inBody) const
 	{
 		return true;
 	}
@@ -36,13 +36,12 @@ class JPH_EXPORT IgnoreSingleBodyFilter : public BodyFilter
 {
 public:
 	/// Constructor, pass the body you want to ignore
-	explicit				IgnoreSingleBodyFilter(const BodyID &inBodyID) :
+	explicit				IgnoreSingleBodyFilter(const BodyID& inBodyID) :
 		mBodyID(inBodyID)
-	{
-	}
+	{}
 
 	/// Filter function. Returns true if we should collide with inBodyID
-	virtual bool			ShouldCollide(const BodyID &inBodyID) const override
+	virtual bool			ShouldCollide(const BodyID& inBodyID) const override
 	{
 		return mBodyID != inBodyID;
 	}
@@ -68,13 +67,13 @@ public:
 	}
 
 	/// Add a body to be ignored
-	void					IgnoreBody(const BodyID &inBodyID)
+	void					IgnoreBody(const BodyID& inBodyID)
 	{
 		mBodyIDs.push_back(inBodyID);
 	}
 
 	/// Filter function. Returns true if we should collide with inBodyID
-	virtual bool			ShouldCollide(const BodyID &inBodyID) const override
+	virtual bool			ShouldCollide(const BodyID& inBodyID) const override
 	{
 		return std::find(mBodyIDs.begin(), mBodyIDs.end(), inBodyID) == mBodyIDs.end();
 	}
@@ -88,27 +87,26 @@ class JPH_EXPORT IgnoreSingleBodyFilterChained : public BodyFilter
 {
 public:
 	/// Constructor
-	explicit				IgnoreSingleBodyFilterChained(const BodyID inBodyID, const BodyFilter &inFilter) :
+	explicit				IgnoreSingleBodyFilterChained(const BodyID inBodyID, const BodyFilter& inFilter) :
 		mBodyID(inBodyID),
 		mFilter(inFilter)
-	{
-	}
+	{}
 
 	/// Filter function. Returns true if we should collide with inBodyID
-	virtual bool			ShouldCollide(const BodyID &inBodyID) const override
+	virtual bool			ShouldCollide(const BodyID& inBodyID) const override
 	{
 		return inBodyID != mBodyID && mFilter.ShouldCollide(inBodyID);
 	}
 
 	/// Filter function. Returns true if we should collide with inBody (this is called after the body is locked and makes it possible to filter based on body members)
-	virtual bool			ShouldCollideLocked(const Body &inBody) const override
+	virtual bool			ShouldCollideLocked(const Body& inBody) const override
 	{
 		return mFilter.ShouldCollideLocked(inBody);
 	}
 
 private:
 	BodyID					mBodyID;
-	const BodyFilter &		mFilter;
+	const BodyFilter& mFilter;
 };
 
 #ifdef JPH_DEBUG_RENDERER

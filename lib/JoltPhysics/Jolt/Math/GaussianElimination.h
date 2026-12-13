@@ -16,7 +16,7 @@ JPH_NAMESPACE_BEGIN
 ///
 /// Taken and adapted from Numerical Recipes in C paragraph 2.1
 template <class MatrixA, class MatrixB>
-bool GaussianElimination(MatrixA &ioA, MatrixB &ioB, float inTolerance = 1.0e-16f)
+bool GaussianElimination(MatrixA& ioA, MatrixB& ioB, float inTolerance = 1.0e-16f)
 {
 	// Get problem dimensions
 	const uint n = ioA.GetCols();
@@ -27,7 +27,7 @@ bool GaussianElimination(MatrixA &ioA, MatrixB &ioB, float inTolerance = 1.0e-16
 	JPH_ASSERT(ioB.GetRows() == n);
 
 	// Create array for bookkeeping on pivoting
-	int *ipiv = (int *)JPH_STACK_ALLOC(n * sizeof(int));
+	int* ipiv = (int*)JPH_STACK_ALLOC(n * sizeof(int));
 	memset(ipiv, 0, n * sizeof(int));
 
 	for (uint i = 0; i < n; ++i)

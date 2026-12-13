@@ -20,18 +20,18 @@ public:
 	static constexpr uint Capacity = N;
 
 	/// Default constructor
-						StaticArray() { /* We specifically don't want to initialize the union */ }
+	StaticArray() { /* We specifically don't want to initialize the union */ }
 
 	/// Constructor from initializer list
 	explicit			StaticArray(std::initializer_list<T> inList)
 	{
 		JPH_ASSERT(inList.size() <= N);
-		for (const T &v : inList)
-			new (reinterpret_cast<T *>(&mElements[mSize++])) T(v);
+		for (const T& v : inList)
+			new (reinterpret_cast<T*>(&mElements[mSize++])) T(v);
 	}
 
 	/// Copy constructor
-						StaticArray(const StaticArray<T, N> &inRHS)
+	StaticArray(const StaticArray<T, N>& inRHS)
 	{
 		while (mSize < inRHS.mSize)
 		{
@@ -41,10 +41,10 @@ public:
 	}
 
 	/// Destruct all elements
-						~StaticArray()
+	~StaticArray()
 	{
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *e = reinterpret_cast<T *>(mElements), *end = e + mSize; e < end; ++e)
+			for (T* e = reinterpret_cast<T*>(mElements), *end = e + mSize; e < end; ++e)
 				e->~T();
 	}
 
@@ -52,13 +52,13 @@ public:
 	void				clear()
 	{
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *e = reinterpret_cast<T *>(mElements), *end = e + mSize; e < end; ++e)
+			for (T* e = reinterpret_cast<T*>(mElements), *end = e + mSize; e < end; ++e)
 				e->~T();
 		mSize = 0;
 	}
 
 	/// Add element to the back of the array
-	void				push_back(const T &inElement)
+	void				push_back(const T& inElement)
 	{
 		JPH_ASSERT(mSize < N);
 		new (&mElements[mSize++]) T(inElement);
@@ -76,7 +76,7 @@ public:
 	void				pop_back()
 	{
 		JPH_ASSERT(mSize > 0);
-		reinterpret_cast<T &>(mElements[--mSize]).~T();
+		reinterpret_cast<T&>(mElements[--mSize]).~T();
 	}
 
 	/// Returns true if there are no elements in the array
@@ -102,99 +102,99 @@ public:
 	{
 		JPH_ASSERT(inNewSize <= N);
 		if constexpr (!std::is_trivially_constructible<T>())
-			for (T *element = reinterpret_cast<T *>(mElements) + mSize, *element_end = reinterpret_cast<T *>(mElements) + inNewSize; element < element_end; ++element)
+			for (T* element = reinterpret_cast<T*>(mElements) + mSize, *element_end = reinterpret_cast<T*>(mElements) + inNewSize; element < element_end; ++element)
 				new (element) T;
 		if constexpr (!std::is_trivially_destructible<T>())
-			for (T *element = reinterpret_cast<T *>(mElements) + inNewSize, *element_end = reinterpret_cast<T *>(mElements) + mSize; element < element_end; ++element)
+			for (T* element = reinterpret_cast<T*>(mElements) + inNewSize, *element_end = reinterpret_cast<T*>(mElements) + mSize; element < element_end; ++element)
 				element->~T();
 		mSize = inNewSize;
 	}
 
-	using const_iterator = const T *;
+	using const_iterator = const T*;
 
 	/// Iterators
 	const_iterator		begin() const
 	{
-		return reinterpret_cast<const T *>(mElements);
+		return reinterpret_cast<const T*>(mElements);
 	}
 
 	const_iterator		end() const
 	{
-		return reinterpret_cast<const T *>(mElements + mSize);
+		return reinterpret_cast<const T*>(mElements + mSize);
 	}
 
-	using iterator = T *;
+	using iterator = T*;
 
 	iterator			begin()
 	{
-		return reinterpret_cast<T *>(mElements);
+		return reinterpret_cast<T*>(mElements);
 	}
 
 	iterator			end()
 	{
-		return reinterpret_cast<T *>(mElements + mSize);
+		return reinterpret_cast<T*>(mElements + mSize);
 	}
 
-	const T *			data() const
+	const T* data() const
 	{
-		return reinterpret_cast<const T *>(mElements);
+		return reinterpret_cast<const T*>(mElements);
 	}
 
-	T *					data()
+	T* data()
 	{
-		return reinterpret_cast<T *>(mElements);
-	}
-
-	/// Access element
-	T &					operator [] (size_type inIdx)
-	{
-		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<T &>(mElements[inIdx]);
-	}
-
-	const T &			operator [] (size_type inIdx) const
-	{
-		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<const T &>(mElements[inIdx]);
+		return reinterpret_cast<T*>(mElements);
 	}
 
 	/// Access element
-	T &					at(size_type inIdx)
+	T& operator [] (size_type inIdx)
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<T &>(mElements[inIdx]);
+		return reinterpret_cast<T&>(mElements[inIdx]);
 	}
 
-	const T &			at(size_type inIdx) const
+	const T& operator [] (size_type inIdx) const
 	{
 		JPH_ASSERT(inIdx < mSize);
-		return reinterpret_cast<const T &>(mElements[inIdx]);
+		return reinterpret_cast<const T&>(mElements[inIdx]);
+	}
+
+	/// Access element
+	T& at(size_type inIdx)
+	{
+		JPH_ASSERT(inIdx < mSize);
+		return reinterpret_cast<T&>(mElements[inIdx]);
+	}
+
+	const T& at(size_type inIdx) const
+	{
+		JPH_ASSERT(inIdx < mSize);
+		return reinterpret_cast<const T&>(mElements[inIdx]);
 	}
 
 	/// First element in the array
-	const T &			front() const
+	const T& front() const
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<const T &>(mElements[0]);
+		return reinterpret_cast<const T&>(mElements[0]);
 	}
 
-	T &					front()
+	T& front()
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<T &>(mElements[0]);
+		return reinterpret_cast<T&>(mElements[0]);
 	}
 
 	/// Last element in the array
-	const T &			back() const
+	const T& back() const
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<const T &>(mElements[mSize - 1]);
+		return reinterpret_cast<const T&>(mElements[mSize - 1]);
 	}
 
-	T &					back()
+	T& back()
 	{
 		JPH_ASSERT(mSize > 0);
-		return reinterpret_cast<T &>(mElements[mSize - 1]);
+		return reinterpret_cast<T&>(mElements[mSize - 1]);
 	}
 
 	/// Remove one element from the array
@@ -202,7 +202,7 @@ public:
 	{
 		size_type p = size_type(inIter - begin());
 		JPH_ASSERT(p < mSize);
-		reinterpret_cast<T &>(mElements[p]).~T();
+		reinterpret_cast<T&>(mElements[p]).~T();
 		if (p + 1 < mSize)
 			memmove(mElements + p, mElements + p + 1, (mSize - p - 1) * sizeof(T));
 		--mSize;
@@ -215,18 +215,18 @@ public:
 		size_type n = size_type(inEnd - inBegin);
 		JPH_ASSERT(inEnd <= end());
 		for (size_type i = 0; i < n; ++i)
-			reinterpret_cast<T &>(mElements[p + i]).~T();
+			reinterpret_cast<T&>(mElements[p + i]).~T();
 		if (p + n < mSize)
 			memmove(mElements + p, mElements + p + n, (mSize - p - n) * sizeof(T));
 		mSize -= n;
 	}
 
 	/// Assignment operator
-	StaticArray<T, N> &	operator = (const StaticArray<T, N> &inRHS)
+	StaticArray<T, N>& operator = (const StaticArray<T, N>& inRHS)
 	{
 		size_type rhs_size = inRHS.size();
 
-		if (static_cast<const void *>(this) != static_cast<const void *>(&inRHS))
+		if (static_cast<const void*>(this) != static_cast<const void*>(&inRHS))
 		{
 			clear();
 
@@ -242,12 +242,12 @@ public:
 
 	/// Assignment operator with static array of different max length
 	template <uint M>
-	StaticArray<T, N> &	operator = (const StaticArray<T, M> &inRHS)
+	StaticArray<T, N>& operator = (const StaticArray<T, M>& inRHS)
 	{
 		size_type rhs_size = inRHS.size();
 		JPH_ASSERT(rhs_size <= N);
 
-		if (static_cast<const void *>(this) != static_cast<const void *>(&inRHS))
+		if (static_cast<const void*>(this) != static_cast<const void*>(&inRHS))
 		{
 			clear();
 
@@ -262,22 +262,22 @@ public:
 	}
 
 	/// Comparing arrays
-	bool				operator == (const StaticArray<T, N> &inRHS) const
+	bool				operator == (const StaticArray<T, N>& inRHS) const
 	{
 		if (mSize != inRHS.mSize)
 			return false;
 		for (size_type i = 0; i < mSize; ++i)
-			if (!(reinterpret_cast<const T &>(mElements[i]) == reinterpret_cast<const T &>(inRHS.mElements[i])))
+			if (!(reinterpret_cast<const T&>(mElements[i]) == reinterpret_cast<const T&>(inRHS.mElements[i])))
 				return false;
 		return true;
 	}
 
-	bool				operator != (const StaticArray<T, N> &inRHS) const
+	bool				operator != (const StaticArray<T, N>& inRHS) const
 	{
 		if (mSize != inRHS.mSize)
 			return true;
 		for (size_type i = 0; i < mSize; ++i)
-			if (reinterpret_cast<const T &>(mElements[i]) != reinterpret_cast<const T &>(inRHS.mElements[i]))
+			if (reinterpret_cast<const T&>(mElements[i]) != reinterpret_cast<const T&>(inRHS.mElements[i]))
 				return true;
 		return false;
 	}
@@ -286,10 +286,10 @@ public:
 	uint64					GetHash() const
 	{
 		// Hash length first
-		uint64 ret = Hash<uint32> { } (uint32(size()));
+		uint64 ret = Hash<uint32>{} (uint32(size()));
 
 		// Then hash elements
-		for (const T *element = reinterpret_cast<const T *>(mElements), *element_end = reinterpret_cast<const T *>(mElements) + mSize; element < element_end; ++element)
+		for (const T* element = reinterpret_cast<const T*>(mElements), *element_end = reinterpret_cast<const T*>(mElements) + mSize; element < element_end; ++element)
 			HashCombine(ret, *element);
 
 		return ret;
@@ -315,7 +315,7 @@ namespace std
 	template <class T, JPH::uint N>
 	struct hash<JPH::StaticArray<T, N>>
 	{
-		size_t operator () (const JPH::StaticArray<T, N> &inRHS) const
+		size_t operator () (const JPH::StaticArray<T, N>& inRHS) const
 		{
 			return std::size_t(inRHS.GetHash());
 		}

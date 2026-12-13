@@ -35,8 +35,8 @@ void FixedSizeFreeList<Object>::Init(uint inMaxObjects, uint inPageSize)
 	mObjectMask = inPageSize - 1;
 	JPH_IF_ENABLE_ASSERTS(mNumFreeObjects = mNumPages * inPageSize;)
 
-	// Allocate page table
-	mPages = reinterpret_cast<ObjectStorage **>(Allocate(mNumPages * sizeof(ObjectStorage *)));
+		// Allocate page table
+		mPages = reinterpret_cast<ObjectStorage**>(Allocate(mNumPages * sizeof(ObjectStorage*)));
 
 	// We didn't yet use any objects of any page
 	mNumObjectsAllocated.store(0, memory_order_relaxed);
@@ -72,7 +72,7 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 					uint32 next_page = num_objects_allocated / mPageSize;
 					if (next_page == mNumPages)
 						return cInvalidObjectIndex; // Out of space!
-					mPages[next_page] = reinterpret_cast<ObjectStorage *>(AlignedAllocate(mPageSize * sizeof(ObjectStorage), max<size_t>(alignof(ObjectStorage), JPH_CACHE_LINE_SIZE)));
+					mPages[next_page] = reinterpret_cast<ObjectStorage*>(AlignedAllocate(mPageSize * sizeof(ObjectStorage), max<size_t>(alignof(ObjectStorage), JPH_CACHE_LINE_SIZE)));
 					num_objects_allocated += mPageSize;
 					mNumObjectsAllocated.store(num_objects_allocated, memory_order_release); // Release so that the page pointer is visible to threads that read the new value
 				}
@@ -80,7 +80,7 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 
 			// Allocation successful
 			JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_sub(1, memory_order_relaxed);)
-			ObjectStorage &storage = GetStorage(first_free);
+				ObjectStorage& storage = GetStorage(first_free);
 			new (&storage.mObject) Object(std::forward<Parameters>(inParameters)...);
 			storage.mNextFreeObject.store(first_free, memory_order_release);
 			return first_free;
@@ -98,7 +98,7 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 			{
 				// Allocation successful
 				JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_sub(1, memory_order_relaxed);)
-				ObjectStorage &storage = GetStorage(first_free);
+					ObjectStorage& storage = GetStorage(first_free);
 				new (&storage.mObject) Object(std::forward<Parameters>(inParameters)...);
 				storage.mNextFreeObject.store(first_free, memory_order_release);
 				return first_free;
@@ -108,12 +108,12 @@ uint32 FixedSizeFreeList<Object>::ConstructObject(Parameters &&... inParameters)
 }
 
 template <typename Object>
-void FixedSizeFreeList<Object>::AddObjectToBatch(Batch &ioBatch, uint32 inObjectIndex)
+void FixedSizeFreeList<Object>::AddObjectToBatch(Batch& ioBatch, uint32 inObjectIndex)
 {
 	JPH_ASSERT(ioBatch.mNumObjects != uint32(-1), "Trying to reuse a batch that has already been freed");
 
 	// Reset next index
-	atomic<uint32> &next_free_object = GetStorage(inObjectIndex).mNextFreeObject;
+	atomic<uint32>& next_free_object = GetStorage(inObjectIndex).mNextFreeObject;
 	JPH_ASSERT(next_free_object.load(memory_order_relaxed) == inObjectIndex, "Trying to add a object to the batch that is already in a free list");
 	next_free_object.store(cInvalidObjectIndex, memory_order_release);
 
@@ -127,7 +127,7 @@ void FixedSizeFreeList<Object>::AddObjectToBatch(Batch &ioBatch, uint32 inObject
 }
 
 template <typename Object>
-void FixedSizeFreeList<Object>::DestructObjectBatch(Batch &ioBatch)
+void FixedSizeFreeList<Object>::DestructObjectBatch(Batch& ioBatch)
 {
 	if (ioBatch.mFirstObjectIndex != cInvalidObjectIndex)
 	{
@@ -137,15 +137,14 @@ void FixedSizeFreeList<Object>::DestructObjectBatch(Batch &ioBatch)
 			uint32 object_idx = ioBatch.mFirstObjectIndex;
 			do
 			{
-				ObjectStorage &storage = GetStorage(object_idx);
+				ObjectStorage& storage = GetStorage(object_idx);
 				storage.mObject.~Object();
 				object_idx = storage.mNextFreeObject.load(memory_order_relaxed);
-			}
-			while (object_idx != cInvalidObjectIndex);
+			} while (object_idx != cInvalidObjectIndex);
 		}
 
 		// Add to objects free list
-		ObjectStorage &storage = GetStorage(ioBatch.mLastObjectIndex);
+		ObjectStorage& storage = GetStorage(ioBatch.mLastObjectIndex);
 		for (;;)
 		{
 			// Get first object from the list
@@ -164,9 +163,9 @@ void FixedSizeFreeList<Object>::DestructObjectBatch(Batch &ioBatch)
 				// Free successful
 				JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_add(ioBatch.mNumObjects, memory_order_relaxed);)
 
-				// Mark the batch as freed
+					// Mark the batch as freed
 #ifdef JPH_ENABLE_ASSERTS
-				ioBatch.mNumObjects = uint32(-1);
+					ioBatch.mNumObjects = uint32(-1);
 #endif
 				return;
 			}
@@ -180,7 +179,7 @@ void FixedSizeFreeList<Object>::DestructObject(uint32 inObjectIndex)
 	JPH_ASSERT(inObjectIndex != cInvalidObjectIndex);
 
 	// Call destructor
-	ObjectStorage &storage = GetStorage(inObjectIndex);
+	ObjectStorage& storage = GetStorage(inObjectIndex);
 	storage.mObject.~Object();
 
 	// Add to object free list
@@ -201,19 +200,19 @@ void FixedSizeFreeList<Object>::DestructObject(uint32 inObjectIndex)
 		{
 			// Free successful
 			JPH_IF_ENABLE_ASSERTS(mNumFreeObjects.fetch_add(1, memory_order_relaxed);)
-			return;
+				return;
 		}
 	}
 }
 
 template<typename Object>
-inline uint32 FixedSizeFreeList<Object>::GetObjectIndex(const Object *inObject) const
+inline uint32 FixedSizeFreeList<Object>::GetObjectIndex(const Object* inObject) const
 {
-	return reinterpret_cast<const ObjectStorage *>(inObject)->mNextFreeObject.load(memory_order_relaxed);
+	return reinterpret_cast<const ObjectStorage*>(inObject)->mNextFreeObject.load(memory_order_relaxed);
 }
 
 template<typename Object>
-inline void FixedSizeFreeList<Object>::DestructObject(Object *inObject)
+inline void FixedSizeFreeList<Object>::DestructObject(Object* inObject)
 {
 	uint32 index = GetObjectIndex(inObject);
 	JPH_ASSERT(index < mNumObjectsAllocated.load(memory_order_relaxed));

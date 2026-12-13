@@ -30,35 +30,35 @@ extern "C" {
 #define MDC_MOST 1024 // crates of one map at most
 #define MDC_MOST_SURFACES 8 // draw surfaces of one crate at most
 
-typedef struct mdCrate_s
-{
-	int brush; // the world's brush
-	float origin[3]; // its middle
-	float half[3]; // half its size along its own sides: x and y turned by 'yaw' about the up axis, z up
-	float yaw; // (degrees, -45 .. 45)
-	float mins[3], maxs[3]; // the box round it in the world
-	int group; // the first crate (number here) of those that share a draw surface with it; itself if none
-	int surfaces[MDC_MOST_SURFACES]; // its draw surfaces in the map
-	int numSurfaces;
-} mdCrate_t;
+	typedef struct mdCrate_s
+	{
+		int brush; // the world's brush
+		float origin[3]; // its middle
+		float half[3]; // half its size along its own sides: x and y turned by 'yaw' about the up axis, z up
+		float yaw; // (degrees, -45 .. 45)
+		float mins[3], maxs[3]; // the box round it in the world
+		int group; // the first crate (number here) of those that share a draw surface with it; itself if none
+		int surfaces[MDC_MOST_SURFACES]; // its draw surfaces in the map
+		int numSurfaces;
+	} mdCrate_t;
 
-typedef long (*mdcReadFile_t)(const char* name, void** buffer);
-typedef void (*mdcFreeFile_t)(void* buffer);
+	typedef long (*mdcReadFile_t)(const char* name, void** buffer);
+	typedef void (*mdcFreeFile_t)(void* buffer);
 
-// the crates of "maps/<map>.bsp" (read again only for another map): how many
-int MDC_Load(const char* map, mdcReadFile_t read_file, mdcFreeFile_t free_file);
-void MDC_Clear(void);
-int MDC_Count(void);
-const char* MDC_Map(void); // the map they are of ("" none)
-const mdCrate_t* MDC_Crate(int crate);
-// do two crates touch (their boxes in the world meet: a side of one may have lost its surface to the other)?
-int MDC_Touch(int a, int b);
-// the name its model has (MDC_Model: in the client's files under it)
-void MDC_ModelName(int crate, char* name, int size);
-// its model, an md3 file: its middle at 0, its own sides along x, y, z (drawn turned by its yaw). The bytes written (0:
-// 'most' too few - MDC_MODEL_MOST is always enough)
+	// the crates of "maps/<map>.bsp" (read again only for another map): how many
+	int MDC_Load(const char* map, mdcReadFile_t read_file, mdcFreeFile_t free_file);
+	void MDC_Clear(void);
+	int MDC_Count(void);
+	const char* MDC_Map(void); // the map they are of ("" none)
+	const mdCrate_t* MDC_Crate(int crate);
+	// do two crates touch (their boxes in the world meet: a side of one may have lost its surface to the other)?
+	int MDC_Touch(int a, int b);
+	// the name its model has (MDC_Model: in the client's files under it)
+	void MDC_ModelName(int crate, char* name, int size);
+	// its model, an md3 file: its middle at 0, its own sides along x, y, z (drawn turned by its yaw). The bytes written (0:
+	// 'most' too few - MDC_MODEL_MOST is always enough)
 #define MDC_MODEL_MOST 4096
-int MDC_Model(int crate, unsigned char* out, int most);
+	int MDC_Model(int crate, unsigned char* out, int most);
 
 #ifdef __cplusplus
 }

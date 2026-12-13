@@ -63,7 +63,7 @@ private:
 
 		/// Calculate and add new support point to the list of points
 		template <typename A, typename B>
-		Vec3			Add(const A &inA, const B &inB, Vec3Arg inDirection, int &outIndex)
+		Vec3			Add(const A& inA, const B& inB, Vec3Arg inDirection, int& outIndex)
 		{
 			// Get support point of the minkowski sum A - B
 			Vec3 p = inA.GetSupport(inDirection);
@@ -101,16 +101,16 @@ public:
 	/// @param outPointB Position on B that has the least amount of penetration.
 	/// Use |outPointB - outPointA| to get the distance of penetration.
 	template <typename AE, typename BE>
-	EStatus				GetPenetrationDepthStepGJK(const AE &inAExcludingConvexRadius, float inConvexRadiusA, const BE &inBExcludingConvexRadius, float inConvexRadiusB, float inTolerance, Vec3 &ioV, Vec3 &outPointA, Vec3 &outPointB)
+	EStatus				GetPenetrationDepthStepGJK(const AE& inAExcludingConvexRadius, float inConvexRadiusA, const BE& inBExcludingConvexRadius, float inConvexRadiusB, float inTolerance, Vec3& ioV, Vec3& outPointA, Vec3& outPointB)
 	{
 		JPH_IF_ENABLE_ASSERTS(mGJKTolerance = inTolerance;)
 
-		// Don't supply a zero ioV, we only want to get points on the hull of the Minkowsky sum and not internal points.
-		//
-		// Note that if the assert below triggers, it is very likely that you have a MeshShape that contains a degenerate triangle (e.g. a sliver).
-		// Go up a couple of levels in the call stack to see if we're indeed testing a triangle and if it is degenerate.
-		// If this is the case then fix the triangles you supply to the MeshShape.
-		JPH_ASSERT(!ioV.IsNearZero());
+			// Don't supply a zero ioV, we only want to get points on the hull of the Minkowsky sum and not internal points.
+			//
+			// Note that if the assert below triggers, it is very likely that you have a MeshShape that contains a degenerate triangle (e.g. a sliver).
+			// Go up a couple of levels in the call stack to see if we're indeed testing a triangle and if it is degenerate.
+			// If this is the case then fix the triangles you supply to the MeshShape.
+			JPH_ASSERT(!ioV.IsNearZero());
 
 		// Get closest points
 		float combined_radius = inConvexRadiusA + inConvexRadiusB;
@@ -146,7 +146,7 @@ public:
 	/// @return False if the objects don't collide, in this case outPointA/outPointB are invalid.
 	/// True if the objects penetrate
 	template <typename AI, typename BI>
-	bool				GetPenetrationDepthStepEPA(const AI &inAIncludingConvexRadius, const BI &inBIncludingConvexRadius, float inTolerance, Vec3 &outV, Vec3 &outPointA, Vec3 &outPointB)
+	bool				GetPenetrationDepthStepEPA(const AI& inAIncludingConvexRadius, const BI& inBIncludingConvexRadius, float inTolerance, Vec3& outV, Vec3& outPointA, Vec3& outPointB)
 	{
 		JPH_PROFILE_FUNCTION();
 
@@ -161,41 +161,41 @@ public:
 		switch (support_points.mY.size())
 		{
 		case 1:
-			{
-				// 1 vertex, which must be at the origin, which is useless for our purpose
-				JPH_ASSERT(support_points.mY[0].IsNearZero(Square(mGJKTolerance)));
-				support_points.mY.pop_back();
+		{
+			// 1 vertex, which must be at the origin, which is useless for our purpose
+			JPH_ASSERT(support_points.mY[0].IsNearZero(Square(mGJKTolerance)));
+			support_points.mY.pop_back();
 
-				// Add support points in 4 directions to form a tetrahedron around the origin
-				int p1, p2, p3, p4;
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(0, 1, 0), p1);
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(-1, -1, -1), p2);
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(1, -1, -1), p3);
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(0, -1, 1), p4);
-				JPH_ASSERT(p1 == 0);
-				JPH_ASSERT(p2 == 1);
-				JPH_ASSERT(p3 == 2);
-				JPH_ASSERT(p4 == 3);
-				break;
-			}
+			// Add support points in 4 directions to form a tetrahedron around the origin
+			int p1, p2, p3, p4;
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(0, 1, 0), p1);
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(-1, -1, -1), p2);
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(1, -1, -1), p3);
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, Vec3(0, -1, 1), p4);
+			JPH_ASSERT(p1 == 0);
+			JPH_ASSERT(p2 == 1);
+			JPH_ASSERT(p3 == 2);
+			JPH_ASSERT(p4 == 3);
+			break;
+		}
 
 		case 2:
-			{
-				// Two vertices, create 3 extra by taking perpendicular axis and rotating it around in 120 degree increments
-				Vec3 axis = (support_points.mY[1] - support_points.mY[0]).Normalized();
-				Mat44 rotation = Mat44::sRotation(axis, DegreesToRadians(120.0f));
-				Vec3 dir1 = axis.GetNormalizedPerpendicular();
-				Vec3 dir2 = rotation * dir1;
-				Vec3 dir3 = rotation * dir2;
-				int p1, p2, p3;
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir1, p1);
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir2, p2);
-				(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir3, p3);
-				JPH_ASSERT(p1 == 2);
-				JPH_ASSERT(p2 == 3);
-				JPH_ASSERT(p3 == 4);
-				break;
-			}
+		{
+			// Two vertices, create 3 extra by taking perpendicular axis and rotating it around in 120 degree increments
+			Vec3 axis = (support_points.mY[1] - support_points.mY[0]).Normalized();
+			Mat44 rotation = Mat44::sRotation(axis, DegreesToRadians(120.0f));
+			Vec3 dir1 = axis.GetNormalizedPerpendicular();
+			Vec3 dir2 = rotation * dir1;
+			Vec3 dir3 = rotation * dir2;
+			int p1, p2, p3;
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir1, p1);
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir2, p2);
+			(void)support_points.Add(inAIncludingConvexRadius, inBIncludingConvexRadius, dir3, p3);
+			JPH_ASSERT(p1 == 2);
+			JPH_ASSERT(p2 == 3);
+			JPH_ASSERT(p3 == 4);
+			break;
+		}
 
 		case 3:
 		case 4:
@@ -216,7 +216,7 @@ public:
 		for (typename Points::size_type i = 3; i < support_points.mY.size(); ++i)
 		{
 			float dist_sq;
-			Triangle *t = hull.FindFacingTriangle(support_points.mY[i], dist_sq);
+			Triangle* t = hull.FindFacingTriangle(support_points.mY[i], dist_sq);
 			if (t != nullptr)
 			{
 				EPAConvexHullBuilder::NewTriangles new_triangles;
@@ -244,7 +244,7 @@ public:
 		for (;;)
 		{
 			// Get the next closest triangle
-			Triangle *t = hull.PeekClosestTriangleInQueue();
+			Triangle* t = hull.PeekClosestTriangleInQueue();
 
 			// Don't process removed triangles, just free them (because they're in a heap we don't remove them earlier since we would have to rebuild the sorted heap)
 			if (t->mRemoved)
@@ -310,7 +310,7 @@ public:
 		float closest_dist_sq = FLT_MAX;
 
 		// Remember last good triangle
-		Triangle *last = nullptr;
+		Triangle* last = nullptr;
 
 		// If we want to flip the penetration depth
 		bool flip_v_sign = false;
@@ -319,7 +319,7 @@ public:
 		do
 		{
 			// Get closest triangle to the origin
-			Triangle *t = hull.PopClosestTriangleFromQueue();
+			Triangle* t = hull.PopClosestTriangleFromQueue();
 
 			// Don't process removed triangles, just free them (because they're in a heap we don't remove them earlier since we would have to rebuild the sorted heap)
 			if (t->mRemoved)
@@ -409,7 +409,7 @@ public:
 
 			// If the hull is starting to form defects then we're reaching numerical precision and we have to stop
 			bool has_defect = false;
-			for (const Triangle *nt : new_triangles)
+			for (const Triangle* nt : new_triangles)
 				if (nt->IsFacingOrigin())
 				{
 					has_defect = true;
@@ -429,8 +429,7 @@ public:
 					flip_v_sign = true;
 				break;
 			}
-		}
-		while (hull.HasNextTriangle() && support_points.mY.size() < cMaxPoints);
+		} while (hull.HasNextTriangle() && support_points.mY.size() < cMaxPoints);
 
 		// Determine closest points, if last == null it means the hull was a plane so there's no penetration
 		if (last == nullptr)
@@ -484,7 +483,7 @@ public:
 	/// Note: less performant since you're providing all support functions in one go
 	/// Note 2: You need to initialize ioV, see documentation at GetPenetrationDepthStepGJK!
 	template <typename AE, typename AI, typename BE, typename BI>
-	bool				GetPenetrationDepth(const AE &inAExcludingConvexRadius, const AI &inAIncludingConvexRadius, float inConvexRadiusA, const BE &inBExcludingConvexRadius, const BI &inBIncludingConvexRadius, float inConvexRadiusB, float inCollisionToleranceSq, float inPenetrationTolerance, Vec3 &ioV, Vec3 &outPointA, Vec3 &outPointB)
+	bool				GetPenetrationDepth(const AE& inAExcludingConvexRadius, const AI& inAIncludingConvexRadius, float inConvexRadiusA, const BE& inBExcludingConvexRadius, const BI& inBIncludingConvexRadius, float inConvexRadiusB, float inCollisionToleranceSq, float inPenetrationTolerance, Vec3& ioV, Vec3& outPointA, Vec3& outPointB)
 	{
 		// Check result of collision detection
 		switch (GetPenetrationDepthStepGJK(inAExcludingConvexRadius, inConvexRadiusA, inBExcludingConvexRadius, inConvexRadiusB, inCollisionToleranceSq, ioV, outPointA, outPointB))
@@ -521,13 +520,13 @@ public:
 	///
 	/// @return true if the a hit was found, in which case ioLambda, outPointA, outPointB and outSurfaceNormal are updated.
 	template <typename A, typename B>
-	bool				CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inCollisionTolerance, float inPenetrationTolerance, const A &inA, const B &inB, float inConvexRadiusA, float inConvexRadiusB, bool inReturnDeepestPoint, float &ioLambda, Vec3 &outPointA, Vec3 &outPointB, Vec3 &outContactNormal)
+	bool				CastShape(Mat44Arg inStart, Vec3Arg inDirection, float inCollisionTolerance, float inPenetrationTolerance, const A& inA, const B& inB, float inConvexRadiusA, float inConvexRadiusB, bool inReturnDeepestPoint, float& ioLambda, Vec3& outPointA, Vec3& outPointB, Vec3& outContactNormal)
 	{
 		JPH_IF_ENABLE_ASSERTS(mGJKTolerance = inCollisionTolerance;)
 
-		// First determine if there's a collision at all
-		if (!mGJK.CastShape(inStart, inDirection, inCollisionTolerance, inA, inB, inConvexRadiusA, inConvexRadiusB, ioLambda, outPointA, outPointB, outContactNormal))
-			return false;
+			// First determine if there's a collision at all
+			if (!mGJK.CastShape(inStart, inDirection, inCollisionTolerance, inA, inB, inConvexRadiusA, inConvexRadiusB, ioLambda, outPointA, outPointB, outContactNormal))
+				return false;
 
 		// When our contact normal is too small, we don't have an accurate result
 		bool contact_normal_invalid = outContactNormal.IsNearZero(Square(inCollisionTolerance));

@@ -62,8 +62,7 @@ protected:
 
 template <EMotionType Type2>
 class ContactConstraintPart2
-{
-};
+{};
 
 template <>
 class ContactConstraintPart2<EMotionType::Kinematic> : public ContactConstraintPart2<EMotionType::Static>
@@ -87,7 +86,7 @@ class ContactConstraintPart : public ContactConstraintPart1<Type1>, public Conta
 {
 private:
 	/// See AxisConstraintPart::ApplyVelocityStep
-	JPH_INLINE bool				ApplyVelocityStep(Vec3 &ioLinearVelocity1, Vec3 &ioAngularVelocity1, Vec3 &ioLinearVelocity2, Vec3 &ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inLambda) const
+	JPH_INLINE bool				ApplyVelocityStep(Vec3& ioLinearVelocity1, Vec3& ioAngularVelocity1, Vec3& ioLinearVelocity2, Vec3& ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inLambda) const
 	{
 		if (inLambda != 0.0f)
 		{
@@ -158,7 +157,7 @@ public:
 	}
 
 	/// See AxisConstraintPart::WarmStart
-	JPH_INLINE bool				WarmStart(Vec3 &ioLinearVelocity1, Vec3 &ioAngularVelocity1, Vec3 &ioLinearVelocity2, Vec3 &ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
+	JPH_INLINE bool				WarmStart(Vec3& ioLinearVelocity1, Vec3& ioAngularVelocity1, Vec3& ioLinearVelocity2, Vec3& ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inWarmStartImpulseRatio)
 	{
 		this->mTotalLambda *= inWarmStartImpulseRatio;
 
@@ -196,7 +195,7 @@ public:
 	}
 
 	/// Part 2 of AxisConstraint::SolveVelocityConstraint: apply new lambda
-	JPH_INLINE bool				SolveVelocityConstraintApplyLambda(Vec3 &ioLinearVelocity1, Vec3 &ioAngularVelocity1, Vec3 &ioLinearVelocity2, Vec3 &ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inTotalLambda)
+	JPH_INLINE bool				SolveVelocityConstraintApplyLambda(Vec3& ioLinearVelocity1, Vec3& ioAngularVelocity1, Vec3& ioLinearVelocity2, Vec3& ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inTotalLambda)
 	{
 		float delta_lambda = inTotalLambda - this->mTotalLambda; // Calculate change in lambda
 		this->mTotalLambda = inTotalLambda; // Store accumulated impulse
@@ -205,7 +204,7 @@ public:
 	}
 
 	/// See: AxisConstraintPart::SolveVelocityConstraint
-	JPH_INLINE bool				SolveVelocityConstraint(Vec3 &ioLinearVelocity1, Vec3 &ioAngularVelocity1, Vec3 &ioLinearVelocity2, Vec3 &ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
+	JPH_INLINE bool				SolveVelocityConstraint(Vec3& ioLinearVelocity1, Vec3& ioAngularVelocity1, Vec3& ioLinearVelocity2, Vec3& ioAngularVelocity2, float inInvMass1, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inMinLambda, float inMaxLambda)
 	{
 		float total_lambda = SolveVelocityConstraintGetTotalLambda(ioLinearVelocity1, ioAngularVelocity1, ioLinearVelocity2, ioAngularVelocity2, inWorldSpaceAxis);
 
@@ -216,7 +215,7 @@ public:
 	}
 
 	/// See: AxisConstraintPart::SolvePositionConstraint
-	JPH_INLINE bool				SolvePositionConstraint(Body &ioBody1, float inInvMass1, Body &ioBody2, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inC, float inBaumgarte) const
+	JPH_INLINE bool				SolvePositionConstraint(Body& ioBody1, float inInvMass1, Body& ioBody2, float inInvMass2, Vec3Arg inWorldSpaceAxis, float inC, float inBaumgarte) const
 	{
 		if (inC != 0.0f)
 		{

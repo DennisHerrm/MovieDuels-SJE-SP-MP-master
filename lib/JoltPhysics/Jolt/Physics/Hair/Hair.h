@@ -36,41 +36,41 @@ class JPH_EXPORT Hair : public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor / destructor
-										Hair(const HairSettings *inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inLayer);
-										~Hair();
+		/// Constructor / destructor
+		Hair(const HairSettings* inSettings, RVec3Arg inPosition, QuatArg inRotation, ObjectLayer inLayer);
+	~Hair();
 
 	/// Initialize
-	void								Init(ComputeSystem *inComputeSystem);
+	void								Init(ComputeSystem* inComputeSystem);
 
 	/// Position and rotation of the hair in world space
-	void								SetPosition(RVec3Arg inPosition)				{ mPosition = inPosition; }
-	void								SetRotation(QuatArg inRotation)					{ mRotation = inRotation; }
-	RMat44								GetWorldTransform() const						{ return RMat44::sRotationTranslation(mRotation, mPosition); }
+	void								SetPosition(RVec3Arg inPosition) { mPosition = inPosition; }
+	void								SetRotation(QuatArg inRotation) { mRotation = inRotation; }
+	RMat44								GetWorldTransform() const { return RMat44::sRotationTranslation(mRotation, mPosition); }
 
 	/// Access to the hair settings object which contains the configuration of the hair
-	const HairSettings *				GetHairSettings() const							{ return mSettings; }
+	const HairSettings* GetHairSettings() const { return mSettings; }
 
 	/// The hair will be initialized in its default pose with zero velocity at the new position and rotation during the next update
-	void								OnTeleported()									{ mTeleported = true; }
+	void								OnTeleported() { mTeleported = true; }
 
 	/// Ability to externally provide the scalp vertices buffer. This allows skipping skinning the scalp during the simulation update. You may need to override JPH_SHADER_BIND_SCALP_VERTICES in HairSkinRootsBindings.h to match the format of the provided buffer.
-	void								SetScalpVerticesCB(ComputeBuffer *inBuffer)		{ mScalpVerticesCB = inBuffer; }
+	void								SetScalpVerticesCB(ComputeBuffer* inBuffer) { mScalpVerticesCB = inBuffer; }
 
 	/// Ability to externally provide the scalp triangle indices buffer. This allows skipping skinning the scalp in during the simulation update. You may need to override JPH_SHADER_BIND_SCALP_TRIANGLES in HairSkinRootsBindings.h to match the format of the provided buffer.
-	void								SetScalpTrianglesCB(ComputeBuffer *inBuffer)	{ mScalpTrianglesCB = inBuffer; }
+	void								SetScalpTrianglesCB(ComputeBuffer* inBuffer) { mScalpTrianglesCB = inBuffer; }
 
 	/// When skipping skinning, this allow specifying a transform that transforms the scalp mesh into head space.
-	void								SetScalpToHead(Mat44Arg inMat)					{ mScalpToHead = inMat; }
+	void								SetScalpToHead(Mat44Arg inMat) { mScalpToHead = inMat; }
 
 	/// Function that converts the render positions buffer to Float3 vertices for debugging purposes. It maps an application defined format to Float3. Third parameter is the number of vertices.
-	using RenderPositionsToFloat3 = std::function<void(ComputeBuffer *, Float3 *, uint)>;
+	using RenderPositionsToFloat3 = std::function<void(ComputeBuffer*, Float3*, uint)>;
 
 	/// Enable externally set render vertices buffer (with potentially different vertex layout). Note that this also requires replacing the HairCalculateRenderPositions shader.
-	void								OverrideRenderPositionsCB(const RenderPositionsToFloat3 &inRenderPositionsToFloat3) { JPH_ASSERT(mRenderPositionsCB == nullptr, "Must be called before Init"); mRenderPositionsOverridden = true; mRenderPositionsToFloat3 = inRenderPositionsToFloat3; }
+	void								OverrideRenderPositionsCB(const RenderPositionsToFloat3& inRenderPositionsToFloat3) { JPH_ASSERT(mRenderPositionsCB == nullptr, "Must be called before Init"); mRenderPositionsOverridden = true; mRenderPositionsToFloat3 = inRenderPositionsToFloat3; }
 
 	/// Allow setting the render vertices buffer externally in case it has special requirements for the calling application. You may need to override JPH_SHADER_BIND_RENDER_POSITIONS in HairCalculateRenderPositionsBindings.h to match the format of the provided buffer.
-	void								SetRenderPositionsCB(ComputeBuffer *inBuffer)	{ JPH_ASSERT(mRenderPositionsOverridden, "Must call OverrideRenderPositionsCB first"); mRenderPositionsCB = inBuffer; }
+	void								SetRenderPositionsCB(ComputeBuffer* inBuffer) { JPH_ASSERT(mRenderPositionsOverridden, "Must call OverrideRenderPositionsCB first"); mRenderPositionsCB = inBuffer; }
 
 	/// Step the hair simulation forward in time
 	/// @param inDeltaTime Time step
@@ -80,31 +80,31 @@ public:
 	/// @param inShaders Preloaded hair compute shaders
 	/// @param inComputeSystem Compute system to use
 	/// @param inComputeQueue Compute queue to use
-	void								Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44 *inJointMatrices, const PhysicsSystem &inSystem, const HairShaders &inShaders, ComputeSystem *inComputeSystem, ComputeQueue *inComputeQueue);
+	void								Update(float inDeltaTime, Mat44Arg inJointToHair, const Mat44* inJointMatrices, const PhysicsSystem& inSystem, const HairShaders& inShaders, ComputeSystem* inComputeSystem, ComputeQueue* inComputeQueue);
 
 	/// Access to the resulting simulation data
-	ComputeBuffer *						GetScalpVerticesCB() const						{ return mScalpVerticesCB; }		///< Skinned scalp vertices
-	ComputeBuffer *						GetScalpTrianglesCB() const						{ return mScalpTrianglesCB; }		///< Skinned scalp triangle indices
-	ComputeBuffer *						GetPositionsCB() const							{ return mPositionsCB; }			///< Note transposed for better memory access
-	ComputeBuffer *						GetVelocitiesCB() const							{ return mVelocitiesCB; }			///< Note transposed for better memory access
-	ComputeBuffer *						GetVelocityAndDensityCB() const					{ return mVelocityAndDensityCB; }	///< Velocity grid
-	ComputeBuffer *						GetRenderPositionsCB() const					{ return mRenderPositionsCB; }		///< Render positions of the hair strands (see HairSettings::mRenderStrands to see where each strand starts and ends)
+	ComputeBuffer* GetScalpVerticesCB() const { return mScalpVerticesCB; }		///< Skinned scalp vertices
+	ComputeBuffer* GetScalpTrianglesCB() const { return mScalpTrianglesCB; }		///< Skinned scalp triangle indices
+	ComputeBuffer* GetPositionsCB() const { return mPositionsCB; }			///< Note transposed for better memory access
+	ComputeBuffer* GetVelocitiesCB() const { return mVelocitiesCB; }			///< Note transposed for better memory access
+	ComputeBuffer* GetVelocityAndDensityCB() const { return mVelocityAndDensityCB; }	///< Velocity grid
+	ComputeBuffer* GetRenderPositionsCB() const { return mRenderPositionsCB; }		///< Render positions of the hair strands (see HairSettings::mRenderStrands to see where each strand starts and ends)
 
 	/// Read back the GPU state so that the functions below can be used. For debugging purposes only, this is slow!
-	void								ReadBackGPUState(ComputeQueue *inComputeQueue);
+	void								ReadBackGPUState(ComputeQueue* inComputeQueue);
 
 	/// Lock/unlock the data buffers so that the functions below return valid values.
 	void								LockReadBackBuffers();
 	void								UnlockReadBackBuffers();
 
 	/// Access to the resulting simulation data (only valid when ReadBackGPUState has been called and the buffers have been locked)
-	const Float3 *						GetScalpVertices() const						{ return mScalpVertices; }
-	const Float3 *						GetPositions() const							{ return mPositions; }
-	const Quat *						GetRotations() const							{ return mRotations; }
-	StridedPtr<const Float3>			GetVelocities() const							{ return { (const Float3 *)&mVelocities->mVelocity, sizeof(JPH_HairVelocity) }; }
-	StridedPtr<const Float3>			GetAngularVelocities() const					{ return { (const Float3 *)&mVelocities->mAngularVelocity, sizeof(JPH_HairVelocity) }; }
-	const Float4 *						GetGridVelocityAndDensity() const				{ return mVelocityAndDensity; }
-	const Float3 *						GetRenderPositions() const						{ return mRenderPositions; }
+	const Float3* GetScalpVertices() const { return mScalpVertices; }
+	const Float3* GetPositions() const { return mPositions; }
+	const Quat* GetRotations() const { return mRotations; }
+	StridedPtr<const Float3>			GetVelocities() const { return { (const Float3*)&mVelocities->mVelocity, sizeof(JPH_HairVelocity) }; }
+	StridedPtr<const Float3>			GetAngularVelocities() const { return { (const Float3*)&mVelocities->mAngularVelocity, sizeof(JPH_HairVelocity) }; }
+	const Float4* GetGridVelocityAndDensity() const { return mVelocityAndDensity; }
+	const Float3* GetRenderPositions() const { return mRenderPositions; }
 
 #ifdef JPH_DEBUG_RENDERER
 	enum class ERenderStrandColor
@@ -139,7 +139,7 @@ public:
 	};
 
 	/// Debug functionality to draw the hair and its simulation properties
-	void								Draw(const DrawSettings &inSettings, DebugRenderer *inRenderer);
+	void								Draw(const DrawSettings& inSettings, DebugRenderer* inRenderer);
 #endif // JPH_DEBUG_RENDERER
 
 protected:
@@ -149,8 +149,8 @@ protected:
 	// Information about a colliding shape. Is always a leaf shape, compound shapes are expanded.
 	struct LeafShape
 	{
-										LeafShape() = default;
-										LeafShape(Mat44Arg inTransform, Vec3Arg inScale, Vec3Arg inLinearVelocity, Vec3Arg inAngularVelocity, const Shape *inShape) : mTransform(inTransform), mScale(inScale), mLinearVelocity(inLinearVelocity), mAngularVelocity(inAngularVelocity), mShape(inShape) { }
+		LeafShape() = default;
+		LeafShape(Mat44Arg inTransform, Vec3Arg inScale, Vec3Arg inLinearVelocity, Vec3Arg inAngularVelocity, const Shape* inShape) : mTransform(inTransform), mScale(inScale), mLinearVelocity(inLinearVelocity), mAngularVelocity(inAngularVelocity), mShape(inShape) {}
 
 		Mat44							mTransform;
 		Vec3							mScale;
@@ -179,7 +179,7 @@ protected:
 	};
 
 	// Calculate the UpdateContext parameters
-	void								InitializeContext(UpdateContext &outCtx, float inDeltaTime, const PhysicsSystem &inSystem);
+	void								InitializeContext(UpdateContext& outCtx, float inDeltaTime, const PhysicsSystem& inSystem);
 
 	RefConst<HairSettings>				mSettings;										// Shared hair settings, must be kept alive during the lifetime of this hair instance
 
@@ -221,12 +221,12 @@ protected:
 	Ref<ComputeBuffer>					mVelocitiesReadBackCB;
 	Ref<ComputeBuffer>					mVelocityAndDensityReadBackCB;
 	Ref<ComputeBuffer>					mRenderPositionsReadBackCB;
-	const Float3 *						mScalpVertices = nullptr;
-	Float3 *							mPositions = nullptr;
-	Quat *								mRotations = nullptr;
-	JPH_HairVelocity *					mVelocities = nullptr;
-	const Float4 *						mVelocityAndDensity = nullptr;
-	const Float3 *						mRenderPositions = nullptr;
+	const Float3* mScalpVertices = nullptr;
+	Float3* mPositions = nullptr;
+	Quat* mRotations = nullptr;
+	JPH_HairVelocity* mVelocities = nullptr;
+	const Float4* mVelocityAndDensity = nullptr;
+	const Float3* mRenderPositions = nullptr;
 };
 
 JPH_NAMESPACE_END

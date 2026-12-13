@@ -13,19 +13,16 @@ JPH_NAMESPACE_BEGIN
 #define JPH_EL(r, c) mCol[c].mF32[r]
 
 Mat44::Mat44(Vec4Arg inC1, Vec4Arg inC2, Vec4Arg inC3, Vec4Arg inC4) :
-	mCol { inC1, inC2, inC3, inC4 }
-{
-}
+	mCol{ inC1, inC2, inC3, inC4 }
+{}
 
 Mat44::Mat44(Vec4Arg inC1, Vec4Arg inC2, Vec4Arg inC3, Vec3Arg inC4) :
-	mCol { inC1, inC2, inC3, Vec4(inC4, 1.0f) }
-{
-}
+	mCol{ inC1, inC2, inC3, Vec4(inC4, 1.0f) }
+{}
 
 Mat44::Mat44(Type inC1, Type inC2, Type inC3, Type inC4) :
-	mCol { inC1, inC2, inC3, inC4 }
-{
-}
+	mCol{ inC1, inC2, inC3, inC4 }
+{}
 
 Mat44 Mat44::sZero()
 {
@@ -42,7 +39,7 @@ Mat44 Mat44::sNaN()
 	return Mat44(Vec4::sNaN(), Vec4::sNaN(), Vec4::sNaN(), Vec4::sNaN());
 }
 
-Mat44 Mat44::sLoadFloat4x4(const Float4 *inV)
+Mat44 Mat44::sLoadFloat4x4(const Float4* inV)
 {
 	Mat44 result;
 	for (int c = 0; c < 4; ++c)
@@ -50,7 +47,7 @@ Mat44 Mat44::sLoadFloat4x4(const Float4 *inV)
 	return result;
 }
 
-Mat44 Mat44::sLoadFloat4x4Aligned(const Float4 *inV)
+Mat44 Mat44::sLoadFloat4x4Aligned(const Float4* inV)
 {
 	Mat44 result;
 	for (int c = 0; c < 4; ++c)
@@ -130,9 +127,9 @@ Mat44 Mat44::sRotation(QuatArg inQuat)
 	float zw = tz * w;
 
 	return Mat44(Vec4((1.0f - yy) - zz, xy + zw, xz - yw, 0.0f), // Note: Added extra brackets to force this function to return the same value as the SSE4.1 version across platforms.
-				 Vec4(xy - zw, (1.0f - zz) - xx, yz + xw, 0.0f),
-				 Vec4(xz + yw, yz - xw, (1.0f - xx) - yy, 0.0f),
-				 Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+		Vec4(xy - zw, (1.0f - zz) - xx, yz + xw, 0.0f),
+		Vec4(xz + yw, yz - xw, (1.0f - xx) - yy, 0.0f),
+		Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 #endif
 }
 
@@ -269,7 +266,7 @@ Mat44 Mat44::operator * (Mat44Arg inM) const
 
 	for (int i = 0; i < 4; ++i)
 	{
-		const float *c = inM.mCol[i].mF32;
+		const float* c = inM.mCol[i].mF32;
 		const vfloat32m1_t rep_0 = __riscv_vfmv_v_f_f32m1(c[0], 4);
 		const vfloat32m1_t rep_1 = __riscv_vfmv_v_f_f32m1(c[1], 4);
 		const vfloat32m1_t rep_2 = __riscv_vfmv_v_f_f32m1(c[2], 4);
@@ -516,7 +513,7 @@ Mat44 Mat44::operator * (float inV) const
 	return result;
 }
 
-Mat44 &Mat44::operator *= (float inV)
+Mat44& Mat44::operator *= (float inV)
 {
 	for (int c = 0; c < 4; ++c)
 		mCol[c] *= inV;
@@ -548,7 +545,7 @@ Mat44 Mat44::operator - (Mat44Arg inM) const
 	return result;
 }
 
-Mat44 &Mat44::operator += (Mat44Arg inM)
+Mat44& Mat44::operator += (Mat44Arg inM)
 {
 	for (int c = 0; c < 4; ++c)
 		mCol[c] += inM.mCol[c];
@@ -556,7 +553,7 @@ Mat44 &Mat44::operator += (Mat44Arg inM)
 	return *this;
 }
 
-void Mat44::StoreFloat4x4(Float4 *outV) const
+void Mat44::StoreFloat4x4(Float4* outV) const
 {
 	for (int c = 0; c < 4; ++c)
 		mCol[c].StoreFloat4(outV + c);
@@ -930,10 +927,10 @@ Mat44 Mat44::Inversed() const
 	float m21332331 = m21 * m33 - m23 * m31;
 	float m22332332 = m22 * m33 - m23 * m32;
 
-	Vec4 col0(m11 * m22332332 - m12 * m21332331 + m13 * m21322231,		-m10 * m22332332 + m12 * m20332330 - m13 * m20322230,		m10 * m21332331 - m11 * m20332330 + m13 * m20312130,		-m10 * m21322231 + m11 * m20322230 - m12 * m20312130);
-	Vec4 col1(-m01 * m22332332 + m02 * m21332331 - m03 * m21322231,		m00 * m22332332 - m02 * m20332330 + m03 * m20322230,		-m00 * m21332331 + m01 * m20332330 - m03 * m20312130,		m00 * m21322231 - m01 * m20322230 + m02 * m20312130);
-	Vec4 col2(m01 * m12331332 - m02 * m11331331 + m03 * m11321231,		-m00 * m12331332 + m02 * m10331330 - m03 * m10321230,		m00 * m11331331 - m01 * m10331330 + m03 * m10311130,		-m00 * m11321231 + m01 * m10321230 - m02 * m10311130);
-	Vec4 col3(-m01 * m12231322 + m02 * m11231321 - m03 * m11221221,		m00 * m12231322 - m02 * m10231320 + m03 * m10221220,		-m00 * m11231321 + m01 * m10231320 - m03 * m10211120,		m00 * m11221221 - m01 * m10221220 + m02 * m10211120);
+	Vec4 col0(m11 * m22332332 - m12 * m21332331 + m13 * m21322231, -m10 * m22332332 + m12 * m20332330 - m13 * m20322230, m10 * m21332331 - m11 * m20332330 + m13 * m20312130, -m10 * m21322231 + m11 * m20322230 - m12 * m20312130);
+	Vec4 col1(-m01 * m22332332 + m02 * m21332331 - m03 * m21322231, m00 * m22332332 - m02 * m20332330 + m03 * m20322230, -m00 * m21332331 + m01 * m20332330 - m03 * m20312130, m00 * m21322231 - m01 * m20322230 + m02 * m20312130);
+	Vec4 col2(m01 * m12331332 - m02 * m11331331 + m03 * m11321231, -m00 * m12331332 + m02 * m10331330 - m03 * m10321230, m00 * m11331331 - m01 * m10331330 + m03 * m10311130, -m00 * m11321231 + m01 * m10321230 - m02 * m10311130);
+	Vec4 col3(-m01 * m12231322 + m02 * m11231321 - m03 * m11221221, m00 * m12231322 - m02 * m10231320 + m03 * m10221220, -m00 * m11231321 + m01 * m10231320 - m03 * m10211120, m00 * m11221221 - m01 * m10221220 + m02 * m10211120);
 
 	float det = m00 * col0.mF32[0] + m01 * col0.mF32[1] + m02 * col0.mF32[2] + m03 * col0.mF32[3];
 
@@ -957,11 +954,11 @@ Mat44 Mat44::Adjointed3x3() const
 {
 	return Mat44(
 		Vec4(JPH_EL(1, 1), JPH_EL(1, 2), JPH_EL(1, 0), 0) * Vec4(JPH_EL(2, 2), JPH_EL(2, 0), JPH_EL(2, 1), 0)
-			- Vec4(JPH_EL(1, 2), JPH_EL(1, 0), JPH_EL(1, 1), 0) * Vec4(JPH_EL(2, 1), JPH_EL(2, 2), JPH_EL(2, 0), 0),
+		- Vec4(JPH_EL(1, 2), JPH_EL(1, 0), JPH_EL(1, 1), 0) * Vec4(JPH_EL(2, 1), JPH_EL(2, 2), JPH_EL(2, 0), 0),
 		Vec4(JPH_EL(0, 2), JPH_EL(0, 0), JPH_EL(0, 1), 0) * Vec4(JPH_EL(2, 1), JPH_EL(2, 2), JPH_EL(2, 0), 0)
-			- Vec4(JPH_EL(0, 1), JPH_EL(0, 2), JPH_EL(0, 0), 0) * Vec4(JPH_EL(2, 2), JPH_EL(2, 0), JPH_EL(2, 1), 0),
+		- Vec4(JPH_EL(0, 1), JPH_EL(0, 2), JPH_EL(0, 0), 0) * Vec4(JPH_EL(2, 2), JPH_EL(2, 0), JPH_EL(2, 1), 0),
 		Vec4(JPH_EL(0, 1), JPH_EL(0, 2), JPH_EL(0, 0), 0) * Vec4(JPH_EL(1, 2), JPH_EL(1, 0), JPH_EL(1, 1), 0)
-			- Vec4(JPH_EL(0, 2), JPH_EL(0, 0), JPH_EL(0, 1), 0) * Vec4(JPH_EL(1, 1), JPH_EL(1, 2), JPH_EL(1, 0), 0),
+		- Vec4(JPH_EL(0, 2), JPH_EL(0, 0), JPH_EL(0, 1), 0) * Vec4(JPH_EL(1, 1), JPH_EL(1, 2), JPH_EL(1, 0), 0),
 		Vec4(0, 0, 0, 1));
 }
 
@@ -1081,20 +1078,20 @@ Mat44 Mat44::GetRotationSafe() const
 {
 #if defined(JPH_USE_AVX512)
 	return Mat44(_mm_maskz_mov_ps(0b0111, mCol[0].mValue),
-				 _mm_maskz_mov_ps(0b0111, mCol[1].mValue),
-				 _mm_maskz_mov_ps(0b0111, mCol[2].mValue),
-				 Vec4(0, 0, 0, 1));
+		_mm_maskz_mov_ps(0b0111, mCol[1].mValue),
+		_mm_maskz_mov_ps(0b0111, mCol[2].mValue),
+		Vec4(0, 0, 0, 1));
 #elif defined(JPH_USE_SSE4_1)
 	__m128 zero = _mm_setzero_ps();
 	return Mat44(_mm_blend_ps(mCol[0].mValue, zero, 8),
-				 _mm_blend_ps(mCol[1].mValue, zero, 8),
-				 _mm_blend_ps(mCol[2].mValue, zero, 8),
-				 Vec4(0, 0, 0, 1));
+		_mm_blend_ps(mCol[1].mValue, zero, 8),
+		_mm_blend_ps(mCol[2].mValue, zero, 8),
+		Vec4(0, 0, 0, 1));
 #elif defined(JPH_USE_NEON)
 	return Mat44(vsetq_lane_f32(0, mCol[0].mValue, 3),
-				 vsetq_lane_f32(0, mCol[1].mValue, 3),
-				 vsetq_lane_f32(0, mCol[2].mValue, 3),
-				 Vec4(0, 0, 0, 1));
+		vsetq_lane_f32(0, mCol[1].mValue, 3),
+		vsetq_lane_f32(0, mCol[2].mValue, 3),
+		Vec4(0, 0, 0, 1));
 #elif defined(JPH_USE_RVV)
 	const float end_col[4] = { 0, 0, 0, 1 };
 	const vfloat32m1_t rvv_end_col = __riscv_vle32_v_f32m1(end_col, 4);
@@ -1106,9 +1103,9 @@ Mat44 Mat44::GetRotationSafe() const
 	return result;
 #else
 	return Mat44(Vec4(mCol[0].mF32[0], mCol[0].mF32[1], mCol[0].mF32[2], 0),
-				 Vec4(mCol[1].mF32[0], mCol[1].mF32[1], mCol[1].mF32[2], 0),
-				 Vec4(mCol[2].mF32[0], mCol[2].mF32[1], mCol[2].mF32[2], 0),
-				 Vec4(0, 0, 0, 1));
+		Vec4(mCol[1].mF32[0], mCol[1].mF32[1], mCol[1].mF32[2], 0),
+		Vec4(mCol[2].mF32[0], mCol[2].mF32[1], mCol[2].mF32[2], 0),
+		Vec4(0, 0, 0, 1));
 #endif
 }
 
@@ -1140,7 +1137,7 @@ Mat44 Mat44::PostScaled(Vec3Arg inScale) const
 	return Mat44(scale * mCol[0], scale * mCol[1], scale * mCol[2], scale * mCol[3]);
 }
 
-Mat44 Mat44::Decompose(Vec3 &outScale) const
+Mat44 Mat44::Decompose(Vec3& outScale) const
 {
 	// Start the modified Gram-Schmidt algorithm
 	// X axis will just be normalized

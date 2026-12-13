@@ -11,7 +11,7 @@
 
 JPH_NAMESPACE_BEGIN
 
-void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const ContactManifold &inManifold, CollisionEstimationResult &outResult, const ContactSettings &inContactSettings, float inMinVelocityForRestitution, uint inNumIterations)
+void EstimateCollisionResponse(const Body& inBody1, const Body& inBody2, const ContactManifold& inManifold, CollisionEstimationResult& outResult, const ContactSettings& inContactSettings, float inMinVelocityForRestitution, uint inNumIterations)
 {
 	ContactPoints::size_type num_points = inManifold.mRelativeContactPointsOn1.size();
 	JPH_ASSERT(num_points == inManifold.mRelativeContactPointsOn2.size());
@@ -22,7 +22,7 @@ void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const C
 
 	// Get body velocities
 	EMotionType motion_type1 = inBody1.GetMotionType();
-	const MotionProperties *motion_properties1 = inBody1.GetMotionPropertiesUnchecked();
+	const MotionProperties* motion_properties1 = inBody1.GetMotionPropertiesUnchecked();
 	if (motion_type1 != EMotionType::Static)
 	{
 		outResult.mLinearVelocity1 = motion_properties1->GetLinearVelocity();
@@ -32,7 +32,7 @@ void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const C
 		outResult.mLinearVelocity1 = outResult.mAngularVelocity1 = Vec3::sZero();
 
 	EMotionType motion_type2 = inBody2.GetMotionType();
-	const MotionProperties *motion_properties2 = inBody2.GetMotionPropertiesUnchecked();
+	const MotionProperties* motion_properties2 = inBody2.GetMotionPropertiesUnchecked();
 	if (motion_type2 != EMotionType::Static)
 	{
 		outResult.mLinearVelocity2 = motion_properties2->GetLinearVelocity();
@@ -113,7 +113,7 @@ void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const C
 		}
 
 		// Initialize contact constraint
-		ContactConstraintPart<EMotionType::Dynamic, EMotionType::Dynamic> &constraint = contact_constraints[c];
+		ContactConstraintPart<EMotionType::Dynamic, EMotionType::Dynamic>& constraint = contact_constraints[c];
 		constraint.SetTotalLambda(0.0f);
 		constraint.CalculateConstraintProperties(inv_m1, inv_i1, r1, inv_m2, inv_i2, r2, inManifold.mWorldSpaceNormal, bias);
 	}
@@ -154,7 +154,7 @@ void EstimateCollisionResponse(const Body &inBody1, const Body &inBody2, const C
 	}
 
 	// If there's only 1 contact point, we only need 1 iteration
-	int num_iterations = inContactSettings.mCombinedFriction <= 0.0f && num_points == 1? 1 : inNumIterations;
+	int num_iterations = inContactSettings.mCombinedFriction <= 0.0f && num_points == 1 ? 1 : inNumIterations;
 
 	// Solve iteratively
 	for (int iteration = 0; iteration < num_iterations; ++iteration)

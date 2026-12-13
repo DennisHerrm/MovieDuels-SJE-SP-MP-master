@@ -21,8 +21,8 @@ class JPH_EXPORT WheelSettingsTV : public WheelSettings
 
 public:
 	// See: WheelSettings
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 
 	float						mLongitudinalFriction = 4.0f;				///< Friction in forward direction of tire
 	float						mLateralFriction = 2.0f;					///< Friction in sideways direction of tire
@@ -34,17 +34,17 @@ class JPH_EXPORT WheelTV : public Wheel
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-	explicit					WheelTV(const WheelSettingsTV &inWheel);
+		/// Constructor
+		explicit					WheelTV(const WheelSettingsTV& inWheel);
 
 	/// Override GetSettings and cast to the correct class
-	const WheelSettingsTV *		GetSettings() const							{ return StaticCast<WheelSettingsTV>(mSettings); }
+	const WheelSettingsTV* GetSettings() const { return StaticCast<WheelSettingsTV>(mSettings); }
 
 	/// Update the angular velocity of the wheel based on the angular velocity of the track
-	void						CalculateAngularVelocity(const VehicleConstraint &inConstraint);
+	void						CalculateAngularVelocity(const VehicleConstraint& inConstraint);
 
 	/// Update the wheel rotation based on the current angular velocity
-	void						Update(uint inWheelIndex, float inDeltaTime, const VehicleConstraint &inConstraint);
+	void						Update(uint inWheelIndex, float inDeltaTime, const VehicleConstraint& inConstraint);
 
 	int							mTrackIndex = -1;							///< Index in mTracks to which this wheel is attached (calculated on initialization)
 	float						mCombinedLongitudinalFriction = 0.0f;		///< Combined friction coefficient in longitudinal direction (combines terrain and track)
@@ -62,12 +62,12 @@ class JPH_EXPORT TrackedVehicleControllerSettings : public VehicleControllerSett
 
 public:
 	// Constructor
-								TrackedVehicleControllerSettings();
+	TrackedVehicleControllerSettings();
 
 	// See: VehicleControllerSettings
-	virtual VehicleController *	ConstructController(VehicleConstraint &inConstraint) const override;
-	virtual void				SaveBinaryState(StreamOut &inStream) const override;
-	virtual void				RestoreBinaryState(StreamIn &inStream) override;
+	virtual VehicleController* ConstructController(VehicleConstraint& inConstraint) const override;
+	virtual void				SaveBinaryState(StreamOut& inStream) const override;
+	virtual void				RestoreBinaryState(StreamIn& inStream) override;
 
 	VehicleEngineSettings		mEngine;									///< The properties of the engine
 	VehicleTransmissionSettings	mTransmission;								///< The properties of the transmission (aka gear box)
@@ -80,8 +80,8 @@ class JPH_EXPORT TrackedVehicleController : public VehicleController
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-								TrackedVehicleController(const TrackedVehicleControllerSettings &inSettings, VehicleConstraint &inConstraint);
+		/// Constructor
+		TrackedVehicleController(const TrackedVehicleControllerSettings& inSettings, VehicleConstraint& inConstraint);
 
 	/// Set input from driver
 	/// @param inForward Value between -1 and 1 for auto transmission and value between 0 and 1 indicating desired driving direction and amount the gas pedal is pressed
@@ -91,38 +91,38 @@ public:
 	void						SetDriverInput(float inForward, float inLeftRatio, float inRightRatio, float inBrake) { JPH_ASSERT(inLeftRatio != 0.0f && inRightRatio != 0.0f); mForwardInput = inForward; mLeftRatio = inLeftRatio; mRightRatio = inRightRatio; mBrakeInput = inBrake; }
 
 	/// Value between -1 and 1 for auto transmission and value between 0 and 1 indicating desired driving direction and amount the gas pedal is pressed
-	void						SetForwardInput(float inForward)			{ mForwardInput = inForward; }
-	float						GetForwardInput() const						{ return mForwardInput; }
+	void						SetForwardInput(float inForward) { mForwardInput = inForward; }
+	float						GetForwardInput() const { return mForwardInput; }
 
 	/// Value between -1 and 1 indicating an extra multiplier to the rotation rate of the left track (used for steering)
-	void						SetLeftRatio(float inLeftRatio)				{ JPH_ASSERT(inLeftRatio != 0.0f); mLeftRatio = inLeftRatio; }
-	float						GetLeftRatio() const						{ return mLeftRatio; }
+	void						SetLeftRatio(float inLeftRatio) { JPH_ASSERT(inLeftRatio != 0.0f); mLeftRatio = inLeftRatio; }
+	float						GetLeftRatio() const { return mLeftRatio; }
 
 	/// Value between -1 and 1 indicating an extra multiplier to the rotation rate of the right track (used for steering)
-	void						SetRightRatio(float inRightRatio)			{ JPH_ASSERT(inRightRatio != 0.0f); mRightRatio = inRightRatio; }
-	float						GetRightRatio() const						{ return mRightRatio; }
+	void						SetRightRatio(float inRightRatio) { JPH_ASSERT(inRightRatio != 0.0f); mRightRatio = inRightRatio; }
+	float						GetRightRatio() const { return mRightRatio; }
 
 	/// Value between 0 and 1 indicating how strong the brake pedal is pressed
-	void						SetBrakeInput(float inBrake)				{ mBrakeInput = inBrake; }
-	float						GetBrakeInput() const						{ return mBrakeInput; }
+	void						SetBrakeInput(float inBrake) { mBrakeInput = inBrake; }
+	float						GetBrakeInput() const { return mBrakeInput; }
 
 	/// Get current engine state
-	const VehicleEngine &		GetEngine() const							{ return mEngine; }
+	const VehicleEngine& GetEngine() const { return mEngine; }
 
 	/// Get current engine state (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	VehicleEngine &				GetEngine()									{ return mEngine; }
+	VehicleEngine& GetEngine() { return mEngine; }
 
 	/// Get current transmission state
-	const VehicleTransmission &	GetTransmission() const						{ return mTransmission; }
+	const VehicleTransmission& GetTransmission() const { return mTransmission; }
 
 	/// Get current transmission state (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	VehicleTransmission &		GetTransmission()							{ return mTransmission; }
+	VehicleTransmission& GetTransmission() { return mTransmission; }
 
 	/// Get the tracks this vehicle has
-	const VehicleTracks	&		GetTracks() const							{ return mTracks; }
+	const VehicleTracks& GetTracks() const { return mTracks; }
 
 	/// Get the tracks this vehicle has (writable interface, allows you to make changes to the configuration which will take effect the next time step)
-	VehicleTracks &				GetTracks()									{ return mTracks; }
+	VehicleTracks& GetTracks() { return mTracks; }
 
 #ifdef JPH_DEBUG_RENDERER
 	/// Debug drawing of RPM meter
@@ -137,15 +137,15 @@ protected:
 	void						SyncLeftRightTracks();
 
 	// See: VehicleController
-	virtual Wheel *				ConstructWheel(const WheelSettings &inWheel) const override { JPH_ASSERT(IsKindOf(&inWheel, JPH_RTTI(WheelSettingsTV))); return new WheelTV(static_cast<const WheelSettingsTV &>(inWheel)); }
+	virtual Wheel* ConstructWheel(const WheelSettings& inWheel) const override { JPH_ASSERT(IsKindOf(&inWheel, JPH_RTTI(WheelSettingsTV))); return new WheelTV(static_cast<const WheelSettingsTV&>(inWheel)); }
 	virtual bool				AllowSleep() const override;
-	virtual void				PreCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) override;
-	virtual void				PostCollide(float inDeltaTime, PhysicsSystem &inPhysicsSystem) override;
+	virtual void				PreCollide(float inDeltaTime, PhysicsSystem& inPhysicsSystem) override;
+	virtual void				PostCollide(float inDeltaTime, PhysicsSystem& inPhysicsSystem) override;
 	virtual bool				SolveLongitudinalAndLateralConstraints(float inDeltaTime) override;
-	virtual void				SaveState(StateRecorder &inStream) const override;
-	virtual void				RestoreState(StateRecorder &inStream) override;
+	virtual void				SaveState(StateRecorder& inStream) const override;
+	virtual void				RestoreState(StateRecorder& inStream) override;
 #ifdef JPH_DEBUG_RENDERER
-	virtual void				Draw(DebugRenderer *inRenderer) const override;
+	virtual void				Draw(DebugRenderer* inRenderer) const override;
 #endif // JPH_DEBUG_RENDERER
 
 	// Control information
@@ -161,7 +161,7 @@ protected:
 
 #ifdef JPH_DEBUG_RENDERER
 	// Debug settings
-	Vec3						mRPMMeterPosition { 0, 1, 0 };				///< Position (in local space of the body) of the RPM meter when drawing the constraint
+	Vec3						mRPMMeterPosition{ 0, 1, 0 };				///< Position (in local space of the body) of the RPM meter when drawing the constraint
 	float						mRPMMeterSize = 0.5f;						///< Size of the RPM meter when drawing the constraint
 #endif // JPH_DEBUG_RENDERER
 };

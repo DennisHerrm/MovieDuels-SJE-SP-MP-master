@@ -436,8 +436,7 @@ static std::map<int, surfaceType_t> s_hiddenSurfaces; // the surface -> its kind
 static const world_t* s_hiddenWorld = nullptr; // the world they are of
 
 void RE_WorldSurfacesApart(const int* surfaces, const int count)
-{
-}
+{}
 
 void RE_HideWorldSurface(const int surface, const qboolean hide)
 {

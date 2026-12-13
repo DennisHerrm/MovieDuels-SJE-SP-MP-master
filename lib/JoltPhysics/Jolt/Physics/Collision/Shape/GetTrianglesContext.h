@@ -15,8 +15,8 @@ class GetTrianglesContextVertexList
 {
 public:
 	/// Constructor, to be called in GetTrianglesStart
-					GetTrianglesContextVertexList(Vec3Arg inPositionCOM, QuatArg inRotation, Vec3Arg inScale, Mat44Arg inLocalTransform, const Vec3 *inTriangleVertices, size_t inNumTriangleVertices, const PhysicsMaterial *inMaterial) :
-		mLocalToWorld(Mat44::sRotationTranslation(inRotation, inPositionCOM) * Mat44::sScale(inScale) * inLocalTransform),
+	GetTrianglesContextVertexList(Vec3Arg inPositionCOM, QuatArg inRotation, Vec3Arg inScale, Mat44Arg inLocalTransform, const Vec3* inTriangleVertices, size_t inNumTriangleVertices, const PhysicsMaterial* inMaterial) :
+		mLocalToWorld(Mat44::sRotationTranslation(inRotation, inPositionCOM)* Mat44::sScale(inScale)* inLocalTransform),
 		mTriangleVertices(inTriangleVertices),
 		mNumTriangleVertices(inNumTriangleVertices),
 		mMaterial(inMaterial),
@@ -28,7 +28,7 @@ public:
 	}
 
 	/// @see Shape::GetTrianglesNext
-	int				GetTrianglesNext(int inMaxTrianglesRequested, Float3 *outTriangleVertices, const PhysicsMaterial **outMaterials)
+	int				GetTrianglesNext(int inMaxTrianglesRequested, Float3* outTriangleVertices, const PhysicsMaterial** outMaterials)
 	{
 		JPH_ASSERT(inMaxTrianglesRequested >= Shape::cGetTrianglesMinTrianglesRequested);
 
@@ -37,7 +37,7 @@ public:
 		if (mIsInsideOut)
 		{
 			// Store triangles flipped
-			for (const Vec3 *v = mTriangleVertices + mCurrentVertex, *v_end = v + total_num_vertices; v < v_end; v += 3)
+			for (const Vec3* v = mTriangleVertices + mCurrentVertex, *v_end = v + total_num_vertices; v < v_end; v += 3)
 			{
 				(mLocalToWorld * v[0]).StoreFloat3(outTriangleVertices++);
 				(mLocalToWorld * v[2]).StoreFloat3(outTriangleVertices++);
@@ -47,7 +47,7 @@ public:
 		else
 		{
 			// Store triangles
-			for (const Vec3 *v = mTriangleVertices + mCurrentVertex, *v_end = v + total_num_vertices; v < v_end; v += 3)
+			for (const Vec3* v = mTriangleVertices + mCurrentVertex, *v_end = v + total_num_vertices; v < v_end; v += 3)
 			{
 				(mLocalToWorld * v[0]).StoreFloat3(outTriangleVertices++);
 				(mLocalToWorld * v[1]).StoreFloat3(outTriangleVertices++);
@@ -61,7 +61,7 @@ public:
 
 		// Store materials
 		if (outMaterials != nullptr)
-			for (const PhysicsMaterial **m = outMaterials, **m_end = outMaterials + total_num_triangles; m < m_end; ++m)
+			for (const PhysicsMaterial** m = outMaterials, **m_end = outMaterials + total_num_triangles; m < m_end; ++m)
 				*m = mMaterial;
 
 		return total_num_triangles;
@@ -69,27 +69,27 @@ public:
 
 	/// Helper function that creates a vertex list of a half unit sphere (top part)
 	template <class A>
-	static void		sCreateHalfUnitSphereTop(A &ioVertices, int inDetailLevel)
+	static void		sCreateHalfUnitSphereTop(A& ioVertices, int inDetailLevel)
 	{
-		sCreateUnitSphereHelper(ioVertices,  Vec3::sAxisX(),  Vec3::sAxisY(),  Vec3::sAxisZ(), inDetailLevel);
-		sCreateUnitSphereHelper(ioVertices,  Vec3::sAxisY(), -Vec3::sAxisX(),  Vec3::sAxisZ(), inDetailLevel);
-		sCreateUnitSphereHelper(ioVertices,  Vec3::sAxisY(),  Vec3::sAxisX(), -Vec3::sAxisZ(), inDetailLevel);
-		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisX(),  Vec3::sAxisY(), -Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, Vec3::sAxisX(), Vec3::sAxisY(), Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, Vec3::sAxisY(), -Vec3::sAxisX(), Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, Vec3::sAxisY(), Vec3::sAxisX(), -Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisX(), Vec3::sAxisY(), -Vec3::sAxisZ(), inDetailLevel);
 	}
 
 	/// Helper function that creates a vertex list of a half unit sphere (bottom part)
 	template <class A>
-	static void		sCreateHalfUnitSphereBottom(A &ioVertices, int inDetailLevel)
+	static void		sCreateHalfUnitSphereBottom(A& ioVertices, int inDetailLevel)
 	{
-		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisX(), -Vec3::sAxisY(),  Vec3::sAxisZ(), inDetailLevel);
-		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisY(),  Vec3::sAxisX(),  Vec3::sAxisZ(), inDetailLevel);
-		sCreateUnitSphereHelper(ioVertices,  Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisX(), -Vec3::sAxisY(), Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisY(), Vec3::sAxisX(), Vec3::sAxisZ(), inDetailLevel);
+		sCreateUnitSphereHelper(ioVertices, Vec3::sAxisX(), -Vec3::sAxisY(), -Vec3::sAxisZ(), inDetailLevel);
 		sCreateUnitSphereHelper(ioVertices, -Vec3::sAxisY(), -Vec3::sAxisX(), -Vec3::sAxisZ(), inDetailLevel);
 	}
 
 	/// Helper function that creates an open cylinder of half height 1 and radius 1
 	template <class A>
-	static void		sCreateUnitOpenCylinder(A &ioVertices, int inDetailLevel)
+	static void		sCreateUnitOpenCylinder(A& ioVertices, int inDetailLevel)
 	{
 		const Vec3 bottom_offset(0.0f, -2.0f, 0.0f);
 		int num_verts = 4 * (1 << inDetailLevel);
@@ -116,7 +116,7 @@ public:
 private:
 	/// Recursive helper function for creating a sphere
 	template <class A>
-	static void		sCreateUnitSphereHelper(A &ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, int inLevel)
+	static void		sCreateUnitSphereHelper(A& ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, int inLevel)
 	{
 		Vec3 center1 = (inV1 + inV2).Normalized();
 		Vec3 center2 = (inV2 + inV3).Normalized();
@@ -139,10 +139,10 @@ private:
 	}
 
 	Mat44					mLocalToWorld;
-	const Vec3 *			mTriangleVertices;
+	const Vec3* mTriangleVertices;
 	size_t					mNumTriangleVertices;
 	size_t					mCurrentVertex = 0;
-	const PhysicsMaterial *	mMaterial;
+	const PhysicsMaterial* mMaterial;
 	bool					mIsInsideOut;
 };
 
@@ -151,7 +151,7 @@ class GetTrianglesContextMultiVertexList
 {
 public:
 	/// Constructor, to be called in GetTrianglesStart
-					GetTrianglesContextMultiVertexList(bool inIsInsideOut, const PhysicsMaterial *inMaterial) :
+	GetTrianglesContextMultiVertexList(bool inIsInsideOut, const PhysicsMaterial* inMaterial) :
 		mMaterial(inMaterial),
 		mIsInsideOut(inIsInsideOut)
 	{
@@ -160,7 +160,7 @@ public:
 	}
 
 	/// Add a mesh part and its transform
-	void			AddPart(Mat44Arg inLocalToWorld, const Vec3 *inTriangleVertices, size_t inNumTriangleVertices)
+	void			AddPart(Mat44Arg inLocalToWorld, const Vec3* inTriangleVertices, size_t inNumTriangleVertices)
 	{
 		JPH_ASSERT(inNumTriangleVertices % 3 == 0);
 
@@ -168,7 +168,7 @@ public:
 	}
 
 	/// @see Shape::GetTrianglesNext
-	int				GetTrianglesNext(int inMaxTrianglesRequested, Float3 *outTriangleVertices, const PhysicsMaterial **outMaterials)
+	int				GetTrianglesNext(int inMaxTrianglesRequested, Float3* outTriangleVertices, const PhysicsMaterial** outMaterials)
 	{
 		JPH_ASSERT(inMaxTrianglesRequested >= Shape::cGetTrianglesMinTrianglesRequested);
 
@@ -178,7 +178,7 @@ public:
 		// Loop over parts
 		for (; mCurrentPart < mParts.size(); ++mCurrentPart)
 		{
-			const Part &part = mParts[mCurrentPart];
+			const Part& part = mParts[mCurrentPart];
 
 			// Calculate how many vertices to take from this part
 			int part_num_vertices = min(max_vertices_requested, int(part.mNumTriangleVertices - mCurrentVertex));
@@ -191,7 +191,7 @@ public:
 			if (mIsInsideOut)
 			{
 				// Store triangles flipped
-				for (const Vec3 *v = part.mTriangleVertices + mCurrentVertex, *v_end = v + part_num_vertices; v < v_end; v += 3)
+				for (const Vec3* v = part.mTriangleVertices + mCurrentVertex, *v_end = v + part_num_vertices; v < v_end; v += 3)
 				{
 					(part.mLocalToWorld * v[0]).StoreFloat3(outTriangleVertices++);
 					(part.mLocalToWorld * v[2]).StoreFloat3(outTriangleVertices++);
@@ -201,7 +201,7 @@ public:
 			else
 			{
 				// Store triangles
-				for (const Vec3 *v = part.mTriangleVertices + mCurrentVertex, *v_end = v + part_num_vertices; v < v_end; v += 3)
+				for (const Vec3* v = part.mTriangleVertices + mCurrentVertex, *v_end = v + part_num_vertices; v < v_end; v += 3)
 				{
 					(part.mLocalToWorld * v[0]).StoreFloat3(outTriangleVertices++);
 					(part.mLocalToWorld * v[1]).StoreFloat3(outTriangleVertices++);
@@ -224,7 +224,7 @@ public:
 
 		// Store materials
 		if (outMaterials != nullptr)
-			for (const PhysicsMaterial **m = outMaterials, **m_end = outMaterials + total_num_triangles; m < m_end; ++m)
+			for (const PhysicsMaterial** m = outMaterials, **m_end = outMaterials + total_num_triangles; m < m_end; ++m)
 				*m = mMaterial;
 
 		return total_num_triangles;
@@ -234,14 +234,14 @@ private:
 	struct Part
 	{
 		Mat44				mLocalToWorld;
-		const Vec3 *		mTriangleVertices;
+		const Vec3* mTriangleVertices;
 		size_t				mNumTriangleVertices;
 	};
 
 	StaticArray<Part, 3>	mParts;
 	uint					mCurrentPart = 0;
 	size_t					mCurrentVertex = 0;
-	const PhysicsMaterial *	mMaterial;
+	const PhysicsMaterial* mMaterial;
 	bool					mIsInsideOut;
 };
 

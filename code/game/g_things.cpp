@@ -897,6 +897,11 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	Thing_Aside(stack, count, contents, qtrue);
 	for (int p = 0; p < passenger_count; p++)
 	{
+		passenger_contents[p] = 0;
+		if (!passengers[p])
+		{
+			continue;
+		}
 		passenger_contents[p] = passengers[p]->contents;
 		passengers[p]->contents = 0;
 	}
@@ -914,6 +919,10 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	for (int p = 0; p < passenger_count; p++)
 	{
 		const gentity_t* who = passengers[p];
+		if (!who)
+		{
+			continue;
+		}
 		trace_t tr;
 		vec3_t to = {};
 		VectorAdd(who->currentOrigin, p < on_thing ? move : up, to);
@@ -933,6 +942,10 @@ static qboolean Thing_Ride(gentity_t* ent, thing_t* t)
 	for (int p = 0; p < passenger_count; p++)
 	{
 		gentity_t* who = passengers[p];
+		if (!who)
+		{
+			continue;
+		}
 		who->contents = passenger_contents[p];
 		if (room > 0.0f)
 		{
@@ -2937,7 +2950,6 @@ qboolean G_ThingsJoltPending()
 	return g_thingPhysics->integer == 2 && !s_joltMapTried ? qtrue : qfalse;
 }
 
-
 // G_RunFrame, after every entity has run: the physics world goes on in a frame no thing went through G_ThingRun (a map
 // without one, or none that runs: its ragdolls lie still else, a body falls on in the air)
 void G_ThingsPhysicsFrame()
@@ -3994,4 +4006,3 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 	}
 	return looked_at ? looked_at : best;
 }
-

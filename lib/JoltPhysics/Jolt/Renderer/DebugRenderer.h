@@ -5,12 +5,12 @@
 #pragma once
 
 #ifndef JPH_DEBUG_RENDERER
-	#error This file should only be included when JPH_DEBUG_RENDERER is defined
+#error This file should only be included when JPH_DEBUG_RENDERER is defined
 #endif // !JPH_DEBUG_RENDERER
 
 #ifndef JPH_DEBUG_RENDERER_EXPORT
 	// By default export the debug renderer
-	#define JPH_DEBUG_RENDERER_EXPORT JPH_EXPORT
+#define JPH_DEBUG_RENDERER_EXPORT JPH_EXPORT
 #endif // !JPH_DEBUG_RENDERER_EXPORT
 
 #include <Jolt/Core/Color.h>
@@ -48,8 +48,8 @@ class JPH_DEBUG_RENDERER_EXPORT DebugRenderer : public NonCopyable
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-							DebugRenderer();
+		/// Constructor
+		DebugRenderer();
 	virtual					~DebugRenderer();
 
 	/// Call once after frame is complete. Releases unused dynamically generated geometry assets.
@@ -59,9 +59,9 @@ public:
 	virtual void			DrawLine(RVec3Arg inFrom, RVec3Arg inTo, ColorArg inColor) = 0;
 
 	/// Draw wireframe box
-	void					DrawWireBox(const AABox &inBox, ColorArg inColor);
-	void					DrawWireBox(const OrientedBox &inBox, ColorArg inColor);
-	void					DrawWireBox(RMat44Arg inMatrix, const AABox &inBox, ColorArg inColor);
+	void					DrawWireBox(const AABox& inBox, ColorArg inColor);
+	void					DrawWireBox(const OrientedBox& inBox, ColorArg inColor);
+	void					DrawWireBox(RMat44Arg inMatrix, const AABox& inBox, ColorArg inColor);
 
 	/// Draw a marker on a position
 	void					DrawMarker(RVec3Arg inPosition, ColorArg inColor, float inSize);
@@ -80,7 +80,7 @@ public:
 
 	/// Draw a wireframe polygon
 	template <class VERTEX_ARRAY>
-	void					DrawWirePolygon(RMat44Arg inTransform, const VERTEX_ARRAY &inVertices, ColorArg inColor, float inArrowSize = 0.0f) { for (typename VERTEX_ARRAY::size_type i = 0; i < inVertices.size(); ++i) DrawArrow(inTransform * inVertices[i], inTransform * inVertices[(i + 1) % inVertices.size()], inColor, inArrowSize); }
+	void					DrawWirePolygon(RMat44Arg inTransform, const VERTEX_ARRAY& inVertices, ColorArg inColor, float inArrowSize = 0.0f) { for (typename VERTEX_ARRAY::size_type i = 0; i < inVertices.size(); ++i) DrawArrow(inTransform * inVertices[i], inTransform * inVertices[(i + 1) % inVertices.size()], inColor, inArrowSize); }
 
 	/// Draw wireframe sphere
 	void					DrawWireSphere(RVec3Arg inCenter, float inRadius, ColorArg inColor, int inLevel = 3);
@@ -104,8 +104,8 @@ public:
 	virtual void			DrawTriangle(RVec3Arg inV1, RVec3Arg inV2, RVec3Arg inV3, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::Off) = 0;
 
 	/// Draw a box
-	void					DrawBox(const AABox &inBox, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
-	void					DrawBox(RMat44Arg inMatrix, const AABox &inBox, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
+	void					DrawBox(const AABox& inBox, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
+	void					DrawBox(RMat44Arg inMatrix, const AABox& inBox, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
 
 	/// Draw a sphere
 	void					DrawSphere(RVec3Arg inCenter, float inRadius, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
@@ -176,7 +176,7 @@ public:
 	void					DrawTaperedCylinder(RMat44Arg inMatrix, float inTop, float inBottom, float inTopRadius, float inBottomRadius, ColorArg inColor, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid);
 
 	/// Singleton instance
-	static DebugRenderer *	sInstance;
+	static DebugRenderer* sInstance;
 
 	/// Vertex format used by the triangle renderer
 	class Vertex
@@ -184,7 +184,7 @@ public:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		Float3				mPosition;
+			Float3				mPosition;
 		Float3				mNormal;
 		Float2				mUV;
 		Color				mColor;
@@ -196,9 +196,9 @@ public:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-							Triangle() = default;
-							Triangle(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, ColorArg inColor);
-							Triangle(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, ColorArg inColor, Vec3Arg inUVOrigin, Vec3Arg inUVDirection);
+			Triangle() = default;
+		Triangle(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, ColorArg inColor);
+		Triangle(Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, ColorArg inColor, Vec3Arg inUVOrigin, Vec3Arg inUVDirection);
 
 		Vertex				mV[3];
 	};
@@ -212,7 +212,7 @@ public:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		Batch				mTriangleBatch;
+			Batch				mTriangleBatch;
 		float				mDistance;
 	};
 
@@ -222,19 +222,19 @@ public:
 	public:
 		JPH_OVERRIDE_NEW_DELETE
 
-		/// Constructor
-							Geometry(const AABox &inBounds) : mBounds(inBounds) { }
-							Geometry(const Batch &inBatch, const AABox &inBounds) : mBounds(inBounds) { mLODs.push_back({ inBatch, cLargeFloat }); }
+			/// Constructor
+			Geometry(const AABox& inBounds) : mBounds(inBounds) {}
+		Geometry(const Batch& inBatch, const AABox& inBounds) : mBounds(inBounds) { mLODs.push_back({ inBatch, cLargeFloat }); }
 
 		/// Determine which LOD to render
 		/// @param inCameraPosition Current position of the camera
 		/// @param inWorldSpaceBounds World space bounds for this geometry (transform mBounds by model space matrix)
 		/// @param inLODScaleSq is the squared scale of the model matrix, it is multiplied with the LOD distances in inGeometry to calculate the real LOD distance (so a number > 1 will force a higher LOD).
 		/// @return The selected LOD.
-		const LOD &			GetLOD(Vec3Arg inCameraPosition, const AABox &inWorldSpaceBounds, float inLODScaleSq) const
+		const LOD& GetLOD(Vec3Arg inCameraPosition, const AABox& inWorldSpaceBounds, float inLODScaleSq) const
 		{
 			float dist_sq = inWorldSpaceBounds.GetSqDistanceTo(inCameraPosition);
-			for (const LOD &lod : mLODs)
+			for (const LOD& lod : mLODs)
 				if (dist_sq <= inLODScaleSq * Square(lod.mDistance))
 					return lod;
 
@@ -252,19 +252,19 @@ public:
 	using GeometryRef = Ref<Geometry>;
 
 	/// Calculate bounding box for a batch of triangles
-	static AABox			sCalculateBounds(const Vertex *inVertices, int inVertexCount);
+	static AABox			sCalculateBounds(const Vertex* inVertices, int inVertexCount);
 
 	/// Create a batch of triangles that can be drawn efficiently
-	virtual Batch			CreateTriangleBatch(const Triangle *inTriangles, int inTriangleCount) = 0;
-	virtual Batch			CreateTriangleBatch(const Vertex *inVertices, int inVertexCount, const uint32 *inIndices, int inIndexCount) = 0;
-	Batch					CreateTriangleBatch(const Array<Triangle> &inTriangles) { return CreateTriangleBatch(inTriangles.empty()? nullptr : &inTriangles[0], int(inTriangles.size())); }
-	Batch					CreateTriangleBatch(const Array<Vertex> &inVertices, const Array<uint32> &inIndices) { return CreateTriangleBatch(inVertices.empty()? nullptr : &inVertices[0], int(inVertices.size()), inIndices.empty()? nullptr : &inIndices[0], int(inIndices.size())); }
-	Batch					CreateTriangleBatch(const Float3 *inVertices, int inVertexCount, const IndexedTriangleNoMaterial *inTriangles, int inTriangleCount);
-	Batch					CreateTriangleBatch(const VertexList &inVertices, const IndexedTriangleNoMaterialList &inTriangles) { return CreateTriangleBatch(inVertices.data(), (int)inVertices.size(), inTriangles.data(), (int)inTriangles.size()); }
+	virtual Batch			CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount) = 0;
+	virtual Batch			CreateTriangleBatch(const Vertex* inVertices, int inVertexCount, const uint32* inIndices, int inIndexCount) = 0;
+	Batch					CreateTriangleBatch(const Array<Triangle>& inTriangles) { return CreateTriangleBatch(inTriangles.empty() ? nullptr : &inTriangles[0], int(inTriangles.size())); }
+	Batch					CreateTriangleBatch(const Array<Vertex>& inVertices, const Array<uint32>& inIndices) { return CreateTriangleBatch(inVertices.empty() ? nullptr : &inVertices[0], int(inVertices.size()), inIndices.empty() ? nullptr : &inIndices[0], int(inIndices.size())); }
+	Batch					CreateTriangleBatch(const Float3* inVertices, int inVertexCount, const IndexedTriangleNoMaterial* inTriangles, int inTriangleCount);
+	Batch					CreateTriangleBatch(const VertexList& inVertices, const IndexedTriangleNoMaterialList& inTriangles) { return CreateTriangleBatch(inVertices.data(), (int)inVertices.size(), inTriangles.data(), (int)inTriangles.size()); }
 
 	/// Create a primitive for a convex shape using its support function
-	using SupportFunction = function<Vec3 (Vec3Arg inDirection)>;
-	Batch					CreateTriangleBatchForConvex(SupportFunction inGetSupport, int inLevel, AABox *outBounds = nullptr);
+	using SupportFunction = function<Vec3(Vec3Arg inDirection)>;
+	Batch					CreateTriangleBatchForConvex(SupportFunction inGetSupport, int inLevel, AABox* outBounds = nullptr);
 	GeometryRef				CreateTriangleGeometryForConvex(SupportFunction inGetSupport);
 
 	/// Determines which polygons are culled
@@ -284,11 +284,11 @@ public:
 	/// @param inCullMode determines which polygons are culled.
 	/// @param inCastShadow determines if this geometry should cast a shadow or not.
 	/// @param inDrawMode determines if we draw the geometry solid or in wireframe.
-	virtual void			DrawGeometry(RMat44Arg inModelMatrix, const AABox &inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef &inGeometry, ECullMode inCullMode = ECullMode::CullBackFace, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid) = 0;
-	void					DrawGeometry(RMat44Arg inModelMatrix, ColorArg inModelColor, const GeometryRef &inGeometry, ECullMode inCullMode = ECullMode::CullBackFace, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid) { DrawGeometry(inModelMatrix, inGeometry->mBounds.Transformed(inModelMatrix), max(max(inModelMatrix.GetAxisX().LengthSq(), inModelMatrix.GetAxisY().LengthSq()), inModelMatrix.GetAxisZ().LengthSq()), inModelColor, inGeometry, inCullMode, inCastShadow, inDrawMode); }
+	virtual void			DrawGeometry(RMat44Arg inModelMatrix, const AABox& inWorldSpaceBounds, float inLODScaleSq, ColorArg inModelColor, const GeometryRef& inGeometry, ECullMode inCullMode = ECullMode::CullBackFace, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid) = 0;
+	void					DrawGeometry(RMat44Arg inModelMatrix, ColorArg inModelColor, const GeometryRef& inGeometry, ECullMode inCullMode = ECullMode::CullBackFace, ECastShadow inCastShadow = ECastShadow::On, EDrawMode inDrawMode = EDrawMode::Solid) { DrawGeometry(inModelMatrix, inGeometry->mBounds.Transformed(inModelMatrix), max(max(inModelMatrix.GetAxisX().LengthSq(), inModelMatrix.GetAxisY().LengthSq()), inModelMatrix.GetAxisZ().LengthSq()), inModelColor, inGeometry, inCullMode, inCastShadow, inDrawMode); }
 
 	/// Draw text
-	virtual void			DrawText3D(RVec3Arg inPosition, const string_view &inString, ColorArg inColor = Color::sWhite, float inHeight = 0.5f) = 0;
+	virtual void			DrawText3D(RVec3Arg inPosition, const string_view& inString, ColorArg inColor = Color::sWhite, float inHeight = 0.5f) = 0;
 
 protected:
 	/// Initialize the system, must be called from the constructor of the DebugRenderer implementation
@@ -299,17 +299,17 @@ private:
 	void					DrawWireUnitSphereRecursive(RMat44Arg inMatrix, ColorArg inColor, Vec3Arg inDir1, Vec3Arg inDir2, Vec3Arg inDir3, int inLevel);
 
 	/// Helper functions to create a box
-	void					CreateQuad(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4);
+	void					CreateQuad(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inV1, Vec3Arg inV2, Vec3Arg inV3, Vec3Arg inV4);
 
 	/// Helper functions to create a vertex and index buffer for a sphere
-	void					Create8thSphereRecursive(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inDir1, uint32 &ioIdx1, Vec3Arg inDir2, uint32 &ioIdx2, Vec3Arg inDir3, uint32 &ioIdx3, const Float2 &inUV, SupportFunction inGetSupport, int inLevel);
-	void					Create8thSphere(Array<uint32> &ioIndices, Array<Vertex> &ioVertices, Vec3Arg inDir1, Vec3Arg inDir2, Vec3Arg inDir3, const Float2 &inUV, SupportFunction inGetSupport, int inLevel);
+	void					Create8thSphereRecursive(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inDir1, uint32& ioIdx1, Vec3Arg inDir2, uint32& ioIdx2, Vec3Arg inDir3, uint32& ioIdx3, const Float2& inUV, SupportFunction inGetSupport, int inLevel);
+	void					Create8thSphere(Array<uint32>& ioIndices, Array<Vertex>& ioVertices, Vec3Arg inDir1, Vec3Arg inDir2, Vec3Arg inDir3, const Float2& inUV, SupportFunction inGetSupport, int inLevel);
 
 	/// Helper functions to create a vertex and index buffer for a cylinder
 	Batch					CreateCylinder(float inTop, float inBottom, float inTopRadius, float inBottomRadius, int inLevel);
 
 	/// Helper function for DrawSwingConeLimits and DrawSwingPyramidLimits
-	Geometry *				CreateSwingLimitGeometry(int inNumSegments, const Vec3 *inVertices);
+	Geometry* CreateSwingLimitGeometry(int inNumSegments, const Vec3* inVertices);
 
 	// Predefined shapes
 	GeometryRef				mBox;
@@ -322,7 +322,7 @@ private:
 
 	struct SwingConeLimits
 	{
-		bool				operator == (const SwingConeLimits &inRHS) const
+		bool				operator == (const SwingConeLimits& inRHS) const
 		{
 			return mSwingYHalfAngle == inRHS.mSwingYHalfAngle
 				&& mSwingZHalfAngle == inRHS.mSwingZHalfAngle;
@@ -334,13 +334,13 @@ private:
 
 	JPH_MAKE_HASH_STRUCT(SwingConeLimits, SwingConeLimitsHasher, t.mSwingYHalfAngle, t.mSwingZHalfAngle)
 
-	using SwingConeBatches = UnorderedMap<SwingConeLimits, GeometryRef, SwingConeLimitsHasher>;
+		using SwingConeBatches = UnorderedMap<SwingConeLimits, GeometryRef, SwingConeLimitsHasher>;
 	SwingConeBatches		mSwingConeLimits;
 	SwingConeBatches		mPrevSwingConeLimits;
 
 	struct SwingPyramidLimits
 	{
-		bool				operator == (const SwingPyramidLimits &inRHS) const
+		bool				operator == (const SwingPyramidLimits& inRHS) const
 		{
 			return mMinSwingYAngle == inRHS.mMinSwingYAngle
 				&& mMaxSwingYAngle == inRHS.mMaxSwingYAngle
@@ -356,7 +356,7 @@ private:
 
 	JPH_MAKE_HASH_STRUCT(SwingPyramidLimits, SwingPyramidLimitsHasher, t.mMinSwingYAngle, t.mMaxSwingYAngle, t.mMinSwingZAngle, t.mMaxSwingZAngle)
 
-	using SwingPyramidBatches = UnorderedMap<SwingPyramidLimits, GeometryRef, SwingPyramidLimitsHasher>;
+		using SwingPyramidBatches = UnorderedMap<SwingPyramidLimits, GeometryRef, SwingPyramidLimitsHasher>;
 	SwingPyramidBatches		mSwingPyramidLimits;
 	SwingPyramidBatches		mPrevSwingPyramidLimits;
 
@@ -366,7 +366,7 @@ private:
 
 	struct TaperedCylinder
 	{
-		bool				operator == (const TaperedCylinder &inRHS) const
+		bool				operator == (const TaperedCylinder& inRHS) const
 		{
 			return mTop == inRHS.mTop
 				&& mBottom == inRHS.mBottom
@@ -382,7 +382,7 @@ private:
 
 	JPH_MAKE_HASH_STRUCT(TaperedCylinder, TaperedCylinderHasher, t.mTop, t.mBottom, t.mTopRadius, t.mBottomRadius)
 
-	using TaperedCylinderBatces = UnorderedMap<TaperedCylinder, GeometryRef, TaperedCylinderHasher>;
+		using TaperedCylinderBatces = UnorderedMap<TaperedCylinder, GeometryRef, TaperedCylinderHasher>;
 	TaperedCylinderBatces	mTaperedCylinders;
 	TaperedCylinderBatces	mPrevTaperedCylinders;
 };

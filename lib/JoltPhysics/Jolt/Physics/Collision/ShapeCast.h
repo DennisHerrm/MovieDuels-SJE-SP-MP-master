@@ -16,24 +16,22 @@ struct ShapeCastT
 {
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Constructor
-								ShapeCastT(const Shape *inShape, Vec3Arg inScale, typename Mat::ArgType inCenterOfMassStart, Vec3Arg inDirection, const AABox &inWorldSpaceBounds) :
+		/// Constructor
+		ShapeCastT(const Shape* inShape, Vec3Arg inScale, typename Mat::ArgType inCenterOfMassStart, Vec3Arg inDirection, const AABox& inWorldSpaceBounds) :
 		mShape(inShape),
 		mScale(inScale),
 		mCenterOfMassStart(inCenterOfMassStart),
 		mDirection(inDirection),
 		mShapeWorldBounds(inWorldSpaceBounds)
-	{
-	}
+	{}
 
 	/// Constructor
-								ShapeCastT(const Shape *inShape, Vec3Arg inScale, typename Mat::ArgType inCenterOfMassStart, Vec3Arg inDirection) :
+	ShapeCastT(const Shape* inShape, Vec3Arg inScale, typename Mat::ArgType inCenterOfMassStart, Vec3Arg inDirection) :
 		ShapeCastT<Vec, Mat, ShapeCastType>(inShape, inScale, inCenterOfMassStart, inDirection, inShape->GetWorldSpaceBounds(inCenterOfMassStart, inScale))
-	{
-	}
+	{}
 
 	/// Construct a shape cast using a world transform for a shape instead of a center of mass transform
-	static inline ShapeCastType	sFromWorldTransform(const Shape *inShape, Vec3Arg inScale, typename Mat::ArgType inWorldTransform, Vec3Arg inDirection)
+	static inline ShapeCastType	sFromWorldTransform(const Shape* inShape, Vec3Arg inScale, typename Mat::ArgType inWorldTransform, Vec3Arg inDirection)
 	{
 		return ShapeCastType(inShape, inScale, inWorldTransform.PreTranslated(inShape->GetCenterOfMass()), inDirection);
 	}
@@ -58,7 +56,7 @@ struct ShapeCastT
 		return mCenterOfMassStart.GetTranslation() + inFraction * mDirection;
 	}
 
-	const Shape *				mShape;								///< Shape that's being cast (cannot be mesh shape). Note that this structure does not assume ownership over the shape for performance reasons.
+	const Shape* mShape;								///< Shape that's being cast (cannot be mesh shape). Note that this structure does not assume ownership over the shape for performance reasons.
 	const Vec3					mScale;								///< Scale in local space of the shape being cast (scales relative to its center of mass)
 	const Mat					mCenterOfMassStart;					///< Start position and orientation of the center of mass of the shape (construct using sFromWorldTransform if you have a world transform for your shape)
 	const Vec3					mDirection;							///< Direction and length of the cast (anything beyond this length will not be reported as a hit)
@@ -75,10 +73,9 @@ struct RShapeCast : public ShapeCastT<RVec3, RMat44, RShapeCast>
 	using ShapeCastT<RVec3, RMat44, RShapeCast>::ShapeCastT;
 
 	/// Convert from ShapeCast, converts single to double precision
-	explicit					RShapeCast(const ShapeCast &inCast) :
+	explicit					RShapeCast(const ShapeCast& inCast) :
 		RShapeCast(inCast.mShape, inCast.mScale, RMat44(inCast.mCenterOfMassStart), inCast.mDirection, inCast.mShapeWorldBounds)
-	{
-	}
+	{}
 
 	/// Convert to ShapeCast, which implies casting from double precision to single precision
 	explicit					operator ShapeCast() const
@@ -93,8 +90,8 @@ class ShapeCastSettings : public CollideSettingsBase
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Set the backfacing mode for all shapes
-	void						SetBackFaceMode(EBackFaceMode inMode) { mBackFaceModeTriangles = mBackFaceModeConvex = inMode; }
+		/// Set the backfacing mode for all shapes
+		void						SetBackFaceMode(EBackFaceMode inMode) { mBackFaceModeTriangles = mBackFaceModeConvex = inMode; }
 
 	/// When > 0 the query shape is inflated by an extra convex radius, this makes it bigger in every direction by this margin. (unit: meter)
 	float						mExtraConvexRadius = 0.0f;
@@ -118,8 +115,8 @@ class ShapeCastResult : public CollideShapeResult
 public:
 	JPH_OVERRIDE_NEW_DELETE
 
-	/// Default constructor
-								ShapeCastResult() = default;
+		/// Default constructor
+		ShapeCastResult() = default;
 
 	/// Constructor
 	/// @param inFraction Fraction at which the cast hit
@@ -130,15 +127,14 @@ public:
 	/// @param inSubShapeID1 Sub shape id for shape 1
 	/// @param inSubShapeID2 Sub shape id for shape 2
 	/// @param inBodyID2 BodyID that was hit
-								ShapeCastResult(float inFraction, Vec3Arg inContactPoint1, Vec3Arg inContactPoint2, Vec3Arg inContactNormalOrPenetrationDepth, bool inBackFaceHit, const SubShapeID &inSubShapeID1, const SubShapeID &inSubShapeID2, const BodyID &inBodyID2) :
+	ShapeCastResult(float inFraction, Vec3Arg inContactPoint1, Vec3Arg inContactPoint2, Vec3Arg inContactNormalOrPenetrationDepth, bool inBackFaceHit, const SubShapeID& inSubShapeID1, const SubShapeID& inSubShapeID2, const BodyID& inBodyID2) :
 		CollideShapeResult(inContactPoint1, inContactPoint2, inContactNormalOrPenetrationDepth, (inContactPoint2 - inContactPoint1).Length(), inSubShapeID1, inSubShapeID2, inBodyID2),
 		mFraction(inFraction),
 		mIsBackFaceHit(inBackFaceHit)
-	{
-	}
+	{}
 
 	/// Function required by the CollisionCollector. A smaller fraction is considered to be a 'better hit'. For rays/cast shapes we can just use the collision fraction. The fraction and penetration depth are combined in such a way that deeper hits at fraction 0 go first.
-	inline float				GetEarlyOutFraction() const			{ return mFraction > 0.0f? mFraction : -mPenetrationDepth; }
+	inline float				GetEarlyOutFraction() const { return mFraction > 0.0f ? mFraction : -mPenetrationDepth; }
 
 	/// Reverses the hit result, swapping contact point 1 with contact point 2 etc.
 	/// @param inWorldSpaceCastDirection Direction of the shape cast in world space
