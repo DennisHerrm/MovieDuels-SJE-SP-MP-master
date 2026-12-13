@@ -100,6 +100,15 @@ extern void NPC_SetAnim(gentity_t* ent, int setAnimParts, int anim, int setAnimF
 #define THING_PUSH_SLACK 8.0f // a line of sight this close by a thing counts as on it (one it misses: pushed at its middle)
 #define THING_SIGHT_MASK (MASK_OPAQUE | CONTENTS_SOLID)
 #define THING_BLAST_SPEED 700.0f // units / s: the most an explosion gives a thing (g_thingPhysics 2)
+#define THING_HIT_PUSH 0.4f // a hit (a shot, a blade): this much of a player's knockback from the same damage (a bolt
+// nudges a big crate by 3 - 4 units, a blade knocks it some 20: the floor's friction takes the rest)
+#define THING_HIT_SPEED 250.0f // units / s: the most a hit gives a thing
+#define THING_HIT_TURN 120.0f // degrees / s: the most a hit makes it turn
+#define THING_HIT_INSIDE 1.5f // a hit on one of the map's own crates: this far in from where it landed is inside its box
+#define THING_SABER_POINTS 60.0f // a saber blow on a thing, as damage
+#define THING_SABER_AWAY 0.5f // ... it goes the way the blade goes, and this much away from who struck
+#define THING_SABER_DOWN 0.25f // ... and at most this much of it down
+#define THING_SABER_PAUSE 300 // ms: one knock a swing
 #define THING_WIND 4.0f // g_thingPhysics 2: what the wind does to a thing in the air, by its weight (units / s^2 per unit of wind speed and mass)
 #define THING_WIND_HELD 8.0f // and to a held one (units / s per unit of wind speed and mass: it sways in the hand)
 
@@ -130,6 +139,7 @@ typedef struct thing_s
 static thing_t s_things[MAX_GENTITIES];
 static int s_holds[MAX_GENTITIES]; // by holder: the thing he holds + 1
 static byte s_aside[MAX_GENTITIES]; // for the moment no obstacle to a trace: the things that are moved together
+static int s_knockTime[MAX_GENTITIES]; // a blade knocked it: not again before this time
 
 static void Thing_ItemHomeTimer(gentity_t* ent);
 static void Jolt_Reset(void); // (g_thingPhysics 2, below)
@@ -141,6 +151,7 @@ void G_ThingsReset(void)
 	memset(s_things, 0, sizeof s_things);
 	memset(s_holds, 0, sizeof s_holds);
 	memset(s_aside, 0, sizeof s_aside);
+	memset(s_knockTime, 0, sizeof s_knockTime);
 	Jolt_Reset();
 	Thing_StaticsReset();
 }
@@ -1558,6 +1569,7 @@ static void Jolt_Forget(const int n)
 	VectorClear(g_entities[n].s.userVec2);
 	if (s_jolt[n].kind != JOLT_NONE)
 	{
+		MDP_WakeAt(n); // (what lay on it falls: asleep, it hung in the air where this one had been)
 		MDP_Remove(n);
 	}
 	memset(&s_jolt[n], 0, sizeof s_jolt[n]);
@@ -1632,6 +1644,21 @@ static qboolean Jolt_Obstacle(const gentity_t* e)
 	return qtrue;
 }
 
+// has it its box as it lies (s.userVec1 / 2: one of the map's crates that stands turned - Thing_CrateWake -, before it is a
+// body)?
+static qboolean Jolt_HasTurnedBox(const gentity_t* e)
+{
+	int i = 0;
+	for (i = 0; i < 3; i++)
+	{
+		if (!(e->s.userVec2[i] > 0.5f && e->s.userVec2[i] < 1000.0f))
+		{
+			return qfalse;
+		}
+	}
+	return e->client ? qfalse : qtrue;
+}
+
 // keep every obstacle where its entity is
 static void Jolt_Obstacles(const float frame)
 {
@@ -1651,12 +1678,6 @@ static void Jolt_Obstacles(const float frame)
 		if (m->kind == JOLT_THING)
 		{
 			continue; // (Jolt_Run)
-		}
-		if (e->s.userVec2[0] != 0.0f)
-		{
-			// no body: traced upright, as its body is
-			VectorClear(e->s.userVec1);
-			VectorClear(e->s.userVec2);
 		}
 		t = e->inuse ? Thing_Get(e) : NULL;
 		if (t && e->s.eType != ET_ITEM)
@@ -1699,7 +1720,10 @@ static void Jolt_Obstacles(const float frame)
 				{
 					low[2] += THING_FEET_FREE;
 				}
-				made = MDP_AddBox(n, e->r.currentOrigin, angles, low, e->r.maxs, Thing_Mass(e), 0);
+				// one of the map's crates that stands turned: its box as it lies (s.userVec1 / 2), not the upright one
+				// round it - bigger, it stands in what is beside it (jp_th_mp3: woken, it leapt 26 units out of the stack)
+				made = Jolt_HasTurnedBox(e) ? MDP_AddTurnedBox(n, e->r.currentOrigin, angles, e->r.mins, e->r.maxs, e->s.userVec2,
+					e->s.userVec1, Thing_Mass(e), 0) : MDP_AddBox(n, e->r.currentOrigin, angles, low, e->r.maxs, Thing_Mass(e), 0);
 				if (made && e->client)
 				{
 					MDP_SetFriction(n, 0.0f); // (he does not drag the crate he walks on)
@@ -3093,12 +3117,13 @@ static float Thing_BoxLineEnters(const vec3_t lo, const vec3_t hi, const vec3_t 
 	return enter;
 }
 
-// can 'self' see it from 'eye'? (a trace to 'point' on it: it stops at its own brush, near the point)
+// can 'self' see it from 'eye'? (a trace to 'point' on it: it stops at its own brush, near the point. No 'self': an
+// explosion, 'eye' is where it went off)
 static qboolean Thing_StaticSeen(const gentity_t* self, const mapStatic_t* st, const vec3_t eye, const vec3_t point)
 {
 	trace_t tr;
 	int k = 0;
-	trap->Trace(&tr, eye, NULL, NULL, point, self->s.number, MASK_OPAQUE | CONTENTS_SOLID, qfalse, 0, 0);
+	trap->Trace(&tr, eye, NULL, NULL, point, self ? self->s.number : ENTITYNUM_NONE, MASK_OPAQUE | CONTENTS_SOLID, qfalse, 0, 0);
 	if (tr.fraction >= 1.0f)
 	{
 		return qtrue;
@@ -3233,10 +3258,56 @@ void G_ThingStaticsCone(const gentity_t* self, const vec3_t eye, const vec3_t ce
 	}
 }
 
+// an explosion at 'origin' (G_RadiusDamage, before it lists what it reaches): those of them within 'radius' that it
+// sees become things first, so it can throw them (G_ThingBlast). The team 2026-12-13: "explosive knockback" for the
+// crates - a thermal detonator beside one of the map's own crates did not move it, it was no entity yet. (As single player.)
+void G_ThingStaticsBlast(const vec3_t origin, const float radius)
+{
+	int taken = 0, i = 0, k = 0;
+	if (!s_numStatics || g_thingPhysics.integer != 2 || !MDP_MapLoaded())
+	{
+		return;
+	}
+	for (i = 0; i < s_numStatics && taken < STATIC_MOST_PER_PUSH; i++)
+	{
+		const mapStatic_t* st = &s_statics[i];
+		vec3_t v = { 0 }, middle = { 0 }, nearest = { 0 };
+		if (!st->apart || st->woken)
+		{
+			continue;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			nearest[k] = origin[k] < st->mins[k] ? st->mins[k] : origin[k] > st->maxs[k] ? st->maxs[k] : origin[k];
+			v[k] = nearest[k] - origin[k];
+			middle[k] = 0.5f * (st->mins[k] + st->maxs[k]);
+		}
+		if (VectorLength(v) >= radius)
+		{
+			continue;
+		}
+		// (seen from where it went off: its middle, or the point of it nearest to that - one that went off on it or under it)
+		if (!Thing_StaticSeen(NULL, st, origin, middle) && !Thing_StaticSeen(NULL, st, origin, nearest))
+		{
+			continue;
+		}
+		if (Thing_StaticWake(i))
+		{
+			taken++;
+		}
+	}
+}
+
+// would an explosion throw it (G_ThingBlast)? - for G_RadiusDamage: a thing that takes no damage is thrown all the same
+qboolean G_ThingBlastable(const gentity_t* ent)
+{
+	return ent && ent->s.eType != ET_ITEM && g_thingPhysics.integer == 2 && G_ThingKind(ent) != THING_NONE ? qtrue : qfalse;
+}
+
 // once a server frame, before the things are run: the world goes on by one frame
 static void Jolt_Frame(void)
 {
-	mdPhysContact_t hits[64];
+	static mdPhysContact_t hits[MDP_CONTACTS_MOST]; // (all the step kept: read 64 of them, a pile's hits were lost)
 	mdPhysKnock_t knocks[16];
 	int count = 0, h = 0, knock_count = 0;
 	float frame = 0.0f;
@@ -3270,7 +3341,7 @@ static void Jolt_Frame(void)
 	{
 		Jolt_Knocked(&knocks[h]); // (who a thing went into is a ragdoll before the next step)
 	}
-	count = MDP_Contacts(hits, 64);
+	count = MDP_Contacts(hits, MDP_CONTACTS_MOST);
 	for (h = 0; h < count; h++)
 	{
 		vec3_t back = { 0 };
@@ -3421,7 +3492,10 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 		// from now on the physics moves it (an obstacle until now - with the mass the claim gave it now - or not in it
 		// yet); what the map put on it is woken too, or it would hang in the air when this one goes
 		MDP_Remove(n);
-		if (!MDP_AddBox(n, ent->r.currentOrigin, ent->r.currentAngles, ent->r.mins, ent->r.maxs, Thing_BodyMass(ent), 1))
+		// (one of the map's crates that stands turned: its box as it lies, as an obstacle's - Jolt_Obstacles)
+		if (!(Jolt_HasTurnedBox(ent) ? MDP_AddTurnedBox(n, ent->r.currentOrigin, ent->r.currentAngles, ent->r.mins, ent->r.maxs,
+			ent->s.userVec2, ent->s.userVec1, Thing_BodyMass(ent), 1) : MDP_AddBox(n, ent->r.currentOrigin, ent->r.currentAngles,
+				ent->r.mins, ent->r.maxs, Thing_BodyMass(ent), 1)))
 		{
 			m->kind = JOLT_NONE;
 			return qfalse;
@@ -3627,6 +3701,207 @@ void G_ThingBlast(gentity_t* ent, const vec3_t origin, const float points)
 	VectorClear(ent->s.pos.trDelta); // (not a push for Jolt_Run: the knockback's speed is left out)
 	ent->s.pos.trType = TR_INTERPOLATE;
 	Thing_WakeAbove(ent, 0);
+}
+
+// One of the map's own crates at the point a shot or a blade landed on ('normal': of the face it met - a little in from
+// there is inside its box, not in the floor or the wall beside it): it becomes a thing. No such crate there: nothing.
+static gentity_t* Thing_StaticWakeAt(const vec3_t at, const vec3_t normal)
+{
+	vec3_t in = { 0 };
+	int i = 0, k = 0;
+	VectorMA(at, -THING_HIT_INSIDE, normal, in);
+	for (i = 0; i < s_numStatics; i++)
+	{
+		const mapStatic_t* st = &s_statics[i];
+		if (!st->apart || st->woken)
+		{
+			continue;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			if (in[k] < st->mins[k] || in[k] > st->maxs[k])
+			{
+				break;
+			}
+		}
+		if (k == 3)
+		{
+			return Thing_StaticWake(i);
+		}
+	}
+	return NULL;
+}
+
+// A hit lands on a thing (g_thingPhysics 2) - the team 2026-12-13: "physics objects also lack saber interaction"; DH: the
+// blasters too. It is knocked the way the hit goes, by the hit's damage and the thing's weight as a player's knockback
+// - a part of it: a bolt nudges a crate, throwing it is the explosion's (G_ThingBlast) -, and turned as the hit takes it
+// off its middle. 'other' is what the trace met; the world: the map's own crate there becomes a thing first. 'pause':
+// no second knock within so many ms (a blade is in it for several frames of one swing). Not one held in a hand or a grip.
+static qboolean Thing_Knock(gentity_t* other, const vec3_t at, const vec3_t normal, const vec3_t dir, const float points,
+	const int pause)
+{
+	thing_t* t = NULL;
+	vec3_t dv = { 0 };
+	float speed = 0.0f;
+	int n = 0;
+	if (points <= 0.0f || !Jolt_On())
+	{
+		return qfalse;
+	}
+	if (!other || other == &g_entities[ENTITYNUM_WORLD])
+	{
+		other = Thing_StaticWakeAt(at, normal);
+	}
+	if (!other || !other->inuse || other->client || !G_ThingBlastable(other) || !G_ThingClaim(other))
+	{
+		return qfalse;
+	}
+	n = other->s.number;
+	t = &s_things[n];
+	if (t->holder != ENTITYNUM_NONE || (pause && level.time < s_knockTime[n]))
+	{
+		return qfalse;
+	}
+	VectorCopy(dir, dv);
+	if (VectorNormalize(dv) < 0.001f || (s_jolt[n].kind != JOLT_THING && !Jolt_Run(other, t)))
+	{
+		return qfalse;
+	}
+	speed = g_knockback.value * points / Thing_Mass(other) * THING_HIT_PUSH;
+	speed = speed > THING_HIT_SPEED ? THING_HIT_SPEED : speed;
+	VectorScale(dv, speed, dv);
+	MDP_Shove(n, dv, at, THING_HIT_TURN);
+	VectorClear(other->s.pos.trDelta); // (not a push for Jolt_Run, as G_ThingBlast)
+	other->s.pos.trType = TR_INTERPOLATE;
+	Thing_WakeAbove(other, 0);
+	s_knockTime[n] = level.time + pause;
+	return qtrue;
+}
+
+// a shot landed on 'other' at 'at', going 'dir', with this much damage
+void G_ThingShot(gentity_t* other, const vec3_t at, const vec3_t normal, const vec3_t dir, const float points)
+{
+	Thing_Knock(other, at, normal, dir, points, 0);
+}
+
+// a blade that strikes went into 'other' at 'at', moving 'dir': one knock a swing
+// Where a line ('from' to 'to') enters a box: the part of the way there (0: it starts inside); -1: it misses it.
+static float Thing_LineIntoBox(const vec3_t from, const vec3_t to, const vec3_t mins, const vec3_t maxs)
+{
+	float enter = 0.0f, leave = 1.0f;
+	int k = 0;
+	for (k = 0; k < 3; k++)
+	{
+		const float way = to[k] - from[k];
+		float a = 0.0f, b = 0.0f;
+		if (fabsf(way) < 1.0e-6f)
+		{
+			if (from[k] < mins[k] || from[k] > maxs[k])
+			{
+				return -1.0f;
+			}
+			continue;
+		}
+		a = (mins[k] - from[k]) / way;
+		b = (maxs[k] - from[k]) / way;
+		if (a > b)
+		{
+			const float swap = a;
+			a = b;
+			b = swap;
+		}
+		enter = a > enter ? a : enter;
+		leave = b < leave ? b : leave;
+	}
+	return enter <= leave ? enter : -1.0f;
+}
+
+// A blade that strikes - from 'base' to 'tip', going 'swing': of the things and of the map's own crates it reaches into,
+// the one nearest its hilt is knocked the way the blade goes (a crate of the map becomes a thing first). By the blade's
+// line, not by the trace the saber's damage makes: that one is a box as thick as the blade, it starts inside the crate
+// he stands at and says nothing of it then (jp_th_mp2: every blow at a crate he stood at).
+void G_ThingSaberBlade(const gentity_t* self, const vec3_t base, const vec3_t tip, const vec3_t swing)
+{
+	int entity_list[64];
+	vec3_t box_min = { 0 }, box_max = { 0 }, at = { 0 }, way = { 0 }, away = { 0 };
+	gentity_t* hit = NULL;
+	float nearest = 2.0f;
+	int i = 0, num = 0, hit_static = -1;
+	if (g_thingPhysics.integer != 2 || !Jolt_On())
+	{
+		return;
+	}
+	for (i = 0; i < s_numStatics; i++)
+	{
+		const mapStatic_t* st = &s_statics[i];
+		float part = 0.0f;
+		if (!st->apart || st->woken)
+		{
+			continue;
+		}
+		part = Thing_LineIntoBox(base, tip, st->mins, st->maxs);
+		if (part >= 0.0f && part < nearest)
+		{
+			nearest = part;
+			hit_static = i;
+		}
+	}
+	for (i = 0; i < 3; i++)
+	{
+		box_min[i] = base[i] < tip[i] ? base[i] : tip[i];
+		box_max[i] = base[i] > tip[i] ? base[i] : tip[i];
+	}
+	num = trap->EntitiesInBox(box_min, box_max, entity_list, 64);
+	for (i = 0; i < num; i++)
+	{
+		gentity_t* other = &g_entities[entity_list[i]];
+		float part = 0.0f;
+		if (other == self || !other->inuse || other->client || !G_ThingBlastable(other))
+		{
+			continue;
+		}
+		part = Thing_LineIntoBox(base, tip, other->r.absmin, other->r.absmax);
+		if (part >= 0.0f && part < nearest)
+		{
+			nearest = part;
+			hit = other;
+			hit_static = -1;
+		}
+	}
+	if (hit_static >= 0)
+	{
+		hit = Thing_StaticWake(hit_static);
+	}
+	if (!hit)
+	{
+		return;
+	}
+	for (i = 0; i < 3; i++)
+	{
+		at[i] = base[i] + nearest * (tip[i] - base[i]);
+	}
+	// the way the blade goes, and a little away from him - and not mostly down: a chop from above only pressed it into
+	// the floor, and nothing was seen of the blow (jp_th_mp5)
+	VectorCopy(swing, way);
+	G_ThingMiddle(hit, away);
+	VectorSubtract(away, self->r.currentOrigin, away);
+	away[2] = 0.0f;
+	if (VectorNormalize(way) > 0.001f && VectorNormalize(away) > 0.001f)
+	{
+		// (never toward him: a blade on its way back drew the crate at him - jp_th_mp6)
+		const float toward = -DotProduct(way, away);
+		if (toward > 0.0f)
+		{
+			VectorMA(way, toward, away, way);
+		}
+		VectorMA(way, THING_SABER_AWAY, away, way);
+		VectorNormalize(way);
+	}
+	if (way[2] < -THING_SABER_DOWN)
+	{
+		way[2] = -THING_SABER_DOWN;
+	}
+	Thing_Knock(hit, at, vec3_origin, way, THING_SABER_POINTS, THING_SABER_PAUSE);
 }
 
 // one server frame of a thing. qtrue: it was moved here, the frame's usual run of the entity is left out

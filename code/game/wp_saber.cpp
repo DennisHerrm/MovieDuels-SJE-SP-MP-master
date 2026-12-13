@@ -5444,6 +5444,48 @@ static qboolean WP_IsScriptInvisible(const gentity_t* ent)
 	return ent && ent->client && ent->s.eFlags & EF_NODRAW ? qtrue : qfalse;
 }
 
+// Does his blade strike (a blow, a spin, the way from one blow to the next, a saber he threw) - not held still, drawn or
+// taken back? For the things of the physics world: a blow knocks one, a blade that only touches it does not. (Not by the
+// damage: with g_saberMoreRealistic 3 every touch does damage - jp_th_sp4: walking past a barrel knocked it.)
+static qboolean WP_SaberStrikes(const gentity_t* attacker)
+{
+	if (!attacker || !attacker->client)
+	{
+		return qfalse;
+	}
+	const playerState_t& ps = attacker->client->ps;
+	return ps.saberInFlight || PM_SaberInAttack(ps.saberMove) || PM_SaberInTransition(ps.saberMove)
+		|| PM_SaberInSpecialAttack(ps.torsoAnim) || PM_SpinningSaberAnim(ps.torsoAnim) ? qtrue : qfalse;
+}
+
+// A thing of the physics world (g_thingPhysics 2; the team 2026-12-13: "physics objects also lack saber interaction"): a
+// blade that strikes knocks what it reaches into the way it goes - one of the map's own crates becomes a thing first
+// (g_things.cpp). Once a blade a frame, before its damage traces.
+static void WP_SaberKnockThings(const gentity_t* ent, const int saberNum, const int bladeNum)
+{
+	if (!WP_SaberStrikes(ent))
+	{
+		return;
+	}
+	const bladeInfo_t* swung = &ent->client->ps.saber[saberNum].blade[bladeNum];
+	// its whole length while it is on: in a wall the blade is cut where the wall begins - at a crate he stands at, to
+	// nothing, and the blow was not felt (jp_th_sp10)
+	const float reach = swung->active ? swung->lengthMax : swung->length;
+	if (reach < 1.0f)
+	{
+		return;
+	}
+	vec3_t tip_now = {}, tip_before = {}, swing = {};
+	VectorMA(swung->muzzlePoint, reach, swung->muzzleDir, tip_now);
+	VectorMA(swung->muzzlePointOld, reach, swung->muzzleDirOld, tip_before);
+	VectorSubtract(tip_now, tip_before, swing);
+	if (VectorLengthSquared(swing) < 1.0f)
+	{
+		VectorCopy(swung->muzzleDir, swing); // (a stab: along the blade)
+	}
+	G_ThingSaberBlade(ent, swung->muzzlePoint, tip_now, swing);
+}
+
 static qboolean WP_SaberDamageForTrace(const int ignore,
 	vec3_t start,
 	vec3_t end,
@@ -5560,6 +5602,10 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 		if (tr.plane.normal[2] < MIN_WALK_NORMAL)
 		{
 			saberHitWallNotFloor = qtrue;
+			if (WP_SaberStrikes(attacker))
+			{
+				G_ThingSaberWall(attacker, tr.endpos); // (one of the map's own crates: it is knocked)
+			}
 		}
 		if (attacker && attacker->client &&
 			(attacker->client->ps.saber[saberNum].saberFlags & SFL_BOUNCE_ON_WALLS ||
@@ -5693,6 +5739,10 @@ static qboolean WP_SaberDamageForTrace(const int ignore,
 				if (tr.plane.normal[2] < MIN_WALK_NORMAL)
 				{
 					saberHitWallNotFloor = qtrue;
+					if (WP_SaberStrikes(attacker))
+					{
+						G_ThingSaberWall(attacker, tr.endpos);
+					}
 				}
 				return qtrue;
 			}
@@ -13009,6 +13059,7 @@ void WP_SabersDamageTrace(gentity_t* ent, const qboolean no_effects)
 			g_noClashFlare = qtrue;
 		}
 
+		WP_SaberKnockThings(ent, 0, i);
 		if (g_SerenityJediEngineMode->integer && !in_camera)
 		{
 			if (g_SerenityJediEngineMode->integer == 2)
@@ -13054,6 +13105,7 @@ void WP_SabersDamageTrace(gentity_t* ent, const qboolean no_effects)
 				g_noClashFlare = qtrue;
 			}
 
+			WP_SaberKnockThings(ent, 1, i);
 			if (g_SerenityJediEngineMode->integer && !in_camera)
 			{
 				if (g_SerenityJediEngineMode->integer == 2)

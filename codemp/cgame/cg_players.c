@@ -24963,6 +24963,79 @@ static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 // modern ledge grab (g_ledgeGrabModern, bg_pmove.c PM_LedgeMoveModern): in a pull up the box goes up, then over the edge,
 // while the clip moves the body itself - draw the model off the box by the difference, so the hands and feet stay on
 // the ledge and the last frame is drawn where the stand pose after it is
+// The mantle (bg_pmove.c PM_CheckMantle): the pull up is entered part way through its clip. EV_LEDGE_MANTLE says
+// where; the clip is put there and kept to it while it plays - the anim itself is set from its first frame like any
+// other, and for another player the event can come a snapshot after it.
+static float cg_mantleQ[MAX_GENTITIES];
+static int cg_mantleTime[MAX_GENTITIES];
+
+void CG_LedgeMantleStart(const int entNum, const int parm)
+{
+	if (entNum >= 0 && entNum < MAX_GENTITIES)
+	{
+		cg_mantleQ[entNum] = Com_Clamp(0.0f, 1.0f, parm / 255.0f);
+		cg_mantleTime[entNum] = cg.time > 0 ? cg.time : 1;
+	}
+}
+
+static void CG_LedgeMantleSync(centity_t* cent)
+{
+	const int num = cent->currentState.number;
+	const int legs_anim = cent->currentState.legsAnim;
+	const animation_t* anim;
+	float frame = 0.0f, want;
+	int step, first, last;
+
+	if (num < 0 || num >= MAX_GENTITIES || !cg_mantleTime[num])
+	{
+		return;
+	}
+	if (!cent->ghoul2 || legs_anim < 0 || legs_anim >= MAX_TOTALANIMATIONS || !BG_LedgePullAnim(legs_anim))
+	{
+		// the anim is not here yet, or the climb is over
+		if (cg.time - cg_mantleTime[num] > 300 || cg.time < cg_mantleTime[num])
+		{
+			cg_mantleTime[num] = 0;
+		}
+		return;
+	}
+	anim = &CG_EntAnims(cent)[legs_anim];
+	step = abs(anim->frameLerp);
+	first = anim->firstFrame;
+	last = anim->firstFrame + anim->numFrames;
+	if (anim->numFrames < 2 || step <= 0 || anim->frameLerp < 0)
+	{
+		cg_mantleTime[num] = 0;
+		return;
+	}
+	want = first + cg_mantleQ[num] * (anim->numFrames - 1) + (float)(cg.time - cg_mantleTime[num]) / step;
+	if (cg.time < cg_mantleTime[num] || want >= last - 1)
+	{
+		cg_mantleTime[num] = 0; // played out
+		return;
+	}
+	if (!trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &frame, cgs.game_models, 0)
+		|| fabs(frame - want) < 1.0f)
+	{
+		return;
+	}
+	// both halves to that frame (the clip plays on the whole body), blending from the pose he came in
+	{
+		const int flags = BONE_ANIM_OVERRIDE_FREEZE | (cg_animBlend.integer ? BONE_ANIM_BLEND : 0);
+		const float speed = 50.0f / anim->frameLerp;
+
+		trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first, last, flags, speed, cg.time, want, 100);
+		if (!cent->noLumbar && cent->currentState.torsoAnim == legs_anim)
+		{
+			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "lower_lumbar", first, last, flags, speed, cg.time, want, 100);
+			if (BG_AnimSetIsHumanoidLike(cent->localAnimIndex))
+			{
+				trap->G2API_SetBoneAnim(cent->ghoul2, 0, "Motion", first, last, flags, speed, cg.time, want, 100);
+			}
+		}
+	}
+}
+
 static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 {
 	const int legs_anim = cent->currentState.legsAnim;
@@ -26063,6 +26136,7 @@ void CG_Player(centity_t* cent)
 	// DH 2026-12-03 (as single player b811e6f): a held body that swings is drawn where its ragdoll was put
 	// (CG_RagGripSwing) - the ragdoll's bones are kept against that place, not against the entity's origin
 	CG_RagGripSwingPlace(cent, legs.origin);
+	CG_LedgeMantleSync(cent);
 	CG_LedgeClimbOffset(cent, legs.origin);
 
 	VectorCopy(cent->lerpOrigin, legs.lightingOrigin);

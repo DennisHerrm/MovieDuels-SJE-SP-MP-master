@@ -52,7 +52,7 @@ namespace
 	constexpr float M2U = 1.0f / U2M;
 	constexpr float D2R = 3.14159265358979323846f / 180.0f;
 	constexpr int MAX_ENTS = 4096; // (MAX_GENTITIES in SP and MP)
-	constexpr int MAX_CONTACTS = 256;
+	constexpr int MAX_CONTACTS = MDP_CONTACTS_MOST;
 	constexpr JPH::ObjectLayer LAYER_STATIC = 0;
 	constexpr JPH::ObjectLayer LAYER_MOVING = 1;
 	constexpr JPH::ObjectLayer LAYER_GHOST = 2; // meets nothing (a ragdoll's limb that has been cut off)
@@ -189,6 +189,12 @@ namespace
 		return true;
 	}
 
+	// the world (the map, its curves, the map's own things kept apart: no entity) or a ragdoll's part (it has its group)
+	bool NoThing(const JPH::Body& body)
+	{
+		return body.GetUserData() == 0 || body.GetCollisionGroup().GetGroupFilter() != nullptr;
+	}
+
 	// the hits: every contact that begins, with how fast the two came together there
 	class Contacts final : public JPH::ContactListener
 	{
@@ -206,6 +212,14 @@ namespace
 		void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
 		{
 			if (a.IsStatic() && b.IsStatic() || manifold.mRelativeContactPointsOn1.empty())
+			{
+				return;
+			}
+			// What the game has no use for is not kept: a ragdoll's part on the world or on another ragdoll. The game looks
+			// for a thing in each pair (Jolt_Hit), and neither of these is one. Kept all the same, 24 bodies pushed at once
+			// were 189 contacts in one step, 186 of them such - and the game reads MDP_CONTACTS_MOST of the list: a crate's
+			// own hit in that step (its sound, its damage, whom it knocks down) had no place in it.
+			if (NoThing(a) && NoThing(b))
 			{
 				return;
 			}
@@ -1123,6 +1137,24 @@ namespace
 		return false;
 	}
 
+	// What lies on a body that goes, or against it, is woken: it falls. (The physics does not wake a sleeping body when
+	// what it lay on is taken out of the world - a crate on something that broke, a body on a body that was removed hung in
+	// the air. Jolt's own word: "removing a Body from the world doesn't wake up any surrounding bodies".) Woken is what is
+	// at its box, a little round it and above it.
+	void WakeAt(const JPH::BodyID& id)
+	{
+		if (id.IsInvalid() || !Bodies().IsAdded(id))
+		{
+			return;
+		}
+		JPH::AABox box = Bodies().GetTransformedShape(id).GetWorldSpaceBounds();
+		box.mMin -= JPH::Vec3::sReplicate(4.0f * U2M);
+		box.mMax += JPH::Vec3(4.0f * U2M, 4.0f * U2M, 8.0f * U2M);
+		const JPH::BroadPhaseLayerFilter any_layer;
+		const JPH::ObjectLayerFilter any_object;
+		Bodies().ActivateBodiesInAABox(box, any_layer, any_object);
+	}
+
 	void RemoveBody(Body& body)
 	{
 		if (!body.id.IsInvalid())
@@ -1156,6 +1188,7 @@ namespace
 		float strength = 0.0f;
 		float rest = 0.0f; // how long it has (nearly) not moved (s): no part further than RAG_REST_MOVE / _TURN from ...
 		bool restSet = false;
+		float again = 0.0f; // ... and how long until it is tried again, when something that still moved left it awake (s)
 		JPH::RVec3 restAt[MDP_RAG_PARTS] = {}; // ... where it was when that began
 		JPH::Quat restTurn[MDP_RAG_PARTS] = {};
 		float motion = 0.0f; // how fast its fastest part went in the last step (m/s, its turn counted at 15 cm out)
@@ -1166,6 +1199,7 @@ namespace
 	constexpr float RAG_REST_MOVE = 0.05f; // (2 units)
 	constexpr float RAG_REST_TURN = 0.26f; // (15 degrees: an arm that rolls on about its length, slower and slower, rests)
 	constexpr float RAG_REST_TIME = 1.0f;
+	constexpr float RAG_REST_AGAIN = 0.25f;
 	constexpr float RAG_REST_TOUCH = 0.08f; // (m/s, rad/s: what lies on it sleeps with it if it is no faster)
 	constexpr float RAG_REST_TOUCH_TURN = 0.5f;
 	constexpr float RAG_HOLD_STEP = 40.0f; // (units: the furthest a held part is led in one step - MDP_RagHold)
@@ -1176,6 +1210,85 @@ namespace
 	Rag* RagOf(const int ent)
 	{
 		return s_system && ent >= 0 && ent < MAX_ENTS ? s_rags[ent] : nullptr;
+	}
+
+	// 'first' has lain still for RAG_REST_TIME: it is put to sleep - and with it all that lies against it and has come to
+	// rest too. A crate on it (crept on at 0.1 units / s, it woke the body again at once). And the other bodies of a heap,
+	// each with what lies against that one: the physics wakes a sleeping body that one awake touches, and put to sleep
+	// one by one each was woken in the next step by a neighbour not yet asleep - of 24 bodies pushed into a heap ten were
+	// put to sleep and woken again every second for as long as they lay, at 1.3 ms a game frame (jp_pp6). Something there
+	// that still moves - a thing, a body that has not come to rest - leaves all of them awake: tried again after
+	// RAG_REST_AGAIN.
+	void RagsToSleep(const int first)
+	{
+		std::vector<int> heap(1, first);
+		std::vector<JPH::BodyID> sleepers;
+		bool still = true;
+		for (size_t h = 0; h < heap.size() && still; h++)
+		{
+			const Rag* rag = s_rags[heap[h]];
+			JPH::AABox box;
+			for (int i = 0; i < rag->count; i++)
+			{
+				box.Encapsulate(Bodies().GetTransformedShape(rag->part[i]).GetWorldSpaceBounds());
+				sleepers.push_back(rag->part[i]);
+			}
+			box.ExpandBy(JPH::Vec3::sReplicate(0.03f));
+			JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+			s_system->GetBroadPhaseQuery().CollideAABox(box, found);
+			for (const JPH::BodyID& id : found.mHits)
+			{
+				if (Bodies().GetMotionType(id) != JPH::EMotionType::Dynamic || !Bodies().IsActive(id))
+				{
+					continue;
+				}
+				const JPH::uint64 user = Bodies().GetUserData(id);
+				const int owner = static_cast<int>(user & 0xffffffffu) - 16;
+				if (owner == heap[h])
+				{
+					continue;
+				}
+				if (user >> 32 && owner >= 0 && owner < MAX_ENTS && s_rags[owner])
+				{
+					// another body's part: that body is of the heap - if it has come to rest
+					if (s_rags[owner]->rest < RAG_REST_TIME)
+					{
+						still = false;
+						break;
+					}
+					bool known = false;
+					for (const int e : heap)
+					{
+						known = known || e == owner;
+					}
+					if (!known)
+					{
+						heap.push_back(owner);
+					}
+					continue;
+				}
+				if (Bodies().GetLinearVelocity(id).Length() > RAG_REST_TOUCH || Bodies().GetAngularVelocity(id).Length() > RAG_REST_TOUCH_TURN)
+				{
+					still = false;
+					break;
+				}
+				sleepers.push_back(id);
+			}
+		}
+		if (still)
+		{
+			Bodies().DeactivateBodies(sleepers.data(), static_cast<int>(sleepers.size()));
+		}
+		for (const int ent : heap)
+		{
+			Rag* rag = s_rags[ent];
+			rag->again = RAG_REST_AGAIN;
+			if (still)
+			{
+				rag->rest = 0.0f;
+				rag->restSet = false;
+			}
+		}
 	}
 
 	// a ragdoll's limbs: how fast their speed and turn die away (1/s). Held up, a body would swing on its pin as a pendulum
@@ -1701,6 +1814,14 @@ extern "C" {
 		}
 	}
 
+	void MDP_WakeAt(const int ent)
+	{
+		if (Valid(ent))
+		{
+			WakeAt(s_bodies[ent].id);
+		}
+	}
+
 	void MDP_MakeDynamic(const int ent, const int dynamic)
 	{
 		if (!Valid(ent) || s_bodies[ent].dynamic == (dynamic != 0))
@@ -1953,7 +2074,7 @@ extern "C" {
 		// A body that settles on its limbs can creep on for long - a foot pressed under the heavy hips shook there, the island
 		// awake after 10 s, its parts turning to and fro at 20 - 50 degrees / s and getting nowhere (patchtest ragtest "fall",
 		// "dying"). One whose parts have not gone anywhere for RAG_REST_TIME is put to sleep (a crate that lands on it, a kick
-		// wakes it again).
+		// wakes it again), with what lies against it (RagsToSleep).
 		for (int ent = 0; ent < MAX_ENTS && s_ragCount > 0; ent++)
 		{
 			Rag* rag = s_rags[ent];
@@ -1978,6 +2099,7 @@ extern "C" {
 			{
 				rag->rest = 0.0f;
 				rag->restSet = false;
+				rag->again = 0.0f;
 				continue;
 			}
 			bool moved = !rag->restSet;
@@ -1997,43 +2119,18 @@ extern "C" {
 				}
 				rag->restSet = true;
 				rag->rest = 0.0f;
+				rag->again = 0.0f;
 				continue;
 			}
 			rag->rest += dt;
-			if (rag->rest >= RAG_REST_TIME)
+			rag->again -= dt;
+		}
+		for (int ent = 0; ent < MAX_ENTS && s_ragCount > 0; ent++)
+		{
+			const Rag* rag = s_rags[ent];
+			if (rag && rag->rest >= RAG_REST_TIME && rag->again <= 0.0f)
 			{
-				// What lies on it and has come to rest with it sleeps with it (a crate on the body, crept on at 0.1 units / s and
-				// woke it again at once). Something on it that still moves leaves it awake.
-				JPH::AABox box;
-				for (int i = 0; i < rag->count; i++)
-				{
-					box.Encapsulate(Bodies().GetTransformedShape(rag->part[i]).GetWorldSpaceBounds());
-				}
-				box.ExpandBy(JPH::Vec3::sReplicate(0.03f));
-				JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
-				s_system->GetBroadPhaseQuery().CollideAABox(box, found);
-				std::vector<JPH::BodyID> sleepers(rag->part, rag->part + rag->count);
-				bool still = true;
-				for (const JPH::BodyID& id : found.mHits)
-				{
-					if (Bodies().GetMotionType(id) != JPH::EMotionType::Dynamic || !Bodies().IsActive(id)
-						|| static_cast<int>(Bodies().GetUserData(id) & 0xffffffffu) == ent + 16)
-					{
-						continue;
-					}
-					if (Bodies().GetLinearVelocity(id).Length() > RAG_REST_TOUCH || Bodies().GetAngularVelocity(id).Length() > RAG_REST_TOUCH_TURN)
-					{
-						still = false;
-						break;
-					}
-					sleepers.push_back(id);
-				}
-				if (still)
-				{
-					Bodies().DeactivateBodies(sleepers.data(), static_cast<int>(sleepers.size()));
-				}
-				rag->rest = 0.0f;
-				rag->restSet = false;
+				RagsToSleep(ent);
 			}
 		}
 	}
@@ -2280,8 +2377,13 @@ extern "C" {
 
 	void MDP_RagRemove(const int ent)
 	{
-		if (RagOf(ent))
+		const Rag* rag = RagOf(ent);
+		if (rag)
 		{
+			for (int i = 0; i < rag->count; i++)
+			{
+				WakeAt(rag->part[i]); // (what lay on it - a crate, another body of a heap - falls)
+			}
 			RemoveRag(ent);
 		}
 	}

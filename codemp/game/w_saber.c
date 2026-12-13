@@ -7355,6 +7355,24 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		}
 	}
 
+	// A thing of the physics world (g_thingPhysics 2; the team 2026-12-13: "physics objects also lack saber interaction"):
+	// a blade that strikes knocks what it reaches into the way the blade goes - one of the map's own crates becomes a
+	// thing first. Not an idle blade that touches it. (By the blade's line: this trace starts in solid at a crate he
+	// stands at.)
+	if (dmg > SABER_NONATTACK_DAMAGE)
+	{
+		const bladeInfo_t* swung = &self->client->saber[rSaberNum].blade[rBladeNum];
+		vec3_t tip_now = { 0 }, tip_before = { 0 }, swing = { 0 };
+		VectorMA(swung->muzzlePoint, swung->lengthMax, swung->muzzleDir, tip_now);
+		VectorMA(swung->muzzlePointOld, swung->lengthMax, swung->muzzleDirOld, tip_before);
+		VectorSubtract(tip_now, tip_before, swing);
+		if (VectorLengthSquared(swing) < 1.0f)
+		{
+			VectorCopy(dir, swing); // (a stab: along the blade)
+		}
+		G_ThingSaberBlade(self, saber_start, saber_end, swing);
+	}
+
 	// ------------------------------------------------------------
 	// CASE 1 — Hit a damageable entity (player or NPC)
 	// ------------------------------------------------------------

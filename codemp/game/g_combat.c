@@ -11234,6 +11234,17 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 	{
 		G_LimbBlast(origin, radius, damage * 6.0f > 900.0f ? 900.0f : damage * 6.0f);
 	}
+	// The team 2026-12-13, "explosive knockback" for the crates (as single player): an explosion throws what the thing
+	// physics can move (g_thingPhysics 2), whether it takes damage or not - and the map's own crates it reaches become
+	// things first. (g_things.c. Not what has no knockback: gas.)
+	extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
+	extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
+	extern qboolean G_ThingBlastable(const gentity_t * ent);
+	const qboolean blast_things = mod != MOD_GAS ? qtrue : qfalse;
+	if (blast_things)
+	{
+		G_ThingStaticsBlast(origin, radius);
+	}
 
 	const int num_listed_entities = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
@@ -11243,7 +11254,8 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 
 		if (ent == ignore)
 			continue;
-		if (!ent->takedamage)
+		const qboolean thing_only = !ent->takedamage && blast_things && G_ThingBlastable(ent) ? qtrue : qfalse;
+		if (!ent->takedamage && !thing_only)
 			continue;
 
 		// find the distance from the edge of the bounding box
@@ -11271,6 +11283,16 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 
 		float points = damage * (1.0 - dist / radius);
 		dodge_dmg = (int)points;
+
+		if (thing_only)
+		{
+			// a thing that takes no damage: thrown as one that does
+			if (CanDamage(ent, origin))
+			{
+				G_ThingBlast(ent, origin, points);
+			}
+			continue;
+		}
 
 		if (CanDamage(ent, origin) && !G_DoDodge(ent, attacker, origin, -1, &dodge_dmg, mod))
 		{
@@ -11304,9 +11326,8 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 					G_Damage(ent, missile, attacker, dir, origin, (int)points, DAMAGE_RADIUS, mod);
 				}
 			}
-			if (mod != MOD_GAS)
+			if (blast_things)
 			{
-				extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points); // g_things.c
 				G_ThingBlast(ent, origin, points); // (a crate is thrown and turned - g_thingPhysics 2)
 			}
 		}

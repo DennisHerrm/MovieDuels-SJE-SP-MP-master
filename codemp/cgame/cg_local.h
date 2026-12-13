@@ -2309,6 +2309,7 @@ qhandle_t CG_StatusHandle(int task);
 //
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles);
 qboolean CG_RagGripSwingPlace(const centity_t* cent, vec3_t place); // a held body that swings: where it is drawn (DH 2026-12-03)
+void CG_LedgeMantleStart(int entNum, int parm); // EV_LEDGE_MANTLE: the pull up starts parm / 255 through its clip
 // cut-off parts go limp (cg_limbbody.c, DH 2026-12-03)
 void CG_LimbBodyFrame(centity_t* cent);
 void CG_LimbBodyForget(const centity_t* cent);

@@ -29,7 +29,13 @@ qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder);
 qboolean G_ThingRun(gentity_t* ent);
 qboolean G_ThingVelocity(const gentity_t* ent, vec3_t vel); // a thing held or in motion: its speed (qfalse: none, or at rest)
 void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points); // an explosion's push (g_thingPhysics 2)
+// a hit knocks the thing it lands on (g_thingPhysics 2; 'other': what the trace met - the world: the map's own crate there)
+void G_ThingShot(gentity_t* other, const vec3_t at, const vec3_t normal, const vec3_t dir, float points);
+void G_ThingSaberBlade(const gentity_t* self, const vec3_t base, const vec3_t tip, const vec3_t swing);
+void G_ThingSaberWall(const gentity_t* self, const vec3_t at);
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, float range);
 // the crates the map draws by itself (misc_model_static): noted when it spawns; a push or pull makes those it reaches things
 void G_ThingStaticAdd(const gentity_t* ent, const vec3_t scale, int misc);
 void G_ThingStaticsCone(const gentity_t* self, const vec3_t center, const vec3_t forward, float radius, float cone);
+void G_ThingStaticsBlast(const vec3_t origin, float radius); // an explosion: those it reaches become things first
+qboolean G_ThingBlastable(const gentity_t* ent); // would an explosion throw it?

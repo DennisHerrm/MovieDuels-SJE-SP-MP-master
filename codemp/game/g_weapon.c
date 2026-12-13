@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // perform the server side effects of a weapon firing
 
 #include "g_local.h"
+#include "g_things.h"
 #include "ghoul2/G2.h" // BONE_ANGLES_POSTMULT (the emplaced gun chair's swivel, 2026-11-18)
 extern qboolean jedi_npc_disruptor_dodge_evasion(gentity_t* self, gentity_t* shooter, vec3_t dmg_origin, int hit_loc);
 extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
@@ -1908,6 +1909,7 @@ static void WP_DisruptorMainFire(gentity_t* ent)
 
 	if (render_impact)
 	{
+		G_ThingShot(traceEnt, tr.endpos, tr.plane.normal, forward, (float)damage); // (a thing of the physics world is knocked)
 		if (tr.entityNum < ENTITYNUM_WORLD && traceEnt->takedamage)
 		{
 			if (traceEnt->client && LogAccuracyHit(traceEnt, ent))
@@ -2206,6 +2208,7 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 			}
 			else
 			{
+				G_ThingShot(traceEnt, tr.endpos, tr.plane.normal, forward, (float)damage); // (a thing of the physics world is knocked)
 				if (traceEnt->r.svFlags & SVF_GLASS_BRUSH ||
 					traceEnt->takedamage ||
 					traceEnt->s.eType == ET_MOVER)
@@ -5512,6 +5515,10 @@ static void WP_FireConcussionAlt(gentity_t* ent)
 	VectorSubtract(tr.endpos, muzzle, dir);
 
 	//let's pack all this junk into a single tempent, and send it off.
+	if (render_impact && tr.fraction < 1.0f && tr.entityNum >= MAX_CLIENTS)
+	{// where the beam ends: a thing of the physics world is knocked
+		G_ThingShot(&g_entities[tr.entityNum], tr.endpos, tr.plane.normal, forward, (float)CONC_ALT_DAMAGE);
+	}
 	gentity_t* tent = G_TempEntity(tr.endpos, EV_CONC_ALT_IMPACT);
 	tent->s.eventParm = DirToByte(tr.plane.normal);
 	tent->s.owner = ent->s.number;

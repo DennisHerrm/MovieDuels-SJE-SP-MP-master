@@ -2426,6 +2426,10 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 		}
 		break;
 
+	case EV_LEDGE_MANTLE:
+		DEBUGNAME("EV_LEDGE_MANTLE");
+		CG_LedgeMantleStart(es->number, es->eventParm);
+		// (and the sound of a ledge grab, which is EV_JUMP's)
 	case EV_JUMP:
 		DEBUGNAME("EV_JUMP");
 		if (!cg_jumpSounds.integer)

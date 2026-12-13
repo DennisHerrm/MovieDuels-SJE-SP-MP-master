@@ -69,6 +69,9 @@ extern "C" {
 	int MDP_Has(int ent);
 	int MDP_IsDynamic(int ent);
 	void MDP_Remove(int ent);
+	// what lies on the body of 'ent' or against it is woken - before the body goes for good (MDP_Remove): the physics does
+	// not wake a sleeping body when what it lay on is taken away, it hung in the air. (MDP_RagRemove does it itself.)
+	void MDP_WakeAt(int ent);
 	void MDP_MakeDynamic(int ent, int dynamic);
 	void MDP_MoveTo(int ent, const float origin[3], const float angles[3], float dt); // kinematic: there in dt seconds
 	void MDP_Teleport(int ent, const float origin[3], const float angles[3]);
@@ -96,7 +99,9 @@ extern "C" {
 	// one game frame: dt seconds, the game's gravity (units / s^2)
 	void MDP_Step(float dt, float gravity);
 
-	// the contacts that began in the last step (hits), at most 'most'
+	// the contacts that began in the last step (hits), at most 'most' - those a thing can be in: not a ragdoll's part on the
+	// world or on another ragdoll. MDP_CONTACTS_MOST: the most one step keeps
+	#define MDP_CONTACTS_MOST 256
 	int MDP_Contacts(mdPhysContact_t* out, int most);
 
 	/*

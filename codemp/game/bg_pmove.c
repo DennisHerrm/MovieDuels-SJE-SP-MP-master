@@ -6605,7 +6605,10 @@ static qboolean LedgeGrabableEntity(const int entityNum)
 // - pull up: the box follows the clip (root motion tables from the clip's hands and feet, ledgeMercPull / Jedi) and
 //   ends standing on the top, on the ground (no landing); the cgame draws the model off the box by what the clip moves
 //   itself (BG_LedgeClimbDrawOffset), so nothing pops back at the end and the feet stay on the ledge
-// - back or crouch lets go (a small push off the wall), back + jump kicks off the wall (the wall rebound)
+// - the mantle (DH 2026-12-13, g_ledgeGrabModern 1; 2 = without it): a top too low to hang from - less than a body's
+//   length above the floor - is climbed straight onto. It is the merc pull up entered where its box is as high above
+//   the hang spot as his is now (PM_CheckMantle); the rest of the clip takes him up and over as from a hang
+// - back lets go (he drops where he hangs, nothing pushes him off the wall), back + jump kicks off the wall (the wall rebound)
 // - scaled models: all of it scales with the model (as the old one); Yoda's own clips hang his body higher (ledgeClips)
 // Only playerState values and traces: the server and the client prediction make the same moves.
 // =====================================================================================================================
@@ -6614,10 +6617,13 @@ static qboolean LedgeGrabableEntity(const int entityNum)
 #define LEDGE_DEPTH_MIN		16.0f	// the top must go this far back from the edge (a rail or a fence top: no grab)
 #define LEDGE_TOP_STEP		4.0f	// ... and stay level within this
 #define LEDGE_SHIMMY_STEP	10.0f	// one shimmy cycle moves this far along the edge (as the old shimmy)
-#define LEDGE_DROP_SPEED	60.0f	// letting go pushes this fast off the wall
 #define LEDGE_CLIMB_UP		77.4f	// the box crosses the edge this high above the hang spot (1 over the top) ...
 #define LEDGE_CLIMB_END_UP	76.4f	// ... and ends here, the feet on the top (LEDGEVERTOFFSET + 24) ...
 #define LEDGE_CLIMB_END_FWD	39.1f	// ... this far past the hang spot, where the clip's last frame has the body
+#define LEDGE_MANTLE_MIN_TOP	18.0f	// mantle: the top is this far above the feet or more (lower: the jump steps onto it) ...
+#define LEDGE_MANTLE_RISE_MAX	40.0f	// ... and he rises no faster than this (a jump that still goes up may land on it)
+#define LEDGE_MANTLE_ALIGN		160.0f	// while its box rises it comes to the hang distance at this speed ...
+#define LEDGE_MANTLE_TURN		480.0f	// ... and he turns to the wall at this many degrees a second
 
 typedef struct
 {
@@ -6750,6 +6756,22 @@ static const float* BG_LedgePullTable(const ledgeClips_t* clips, const int anim,
 	}
 }
 
+// how far through a pull up (0..1) its box is 'up' (model units) above the hang spot: where the mantle enters the clip
+static float BG_LedgePullProgressAt(const float* tab, const int frames, const float up)
+{
+	int i;
+
+	for (i = 0; i < frames - 1; i++)
+	{
+		if (tab[(i + 1) * 3] > up)
+		{
+			const float span = tab[(i + 1) * 3] - tab[i * 3];
+			return (i + (span > 0.0f ? Com_Clamp(0.0f, 1.0f, (up - tab[i * 3]) / span) : 0.0f)) / (frames - 1);
+		}
+	}
+	return 1.0f;
+}
+
 qboolean BG_LedgePullAnim(const int anim)
 {
 	int frames = 0;
@@ -6776,6 +6798,12 @@ void BG_LedgeClimbDrawOffset(const animation_t* animations, const int anim, cons
 static qboolean PM_LedgeModern(void)
 {
 	return g_ledgeGrabModern.integer ? qtrue : qfalse;
+}
+
+// (g_ledgeGrabModern 2: the modern ledge grab without the mantle)
+static qboolean PM_LedgeMantleOn(void)
+{
+	return g_ledgeGrabModern.integer == 1 ? qtrue : qfalse;
 }
 
 // the box the ledge moves trace with: the standing box of PM_CheckDuck. The hold and the pull up run before
@@ -6840,32 +6868,16 @@ static float PM_LedgeAnimProgress(const playerState_t* ps, const int msec)
 	return Com_Clamp(0.0f, 1.0f, (dur - ps->legsTimer + msec) / dur);
 }
 
-// the ledge ahead (dir: flat, unit) with its top lo..hi above the origin, deep and level enough to be held
-static qboolean PM_LedgeFind(const vec3_t origin, const vec3_t dir, const float lo, const float hi, ledgeSpot_t* ls)
+// the ledge of the wall a trace ahead has met ('wall'): its top lo..hi above the origin, deep and level enough to be held
+static qboolean PM_LedgeAt(const vec3_t origin, const vec3_t dir, const float lo, const float hi, const trace_t* wall,
+	ledgeSpot_t* ls)
 {
 	trace_t tr;
 	vec3_t from = { 0 }, to = { 0 }, in = { 0 };
 	const float reach = PM_LedgeScaledDistance();
-	int i;
 
-	// the wall: straight ahead, at the bottom of the window (or half way up: a wall that leans back below the top)
-	for (i = 0; i < 2; i++)
-	{
-		VectorCopy(origin, from);
-		from[2] += i == 0 ? lo : (lo + hi) * 0.5f;
-		VectorMA(from, reach, dir, to);
-		pm->trace(&tr, from, NULL, NULL, to, pm->ps->clientNum, pm->tracemask);
-		if (tr.fraction < 1.0f && !tr.startsolid && LedgeGrabableEntity(tr.entityNum))
-		{
-			break;
-		}
-	}
-	if (i == 2)
-	{
-		return qfalse;
-	}
 	// its top: down from the top of the window, just inside the wall
-	VectorMA(tr.endpos, 1.0f, dir, in);
+	VectorMA(wall->endpos, 1.0f, dir, in);
 	VectorSet(from, in[0], in[1], origin[2] + hi);
 	VectorSet(to, in[0], in[1], origin[2] + lo);
 	pm->trace(&tr, from, NULL, NULL, to, pm->ps->clientNum, pm->tracemask);
@@ -6900,6 +6912,33 @@ static qboolean PM_LedgeFind(const vec3_t origin, const vec3_t dir, const float 
 	return !tr.startsolid && tr.fraction < 1.0f && tr.plane.normal[2] >= 0.7f ? qtrue : qfalse;
 }
 
+// the ledge ahead (dir: flat, unit) with its top lo..hi above the origin, deep and level enough to be held.
+// The wall is looked for straight ahead at the bottom of the window, then half way up (a wall that leans back below the
+// top), then with a line from the bottom of the window to its top, moved ahead: a shelf, a board or a thin platform has
+// nothing at those two heights. (2026-12-13, the team on kejim_post's shelves - 8 thick: the grab found one by chance of
+// the middle line, the next move's narrower window did not, and he was let go again, pushed off the wall.)
+static qboolean PM_LedgeFind(const vec3_t origin, const vec3_t dir, const float lo, const float hi, ledgeSpot_t* ls)
+{
+	trace_t tr;
+	vec3_t from = { 0 }, to = { 0 }, mins = { 0 }, maxs = { 0 };
+	const float reach = PM_LedgeScaledDistance();
+	int i;
+
+	for (i = 0; i < 3; i++)
+	{
+		VectorCopy(origin, from);
+		from[2] += i == 1 ? (lo + hi) * 0.5f : lo;
+		VectorMA(from, reach, dir, to);
+		maxs[2] = i == 2 ? hi - lo : 0.0f;
+		pm->trace(&tr, from, i == 2 ? mins : NULL, i == 2 ? maxs : NULL, to, pm->ps->clientNum, pm->tracemask);
+		if (tr.fraction < 1.0f && !tr.startsolid && LedgeGrabableEntity(tr.entityNum) && PM_LedgeAt(origin, dir, lo, hi, &tr, ls))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 // where the box hangs from this ledge (the hands on it), level with the origin along the wall
 static void PM_LedgeHangSpot(const vec3_t origin, const ledgeSpot_t* ls, vec3_t hang)
 {
@@ -6907,17 +6946,19 @@ static void PM_LedgeHangSpot(const vec3_t origin, const ledgeSpot_t* ls, vec3_t 
 	hang[2] = ls->top - PM_LedgeHangHeight();
 }
 
-// room to pull up from the hang spot: up, over the edge, and a floor to stand on
-static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls)
+// room to pull up from the hang spot (the mantle: from from_up above it): up, over the edge, and a floor to stand on
+static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls, const float from_up)
 {
 	trace_t tr;
-	vec3_t up = { 0 }, over = { 0 }, down = { 0 };
+	vec3_t from = { 0 }, up = { 0 }, over = { 0 }, down = { 0 };
 	const float scale = PM_LedgeModelScale();
 	const ledgeClips_t* clips = PM_LedgeClips();
 
+	VectorCopy(hang, from);
+	from[2] += from_up;
 	VectorCopy(hang, up);
 	up[2] += (LEDGE_CLIMB_UP + clips->up) * scale;
-	PM_LedgeBoxTrace(&tr, hang, up);
+	PM_LedgeBoxTrace(&tr, from, up);
 	if (tr.startsolid || tr.fraction < 1.0f)
 	{
 		return qfalse;
@@ -6953,13 +6994,15 @@ static void PM_LedgeMoveBox(playerState_t* ps, const vec3_t move)
 	}
 }
 
-// lets go with a small push off the wall (fwd: facing the wall) and falls (the hang pose stayed on all the way down,
-// and as a ledge anim it kept him from grabbing the ledge again on the way down)
-static void PM_LedgeLetGoModern(playerState_t* ps, const vec3_t fwd)
+// lets go and falls (the hang pose stayed on all the way down, and as a ledge anim it kept him from grabbing the ledge
+// again on the way down). He drops where he hangs - his box is clear of the wall there. (Until 2026-12-13 with a push of
+// 60 off the wall; DH: "ich verstehe nicht warum es ein abstossen im generellen gibt" - a ledge lost over a floor threw
+// him back off that floor. Back + jump is the kick off the wall.)
+static void PM_LedgeLetGoModern(playerState_t* ps)
 {
 	BG_LetGoofLedge(ps);
 	PM_SetAnim(SETANIM_BOTH, BOTH_INAIR1, SETANIM_FLAG_OVERRIDE);
-	VectorScale(fwd, -LEDGE_DROP_SPEED, ps->velocity);
+	VectorClear(ps->velocity);
 }
 
 // the ledge goes on that way (side: along the wall) - the shimmy stops where it ends, turns a corner (there are no
@@ -6984,6 +7027,38 @@ static qboolean PM_LedgeGoesOn(const playerState_t* ps, const vec3_t fwd, const 
 }
 
 static void PM_GrabWallForJump(int anim);
+
+// A pull up entered from the air (the mantle) starts where he met the wall: while its box is still below the edge
+// (box_up above the hang spot) it comes to the hang distance and he turns to the wall, at a steady pace, so the clip
+// takes him straight over the edge and far enough onto the top. From a hang he is there already: nothing moves.
+static void PM_LedgeMantleAlign(playerState_t* ps, const float box_up, vec3_t move)
+{
+	ledgeSpot_t ls;
+	vec3_t fwdAngles = { 0 }, fwd = { 0 }, hang = { 0 }, flat = { 0 };
+	const float top = PM_LedgeHangHeight() - box_up; // the top above the origin now
+	float len, turn;
+
+	VectorSet(fwdAngles, 0, ps->viewangles[YAW], 0);
+	AngleVectors(fwdAngles, fwd, NULL, NULL);
+	if (!PM_LedgeFind(ps->origin, fwd, top - 12.0f, top + 12.0f, &ls))
+	{
+		return;
+	}
+	PM_LedgeHangSpot(ps->origin, &ls, hang);
+	VectorSet(flat, hang[0] - ps->origin[0], hang[1] - ps->origin[1], 0.0f);
+	len = VectorNormalize(flat);
+	if (len > 0.5f)
+	{
+		const float step = LEDGE_MANTLE_ALIGN * pml.frametime;
+		VectorMA(move, len < step ? len : step, flat, move);
+	}
+	turn = AngleSubtract(vectoyaw(ls.normal) + 180.0f, ps->viewangles[YAW]);
+	if (fabs(turn) > 0.5f)
+	{
+		const float step = LEDGE_MANTLE_TURN * pml.frametime;
+		ps->viewangles[YAW] = AngleNormalize360(ps->viewangles[YAW] + Com_Clamp(-step, step, turn));
+	}
+}
 
 // hanging, shimmying and pulling up (modern ledge grab)
 static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
@@ -7010,12 +7085,17 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 		const float q0 = PM_LedgeAnimProgress(ps, 0);
 		const float q1 = done ? 1.0f : PM_LedgeAnimProgress(ps, pml.msec);
 
+		if (tab && BG_LedgeTable(tab + 1, 3, frames, q0) <= 0.0f)
+		{
+			// still below the edge (the mantle: to the hang distance, facing the wall)
+			PM_LedgeMantleAlign(ps, BG_LedgeTable(tab, 3, frames, q0) * scale, move);
+		}
 		PM_SetPMViewAngle(ps, ps->viewangles, ucmd);
 		ucmd->angles[YAW] = ANGLE2SHORT(ps->viewangles[YAW]) - ps->delta_angles[YAW];
 		if (tab)
 		{
-			VectorScale(fwd, (BG_LedgeTable(tab + 1, 3, frames, q1) - BG_LedgeTable(tab + 1, 3, frames, q0)) * scale, move);
-			move[2] = (BG_LedgeTable(tab, 3, frames, q1) - BG_LedgeTable(tab, 3, frames, q0)) * scale;
+			VectorMA(move, (BG_LedgeTable(tab + 1, 3, frames, q1) - BG_LedgeTable(tab + 1, 3, frames, q0)) * scale, fwd, move);
+			move[2] += (BG_LedgeTable(tab, 3, frames, q1) - BG_LedgeTable(tab, 3, frames, q0)) * scale;
 			PM_LedgeMoveBox(ps, move);
 		}
 		if (done)
@@ -7075,7 +7155,7 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 				| BUTTON_KICK | BUTTON_DASH))
 		{
 			// lost the ledge, or a force power / block / kick / dash: let go
-			PM_LedgeLetGoModern(ps, fwd);
+			PM_LedgeLetGoModern(ps);
 			return;
 		}
 	}
@@ -7135,7 +7215,7 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 			if (ucmd->forwardmove < 0)
 			{
 				// back: let go (not crouch: SP pulls the legs up when crouching in the air, the body jumped up 24)
-				PM_LedgeLetGoModern(ps, fwd);
+				PM_LedgeLetGoModern(ps);
 				return;
 			}
 			if (ucmd->rightmove)
@@ -7152,7 +7232,7 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 				}
 				ps->weaponTime = ps->legsTimer;
 			}
-			else if ((ucmd->forwardmove > 0 || ucmd->upmove > 0) && PM_LedgeRoomToClimb(hang, &ls))
+			else if ((ucmd->forwardmove > 0 || ucmd->upmove > 0) && PM_LedgeRoomToClimb(hang, &ls, 0.0f))
 			{
 				// pull up (as the old one: the jedi pull up with the saber off, else the merc pull up)
 				PM_SetAnim(SETANIM_BOTH, ps->weapon == WP_SABER && BG_SabersOff(ps) ? BOTH_LEDGE_JEDIPULL : BOTH_LEDGE_MERCPULL,
@@ -7680,6 +7760,26 @@ PM_CheckJump
 */
 extern qboolean BG_EnoughForcePowerForMove(int cost, const qboolean play_sound);
 extern void PM_AddFatigue(playerState_t* ps, const int fatigue);
+
+// a wall move (running up it, flipping or kicking off it) needs a wall: one that goes on up, past his head. What ends
+// below that is a crate, a shelf or a ledge - he jumps on it or holds on to it. The wall was looked for from the feet
+// to the hips only: a few units of a shelf's edge were a wall, and a second jump press at it threw him back off it.
+// (2026-12-13, the team on kejim_post: "the crate pushes the character off". SP has this check for the short wall flip.)
+static qboolean PM_WallGoesOnUp(const vec3_t dir, const int contents)
+{
+	trace_t tr;
+	vec3_t start = { 0 }, end = { 0 }, mins = { 0 }, maxs = { 0 };
+
+	// (a flat box, as wide as he is, 24 above his head)
+	VectorSet(mins, pm->mins[0], pm->mins[1], 0.0f);
+	VectorSet(maxs, pm->maxs[0], pm->maxs[1], 0.0f);
+	VectorCopy(pm->ps->origin, start);
+	start[2] += 64.0f;
+	VectorMA(start, 32.0f, dir, end);
+	pm->trace(&tr, start, mins, maxs, end, pm->ps->clientNum, contents);
+	// (in solid there: no room above him)
+	return !tr.allsolid && !tr.startsolid && tr.fraction < 1.0f ? qtrue : qfalse;
+}
 
 static qboolean pm_check_jump(void)
 {
@@ -8772,7 +8872,9 @@ static qboolean pm_check_jump(void)
 
 						if (trace_s.fraction < 1.0f
 							&& (trace_s.entityNum < ENTITYNUM_WORLD && traceEnt && traceEnt->s.solid != SOLID_BMODEL ||
-								DotProduct(trace_s.plane.normal, ideal_normal) > 0.7))
+								DotProduct(trace_s.plane.normal, ideal_normal) > 0.7)
+							&& (traceEnt && (traceEnt->s.eType == ET_PLAYER || traceEnt->s.eType == ET_NPC) // (off a person: as before)
+								|| PM_WallGoesOnUp(forward, contents)))
 						{
 							//there is a wall there
 							pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
@@ -8870,7 +8972,9 @@ static qboolean pm_check_jump(void)
 						if (trace.fraction < 1.0f
 							&& fabs(trace.plane.normal[2]) <= 0.2f /*MAX_WALL_GRAB_SLOPE*/
 							&& (trace.entityNum < ENTITYNUM_WORLD && traceEnt && traceEnt->s.solid != SOLID_BMODEL ||
-								DotProduct(trace.plane.normal, idealNormal) > 0.7))
+								DotProduct(trace.plane.normal, idealNormal) > 0.7)
+							&& (traceEnt && (traceEnt->s.eType == ET_PLAYER || traceEnt->s.eType == ET_NPC) // (off a person: as before)
+								|| PM_WallGoesOnUp(checkDir, CONTENTS_SOLID)))
 						{
 							//there is a wall there
 							float dot = DotProduct(pm->ps->velocity, trace.plane.normal);
@@ -9084,6 +9188,95 @@ static qboolean PM_LedgeGrabHighEnough(void)
 	return tr.fraction < 1.0f || tr.startsolid ? qfalse : qtrue;
 }
 
+// both hands go on the ledge: the saber off, a gun away (as the old ledge grab)
+static void PM_LedgeHandsFree(void)
+{
+	pm->ps->weaponTime = 0;
+	pm->ps->saberMove = 0;
+	pm->cmd.upmove = 0;
+	//We are clear to latch to the wall
+	if (pm->ps->weapon == WP_SABER && !pm->ps->saberHolstered)
+	{
+		pm->ps->saberHolstered = 2;
+#ifdef _GAME
+		G_Sound(&g_entities[pm->ps->clientNum], CHAN_BODY, G_SoundIndex("sound/weapons/saber/saberoff.mp3"));
+#endif
+	}
+	else if (PM_IsGunner() == qtrue)
+	{
+		pm->ps->weapon = WP_MELEE;
+#ifdef _GAME
+		G_Sound(&g_entities[pm->ps->clientNum], CHAN_BODY, G_SoundIndex("sound/weapons/change.wav"));
+#endif
+	}
+}
+
+// The mantle keeps what he holds in his hand - it is over in a second. (With the hang's rule he stood on the crate
+// with his saber off; a gun came back by itself half way up and its clips played over the climb.) A swing ends.
+static void PM_LedgeMantleHands(void)
+{
+	pm->ps->weaponTime = 0;
+	pm->cmd.upmove = 0;
+	if (pm->ps->weapon == WP_SABER)
+	{
+		pm->ps->saberMove = pm->ps->saberHolstered ? LS_NONE : LS_READY;
+		pm->ps->saberBlocked = BLOCKED_NONE;
+	}
+}
+
+// The mantle (DH 2026-12-13): the top ahead is too low to hang from - his feet would be in the floor -, but more than
+// a step above his feet: he climbs straight onto it. The hands go on the top where he is, and the merc pull up takes
+// him up from there: the clip is entered at the frame its box is as high above the hang spot as his is now
+// (EV_LEDGE_MANTLE tells the cgame where), PM_LedgeMoveModern does the rest as after a hang. In the air only, pushing
+// forward, by the ledge grab's rules (PM_CheckGrab); not while the jump still takes him up - it may land on the top.
+static qboolean PM_CheckMantle(const vec3_t fwd)
+{
+	ledgeSpot_t ls;
+	trace_t tr;
+	vec3_t hang = { 0 }, spot = { 0 };
+	const float scale = PM_LedgeModelScale();
+	const float vert = PM_LedgeHangHeight();
+	int frames = 0;
+	const float* tab = BG_LedgePullTable(PM_LedgeClips(), BOTH_LEDGE_MERCPULL, &frames);
+	float up, q, dur;
+
+	if (!PM_LedgeMantleOn() || !tab || pm->cmd.forwardmove <= 0 || pm->ps->velocity[2] > LEDGE_MANTLE_RISE_MAX
+		|| !pm->animations || pm->animations[BOTH_LEDGE_MERCPULL].numFrames < 2)
+	{
+		return qfalse;
+	}
+	// a top from a step above his feet up to where he would hang with his feet on the floor
+	if (!PM_LedgeFind(pm->ps->origin, fwd, MINS_Z + LEDGE_MANTLE_MIN_TOP, vert, &ls))
+	{
+		return qfalse;
+	}
+	up = pm->ps->origin[2] - (ls.top - vert); // his box is this far above the hang spot
+	q = BG_LedgePullProgressAt(tab, frames, up / scale);
+	if (up < 0.0f || q >= 1.0f)
+	{
+		return qfalse;
+	}
+	// room: to the hang distance where he is, from there up, over the edge, and a floor to stand on
+	PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
+	VectorSet(spot, hang[0], hang[1], pm->ps->origin[2]);
+	PM_LedgeBoxTrace(&tr, pm->ps->origin, spot);
+	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, up))
+	{
+		return qfalse;
+	}
+
+	PM_LedgeMantleHands();
+	VectorClear(pm->ps->velocity);
+	PM_SetAnim(SETANIM_BOTH, BOTH_LEDGE_MERCPULL, SETANIM_FLAG_RESTART | SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	pm->ps->pm_flags |= PMF_STUCK_TO_WALL;
+	// the rest of the clip (PM_LedgeAnimProgress reads the progress off the timer)
+	dur = (pm->animations[pm->ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[pm->ps->legsAnim].frameLerp);
+	pm->ps->legsTimer = pm->ps->torsoTimer = (int)(dur * (1.0f - q) + 0.5f);
+	pm->ps->weaponTime = pm->ps->legsTimer;
+	PM_AddEventWithParm(EV_LEDGE_MANTLE, (int)(q * 255.0f + 0.5f)); // (and the grab's sound, as EV_JUMP)
+	return qtrue;
+}
+
 // modern ledge grab: grab the ledge the player is going at (see PM_LedgeMoveModern)
 static void PM_CheckGrabModern(void)
 {
@@ -9139,36 +9332,24 @@ static void PM_CheckGrabModern(void)
 			break;
 		}
 	}
+	if (i < numDirs)
+	{
+		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
+		PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
+		PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
+		if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, 0.0f))
+		{
+			i = numDirs;
+		}
+	}
 	if (i == numDirs)
 	{
-		return;
-	}
-	// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
-	PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
-	PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
-	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls))
-	{
+		// nothing to hang from: a lower top ahead is climbed straight onto (the mantle)
+		PM_CheckMantle(fwd);
 		return;
 	}
 
-	pm->ps->weaponTime = 0;
-	pm->ps->saberMove = 0;
-	pm->cmd.upmove = 0;
-	//We are clear to latch to the wall
-	if (pm->ps->weapon == WP_SABER && !pm->ps->saberHolstered)
-	{
-		pm->ps->saberHolstered = 2;
-#ifdef _GAME
-		G_Sound(&g_entities[pm->ps->clientNum], CHAN_BODY, G_SoundIndex("sound/weapons/saber/saberoff.mp3"));
-#endif
-	}
-	else if (PM_IsGunner() == qtrue)
-	{
-		pm->ps->weapon = WP_MELEE;
-#ifdef _GAME
-		G_Sound(&g_entities[pm->ps->clientNum], CHAN_BODY, G_SoundIndex("sound/weapons/change.wav"));
-#endif
-	}
+	PM_LedgeHandsFree();
 	// no snap and no turn here: PM_LedgeMoveModern takes him to the hang spot, facing the wall
 	VectorClear(pm->ps->velocity);
 	PM_GrabWallForJump(BOTH_LEDGE_GRAB);
@@ -12837,80 +13018,6 @@ static qboolean G_InDFA(const gentity_t* ent)
 PM_GroundTrace
 =============
 */
-// The edge of a crate (DH 2026-12-11: "ich kann immer noch auf den boxen neben denen stehen"). A figure is a square box 30
-// wide: with one unit of it over the edge of a crate it stood on the crate, its feet up to 15 units beside it in the air. As
-// in today's games (the perch radius of Unreal's character movement) one stands on a box only with the middle under his feet
-// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP. With only the rim of his box
-// on it, going towards its middle (by his keys, or still on his way there) he steps onto it, as today's games help one up onto
-// a ledge; else he slips off its edge, moved out from over it at PM_PERCH_SLIP, and falls down beside it. Only on the box of a
-// solid thing that is no figure and no brush model (a crate, a barrel); the world's ledges, lifts, doors and the heads of
-// figures are as ever. (As single player; pushed off with a speed of 60 instead, he hung at its height, driven back against
-// his keys, and flew on back as he fell - DH 2026-12-11: "Statt abzurutschen werde ich zurueck geschleudert".)
-#define PM_PERCH_HALF 4.0f
-#define PM_PERCH_DROP 4.0f
-#define PM_PERCH_SLIP 150.0f // (units / s: off a rim - 12 units at most - in under a tenth of a second)
-#define PM_PERCH_INWARD 20.0f // (units / s: on his way to its middle)
-
-static qboolean PM_OnThingEdge(const trace_t* ground)
-{
-	const bgEntity_t* thing = NULL;
-	trace_t feet = { 0 }, room = { 0 }, slip = { 0 };
-	vec3_t mins = { 0 }, maxs = { 0 }, down = { 0 }, away = { 0 }, off = { 0 }, wish = { 0 }, to = { 0 };
-	int i = 0;
-
-	if (ground->entityNum < 0 || ground->entityNum >= ENTITYNUM_WORLD || pm->maxs[0] <= PM_PERCH_HALF + 1.0f
-		|| pm_entSelf && pm_entSelf->s.NPC_class == CLASS_VEHICLE)
-	{
-		return qfalse;
-	}
-	thing = PM_BGEntForNum(ground->entityNum);
-	if (!thing || thing->s.eType == ET_PLAYER || thing->s.eType == ET_NPC || thing->s.eType == ET_BODY || !thing->s.solid
-		|| thing->s.solid == SOLID_BMODEL)
-	{
-		return qfalse;
-	}
-	VectorSet(mins, -PM_PERCH_HALF, -PM_PERCH_HALF, pm->mins[2]);
-	VectorSet(maxs, PM_PERCH_HALF, PM_PERCH_HALF, pm->maxs[2]);
-	VectorCopy(pm->ps->origin, down);
-	down[2] -= PM_PERCH_DROP;
-	pm->trace(&feet, pm->ps->origin, mins, maxs, down, pm->ps->clientNum, pm->tracemask);
-	if (feet.fraction < 1.0f || feet.startsolid || feet.allsolid)
-	{
-		return qfalse; // (something under the middle of his feet: the crate, or what stands beside it)
-	}
-	// off the edge, away from the crate's middle (its box is as wide as long round its origin: SOLID packing) - if there is
-	// room for him there (a crate close to a wall: he stands)
-	away[0] = pm->ps->origin[0] - thing->s.pos.trBase[0];
-	away[1] = pm->ps->origin[1] - thing->s.pos.trBase[1];
-	if (VectorNormalize(away) < 0.1f)
-	{
-		return qfalse;
-	}
-	VectorMA(pm->ps->origin, pm->maxs[0] - PM_PERCH_HALF + 1.0f, away, off);
-	pm->trace(&room, pm->ps->origin, pm->mins, pm->maxs, off, pm->ps->clientNum, pm->tracemask);
-	if (room.fraction < 1.0f || room.startsolid)
-	{
-		return qfalse;
-	}
-	// going towards its middle: he steps onto it
-	for (i = 0; i < 2; i++)
-	{
-		wish[i] = pml.forward[i] * pm->cmd.forwardmove + pml.right[i] * pm->cmd.rightmove;
-	}
-	if ((VectorNormalize(wish) > 0.0f && DotProduct(wish, away) < -0.3f) || DotProduct(pm->ps->velocity, away) < -PM_PERCH_INWARD)
-	{
-		return qfalse;
-	}
-	// else he slips off it: moved out from over it, his own speed as it was (so nothing throws him on when he falls)
-	VectorMA(pm->ps->origin, PM_PERCH_SLIP * pml.frametime, away, to);
-	pm->trace(&slip, pm->ps->origin, pm->mins, pm->maxs, to, pm->ps->clientNum, pm->tracemask);
-	if (!slip.startsolid && !slip.allsolid)
-	{
-		VectorCopy(slip.endpos, pm->ps->origin);
-	}
-	return qtrue;
-}
-
 static void PM_GroundTrace(void)
 {
 	vec3_t point = { 0 };
@@ -13005,15 +13112,6 @@ static void PM_GroundTrace(void)
 		{
 			Com_Printf("%i:steep\n", c_pmove);
 		}
-		pm->ps->groundEntityNum = ENTITYNUM_NONE;
-		pml.groundPlane = qtrue;
-		pml.walking = qfalse;
-		return;
-	}
-
-	// only the rim of his box on the edge of a crate: no ground, he slides off it (PM_OnThingEdge)
-	if (PM_OnThingEdge(&trace))
-	{
 		pm->ps->groundEntityNum = ENTITYNUM_NONE;
 		pml.groundPlane = qtrue;
 		pml.walking = qfalse;
@@ -18219,7 +18317,10 @@ void PM_BeginWeaponChange(const int weapon)
 	PM_AddEventWithParm(EV_CHANGE_WEAPON, weapon);
 	pm->ps->weaponstate = WEAPON_DROPPING;
 	pm->ps->weaponTime += 200;
-	PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
+	if (!PM_InLedgeMove(pm->ps->torsoAnim))
+	{// (SP: not over a ledge clip - a weapon changed while he hangs or climbs)
+		PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
+	}
 
 	BG_ClearRocketLock(pm->ps);
 }
@@ -19629,6 +19730,8 @@ static void PM_SPGunTorsoPoses(const int weapon, int* aim, int* rest)
 		return;
 	case WP_DISRUPTOR:
 	case WP_BOWCASTER:
+	case WP_STUN_BATON: // (SP: one case with the bowcaster. Without poses here nothing took the upper body back
+		// from a run / sprint clip when he stopped at a wall or walked on with walk + block held: the team, 2026-12-13)
 		*aim = TORSO_WEAPONREADY4;
 		*rest = TORSO_WEAPONIDLE3;
 		return;
@@ -19734,6 +19837,14 @@ static qboolean PM_SPGunAimAfterRoll(const int legsAnim, const int aim)
 	return PM_SPGunAimHolds(aim) && PM_RollingAnim(legsAnim) ? qtrue : qfalse;
 }
 
+// The stun baton has no aim mode in MP (PM_CanAimGun: PM_HandleGunnerAim sets no pose for it), so with walk + block
+// held its upper body follows SP's rules like everywhere else. Before, nothing set it there: PM_Footsteps left the
+// upper body to "the aim", and it kept the clip it played last - the sprint, over walking legs (the team, 2026-12-13).
+static qboolean PM_SPGunNoAimMode(const int weapon)
+{
+	return weapon == WP_STUN_BATON ? qtrue : qfalse;
+}
+
 // the torso pose SP plays for a player's gun over these legs (PM_SPGunTorsoPoses / PM_SPGunBusy), the legs anim where
 // SP's upper body plays the legs' clip, or -1: MP's own (no SP pose for the weapon, or moving with a grenade, where the
 // torso plays the legs anim as in SP)
@@ -19775,6 +19886,10 @@ static int PM_SPGunTorsoPoseFor(const int legsAnim)
 	{// SP (the blaster's group): with the walk key held the rifle is carried in TORSO_WEAPONIDLE3, not in the rest pose
 		return TORSO_WEAPONIDLE3;
 	}
+	if (PM_SPGunNoAimMode(pm->ps->weapon) && pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
+	{// SP (the stun baton, with walk + block held): TORSO_WEAPONIDLE4
+		return TORSO_WEAPONIDLE4;
+	}
 	return rest;
 }
 
@@ -19788,7 +19903,7 @@ static int PM_SPGunTorsoPose(void)
 static qboolean PM_SPGunTorsoOwnedFor(const int legsAnim)
 {
 	return !PM_IsRocketTrooper() && pm->ps->clientNum < MAX_CLIENTS && pm->ps->pm_type != PM_JETPACK
-		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK)
+		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK && !PM_SPGunNoAimMode(pm->ps->weapon))
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1)
 		&& !PM_MoveDualPistols() && PM_SPGunTorsoPoseFor(legsAnim) >= 0 ? qtrue : qfalse;
 }
