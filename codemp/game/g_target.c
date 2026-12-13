@@ -1773,18 +1773,19 @@ static qboolean G_MissionLoadoutFor(const int clientNum, char* buf, const int bu
 }
 
 // a free spot for a player at a spawn spot or around it, on the floor, that the spot can see (all the players come in
-// at the same place); qfalse if there is none
-static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center, vec3_t out)
+// at the same place); qfalse if there is none. rings: how far around (5: 192; 8: 384, its outer rings in 16 steps)
+static qboolean G_MissionFreeSpotRings(const gentity_t* ent, const vec3_t center, vec3_t out, const int rings)
 {
-	static const float radii[] = { 0.0f, 48.0f, 96.0f, 144.0f, 192.0f };
+	static const float radii[] = { 0.0f, 48.0f, 96.0f, 144.0f, 192.0f, 256.0f, 320.0f, 384.0f };
 	static const vec3_t mins = { -15.0f, -15.0f, DEFAULT_MINS_2 };
 	static const vec3_t maxs = { 15.0f, 15.0f, DEFAULT_MAXS_2 };
 
-	for (int r = 0; r < 5; r++)
+	for (int r = 0; r < rings && r < (int)ARRAY_LEN(radii); r++)
 	{
-		for (int k = 0; k < (r ? 8 : 1); k++)
+		const int steps = r ? r >= 5 ? 16 : 8 : 1;
+		for (int k = 0; k < steps; k++)
 		{
-			const float yaw = DEG2RAD(k * 45.0f + ent->s.number * 15.0f);
+			const float yaw = DEG2RAD(k * 360.0f / steps + ent->s.number * 15.0f);
 			vec3_t loc = { 0 }, eye = { 0 };
 			trace_t tr = { 0 };
 
@@ -1819,6 +1820,45 @@ static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center,
 	return qfalse;
 }
 
+static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center, vec3_t out)
+{
+	return G_MissionFreeSpotRings(ent, center, out, 5);
+}
+
+// the checkpoint (its target_autosave) a checkpoint spot was saved at: of the save's reached ones the nearest to it,
+// else the map's nearest target_autosave; qfalse if there is none
+static qboolean G_MissionCheckpointOrigin(const vec3_t spot, vec3_t out)
+{
+	float best = -1.0f;
+
+	if (mission_reachedLevel == level.startTime)
+	{
+		for (int i = 0; i < mission_numReached; i++)
+		{
+			const float d = Distance(mission_reached[i], spot);
+			if (best < 0.0f || d < best)
+			{
+				best = d;
+				VectorCopy(mission_reached[i], out);
+			}
+		}
+	}
+	if (best < 0.0f)
+	{
+		gentity_t* as = NULL;
+		while ((as = G_Find(as, FOFS(classname), "target_autosave")) != NULL)
+		{
+			const float d = Distance(as->s.origin, spot);
+			if (best < 0.0f || d < best)
+			{
+				best = d;
+				VectorCopy(as->s.origin, out);
+			}
+		}
+	}
+	return best >= 0.0f ? qtrue : qfalse;
+}
+
 // Missions: the spot a player who came along from the last map starts this map at (its spawn target), or NULL
 gentity_t* G_MissionSpawnPoint(const gentity_t* ent, vec3_t origin, vec3_t angles)
 {
@@ -1847,6 +1887,19 @@ gentity_t* G_MissionSpawnPoint(const gentity_t* ent, vec3_t origin, vec3_t angle
 				VectorSet(angles, 0, cpYaw, 0);
 				return cpSpot;
 			}
+			// DH 2026-12-12: no room there (the spot in a wall, the place full): at the checkpoint itself (its
+			// target_autosave) or around it, a little further; the map's start only as the very last - the map is as it
+			// was at the checkpoint (g_missionCheckpointState), its start may be far behind the players
+			vec3_t asOrigin = { 0 };
+			if (cpSpot && G_MissionCheckpointOrigin(cpOrigin, asOrigin) && G_MissionFreeSpotRings(ent, asOrigin, origin, 8))
+			{
+				Com_Printf("Missions: no room at the checkpoint spot %s, %s comes back at its checkpoint %s\n",
+					vtos(cpOrigin), ent->client->pers.netname, vtos(asOrigin));
+				VectorSet(angles, 0, cpYaw, 0);
+				return cpSpot;
+			}
+			Com_Printf(S_COLOR_YELLOW "Missions: no room for %s" S_COLOR_YELLOW " at the checkpoint %s nor around it: "
+				"the map's start\n", ent->client->pers.netname, vtos(cpOrigin));
 		}
 	}
 
