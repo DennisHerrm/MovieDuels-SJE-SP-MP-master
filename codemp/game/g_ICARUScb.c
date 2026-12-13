@@ -67,6 +67,7 @@ qboolean G_IsMission(void);
 void G_MissionPlayerMoved(const gentity_t* ent); // a script moved a player: the others may have to come along
 qboolean G_MissionCutsceneKeepsSpot(const gentity_t* ent, const vec3_t origin, const vec3_t angles); // (co-op, below)
 qboolean G_MissionCutsceneMutesVoice(const gentity_t* ent, const char* sound); // (co-op, below)
+static void G_MissionSkipGhost(gentity_t* ent); // (a skip script's movers, below)
 
 void ToggleNPCWinterGear(gentity_t* ent);
 void GCam_Enable(void);
@@ -1698,6 +1699,8 @@ void Q3_Play(const int taskID, const int entID, const char* type, const char* na
 			VectorCopy(ent->r.currentOrigin, ent->pos1);
 			VectorCopy(ent->r.currentAngles, ent->pos2);
 			trap->LinkEntity((sharedEntity_t*)ent);
+
+			G_MissionSkipGhost(ent); // (Missions: a skip script's falling blocks go through the players, below)
 		}
 	}
 }
@@ -11236,13 +11239,17 @@ static gentity_t* G_MissionCutscenePlayer(void)
 	return NULL;
 }
 
-// the last skip script that was run (G_MissionSkipRunning): on which entity, on which map start, when
+// the last skip script that was run (G_MissionSkipRunning): on which entity, on which map start, when; and whether what
+// the scripts do right now is its doing - it is being started (its first commands and those of its affect blocks run at
+// once), or its entity runs its scripts (G_MissionMaintainScripts)
 static int mission_skip_ent = -1, mission_skip_level = -1, mission_skip_start;
+static qboolean mission_skip_starting, mission_skip_updating;
 
 // run a skip script on ent: its name as scripts give it ("t3_stamp/intro_skip"), with the script folder in front as
 // target_scriptrunner does (ICARUS_RunScript takes the file's path as it is)
 static void G_MissionRunScript(gentity_t* ent, const char* name)
 {
+	mission_skip_starting = qtrue;
 	if (!Q_stricmpn(name, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
 	{
 		trap->ICARUS_RunScript((sharedEntity_t*)ent, name);
@@ -11251,6 +11258,7 @@ static void G_MissionRunScript(gentity_t* ent, const char* name)
 	{
 		trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, name));
 	}
+	mission_skip_starting = qfalse;
 	mission_skip_ent = ent->s.number;
 	mission_skip_level = level.startTime;
 	mission_skip_start = level.time;
@@ -11272,6 +11280,123 @@ qboolean G_MissionSkipRunning(void)
 	}
 	return qtrue;
 }
+
+// g_main.c, every client's scripts each frame: while they hold the running skip script, what they do is its doing
+void G_MissionMaintainScripts(const gentity_t* ent)
+{
+	mission_skip_updating = ent->s.number == mission_skip_ent && G_MissionSkipRunning() ? qtrue : qfalse;
+	trap->ICARUS_MaintainTaskManager(ent->s.number);
+	mission_skip_updating = qfalse;
+}
+
+/*
+-------------------------
+Missions: the movers of a skip script go through the players (2026-12-13, DH: the skip scripts in real time)
+
+SP plays a skip at timescale 100, behind a black screen, with its player held at the camera: what it moves is where it
+ends before he can move again. Here a ROFF the skip plays on a mover runs in real time, among players who can walk - in
+co-op the cutscenes play out unseen, and a replayed map runs its first cutscene's skip without a camera: taspir2's
+intro_skip drops seventeen ceiling blocks into the room the players start in (they fall 2 s and slide on up to 6 s,
+block_d lands 100 units in front of the start), artus_detention's intro_skipmp drops the tram bridge in front of them
+(12.5 s). Such a mover pushes a player it meets, or is held up by him and then jumps on to its next ROFF spot - into him.
+So it goes through bodies (contents 0) while its ROFF runs, and is solid again once it has stopped and nobody stands in
+it (G_MissionSkipThink). Not an NPC or a player moved by a ROFF.
+-------------------------
+*/
+extern gentity_t* G_TestEntityPosition(const gentity_t* ent);
+static qboolean mission_ghost[MAX_GENTITIES]; // goes through bodies for now
+static int mission_ghost_contents[MAX_GENTITIES]; // ... and what it was solid to before
+static int mission_ghost_level = -1, mission_ghosts;
+
+// Q3_Play, a ROFF that has started on ent
+static void G_MissionSkipGhost(gentity_t* ent)
+{
+	const int n = ent->s.number;
+
+	if (!G_IsMission() || !(mission_skip_starting || mission_skip_updating) || ent->client || n < MAX_CLIENTS
+		|| n >= MAX_GENTITIES || !ent->r.contents)
+	{
+		return;
+	}
+	if (mission_ghost_level != level.startTime)
+	{
+		memset(mission_ghost, 0, sizeof mission_ghost); // (a new map: none of the last one's)
+		mission_ghost_level = level.startTime;
+	}
+	mission_ghost[n] = qtrue;
+	mission_ghost_contents[n] = ent->r.contents;
+	mission_ghosts = 1;
+	ent->r.contents = 0;
+	if (developer.integer)
+	{
+		Com_Printf("Missions: %s (%s) goes through the players while the skip moves it\n", ent->classname,
+			ent->targetname ? ent->targetname : "");
+	}
+}
+
+// solid again where it stands, unless that would shut somebody in (then not yet)
+static qboolean G_MissionGhostSolid(gentity_t* ent)
+{
+	static int touch[MAX_GENTITIES];
+	const int contents = mission_ghost_contents[ent->s.number];
+	const int num = trap->EntitiesInBox(ent->r.absmin, ent->r.absmax, touch, MAX_GENTITIES);
+
+	for (int k = 0; k < num; k++)
+	{
+		const gentity_t* other = &g_entities[touch[k]];
+		if (other == ent || !other->inuse || !other->client || other->health <= 0)
+		{
+			continue;
+		}
+		ent->r.contents = 0;
+		const qboolean stuckBefore = G_TestEntityPosition(other) ? qtrue : qfalse; // (in something else already)
+		ent->r.contents = contents;
+		const qboolean stuck = G_TestEntityPosition(other) ? qtrue : qfalse;
+		ent->r.contents = 0;
+		if (stuck && !stuckBefore)
+		{
+			return qfalse;
+		}
+	}
+	ent->r.contents = contents;
+	return qtrue;
+}
+
+// every frame (g_main.c)
+void G_MissionSkipThink(void)
+{
+	if (!mission_ghosts || mission_ghost_level != level.startTime)
+	{
+		return;
+	}
+	mission_ghosts = 0;
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		if (!mission_ghost[i])
+		{
+			continue;
+		}
+		if (!ent->inuse || ent->r.contents || ent->think == G_FreeEntity || ent->r.svFlags & SVF_NOCLIENT)
+		{
+			// (gone, broken - a func_breakable "used" goes 50 ms later -, made solid or switched off by another; not
+			// takedamage: taspir2's blocks are spawnflags 1, unbreakable by damage, from the start)
+			mission_ghost[i] = qfalse;
+			continue;
+		}
+		if (ent->next_roff_time || !G_MissionGhostSolid(ent))
+		{
+			mission_ghosts = 1; // (still moving, or somebody stands in it)
+			continue;
+		}
+		mission_ghost[i] = qfalse;
+		if (developer.integer)
+		{
+			Com_Printf("Missions: %s (%s) has stopped, solid again\n", ent->classname, ent->targetname ? ent->targetname : "");
+		}
+	}
+}
+
 // the skip of the running cutscene: run every player think while it is on (the first one after the camera's start)
 void G_MissionCutsceneSkip(void)
 {
@@ -11593,7 +11718,8 @@ void G_MissionCutsceneMessage(const int entID)
 Missions: a map's first cutscene plays once per mission (DH 2026-11-03; 2026-11-19, DH: also when the players watch
 the cutscenes, g_missionCutscenes 1 - killed two minutes into artus_mine, the map restarted with its intro again)
 
-The script that started a map's first cutscene (the one its camera's entity runs: G_MissionScriptRunOn) and that
+The script that started a map's first cutscene (the one its camera's entity runs: G_MissionScriptRunOn; 2026-12-13:
+the map's intro from mission_intros.dat if that has started within MISSION_INTRO_WINDOW - G_MissionIntroStarted) and that
 cutscene's skip script are kept in g_missionCutsceneSeen ("<map> <script> <skip script>") and in the checkpoint save
 (g_target.c). When the mission goes back to a checkpoint or restarts the map (mission failed, team down, a saved mission
 continued: g_target.c sets g_missionReplay), that script does not run again (g_target.c scriptrunner_run, NPC_utils.c
@@ -11611,6 +11737,7 @@ static vec3_t mission_replay_spot;
 static int mission_gather_time; // (below)
 static gentity_t* G_MissionLead(void);
 static void G_MissionIntroLevelStart(void); // (below: the map's intro, g_missionSkipIntro)
+static qboolean G_MissionIntroStarted(char* script, char* skip, int size); // (below: a watched intro)
 
 static qboolean mission_replay_start; // g_missionReplay as this map start found it (mission_replay: only with a first cutscene on record)
 
@@ -11658,14 +11785,19 @@ void G_MissionCutsceneNoteFirst(const int entID)
 	mission_first_level = level.startTime;
 	trap->Cvar_VariableStringBuffer(MISSION_SEEN_CVAR, seen, sizeof seen);
 	const char* run = G_MissionScriptRunOn(entID);
-	if (seen[0] || !run[0])
+	char introSkip[MAX_QPATH] = { 0 };
+	const qboolean intro = G_MissionIntroStarted(key, introSkip, sizeof key); // (the map's intro, when it is watched)
+	if (seen[0] || (!run[0] && !intro))
 	{
 		return; // (noted before, or not started by a script we can stop)
 	}
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	G_MissionScriptKey(run, key, sizeof key);
+	if (!intro)
+	{
+		G_MissionScriptKey(run, key, sizeof key);
+	}
 	trap->Cvar_Set(MISSION_SEEN_CVAR, va("%s %s %s", mapname, key,
-		cinematicSkipScript[0] && !strchr(cinematicSkipScript, ' ') ? cinematicSkipScript : "-"));
+		cinematicSkipScript[0] && !strchr(cinematicSkipScript, ' ') ? cinematicSkipScript : introSkip[0] ? introSkip : "-"));
 	if (trap->Cvar_VariableIntegerValue("developer"))
 	{
 		Com_Printf("Missions: first cutscene of %s is %s, it won't run again in this mission\n", mapname, key);
@@ -11703,10 +11835,30 @@ static int mission_intro_firstPlayer; // level.time of the first player think, 0
 static qboolean mission_intro_cameraChecked; // the runtime check had its one camera
 static int mission_intro_stopEnt = -1; // the entity whose intro script is stopped at the next player think
 static char mission_intro_stopSkip[MAX_QPATH]; // and the skip to run then ("" = it already ran)
+// (2026-12-13) the file is read in a solo game too, where the intros are watched: only a map start that skips them
+// blocks them; one that is watched is the map's first cutscene (G_MissionCutsceneNoteFirst - taspir2's camera comes on
+// on the player, whose last script was light_arm, the arm in the room, not weapons3, the intro: a checkpoint replay held
+// the arm back and showed the intro once more after its skip)
+static qboolean mission_intro_skipping; // the map start skips its intros
+static int mission_intro_ran = -1, mission_intro_ranTime; // the watched intro that has started, and when
 
 static qboolean G_MissionSkipIntro(void)
 {
 	return G_MissionSkipsCutscenes() && g_missionSkipIntro.integer ? qtrue : qfalse;
+}
+
+// the watched intro a camera that comes on now belongs to (G_MissionCutsceneNoteFirst): its script and its skip from
+// the file ("" = none)
+static qboolean G_MissionIntroStarted(char* script, char* skip, const int size)
+{
+	if (mission_intro_ran < 0 || mission_intro_ran >= mission_intro_count || level.time < mission_intro_ranTime
+		|| level.time - mission_intro_ranTime > MISSION_INTRO_WINDOW)
+	{
+		return qfalse;
+	}
+	Q_strncpyz(script, mission_intro_script[mission_intro_ran], size);
+	Q_strncpyz(skip, mission_intro_skip[mission_intro_ran], size);
+	return qtrue;
 }
 
 // the line of a script in mission_cutscenes.dat, to everyone
@@ -11765,9 +11917,11 @@ static void G_MissionIntroLevelStart(void)
 	mission_intro_cameraChecked = qfalse;
 	mission_intro_stopEnt = -1;
 	mission_intro_stopSkip[0] = 0;
-	if (!G_MissionSkipIntro())
+	mission_intro_ran = -1;
+	mission_intro_skipping = G_MissionSkipIntro();
+	if (!G_IsMission())
 	{
-		return;
+		return; // (a watched intro is read too: which script it is, G_MissionCutsceneNoteFirst)
 	}
 
 	const int len = trap->FS_Open(MISSION_INTROS_FILE, &f, FS_READ);
@@ -11814,7 +11968,7 @@ static qboolean G_MissionIntroBlocksScript(const char* script)
 {
 	char key[MAX_QPATH] = { 0 };
 
-	if (!G_MissionSkipIntro() || !mission_intro_count || !script || !script[0])
+	if (!mission_intro_count || !script || !script[0])
 	{
 		return qfalse;
 	}
@@ -11824,6 +11978,12 @@ static qboolean G_MissionIntroBlocksScript(const char* script)
 		if (Q_stricmp(key, mission_intro_script[i]))
 		{
 			continue;
+		}
+		if (!mission_intro_skipping || !G_MissionSkipIntro())
+		{
+			mission_intro_ran = i; // (watched: it runs, G_MissionCutsceneNoteFirst)
+			mission_intro_ranTime = level.time;
+			return qfalse;
 		}
 		if (mission_intro_numPending < MISSION_INTRO_MAX)
 		{
@@ -11857,7 +12017,7 @@ void G_MissionIntroCamera(const int entID)
 	const char* run = G_MissionScriptRunOn(entID);
 	G_MissionScriptKey(run, key, sizeof key);
 	mission_intro_stopSkip[0] = 0;
-	for (int i = 0; i < mission_intro_count; i++)
+	for (int i = 0; i < (mission_intro_skipping ? mission_intro_count : 0); i++) // (a watched map start's: not its own)
 	{
 		if (run[0] && !Q_stricmp(key, mission_intro_script[i]) && mission_intro_skip[i][0])
 		{
