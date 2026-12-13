@@ -18765,7 +18765,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 {
 	extern cvar_t* g_ledgeGrabModern;
 	extern qboolean BG_LedgePullAnim(int anim);
-	extern void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
+	extern void BG_LedgeClimbDrawOffset(const animation_t* animations, int anim, float q, float scale, float* up, float* fwd);
 	const gentity_t* gent = cent->gent;
 	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
 	int first = 0, last = 0;
@@ -18773,6 +18773,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 
 	if (!g_ledgeGrabModern || !g_ledgeGrabModern->integer || !gent || !gent->client || gent->rootBone < 0
 		|| gent->playerModel < 0 || !BG_LedgePullAnim(gent->client->ps.legsAnim)
+		|| !ValidAnimFileIndex(gent->client->clientInfo.animFileIndex)
 		|| !gi.G2API_GetBoneAnimIndex(&const_cast<gentity_t*>(gent)->ghoul2[gent->playerModel], gent->rootBone, cg.time,
 			&frame, &first, &last, nullptr, nullptr, cgs.model_draw)
 		|| last - first < 2)
@@ -18781,8 +18782,8 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 	}
 	const float scale = gent->s.modelScale[2] > 0.0f && gent->s.modelScale[2] != 1.0f
 		? Com_Clamp(0.1f, 4.0f, gent->s.modelScale[2]) : 1.0f;
-	BG_LedgeClimbDrawOffset(gent->client->ps.legsAnim, Com_Clamp(0.0f, 1.0f, (frame - first) / (last - first - 1)), scale,
-		&up, &fwd);
+	BG_LedgeClimbDrawOffset(level.knownAnimFileSets[gent->client->clientInfo.animFileIndex].animations,
+		gent->client->ps.legsAnim, Com_Clamp(0.0f, 1.0f, (frame - first) / (last - first - 1)), scale, &up, &fwd);
 	VectorSet(yaw_angles, 0, yaw, 0);
 	AngleVectors(yaw_angles, dir, nullptr, nullptr);
 	VectorMA(origin, fwd, dir, origin);

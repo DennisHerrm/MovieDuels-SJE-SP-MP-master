@@ -2240,7 +2240,7 @@ qboolean PM_InReboundHold(int anim);
 qboolean PM_InReboundRelease(int anim);
 qboolean PM_InLedgeMove(int anim);
 qboolean BG_LedgePullAnim(int anim); // modern ledge grab (g_ledgeGrabModern): a pull up with its own root motion
-void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
+void BG_LedgeClimbDrawOffset(const animation_t* animations, int anim, float q, float scale, float* up, float* fwd);
 qboolean In_LedgeIdle(int anim);
 qboolean PM_InBackFlip(int anim);
 qboolean BG_DirectFlippingAnim(int anim);

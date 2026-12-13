@@ -24356,6 +24356,7 @@ static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 {
 	const int legs_anim = cent->currentState.legsAnim;
+	const animation_t* anims;
 	const animation_t* anim;
 	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
 	vec3_t yaw_angles = { 0 }, dir = { 0 };
@@ -24365,13 +24366,14 @@ static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 	{
 		return;
 	}
-	anim = &CG_EntAnims(cent)[legs_anim];
+	anims = CG_EntAnims(cent);
+	anim = &anims[legs_anim];
 	if (anim->numFrames < 2
 		|| !trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &frame, cgs.game_models, 0))
 	{
 		return;
 	}
-	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
+	BG_LedgeClimbDrawOffset(anims, legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
 		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
 		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
 	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
