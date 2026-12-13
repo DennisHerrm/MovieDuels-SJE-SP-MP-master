@@ -6499,7 +6499,9 @@ void CG_MDWheel_Up_f()
 }
 
 // "md_wheel_menu [force]": the old wheel menus' binds ("uimenu ingameweaponwheelMenu" / "uimenu ingameforcewheelMenu",
-// the only ones the Controls menu can set) run this from the menus' onOpen.
+// the only ones the Controls menu can set) run this from the menus' onOpen. Held: the engine (cl_keys.cpp
+// CL_IsMDWheelBind) runs "-md_wheel" when that key is let go (DH 2026-12-11); an older engine doesn't, there a second
+// press takes the pick
 void CG_MDWheel_Menu_f()
 {
 	cgi_UI_MenuCloseAll(); // the UI lets go of the keys (and the pause) on the next key event

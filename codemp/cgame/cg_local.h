@@ -2206,7 +2206,7 @@ void CG_KeyEvent(int key, qboolean down);
 void CG_MouseEvent(int x, int y);
 void CG_MDWheel_Down_f(void);				// +md_wheel / -md_wheel: held, the pick on letting go (as SP)
 void CG_MDWheel_Up_f(void);
-void CG_MDWheel_ForceDown_f(void);			// +md_forcewheel / -md_forcewheel and md_wheel_open: toggles
+void CG_MDWheel_ForceDown_f(void);			// +md_forcewheel / -md_forcewheel and md_wheel_open: held too
 void CG_MDWheel_ForceUp_f(void);
 void CG_MDWheel_Open_f(void);
 void CG_MDWheel_Frame(void);				// every frame before SetUserCmdValue (cg_view.c)

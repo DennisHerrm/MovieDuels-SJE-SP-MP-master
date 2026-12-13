@@ -1273,6 +1273,31 @@ static qboolean CL_BindUICommand(const char* cmd)
 
 /*
 ===================
+CL_IsMDWheelBind
+
+MD's wheel menu binds ("uimenu ingameweaponwheelMenu" / "uimenu ingameforcewheelMenu", the only wheel binds the Controls
+menu can set) open the radial wheel (cgame "md_wheel_menu", run by those menus' onOpen). It stays open only while the
+key is held (DH 2026-12-11): the key's auto-repeat doesn't run the bind again, letting go of the key takes the pick as
+"-md_wheel" does
+===================
+*/
+static qboolean CL_IsMDWheelBind(const char* cmd)
+{
+	char name[64];
+	Q_strncpyz(name, cmd, sizeof(name));
+	for (size_t n = strlen(name); n > 0 && isspace(static_cast<unsigned char>(name[n - 1])); n--)
+		name[n - 1] = '\0';
+	return !Q_stricmp(name, "uimenu ingameweaponwheelMenu") || !Q_stricmp(name, "uimenu ingameforcewheelMenu")
+		? qtrue : qfalse;
+}
+
+// the key holding the wheel open (-1 none), until it's really let go. The wheel's menu changes the key catcher twice
+// (open, and md_wheel_menu closing it again): each time Key_ClearStates sends a made-up key-up (time 0) and forgets the key
+// is down, so its next auto-repeat looked like a new press (md_wheel_menu again: the wheel shut while still held)
+static int cl_mdWheelKey = -1;
+
+/*
+===================
 CL_ParseBinding
 
 Execute the commands in the bind string
@@ -1281,6 +1306,9 @@ Execute the commands in the bind string
 void CL_ParseBinding(const int key, const qboolean down, const unsigned time)
 {
 	char buf[MAX_STRING_CHARS]{}, * p = buf;
+
+	if (!down && time != 0 && key == cl_mdWheelKey)
+		cl_mdWheelKey = -1; // the wheel key really let go (even where its "-md_wheel" doesn't run below)
 
 	if (cls.state == CA_DISCONNECTED && Key_GetCatcher() == 0)
 		return;
@@ -1317,11 +1345,20 @@ void CL_ParseBinding(const int key, const qboolean down, const unsigned time)
 		else if (down)
 		{
 			// normal commands only execute on key press
-			if (allCommands || CL_BindUICommand(p))
+			const qboolean wheelBind = CL_IsMDWheelBind(p);
+			if ((allCommands || CL_BindUICommand(p))
+				&& !(wheelBind && (kg.keys[keynames[key].upper].repeats > 1 || key == cl_mdWheelKey)))
 			{
+				if (wheelBind)
+					cl_mdWheelKey = key;
 				Cbuf_AddText(p);
 				Cbuf_AddText("\n");
 			}
+		}
+		else if (allowUpCmds && CL_IsMDWheelBind(p) && time != 0)
+		{
+			// really let go (Key_ClearStates' made-up key-ups have time 0, a real one the event's time)
+			Cbuf_AddText("-md_wheel\n");
 		}
 		if (!end)
 			break;
