@@ -210,7 +210,7 @@ XCVAR_DEF(g_teamAutoJoin, "0", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_teamForceBalance, "0", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_thingMapModels, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: the crates and barrels a map puts down as misc_model_static are things too (grasped, pushed or pulled they become entities: g_things.c); 0 = they stay where the map has them
 XCVAR_DEF(g_thingMaxSize, "96", NULL, CVAR_ARCHIVE, qfalse) // g_thingProps: no model wider, deeper or higher than this is taken
-XCVAR_DEF(g_thingPhysics, "1", NULL, CVAR_ARCHIVE, qfalse) // Force Grasp / Grip lift what lies or stands in a map; it falls, rests and stacks (g_things.c); 2 = as rigid bodies that tip over and roll (Jolt); 0 = as before
+XCVAR_DEF(g_thingPhysics, "2", NULL, CVAR_ARCHIVE, qfalse) // Force Grasp / Grip lift what lies or stands in a map; 2 (the default, DH 2026-12-12: "standard") = as rigid bodies that tip over and roll (Jolt; a map it cannot read has those of 1); 1 = they fall, rest and stack (g_things.c); 0 = as before
 XCVAR_DEF(g_thingProps, "1", NULL, CVAR_ARCHIVE, qfalse) // the small solid models of a map are things too: 1 = by the model's name (crate, barrel, chair ...), 2 = every one, 0 = none
 XCVAR_DEF(g_thingRagFall, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC a heavy thing knocks down falls as a ragdoll and gets up again (g_combat.c); 0 = his knockdown animation
 XCVAR_DEF(g_joltRag, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC's body that falls as a ragdoll is one of the server's physics - crates meet and bury its limbs, the clients draw it as it lies there (g_ragphys.c); 0 = each client's own ragdoll, as before

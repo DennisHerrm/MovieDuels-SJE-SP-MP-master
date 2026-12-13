@@ -134,7 +134,9 @@ static void Thing_Cvars()
 {
 	if (!g_thingPhysics)
 	{
-		g_thingPhysics = gi.cvar("g_thingPhysics", "1", CVAR_ARCHIVE);
+		// 2 = Jolt by default (DH 2026-12-12: "Soll g_thingPhysics standardmaessig auf 2 (Jolt) stehen? standard"); a map the
+		// physics cannot read keeps the things of 1 (Jolt_On)
+		g_thingPhysics = gi.cvar("g_thingPhysics", "2", CVAR_ARCHIVE);
 		g_thingProps = gi.cvar("g_thingProps", "1", CVAR_ARCHIVE);
 		g_thingMaxSize = gi.cvar("g_thingMaxSize", "96", CVAR_ARCHIVE);
 		// the crates and barrels the map draws by itself (misc_model_static) become things when one takes them (g_thingPhysics
