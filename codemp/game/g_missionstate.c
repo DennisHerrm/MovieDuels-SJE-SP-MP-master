@@ -1391,6 +1391,15 @@ static qboolean MS_BehaviorKept(const int bs)
 	}
 }
 
+// begun as BS_CINEMATIC only by its spawner's CINEMATIC flag (32, SFB_CINEMATIC: NPC_SetMiscDefaultData), no script of
+// its own, none running on it: the script that let it go ran before the checkpoint (t3_stamp: the intro's "beast"
+// BS_DEFAULT); without its behaviour of then it stands there for good (DH 2026-12-12)
+static qboolean MS_CinematicByFlag(const gentity_t* ent, const int hpThen)
+{
+	return hpThen > 0 && ent->NPC->behaviorState == BS_CINEMATIC && (ent->spawnflags & 32)
+		&& !VALIDSTRING(ent->behaviorSet[BSET_SPAWN]) && !trap->ICARUS_IsRunning(ent->s.number) ? qtrue : qfalse;
+}
+
 // each NPC of the state from its spawner, where it stood (MS_RECREATE_TIME); the spent spawners go then
 static void MS_Recreate(void)
 {
@@ -1497,7 +1506,8 @@ static void MS_Recreate(void)
 // an NPC back, once it has begun (NPC_Begin): its state of then. Only once, right after its NPC_Begin: what scripts do
 // with it from then on stays (a fight the map's scripts start - kejim_post: the guards back attack, "anger_shuttle"
 // sends Jan along; set back to her crouching of then she did not fire). Its behaviour only from one an NPC has
-// without a script (MS_BehaviorKept): one a script steers (cinematic, a walk to a goal) is left alone.
+// without a script (MS_BehaviorKept): one a script steers (cinematic, a walk to a goal) is left alone - not one only its
+// spawner's CINEMATIC flag made cinematic (MS_CinematicByFlag).
 static void MS_FixNPC(gentity_t* ent, const msNpc_t* n)
 {
 	if (n->hp > 0)
@@ -1521,7 +1531,7 @@ static void MS_FixNPC(gentity_t* ent, const msNpc_t* n)
 	ent->flags = (ent->flags & ~MS_NPC_FLAGS) | (n->fl & MS_NPC_FLAGS);
 	ent->NPC->scriptFlags = n->scf;
 	if (ent->client->NPC_class != CLASS_VEHICLE && MS_BehaviorKept(n->bs) && MS_BehaviorKept(n->dbs)
-		&& MS_BehaviorKept(ent->NPC->behaviorState))
+		&& (MS_BehaviorKept(ent->NPC->behaviorState) || MS_CinematicByFlag(ent, n->hp)))
 	{
 		gentity_t* leader = n->lp ? MS_NearestPlayer(ent->r.currentOrigin) : NULL;
 		if ((n->bs != BS_FOLLOW_LEADER && n->dbs != BS_FOLLOW_LEADER) || leader)
