@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /// /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////// ///
 
 #include "g_local.h"
+#include "g_things.h"
 #include "w_saber.h"
 #include "qcommon/q_shared.h"
 #include "bg_vehicles.h"
@@ -1514,6 +1515,14 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 	{
 		extern void G_LimbBlast(const vec3_t origin, float radius, float strength); // g_combat.c (g_limbPhysics)
 		G_LimbBlast(trace->endpos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
+	}
+	// The same for the things of the physics world (the team 2026-12-13: they did not react to a hit): a shot knocks
+	// the thing it lands on. (An explosive one throws it with its splash, G_ThingBlast.)
+	if (ent->damage > 0 && !ent->splashDamage && ent->s.weapon != WP_SABER)
+	{
+		vec3_t shot_dir = { 0 };
+		BG_EvaluateTrajectoryDelta(&ent->s.pos, level.time, shot_dir);
+		G_ThingShot(other, trace->endpos, trace->plane.normal, shot_dir, (float)ent->damage);
 	}
 	//
 	// Impact damage (direct hit)

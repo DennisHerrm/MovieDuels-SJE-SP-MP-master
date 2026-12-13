@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /// /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////// ///
 
 #include "g_local.h"
+#include "g_things.h"
 #include "g_functions.h"
 #include "wp_saber.h"
 #include "bg_local.h"
@@ -2078,6 +2079,14 @@ void G_MissileImpacted(gentity_t* ent, gentity_t* other, vec3_t impact_pos, vec3
 	if (ent->damage > 0 && !ent->splashDamage)
 	{
 		G_LimbBlast(impact_pos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
+	}
+	// The same for the things of the physics world (the team 2026-12-13: they did not react to a hit): a shot knocks
+	// the thing it lands on. (An explosive one throws it with its splash, G_ThingBlast.)
+	if (ent->damage > 0 && !ent->splashDamage && ent->s.weapon != WP_SABER)
+	{
+		vec3_t shot_dir = {};
+		EvaluateTrajectoryDelta(&ent->s.pos, level.time, shot_dir);
+		G_ThingShot(other, impact_pos, normal, shot_dir, static_cast<float>(ent->damage));
 	}
 	const qboolean otherValid = (other != NULL) ? qtrue : qfalse;
 
