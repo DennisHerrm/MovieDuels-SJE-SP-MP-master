@@ -27757,7 +27757,14 @@ static void Pmove_Internal(pmove_t* pmove)
 
 int G_MinGetUpTime(playerState_t* ps)
 {
+#ifdef _GAME
+	// (his own entity and state, not pmove's: this is asked outside a move too - G_RagFallKnocked, g_combat.c -, where
+	// 'pm' and 'pm_entSelf' are the last move's: another's, or gone. 2026-12-13: the dedicated server crashed here in
+	// a mission, reading through a null 'pm->ps', when a shot stormtrooper was knocked down.)
+	const bgEntity_t* pEnt = (const bgEntity_t*)&g_entities[ps->clientNum];
+#else
 	const bgEntity_t* pEnt = pm_entSelf;
+#endif
 	const int npcget_up_time = NPC_KNOCKDOWN_HOLD_EXTRA_TIME;
 
 	if (ps->legsAnim == BOTH_PLAYER_PA_3_FLY
@@ -27784,9 +27791,9 @@ int G_MinGetUpTime(playerState_t* ps)
 	}
 
 #ifdef _GAME
-	if (g_entities[pm->ps->clientNum].r.svFlags & SVF_BOT)
+	if (g_entities[ps->clientNum].r.svFlags & SVF_BOT)
 	{
-		if (pm->ps->weapon == WP_SABER) //saber out
+		if (ps->weapon == WP_SABER) //saber out
 		{
 			const int jedi_bot_get_up_time = BOT_KNOCKDOWN_HOLD_EXTRA_TIME;
 			return jedi_bot_get_up_time + 400;
