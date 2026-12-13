@@ -2026,6 +2026,9 @@ typedef struct cg_staticmodel_s {
 	matrix3_t		axes;
 	float			radius;
 	float			zoffset;
+	qboolean		hidden; // a crate the server made a thing of: the entity is drawn instead (CS_MAP_STATICS)
+	int				hideFor; // ... from when that entity (its number + 1; 0: none) is drawn - hidden at once, none of the two
+	int				hideBy; // was drawn till a snapshot brought the entity, it blinked out; or by this time at the latest
 } cg_staticmodel_t;
 
 // The client game static (cgs) structure hold everything
@@ -2494,6 +2497,17 @@ qboolean	CG_SpawnInt(const char* key, const char* default_string, int* out);
 qboolean	CG_SpawnBoolean(const char* key, const char* default_string, qboolean* out);
 qboolean	CG_SpawnVector(const char* key, const char* default_string, float* out);
 void		CG_ParseEntitiesFromString(void);
+// the map's crates the server made things of (CS_MAP_STATICS): out of this client's collision and drawing; back at the end
+void		CG_MapStaticsUpdate(void);
+// the map's big crates of brushes (cg_mapcrates.c, CS_MAP_CRATES): drawn as models, their surfaces hidden
+void		CG_CratesBeforeWorld(void);
+void		CG_CratesAfterWorld(void);
+void		CG_MapCratesUpdate(void);
+void		CG_MapCratesRestore(void);
+void		CG_DrawCrates(void);
+void		CG_MapStaticsRestore(void);
+// a model the server draws closed (shared/game/md_closedmodel.h): made from the map's one before the renderer reads it
+void		CG_ClosedModelMake(const char* name);
 
 //
 // cg_scoreboard.c

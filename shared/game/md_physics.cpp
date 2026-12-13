@@ -254,6 +254,7 @@ namespace
 	struct BspBrush
 	{
 		int firstSide, numSides, contents;
+		bool clip; // its shader is one of the map compiler's clip shaders (textures/system/...clip...): it is seen nowhere
 	};
 	struct BspModel
 	{
@@ -294,6 +295,19 @@ namespace
 	std::vector<BspModel> s_models;
 	std::vector<BspPatch> s_patches; // the solid ones
 	int s_solidContents = 0;
+	// the map's own things to be moved one day (MDP_MapApartPoints): each point's clip brushes, kept apart from the world
+	struct Apart
+	{
+		std::vector<int> brushes;
+		float mins[3], maxs[3]; // (units)
+	};
+	constexpr float APART_MOST = 160.0f; // units: a clip brush bigger than this on any side is part of the room, not a thing's
+	constexpr float APART_THIN = 16.0f; // units: a clip brush against a thing's own one, no thicker than this, is a part of it
+	std::vector<float> s_apartPending; // x y z of each point, for the next MDP_LoadMap
+	std::vector<int> s_apartPendingBrush; // ... or the brush itself (a crate of the map's brushes; -1: by the point)
+	std::vector<Apart> s_aparts; // by point
+	std::vector<unsigned char> s_brushApart; // by brush: 1 - not in the world's body (in a static body of its own)
+	std::vector<JPH::BodyID> s_apartBodies; // by brush: that body (invalid: none, or gone)
 
 	JPH::BodyInterface& Bodies()
 	{
@@ -692,6 +706,10 @@ namespace
 			{
 				continue;
 			}
+			if (model == 0 && b < static_cast<int>(s_brushApart.size()) && s_brushApart[b])
+			{
+				continue; // a thing's own clip brush: a body of its own (MDP_MapApartPoints)
+			}
 			// (each part knows its brush: InnerEdgeContact)
 			const JPH::uint32 tag = static_cast<JPH::uint32>(b + 1);
 			JPH::Vec3 middle, half;
@@ -754,6 +772,229 @@ namespace
 			return nullptr;
 		}
 		return made.Get();
+	}
+
+	// the box round brush 'b' (units); false: it has none
+	bool BrushBounds(const int b, float lo[3], float hi[3])
+	{
+		JPH::Vec3 middle, half;
+		if (BrushBox(s_brushes[b], middle, half))
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				lo[i] = (middle[i] - half[i]) * M2U;
+				hi[i] = (middle[i] + half[i]) * M2U;
+			}
+			return true;
+		}
+		JPH::Array<JPH::Vec3> corners;
+		if (!BrushCorners(s_brushes[b], corners))
+		{
+			return false;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			lo[i] = 1.0e9f;
+			hi[i] = -1.0e9f;
+		}
+		for (const JPH::Vec3& c : corners)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				lo[i] = c[i] * M2U < lo[i] ? c[i] * M2U : lo[i];
+				hi[i] = c[i] * M2U > hi[i] ? c[i] * M2U : hi[i];
+			}
+		}
+		return true;
+	}
+
+	// which small clip brushes of the world each point given (MDP_MapApartPoints) is in: they are kept apart. One given
+	// with its brush (a crate the map built of brushes - md_brushcrates.cpp): that brush.
+	void FindAparts(const std::vector<float>& points, const std::vector<int>& given)
+	{
+		s_brushApart.assign(s_brushes.size(), 0);
+		s_apartBodies.assign(s_brushes.size(), JPH::BodyID());
+		s_aparts.clear();
+		s_aparts.resize(points.size() / 3);
+		if (s_aparts.empty() || s_models.empty())
+		{
+			return;
+		}
+		struct Clip
+		{
+			int brush;
+			float lo[3], hi[3];
+		};
+		std::vector<Clip> clips;
+		const BspModel& world = s_models[0];
+		for (int b = world.firstBrush; b < world.firstBrush + world.numBrushes && b < static_cast<int>(s_brushes.size()); b++)
+		{
+			if (b < 0 || !s_brushes[b].clip || !(s_brushes[b].contents & s_solidContents))
+			{
+				continue;
+			}
+			Clip c{};
+			c.brush = b;
+			if (!BrushBounds(b, c.lo, c.hi))
+			{
+				continue;
+			}
+			bool small = true;
+			for (int i = 0; i < 3; i++)
+			{
+				small = small && c.hi[i] - c.lo[i] <= APART_MOST;
+			}
+			if (small)
+			{
+				clips.push_back(c);
+			}
+		}
+		for (size_t k = 0; k < s_aparts.size(); k++)
+		{
+			Apart& a = s_aparts[k];
+			const float* p = &points[k * 3];
+			for (int i = 0; i < 3; i++)
+			{
+				a.mins[i] = 1.0e9f;
+				a.maxs[i] = -1.0e9f;
+			}
+			const int brush = k < given.size() ? given[k] : -1;
+			if (brush >= 0)
+			{
+				if (brush >= world.firstBrush && brush < world.firstBrush + world.numBrushes && brush < static_cast<int>(s_brushes.size())
+					&& s_brushes[brush].contents & s_solidContents && BrushBounds(brush, a.mins, a.maxs))
+				{
+					a.brushes.push_back(brush);
+					s_brushApart[brush] = 1;
+				}
+				continue;
+			}
+			for (const Clip& c : clips)
+			{
+				if (p[0] < c.lo[0] - 1.0f || p[0] > c.hi[0] + 1.0f || p[1] < c.lo[1] - 1.0f || p[1] > c.hi[1] + 1.0f
+					|| p[2] < c.lo[2] - 1.0f || p[2] > c.hi[2] + 1.0f)
+				{
+					continue;
+				}
+				a.brushes.push_back(c.brush);
+				s_brushApart[c.brush] = 1;
+				for (int i = 0; i < 3; i++)
+				{
+					a.mins[i] = c.lo[i] < a.mins[i] ? c.lo[i] : a.mins[i];
+					a.maxs[i] = c.hi[i] > a.maxs[i] ? c.hi[i] : a.maxs[i];
+				}
+			}
+		}
+		// A model's clip is often more than the brush at its point: handles, a lid, a foot - thin brushes against that one,
+		// within its outline on the other two sides, or brushes inside it. They go with it. (t1_sour's mine crates have 12 x 6
+		// strips at both ends: woken without them, a crate stood clamped between the two, its friction on them held it
+		// against any lift - DH 2026-12-12, "die kisten stecken fest". On all 311 maps: 486 such brushes at 288 models.)
+		std::vector<char> owned(s_brushes.size(), 0); // (a brush at some point is that one's: never another's part)
+		for (const Apart& a : s_aparts)
+		{
+			for (const int b : a.brushes)
+			{
+				owned[b] = 1;
+			}
+		}
+		for (size_t k = 0; k < s_aparts.size(); k++)
+		{
+			Apart& a = s_aparts[k];
+			if (a.brushes.empty() || k < given.size() && given[k] >= 0)
+			{
+				continue;
+			}
+			float lo[3], hi[3];
+			for (int i = 0; i < 3; i++)
+			{
+				lo[i] = a.mins[i];
+				hi[i] = a.maxs[i];
+			}
+			for (const Clip& c : clips)
+			{
+				if (owned[c.brush])
+				{
+					continue;
+				}
+				bool touches = true;
+				int out = 0, axis = 0;
+				for (int i = 0; i < 3; i++)
+				{
+					touches = touches && c.lo[i] <= hi[i] + 1.0f && c.hi[i] >= lo[i] - 1.0f;
+					if (c.lo[i] < lo[i] - 1.0f || c.hi[i] > hi[i] + 1.0f)
+					{
+						out++;
+						axis = i;
+					}
+				}
+				if (!touches || out > 1 || out == 1 && c.hi[axis] - c.lo[axis] > APART_THIN)
+				{
+					continue;
+				}
+				a.brushes.push_back(c.brush);
+				s_brushApart[c.brush] = 1;
+				for (int i = 0; i < 3; i++)
+				{
+					a.mins[i] = c.lo[i] < a.mins[i] ? c.lo[i] : a.mins[i];
+					a.maxs[i] = c.hi[i] > a.maxs[i] ? c.hi[i] : a.maxs[i];
+				}
+			}
+		}
+	}
+
+	// each brush kept apart: a static body of its own, as the world's are
+	void MakeAparts()
+	{
+		for (size_t b = 0; b < s_brushApart.size(); b++)
+		{
+			if (!s_brushApart[b])
+			{
+				continue;
+			}
+			JPH::RefConst<JPH::Shape> shape;
+			JPH::Vec3 at = JPH::Vec3::sZero(), half;
+			JPH::Array<JPH::Vec3> corners;
+			if (BrushBox(s_brushes[b], at, half) && half.ReduceMin() > 0.005f)
+			{
+				shape = new JPH::BoxShape(half, 0.005f);
+			}
+			else if (BrushCorners(s_brushes[b], corners))
+			{
+				at = JPH::Vec3::sZero();
+				JPH::ConvexHullShapeSettings hull(corners, 0.005f);
+				JPH::ShapeSettings::ShapeResult made = hull.Create();
+				if (!made.HasError())
+				{
+					shape = made.Get();
+				}
+			}
+			if (!shape)
+			{
+				continue;
+			}
+			JPH::BodyCreationSettings settings(shape, JPH::RVec3(at.GetX(), at.GetY(), at.GetZ()), JPH::Quat::sIdentity(),
+				JPH::EMotionType::Static, LAYER_STATIC);
+			settings.mFriction = 0.7f;
+			settings.mRestitution = 0.1f;
+			settings.mUserData = 0; // (the world, to who meets it)
+			s_apartBodies[b] = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+		}
+	}
+
+	void RemoveAparts()
+	{
+		for (JPH::BodyID& id : s_apartBodies)
+		{
+			if (!id.IsInvalid())
+			{
+				Bodies().RemoveBody(id);
+				Bodies().DestroyBody(id);
+				id = JPH::BodyID();
+			}
+		}
+		s_apartBodies.clear();
+		s_brushApart.clear();
+		s_aparts.clear();
 	}
 
 	// is 'p' (units) inside brush 'b', at least 'margin' in from its faces?
@@ -1149,6 +1390,7 @@ void MDP_ClearAll(void)
 	{
 		rule = {};
 	}
+	RemoveAparts();
 	for (JPH::BodyID* world : { &s_mapBody, &s_curveBody })
 	{
 		if (!world->IsInvalid())
@@ -1172,12 +1414,87 @@ int MDP_MapLoaded(void)
 	return s_system && !s_mapBody.IsInvalid() ? 1 : 0;
 }
 
+void MDP_MapApartPoints(const float (*points)[3], const int* brushes, const int count)
+{
+	s_apartPending.clear();
+	s_apartPendingBrush.clear();
+	for (int k = 0; points && k < count; k++)
+	{
+		s_apartPending.push_back(points[k][0]);
+		s_apartPending.push_back(points[k][1]);
+		s_apartPending.push_back(points[k][2]);
+		s_apartPendingBrush.push_back(brushes ? brushes[k] : -1);
+	}
+}
+
+int MDP_MapApart(const int index, int* brushes, const int most, float mins[3], float maxs[3])
+{
+	if (index < 0 || index >= static_cast<int>(s_aparts.size()) || s_aparts[index].brushes.empty())
+	{
+		return 0;
+	}
+	const Apart& a = s_aparts[index];
+	int n = 0;
+	for (const int b : a.brushes)
+	{
+		if (brushes && n < most)
+		{
+			brushes[n] = b;
+		}
+		n++;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		if (mins)
+		{
+			mins[i] = a.mins[i];
+		}
+		if (maxs)
+		{
+			maxs[i] = a.maxs[i];
+		}
+	}
+	return n < most || !brushes ? n : most;
+}
+
+void MDP_MapApartOff(const int index)
+{
+	if (!s_system || index < 0 || index >= static_cast<int>(s_aparts.size()))
+	{
+		return;
+	}
+	for (const int b : s_aparts[index].brushes)
+	{
+		if (b < 0 || b >= static_cast<int>(s_apartBodies.size()) || s_apartBodies[b].IsInvalid())
+		{
+			continue;
+		}
+		// what lay on it falls (a sleeping body is not woken by the going of what it lay on)
+		float lo[3], hi[3];
+		if (BrushBounds(b, lo, hi))
+		{
+			const JPH::AABox around(JPH::Vec3((lo[0] - 4.0f) * U2M, (lo[1] - 4.0f) * U2M, (lo[2] - 4.0f) * U2M),
+				JPH::Vec3((hi[0] + 4.0f) * U2M, (hi[1] + 4.0f) * U2M, (hi[2] + 8.0f) * U2M));
+			const JPH::BroadPhaseLayerFilter any_layer;
+			const JPH::ObjectLayerFilter any_object;
+			Bodies().ActivateBodiesInAABox(around, any_layer, any_object);
+		}
+		Bodies().RemoveBody(s_apartBodies[b]);
+		Bodies().DestroyBody(s_apartBodies[b]);
+		s_apartBodies[b] = JPH::BodyID();
+	}
+}
+
 int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 {
 	if (!s_system || !s_imp || !s_imp->ReadFile)
 	{
 		return -1;
 	}
+	const std::vector<float> apart_points = std::move(s_apartPending); // (MDP_MapApartPoints: for this map)
+	const std::vector<int> apart_brushes = std::move(s_apartPendingBrush);
+	s_apartPending.clear();
+	s_apartPendingBrush.clear();
 	MDP_ClearAll();
 	s_solidContents = solid_contents;
 	void* buffer = nullptr;
@@ -1241,6 +1558,17 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 		s_brushes[b].numSides = read_int(brushes + b * 12 + 4);
 		const int shader = read_int(brushes + b * 12 + 8);
 		s_brushes[b].contents = shader >= 0 && shader < num_shaders ? read_int(shaders + shader * 72 + 68) : 0;
+		s_brushes[b].clip = false;
+		if (shader >= 0 && shader < num_shaders)
+		{
+			char name[65] = {};
+			memcpy(name, data + shaders + shader * 72, 64);
+			for (char* c = name; *c; c++)
+			{
+				*c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
+			}
+			s_brushes[b].clip = strstr(name, "textures/system/") == name && strstr(name, "clip") ? true : false;
+		}
 	}
 	s_models.resize(num_models);
 	for (int m = 0; m < num_models; m++)
@@ -1275,6 +1603,7 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 		s_patches.push_back(std::move(patch));
 	}
 	s_imp->FreeFile(buffer);
+	FindAparts(apart_points, apart_brushes); // (before the world's body: those brushes are left out of it)
 
 	int taken = 0, curves = 0;
 	const JPH::RefConst<JPH::Shape> shape = ModelShape(0, &taken, nullptr);
@@ -1294,6 +1623,7 @@ int MDP_LoadMap(const char* bsp_path, const int solid_contents)
 		settings.SetShape(curved);
 		s_curveBody = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
 	}
+	MakeAparts();
 	s_system->OptimizeBroadPhase();
 	Say("physics: %s - %d of %d brushes solid, %d curved surfaces\n", bsp_path, taken, s_models.empty() ? 0 : s_models[0].numBrushes,
 		curves);

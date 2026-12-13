@@ -7113,6 +7113,9 @@ void ForceThrow(gentity_t* self, qboolean pull)
 		tto[1] = tfrom[1] + fwd[1] * radius / 2;
 		tto[2] = tfrom[2] + fwd[2] * radius / 2;
 
+		// the map's crate he aims at is an entity first (g_things.c), as far as single player's push reaches at level 1
+		G_ThingStaticsCone(self, tfrom, tfrom, fwd, 384.0f, 1.0f);
+
 		trap->Trace(&tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID | CONTENTS_TRIGGER, qfalse, 0, 0);
 
 		if (tr.fraction != 1.0 &&
@@ -7184,6 +7187,19 @@ void ForceThrow(gentity_t* self, qboolean pull)
 	else
 	{
 		gentity_t* aiming_at = NULL;
+		{
+			// the map's crates it reaches are entities first (g_things.c) - with single player's reach and cone
+			// (wp_saber.cpp forcePushPullRadius, forcePushCone, forcePullCone)
+			static const float static_reach[4] = { 0.0f, 384.0f, 448.0f, 512.0f };
+			static const float static_push_cone[4] = { 1.0f, 1.0f, 0.8f, 0.6f };
+			static const float static_pull_cone[4] = { 1.0f, 1.0f, 1.0f, 0.8f };
+			const int static_level = power_level < 0 ? 0 : power_level > 3 ? 3 : power_level;
+			vec3_t static_eye = { 0 };
+			VectorCopy(self->client->ps.origin, static_eye);
+			static_eye[2] += self->client->ps.viewheight;
+			G_ThingStaticsCone(self, static_eye, center, forward, static_reach[static_level],
+				pull ? static_pull_cone[static_level] : static_push_cone[static_level]);
+		}
 		num_listed_entities = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		e = 0;

@@ -27512,6 +27512,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)
@@ -29152,6 +29153,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)
@@ -30864,6 +30866,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					maxs[i] = center[i] + radius;
 				}
 
+				G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 				num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 				for (e = 0; e < num_listed_entities; e++)
@@ -30994,6 +30997,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					maxs[i] = center[i] + radius;
 				}
 
+				G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 				num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 				for (e = 0; e < num_listed_entities; e++)
@@ -31144,6 +31148,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 				maxs[i] = center[i] + radius;
 			}
 
+			G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 			num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 			for (e = 0; e < num_listed_entities; e++)
@@ -33847,6 +33852,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, -1.0f); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)

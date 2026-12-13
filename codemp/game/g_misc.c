@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_misc.c
 
 #include "g_local.h"
+#include "g_things.h"
 #include "ghoul2/G2.h"
 
 #include "ai_main.h" //for the g2animents
@@ -330,6 +331,7 @@ typedef struct cgMiscEntData_s
 } cgMiscEntData_t;
 
 static cgMiscEntData_t MiscEnts[MAX_MISC_ENTS]; //statically allocated for now.
+extern int g_mapStaticNumber; // g_spawn.c: its number in the clients' list (-1: none of the map's own)
 static int NumMiscEnts = 0;
 
 static void CG_CreateMiscEntFromGent(const gentity_t* ent, const vec3_t scale, const float zOff)
@@ -434,6 +436,9 @@ void SP_misc_model_static(gentity_t* ent)
 
 	/* Create client-side misc entity */
 	CG_CreateMiscEntFromGent(ent, scale, zOff);
+
+	/* A crate or barrel of them can become a thing (g_things.c) */
+	G_ThingStaticAdd(ent, scale, g_mapStaticNumber);
 
 	/* Remove server entity */
 	G_FreeEntity(ent);

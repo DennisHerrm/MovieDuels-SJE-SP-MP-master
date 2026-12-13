@@ -30,3 +30,6 @@ qboolean G_ThingRun(gentity_t* ent);
 qboolean G_ThingVelocity(const gentity_t* ent, vec3_t vel); // a thing held or in motion: its speed (qfalse: none, or at rest)
 void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points); // an explosion's push (g_thingPhysics 2)
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, float range);
+// the crates the map draws by itself (misc_model_static): noted when it spawns; a push or pull makes those it reaches things
+void G_ThingStaticAdd(const gentity_t* ent, const vec3_t scale, int misc);
+void G_ThingStaticsCone(const gentity_t* self, const vec3_t center, const vec3_t forward, float radius, float cone);

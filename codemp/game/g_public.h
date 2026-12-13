@@ -1125,6 +1125,9 @@ typedef struct gameImport_s {
 	// BOTH_WIND (bg_pmove.c PM_TorsoAgainstWind): qtrue when a strong gust blows at pos and pos is outside,
 	// dir = where it blows to. qfalse on a dedicated server (no wind there). Kept last: the engine fills it in.
 	qboolean(*WE_GetWindGust)(vec3_t pos, vec3_t dir);
+	// a brush of the world: its contents set (below 0: back to the map's); the contents it had, -1: no such brush. The
+	// map's crates the game made things of (g_things.c, misc_model_static; DH 2026-12-12). Kept last.
+	int (*CM_BrushContents)(int brushNum, int contents);
 } gameImport_t;
 
 typedef struct gameExport_s {

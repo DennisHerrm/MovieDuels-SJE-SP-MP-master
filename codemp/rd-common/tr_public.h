@@ -286,6 +286,12 @@ using refexport_t = struct refexport_s
 	bool (*GetWindVector)(vec3_t windVector, vec3_t atPoint);
 	bool (*GetWindGusting)(vec3_t atpoint);
 	bool (*IsOutside)(vec3_t pos);
+
+	// the map's big crates of brushes the game makes things of (shared/game/md_brushcrates.h, DH 2026-12-12): their draw
+	// surfaces are kept apart (before the world is loaded: rend2 joins none of them with others) and hidden while the
+	// client draws them as models. NULL in a renderer that cannot (dedicated). Kept last.
+	void (*WorldSurfacesApart)(const int* surfaces, int count);
+	void (*HideWorldSurface)(int surface, qboolean hide);
 };
 
 //

@@ -44,6 +44,16 @@ void MDP_Stop(void);
 int MDP_LoadMap(const char* bsp_path, int solid_contents);
 void MDP_ClearAll(void); // the map and every body gone (a new level)
 int MDP_MapLoaded(void);
+// The things the map draws by itself (misc_model_static: crates, barrels) stand in clip brushes of their own (system/
+// physics_clip). Those of them that are to be moved one day give a point inside them before the map is read: the small
+// clip brushes of the world each point is in are kept apart from the map then - a static body each, to be taken away
+// when the thing is a body of its own (DH 2026-12-12: "map objekte einbauen"). Taken by the next MDP_LoadMap. 'brushes'
+// (or null): for each one that is a brush of the world itself (a crate of brushes, md_brushcrates.h), that brush; -1 by
+// its point.
+void MDP_MapApartPoints(const float (*points)[3], const int* brushes, int count);
+// after MDP_LoadMap: the brushes point 'index' is in (their number; 0: none) and the box round them (units)
+int MDP_MapApart(int index, int* brushes, int most, float mins[3], float maxs[3]);
+void MDP_MapApartOff(int index); // its brushes are no more (in the physics)
 
 // bodies. 'dynamic' 0: kinematic - it goes where it is put and pushes the others, nothing moves it (a player, a door,
 // a thing that has not been touched yet); 1: dynamic - gravity, hits, friction move it. Angles are always those the

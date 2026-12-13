@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_things.h"
 #include "../../shared/game/md_physics.h"
 #include "g_pazaak.h"
 #include "g_ICARUScb.h"
@@ -1959,6 +1960,7 @@ void G_ShutdownGame(const int restart)
 	int i = 0;
 
 	G_CleanAllFakeClients(); //get rid of dynamically allocated fake client structs.
+	G_ThingsShutdown(); // (the brushes of the map's crates that were taken out come back: g_things.c)
 	MDP_Stop(); // (the things' physics world: shared/game/md_physics.cpp)
 
 	G_Pazaak_Shutdown();

@@ -40,12 +40,16 @@ TR_STATIONARY.
 #include "w_saber.h"
 #include "g_things.h"
 #include "../../shared/game/md_physics.h"
+#include "../../shared/game/md_brushcrates.h"
+#include "../../shared/game/md_closedmodel.h"
 
 extern void misc_model_breakable_gravity_init(gentity_t* ent, qboolean dropToFloor);
 extern void DoImpact(gentity_t* self, gentity_t* other, qboolean damageSelf);
 extern void g_mover_touch_push_triggers(gentity_t* ent, vec3_t old_org);
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, qboolean breakSaberLock);
 extern qboolean PM_InKnockDown(const playerState_t* ps);
+extern qboolean PM_InGetUp(const playerState_t* ps);
+extern void NPC_SetAnim(gentity_t* ent, int setAnimParts, int anim, int setAnimFlags);
 
 #define THING_HOLD_TIMEOUT 200 // ms without a word of the holder: let go
 #define THING_CHECK_TIME 250 // ms between two looks under a thing at rest
@@ -129,6 +133,7 @@ static byte s_aside[MAX_GENTITIES]; // for the moment no obstacle to a trace: th
 
 static void Thing_ItemHomeTimer(gentity_t* ent);
 static void Jolt_Reset(void); // (g_thingPhysics 2, below)
+static void Thing_StaticsReset(void); // (the map's own crates, below)
 
 // a new map: nothing is known any more
 void G_ThingsReset(void)
@@ -137,6 +142,7 @@ void G_ThingsReset(void)
 	memset(s_holds, 0, sizeof s_holds);
 	memset(s_aside, 0, sizeof s_aside);
 	Jolt_Reset();
+	Thing_StaticsReset();
 }
 
 static thing_t* Thing_Get(const gentity_t* ent)
@@ -212,7 +218,9 @@ static qboolean Thing_StandsOnSomething(const gentity_t* ent)
 	G_ThingMiddle(ent, from);
 	VectorCopy(from, below);
 	below[2] = ent->r.currentOrigin[2] + ent->r.mins[2] - 4.0f;
-	trap->Trace(&tr, from, NULL, NULL, below, ent->s.number, MASK_SOLID, qfalse, 0, 0);
+	// (CONTENTS_THINGBOX: the box of a model under it counts - an entity's box is CONTENTS_BODY to a trace, so MASK_SOLID
+	// alone saw the world only, and the upper of two crates the map stacked was part of the room; DH 2026-12-12)
+	trap->Trace(&tr, from, NULL, NULL, below, ent->s.number, MASK_SOLID | CONTENTS_THINGBOX, qfalse, 0, 0);
 	return tr.fraction < 1.0f && tr.plane.normal[2] > 0.7f ? qtrue : qfalse;
 }
 
@@ -242,6 +250,7 @@ static qboolean Thing_PropName(const char* model)
 thingKind_t G_ThingKind(const gentity_t* ent)
 {
 	int i;
+	qboolean map_crate = qfalse, turned = qfalse;
 	if (!ent || !ent->inuse || ent->client || ent->r.bmodel || !g_thingPhysics.integer)
 	{
 		return THING_NONE;
@@ -276,10 +285,13 @@ thingKind_t G_ThingKind(const gentity_t* ent)
 		return THING_NONE;
 	}
 	if (Q_stricmp("misc_model_breakable", ent->classname) != 0 && Q_stricmp("misc_exploding_crate", ent->classname) != 0
-		&& Q_stricmp("misc_gas_tank", ent->classname) != 0 && Q_stricmp("misc_crystal_crate", ent->classname) != 0)
+		&& Q_stricmp("misc_gas_tank", ent->classname) != 0 && Q_stricmp("misc_crystal_crate", ent->classname) != 0
+		&& Q_stricmp("misc_model_static", ent->classname) != 0 // (one of the map's own crates, an entity since one took it)
+		&& Q_stricmp("misc_map_crate", ent->classname) != 0) // (one of its big crates of brushes, Thing_CrateWake)
 	{
 		return THING_NONE; // (G_RunObject moves much else here: a thrown detonator, a dropped saber)
 	}
+	map_crate = Q_stricmp("misc_map_crate", ent->classname) == 0 ? qtrue : qfalse; // (up to twice as big as others)
 	if (ent->think == G_RunObject)
 	{
 		return THING_OBJECT;
@@ -295,9 +307,15 @@ thingKind_t G_ThingKind(const gentity_t* ent)
 	{
 		return THING_NONE;
 	}
+	turned = map_crate; // (its size as it lies: not the upright box round it, bigger when it is turned)
 	for (i = 0; i < 3; i++)
 	{
-		if (ent->r.maxs[i] - ent->r.mins[i] > g_thingMaxSize.value)
+		turned = turned && ent->s.userVec2[i] > 0.5f && ent->s.userVec2[i] < 1000.0f ? qtrue : qfalse;
+	}
+	for (i = 0; i < 3; i++)
+	{
+		const float size = turned ? 2.0f * ent->s.userVec2[i] : ent->r.maxs[i] - ent->r.mins[i];
+		if (size > (map_crate ? 2.0f * g_thingMaxSize.value + 0.5f : g_thingMaxSize.value))
 		{
 			return THING_NONE;
 		}
@@ -2342,6 +2360,866 @@ static void Jolt_Pushes(const float frame)
 	}
 }
 
+// ===========================================================================
+// The map's own crates (DH 2026-12-12: "kannst du map objekte einbauen?" - single player's is g_things.cpp, the same
+// rules). What the map puts down as misc_model_static is no entity: every client draws it from a list of its own
+// (cg_spawn.c, cgs.miscStaticModels) and the map compiler gave it a clip brush of the world in its shape
+// (textures/system/physics_clip). The crates and barrels of them (by their model's name) are noted here when the map
+// spawns, with their number in the clients' list (g_spawn.c counts them as the clients do); the physics keeps their clip
+// brushes apart from the world's body (MDP_MapApartPoints). When a grip or grasp is aimed at one, or a push or pull goes
+// its way, it becomes an entity - a "misc_model_static" thing in the box of its brushes - and its clip brushes go: from
+// the server's collision, from the physics and, through CS_MAP_STATICS ("<number> <brush> ...;" each), from every
+// client's collision and drawing (cg_mapstatics in cg_servercmds.c). What the map stood on it, and those sharing its
+// brushes, go with it. The server's brushes come back when the game ends (G_ThingsShutdown: a map_restart keeps the
+// collision map), the clients' when the string has them no more or their game ends.
+// ===========================================================================
+#define MAX_MAP_STATICS 1024
+#define STATIC_MOST_BRUSHES 8 // (its own at its point and the thin ones against it - handles, a lid: md_physics.cpp; as
+// many as the clients take, CG_STATIC_MOST_BRUSHES; its entry in CS_MAP_STATICS at most STATIC_ENTRY_MOST long)
+#define STATIC_ENTRY_MOST 96
+#define STATIC_POINT_UP 12.0f // the point that finds its clip brush: this far over its origin (most stand on theirs)
+#define STATIC_MOST_PER_PUSH 24 // a push into a room full of them takes so many at most
+#define STATIC_SIZE_SLACK 0.5f // (a brush of 96 measures 96.0001)
+#define STATICS_CS_MOST 3800 // CS_MAP_STATICS no longer than this: what would make it longer stays as the map has it
+
+typedef struct mapStatic_s
+{
+	char model[MAX_QPATH];
+	vec3_t origin, angles, scale;
+	int number; // its number in the clients' list of the map's misc_model_static
+	qboolean apart; // its clip brushes were found and kept apart: it can become a thing
+	qboolean shared; // another one has a brush of it (two crates in one brush): its box is cut to its model's
+	qboolean woken; // a thing now (or gone)
+	int brushes[STATIC_MOST_BRUSHES];
+	int numBrushes;
+	vec3_t mins, maxs; // the box round its brushes (in the world)
+	int crate; // one of the map's big crates of brushes: its number there (md_brushcrates.h); -1: a model the map put down
+} mapStatic_t;
+static mapStatic_t s_statics[MAX_MAP_STATICS];
+static int s_numStatics = 0;
+static char s_staticsString[STATICS_CS_MOST + 64];
+static char s_cratesString[STATICS_CS_MOST + 64]; // CS_MAP_CRATES
+qboolean G_ThingCratesOn(void);
+
+typedef struct md3Bounds_s
+{
+	char model[MAX_QPATH];
+	qboolean known;
+	vec3_t lo, hi;
+} md3Bounds_t;
+static md3Bounds_t s_md3Bounds[64];
+static int s_numMd3Bounds = 0;
+
+static void Thing_StaticsReset(void)
+{
+	s_numStatics = 0;
+	s_numMd3Bounds = 0;
+	s_staticsString[0] = '\0';
+	trap->SetConfigstring(CS_MAP_STATICS, "");
+	// (the clients read it before the world: on, they keep the crates' surfaces apart and make their models - cg_mapcrates.c)
+	Q_strncpyz(s_cratesString, G_ThingCratesOn() ? "+" : "", sizeof s_cratesString);
+	trap->SetConfigstring(CS_MAP_CRATES, s_cratesString);
+}
+
+// the game ends (G_ShutdownGame): the brushes taken out come back - a map_restart keeps the collision map
+void G_ThingsShutdown(void)
+{
+	int i = 0, b = 0;
+	for (i = 0; i < s_numStatics; i++)
+	{
+		for (b = 0; s_statics[i].woken && b < s_statics[i].numBrushes; b++)
+		{
+			if (trap->CM_BrushContents)
+			{
+				trap->CM_BrushContents(s_statics[i].brushes[b], -1);
+			}
+		}
+	}
+	s_numStatics = 0;
+}
+
+static qboolean Thing_StaticSmall(const vec3_t lo, const vec3_t hi)
+{
+	int k = 0;
+	for (k = 0; k < 3; k++)
+	{
+		if (hi[k] - lo[k] > g_thingMaxSize.value + STATIC_SIZE_SLACK)
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// by its model's name: a crate, a barrel, a chair... - and not part of the room the word list would take too (the rift's
+// crystal pillars and lamps, tanks on a wall, a lamp, the seats bolted into a shuttle)
+static qboolean Thing_StaticName(const char* model)
+{
+	static const char* room[] = { "wall", "lamp", "pilar", "pillar", "floor", "shuttle", "bacta" };
+	char name[MAX_QPATH];
+	int i = 0;
+	if (!Thing_PropName(model))
+	{
+		return qfalse;
+	}
+	Q_strncpyz(name, model, sizeof name);
+	Q_strlwr(name);
+	for (i = 0; i < (int)ARRAY_LEN(room); i++)
+	{
+		if (strstr(name, room[i]))
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// SP_misc_model_static (g_misc.c): one more the map put down - 'number' its number in the clients' list (-1: none)
+void G_ThingStaticAdd(const gentity_t* ent, const vec3_t scale, const int number)
+{
+	mapStatic_t* st = NULL;
+	if (!g_thingMapModels.integer || !g_thingProps.integer || number < 0 || s_numStatics >= MAX_MAP_STATICS || !ent->model
+		|| !Thing_StaticName(ent->model))
+	{
+		return;
+	}
+	st = &s_statics[s_numStatics++];
+	memset(st, 0, sizeof * st);
+	Q_strncpyz(st->model, ent->model, sizeof st->model);
+	VectorCopy(ent->s.origin, st->origin);
+	VectorCopy(ent->s.angles, st->angles);
+	VectorCopy(scale, st->scale);
+	st->number = number;
+	st->crate = -1;
+}
+
+// ===========================================================================
+// The map's big crates of brushes (DH 2026-12-12: "dann lass uns den karten geometry bauen bitte. das auch bei uns die
+// grossen kisten gehen / kann man was machen das die eine Unterseite haben? so das es nicht leer ist? und durchsichtig?";
+// single player's is g_things.cpp, the same rules). t1_sour's grey crates are no models: they are brushes of the world,
+// drawn as its surfaces (md_brushcrates.h finds them, a box each with crate textures). They are noted here with the map's
+// models, after them: the physics keeps each one's brush apart (by its number), and when one is taken it becomes an entity
+// - a "misc_map_crate" thing with a model the clients made of it, a closed box with its textures on all six sides (what
+// the map compiler left of it has no side under it, nor against the next crate) -, its brush goes, and through
+// CS_MAP_CRATES the clients hide its surfaces of the world and take its brush out of their collision (cg_mapcrates.c).
+// ===========================================================================
+static long Crate_ReadFile(const char* path, void** buffer)
+{
+	return Jolt_ReadFile(path, buffer);
+}
+
+static void Crate_FreeFile(void* buffer)
+{
+	Jolt_FreeFile(buffer);
+}
+
+// are the map's big crates to be things? (read when the map starts)
+qboolean G_ThingCratesOn(void)
+{
+	return g_thingPhysics.integer == 2 && g_thingMapModels.integer && g_thingProps.integer && trap->CM_BrushContents ? qtrue
+		: qfalse;
+}
+
+// before the physics reads the map: its big crates, after its models
+static void Thing_StaticsCrates(void)
+{
+	int count = 0, c = 0;
+	char map[MAX_QPATH] = { 0 };
+	if (!G_ThingCratesOn())
+	{
+		return;
+	}
+	// (by the map's bare name, as the clients read it from the server's info: the models' names are made of it -
+	// level.mapname is "maps/<map>.bsp")
+	trap->Cvar_VariableStringBuffer("mapname", map, sizeof map);
+	count = MDC_Load(map, Crate_ReadFile, Crate_FreeFile);
+	for (c = 0; c < count && s_numStatics < MAX_MAP_STATICS; c++)
+	{
+		const mdCrate_t* crate = MDC_Crate(c);
+		mapStatic_t* st = &s_statics[s_numStatics++];
+		memset(st, 0, sizeof * st);
+		MDC_ModelName(c, st->model, sizeof st->model);
+		VectorCopy(crate->origin, st->origin);
+		st->angles[YAW] = crate->yaw;
+		VectorSet(st->scale, 1.0f, 1.0f, 1.0f);
+		st->number = -1;
+		st->crate = c;
+	}
+}
+
+// may it be a thing: no side longer than twice what a thing may be (t1_sour: 64 x 64 x 128 the most of them)
+static qboolean Thing_CrateSmall(const mdCrate_t* crate)
+{
+	int k = 0;
+	for (k = 0; k < 3; k++)
+	{
+		if (2.0f * crate->half[k] > 2.0f * g_thingMaxSize.value + STATIC_SIZE_SLACK)
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// before the physics reads the map: a point in each one's clip brush (a big crate: its brush itself)
+static void Thing_StaticsPoints(void)
+{
+	static float points[MAX_MAP_STATICS][3];
+	static int brushes[MAX_MAP_STATICS];
+	int i = 0;
+	for (i = 0; i < s_numStatics; i++)
+	{
+		const mdCrate_t* crate = s_statics[i].crate >= 0 ? MDC_Crate(s_statics[i].crate) : NULL;
+		VectorCopy(s_statics[i].origin, points[i]);
+		if (!crate)
+		{
+			points[i][2] += STATIC_POINT_UP;
+		}
+		brushes[i] = crate ? crate->brush : -1;
+	}
+	MDP_MapApartPoints((const float(*)[3])points, brushes, s_numStatics);
+}
+
+static qboolean Thing_StaticShares(const mapStatic_t* a, const mapStatic_t* b)
+{
+	int i = 0, j = 0;
+	for (i = 0; i < a->numBrushes; i++)
+	{
+		for (j = 0; j < b->numBrushes; j++)
+		{
+			if (a->brushes[i] == b->brushes[j])
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
+// the physics has read the map: which of them have clip brushes of their own (and are no bigger than a thing may be)
+static void Thing_StaticsRead(void)
+{
+	int i = 0, j = 0, k = 0;
+	for (i = 0; i < s_numStatics; i++)
+	{
+		mapStatic_t* st = &s_statics[i];
+		int brushes[16];
+		const int n = MDP_MapApart(i, brushes, 16, st->mins, st->maxs);
+		qboolean small = qtrue;
+		st->apart = qfalse;
+		if (n <= 0 || n > STATIC_MOST_BRUSHES)
+		{
+			continue;
+		}
+		if (st->crate >= 0)
+		{
+			// a big crate: its one brush (its own size, not that of the upright box round it when it is turned)
+			const mdCrate_t* crate = MDC_Crate(st->crate);
+			if (n == 1 && crate && brushes[0] == crate->brush && Thing_CrateSmall(crate))
+			{
+				st->apart = qtrue;
+				st->numBrushes = 1;
+				st->brushes[0] = brushes[0];
+				// (its own box: one of the crates a block of them shows has its part of the brush - DH 2026-12-12, "2 kisten")
+				VectorCopy(crate->mins, st->mins);
+				VectorCopy(crate->maxs, st->maxs);
+			}
+			continue;
+		}
+		// (a brush two of them share - a stack - may be up to twice as big: each is measured by its model when it wakes)
+		for (k = 0; k < 3; k++)
+		{
+			small = small && st->maxs[k] - st->mins[k] <= 2.0f * g_thingMaxSize.value + STATIC_SIZE_SLACK ? qtrue : qfalse;
+		}
+		if (!small)
+		{
+			continue;
+		}
+		st->apart = qtrue;
+		st->numBrushes = n;
+		memcpy(st->brushes, brushes, n * sizeof brushes[0]);
+	}
+	for (i = 0; i < s_numStatics; i++)
+	{
+		for (j = i + 1; j < s_numStatics; j++)
+		{
+			if (s_statics[i].apart && s_statics[j].apart && Thing_StaticShares(&s_statics[i], &s_statics[j]))
+			{
+				if (s_statics[i].crate >= 0 && s_statics[j].crate >= 0)
+				{
+					continue; // (the crates one block shows: they go together - Thing_CrateWake)
+				}
+				if (s_statics[i].crate >= 0 || s_statics[j].crate >= 0)
+				{
+					// a model whose point found a big crate's brush: not its own clip brush - the model stays as it is
+					(s_statics[i].crate >= 0 ? &s_statics[j] : &s_statics[i])->apart = qfalse;
+					continue;
+				}
+				s_statics[i].shared = s_statics[j].shared = qtrue;
+			}
+		}
+	}
+	for (i = 0; i < s_numStatics; i++)
+	{
+		mapStatic_t* st = &s_statics[i];
+		if (st->apart && !st->shared && st->crate < 0 && !Thing_StaticSmall(st->mins, st->maxs))
+		{
+			st->apart = qfalse;
+		}
+	}
+}
+
+// the box of its model in the world (the server has no renderer: frame 0 of the md3 file)
+static qboolean Thing_StaticModelBox(const mapStatic_t* st, vec3_t mins, vec3_t maxs)
+{
+	md3Bounds_t* known = NULL;
+	vec3_t axis[3];
+	int i = 0, corner = 0;
+	for (i = 0; i < s_numMd3Bounds; i++)
+	{
+		if (!Q_stricmp(s_md3Bounds[i].model, st->model))
+		{
+			known = &s_md3Bounds[i];
+			break;
+		}
+	}
+	if (!known)
+	{
+		void* file = NULL;
+		const int len = Jolt_ReadFile(st->model, &file);
+		known = &s_md3Bounds[s_numMd3Bounds < (int)ARRAY_LEN(s_md3Bounds) ? s_numMd3Bounds++ : ARRAY_LEN(s_md3Bounds) - 1];
+		memset(known, 0, sizeof * known);
+		Q_strncpyz(known->model, st->model, sizeof known->model);
+		// md3: "IDP3", version, name[64], flags, numFrames (byte 76), numTags, numSurfaces, numSkins, ofsFrames (byte 92);
+		// a frame: bounds[2][3] first
+		if (file && len >= 108 && !memcmp(file, "IDP3", 4))
+		{
+			const byte* data = (const byte*)file;
+			int num_frames = 0, ofs_frames = 0;
+			memcpy(&num_frames, data + 76, 4);
+			memcpy(&ofs_frames, data + 92, 4);
+			if (num_frames > 0 && ofs_frames >= 108 && ofs_frames + 24 <= len)
+			{
+				memcpy(known->lo, data + ofs_frames, 12);
+				memcpy(known->hi, data + ofs_frames + 12, 12);
+				known->known = qtrue;
+			}
+			// a frame box of -512 .. 512 (Movie Duels' own imperial/crate_01, cairn/cargo_big and more): its vertices' box
+			// instead - a surface: ..., numVerts (byte 80), ..., ofsXyzNormals (100), ofsEnd (104); a vertex: short xyz[3]
+			// (1/64 unit), short normal
+			if (known->known && (known->hi[0] - known->lo[0] >= 1000.0f || known->hi[1] - known->lo[1] >= 1000.0f
+				|| known->hi[2] - known->lo[2] >= 1000.0f))
+			{
+				int num_surfaces = 0, surface = 0, s_i = 0;
+				qboolean any = qfalse;
+				memcpy(&num_surfaces, data + 84, 4);
+				memcpy(&surface, data + 100, 4);
+				for (s_i = 0; s_i < num_surfaces && surface > 0 && surface + 108 <= len; s_i++)
+				{
+					int num_verts = 0, ofs_xyz = 0, next = 0, v = 0;
+					memcpy(&num_verts, data + surface + 80, 4);
+					memcpy(&ofs_xyz, data + surface + 100, 4);
+					memcpy(&next, data + surface + 104, 4);
+					if (num_verts > 0 && ofs_xyz > 0 && surface + ofs_xyz + num_verts * 8 <= len)
+					{
+						for (v = 0; v < num_verts; v++)
+						{
+							short c[3];
+							int k = 0;
+							memcpy(c, data + surface + ofs_xyz + v * 8, sizeof c);
+							for (k = 0; k < 3; k++)
+							{
+								const float at = c[k] * (1.0f / 64.0f);
+								if (!any)
+								{
+									known->lo[k] = known->hi[k] = at;
+								}
+								else
+								{
+									known->lo[k] = at < known->lo[k] ? at : known->lo[k];
+									known->hi[k] = at > known->hi[k] ? at : known->hi[k];
+								}
+							}
+							any = qtrue;
+						}
+					}
+					if (next <= 0)
+					{
+						break;
+					}
+					surface += next;
+				}
+				known->known = any;
+			}
+		}
+		if (file)
+		{
+			Jolt_FreeFile(file);
+		}
+	}
+	if (!known->known)
+	{
+		return qfalse;
+	}
+	AnglesToAxis(st->angles, axis);
+	for (corner = 0; corner < 8; corner++)
+	{
+		const float local[3] = { (corner & 1 ? known->hi[0] : known->lo[0]) * st->scale[0],
+			(corner & 2 ? known->hi[1] : known->lo[1]) * st->scale[1], (corner & 4 ? known->hi[2] : known->lo[2]) * st->scale[2] };
+		for (i = 0; i < 3; i++)
+		{
+			const float at = st->origin[i] + local[0] * axis[0][i] + local[1] * axis[1][i] + local[2] * axis[2][i];
+			if (!corner)
+			{
+				mins[i] = maxs[i] = at;
+			}
+			else
+			{
+				mins[i] = at < mins[i] ? at : mins[i];
+				maxs[i] = at > maxs[i] ? at : maxs[i];
+			}
+		}
+	}
+	return qtrue;
+}
+
+// the box it takes as a thing: its brushes'; sharing them (a stack in one brush), the part of it its model fills. qfalse: it
+// cannot be one (too big; its model unreadable)
+static qboolean Thing_StaticBox(const mapStatic_t* st, vec3_t lo, vec3_t hi)
+{
+	vec3_t model_lo = { 0 }, model_hi = { 0 };
+	int k = 0;
+	VectorCopy(st->mins, lo);
+	VectorCopy(st->maxs, hi);
+	if (!st->shared)
+	{
+		return qtrue;
+	}
+	if (!Thing_StaticModelBox(st, model_lo, model_hi))
+	{
+		return qfalse;
+	}
+	for (k = 0; k < 3; k++)
+	{
+		const float cut_lo = model_lo[k] > lo[k] ? model_lo[k] : lo[k];
+		const float cut_hi = model_hi[k] < hi[k] ? model_hi[k] : hi[k];
+		if (cut_hi - cut_lo < 4.0f)
+		{
+			return qfalse;
+		}
+		lo[k] = cut_lo;
+		hi[k] = cut_hi;
+	}
+	return Thing_StaticSmall(lo, hi);
+}
+
+// out of the world: its clip brushes (the server's collision and the physics'), and the clients are told (their collision,
+// their drawing - once they draw 'ent', the entity it is now)
+static void Thing_StaticGone(const int i, const gentity_t* ent)
+{
+	mapStatic_t* st = &s_statics[i];
+	char entry[STATIC_ENTRY_MOST];
+	int b = 0;
+	st->woken = qtrue;
+	if (st->crate >= 0)
+	{
+		// a big crate: its brush is known to the clients (they read the map's crates as this game does)
+		if (trap->CM_BrushContents)
+		{
+			trap->CM_BrushContents(st->brushes[0], 0);
+		}
+		MDP_MapApartOff(i);
+		Q_strcat(s_cratesString, sizeof s_cratesString, va("%d:%d;", st->crate, ent->s.number));
+		trap->SetConfigstring(CS_MAP_CRATES, s_cratesString);
+		return;
+	}
+	Com_sprintf(entry, sizeof entry, "%d:%d", st->number, ent->s.number);
+	for (b = 0; b < st->numBrushes; b++)
+	{
+		if (trap->CM_BrushContents)
+		{
+			trap->CM_BrushContents(st->brushes[b], 0);
+		}
+		Q_strcat(entry, sizeof entry, va(" %d", st->brushes[b]));
+	}
+	MDP_MapApartOff(i);
+	Q_strcat(s_staticsString, sizeof s_staticsString, va("%s;", entry));
+	trap->SetConfigstring(CS_MAP_STATICS, s_staticsString);
+}
+
+static gentity_t* Thing_StaticWake(int i);
+
+// what the map stood on it, and the one it shares a brush with, go with it (they would hang in the air)
+static void Thing_StaticWakeOnIt(const int i)
+{
+	const mapStatic_t* st = &s_statics[i];
+	int j = 0;
+	for (j = 0; j < s_numStatics; j++)
+	{
+		const mapStatic_t* other = &s_statics[j];
+		qboolean on_it = qfalse;
+		if (j == i || !other->apart || other->woken)
+		{
+			continue;
+		}
+		on_it = fabs(other->mins[2] - st->maxs[2]) <= 2.0f && other->mins[0] < st->maxs[0] - 1.0f
+			&& other->maxs[0] > st->mins[0] + 1.0f && other->mins[1] < st->maxs[1] - 1.0f && other->maxs[1] > st->mins[1] + 1.0f
+			? qtrue : qfalse;
+		if (on_it || Thing_StaticShares(st, other))
+		{
+			Thing_StaticWake(j);
+		}
+	}
+}
+
+// is there room for one more model the game names (MAX_MODELS: past it G_model_index stops the game)? Some are left for
+// what the game itself names later.
+#define CRATE_MODELS_LEFT 32
+
+// how many more models the game may name (-1: 'name' is one already)
+static int Thing_ModelsLeft(const char* name)
+{
+	int i = 0;
+	for (i = 1; i < MAX_MODELS; i++)
+	{
+		char s[MAX_QPATH] = { 0 };
+		trap->GetConfigstring(CS_MODELS + i, s, sizeof s);
+		if (!s[0])
+		{
+			return i < MAX_MODELS - CRATE_MODELS_LEFT ? MAX_MODELS - CRATE_MODELS_LEFT - i : 0;
+		}
+		if (name && !Q_stricmp(s, name))
+		{
+			return -1;
+		}
+	}
+	return 0;
+}
+
+// can the crates of its brush become things - all of them: a block that shows several is one brush (md_brushcrates.cpp),
+// which goes with the first of them? (room in the clients' list for each, a model more for each not named yet)
+static qboolean Thing_CrateBrushReady(const mapStatic_t* st)
+{
+	int j = 0, needed = 0, crates = 0;
+	for (j = 0; j < s_numStatics; j++)
+	{
+		const mapStatic_t* o = &s_statics[j];
+		if (o->crate < 0 || o->woken || !o->apart || o->numBrushes != 1 || o->brushes[0] != st->brushes[0])
+		{
+			continue;
+		}
+		crates++;
+		if (Thing_ModelsLeft(o->model) >= 0)
+		{
+			needed++;
+		}
+	}
+	return (int)strlen(s_cratesString) + 24 * crates <= STATICS_CS_MOST && needed <= Thing_ModelsLeft(NULL) ? qtrue : qfalse;
+}
+
+// a big crate of the map's brushes becomes an entity - a thing - where it stands, with the model the clients made of it;
+// NULL: it cannot (the clients' list is full, or there is no room for one more model). The others of its brush go with it
+// (Thing_StaticWakeOnIt).
+static gentity_t* Thing_CrateWake(const int i)
+{
+	mapStatic_t* st = &s_statics[i];
+	const mdCrate_t* crate = MDC_Crate(st->crate);
+	gentity_t* ent = NULL;
+	vec3_t origin = { 0 }, angles = { 0 };
+	if (!crate || !Thing_CrateBrushReady(st))
+	{
+		return NULL;
+	}
+	ent = G_Spawn();
+	if (!ent)
+	{
+		return NULL;
+	}
+	ent->classname = "misc_map_crate";
+	ent->model = G_NewString(st->model);
+	ent->s.modelIndex = G_model_index(st->model);
+	ent->spawnflags = 1; // (solid, as a misc_model_breakable that blocks)
+	ent->r.contents = CONTENTS_SOLID | CONTENTS_OPAQUE | CONTENTS_BODY | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP;
+	ent->count = i;
+	if (fabs(crate->yaw) > 0.01f)
+	{
+		// turned as the map has it: its box as it lies (s.userVec1 / 2, as of one the physics turned), the upright one round it
+		VectorCopy(crate->half, ent->s.userVec2);
+		VectorSet(ent->s.userVec1, 0.0f, crate->yaw, 0.0f);
+		VectorSubtract(crate->mins, crate->origin, ent->r.mins);
+		VectorSubtract(crate->maxs, crate->origin, ent->r.maxs);
+	}
+	else
+	{
+		VectorScale(crate->half, -1.0f, ent->r.mins);
+		VectorCopy(crate->half, ent->r.maxs);
+	}
+	VectorCopy(st->origin, origin);
+	VectorCopy(st->angles, angles);
+	G_SetOrigin(ent, origin);
+	G_SetAngles(ent, angles);
+	trap->LinkEntity((sharedEntity_t*)ent);
+	Thing_StaticGone(i, ent);
+	Thing_StaticWakeOnIt(i);
+	return ent;
+}
+
+// it becomes an entity - a thing - where it stands; NULL: it cannot
+static gentity_t* Thing_StaticWake(const int i)
+{
+	mapStatic_t* st = &s_statics[i];
+	vec3_t lo = { 0 }, hi = { 0 }, origin = { 0 }, angles = { 0 };
+	gentity_t* ent = NULL;
+	int j = 0, k = 0;
+	char drawn[MAX_QPATH];
+	if (!st->apart || st->woken)
+	{
+		return NULL;
+	}
+	if (st->crate >= 0)
+	{
+		return Thing_CrateWake(i);
+	}
+	if (strlen(s_staticsString) + STATIC_ENTRY_MOST > STATICS_CS_MOST || !trap->CM_BrushContents)
+	{
+		return NULL; // (the clients' list is full; an engine that cannot take brushes out)
+	}
+	if (st->shared)
+	{
+		// all that share its brushes go with it: each must be able to (else none - the brush stays for them)
+		for (j = 0; j < s_numStatics; j++)
+		{
+			vec3_t other_lo = { 0 }, other_hi = { 0 };
+			if (s_statics[j].apart && !s_statics[j].woken && (j == i || Thing_StaticShares(st, &s_statics[j]))
+				&& !Thing_StaticBox(&s_statics[j], other_lo, other_hi))
+			{
+				for (k = 0; k < s_numStatics; k++)
+				{
+					if (k == i || Thing_StaticShares(st, &s_statics[k]))
+					{
+						s_statics[k].apart = qfalse; // (too big: never)
+					}
+				}
+				return NULL;
+			}
+		}
+	}
+	if (!Thing_StaticBox(st, lo, hi))
+	{
+		return NULL;
+	}
+	// drawn as the clients make it closed - the side it stood on, any hole that looks down (md_closedmodel.h; DH
+	// 2026-12-12: "die anderen map objekte sind unten auch ohne texturen") - if there is room for one more model's name
+	if (!MDM_ClosedName(st->model, drawn, sizeof drawn))
+	{
+		Q_strncpyz(drawn, st->model, sizeof drawn);
+	}
+	if (!Thing_ModelsLeft(drawn))
+	{
+		return NULL; // (past MAX_MODELS G_model_index stops the game)
+	}
+	ent = G_Spawn();
+	if (!ent)
+	{
+		return NULL;
+	}
+	ent->classname = "misc_model_static";
+	ent->model = G_NewString(st->model);
+	ent->s.modelIndex = G_model_index(drawn);
+	if (st->scale[0] != 1.0f && st->scale[0] == st->scale[1] && st->scale[1] == st->scale[2])
+	{
+		ent->s.iModelScale = (int)(st->scale[0] * 100.0f); // (the clients draw one scale for all three)
+		VectorCopy(st->scale, ent->modelScale);
+	}
+	ent->spawnflags = 1; // (solid, as a misc_model_breakable that blocks)
+	ent->r.contents = CONTENTS_SOLID | CONTENTS_OPAQUE | CONTENTS_BODY | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP;
+	ent->count = i;
+	VectorSubtract(lo, st->origin, ent->r.mins);
+	VectorSubtract(hi, st->origin, ent->r.maxs);
+	VectorCopy(st->origin, origin);
+	VectorCopy(st->angles, angles);
+	G_SetOrigin(ent, origin);
+	G_SetAngles(ent, angles);
+	trap->LinkEntity((sharedEntity_t*)ent);
+	Thing_StaticGone(i, ent);
+	Thing_StaticWakeOnIt(i);
+	return ent;
+}
+
+// where a line from 'eye' along 'forward' goes into the box (units along it; -1: it does not, within 'range')
+static float Thing_BoxLineEnters(const vec3_t lo, const vec3_t hi, const vec3_t eye, const vec3_t forward, const float range)
+{
+	float enter = 0.0f, leave = range;
+	int k = 0;
+	for (k = 0; k < 3; k++)
+	{
+		float t1 = 0.0f, t2 = 0.0f;
+		if (fabs(forward[k]) < 1.0e-6f)
+		{
+			if (eye[k] < lo[k] || eye[k] > hi[k])
+			{
+				return -1.0f;
+			}
+			continue;
+		}
+		t1 = (lo[k] - eye[k]) / forward[k];
+		t2 = (hi[k] - eye[k]) / forward[k];
+		if (t1 > t2)
+		{
+			const float swap = t1;
+			t1 = t2;
+			t2 = swap;
+		}
+		enter = t1 > enter ? t1 : enter;
+		leave = t2 < leave ? t2 : leave;
+		if (enter > leave)
+		{
+			return -1.0f;
+		}
+	}
+	return enter;
+}
+
+// can 'self' see it from 'eye'? (a trace to 'point' on it: it stops at its own brush, near the point)
+static qboolean Thing_StaticSeen(const gentity_t* self, const mapStatic_t* st, const vec3_t eye, const vec3_t point)
+{
+	trace_t tr;
+	int k = 0;
+	trap->Trace(&tr, eye, NULL, NULL, point, self->s.number, MASK_OPAQUE | CONTENTS_SOLID, qfalse, 0, 0);
+	if (tr.fraction >= 1.0f)
+	{
+		return qtrue;
+	}
+	for (k = 0; k < 3; k++)
+	{
+		if (tr.endpos[k] < st->mins[k] - 2.0f || tr.endpos[k] > st->maxs[k] + 2.0f)
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// a grip or grasp aimed (G_ThingFindAim): the one of them it would take - as of the entities: the one the line of sight goes
+// into, the nearest; else the one nearest to it - becomes a thing first
+static void Thing_StaticsAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, const float range)
+{
+	int looked_at = -1, best = -1, i = 0, k = 0;
+	float looked_at_enter = range, best_dot = 0.978f;
+	vec3_t best_point = { 0 };
+	for (i = 0; i < s_numStatics; i++)
+	{
+		const mapStatic_t* st = &s_statics[i];
+		vec3_t middle = { 0 }, dir = { 0 }, on_line = { 0 }, nearest = { 0 };
+		float along = 0.0f, enter = 0.0f, dist = 0.0f, dot = 0.0f;
+		if (!st->apart || st->woken)
+		{
+			continue;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			middle[k] = 0.5f * (st->mins[k] + st->maxs[k]);
+		}
+		VectorSubtract(middle, eye, dir);
+		along = DotProduct(dir, forward);
+		if (along < 8.0f || along > range + 64.0f)
+		{
+			continue;
+		}
+		enter = Thing_BoxLineEnters(st->mins, st->maxs, eye, forward, range);
+		if (enter >= 0.0f)
+		{
+			if (enter < looked_at_enter)
+			{
+				looked_at = i;
+				looked_at_enter = enter;
+			}
+			continue;
+		}
+		if (looked_at >= 0)
+		{
+			continue;
+		}
+		VectorMA(eye, along, forward, on_line);
+		for (k = 0; k < 3; k++)
+		{
+			nearest[k] = on_line[k] < st->mins[k] ? st->mins[k] : on_line[k] > st->maxs[k] ? st->maxs[k] : on_line[k];
+		}
+		VectorSubtract(nearest, eye, dir);
+		dist = VectorNormalize(dir);
+		if (dist > range || dist < 1.0f)
+		{
+			continue;
+		}
+		dot = DotProduct(dir, forward);
+		if (dot > best_dot)
+		{
+			best = i;
+			best_dot = dot;
+			VectorMA(eye, dist - 1.0f, dir, best_point);
+		}
+	}
+	if (looked_at >= 0)
+	{
+		vec3_t at = { 0 };
+		VectorMA(eye, looked_at_enter > 1.0f ? looked_at_enter - 1.0f : 0.0f, forward, at);
+		if (Thing_StaticSeen(self, &s_statics[looked_at], eye, at))
+		{
+			Thing_StaticWake(looked_at);
+		}
+	}
+	else if (best >= 0 && Thing_StaticSeen(self, &s_statics[best], eye, best_point))
+	{
+		Thing_StaticWake(best);
+	}
+}
+
+// a Force push or pull from 'center' along 'forward' (w_force.c, before it lists what it reaches): those of them it reaches
+// become things first - in its cone ('cone' a dot product; 1 or more: only the one the line of sight goes into), within
+// 'radius', seen from his eyes ('eye')
+void G_ThingStaticsCone(const gentity_t* self, const vec3_t eye, const vec3_t center, const vec3_t forward, const float radius,
+	const float cone)
+{
+	int taken = 0, i = 0, k = 0;
+	if (!s_numStatics || !self || g_thingPhysics.integer != 2 || !MDP_MapLoaded())
+	{
+		return;
+	}
+	if (cone >= 1.0f)
+	{
+		Thing_StaticsAim(self, eye, forward, radius);
+		return;
+	}
+	for (i = 0; i < s_numStatics && taken < STATIC_MOST_PER_PUSH; i++)
+	{
+		const mapStatic_t* st = &s_statics[i];
+		vec3_t v = { 0 }, middle = { 0 }, dir = { 0 };
+		if (!st->apart || st->woken)
+		{
+			continue;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			v[k] = center[k] < st->mins[k] ? st->mins[k] - center[k] : center[k] > st->maxs[k] ? center[k] - st->maxs[k] : 0.0f;
+			middle[k] = 0.5f * (st->mins[k] + st->maxs[k]);
+		}
+		if (VectorLength(v) > radius)
+		{
+			continue;
+		}
+		VectorSubtract(middle, center, dir);
+		VectorNormalize(dir);
+		if (DotProduct(dir, forward) < cone || !Thing_StaticSeen(self, st, eye, middle))
+		{
+			continue;
+		}
+		if (Thing_StaticWake(i))
+		{
+			taken++;
+		}
+	}
+}
+
 // once a server frame, before the things are run: the world goes on by one frame
 static void Jolt_Frame(void)
 {
@@ -2354,7 +3232,10 @@ static void Jolt_Frame(void)
 		static const mdPhysImport_t imports = { Jolt_Print, Jolt_ReadFile, Jolt_FreeFile };
 		s_joltMapTried = qtrue;
 		MDP_Start(&imports);
+		Thing_StaticsCrates(); // (its big crates of brushes, after its models)
+		Thing_StaticsPoints(); // (the map's own crates: their clip brushes kept apart)
 		MDP_LoadMap(level.mapname, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
+		Thing_StaticsRead();
 	}
 	if (!MDP_MapLoaded())
 	{
@@ -3346,6 +4227,10 @@ gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t 
 	if (!g_thingPhysics.integer || !Thing_MayHold(self))
 	{
 		return NULL;
+	}
+	if (g_thingPhysics.integer == 2 && MDP_MapLoaded())
+	{
+		Thing_StaticsAim(self, eye, forward, range); // (the map's own crate he aims at is an entity first)
 	}
 	for (i = 0; i < 3; i++)
 	{

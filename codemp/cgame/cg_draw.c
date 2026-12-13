@@ -18107,6 +18107,16 @@ static void CG_DrawMiscStaticModels(void)
 	for (int i = 0; i < cgs.numMiscStaticModels; i++)
 	{
 		vec3_t diff = { 0 };
+		if (cgs.miscStaticModels[i].hideFor
+			&& (cg_entities[cgs.miscStaticModels[i].hideFor - 1].currentValid || cg.time >= cgs.miscStaticModels[i].hideBy))
+		{
+			cgs.miscStaticModels[i].hidden = qtrue; // (its entity is drawn now)
+			cgs.miscStaticModels[i].hideFor = 0;
+		}
+		if (cgs.miscStaticModels[i].hidden)
+		{
+			continue; // (a thing now: its entity is drawn)
+		}
 		VectorCopy(cgs.miscStaticModels[i].org, cullorg);
 		cullorg[2] += 1.0f;
 
@@ -18143,6 +18153,7 @@ static void CG_DrawMiscStaticModels(void)
 			trap->R_AddRefEntityToScene(&ent);
 		}
 	}
+	CG_DrawCrates(); // (the map's big crates of brushes drawn as models: cg_mapcrates.c)
 }
 
 static void CG_DrawTourneyScoreboard()

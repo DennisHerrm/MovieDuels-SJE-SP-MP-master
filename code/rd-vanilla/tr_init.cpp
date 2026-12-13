@@ -2272,6 +2272,8 @@ GetRefAPI
 */
 extern void R_LoadImage(const char* shortname, byte** pic, int* width, int* height);
 extern void RE_WorldEffectCommand(const char* command);
+extern void RE_WorldSurfacesApart(const int* surfaces, int count);
+extern void RE_HideWorldSurface(int surface, qboolean hide);
 extern void RE_GetModelBounds(const refEntity_t* ref_ent, vec3_t bounds1, vec3_t bounds2);
 extern void G2API_AnimateG2Models(CGhoul2Info_v& ghoul2, const int acurrent_time, CRagDollUpdateParams* params);
 extern qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte* mask);
@@ -2361,6 +2363,8 @@ extern "C" Q_EXPORT refexport_t* QDECL GetRefAPI(const int api_version, const re
 	REX(GetScreenShot);
 	REX(TakeVideoFrame);
 	REX(FlushVideoFrames);
+	REX(WorldSurfacesApart); // (tr_world.cpp: the map's crates of brushes)
+	REX(HideWorldSurface);
 	REX(SaveJPGToBuffer); // save game screenshots (JKO)
 	re.LoadJPGFromBuffer = LoadJPGFromBuffer;
 	REX(TempRawImage_ReadFromFile);

@@ -33,6 +33,12 @@ qboolean G_ThingsPinning(const gentity_t* who, const vec3_t mins, const vec3_t m
 qboolean G_ThingsJoltOn(void); // the physics world runs (g_thingPhysics 2, the map read)
 void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points); // an explosion's push (g_thingPhysics 2)
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, float range);
+// the map's own crates (misc_model_static): one more the map put down (g_misc.c; 'number' in the clients' list, -1: none);
+// a push or pull is about to list what it reaches (w_force.c: those of them it reaches become things first); the game ends
+void G_ThingStaticAdd(const gentity_t* ent, const vec3_t scale, int number);
+void G_ThingStaticsCone(const gentity_t* self, const vec3_t eye, const vec3_t center, const vec3_t forward, float radius, float cone);
+void G_ThingsShutdown(void);
+
 // the ragdolls of the physics world (g_ragphys.c; DH 2026-12-12)
 qboolean G_JoltRagsOn(void);
 qboolean G_JoltRagged(const gentity_t* ent); // his body is one now

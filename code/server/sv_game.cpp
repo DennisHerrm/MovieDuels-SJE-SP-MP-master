@@ -1078,6 +1078,7 @@ import.WE_GetChanceOfSaberFizz = SV_WE_GetChanceOfSaberFizz;
 import.WE_IsShaking = SV_WE_IsShaking;
 import.WE_AddWeatherZone = SV_WE_AddWeatherZone;
 import.WE_SetTempGlobalFogColor = SV_WE_SetTempGlobalFogColor;
+import.CM_BrushContents = CM_BrushContents;
 
 #ifdef JK2_MODE
 	const char* gamename = "jospgame";

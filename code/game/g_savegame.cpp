@@ -1341,6 +1341,10 @@ void ReadLevel(const qboolean qbAutosave, const qboolean qb_load_transition)
 	extern void G_RefreshAnimFileSetsAfterLoad();
 	G_RefreshAnimFileSetsAfterLoad();
 
+	// the map's crates that were things when it was saved take their clip brushes away again (g_things.cpp)
+	extern void G_ThingsAfterLoad();
+	G_ThingsAfterLoad();
+
 	static int iDONE = 1234;
 
 	saved_game.read_chunk<int32_t>(

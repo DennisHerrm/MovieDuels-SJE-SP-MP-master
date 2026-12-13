@@ -1985,6 +1985,33 @@ Filename are relative to the quake search path
 a null buffer will just return the file length without loading
 ============
 */
+static std::unordered_map<std::string, std::string> fs_virtualFiles; // FS_VirtualFile: name (lower case, '/') -> its bytes
+
+static std::string FS_VirtualName(const char* qpath)
+{
+	std::string name(qpath);
+	for (char& c : name)
+	{
+		c = c == '\\' ? '/' : static_cast<char>(tolower(static_cast<unsigned char>(c)));
+	}
+	return name;
+}
+
+void FS_VirtualFile(const char* qpath, const void* data, const int len)
+{
+	if (!qpath)
+	{
+		fs_virtualFiles.clear();
+		return;
+	}
+	if (!data || len < 0)
+	{
+		fs_virtualFiles.erase(FS_VirtualName(qpath));
+		return;
+	}
+	fs_virtualFiles[FS_VirtualName(qpath)].assign(static_cast<const char*>(data), len);
+}
+
 long FS_ReadFile(const char* qpath, void** buffer) {
 	PROFILE_ZONE("Load: file read (FS_ReadFile)");
 	fileHandle_t	h = 0;
@@ -1993,6 +2020,21 @@ long FS_ReadFile(const char* qpath, void** buffer) {
 
 	if (!qpath || !qpath[0]) {
 		Com_Error(ERR_FATAL, "FS_ReadFile with empty name\n");
+	}
+
+	// one made in memory (no disk read: the sound buffer is left as it is)
+	if (!fs_virtualFiles.empty()) {
+		const auto it = fs_virtualFiles.find(FS_VirtualName(qpath));
+		if (it != fs_virtualFiles.end()) {
+			const long len = static_cast<long>(it->second.size());
+			if (buffer) {
+				const auto buf = static_cast<byte*>(Z_Malloc(len + 1, TAG_FILESYS, qfalse));
+				memcpy(buf, it->second.data(), len);
+				buf[len] = '\0';
+				*buffer = buf;
+			}
+			return len;
+		}
 	}
 
 	// stop sounds from repeating

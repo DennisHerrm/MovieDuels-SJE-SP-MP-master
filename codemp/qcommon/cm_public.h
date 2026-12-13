@@ -35,6 +35,8 @@ clipHandle_t CM_TempBoxModel(const vec3_t mins, const vec3_t maxs, int capsule);
 void CM_ModelBounds(clipHandle_t model, vec3_t mins, vec3_t maxs);
 
 int CM_NumInlineModels(void);
+// a brush of the world: its contents set (below 0: back to the map's); the contents it had, -1: no such brush
+int CM_BrushContents(int brushNum, int contents);
 char* CM_EntityString(void);
 
 // returns an ORed contents mask
