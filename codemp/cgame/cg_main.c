@@ -334,8 +334,9 @@ static int CG_RagCallback(const int callType)
 	{
 		ragCallbackTraceLine_t* callData = &cg.sharedBuffer.rcbTraceLine;
 
+		// (CONTENTS_THINGBOX, DH 2026-12-11: a body lies on a crate - the box of a solid thing that is no figure is solid to it)
 		CG_Trace(&callData->tr, callData->start, callData->mins, callData->maxs,
-			callData->end, callData->ignore, callData->mask);
+			callData->end, callData->ignore, callData->mask | CONTENTS_THINGBOX);
 	}
 	break;
 	default:
@@ -1601,7 +1602,9 @@ static void CG_RegisterGraphics(void)
 
 	CG_LoadingString(cgs.mapname);
 
+	CG_CratesBeforeWorld(); // (the map's big crates of brushes: cg_mapcrates.c)
 	trap->R_LoadWorld(cgs.mapname);
+	CG_CratesAfterWorld();
 
 	// precache status bar pics
 	//	CG_LoadingString( "game media" );
@@ -1991,6 +1994,7 @@ static void CG_RegisterGraphics(void)
 		if (modelName[0] != '$' && modelName[0] != '@')
 		{
 			//don't register vehicle names and saber names as models.
+			CG_ClosedModelMake(modelName); // (one the server draws closed: made first)
 			cgs.game_models[i] = trap->R_RegisterModel(modelName);
 		}
 		else
@@ -3436,6 +3440,8 @@ void CG_Init(const int serverMessageNum, const int serverCommandSequence, const 
 	cg.distanceCull = trap->R_GetDistanceCull();
 
 	CG_ParseEntitiesFromString();
+	CG_MapStaticsUpdate(); // (those the server made things of before this client came)
+	CG_MapCratesUpdate(); // (... and its big crates of brushes)
 }
 
 //makes sure returned string is in localized format
@@ -3502,6 +3508,8 @@ Called before every level change or subsystem restart
 void CG_Shutdown(void)
 {
 	CG_MDWheel_Reset();
+	CG_MapStaticsRestore(); // (the brushes of the map's crates this client took out come back)
+	CG_MapCratesRestore(); // (... and of its big crates of brushes)
 	BG_ClearAnimsets(); //free all dynamic allocations made through the engine
 
 	CG_DestroyAllGhoul2();

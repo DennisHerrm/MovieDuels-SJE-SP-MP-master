@@ -4211,8 +4211,7 @@ static struct
 {
 	qboolean open;
 	int ring;		// 0 weapons, 1 force powers
-	int holdKey;	// the key that opened the wheel (-1 none): a toggle key pressed again takes the pick, as MD SP
-	qboolean keyLetGo;	// that key was let go since the wheel opened (its auto-repeat must not count as the second press)
+	int holdKey;	// the key that opened the wheel (-1 none): the wheel stays open only while it is held down
 	float px, py;	// the pointer, relative to the centre
 	int hover;		// index in items[], -1 none
 	int items[MDW_MAX_ITEMS];
@@ -4470,14 +4469,25 @@ static void CG_MDWheel_UpdateHover(void)
 // ps.viewEntity): CG_Draw2D draws neither the HUD nor the wheel then, so it was open unseen and took the attack presses.
 // The move types as SP's "pm_type != PM_NORMAL": MP's jetpack (PM_JETPACK) and a gripped player (PM_FLOAT) are
 // PM_NORMAL in SP, so only noclip, freeze, spectator and the intermissions keep it shut
+// ... and not as SP's for an AT-ST, a super battle droid or a droideka (cg_main.cpp, NPC_class; DH 2026-12-12: "Rad bei SBD,
+// Droideka und AT-ST sperren wie in SP? singleplayer"): MP's AT-ST is a walker one rides (CG_InATST), its droids the
+// player's class (botclass)
 extern qboolean CG_InServerCamera(void);
+extern qboolean CG_InATST(void);
 static qboolean CG_MDWheel_CanOpen(void)
 {
 	const int pmType = cg.predictedPlayerState.pm_type;
+	int botClass;
 
 	if (!cg.snap || cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || cg.snap->ps.emplacedIndex
 		|| (pmType != PM_NORMAL && pmType != PM_JETPACK && pmType != PM_FLOAT)
 		|| cg.predictedPlayerState.stats[STAT_HEALTH] <= 0 || CG_InServerCamera() || CG_ViewEntityNum())
+	{
+		return qfalse;
+	}
+	botClass = cg_entities[cg.snap->ps.clientNum].currentState.botclass;
+	if (botClass == BCLASS_SBD || botClass == BCLASS_DROIDEKA || CG_InATST()
+		|| cg_entities[cg.snap->ps.clientNum].currentState.NPC_class == CLASS_ATST)
 	{
 		return qfalse;
 	}
@@ -4584,40 +4594,18 @@ static void CG_MDWheel_Open(const int holdKey, const int ring)
 	mdWheel.open = qtrue;
 	mdWheel.ring = ring;
 	mdWheel.holdKey = holdKey;
-	mdWheel.keyLetGo = qfalse;
 	mdWheel.px = mdWheel.py = 0.0f;
 	mdWheel.hover = -1;
 	mdWheel.blockButtons = qtrue;
 }
 
-// the same key (letters in either case: a bind names the capital, the key sends the small letter)
-static qboolean CG_MDWheel_SameKey(const int a, const int b)
-{
-	if (a <= 0 || b <= 0)
-	{
-		return qfalse;
-	}
-	return a == b || (a < 128 && b < 128 && tolower(a) == tolower(b)) ? qtrue : qfalse;
-}
+// every wheel key holds the wheel open: it stays open only while the key is down, letting go takes the pick (DH
+// 2026-12-11: "nur offen bleiben wenn man die buttons presst"; before, the force wheel and the old wheel bind were
+// toggles). A wheel key pressed while the wheel is open already (another key opened it) does nothing; letting go of the
+// key that opened it takes the pick (CG_MDWheel_Frame watches it too: the "-" command doesn't come when a menu took the
+// key, and the old bind has no "-" command at all)
 
-// a wheel key pressed: as MD SP's wheel keys (the "uimenu ingame...wheelMenu" binds) a press opens it and the next
-// press of a wheel key takes the pick. Held down, the key's auto-repeat comes as more presses: they don't count until
-// it was let go once
-static void CG_MDWheel_KeyPress(const int key, const int ring)
-{
-	if (!mdWheel.open)
-	{
-		CG_MDWheel_Open(key, ring);
-	}
-	else if (mdWheel.keyLetGo || !CG_MDWheel_SameKey(key, mdWheel.holdKey))
-	{
-		CG_MDWheel_Close(qtrue);
-	}
-}
-
-// "+md_wheel" / "-md_wheel" (the Controls row "Weapon Wheel"; a key's +command passes its key number), as SP's: held
-// open, the pick on letting go (DH 2026-12-10). Pressed while the wheel is open already (another key opened it) it does
-// nothing, and letting it go takes the pick, as SP
+// "+md_wheel" / "-md_wheel" (the Controls row "Weapon Wheel"; a key's +command passes its key number)
 void CG_MDWheel_Down_f(void)
 {
 	if (!mdWheel.open)
@@ -4631,25 +4619,33 @@ void CG_MDWheel_Up_f(void)
 	CG_MDWheel_Close(qtrue);
 }
 
-// "+md_forcewheel" / "-md_forcewheel" (the Controls row "Force Wheel", MP's own) and "md_wheel_open" (what an old
-// "ui_openmenu ingameWeaponWheelMenu" bind is turned into, CG_IncomingConsoleCommand) stay toggles, as SP's wheel menu
-// binds: the wheel stays open when the key is let go (DH 2026-10-13: "the same as the sp system")
+// "+md_forcewheel" / "-md_forcewheel" (the Controls row "Force Wheel", MP's own): the same on the force ring
 void CG_MDWheel_ForceDown_f(void)
 {
-	CG_MDWheel_KeyPress(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 1);
+	if (!mdWheel.open)
+	{
+		CG_MDWheel_Open(trap->Cmd_Argc() > 1 ? atoi(CG_Argv(1)) : -1, 1);
+	}
 }
 
 void CG_MDWheel_ForceUp_f(void)
 {
-	if (mdWheel.open && trap->Cmd_Argc() > 1 && CG_MDWheel_SameKey(atoi(CG_Argv(1)), mdWheel.holdKey))
-	{
-		mdWheel.keyLetGo = qtrue;
-	}
+	CG_MDWheel_Close(qtrue);
 }
 
+// "md_wheel_open": what an old "ui_openmenu ingameWeaponWheelMenu" bind is turned into (CG_IncomingConsoleCommand). Held
+// down, the key's auto-repeat runs it again: that does nothing. Only without a key to hold (typed in the console) a
+// second one takes the pick
 void CG_MDWheel_Open_f(void)
 {
-	CG_MDWheel_KeyPress(trap->Key_GetKey("ui_openmenu ingameWeaponWheelMenu"), 0);
+	if (!mdWheel.open)
+	{
+		CG_MDWheel_Open(trap->Key_GetKey("ui_openmenu ingameWeaponWheelMenu"), 0);
+	}
+	else if (mdWheel.holdKey <= 0)
+	{
+		CG_MDWheel_Close(qtrue);
+	}
 }
 
 // weapnext / weapprev (the mouse wheel) switch the rings while the wheel is open (as SP)
@@ -4732,12 +4728,6 @@ void CG_MDWheel_Frame(void)
 		mdWheel.lastButtons = cmd.buttons;
 	}
 
-	// the wheel key let go (the "-" command doesn't come when a menu took the key)
-	if (mdWheel.holdKey > 0 && !trap->Key_IsDown(mdWheel.holdKey))
-	{
-		mdWheel.keyLetGo = qtrue;
-	}
-
 	mdWheel.px -= AngleSubtract(SHORT2ANGLE(cmd.angles[YAW]), SHORT2ANGLE(mdWheel.lastAngles[YAW])) * MDW_POINTER_SCALE;
 	mdWheel.py += AngleSubtract(SHORT2ANGLE(cmd.angles[PITCH]), SHORT2ANGLE(mdWheel.lastAngles[PITCH])) * MDW_POINTER_SCALE;
 	for (int i = 0; i < 3; i++)
@@ -4753,6 +4743,13 @@ void CG_MDWheel_Frame(void)
 
 	CG_MDWheel_BuildItems();
 	CG_MDWheel_UpdateHover();
+
+	// the wheel key let go: the pick (the "-" command doesn't come when a menu took the key, the old bind has none)
+	if (mdWheel.holdKey > 0 && !trap->Key_IsDown(mdWheel.holdKey))
+	{
+		CG_MDWheel_Close(qtrue);
+		return;
+	}
 
 	const int pressed = cmd.buttons & ~mdWheel.lastButtons;
 	mdWheel.lastButtons = cmd.buttons;

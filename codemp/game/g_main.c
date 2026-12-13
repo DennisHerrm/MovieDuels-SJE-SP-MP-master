@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_things.h"
+#include "../../shared/game/md_physics.h"
 #include "g_pazaak.h"
 #include "g_ICARUScb.h"
 #include "g_nav.h"
@@ -66,6 +68,8 @@ qboolean gDuelExit = qfalse;
 
 void G_InitGame(int levelTime, int randomSeed, int restart);
 extern void G_LimbBodyReset(void); // g_limbbody.c
+extern void G_ThingsReset(void); // g_things.c
+extern qboolean G_ThingRun(gentity_t* ent);
 extern void G_CivilianThink(void);
 extern void G_CivilianReset(void);
 void G_RunFrame(int levelTime);
@@ -502,6 +506,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	BG_InitAnimsets(); //clear it out
 
 	B_InitAlloc(); //make sure everything is clean
+	G_RagFallClear(); // the knocked down who lay as ragdolls in the last level (g_combat.c)
 
 	trap->SV_RegisterSharedMemory(gSharedBuffer.raw);
 
@@ -618,6 +623,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 
 	NPC_InitGame();
 	G_LimbBodyReset(); // (no part of the last level is a body: g_limbbody.c)
+	G_ThingsReset(); // (nor a thing somebody holds: g_things.c)
 
 	TIMER_Clear();
 
@@ -1954,6 +1960,8 @@ void G_ShutdownGame(const int restart)
 	int i = 0;
 
 	G_CleanAllFakeClients(); //get rid of dynamically allocated fake client structs.
+	G_ThingsShutdown(); // (the brushes of the map's crates that were taken out come back: g_things.c)
+	MDP_Stop(); // (the things' physics world: shared/game/md_physics.cpp)
 
 	G_Pazaak_Shutdown();
 
@@ -4978,9 +4986,18 @@ void G_RunFrame(const int levelTime)
 
 		G_CheckSpecialPersistentEvents(ent);
 
-		if (ent->corpsePushUntil)
-		{// ragdoll: walking into the body pushes it (any time, Jace 2026-11-04)
+		if (ent->client && ent->health > 0)
+		{// one knocked down as a ragdoll: held down, and got up when it lies still (DH 2026-12-11)
+			G_RagFallFrame(ent);
+		}
+		if (ent->corpsePushUntil || G_RagFalling(ent))
+		{// ragdoll: walking into the body pushes it (any time, Jace 2026-11-04) - and the knocked down's
 			G_CorpseTouchPush(ent);
+		}
+
+		if (G_ThingRun(ent))
+		{// a thing that is held, thrown or stacked moves by its own rules (g_things.c, DH 2026-12-08)
+			continue;
 		}
 
 		if (ent->s.eType == ET_MISSILE)

@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "ghoul2/ghoul2_shared.h"
 #include "qcommon/cm_public.h"
+#include "qcommon/q_turnedbox.h"
 
 /*
 ================
@@ -202,6 +203,51 @@ void SV_UnlinkEntity(sharedEntity_t* g_ent)
 	Com_Printf("WARNING: SV_UnlinkEntity: not found in worldSector\n");
 }
 
+// (DH 2026-12-11) A map can have open space that its compiler wrongly sealed off as "outside the level"
+// (duel_tfu_tie_hangar: the floor north of the broken ship, a BSP leaf with area -1). Seen from there no entity is sent
+// while the world still draws in full, and an entity in it is sent to no one: every player, NPC and crate vanished
+// while he or it was in there. Such a point is moved to the nearest point round it that is in the level and in plain
+// sight of it (for the eye of a snapshot, and for an entity that touches no leaf of the level). Inside a wall (noclip)
+// as before.
+static qboolean SV_PointInLevel(const vec3_t point)
+{
+	const int leafnum = CM_PointLeafnum(point);
+	return static_cast<qboolean>(CM_LeafArea(leafnum) >= 0 && CM_LeafCluster(leafnum) >= 0);
+}
+
+void SV_ViewPointInLevel(vec3_t point)
+{
+	if (SV_PointInLevel(point) || CM_PointContents(point, 0) & MASK_SOLID)
+	{
+		return;
+	}
+	static const float ring[] = { 16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 192.0f, 256.0f };
+	static const float dirs[10][3] = {
+		{ 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+		{ 0.707f, 0.707f, 0.0f }, { -0.707f, 0.707f, 0.0f }, { 0.707f, -0.707f, 0.0f }, { -0.707f, -0.707f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } };
+	for (const float radius : ring)
+	{
+		for (const auto& dir : dirs)
+		{
+			vec3_t test;
+			VectorMA(point, radius, dir, test);
+			if (!SV_PointInLevel(test))
+			{
+				continue;
+			}
+			trace_t trace;
+			CM_BoxTrace(&trace, point, test, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse);
+			if (trace.startsolid || trace.fraction < 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(test, point);
+			return;
+		}
+	}
+}
+
 /*
 ===============
 SV_LinkEntity
@@ -357,6 +403,21 @@ void SV_LinkEntity(sharedEntity_t* g_ent)
 		ent->lastCluster = CM_LeafCluster(lastLeaf);
 	}
 
+	// (DH) touching no leaf of the level (space the map wrongly sealed off): take the area round it
+	if (ent->areanum == -1 && ent->numClusters == 0)
+	{
+		vec3_t centre;
+		VectorAdd(g_ent->r.absmin, g_ent->r.absmax, centre);
+		VectorScale(centre, 0.5f, centre);
+		SV_ViewPointInLevel(centre);
+		const int centre_leaf = CM_PointLeafnum(centre);
+		if (CM_LeafArea(centre_leaf) >= 0 && CM_LeafCluster(centre_leaf) >= 0)
+		{
+			ent->areanum = CM_LeafArea(centre_leaf);
+			ent->clusternums[ent->numClusters++] = CM_LeafCluster(centre_leaf);
+		}
+	}
+
 	g_ent->r.linkcount++;
 
 	// find the first world sector node that the ent's box crosses
@@ -497,6 +558,15 @@ using moveclip_t = struct moveclip_s
 	*/
 };
 
+// The mask an entity's box is traced with. Its box counts as CONTENTS_BODY; a trace that asks for CONTENTS_THINGBOX meets the
+// box of a solid thing that is no figure as solid (DH 2026-12-11: a body lies on a crate - the client's ragdolls, cg_predict.c
+// CG_ClipMoveToEntities, which goes by the same eType).
+static int SV_BoxMask(const sharedEntity_t* touch, const int contentmask)
+{
+	return contentmask & CONTENTS_THINGBOX && !touch->r.bmodel && touch->s.eType == ET_GENERAL ? contentmask | CONTENTS_BODY
+		: contentmask;
+}
+
 /*
 ====================
 SV_ClipToEntity
@@ -519,19 +589,30 @@ void SV_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 	}
 
 	// might intersect, so do an exact clip
-	const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
-
-	const float* origin = touch->r.currentOrigin;
-	const float* angles = touch->r.currentAngles;
-
-	if (!touch->r.bmodel)
+	const int box_mask = SV_BoxMask(touch, contentmask);
+	turnedBox_t turned;
+	if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
+		touch->s.userVec2))
 	{
-		angles = vec3_origin; // boxes don't rotate
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		TB_Trace(trace, start, end, mins ? mins : vec3_origin, maxs ? maxs : vec3_origin, &turned, CONTENTS_BODY, box_mask);
 	}
+	else
+	{
+		const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
 
-	CM_TransformedBoxTrace(trace, start, end,
-		mins, maxs, clip_handle, contentmask,
-		origin, angles, capsule);
+		const float* origin = touch->r.currentOrigin;
+		const float* angles = touch->r.currentAngles;
+
+		if (!touch->r.bmodel)
+		{
+			angles = vec3_origin; // boxes don't rotate
+		}
+
+		CM_TransformedBoxTrace(trace, start, end,
+			mins, maxs, clip_handle, box_mask,
+			origin, angles, capsule);
+	}
 
 	if (trace->fraction < 1)
 	{
@@ -645,19 +726,31 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		}
 
 		// might intersect, so do an exact clip
-		const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
-
-		float* origin = touch->r.currentOrigin;
-		float* angles = touch->r.currentAngles;
-
-		if (!touch->r.bmodel)
+		const int box_mask = SV_BoxMask(touch, clip->contentmask);
+		turnedBox_t turned;
+		if (!touch->r.bmodel && TB_Make(&turned, touch->r.currentOrigin, touch->r.mins, touch->r.maxs, touch->s.userVec1,
+			touch->s.userVec2))
 		{
-			angles = vec3_origin; // boxes don't rotate
+			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+			Com_Memset(&trace, 0, sizeof trace);
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, box_mask);
 		}
+		else
+		{
+			const clipHandle_t clip_handle = SV_clip_handleForEntity(touch);
 
-		CM_TransformedBoxTrace(&trace, clip->start, clip->end,
-			clip->mins, clip->maxs, clip_handle, clip->contentmask,
-			origin, angles, clip->capsule);
+			float* origin = touch->r.currentOrigin;
+			float* angles = touch->r.currentAngles;
+
+			if (!touch->r.bmodel)
+			{
+				angles = vec3_origin; // boxes don't rotate
+			}
+
+			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
+				clip->mins, clip->maxs, clip_handle, box_mask,
+				origin, angles, clip->capsule);
+		}
 
 		if (clip->traceFlags & G2TRFLAG_DOGHOULTRACE)
 		{
@@ -957,6 +1050,16 @@ int SV_PointContents(const vec3_t p, const int pass_entity_num)
 			continue;
 		}
 		const sharedEntity_t* hit = SV_GentityNum(touch[i]);
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		turnedBox_t turned;
+		if (!hit->r.bmodel && TB_Make(&turned, hit->r.currentOrigin, hit->r.mins, hit->r.maxs, hit->s.userVec1, hit->s.userVec2))
+		{
+			if (TB_Inside(&turned, p))
+			{
+				contents |= CONTENTS_BODY; // (as a box entity's: CM_TempBoxModel)
+			}
+			continue;
+		}
 		// might intersect, so do an exact clip
 		const clipHandle_t clip_handle = SV_clip_handleForEntity(hit);
 

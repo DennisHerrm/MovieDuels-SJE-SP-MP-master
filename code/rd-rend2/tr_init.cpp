@@ -1246,6 +1246,9 @@ const void* RB_TakeVideoFrameCmd(const void* data)
 	return (const void*)(cmd + 1);
 }
 
+void RE_WorldSurfacesApart(const int* surfaces, int count); // tr_world.cpp: the map's crates of brushes
+void RE_HideWorldSurface(int surface, qboolean hide);
+
 // SP: every frame still being compressed is written (the client calls it before closing the AVI file)
 static void RE_FlushVideoFrames(void)
 {
@@ -2669,6 +2672,8 @@ extern "C" Q_EXPORT refexport_t* QDECL GetRefAPI(const int api_version, const re
 	re.GetScreenShot = RE_GetScreenShot;
 	re.TakeVideoFrame = RE_TakeVideoFrame;
 	re.FlushVideoFrames = RE_FlushVideoFrames;
+	re.WorldSurfacesApart = RE_WorldSurfacesApart; // (tr_world.cpp: the map's crates of brushes)
+	re.HideWorldSurface = RE_HideWorldSurface;
 
 	re.SaveJPGToBuffer = RE_SaveJPGToBuffer; // save game screenshots (JKO)
 	re.LoadJPGFromBuffer = LoadJPGFromBuffer;

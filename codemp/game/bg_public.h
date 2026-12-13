@@ -279,7 +279,9 @@ Ghoul2 Insert End
 #define CS_CAMERA				(CS_BSP_MODELS + MAX_SUB_BSP)
 #define CS_CLOTH_ZONES			(CS_CAMERA + 1)	// the map's active pushers as boxes of moving air for mesh cloth (cg_clothFans)
 #define CS_BREATH				(CS_CLOTH_ZONES + 1)	// an SP map's "breath" (worldspawn): 0 none, 1 cold breath + bubbles under water, 2 cold breath, 3 bubbles
-#define CS_MAX					(CS_BREATH + 1)
+#define CS_MAP_STATICS			(CS_BREATH + 1)	// the map's crates (misc_model_static) the server made things of: "<number> <brush> ..." each, ';' between (g_things.c)
+#define CS_MAP_CRATES			(CS_MAP_STATICS + 1)	// the map's big crates of brushes (md_brushcrates.h): "" off; "+" on, then "<crate>:<entity>;" each the server made a thing of (g_things.c)
+#define CS_MAX					(CS_MAP_CRATES + 1)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS

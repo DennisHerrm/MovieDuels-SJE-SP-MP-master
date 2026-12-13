@@ -158,7 +158,8 @@ public:
 		// this actually does nothing but set the pelvisAnglesOffset, and pelvisPositionOffset
 		RP_SET_PELVIS_OFFSET,
 		// this actually does nothing but set the pelvisAnglesOffset, and pelvisPositionOffset
-		RP_DISABLE_EFFECTORS // this removes effectors given by the effectorsToTurnOff member
+		RP_DISABLE_EFFECTORS, // this removes effectors given by the effectorsToTurnOff member
+		RP_END_RAGDOLL // DH 2026-12-11: the ragdoll ends and the animations lead the bones again (one knocked down gets up)
 	};
 
 	vec3_t angles;

@@ -173,6 +173,7 @@ field_t fields[] = {
 	{ "idealclass", FOFS(idealclass), F_STRING }, //for siege spawnpoints
 	{ "linear", FOFS(alt_fire), F_INT }, //for movers to use linear movement
 	{ "lostenemyscript", FOFS(behaviorSet[BSET_LOSTENEMY]), F_STRING }, //name of script to run
+	{ "mass", FOFS(mass), F_FLOAT }, //a falling misc_model_breakable's weight (as SP; without it every box weighed what its size gave, DH 2026-12-08)
 	{ "message", FOFS(message), F_STRING },
 	{ "mindtrickscript", FOFS(behaviorSet[BSET_MINDTRICK]), F_STRING }, //name of script to run
 	{ "model", FOFS(model), F_STRING },
@@ -2195,6 +2196,51 @@ static void G_MissionForceUsePuzzles(void)
 }
 
 extern void G_MissionCutsceneLevelStart(void);
+// The clients count the map's misc_model_static in the order of the map (cg_spawn.c, cgs.miscStaticModels), leaving out what
+// their filters leave out - these, without single player's difficulty (which the server leaves out after them): the number
+// of the one spawning now in their list, -1 when it is none of the map's own (a sub-BSP's, a mission's extra entities).
+// g_things.c tells the clients by it which ones it took (CS_MAP_STATICS).
+int g_mapStaticNumber = -1;
+static int s_mapStaticCount = 0;
+
+static int G_MapStaticNumber(void)
+{
+	static const char* gametypeNames[] = { "ffa", "holocron", "jedimaster", "duel", "powerduel", "single", "team", "siege",
+		"ctf", "cty", "MB" };
+	char* value = NULL;
+	int i = 0;
+	if (!G_SpawnString("classname", "", &value) || Q_stricmp(value, "misc_model_static") != 0)
+	{
+		return -1;
+	}
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		G_SpawnInt("notsingle", "0", &i);
+		if (i)
+		{
+			return -1;
+		}
+	}
+	if (level.gametype >= GT_TEAM)
+	{
+		G_SpawnInt("notteam", "0", &i);
+	}
+	else
+	{
+		G_SpawnInt("notfree", "0", &i);
+	}
+	if (i)
+	{
+		return -1;
+	}
+	if (G_SpawnString("gametype", NULL, &value) && level.gametype >= GT_FFA && level.gametype < GT_MAX_GAME_TYPE
+		&& !strstr(value, gametypeNames[level.gametype]))
+	{
+		return -1;
+	}
+	return s_mapStaticCount++;
+}
+
 void G_SpawnEntitiesFromString(const qboolean inSubBSP)
 {
 	// allow calls to G_Spawn*()
@@ -2223,10 +2269,16 @@ void G_SpawnEntitiesFromString(const qboolean inSubBSP)
 	}
 
 	// parse ents
+	if (!inSubBSP)
+	{
+		s_mapStaticCount = 0;
+	}
 	while (G_ParseSpawnVars(inSubBSP))
 	{
+		g_mapStaticNumber = inSubBSP ? -1 : G_MapStaticNumber();
 		G_SpawnGEntityFromSpawnVars(inSubBSP);
 	}
+	g_mapStaticNumber = -1;
 
 	if (!inSubBSP && level.gametype == GT_SINGLE_PLAYER)
 	{

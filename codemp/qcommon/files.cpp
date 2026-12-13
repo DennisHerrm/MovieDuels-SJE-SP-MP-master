@@ -2128,6 +2128,35 @@ Filename are relative to the quake search path
 a null buffer will just return the file length without loading
 ============
 */
+static std::unordered_map<std::string, std::string> fs_virtualFiles; // FS_VirtualFile: name (lower case, '/') -> its bytes
+
+static std::string FS_VirtualName(const char* qpath)
+{
+	std::string name(qpath);
+	for (char& c : name)
+	{
+		c = c == '\\' ? '/' : static_cast<char>(tolower(static_cast<unsigned char>(c)));
+	}
+	return name;
+}
+
+// a file made in memory, read as one of the disk's from now on (the models the client game makes of the map's big crates
+// of brushes, cg_mapcrates.c - DH 2026-12-12); 'data' NULL: that one is gone; 'qpath' NULL: all are
+void FS_VirtualFile(const char* qpath, const void* data, const int len)
+{
+	if (!qpath)
+	{
+		fs_virtualFiles.clear();
+		return;
+	}
+	if (!data || len < 0)
+	{
+		fs_virtualFiles.erase(FS_VirtualName(qpath));
+		return;
+	}
+	fs_virtualFiles[FS_VirtualName(qpath)].assign(static_cast<const char*>(data), len);
+}
+
 long FS_ReadFile(const char* qpath, void** buffer) {
 	PROFILE_ZONE("Load: file read (FS_ReadFile)");
 	fileHandle_t	h = 0;
@@ -2138,6 +2167,21 @@ long FS_ReadFile(const char* qpath, void** buffer) {
 
 	if (!qpath || !qpath[0]) {
 		Com_Error(ERR_FATAL, "FS_ReadFile with empty name\n");
+	}
+
+	// one made in memory (FS_VirtualFile)
+	if (!fs_virtualFiles.empty()) {
+		const auto it = fs_virtualFiles.find(FS_VirtualName(qpath));
+		if (it != fs_virtualFiles.end()) {
+			len = static_cast<long>(it->second.size());
+			if (buffer) {
+				const auto virtual_buf = static_cast<byte*>(Z_Malloc(len + 1, TAG_FILESYS, qfalse));
+				memcpy(virtual_buf, it->second.data(), len);
+				virtual_buf[len] = '\0';
+				*buffer = virtual_buf;
+			}
+			return len;
+		}
 	}
 
 	byte* buf = nullptr;	// quiet compiler warning

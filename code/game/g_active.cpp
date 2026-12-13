@@ -12154,7 +12154,7 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 	pm.ps = &client->ps;
 	pm.cmd = *ucmd;
 	//	pm.tracemask = MASK_PLAYERSOLID;	// used differently for navgen
-	pm.tracemask = ent->clipmask;
+	pm.tracemask = ent->clipmask | CONTENTS_FIGUREMOVE; // (his own movement: the living and the dead do not block each other, DH 2026-12-11)
 	pm.trace = gi.trace;
 	pm.pointcontents = gi.pointcontents;
 	pm.debugLevel = g_debugMove->integer;
@@ -12166,10 +12166,31 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 	}
 
 	VectorCopy(client->ps.origin, old_origin);
+	vec3_t jolt_rag_vel = {};
+	VectorCopy(client->ps.velocity, jolt_rag_vel);
+	// a Jolt ragdoll held up by a grip: pmove moves it with a small box, its own (its limbs) is put back after
+	// (G_JoltRagLeadBox, g_ragphys.cpp: a body that had lain a while stuck in the floor and could not be lifted)
+	extern qboolean G_JoltRagLeadBox(const gentity_t * ent, vec3_t mins, vec3_t maxs);
+	vec3_t jolt_lead_mins = {}, jolt_lead_maxs = {};
+	VectorCopy(ent->mins, jolt_lead_mins);
+	VectorCopy(ent->maxs, jolt_lead_maxs);
+	const qboolean jolt_lead = G_JoltRagLeadBox(ent, ent->mins, ent->maxs);
 
 	// perform a pmove
 	Pmove(&pm);
 	pm.gent = nullptr;
+	{
+		// a body the physics moves (a Jolt ragdoll, g_ragphys.cpp) stays where its hips lie: pmove does not let it fall or
+		// slide on as a box, nor brakes its speed (what a blow, a push adds to it goes to its limbs: G_JoltRagBeforeStep).
+		// One held up by a grip is moved by pmove, as before.
+		extern qboolean G_JoltRagged(const gentity_t * ent);
+		extern qboolean G_JoltRagLed(const gentity_t * ent);
+		if (G_JoltRagged(ent) && !G_JoltRagLed(ent))
+		{
+			VectorCopy(old_origin, client->ps.origin);
+			VectorCopy(jolt_rag_vel, client->ps.velocity);
+		}
+	}
 
 	ProcessGenericCmd(ent, pm.cmd.generic_cmd);
 
@@ -12203,6 +12224,13 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 
 	VectorCopy(pm.mins, ent->mins);
 	VectorCopy(pm.maxs, ent->maxs);
+	if (jolt_lead)
+	{
+		VectorCopy(jolt_lead_mins, ent->mins); // (its own box again: G_JoltRagBox takes it on from there)
+		VectorCopy(jolt_lead_maxs, ent->maxs);
+	}
+	extern void G_JoltRagBox(gentity_t * ent, qboolean fresh);
+	G_JoltRagBox(ent, qtrue); // (a Jolt ragdoll: its box takes in its parts - g_ragphys.cpp)
 
 	ent->waterlevel = pm.waterlevel;
 	ent->watertype = pm.watertype;

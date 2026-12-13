@@ -1128,12 +1128,12 @@ netField_t entityStateFields[] =
 	{ NETF(userFloat1), 1 },
 	{ NETF(userFloat2), 0 }, // was 1: script anim speed of the torso (SET_ANIM_SPEED_UPPER_FORCED)
 	{ NETF(userFloat3), 0 }, // was 1: script anim speed of the legs (SET_ANIM_SPEED_LOWER_FORCED)
-	{ NETF(userVec1[0]), 1 },
-	{ NETF(userVec1[1]), 1 },
-	{ NETF(userVec1[2]), 1 },
-	{ NETF(userVec2[0]), 1 },
-	{ NETF(userVec2[1]), 1 },
-	{ NETF(userVec2[2]), 1 },
+	{ NETF(userVec1[0]), 0 }, // was 1 (all six): a thing the physics turned - how its box is turned and half its size, for
+	{ NETF(userVec1[1]), 0 }, // the client's prediction to stand on it as the server does (qcommon/q_turnedbox.h)
+	{ NETF(userVec1[2]), 0 },
+	{ NETF(userVec2[0]), 0 },
+	{ NETF(userVec2[1]), 0 },
+	{ NETF(userVec2[2]), 0 },
 
 	{ NETF(botclass), 8 },
 	{ NETF(nextbotclass), 8 },

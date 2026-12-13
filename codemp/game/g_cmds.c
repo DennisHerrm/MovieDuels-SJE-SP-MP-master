@@ -5608,6 +5608,7 @@ static void Cmd_AddBot_f(const gentity_t* ent)
 		va("print \"%s.\n\"", G_GetStringEdString("MD_MP_SVGAME", "ONLY_ADD_BOTS_AS_SERVER")));
 }
 
+
 /*
 =================
 ClientCommand
@@ -5657,6 +5658,7 @@ command_t commands[] = {
 	{ "noclip", Cmd_Noclip_f, CMD_CHEAT | CMD_ALIVE | CMD_NOINTERMISSION },
 	{ "notarget", Cmd_Notarget_f, CMD_CHEAT | CMD_ALIVE | CMD_NOINTERMISSION },
 	{ "npc", Cmd_NPC_f, CMD_CHEAT | CMD_ALIVE },
+	{ "ragrest", Cmd_RagRest_f, CMD_NOINTERMISSION }, // a client's ragdoll of one knocked down is at rest (g_combat.c)
 	{ "say", Cmd_Say_f, 0 },
 	{ "say_team", Cmd_SayTeam_f, 0 },
 	{ "score", Cmd_Score_f, 0 },

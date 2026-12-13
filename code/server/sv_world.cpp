@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../server/exe_headers.h"
 #include "../qcommon/cm_local.h"
+#include "qcommon/q_turnedbox.h"
 
 /*
 Ghoul2 Insert Start
@@ -207,6 +208,51 @@ void SV_UnlinkEntity(gentity_t* g_ent)
 	Com_Printf("WARNING: SV_UnlinkEntity: not found in worldSector\n");
 }
 
+// (DH 2026-12-11) A map can have open space that its compiler wrongly sealed off as "outside the level"
+// (duel_tfu_tie_hangar: the floor north of the broken ship, a BSP leaf with area -1). Seen from there no entity is sent
+// while the world still draws in full, and an entity in it is sent to no one: every player, NPC and crate vanished
+// while he or it was in there. Such a point is moved to the nearest point round it that is in the level and in plain
+// sight of it (here for an entity that touches no leaf of the level; the eye or camera of a snapshot: CG_GetCameraPos in
+// the game module). Inside a wall (noclip) as before.
+static qboolean SV_PointInLevel(const vec3_t point)
+{
+	const int leafnum = CM_PointLeafnum(point);
+	return static_cast<qboolean>(CM_LeafArea(leafnum) >= 0 && CM_LeafCluster(leafnum) >= 0);
+}
+
+static void SV_ViewPointInLevel(vec3_t point)
+{
+	if (SV_PointInLevel(point) || CM_PointContents(point, 0) & MASK_SOLID)
+	{
+		return;
+	}
+	static const float ring[] = { 16.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f, 192.0f, 256.0f };
+	static const float dirs[10][3] = {
+		{ 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+		{ 0.707f, 0.707f, 0.0f }, { -0.707f, 0.707f, 0.0f }, { 0.707f, -0.707f, 0.0f }, { -0.707f, -0.707f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } };
+	for (const float radius : ring)
+	{
+		for (const auto& dir : dirs)
+		{
+			vec3_t test;
+			VectorMA(point, radius, dir, test);
+			if (!SV_PointInLevel(test))
+			{
+				continue;
+			}
+			trace_t trace;
+			CM_BoxTrace(&trace, point, test, vec3_origin, vec3_origin, 0, MASK_SOLID);
+			if (trace.startsolid || trace.fraction < 1.0f)
+			{
+				continue;
+			}
+			VectorCopy(test, point);
+			return;
+		}
+	}
+}
+
 /*
 ===============
 SV_LinkEntity
@@ -361,6 +407,21 @@ void SV_LinkEntity(gentity_t* g_ent)
 	if (i != num_leafs)
 	{
 		ent->lastCluster = CM_LeafCluster(lastLeaf);
+	}
+
+	// (DH) touching no leaf of the level (space the map wrongly sealed off): take the area round it
+	if (ent->areanum == -1 && ent->numClusters == 0)
+	{
+		vec3_t centre;
+		VectorAdd(g_ent->absmin, g_ent->absmax, centre);
+		VectorScale(centre, 0.5f, centre);
+		SV_ViewPointInLevel(centre);
+		const int centre_leaf = CM_PointLeafnum(centre);
+		if (CM_LeafArea(centre_leaf) >= 0 && CM_LeafCluster(centre_leaf) >= 0)
+		{
+			ent->areanum = CM_LeafArea(centre_leaf);
+			ent->clusternums[ent->numClusters++] = CM_LeafCluster(centre_leaf);
+		}
 	}
 
 	// find the first world sector node that the ent's box crosses
@@ -617,6 +678,13 @@ SV_ClipMoveToEntities
 
 ====================
 */
+// does a figure count as one of the living for the movement of figures (CONTENTS_FIGUREMOVE)? 1 yes, 0 no: dead, or knocked
+// down and lying as a ragdoll (PMF_RAG_LYING - the living walk through him as through the dead, DH 2026-12-11)
+static int SV_WalksAlive(const playerState_t* ps)
+{
+	return ps->stats[STAT_HEALTH] > 0 && !(ps->pm_flags & PMF_RAG_LYING) ? 1 : 0;
+}
+
 static void SV_ClipMoveToEntities(moveclip_t* clip)
 {
 	// Move large arrays off stack → static scratch (SV is single-threaded)
@@ -637,14 +705,19 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 	const int num = SV_AreaEntities(clip->boxmins, clip->boxmaxs, touchlist, MAX_GENTITIES);
 
 	// Resolve owner of the pass entity, if any
+	gentity_t* passEnt = NULL;
 	if (clip->passEntityNum != ENTITYNUM_NONE)
 	{
-		gentity_t* passEnt = SV_GentityNum(clip->passEntityNum);
+		passEnt = SV_GentityNum(clip->passEntityNum);
 		if (passEnt != NULL)
 		{
 			owner = passEnt->owner;
 		}
 	}
+	// a figure's own movement (CONTENTS_FIGUREMOVE in the mask): is the figure that moves alive (1) or a body (0)? (one
+	// knocked down who lies as a ragdoll is a body here: PMF_RAG_LYING)
+	const int moverAlive = clip->contentmask & CONTENTS_FIGUREMOVE && passEnt != NULL && passEnt->client != NULL
+		? SV_WalksAlive(passEnt->client) : -1;
 
 	for (int i = 0; i < num; i++)
 	{
@@ -697,31 +770,57 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 			continue;
 		}
 
+		// a living figure and a body do not block each other's movement (CONTENTS_FIGUREMOVE, DH 2026-12-11): the living
+		// walk through the dead, as in multiplayer - their feet step onto the body (foot IK). Two bodies, two living figures:
+		// as ever.
+		if (moverAlive >= 0 && touch->client != NULL && SV_WalksAlive(touch->client) != moverAlive)
+		{
+			continue;
+		}
+
 		// --------------------------------------------------------------------
 		// Exact box trace against this entity
 		// --------------------------------------------------------------------
-		const clipHandle_t clip_handle = SV_ClipHandleForEntity(touch);
-
-		const float* origin = touch->currentOrigin;
-		const float* angles = touch->currentAngles;
-
-		// Non-bmodels do not rotate
-		if (touch->bmodel == qfalse)
+		// (an entity's box counts as CONTENTS_BODY; a trace that asks for CONTENTS_THINGBOX - a ragdoll's - meets the box
+		// of a solid thing that is no figure as solid: a body lies on a crate)
+		int box_mask = clip->contentmask;
+		if (box_mask & CONTENTS_THINGBOX && touch->bmodel == qfalse && touch->client == NULL && touch->contents & CONTENTS_SOLID)
 		{
-			angles = vec3_origin;
+			box_mask |= CONTENTS_BODY;
 		}
+		turnedBox_t turned;
+		if (touch->bmodel == qfalse && TB_Make(&turned, touch->currentOrigin, touch->mins, touch->maxs, touch->s.userVec1,
+			touch->s.userVec2))
+		{
+			// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+			trace = trace_t();
+			TB_Trace(&trace, clip->start, clip->end, clip->mins, clip->maxs, &turned, CONTENTS_BODY, box_mask);
+		}
+		else
+		{
+			const clipHandle_t clip_handle = SV_ClipHandleForEntity(touch);
+
+			const float* origin = touch->currentOrigin;
+			const float* angles = touch->currentAngles;
+
+			// Non-bmodels do not rotate
+			if (touch->bmodel == qfalse)
+			{
+				angles = vec3_origin;
+			}
 
 #ifdef __MACOS__
-		CM_TransformedBoxTrace(&trace, (float*)clip->start, (float*)clip->end,
-			(float*)clip->mins, (float*)clip->maxs,
-			clip_handle, clip->contentmask,
-			origin, angles);
+			CM_TransformedBoxTrace(&trace, (float*)clip->start, (float*)clip->end,
+				(float*)clip->mins, (float*)clip->maxs,
+				clip_handle, box_mask,
+				origin, angles);
 #else
-		CM_TransformedBoxTrace(&trace, clip->start, clip->end,
-			clip->mins, clip->maxs,
-			clip_handle, clip->contentmask,
-			origin, angles);
+			CM_TransformedBoxTrace(&trace, clip->start, clip->end,
+				clip->mins, clip->maxs,
+				clip_handle, box_mask,
+				origin, angles);
 #endif
+		}
 
 		old_trace = clip->trace;
 
@@ -1032,6 +1131,17 @@ int SV_PointContents(const vec3_t p, const int passEntityNum)
 		// Skip the pass entity
 		if (hit->s.number == passEntityNum)
 		{
+			continue;
+		}
+
+		// a thing the physics turned: its box as it lies (qcommon/q_turnedbox.h)
+		turnedBox_t turned;
+		if (hit->bmodel == qfalse && TB_Make(&turned, hit->currentOrigin, hit->mins, hit->maxs, hit->s.userVec1, hit->s.userVec2))
+		{
+			if (TB_Inside(&turned, p))
+			{
+				contents |= CONTENTS_BODY; // (as a box entity's: CM_TempBoxModel)
+			}
 			continue;
 		}
 

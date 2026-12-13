@@ -842,6 +842,7 @@ static void CG_ConfigStringModified(void) {
 
 		if (modelName[0] != '$' && modelName[0] != '@')
 		{ //don't register vehicle names and saber names as models.
+			CG_ClosedModelMake(modelName); // (one the server draws closed: made first)
 			cgs.gameModels[num - CS_MODELS] = trap->R_RegisterModel(modelName);
 		}
 		else
@@ -937,6 +938,14 @@ static void CG_ConfigStringModified(void) {
 	else if (num == CS_CLOTH_ZONES)
 	{
 		CG_ClothWindZones();	// a pusher was switched on or off (cg_clothFans)
+	}
+	else if (num == CS_MAP_STATICS)
+	{
+		CG_MapStaticsUpdate();	// a crate of the map became a thing (g_things.c), or the list began anew
+	}
+	else if (num == CS_MAP_CRATES)
+	{
+		CG_MapCratesUpdate();	// a big crate of the map's brushes became a thing (g_things.c), or the list began anew
 	}
 }
 
@@ -1591,6 +1600,10 @@ static void CG_RestoreClientGhoul_f(void) {
 	else
 	{
 		CG_SaberSliceClear(clent);
+	}
+	{
+		extern void CG_JoltRagUndraw(centity_t* cent);
+		CG_JoltRagUndraw(clent); // (his bones the animation's again: the server's ragdoll is his body's now, or gone - cg_joltrag.c)
 	}
 
 	//reattach any missing limbs

@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_functions.h"
 #include "wp_saber.h"
+#include "g_things.h"
 #include "g_vehicles.h"
 #include "../qcommon/tri_coll_test.h"
 #include "../cgame/cg_local.h"
@@ -85,6 +86,8 @@ static float saberHitFraction;
 static float sabersCrossed;
 static int saberHitEntity;
 static int numVictims = 0;
+extern qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point); // g_ragphys.cpp: a held body's place for the grip
+extern void G_JoltRagLeadSpeed(gentity_t* ent); // ... and the most speed it may get
 extern cvar_t* g_debugFatigueBars;
 extern cvar_t* g_RealisticBlockingMode;
 extern cvar_t* g_sex;
@@ -26585,7 +26588,7 @@ qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const g
 				}
 			}
 		}
-		if (ent->s.eType != ET_ITEM && ent->e_ThinkFunc != thinkF_G_RunObject)
+		if (ent->s.eType != ET_ITEM && ent->e_ThinkFunc != thinkF_G_RunObject && !G_ThingPushable(ent, self))
 		{
 			if (ent->s.eFlags & EF_NODRAW)
 			{
@@ -27509,6 +27512,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)
@@ -28348,7 +28352,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 				}
 				else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 					|| push_target[x]->s.eType == ET_ITEM
-					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) ==
+					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) ==
 					0)
 				{
 					//general object, toss it
@@ -29149,6 +29153,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)
@@ -30073,7 +30078,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 				}
 				else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 					|| push_target[x]->s.eType == ET_ITEM
-					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) ==
+					|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) ==
 					0)
 				{
 					//general object, toss it
@@ -30861,6 +30866,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					maxs[i] = center[i] + radius;
 				}
 
+				G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 				num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 				for (e = 0; e < num_listed_entities; e++)
@@ -30991,6 +30997,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					maxs[i] = center[i] + radius;
 				}
 
+				G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 				num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 				for (e = 0; e < num_listed_entities; e++)
@@ -31141,6 +31148,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 				maxs[i] = center[i] + radius;
 			}
 
+			G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
 			num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 			for (e = 0; e < num_listed_entities; e++)
@@ -32152,7 +32160,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					}
 					else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 						|| push_target[x]->s.eType == ET_ITEM
-						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname)
+						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname)
 						== 0)
 					{
 						//general object, toss it
@@ -33205,7 +33213,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 					}
 					else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 						|| push_target[x]->s.eType == ET_ITEM
-						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname)
+						|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname)
 						== 0)
 					{
 						//general object, toss it
@@ -33844,6 +33852,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 			maxs[i] = center[i] + radius;
 		}
 
+		G_ThingStaticsCone(self, center, forward, radius, -1.0f); // (the map's own crates it reaches become things first)
 		num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 		for (e = 0; e < num_listed_entities; e++)
@@ -34379,7 +34388,7 @@ static void ForceRepulseThrow(gentity_t* self, int charge_time, const qboolean b
 			}
 			else if (push_target[x]->s.eType == ET_MISSILE /*thermal resting on ground*/
 				|| push_target[x]->s.eType == ET_ITEM
-				|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || Q_stricmp("limb", push_target[x]->classname) == 0)
+				|| push_target[x]->e_ThinkFunc == thinkF_G_RunObject || G_ThingPushed(push_target[x], self) || Q_stricmp("limb", push_target[x]->classname) == 0)
 			{
 				//general object, toss it
 				vec3_t push_dir = {}, kvel = {};
@@ -36528,16 +36537,32 @@ void ForceGrip(gentity_t* self)
 			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
 			if (!traceEnt)
 			{
+				// ... or a thing that lies or stands there: an item, a crate (g_things.cpp, DH 2026-12-08)
+				traceEnt = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+			}
+			if (!traceEnt)
+			{
 				return;
 			}
 		}
 		else
 		{
 			traceEnt = &g_entities[tr.entityNum];
+			if (G_ThingKind(traceEnt) != THING_NONE)
+			{
+				// a thing straight ahead of his hand: the one his eyes look at instead (his hand is lower - of two crates on
+				// each other it met the lower one when he looked at the upper; DH 2026-12-10)
+				gentity_t* aimed = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+				if (aimed)
+				{
+					traceEnt = aimed;
+				}
+			}
 		}
 	}
 	if (traceEnt
-		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+		&& (traceEnt->client ? traceEnt->health <= 0 : (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
+			&& G_ThingKind(traceEnt) == THING_NONE))
 	{
 		// straight ahead is a dead body or a thing the grip cannot take: a cut-off body part near his aim instead?
 		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
@@ -36545,6 +36570,15 @@ void ForceGrip(gentity_t* self)
 		if (near_limb)
 		{
 			traceEnt = near_limb;
+		}
+		else if (!traceEnt->client)
+		{
+			// ... or a thing near his aim (DH 2026-12-08)
+			gentity_t* near_thing = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+			if (near_thing)
+			{
+				traceEnt = near_thing;
+			}
 		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
@@ -36814,7 +36848,8 @@ void ForceGrip(gentity_t* self)
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
 		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
-		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
+		// ... and a thing: an item, a crate, a barrel (g_things.cpp, DH 2026-12-08)
+		if ((!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0) && !G_ThingTake(traceEnt, self))
 		{
 			return;
 		}
@@ -45274,16 +45309,32 @@ void ForceGrasp(gentity_t* self)
 			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
 			if (!traceEnt)
 			{
+				// ... or a thing that lies or stands there: an item, a crate (g_things.cpp, DH 2026-12-08)
+				traceEnt = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+			}
+			if (!traceEnt)
+			{
 				return;
 			}
 		}
 		else
 		{
 			traceEnt = &g_entities[tr.entityNum];
+			if (G_ThingKind(traceEnt) != THING_NONE)
+			{
+				// a thing straight ahead of his hand: the one his eyes look at instead (his hand is lower - of two crates on
+				// each other it met the lower one when he looked at the upper; DH 2026-12-10)
+				gentity_t* aimed = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+				if (aimed)
+				{
+					traceEnt = aimed;
+				}
+			}
 		}
 	}
 	if (traceEnt
-		&& (traceEnt->client ? traceEnt->health <= 0 : !traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0))
+		&& (traceEnt->client ? traceEnt->health <= 0 : (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
+			&& G_ThingKind(traceEnt) == THING_NONE))
 	{
 		// straight ahead is a dead body or a thing the grasp cannot take: a cut-off body part near his aim instead?
 		// (the parts lie among the bodies they were cut from; DH 2026-11-30)
@@ -45291,6 +45342,15 @@ void ForceGrasp(gentity_t* self)
 		if (near_limb)
 		{
 			traceEnt = near_limb;
+		}
+		else if (!traceEnt->client)
+		{
+			// ... or a thing near his aim (DH 2026-12-08)
+			gentity_t* near_thing = G_ThingFindAim(self, self->client->renderInfo.eyePoint, forward, FORCE_GRIP_DIST);
+			if (near_thing)
+			{
+				traceEnt = near_thing;
+			}
 		}
 	}
 	if (traceEnt && traceEnt->client && (traceEnt->client->ps.repulseChargeStart || traceEnt->client->ps.forcePowersActive & 1 << FP_DARK_STASIS))
@@ -45546,7 +45606,8 @@ void ForceGrasp(gentity_t* self)
 		//FIXME: Make it so objects flagged as "grabbable" are let through
 		//if ( Q_stricmp( "misc_model_breakable", traceEnt->classname ) || !(traceEnt->s.eFlags&EF_BOUNCE_HALF) || !traceEnt->physicsBounce )
 		// ... but a cut-off body part (a limb, a saber slice piece) can be lifted and thrown (DH 2026-11-30)
-		if (!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0)
+		// ... and a thing: an item, a crate, a barrel (g_things.cpp, DH 2026-12-08)
+		if ((!traceEnt->classname || Q_stricmp("limb", traceEnt->classname) != 0) && !G_ThingTake(traceEnt, self))
 		{
 			return;
 		}
@@ -46948,7 +47009,12 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 				else
 				{
 					grip_ent->s.eFlags &= ~EF_FORCE_GRIPPED;
-					if (grip_ent->s.eType == ET_MISSILE)
+					if (G_ThingGripEnd(grip_ent, self))
+					{
+						// a thing (g_things.cpp, DH 2026-12-08): it flies on as it went and falls - or it is gone already
+						// (picked up, broken)
+					}
+					else if (grip_ent->s.eType == ET_MISSILE)
 					{
 						//continue normal movement
 						if (grip_ent->s.weapon == WP_THERMAL)
@@ -47337,7 +47403,12 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 				else
 				{
 					grip_ent->s.eFlags &= ~EF_FORCE_GRASPED;
-					if (grip_ent->s.eType == ET_MISSILE)
+					if (G_ThingGripEnd(grip_ent, self))
+					{
+						// a thing (g_things.cpp, DH 2026-12-08): it flies on as it went and falls - or it is gone already
+						// (picked up, broken)
+					}
+					else if (grip_ent->s.eType == ET_MISSILE)
 					{
 						//continue normal movement
 						if (grip_ent->s.weapon == WP_THERMAL)
@@ -47742,6 +47813,15 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRIP);
 				return;
 			}
+			// a thing in the grip (g_things.cpp, DH 2026-12-08): what is neither somebody nor a cut-off body part
+			const qboolean grip_thing = !grip_ent->client && (!grip_ent->classname || Q_stricmp("limb", grip_ent->classname) != 0)
+				? qtrue : qfalse;
+			if (grip_thing && G_ThingKind(grip_ent) == THING_NONE)
+			{
+				// picked up, broken or hidden while it was held
+				WP_ForcePowerStop(self, FP_GRIP);
+				return;
+			}
 #ifndef JK2_RAGDOLL_GRIPNOHEALTH
 			if (grip_ent->health <= 0 && grip_ent->takedamage)
 			{//either invalid ent, or dead ent
@@ -47835,10 +47915,15 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//move
 				VectorCopy(grip_ent->client->renderInfo.headPoint, grip_ent_org);
+				G_JoltRagLeadPoint(grip_ent, grip_ent_org); // (a body the physics holds up: where its head is led, g_ragphys.cpp)
 			}
 			else
 			{
 				VectorCopy(grip_ent->currentOrigin, grip_ent_org);
+				if (grip_thing)
+				{
+					G_ThingMiddle(grip_ent, grip_ent_org);
+				}
 			}
 
 			//how far are they
@@ -47887,7 +47972,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 					ENTITYNUM_NONE, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
 				if (grip_trace.startsolid
 					|| grip_trace.allsolid
-					|| grip_trace.fraction < 1.0f)
+					|| grip_trace.fraction < 1.0f && !(grip_thing && grip_trace.entityNum == grip_ent->s.number))
 				{
 					//no clear trace, drop them
 					WP_ForcePowerStop(self, FP_GRIP);
@@ -47935,6 +48020,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 						}
 					}
 				}
+				G_JoltRagLeadSpeed(grip_ent); // (a body the physics holds up: no faster than it can go)
 				//stop them from thinking
 				grip_ent->client->ps.pm_time = 2000;
 				grip_ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -47983,6 +48069,17 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 					WP_DeactivateSaber(grip_ent);
 				}
 			}
+			else if (grip_thing)
+			{
+				// a thing: lifted where it lay, at level 3 carried with the view - as a cut-off body part is; g_things.cpp
+				// moves it (DH 2026-12-08)
+				if (!G_ThingHoldGrip(grip_ent, self, self->client->renderInfo.handLPoint, dir, self->client->ps.forceGripOrg,
+					self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_2 ? qtrue : qfalse))
+				{
+					WP_ForcePowerStop(self, FP_GRIP); // somebody else has it
+					return;
+				}
+			}
 			else
 			{
 				//move
@@ -48013,7 +48110,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 
 			if (self->client->ps.forcePowerDebounce[FP_GRIP] < level.time)
 			{
-				if (!grip_ent->client
+				if (grip_thing)
+				{
+					// (a thing is held, not choked: no damage)
+				}
+				else if (!grip_ent->client
 					|| grip_ent->client->NPC_class != CLASS_VEHICLE
 					|| grip_ent->m_pVehicle
 					&& grip_ent->m_pVehicle->m_pVehicleInfo
@@ -48104,7 +48205,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			}
 			else
 			{
-				if (!grip_ent->enemy)
+				if (!grip_ent->enemy && !grip_thing)
 				{
 					if (grip_ent->client
 						&& grip_ent->client->playerTeam == TEAM_PLAYER
@@ -48619,6 +48720,15 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				WP_ForcePowerStop(self, FP_GRASP);
 				return;
 			}
+			// a thing in the grip (g_things.cpp, DH 2026-12-08): what is neither somebody nor a cut-off body part
+			const qboolean grip_thing = !grip_ent->client && (!grip_ent->classname || Q_stricmp("limb", grip_ent->classname) != 0)
+				? qtrue : qfalse;
+			if (grip_thing && G_ThingKind(grip_ent) == THING_NONE)
+			{
+				// picked up, broken or hidden while it was held
+				WP_ForcePowerStop(self, FP_GRASP);
+				return;
+			}
 #ifndef JK2_RAGDOLL_GRIPNOHEALTH
 			if (grip_ent->health <= 0 && grip_ent->takedamage)
 			{//either invalid ent, or dead ent
@@ -48717,10 +48827,15 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//move
 				VectorCopy(grip_ent->client->renderInfo.headPoint, grip_ent_org);
+				G_JoltRagLeadPoint(grip_ent, grip_ent_org); // (a body the physics holds up: where its head is led, g_ragphys.cpp)
 			}
 			else
 			{
 				VectorCopy(grip_ent->currentOrigin, grip_ent_org);
+				if (grip_thing)
+				{
+					G_ThingMiddle(grip_ent, grip_ent_org);
+				}
 			}
 
 			//how far are they
@@ -48767,7 +48882,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 					ENTITYNUM_NONE, MASK_FORCE_PUSH, static_cast<EG2_Collision>(0), 0);
 				if (grip_trace.startsolid
 					|| grip_trace.allsolid
-					|| grip_trace.fraction < 1.0f)
+					|| grip_trace.fraction < 1.0f && !(grip_thing && grip_trace.entityNum == grip_ent->s.number))
 				{
 					//no clear trace, drop them
 					WP_ForcePowerStop(self, FP_GRASP);
@@ -48815,6 +48930,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 						}
 					}
 				}
+				G_JoltRagLeadSpeed(grip_ent); // (a body the physics holds up: no faster than it can go)
 				//stop them from thinking
 				grip_ent->client->ps.pm_time = 2000;
 				grip_ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -48850,6 +48966,17 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				//dammit!  Make sure that saber stays off!
 				WP_DeactivateSaber(grip_ent);
 			}
+			else if (grip_thing)
+			{
+				// a thing: lifted where it lay, at level 3 carried with the view - as a cut-off body part is; g_things.cpp
+				// moves it (DH 2026-12-08)
+				if (!G_ThingHoldGrip(grip_ent, self, self->client->renderInfo.handLPoint, dir, self->client->ps.forceGripOrg,
+					self->client->ps.forcePowerLevel[FP_GRASP] > FORCE_LEVEL_2 ? qtrue : qfalse))
+				{
+					WP_ForcePowerStop(self, FP_GRASP); // somebody else has it
+					return;
+				}
+			}
 			else
 			{
 				//move
@@ -48881,7 +49008,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 
 			if (self->client->ps.forcePowerDebounce[FP_GRASP] < level.time)
 			{
-				if (!grip_ent->client
+				if (grip_thing)
+				{
+					// (a thing is held, not choked: no damage)
+				}
+				else if (!grip_ent->client
 					|| grip_ent->client->NPC_class != CLASS_VEHICLE
 					|| grip_ent->m_pVehicle
 					&& grip_ent->m_pVehicle->m_pVehicleInfo
@@ -48970,7 +49101,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			}
 			else
 			{
-				if (!grip_ent->enemy)
+				if (!grip_ent->enemy && !grip_thing)
 				{
 					if (grip_ent->client
 						&& grip_ent->client->playerTeam == TEAM_PLAYER

@@ -226,6 +226,11 @@ using cgameImport_t = enum
 
 	CG_SerenityJediEngine2026_MENU_PAINT,
 	CG_SerenityJediEngine2026_GETMENU_BYNAME,
+
+	// the map's crates of brushes (shared/game/md_brushcrates.cpp)
+	CG_R_WORLD_SURFACES_APART,
+	CG_R_HIDE_WORLD_SURFACE,
+	CG_FS_VIRTUAL_FILE,
 };
 
 #ifdef JK2_MODE

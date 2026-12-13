@@ -3738,6 +3738,7 @@ void SV_BindGame(void)
 		gi.G2API_OverrideServer = SV_G2API_OverrideServer;
 		gi.G2API_GetSurfaceName = SV_G2API_GetSurfaceName;
 		gi.WE_GetWindGust = SV_WE_GetWindGust;
+		gi.CM_BrushContents = CM_BrushContents;
 
 		const auto GetGameAPI = reinterpret_cast<GetGameAPI_t>(gvm->GetModuleAPI);
 		gameExport_t* ret = GetGameAPI(GAME_API_VERSION, &gi);

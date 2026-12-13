@@ -6288,7 +6288,9 @@ static void Q3_SetLockAngle(const int entID, const char* lockAngle)
 			//use current yaw
 			if (ent->NPC) // I need this to work on NPCs, so their locked value
 			{
-				ent->NPC->lockedDesiredYaw = NPC->client->ps.viewangles[YAW];
+				// (the yaw of the NPC it is set on: the global NPC is whichever NPC thinks right now, or none - DH 2026-12-12:
+				// "fix es bei beiden", as MP 9445d50)
+				ent->NPC->lockedDesiredYaw = ent->client->ps.viewangles[YAW];
 				// could also set s.angles[1] and desiredYaw to this value...
 			}
 			else

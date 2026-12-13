@@ -1691,6 +1691,35 @@ static void CG_OffsetThirdPersonView()
 		}
 	}
 
+	// (DH 2026-12-11) A map can have empty space that its compiler sealed off as "outside the level" although no
+	// wall is there (duel_tfu_tie_hangar: behind the west wall of the broken ship). The camera trace finds nothing
+	// to stop at and goes in, but seen from such a spot the server sends no entities (crates, bodies, NPCs, the TIE
+	// fighters all vanish) and the walls show black holes. Pull the camera back along its line to the aim point
+	// until it is in the level again.
+	if (!gi.inPVS(cameraCurLoc, cameraCurTarget) && gi.inPVS(cameraCurTarget, cameraCurTarget))
+	{
+		vec3_t in_level = {}, cut_off = {}, mid = {}, back = {};
+		VectorCopy(cameraCurTarget, in_level);
+		VectorCopy(cameraCurLoc, cut_off);
+		for (int i = 0; i < 10; i++)
+		{
+			VectorAdd(in_level, cut_off, mid);
+			VectorScale(mid, 0.5f, mid);
+			if (gi.inPVS(mid, cameraCurTarget))
+			{
+				VectorCopy(mid, in_level);
+			}
+			else
+			{
+				VectorCopy(mid, cut_off);
+			}
+		}
+		// and the size of the camera box further in, so it does not look through the edge of that space
+		VectorSubtract(cameraCurTarget, in_level, back);
+		const float room = VectorNormalize(back);
+		VectorMA(in_level, room < CAMERA_SIZE ? room : static_cast<float>(CAMERA_SIZE), back, cameraCurLoc);
+	}
+
 	// Copy final camera position
 	VectorCopy(cameraCurLoc, cg.refdef.vieworg);
 

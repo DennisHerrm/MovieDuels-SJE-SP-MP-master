@@ -1146,6 +1146,11 @@ void cgi_S_StartBackgroundTrack(const char* intro, const char* loop, qboolean bF
 float cgi_S_GetSampleLength(sfxHandle_t sfx);
 
 void cgi_R_LoadWorldMap(const char* mapname);
+void cgi_R_WorldSurfacesApart(const int* surfaces, int count);
+qboolean cgi_R_HideWorldSurface(int surface, qboolean hide);
+void cgi_FS_VirtualFile(const char* qpath, const void* data, int len);
+// a model the game draws closed (shared/game/md_closedmodel.h): made from the map's one before the renderer reads it
+void CG_ClosedModelMake(const char* name);
 
 // all media should be registered during level startup to prevent
 // hitches during gameplay

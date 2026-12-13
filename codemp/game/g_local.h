@@ -1886,6 +1886,12 @@ qboolean G_CorpsePushable(const gentity_t* ent);
 qboolean G_SaberBlasterKyleModel(const gentity_t* ent);	// g_cmds.c: SS_BLASTER is Kyle Katarn's style only
 void G_PushCorpse(gentity_t* ent, const vec3_t push);
 void G_CorpseTouchPush(gentity_t* corpse);
+// one knocked down by a heavy thing falls as a ragdoll (EF_RAG) and gets up again (g_combat.c, DH 2026-12-11)
+qboolean G_RagFalling(const gentity_t* ent);
+qboolean G_RagFallStart(gentity_t* ent);
+void G_RagFallFrame(gentity_t* ent);
+void G_RagFallClear(void);
+void Cmd_RagRest_f(gentity_t* ent);
 void G_ForceThrowCorpses(gentity_t* self, qboolean pull, int radius, float arc);
 void AddScore(const gentity_t* ent, const int score);
 void CalculateRanks(void);

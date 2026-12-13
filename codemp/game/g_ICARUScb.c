@@ -11213,9 +11213,22 @@ static qboolean G_MissionCreditsOn(void)
 	return mission_credits_level == level.startTime ? qtrue : qfalse;
 }
 
+// md_ maps (DH 2026-12-12: "ja"): MD's own missions show their cutscenes by default (g_mdMapCutscenes 1) - played out
+// unseen there, a cutscene kept the players frozen up to 30 s (in_camera); shown, any player's key skips it for all
+// (G_CameraSkip). g_mdMapCutscenes 0: as g_missionCutscenes says, as on the JKA / JKO maps. Every player watches them
+// (in co-op too), as with g_missionCutscenes 1 (NPC_spawn.c NPC_MissionCutsceneActor, G_MissionSoloThink)
+qboolean G_MissionShowsCutscenes(void)
+{
+	if (g_missionCutscenes.integer)
+	{
+		return qtrue;
+	}
+	return g_mdMapCutscenes.integer && !Q_stricmpn(level.sjemapname, "md_", 3) ? qtrue : qfalse;
+}
+
 qboolean G_MissionSkipsCutscenes(void)
 {
-	return G_IsMission() && !g_missionCutscenes.integer && !mission_solo && !G_MissionCreditsOn() ? qtrue : qfalse;
+	return G_IsMission() && !G_MissionShowsCutscenes() && !mission_solo && !G_MissionCreditsOn() ? qtrue : qfalse;
 }
 
 // a mission's cutscene is running (unseen)
@@ -11463,7 +11476,7 @@ void G_MissionSoloThink(void)
 		}
 		return;
 	}
-	if (in_camera && !g_missionCutscenes.integer && !G_MissionCreditsOn())
+	if (in_camera && !G_MissionShowsCutscenes() && !G_MissionCreditsOn())
 	{
 		// a second player: the camera off for everyone ("disable" goes out while the solo rule still holds)
 		trap->SetConfigstring(CS_CAMERA, "fade 0 0 0 0 0 0 0 0 0");

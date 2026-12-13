@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "bg_local.h"
 #include "w_saber.h"
+#include "g_things.h"
 #include "ai_main.h"
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
 extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
@@ -13037,8 +13038,9 @@ nextStep:
 
 	UpdateClientRenderinfo(self, properOrigin, properAngles);
 
-	if (!clientOverride)
+	if (!clientOverride && !G_JoltRagged(self))
 	{ //if we get the client instance we don't need to do this
+		// (DH 2026-12-12: not on a ragdoll of the physics - g_ragphys.c turns its spine as its parts lie)
 		G_G2PlayerAngles(self, legAxis, properAngles);
 	}
 

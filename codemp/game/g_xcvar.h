@@ -73,6 +73,7 @@ XCVAR_DEF(g_allowHighPingDuelist, "1", NULL, CVAR_NONE, qtrue)
 XCVAR_DEF(g_AIsurrender, "0", NULL, CVAR_CHEAT, qfalse) // non-jawa / ugnaught NPCs surrender (SP)
 XCVAR_DEF(g_allowNPC, "1", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue) // (serverinfo: the admin menu shows it, 2026-12-12)
 XCVAR_DEF(g_missionCutscenes, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions (2026-11-16): 1 = every player watches the cutscenes (the MP camera), 0 = they play out unseen - but a solo game's player watches them (2026-12-12)
+XCVAR_DEF(g_mdMapCutscenes, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions on MD's own md_ maps (DH 2026-12-12): 1 = every player watches their cutscenes (any player's key skips them for all), whatever g_missionCutscenes says; 0 = as g_missionCutscenes
 XCVAR_DEF(g_missionSkipIntro, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: each map's intro is skipped from the start (ext_data/mission_intros.dat; 0 = it plays out unseen)
 XCVAR_DEF(g_missionSpawnAtTeam, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: who comes into a mission under way (late join, slower load, back after his death) starts next to the lead / a living team mate (0 = at the map's start, as before)
 XCVAR_DEF(g_missionMaxPlayers, "4", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue) // Missions (2026-11-25): players in a mission at most (1-4); more wait in a queue as spectators
@@ -207,6 +208,16 @@ XCVAR_DEF(g_stepSlideFix, "1", NULL, CVAR_SERVERINFO, qtrue)
 XCVAR_DEF(g_synchronousClients, "0", NULL, CVAR_SYSTEMINFO, qfalse)
 XCVAR_DEF(g_teamAutoJoin, "0", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_teamForceBalance, "0", NULL, CVAR_ARCHIVE, qfalse)
+XCVAR_DEF(g_thingMapModels, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: the crates and barrels a map puts down as misc_model_static are things too (grasped, pushed or pulled they become entities: g_things.c); 0 = they stay where the map has them
+XCVAR_DEF(g_thingMaxSize, "96", NULL, CVAR_ARCHIVE, qfalse) // g_thingProps: no model wider, deeper or higher than this is taken
+XCVAR_DEF(g_thingPhysics, "2", NULL, CVAR_ARCHIVE, qfalse) // Force Grasp / Grip lift what lies or stands in a map; 2 (the default, DH 2026-12-12: "standard") = as rigid bodies that tip over and roll (Jolt; a map it cannot read has those of 1); 1 = they fall, rest and stack (g_things.c); 0 = as before
+XCVAR_DEF(g_thingProps, "1", NULL, CVAR_ARCHIVE, qfalse) // the small solid models of a map are things too: 1 = by the model's name (crate, barrel, chair ...), 2 = every one, 0 = none
+XCVAR_DEF(g_thingRagFall, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC a heavy thing knocks down falls as a ragdoll and gets up again (g_combat.c); 0 = his knockdown animation
+XCVAR_DEF(g_joltRag, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC's body that falls as a ragdoll is one of the server's physics - crates meet and bury its limbs, the clients draw it as it lies there (g_ragphys.c); 0 = each client's own ragdoll, as before
+XCVAR_DEF(g_joltRagDying, "0.4", NULL, CVAR_ARCHIVE, qfalse) // how much a dying body of the physics holds itself as it goes down (0 - 1, fading)
+XCVAR_DEF(g_joltRagKnock, "0.35", NULL, CVAR_ARCHIVE, qfalse) // ... one knocked down, alive, as he falls
+XCVAR_DEF(g_joltRagKnockRest, "0.12", NULL, CVAR_ARCHIVE, qfalse) // ... and as he lies
+XCVAR_DEF(g_ragKnockdown, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2 + g_joltRag: every knockdown of an NPC (a Force push, a kick, a blast, a blow) falls as a ragdoll of the server's physics and gets up again (g_combat.c); 0 = only a heavy thing's knockdown
 XCVAR_DEF(g_timeouttospec, "70", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_userinfoValidate, "25165823", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_useWhileThrowing, "1", NULL, CVAR_NONE, qtrue)
@@ -325,7 +336,7 @@ XCVAR_DEF(g_adminListFile, "adminbans.txt", NULL, CVAR_ARCHIVE, qfalse) // the a
 XCVAR_DEF(g_missionSPNPCs, "1", NULL, CVAR_ARCHIVE | CVAR_LATCH, qfalse) // NPCs as SP defines them (health, weapons, the real mouse droid ...): 1 in missions, 2 in any game, 0 never (NPC_stats.c)
 XCVAR_DEF(g_missionStartOnJoin, "1", NULL, CVAR_ARCHIVE, qfalse) // a mission map that ran without anybody starts again when its first player comes into the game, so he is in it from its first frame as in SP (g_target.c G_MissionLateStart); 0 = it runs on
 XCVAR_DEF(g_missionCheckpointState, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions (DH 2026-12-12): 1 = a map that goes back to a checkpoint (mission failed, team down restart, continue) keeps the checkpoints reached before it done, so walking over one of them does not move the save back (g_target.c G_MissionCheckpointLevelStart); 0 = as before
-XCVAR_DEF(g_missionSPFall, "1", NULL, CVAR_ARCHIVE, qfalse) // a player's fall hurts as in SP (a quarter of what SP counts, nothing under 50): 1 in missions, 2 in any game, 0 never - MP's own, much harder rule (bg_pmove.c PM_SPFallDamage)
+XCVAR_DEF(g_missionSPFall, "2", NULL, CVAR_ARCHIVE, qfalse) // a player's fall hurts as in SP (a quarter of what SP counts, nothing under 50): 2 in any game (DH 2026-12-12: "ganz"), 1 in missions only, 0 never - MP's own, much harder rule (bg_pmove.c PM_SPFallDamage)
 XCVAR_DEF(g_missionSPShield, "1", NULL, CVAR_ARCHIVE, qfalse) // shields stop damage as in SP (at half shield or less 40 % of a hit, MP's own rule half of it; above half both stop all of it): 1 in missions, 2 in any game, 0 never (g_combat.c CheckArmor)
 XCVAR_DEF(g_missionStoryGear, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions: the players' weapons and force powers go as in SP's story, for all of them (the map's start STUN_BATON / NOWEAPON, the scripts give and take weapons, set force powers and styles, lock the weapons); their looks stay their own (g_ICARUScb.c G_MissionStoryGear). 0 = on Jedi Outcast's maps, on Jedi Academy's and MD's each keeps what he picked (DH 2026-12-12: "fuer JKO-Karten auf 1"), 1 = on every mission map, -1 = never (each keeps what he picked, DH 2026-11-02)
 XCVAR_DEF(g_missionCharForce, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions (DH 2026-12-10): 1 = a player's force powers and their levels are those of the character he plays, from its NPC file as SP gives them (g_client.c G_MissionCharacterForce); 0 = his own force setup. Not with g_missionStoryGear 1 (the scripts give them)

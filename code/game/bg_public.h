@@ -280,6 +280,10 @@ constexpr auto PMF_ACCURATE_MISSILE_BLOCK_HELD = 1 << 25;
 constexpr auto PMF_WALKING_HELD = 1 << 26; // Holding down the walking button;
 constexpr auto PMF_DOUBLE_JUMPED = 1 << 27; // used the double jump (Fallen Order style) in this jump; cleared on landing
 constexpr auto PMF_AIR_DASHED = 1 << 28; // used the air dash (Jedi Survivor style) in this jump; cleared on landing
+constexpr auto PMF_RAG_LYING = 1 << 29;
+// knocked down, he lies as a ragdoll of the physics (g_ragphys.cpp): the living walk through him as through the dead, their
+// feet step on him and push his limbs - as modern games keep ragdolls out of the way of the walkers (DH 2026-12-11: his box,
+// which takes in his limbs, held one who stood by him fast)
 
 #define	PMF_ALL_TIMES	(PMF_TIME_WATERJUMP|PMF_TIME_LAND|PMF_TIME_KNOCKBACK|PMF_TIME_NOFRICTION)
 

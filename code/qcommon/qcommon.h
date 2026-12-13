@@ -507,6 +507,9 @@ void FS_FCloseFile(fileHandle_t f);
 // note: you can't just fclose from another DLL, due to MS libc issues
 
 long FS_ReadFile(const char* qpath, void** buffer);
+// a file made in memory (the client's models of the map's crates): read as any other, before the disk and the packs.
+// data null: that one is gone; qpath null too: all are
+void FS_VirtualFile(const char* qpath, const void* data, int len);
 // returns the length of the file
 // a null buffer will just return the file length without loading
 // as a quick check for existance. -1 length == not present

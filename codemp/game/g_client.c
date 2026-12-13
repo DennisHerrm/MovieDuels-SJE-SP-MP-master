@@ -1711,7 +1711,7 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 	body->s.customRGBA[3] = ent->client->ps.customRGBA[3];
 
 	/* Collision properties */
-	body->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+	body->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_THINGBOX; // (and lies on crates, DH 2026-12-11)
 	body->r.contents = CONTENTS_CORPSE;
 	body->r.ownerNum = ent->s.number;
 
@@ -1741,6 +1741,10 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 
 	VectorCopy(body->s.pos.trBase, body->r.currentOrigin);
 	trap->LinkEntity((sharedEntity_t*)body);
+	{
+		extern void G_JoltRagToBody(gentity_t* ent, gentity_t* body);
+		G_JoltRagToBody(ent, body); // (DH 2026-12-12: his ragdoll of the physics lies on as the body's - g_ragphys.c)
+	}
 
 	result = qtrue;
 	return (result == qtrue ? qtrue : qfalse);
@@ -1801,6 +1805,10 @@ void MaintainBodyQueue(gentity_t* ent)
 	{
 		//bodyque func didn't manage to call ircg so call this to assure our limbs and ragdoll states are proper on the client.
 		trap->SendServerCommand(-1, va("rcg %i", ent->s.clientNum));
+	}
+	{
+		extern void G_JoltRagToBody(gentity_t* ent, gentity_t* body);
+		G_JoltRagToBody(ent, NULL); // (no body took his ragdoll of the physics: it ends before he spawns - g_ragphys.c)
 	}
 }
 
