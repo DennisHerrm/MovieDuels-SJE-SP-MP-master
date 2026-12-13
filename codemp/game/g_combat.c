@@ -42,6 +42,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnersDecide)
 #include "g_public.h"
 #include "g_things.h"
+#include "ghoul2/G2.h" // BONE_ANIM_OVERRIDE_FREEZE (a jolt rag's getup pose)
 #include "bg_weapons.h"
 #include "teams.h"
 #include <stdlib.h>
@@ -3277,22 +3278,40 @@ void G_CorpseTouchPush(gentity_t* corpse)
 #define RAGFALL_SHOVE_MS 1500 // ms: he shoves what lies where he will stand at most so long, then gets up anyway
 #define RAGFALL_HOLD 1500 // ms: his knockdown is held at least so long while he is a ragdoll (pmove gets one up when less
 // is left than its least get-up time - up to 1000)
+// (DH 2026-12-12) one whose ragdoll is the server's (g_ragphys.c, g_joltRag) is seen lying still by the server itself, as
+// single player: its pelvis this long no faster than this - no client is asked
+#define RAGFALL_STILL_MS 600
+#define RAGFALL_STILL_SPEED 30.0f
+// Every knockdown of a living NPC falls so (single player since DH 2026-12-11: "Wenn man die Gegner trifft sie realistisch
+// ragdollen und umfallen") - a Force push, a kick, a blast, a blow: some fifty places put one down, it is seen where it
+// begins (G_RagFallKnocked) - with the server's ragdolls of the physics only (g_joltRag); he lies at least as long as his
+// knockdown would have kept him down. g_ragKnockdown 0: only a heavy thing's knockdown falls as a ragdoll, as before.
+#define RAGFALL_KNOCK_LEAST 600 // ms: one knocked down lies at least so long ...
+#define RAGFALL_KNOCK_LEFT 300 // ... a knockdown with less than this left is not one that begins
 
 typedef struct ragFall_s
 {
 	int start; // level.time he fell (0: he does not)
+	int least; // ms he lies at least
 	int life; // his entity's freetime then: the same through one life of the number (not one spawned after, nor on the next map)
 	float fallYaw; // the way he fell: his head went so
 	int restTime; // when a client told how his ragdoll lies (0: no word yet) ...
 	qboolean restFaceUp; // ... face up
 	float restYaw; // ... and the way he must face to get up from it
+	int pinned; // when a heavy thing last lay where he lies (G_ThingsPinning): he lies on as one who fell then
+	vec3_t from; // where he stood as he fell
+	int still; // (a ragdoll of the server's) since when it lies still (0: it does not) ...
+	int seen; // ... when it was last looked at ...
+	vec3_t seenPelvis; // ... and where its hips lay then
 } ragFall_t;
 
 static ragFall_t s_ragFall[MAX_GENTITIES];
+static int s_ragFallAnimWas[MAX_GENTITIES]; // the legs' animation as the last frame began (G_RagFallKnocked)
 
 void G_RagFallClear(void)
 {
 	memset(s_ragFall, 0, sizeof s_ragFall);
+	memset(s_ragFallAnimWas, 0, sizeof s_ragFallAnimWas);
 }
 
 qboolean G_RagFalling(const gentity_t* ent)
@@ -3306,13 +3325,13 @@ qboolean G_RagFalling(const gentity_t* ent)
 	return f->start && f->start <= level.time && f->life == ent->freetime ? qtrue : qfalse;
 }
 
-// a heavy thing knocked him down (G_Knockdown has put him down): his body falls as a ragdoll. qfalse: it does not (a
-// knockdown as before) - the player, a creature or vehicle (not of the humanoid skeleton), no knockdown.
-qboolean G_RagFallStart(gentity_t* ent)
+// can he fall as a ragdoll (and lie at least 'least' ms)? He does from now on (pmove's knockdown holds him down). qfalse: he
+// does not (a knockdown as before) - the player, a creature or vehicle (not of the humanoid skeleton), no knockdown.
+static qboolean G_RagFallBegin(gentity_t* ent, const int least)
 {
 	ragFall_t* f = NULL;
 	float speed = 0.0f;
-	if (!g_thingRagFall.integer || !ent || !ent->client || !ent->NPC || ent->health <= 0 || ent->s.number < MAX_CLIENTS
+	if (!ent || !ent->client || !ent->NPC || ent->health <= 0 || ent->s.number < MAX_CLIENTS
 		|| ent->s.NPC_class == CLASS_VEHICLE
 		|| !BG_AnimSetIsHumanoid(ent->localAnimIndex) || ent->client->ps.eFlags & (EF_RAG | EF_DEAD)
 		|| !PM_InKnockDown(&ent->client->ps))
@@ -3322,12 +3341,43 @@ qboolean G_RagFallStart(gentity_t* ent)
 	f = &s_ragFall[ent->s.number];
 	memset(f, 0, sizeof * f);
 	f->start = level.time;
+	f->least = least;
 	f->life = ent->freetime;
 	speed = sqrtf(ent->client->ps.velocity[0] * ent->client->ps.velocity[0]
 		+ ent->client->ps.velocity[1] * ent->client->ps.velocity[1]);
 	f->fallYaw = speed > 1.0f ? vectoyaw(ent->client->ps.velocity) : AngleNormalize360(ent->client->ps.viewangles[YAW] + 180.0f);
+	VectorCopy(ent->client->ps.origin, f->from);
 	ent->client->ps.eFlags |= EF_RAG;
+	G_JoltRagNow(ent); // (g_joltRag: his body is a ragdoll of the server's physics - else the clients' ragdoll, as before)
 	return qtrue;
+}
+
+// a heavy thing knocked him down (G_Knockdown has put him down): his body falls as a ragdoll (g_thingRagFall). qfalse: it
+// does not (a knockdown as before)
+qboolean G_RagFallStart(gentity_t* ent)
+{
+	return g_thingRagFall.integer ? G_RagFallBegin(ent, RAGFALL_LEAST_MS) : qfalse;
+}
+
+// any knockdown that begins (the legs' animation one now, not as the frame before - G_RagFallGetUp's own, put in its last
+// frame, has nothing left): he falls as a ragdoll of the server's physics, and lies at least as long as the knockdown would
+// have kept him down (pmove gets one up when G_MinGetUpTime is left). Not one a script puts down. (As single player.)
+static void G_RagFallKnocked(gentity_t* ent, const int anim_was)
+{
+	extern int G_MinGetUpTime(playerState_t* ps);
+	extern qboolean PM_KnockDownAnim(int anim);
+	playerState_t* ps = &ent->client->ps;
+	int least = 0;
+	if (!g_ragKnockdown.integer || ent->health <= 0 || !ent->NPC || ent->s.number < MAX_CLIENTS || !PM_KnockDownAnim(ps->legsAnim)
+		|| PM_KnockDownAnim(anim_was) || ps->legsTimer < RAGFALL_KNOCK_LEFT || ps->eFlags & (EF_RAG | EF_DEAD)
+		|| trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANIM_LOWER) || trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANIM_BOTH)
+		|| !G_JoltRagsOn())
+	{
+		return;
+	}
+	least = ps->legsTimer - G_MinGetUpTime(ps);
+	least = least < RAGFALL_KNOCK_LEAST ? RAGFALL_KNOCK_LEAST : least > RAGFALL_LEAST_MS ? RAGFALL_LEAST_MS : least;
+	G_RagFallBegin(ent, least);
 }
 
 // a client's word how his ragdoll lies, now it is at rest ("ragrest <entity> <face up> <yaw>"; the first word counts)
@@ -3366,14 +3416,30 @@ void Cmd_RagRest_f(gentity_t* ent)
 	G_RagFallRest(n, face_up ? qtrue : qfalse, yaw);
 }
 
-// his ragdoll ends: he is turned the way he lies and put in the end of the knockdown that lies so - pmove gets him up
+// his ragdoll ends: he is turned the way he lies and put in the end of the knockdown that lies so - pmove gets him up. A
+// ragdoll of the server's (g_ragphys.c): as its parts lie (as single player) - face up or down by the way the front of
+// its body looks, his head the way it lies; he stands up over its hips (G_JoltRagRise), the knockdown's last frame drawn
+// so that its pelvis lies where the ragdoll's did, as far as his box goes that way
 static void G_RagFallGetUp(gentity_t* ent)
 {
 	ragFall_t* f = &s_ragFall[ent->s.number];
-	const qboolean face_up = f->restTime ? f->restFaceUp : qfalse;
-	const float yaw = f->restTime ? f->restYaw : f->fallYaw;
-	const int knock = face_up ? BOTH_KNOCKDOWN1 : BOTH_KNOCKDOWN3;
-	vec3_t angles = { 0 };
+	qboolean face_up = f->restTime ? f->restFaceUp : qfalse;
+	float yaw = f->restTime ? f->restYaw : f->fallYaw;
+	int knock = 0;
+	vec3_t angles = { 0 }, pelvis = { 0 }, chest = { 0 }, front = { 0 };
+	const qboolean jolt = G_JoltRagLies(ent, pelvis, chest, front);
+	if (jolt)
+	{
+		vec3_t head = { 0 };
+		face_up = front[2] > 0.0f ? qtrue : qfalse;
+		VectorSet(head, chest[0] - pelvis[0], chest[1] - pelvis[1], 0.0f);
+		if (VectorNormalize(head) > 0.1f)
+		{
+			yaw = AngleNormalize360(vectoyaw(head) + (face_up ? 180.0f : 0.0f));
+		}
+		G_JoltRagRise(ent, f->start ? f->from : NULL);
+	}
+	knock = face_up ? BOTH_KNOCKDOWN1 : BOTH_KNOCKDOWN3;
 	angles[YAW] = yaw;
 	SetClientViewAngle(ent, angles);
 	if (ent->NPC)
@@ -3383,6 +3449,38 @@ static void G_RagFallGetUp(gentity_t* ent)
 	G_SetAnim(ent, NULL, SETANIM_BOTH, knock, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 	ent->client->ps.legsTimer = ent->client->ps.torsoTimer = 0;
 	ent->client->ps.eFlags &= ~EF_RAG;
+	if (jolt && ent->ghoul2 && ent->localAnimIndex >= 0 && ent->localAnimIndex < MAX_ANIM_FILES)
+	{
+		// the knockdown's last frame on the server's model: where is its pelvis in it?
+		static const char* const root_bones[3] = { "model_root", "lower_lumbar", "Motion" };
+		const animation_t* anim = &bgAllAnims[ent->localAnimIndex].anims[knock];
+		const int last = anim->firstFrame + (anim->numFrames > 0 ? anim->numFrames - 1 : 0);
+		const int bolt = trap->G2API_AddBolt(ent->ghoul2, 0, "pelvis");
+		mdxaBone_t m;
+		vec3_t none = { 0 }, want = { 0 };
+		int i = 0;
+		for (i = 0; i < 3; i++)
+		{
+			trap->G2API_SetBoneAnim(ent->ghoul2, 0, root_bones[i], last, last + 1, BONE_ANIM_OVERRIDE_FREEZE, 1.0f, level.time,
+				(float)last, 0);
+		}
+		memset(&m, 0, sizeof m);
+		if (bolt >= 0 && trap->G2API_GetBoltMatrix(ent->ghoul2, 0, bolt, &m, angles, none, level.time, NULL, ent->modelScale))
+		{
+			trace_t tr;
+			VectorSet(want, pelvis[0] - m.matrix[0][3], pelvis[1] - m.matrix[1][3], ent->client->ps.origin[2]);
+			memset(&tr, 0, sizeof tr);
+			trap->Trace(&tr, ent->client->ps.origin, ent->r.mins, ent->r.maxs, want, ent->s.number,
+				ent->clipmask ? ent->clipmask : MASK_PLAYERSOLID, qfalse, 0, 0);
+			if (!tr.startsolid && !tr.allsolid)
+			{
+				VectorCopy(tr.endpos, ent->client->ps.origin);
+				VectorCopy(tr.endpos, ent->r.currentOrigin);
+				VectorCopy(tr.endpos, ent->s.pos.trBase);
+				trap->LinkEntity((sharedEntity_t*)ent);
+			}
+		}
+	}
 	memset(f, 0, sizeof * f);
 }
 
@@ -3397,9 +3495,14 @@ void G_RagFallFrame(gentity_t* ent)
 		return;
 	}
 	f = &s_ragFall[ent->s.number];
-	if (!f->start)
 	{
-		return;
+		const int anim_was = s_ragFallAnimWas[ent->s.number];
+		s_ragFallAnimWas[ent->s.number] = ent->client->ps.legsAnim;
+		if (!f->start)
+		{
+			G_RagFallKnocked(ent, anim_was);
+			return;
+		}
 	}
 	if (!G_RagFalling(ent))
 	{
@@ -3414,6 +3517,7 @@ void G_RagFallFrame(gentity_t* ent)
 	if (!(ent->client->ps.eFlags & EF_RAG) || !PM_InKnockDown(&ent->client->ps))
 	{
 		ent->client->ps.eFlags &= ~EF_RAG; // something else got him up (a script, a force power)
+		G_JoltRagRise(ent, f->from); // (his ragdoll of the physics ends, he stands over its hips)
 		memset(f, 0, sizeof * f);
 		return;
 	}
@@ -3425,17 +3529,65 @@ void G_RagFallFrame(gentity_t* ent)
 	{
 		ent->client->ps.torsoTimer = RAGFALL_HOLD;
 	}
-	down = level.time - f->start;
-	if (down < RAGFALL_LEAST_MS || !f->restTime && down < RAGFALL_MOST_MS)
+	VectorSet(stand_maxs, ent->r.maxs[0], ent->r.maxs[1],
+		ent->client->ps.standheight > 0 ? (float)ent->client->ps.standheight : (float)DEFAULT_MAXS_2);
+	// a heavy thing where he lies (the crate that knocked him down, come down on him): he stays down till it is gone -
+	// however long (DH 2026-12-12) -, and then lies on as one who has just fallen. (His ragdoll the server's: a thing on its
+	// trunk or legs - G_ThingsPinning.)
+	if (G_ThingsPinning(ent, ent->r.mins, stand_maxs))
+	{
+		f->pinned = level.time;
+	}
+	down = level.time - (f->pinned > f->start ? f->pinned : f->start);
+	if (G_JoltRagged(ent))
+	{
+		// his ragdoll is the server's (g_ragphys.c): it lies still when its hips have gone no faster than RAGFALL_STILL_SPEED
+		// for RAGFALL_STILL_MS (as single player). He gets up over its hips - a thing there he shoves off first.
+		vec3_t pelvis = { 0 }, chest = { 0 }, front = { 0 }, at = { 0 }, lo = { 0 }, hi = { 0 };
+		G_JoltRagLies(ent, pelvis, chest, front);
+		if (f->seen && level.time > f->seen)
+		{
+			const float most = RAGFALL_STILL_SPEED * (float)(level.time - f->seen) * 0.001f;
+			if (Distance(pelvis, f->seenPelvis) >= most)
+			{
+				f->still = 0;
+			}
+			else if (!f->still)
+			{
+				f->still = level.time;
+			}
+		}
+		if (level.time > f->seen)
+		{
+			f->seen = level.time;
+			VectorCopy(pelvis, f->seenPelvis);
+		}
+		if (down < RAGFALL_MOST_MS && (down < f->least || !f->still || level.time - f->still < RAGFALL_STILL_MS))
+		{
+			return;
+		}
+		if (!G_JoltRagStandAt(ent, f->from, at, lo, hi))
+		{
+			VectorCopy(ent->r.currentOrigin, at);
+			VectorCopy(ent->r.mins, lo);
+			VectorCopy(ent->r.maxs, hi);
+		}
+		hi[2] = stand_maxs[2];
+		if (!G_ThingsShoveFrom(ent, at, lo, hi) && down < RAGFALL_MOST_MS + RAGFALL_SHOVE_MS)
+		{
+			return;
+		}
+		G_RagFallGetUp(ent);
+		return;
+	}
+	if (down < f->least || !f->restTime && down < RAGFALL_MOST_MS)
 	{
 		return;
 	}
 	// a thing where he will stand (the crate that knocked him down, fallen by him): he shoves it off and rises when it is
 	// gone - or would lie under it for good (pmove does not get one up into something solid)
-	VectorSet(stand_maxs, ent->r.maxs[0], ent->r.maxs[1],
-		ent->client->ps.standheight > 0 ? (float)ent->client->ps.standheight : (float)DEFAULT_MAXS_2);
-	ready = !f->restTime ? RAGFALL_MOST_MS : f->restTime - f->start > RAGFALL_LEAST_MS ? f->restTime - f->start : RAGFALL_LEAST_MS;
-	if (!G_ThingsShoveFrom(ent, ent->r.mins, stand_maxs) && down < ready + RAGFALL_SHOVE_MS)
+	ready = !f->restTime ? RAGFALL_MOST_MS : f->restTime - f->start > f->least ? f->restTime - f->start : f->least;
+	if (!G_ThingsShoveFrom(ent, ent->r.currentOrigin, ent->r.mins, stand_maxs) && down < ready + RAGFALL_SHOVE_MS)
 	{
 		return;
 	}
@@ -6785,6 +6937,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 
 	G_LimbBodyStart(limb, (gentity_t*)ent, NULL, -1, NULL); // (DH 2026-12-04: its points, from the body's skeleton as it is now)
 	trap->LinkEntity((sharedEntity_t*)limb);
+	G_JoltRagLimbCut(ent, limb_type); // (its ragdoll's part is gone: g_ragphys.c)
 	if (limb_type == G2_MODELPART_WAIST)
 	{
 		G_HeldBodyGripToPieceMP(ent, limb); // (DH 2026-12-03: the upper half stays in the grip)
@@ -7840,6 +7993,19 @@ static qboolean G_SaberSliceOwnedModes(const gentity_t* ent, const char* const* 
 		}
 	}
 	return qtrue;
+}
+
+// the jolt ragdoll (g_ragphys.c JoltRag_CutMarks): what the body's cut 'cut' does to each of 'bones' by its owners
+// (BG_SLICEOWNED_*, -1 no such bone), as the clients judge it (cgame CG_SaberSliceOwnedModes). qfalse: the cut has none
+qboolean G_SaberSliceCutModes(const gentity_t* ent, const int cut, const char* const* bones, const int count, signed char* modes)
+{
+	char gla[MAX_QPATH] = { 0 };
+	if (!ent || !ent->ghoul2 || cut < 0 || cut >= ent->saberSliceCount || cut >= 4 || ent->saberSliceGoneOwned[cut][0] == 0.0f)
+	{
+		return qfalse;
+	}
+	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
+	return BG_SliceOwnedModes(gla, G_SaberSliceReadFile, ent->saberSliceGoneSlot[cut], ent->saberSliceGoneOwned[cut], bones, count, modes);
 }
 
 /*

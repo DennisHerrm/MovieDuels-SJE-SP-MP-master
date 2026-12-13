@@ -51,6 +51,10 @@ int MDP_MapLoaded(void);
 // 'angles' then - a crate the map turned by its yaw keeps that look while its box starts upright.
 int MDP_AddBox(int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3], float mass,
 	int dynamic);
+// a box as it lay (a loaded game): 'half' / 'box_angles' its own half size and turn (MDP_GetBox), 'mins' / 'maxs' the
+// bounds round it from the origin (MDP_GetBounds); 'dynamic' 2: a body at rest, asleep until something touches it
+int MDP_AddTurnedBox(int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
+	const float half[3], const float box_angles[3], float mass, int dynamic);
 int MDP_AddBrushModel(int ent, int model, const float origin[3], const float angles[3]); // an inline model *n, kinematic
 int MDP_Has(int ent);
 int MDP_IsDynamic(int ent);
@@ -84,6 +88,102 @@ void MDP_Step(float dt, float gravity);
 
 // the contacts that began in the last step (hits), at most 'most'
 int MDP_Contacts(mdPhysContact_t* out, int most);
+
+/*
+A figure that a thing knocks down (DH 2026-12-11: "wenn ich eine Kiste auf den Gegner werfe, soll er darunter begraben werden
+... wie bei GTA, da ist der Mensch unter dem Auto"). As an obstacle the game moves (kinematic) he gives nothing: a crate
+that hit him bounced off as off a wall, and the ragdoll he became came after it was gone. A body (dynamic, not a ragdoll's
+part) at least 'least_kg' heavy that comes at him so fast that it would give one of 'stand_kg' 'knock_speed' (units / s)
+goes on into him - no bounce - and the knock is told (MDP_Knocks): the game makes him a ragdoll before the next step, whose
+limbs the thing then meets with all its speed - and, as a car a man in a game of today, it knocks him over and comes down
+on him. least_kg 0: he is no more knocked so (the game decides each frame).
+*/
+void MDP_SetKnockable(int ent, float least_kg, float stand_kg, float knock_speed);
+
+typedef struct mdPhysKnock_s
+{
+	int ent; // who is knocked
+	int by; // the body that came at him
+	float speed; // how fast it came at him (units / s, towards his middle)
+	float dir[3]; // from its middle towards his
+	float vel[3]; // its speed (units / s)
+} mdPhysKnock_t;
+
+// the knocks of the last step (one each figure), at most 'most'
+int MDP_Knocks(mdPhysKnock_t* out, int most);
+
+/*
+Ragdolls (DH 2026-12-11: "ich will das das Ragdoll und die Boxen realistisch reagieren aufeinander"): a body of a person
+as its limbs - capsules, boxes, a sphere - joined by joints that bend only as far as a person's do. They lie in the same
+world as the crates: a crate lands on an arm and rests there, pins a body, is slowed by it; a figure that walks into one
+moves the limbs it meets. One ragdoll per entity (its number, as the bodies'); the game reads each part's place and turn
+and turns the model's bones to them. A contact with a part is reported as one with the entity.
+*/
+#define MDP_RAG_PARTS 16
+
+enum
+{
+	MDP_RAG_CAPSULE, // from 'a' to 'b', 'radius' thick
+	MDP_RAG_BOX, // its middle 'a', its own axes 'axes' (x y z, in the world), half its size along them 'half'
+	MDP_RAG_SPHERE // its middle 'a', 'radius'
+};
+
+enum
+{
+	MDP_JOINT_NONE, // the root (the first part)
+	MDP_JOINT_CONE, // turns every way inside a cone round 'axis' (fixed to the parent), twists about its own line by 'twist'
+	MDP_JOINT_HINGE // bends about 'axis' only, from 'bendMin' to 'bendMax' (an elbow, a knee)
+};
+
+typedef struct mdPhysRagPart_s
+{
+	int parent; // the part it hangs on (the root: -1)
+	int shape;
+	float a[3], b[3]; // units, in the world
+	float radius;
+	float axes[3][3];
+	float half[3];
+	float mass; // kg
+	int joint;
+	float pivot[3]; // where it hangs on its parent (units, world)
+	float axis[3]; // cone: its middle; hinge: the axis (bending turns 'from' towards 'to' about it, the right hand)
+	float from[3]; // cone: the part's own line as it lies now (its twist axis); hinge: the parent's line
+	float to[3]; // hinge: the part's own line
+	float plane[3]; // cone: across its middle - 'cone' is how far it turns about this, 'cone2' about the third axis (0 0 0:
+	                // any, and 'cone' both ways)
+	float cone, cone2; // degrees: half the cone's angle each way
+	float twist; // degrees each way
+	float bendMin, bendMax; // degrees (0: straight)
+	float friction; // the joint's friction (N m): limbs that do not flop like a rag
+	int apart; // a bit for each part it does not collide with (they overlap where they join; never with its parent)
+} mdPhysRagPart_t;
+
+// made as the parts lie now, each with its speed (units / s; 'vel' may be 0). 0: could not be made.
+int MDP_RagAdd(int ent, const mdPhysRagPart_t* parts, int count, const float (*vel)[3]);
+void MDP_RagRemove(int ent);
+int MDP_RagRenumber(int from, int to); // the ragdoll of entity 'from' is entity 'to's now (a player's body left behind); 0: it cannot
+int MDP_RagHas(int ent);
+int MDP_RagCount(int ent);
+// a part's middle (units) and turn (x y z w; the part as made is unturned: its turn is how far it turned since)
+int MDP_RagPart(int ent, int part, float origin[3], float turn[4]);
+void MDP_RagPartVelocity(int ent, int part, float vel[3]); // (units / s)
+int MDP_RagAwake(int ent);
+float MDP_RagMotion(int ent); // how fast its fastest part went in the last step (units / s; a part's turn as the speed 6 units out)
+void MDP_RagWake(int ent);
+void MDP_RagKick(int ent, int part, const float dv[3], const float point[3]); // a speed change of that part (units / s) at 'point'
+// led towards 'target' (units) as if held there: its speed is set to get there in 'dt', at most 'most' units / s
+void MDP_RagPull(int ent, int part, const float target[3], float most, float dt);
+// every joint held to the pose the ragdoll was made in by motors: 0 limp .. 1 a person's strength (one who dies loses it)
+void MDP_RagStiffness(int ent, float strength);
+// a part that meets nothing any more (off 1: a limb that has been cut off) or again (0)
+void MDP_RagPartOff(int ent, int part, int off);
+// a part held by the game (a Force grip by the head, a hand that drags the body): 'point' (on it, as it lay when the
+// ragdoll was made) hangs on a pin the game leads to 'target' - over about 'lag' seconds (0: at once; at most 40 units a
+// step), no faster than 'speed' (units / s) to a side or down and 'rise' up (0: 'speed'); the part turns about it freely,
+// the rest hangs on it. Once a frame ('dt') while held; part -1: let go (it falls on with the speed it was led at).
+void MDP_RagHold(int ent, int part, const float point[3], const float target[3], float lag, float speed, float rise, float dt);
+int MDP_RagHeld(int ent); // the part that is held, -1 none
+float MDP_RagHeldStretch(int ent); // how far (units) the held point hangs behind where it is led: caught on something
 
 #ifdef __cplusplus
 }

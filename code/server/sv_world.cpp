@@ -678,6 +678,13 @@ SV_ClipMoveToEntities
 
 ====================
 */
+// does a figure count as one of the living for the movement of figures (CONTENTS_FIGUREMOVE)? 1 yes, 0 no: dead, or knocked
+// down and lying as a ragdoll (PMF_RAG_LYING - the living walk through him as through the dead, DH 2026-12-11)
+static int SV_WalksAlive(const playerState_t* ps)
+{
+	return ps->stats[STAT_HEALTH] > 0 && !(ps->pm_flags & PMF_RAG_LYING) ? 1 : 0;
+}
+
 static void SV_ClipMoveToEntities(moveclip_t* clip)
 {
 	// Move large arrays off stack → static scratch (SV is single-threaded)
@@ -707,9 +714,10 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 			owner = passEnt->owner;
 		}
 	}
-	// a figure's own movement (CONTENTS_FIGUREMOVE in the mask): is the figure that moves alive (1) or a body (0)?
+	// a figure's own movement (CONTENTS_FIGUREMOVE in the mask): is the figure that moves alive (1) or a body (0)? (one
+	// knocked down who lies as a ragdoll is a body here: PMF_RAG_LYING)
 	const int moverAlive = clip->contentmask & CONTENTS_FIGUREMOVE && passEnt != NULL && passEnt->client != NULL
-		? (passEnt->client->stats[STAT_HEALTH] > 0 ? 1 : 0) : -1;
+		? SV_WalksAlive(passEnt->client) : -1;
 
 	for (int i = 0; i < num; i++)
 	{
@@ -765,7 +773,7 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 		// a living figure and a body do not block each other's movement (CONTENTS_FIGUREMOVE, DH 2026-12-11): the living
 		// walk through the dead, as in multiplayer - their feet step onto the body (foot IK). Two bodies, two living figures:
 		// as ever.
-		if (moverAlive >= 0 && touch->client != NULL && (touch->client->stats[STAT_HEALTH] > 0 ? 1 : 0) != moverAlive)
+		if (moverAlive >= 0 && touch->client != NULL && SV_WalksAlive(touch->client) != moverAlive)
 		{
 			continue;
 		}

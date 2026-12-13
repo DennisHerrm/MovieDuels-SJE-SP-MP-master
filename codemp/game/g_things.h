@@ -28,6 +28,25 @@ void G_ThingLetGo(gentity_t* ent);
 qboolean G_ThingGripEnd(gentity_t* ent, const gentity_t* holder);
 qboolean G_ThingRun(gentity_t* ent);
 qboolean G_ThingVelocity(const gentity_t* ent, vec3_t vel); // a thing held or in motion: its speed (qfalse: none, or at rest)
-qboolean G_ThingsShoveFrom(const gentity_t* who, const vec3_t mins, const vec3_t maxs); // one getting up shoves a thing off his place (qtrue: none there)
+qboolean G_ThingsShoveFrom(const gentity_t* who, const vec3_t at, const vec3_t mins, const vec3_t maxs); // one getting up at 'at' shoves a thing off his place (qtrue: none there)
+qboolean G_ThingsPinning(const gentity_t* who, const vec3_t mins, const vec3_t maxs); // a heavy thing lies where he lies: he stays down
+qboolean G_ThingsJoltOn(void); // the physics world runs (g_thingPhysics 2, the map read)
 void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points); // an explosion's push (g_thingPhysics 2)
 gentity_t* G_ThingFindAim(const gentity_t* self, const vec3_t eye, const vec3_t forward, float range);
+// the ragdolls of the physics world (g_ragphys.c; DH 2026-12-12)
+qboolean G_JoltRagsOn(void);
+qboolean G_JoltRagged(const gentity_t* ent); // his body is one now
+qboolean G_JoltRagLed(const gentity_t* ent); // ... held up by a grip (pmove moves it)
+qboolean G_JoltRagLeadBox(const gentity_t* ent, vec3_t mins, vec3_t maxs); // ... with this box (qfalse: not led)
+qboolean G_JoltRagNow(gentity_t* ent); // one knocked down: his body is one now (qfalse: the clients' ragdoll)
+void G_JoltRagStruck(const gentity_t* ent); // a heavy thing knocked him down and goes on into him
+qboolean G_JoltRagUnder(const gentity_t* ent, const vec3_t centre, const vec3_t half, const vec3_t angles);
+qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t front);
+qboolean G_JoltRagStandAt(const gentity_t* ent, const float* from, vec3_t place, vec3_t mins, vec3_t maxs);
+void G_JoltRagRise(gentity_t* ent, const float* from);
+void G_JoltRagBox(gentity_t* ent, qboolean fresh);
+void G_JoltRagBeforeStep(float frame);
+void G_JoltRagFrame(void);
+void G_JoltRagReset(void);
+void G_JoltRagLimbCut(const gentity_t* ent, int limb_type);
+void G_JoltRagToBody(gentity_t* ent, gentity_t* body); // a player respawns: his ragdoll goes on as his body's (or ends) // the old dismemberment took this limb off (G_Dismember)

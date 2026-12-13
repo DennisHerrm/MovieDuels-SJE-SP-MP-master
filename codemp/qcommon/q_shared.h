@@ -556,7 +556,12 @@ enum sharedEIKMoveState
 	// (MD team) not an IK state: foot IK numbers for one bone (cgame cg_players.c CG_FootIK). The MP cgame has no
 	// G2API_SetBoneAnglesMatrix, so the 3x4 matrix of SP's BONE_FOOT_IK call comes in params->pcjMins, pcjMaxs, origin
 	// and angles (12 floats, row by row); the renderer's G2API_SetBoneIKState sets it with BONE_FOOT_IK (ghoul2/G2.h)
-	IKS_FOOT_IK = 0x464B
+	IKS_FOOT_IK = 0x464B,
+	// (DH 2026-12-12) not an IK state either: a bone's turn as a 3x4 matrix in the model's own axes (SP's
+	// G2API_SetBoneAnglesMatrix, which neither MP module has) - the bones of a ragdoll of the physics (game g_ragphys.c,
+	// cgame cg_joltrag.c). The matrix as IKS_FOOT_IK's, its flags (BONE_ANGLES_REPLACE) in params->pcjOverrides - 0: the
+	// bone's angles are stopped (G2API_StopBoneAngles) -, the blend in params->blendTime
+	IKS_BONE_MATRIX = 0x424D
 };
 
 //material stuff needs to be shared

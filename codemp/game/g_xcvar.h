@@ -212,6 +212,11 @@ XCVAR_DEF(g_thingMaxSize, "96", NULL, CVAR_ARCHIVE, qfalse) // g_thingProps: no 
 XCVAR_DEF(g_thingPhysics, "1", NULL, CVAR_ARCHIVE, qfalse) // Force Grasp / Grip lift what lies or stands in a map; it falls, rests and stacks (g_things.c); 2 = as rigid bodies that tip over and roll (Jolt); 0 = as before
 XCVAR_DEF(g_thingProps, "1", NULL, CVAR_ARCHIVE, qfalse) // the small solid models of a map are things too: 1 = by the model's name (crate, barrel, chair ...), 2 = every one, 0 = none
 XCVAR_DEF(g_thingRagFall, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC a heavy thing knocks down falls as a ragdoll and gets up again (g_combat.c); 0 = his knockdown animation
+XCVAR_DEF(g_joltRag, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NPC's body that falls as a ragdoll is one of the server's physics - crates meet and bury its limbs, the clients draw it as it lies there (g_ragphys.c); 0 = each client's own ragdoll, as before
+XCVAR_DEF(g_joltRagDying, "0.4", NULL, CVAR_ARCHIVE, qfalse) // how much a dying body of the physics holds itself as it goes down (0 - 1, fading)
+XCVAR_DEF(g_joltRagKnock, "0.35", NULL, CVAR_ARCHIVE, qfalse) // ... one knocked down, alive, as he falls
+XCVAR_DEF(g_joltRagKnockRest, "0.12", NULL, CVAR_ARCHIVE, qfalse) // ... and as he lies
+XCVAR_DEF(g_ragKnockdown, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2 + g_joltRag: every knockdown of an NPC (a Force push, a kick, a blast, a blow) falls as a ragdoll of the server's physics and gets up again (g_combat.c); 0 = only a heavy thing's knockdown
 XCVAR_DEF(g_timeouttospec, "70", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_userinfoValidate, "25165823", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_useWhileThrowing, "1", NULL, CVAR_NONE, qtrue)

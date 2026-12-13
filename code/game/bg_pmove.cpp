@@ -7660,12 +7660,17 @@ PM_GroundTrace
 // The edge of a crate (DH 2026-12-11: "ich kann immer noch auf den boxen neben denen stehen"). A figure is a square box 30
 // wide: with one unit of it over the edge of a crate it stood on the crate, its feet up to 15 units beside it in the air. As
 // in today's games (the perch radius of Unreal's character movement) one stands on a box only with the middle under his feet
-// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP; with only the rim of his box
-// on it he slides off its edge, pushed off at PM_PERCH_PUSH. Only on the box of a solid thing that is no figure and no brush
-// model (a crate, a barrel); the world's ledges, lifts, doors and the heads of figures are as ever.
+// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP. With only the rim of his box
+// on it, going towards its middle (by his keys, or still on his way there) he steps onto it, as today's games help one up onto
+// a ledge; else he slips off its edge, moved out from over it at PM_PERCH_SLIP, and falls down beside it. Only on the box of a
+// solid thing that is no figure and no brush model (a crate, a barrel); the world's ledges, lifts, doors and the heads of
+// figures are as ever. (Pushed off with a speed of 60 instead, he hung at its height for a fifth of a second, driven back
+// against the keys that took him there, and flew on back as he fell: landed on its rim he came down 35 units back from it -
+// DH 2026-12-11: "Statt abzurutschen werde ich zurück geschleudert".)
 constexpr float PM_PERCH_HALF = 4.0f;
 constexpr float PM_PERCH_DROP = 4.0f;
-constexpr float PM_PERCH_PUSH = 60.0f; // (units / s)
+constexpr float PM_PERCH_SLIP = 150.0f; // (units / s: off a rim - 12 units at most - in under a tenth of a second)
+constexpr float PM_PERCH_INWARD = 20.0f; // (units / s: on his way to its middle)
 
 static qboolean PM_OnThingEdge(const trace_t* ground)
 {
@@ -7707,10 +7712,24 @@ static qboolean PM_OnThingEdge(const trace_t* ground)
 	{
 		return qfalse;
 	}
-	const float along = DotProduct(pm->ps->velocity, away);
-	if (along < PM_PERCH_PUSH)
+	// going towards its middle: he steps onto it
+	vec3_t wish = {};
+	for (int i = 0; i < 2; i++)
 	{
-		VectorMA(pm->ps->velocity, PM_PERCH_PUSH - along, away, pm->ps->velocity);
+		wish[i] = pml.forward[i] * pm->cmd.forwardmove + pml.right[i] * pm->cmd.rightmove;
+	}
+	if ((VectorNormalize(wish) > 0.0f && DotProduct(wish, away) < -0.3f) || DotProduct(pm->ps->velocity, away) < -PM_PERCH_INWARD)
+	{
+		return qfalse;
+	}
+	// else he slips off it: moved out from over it, his own speed as it was (so nothing throws him on when he falls)
+	trace_t slip;
+	vec3_t to = {};
+	VectorMA(pm->ps->origin, PM_PERCH_SLIP * pml.frametime, away, to);
+	pm->trace(&slip, pm->ps->origin, pm->mins, pm->maxs, to, pm->ps->clientNum, pm->tracemask, static_cast<EG2_Collision>(0), 0);
+	if (!slip.startsolid && !slip.allsolid)
+	{
+		VectorCopy(slip.endpos, pm->ps->origin);
 	}
 	return qtrue;
 }

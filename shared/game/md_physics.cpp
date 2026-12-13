@@ -29,7 +29,16 @@ Runs on the game's thread (one job system without threads): it is small - tens o
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -46,6 +55,7 @@ namespace
 	constexpr int MAX_CONTACTS = 256;
 	constexpr JPH::ObjectLayer LAYER_STATIC = 0;
 	constexpr JPH::ObjectLayer LAYER_MOVING = 1;
+	constexpr JPH::ObjectLayer LAYER_GHOST = 2; // meets nothing (a ragdoll's limb that has been cut off)
 
 	const mdPhysImport_t* s_imp = nullptr;
 
@@ -90,7 +100,7 @@ namespace
 	public:
 		bool ShouldCollide(const JPH::ObjectLayer layer, const JPH::BroadPhaseLayer bp) const override
 		{
-			return layer == LAYER_MOVING ? true : bp == JPH::BroadPhaseLayer(1);
+			return layer == LAYER_GHOST ? false : layer == LAYER_MOVING ? true : bp == JPH::BroadPhaseLayer(1);
 		}
 	};
 
@@ -99,7 +109,7 @@ namespace
 	public:
 		bool ShouldCollide(const JPH::ObjectLayer a, const JPH::ObjectLayer b) const override
 		{
-			return a == LAYER_MOVING || b == LAYER_MOVING;
+			return a != LAYER_GHOST && b != LAYER_GHOST && (a == LAYER_MOVING || b == LAYER_MOVING);
 		}
 	};
 
@@ -111,8 +121,73 @@ namespace
 
 	std::mutex s_contactLock;
 	std::vector<mdPhysContact_t> s_contacts;
+	std::vector<mdPhysKnock_t> s_knocks;
+
+	// who a thing knocks down (MDP_SetKnockable): written by the game between steps, read in them
+	struct KnockRule
+	{
+		float least, stand, speed;
+	};
+	KnockRule s_knockRule[MAX_ENTS];
 
 	bool InnerEdgeContact(const JPH::Body& one, const JPH::Body& two, JPH::RVec3Arg base, const JPH::CollideShapeResult& hit);
+
+	// does 'thing' come at 'figure' - an obstacle a thing knocks down - hard enough? Then the two do not meet in this step
+	// (the figure is to be a ragdoll before the next) and the knock is told.
+	bool KnockContact(const JPH::Body& figure, const JPH::Body& thing)
+	{
+		if (!figure.IsKinematic() || !thing.IsDynamic() || thing.GetCollisionGroup().GetGroupFilter() != nullptr)
+		{
+			return false; // (a ragdoll's part has its group: what is no crate does not knock)
+		}
+		const int ent = EntOf(figure);
+		const int by = EntOf(thing);
+		if (ent < 0 || ent >= MAX_ENTS || by < 0 || by == ent || s_knockRule[ent].least <= 0.0f)
+		{
+			return false;
+		}
+		const KnockRule& rule = s_knockRule[ent];
+		const float inverse = thing.GetMotionProperties()->GetInverseMass();
+		const float mass = inverse > 0.0f ? 1.0f / inverse : 0.0f;
+		if (mass < rule.least)
+		{
+			return false;
+		}
+		JPH::Vec3 dir = JPH::Vec3(figure.GetCenterOfMassPosition() - thing.GetCenterOfMassPosition());
+		if (dir.LengthSq() < 1.0e-6f)
+		{
+			return false;
+		}
+		dir = dir.Normalized();
+		const JPH::Vec3 vel = thing.GetLinearVelocity();
+		const float into = vel.Dot(dir) * M2U;
+		if (mass * into / (mass + rule.stand) < rule.speed)
+		{
+			return false;
+		}
+		mdPhysKnock_t k = {};
+		k.ent = ent;
+		k.by = by;
+		k.speed = into;
+		for (int i = 0; i < 3; i++)
+		{
+			k.dir[i] = dir[i];
+			k.vel[i] = vel[i] * M2U;
+		}
+		std::lock_guard<std::mutex> lock(s_contactLock);
+		for (const mdPhysKnock_t& had : s_knocks)
+		{
+			if (had.ent == ent)
+			{
+				return true; // (told once)
+			}
+		}
+		if (s_knocks.size() < 64)
+		{
+			s_knocks.push_back(k);
+		}
+		return true;
+	}
 
 	// the hits: every contact that begins, with how fast the two came together there
 	class Contacts final : public JPH::ContactListener
@@ -121,6 +196,10 @@ namespace
 		JPH::ValidateResult OnContactValidate(const JPH::Body& one, const JPH::Body& two, const JPH::RVec3Arg base,
 			const JPH::CollideShapeResult& hit) override
 		{
+			if (KnockContact(one, two) || KnockContact(two, one))
+			{
+				return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
+			}
 			return InnerEdgeContact(one, two, base, hit) ? JPH::ValidateResult::RejectContact : JPH::ValidateResult::AcceptContact;
 		}
 
@@ -814,6 +893,128 @@ namespace
 		body.dynamic = false;
 	}
 
+	// a ragdoll: its parts' bodies and the joints that hold each part on its parent
+	constexpr int MAX_RAGS = 64;
+
+	struct Rag
+	{
+		int count = 0;
+		JPH::BodyID part[MDP_RAG_PARTS];
+		JPH::Quat made[MDP_RAG_PARTS]; // each part's turn as it was made
+		JPH::RVec3 madeAt[MDP_RAG_PARTS]; // ... and its place
+		int held = -1; // the part that is held (it hangs on 'anchor' by a point joint, 'holdJoint'), -1 none
+		JPH::Vec3 heldPoint = JPH::Vec3::sZero(); // ... the point it is held by, from the part as it was made (metres)
+		JPH::BodyID anchor; // where the game leads the held point (kinematic, meets nothing)
+		JPH::Ref<JPH::Constraint> holdJoint;
+		JPH::Ref<JPH::Constraint> joint[MDP_RAG_PARTS]; // [i]: part i on its parent (none for the root)
+		int kind[MDP_RAG_PARTS] = {};
+		JPH::Quat relMade[MDP_RAG_PARTS]; // parent^-1 x part as made (what the motors hold)
+		float bendMade[MDP_RAG_PARTS] = {}; // a hinge's angle as made
+		float holdTorque[MDP_RAG_PARTS] = {}; // what a joint's motors give at full strength (N m)
+		float mass[MDP_RAG_PARTS] = {};
+		float strength = 0.0f;
+		float rest = 0.0f; // how long it has (nearly) not moved (s): no part further than RAG_REST_MOVE / _TURN from ...
+		bool restSet = false;
+		JPH::RVec3 restAt[MDP_RAG_PARTS]; // ... where it was when that began
+		JPH::Quat restTurn[MDP_RAG_PARTS];
+		float motion = 0.0f; // how fast its fastest part went in the last step (m/s, its turn counted at 15 cm out)
+		JPH::Ref<JPH::GroupFilterTable> filter;
+	};
+
+	// a ragdoll none of whose parts has gone further than this (m, radians) for this long (s) is put to sleep
+	constexpr float RAG_REST_MOVE = 0.05f; // (2 units)
+	constexpr float RAG_REST_TURN = 0.26f; // (15 degrees: an arm that rolls on about its length, slower and slower, rests)
+	constexpr float RAG_REST_TIME = 1.0f;
+	constexpr float RAG_REST_TOUCH = 0.08f; // (m/s, rad/s: what lies on it sleeps with it if it is no faster)
+	constexpr float RAG_REST_TOUCH_TURN = 0.5f;
+	constexpr float RAG_HOLD_STEP = 40.0f; // (units: the furthest a held part is led in one step - MDP_RagHold)
+
+	Rag* s_rags[MAX_ENTS] = {};
+	int s_ragCount = 0;
+
+	Rag* RagOf(const int ent)
+	{
+		return s_system && ent >= 0 && ent < MAX_ENTS ? s_rags[ent] : nullptr;
+	}
+
+	// a ragdoll's limbs: how fast their speed and turn die away (1/s). Held up, a body would swing on its pin as a pendulum
+	// that never stops - from level to level, its feet over its head -: a dead body's joints and flesh take that up, it
+	// hangs still after a swing or two.
+	constexpr float RAG_DAMP_MOVE = 0.05f;
+	constexpr float RAG_DAMP_TURN = 0.6f; // (limbs that swing out and stop as a person's do, not as a pendulum)
+	constexpr float RAG_HELD_DAMP_MOVE = 0.8f;
+	constexpr float RAG_HELD_DAMP_TURN = 1.5f;
+
+	void RagDamping(const Rag* rag, const float move, const float turn)
+	{
+		for (int i = 0; i < rag->count; i++)
+		{
+			JPH::BodyLockWrite lock(s_system->GetBodyLockInterface(), rag->part[i]);
+			if (lock.Succeeded() && lock.GetBody().GetMotionPropertiesUnchecked())
+			{
+				lock.GetBody().GetMotionPropertiesUnchecked()->SetLinearDamping(move);
+				lock.GetBody().GetMotionPropertiesUnchecked()->SetAngularDamping(turn);
+			}
+		}
+	}
+
+	// the held part is let go: it goes on with the speed it was led at
+	void RagLetGo(Rag* rag)
+	{
+		if (rag->held >= 0)
+		{
+			RagDamping(rag, RAG_DAMP_MOVE, RAG_DAMP_TURN);
+		}
+		if (rag->holdJoint)
+		{
+			s_system->RemoveConstraint(rag->holdJoint);
+			rag->holdJoint = nullptr;
+		}
+		if (!rag->anchor.IsInvalid())
+		{
+			Bodies().RemoveBody(rag->anchor);
+			Bodies().DestroyBody(rag->anchor);
+			rag->anchor = JPH::BodyID();
+		}
+		rag->held = -1;
+	}
+
+	void RemoveRag(const int ent)
+	{
+		Rag* rag = s_rags[ent];
+		if (!rag)
+		{
+			return;
+		}
+		RagLetGo(rag);
+		for (int i = 0; i < rag->count; i++)
+		{
+			if (rag->joint[i])
+			{
+				s_system->RemoveConstraint(rag->joint[i]);
+				rag->joint[i] = nullptr;
+			}
+		}
+		for (int i = 0; i < rag->count; i++)
+		{
+			if (!rag->part[i].IsInvalid())
+			{
+				Bodies().RemoveBody(rag->part[i]);
+				Bodies().DestroyBody(rag->part[i]);
+			}
+		}
+		delete rag;
+		s_rags[ent] = nullptr;
+		s_ragCount--;
+	}
+
+	JPH::Vec3 Unit(const float* v)
+	{
+		const JPH::Vec3 u(v[0], v[1], v[2]);
+		const float len = u.Length();
+		return len > 1.0e-6f ? u / len : JPH::Vec3::sAxisZ();
+	}
+
 	JPH::RVec3 PlaceOf(const Body& body, const float* origin, const JPH::Quat& turn)
 	{
 		return Metres(origin) + turn * (body.local * U2M);
@@ -828,6 +1029,53 @@ namespace
 	JPH::Quat DrawnOf(const Body& body, const JPH::Quat& turn)
 	{
 		return (turn * body.look).Normalized();
+	}
+
+	// a crate's body: 'half_size' half its size (units), 'local' / 'look' as the Body's, 'turn' its own turn now. 'dynamic'
+	// 0: kinematic, 1: dynamic, 2: dynamic and asleep (it lay at rest: it stays so until something touches it)
+	int MakeBox(const int ent, const float origin[3], const float half_size[3], const JPH::Vec3& local, const JPH::Quat& look,
+		const JPH::Quat& turn, const float mass, const int dynamic)
+	{
+		Body& body = s_bodies[ent];
+		RemoveBody(body);
+		float half[3];
+		float smallest = 1.0e9f;
+		for (int i = 0; i < 3; i++)
+		{
+			half[i] = half_size[i] * U2M;
+			if (half[i] < 0.01f)
+			{
+				half[i] = 0.01f; // (a flat thing is a thin box)
+			}
+			smallest = half[i] < smallest ? half[i] : smallest;
+			body.half[i] = half[i] * M2U;
+		}
+		body.local = local;
+		const float rounding = smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f;
+		JPH::BoxShapeSettings box(JPH::Vec3(half[0], half[1], half[2]), rounding);
+		JPH::ShapeSettings::ShapeResult made = box.Create();
+		if (made.HasError())
+		{
+			return 0;
+		}
+		body.look = look;
+		JPH::BodyCreationSettings settings(made.Get(), PlaceOf(body, origin, turn), turn,
+			dynamic ? JPH::EMotionType::Dynamic : JPH::EMotionType::Kinematic, LAYER_MOVING);
+		settings.mAllowDynamicOrKinematic = true;
+		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+		settings.mMassPropertiesOverride.mMass = mass > 1.0f ? mass : 1.0f;
+		settings.mFriction = 0.9f; // (DH 2026-12-10: with the floor's 0.7 that is 0.79 - a crate 48 wide, 64 tall thrown upright
+		// tips over when it lands sliding instead of sliding on; a box tips once the friction is over its width / height)
+		settings.mRestitution = 0.15f;
+		settings.mLinearDamping = 0.05f;
+		settings.mAngularDamping = 0.1f;
+		settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (a fast throw does not pass through a wall: Jolt casts it
+		// along its way when it moves more than about 3/4 of its own size in one step)
+		settings.mUserData = static_cast<JPH::uint64>(ent + 16);
+		body.id = Bodies().CreateAndAddBody(settings, dynamic == 1 ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+		body.dynamic = dynamic != 0;
+		body.mass = settings.mMassPropertiesOverride.mMass;
+		return body.id.IsInvalid() ? 0 : 1;
 	}
 }
 
@@ -847,7 +1095,7 @@ int MDP_Start(const mdPhysImport_t* imp)
 	s_temp = new JPH::TempAllocatorImpl(16 * 1024 * 1024);
 	s_jobs = new JPH::JobSystemSingleThreaded(JPH::cMaxPhysicsJobs);
 	s_system = new JPH::PhysicsSystem();
-	s_system->Init(MAX_ENTS + 64, 0, 16384, 8192, s_bpLayers, s_objVsBp, s_objPairs);
+	s_system->Init(MAX_ENTS + 64 + MAX_RAGS * MDP_RAG_PARTS, 0, 16384, 8192, s_bpLayers, s_objVsBp, s_objPairs);
 	s_system->SetContactListener(&s_contactListener);
 	JPH::PhysicsSettings settings = s_system->GetPhysicsSettings();
 	settings.mPenetrationSlop = 0.005f; // (the default 2 cm is near a game unit: a crate at rest sank that far into the floor)
@@ -892,6 +1140,14 @@ void MDP_ClearAll(void)
 	for (Body& body : s_bodies)
 	{
 		RemoveBody(body);
+	}
+	for (int ent = 0; ent < MAX_ENTS; ent++)
+	{
+		RemoveRag(ent);
+	}
+	for (KnockRule& rule : s_knockRule)
+	{
+		rule = {};
 	}
 	for (JPH::BodyID* world : { &s_mapBody, &s_curveBody })
 	{
@@ -1051,47 +1307,24 @@ int MDP_AddBox(const int ent, const float origin[3], const float angles[3], cons
 	{
 		return 0;
 	}
-	Body& body = s_bodies[ent];
-	RemoveBody(body);
-	float half[3];
-	float smallest = 1.0e9f;
-	for (int i = 0; i < 3; i++)
-	{
-		half[i] = 0.5f * (maxs[i] - mins[i]) * U2M;
-		if (half[i] < 0.01f)
-		{
-			half[i] = 0.01f; // (a flat thing is a thin box)
-		}
-		smallest = half[i] < smallest ? half[i] : smallest;
-		body.half[i] = half[i] * M2U;
-	}
-	body.local = JPH::Vec3(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
-	const float rounding = smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f;
-	JPH::BoxShapeSettings box(JPH::Vec3(half[0], half[1], half[2]), rounding);
-	JPH::ShapeSettings::ShapeResult made = box.Create();
-	if (made.HasError())
+	// its box is the one given, as it stands now: the body starts unturned, drawn turned by the angles
+	const float half[3] = { 0.5f * (maxs[0] - mins[0]), 0.5f * (maxs[1] - mins[1]), 0.5f * (maxs[2] - mins[2]) };
+	const JPH::Vec3 local(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
+	return MakeBox(ent, origin, half, local, TurnOf(angles), JPH::Quat::sIdentity(), mass, dynamic);
+}
+
+int MDP_AddTurnedBox(const int ent, const float origin[3], const float angles[3], const float mins[3], const float maxs[3],
+	const float half[3], const float box_angles[3], const float mass, const int dynamic)
+{
+	if (!s_system || ent < 0 || ent >= MAX_ENTS)
 	{
 		return 0;
 	}
-	body.look = TurnOf(angles); // (its box is the one given, as it stands now: the body starts unturned)
-	const JPH::Quat turn = JPH::Quat::sIdentity();
-	JPH::BodyCreationSettings settings(made.Get(), PlaceOf(body, origin, turn), turn,
-		dynamic ? JPH::EMotionType::Dynamic : JPH::EMotionType::Kinematic, LAYER_MOVING);
-	settings.mAllowDynamicOrKinematic = true;
-	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-	settings.mMassPropertiesOverride.mMass = mass > 1.0f ? mass : 1.0f;
-	settings.mFriction = 0.9f; // (DH 2026-12-10: with the floor's 0.7 that is 0.79 - a crate 48 wide, 64 tall thrown upright
-	// tips over when it lands sliding instead of sliding on; a box tips once the friction is over its width / height)
-	settings.mRestitution = 0.15f;
-	settings.mLinearDamping = 0.05f;
-	settings.mAngularDamping = 0.1f;
-	settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (a fast throw does not pass through a wall: Jolt casts it
-	// along its way when it moves more than about 3/4 of its own size in one step)
-	settings.mUserData = static_cast<JPH::uint64>(ent + 16);
-	body.id = Bodies().CreateAndAddBody(settings, dynamic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
-	body.dynamic = dynamic != 0;
-	body.mass = settings.mMassPropertiesOverride.mMass;
-	return body.id.IsInvalid() ? 0 : 1;
+	// the middle of the bounds round a turned box is its own middle
+	const JPH::Quat turn = TurnOf(box_angles);
+	const JPH::Vec3 middle(0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]));
+	return MakeBox(ent, origin, half, turn.Conjugated() * middle, (turn.Conjugated() * TurnOf(angles)).Normalized(), turn, mass,
+		dynamic);
 }
 
 int MDP_AddBrushModel(const int ent, const int model, const float origin[3], const float angles[3])
@@ -1375,6 +1608,7 @@ void MDP_Step(float dt, const float gravity)
 	{
 		std::lock_guard<std::mutex> lock(s_contactLock);
 		s_contacts.clear();
+		s_knocks.clear();
 	}
 	if (dt <= 0.0f)
 	{
@@ -1387,6 +1621,118 @@ void MDP_Step(float dt, const float gravity)
 	s_system->SetGravity(JPH::Vec3(0.0f, 0.0f, -gravity * U2M));
 	const int steps = static_cast<int>(ceilf(dt * 60.0f - 0.01f));
 	s_system->Update(dt, steps < 1 ? 1 : steps, s_temp, s_jobs);
+	// A body that settles on its limbs can creep on for long - a foot pressed under the heavy hips shook there, the island
+	// awake after 10 s, its parts turning to and fro at 20 - 50 degrees / s and getting nowhere (patchtest ragtest "fall",
+	// "dying"). One whose parts have not gone anywhere for RAG_REST_TIME is put to sleep (a crate that lands on it, a kick
+	// wakes it again).
+	for (int ent = 0; ent < MAX_ENTS && s_ragCount > 0; ent++)
+	{
+		Rag* rag = s_rags[ent];
+		if (!rag)
+		{
+			continue;
+		}
+		float fastest = 0.0f;
+		bool active = false;
+		for (int i = 0; i < rag->count; i++)
+		{
+			if (!Bodies().IsActive(rag->part[i]))
+			{
+				continue;
+			}
+			active = true;
+			const float v = Bodies().GetLinearVelocity(rag->part[i]).Length() + Bodies().GetAngularVelocity(rag->part[i]).Length() * 0.15f;
+			fastest = v > fastest ? v : fastest;
+		}
+		rag->motion = fastest;
+		if (!active || rag->strength > 0.0f || rag->held >= 0)
+		{
+			rag->rest = 0.0f;
+			rag->restSet = false;
+			continue;
+		}
+		bool moved = !rag->restSet;
+		for (int i = 0; i < rag->count && !moved; i++)
+		{
+			JPH::RVec3 at;
+			JPH::Quat turn;
+			Bodies().GetPositionAndRotation(rag->part[i], at, turn);
+			const float w = fabsf((turn * rag->restTurn[i].Conjugated()).GetW());
+			moved = (at - rag->restAt[i]).Length() > RAG_REST_MOVE || 2.0f * acosf(w > 1.0f ? 1.0f : w) > RAG_REST_TURN;
+		}
+		if (moved)
+		{
+			for (int i = 0; i < rag->count; i++)
+			{
+				Bodies().GetPositionAndRotation(rag->part[i], rag->restAt[i], rag->restTurn[i]);
+			}
+			rag->restSet = true;
+			rag->rest = 0.0f;
+			continue;
+		}
+		rag->rest += dt;
+		if (rag->rest >= RAG_REST_TIME)
+		{
+			// What lies on it and has come to rest with it sleeps with it (a crate on the body, crept on at 0.1 units / s and
+			// woke it again at once). Something on it that still moves leaves it awake.
+			JPH::AABox box;
+			for (int i = 0; i < rag->count; i++)
+			{
+				box.Encapsulate(Bodies().GetTransformedShape(rag->part[i]).GetWorldSpaceBounds());
+			}
+			box.ExpandBy(JPH::Vec3::sReplicate(0.03f));
+			JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+			s_system->GetBroadPhaseQuery().CollideAABox(box, found);
+			std::vector<JPH::BodyID> sleepers(rag->part, rag->part + rag->count);
+			bool still = true;
+			for (const JPH::BodyID& id : found.mHits)
+			{
+				if (Bodies().GetMotionType(id) != JPH::EMotionType::Dynamic || !Bodies().IsActive(id)
+					|| static_cast<int>(Bodies().GetUserData(id) & 0xffffffffu) == ent + 16)
+				{
+					continue;
+				}
+				if (Bodies().GetLinearVelocity(id).Length() > RAG_REST_TOUCH || Bodies().GetAngularVelocity(id).Length() > RAG_REST_TOUCH_TURN)
+				{
+					still = false;
+					break;
+				}
+				sleepers.push_back(id);
+			}
+			if (still)
+			{
+				Bodies().DeactivateBodies(sleepers.data(), static_cast<int>(sleepers.size()));
+			}
+			rag->rest = 0.0f;
+			rag->restSet = false;
+		}
+	}
+}
+
+void MDP_SetKnockable(const int ent, const float least_kg, const float stand_kg, const float knock_speed)
+{
+	if (ent < 0 || ent >= MAX_ENTS)
+	{
+		return;
+	}
+	s_knockRule[ent].least = least_kg;
+	s_knockRule[ent].stand = stand_kg;
+	s_knockRule[ent].speed = knock_speed;
+}
+
+int MDP_Knocks(mdPhysKnock_t* out, const int most)
+{
+	std::lock_guard<std::mutex> lock(s_contactLock);
+	int n = 0;
+	for (const mdPhysKnock_t& k : s_knocks)
+	{
+		if (n >= most)
+		{
+			break;
+		}
+		out[n++] = k;
+	}
+	return n;
 }
 
 int MDP_Contacts(mdPhysContact_t* out, const int most)
@@ -1402,6 +1748,482 @@ int MDP_Contacts(mdPhysContact_t* out, const int most)
 		out[n++] = c;
 	}
 	return n;
+}
+
+int MDP_RagAdd(const int ent, const mdPhysRagPart_t* parts, const int count, const float (*vel)[3])
+{
+	if (!s_system || ent < 0 || ent >= MAX_ENTS || count < 1 || count > MDP_RAG_PARTS)
+	{
+		return 0;
+	}
+	RemoveRag(ent);
+	if (s_ragCount >= MAX_RAGS)
+	{
+		return 0;
+	}
+	Rag* rag = new Rag();
+	s_rags[ent] = rag;
+	s_ragCount++;
+	rag->count = count;
+	rag->filter = new JPH::GroupFilterTable(static_cast<JPH::uint>(count));
+	for (int i = 0; i < count; i++)
+	{
+		if (parts[i].parent >= 0 && parts[i].parent < count)
+		{
+			rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
+				static_cast<JPH::CollisionGroup::SubGroupID>(parts[i].parent));
+		}
+		for (int j = 0; j < count; j++)
+		{
+			if (j != i && parts[i].apart & 1 << j)
+			{
+				rag->filter->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
+					static_cast<JPH::CollisionGroup::SubGroupID>(j));
+			}
+		}
+	}
+	// the parts
+	for (int i = 0; i < count; i++)
+	{
+		const mdPhysRagPart_t& p = parts[i];
+		JPH::RefConst<JPH::Shape> shape;
+		JPH::RVec3 place;
+		JPH::Quat turn = JPH::Quat::sIdentity();
+		if (p.shape == MDP_RAG_CAPSULE)
+		{
+			const JPH::Vec3 a = Metres(p.a), b = Metres(p.b);
+			const JPH::Vec3 line = b - a;
+			const float len = line.Length();
+			const float radius = p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f;
+			shape = new JPH::CapsuleShape(len * 0.5f > 0.005f ? len * 0.5f : 0.005f, radius);
+			place = (a + b) * 0.5f;
+			if (len > 1.0e-5f)
+			{
+				turn = JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), line / len); // (a capsule lies along its own y)
+			}
+		}
+		else if (p.shape == MDP_RAG_BOX)
+		{
+			JPH::Vec3 x = Unit(p.axes[0]), y = Unit(p.axes[1]);
+			y = (y - x * x.Dot(y)).NormalizedOr(x.GetNormalizedPerpendicular());
+			const JPH::Vec3 z = x.Cross(y);
+			const JPH::Mat44 m(JPH::Vec4(x, 0.0f), JPH::Vec4(y, 0.0f), JPH::Vec4(z, 0.0f), JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+			turn = m.GetQuaternion().Normalized();
+			JPH::Vec3 half(p.half[0] * U2M, p.half[1] * U2M, p.half[2] * U2M);
+			half = JPH::Vec3::sMax(half, JPH::Vec3::sReplicate(0.02f));
+			const float smallest = half.ReduceMin();
+			shape = new JPH::BoxShape(half, smallest * 0.5f < 0.02f ? smallest * 0.5f : 0.02f);
+			place = Metres(p.a);
+		}
+		else
+		{
+			shape = new JPH::SphereShape(p.radius * U2M > 0.01f ? p.radius * U2M : 0.01f);
+			place = Metres(p.a);
+		}
+		JPH::BodyCreationSettings settings(shape, place, turn, JPH::EMotionType::Dynamic, LAYER_MOVING);
+		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+		settings.mMassPropertiesOverride.mMass = p.mass > 0.2f ? p.mass : 0.2f;
+		settings.mFriction = 0.8f;
+		settings.mRestitution = 0.0f;
+		settings.mLinearDamping = RAG_DAMP_MOVE;
+		settings.mAngularDamping = RAG_DAMP_TURN;
+		settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // (thrown hard, a limb does not go through a wall)
+		settings.mCollisionGroup = JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(ent),
+			static_cast<JPH::CollisionGroup::SubGroupID>(i));
+		settings.mUserData = static_cast<JPH::uint64>(ent + 16) | static_cast<JPH::uint64>(i + 1) << 32;
+		rag->part[i] = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
+		rag->mass[i] = settings.mMassPropertiesOverride.mMass;
+		rag->made[i] = turn;
+		rag->madeAt[i] = place;
+		if (rag->part[i].IsInvalid())
+		{
+			RemoveRag(ent);
+			return 0;
+		}
+		if (vel)
+		{
+			Bodies().SetLinearVelocity(rag->part[i], Metres(vel[i]));
+		}
+	}
+	// the joints
+	for (int i = 0; i < count; i++)
+	{
+		const mdPhysRagPart_t& p = parts[i];
+		rag->relMade[i] = JPH::Quat::sIdentity();
+		if (p.parent < 0 || p.parent >= count || p.parent == i || p.joint == MDP_JOINT_NONE)
+		{
+			continue;
+		}
+		const JPH::BodyID one = rag->part[p.parent], two = rag->part[i];
+		rag->relMade[i] = (rag->made[p.parent].Conjugated() * rag->made[i]).Normalized();
+		const float child_mass = p.mass > 0.2f ? p.mass : 0.2f;
+		rag->holdTorque[i] = child_mass * 9.8f * 0.35f * 3.0f; // (holds the limb out against its weight, with some to spare)
+		JPH::TwoBodyConstraintSettings* made = nullptr;
+		JPH::SwingTwistConstraintSettings cone;
+		JPH::HingeConstraintSettings hinge;
+		if (p.joint == MDP_JOINT_CONE)
+		{
+			const JPH::Vec3 middle = Unit(p.axis), own = Unit(p.from);
+			const JPH::Vec3 given(p.plane[0], p.plane[1], p.plane[2]);
+			const JPH::Vec3 across = given - middle * middle.Dot(given);
+			const bool has_plane = across.LengthSq() > 1.0e-4f;
+			const JPH::Vec3 plane = has_plane ? across.Normalized() : middle.GetNormalizedPerpendicular();
+			cone.mSpace = JPH::EConstraintSpace::WorldSpace;
+			cone.mPosition1 = cone.mPosition2 = Metres(p.pivot);
+			cone.mTwistAxis1 = middle;
+			cone.mPlaneAxis1 = plane;
+			cone.mTwistAxis2 = own;
+			cone.mPlaneAxis2 = (JPH::Quat::sFromTo(middle, own) * plane).Normalized(); // (no twist as it is made)
+			// (Jolt: the plane half angle is the swing about the plane axis, the normal one about the third)
+			cone.mPlaneHalfConeAngle = p.cone * D2R;
+			cone.mNormalHalfConeAngle = (has_plane && p.cone2 > 0.0f ? p.cone2 : p.cone) * D2R;
+			cone.mTwistMinAngle = -p.twist * D2R;
+			cone.mTwistMaxAngle = p.twist * D2R;
+			cone.mMaxFrictionTorque = p.friction;
+			cone.mSwingMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+			cone.mTwistMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+			made = &cone;
+		}
+		else
+		{
+			const JPH::Vec3 axis = Unit(p.axis);
+			const JPH::Vec3 from = Unit(p.from), to = Unit(p.to);
+			const JPH::Vec3 n1 = (from - axis * axis.Dot(from)).NormalizedOr(axis.GetNormalizedPerpendicular());
+			const JPH::Vec3 n2 = (to - axis * axis.Dot(to)).NormalizedOr(n1);
+			hinge.mSpace = JPH::EConstraintSpace::WorldSpace;
+			hinge.mPoint1 = hinge.mPoint2 = Metres(p.pivot);
+			hinge.mHingeAxis1 = hinge.mHingeAxis2 = axis;
+			hinge.mNormalAxis1 = n1;
+			hinge.mNormalAxis2 = n2;
+			float lo = p.bendMin * D2R, hi = p.bendMax * D2R;
+			lo = lo > 0.0f ? 0.0f : lo < -JPH::JPH_PI ? -JPH::JPH_PI : lo;
+			hi = hi < 0.0f ? 0.0f : hi > JPH::JPH_PI ? JPH::JPH_PI : hi;
+			hinge.mLimitsMin = lo;
+			hinge.mLimitsMax = hi;
+			hinge.mMaxFrictionTorque = p.friction;
+			hinge.mMotorSettings = JPH::MotorSettings(6.0f, 1.0f);
+			rag->bendMade[i] = atan2f(n1.Cross(n2).Dot(axis), n1.Dot(n2));
+			made = &hinge;
+		}
+		made->mNumVelocityStepsOverride = 15; // (a chain of limbs: more solver passes keep its joints together)
+		made->mNumPositionStepsOverride = 4;
+		JPH::Constraint* joint = Bodies().CreateConstraint(made, one, two);
+		if (!joint)
+		{
+			RemoveRag(ent);
+			return 0;
+		}
+		rag->joint[i] = joint;
+		rag->kind[i] = p.joint;
+		s_system->AddConstraint(joint);
+	}
+	return 1;
+}
+
+// The ragdoll of entity 'from' goes on as entity 'to's (MP: a player who respawns leaves his body behind as another
+// entity, g_client.c CopyToBodyQue - it lies on as it lay). Its parts carry the new number (what they meet is told as
+// that entity's) and the new group (two ragdolls of one number would let parts of each other through).
+int MDP_RagRenumber(const int from, const int to)
+{
+	if (!s_system || from < 0 || from >= MAX_ENTS || to < 0 || to >= MAX_ENTS || from == to || !s_rags[from] || s_rags[to])
+	{
+		return 0;
+	}
+	Rag* rag = s_rags[from];
+	if (rag->held >= 0)
+	{
+		RagLetGo(rag);
+	}
+	for (int i = 0; i < rag->count; i++)
+	{
+		if (rag->part[i].IsInvalid())
+		{
+			continue;
+		}
+		Bodies().SetUserData(rag->part[i], static_cast<JPH::uint64>(to + 16) | static_cast<JPH::uint64>(i + 1) << 32);
+		Bodies().SetCollisionGroup(rag->part[i], JPH::CollisionGroup(rag->filter, static_cast<JPH::CollisionGroup::GroupID>(to),
+			static_cast<JPH::CollisionGroup::SubGroupID>(i)));
+	}
+	s_rags[to] = rag;
+	s_rags[from] = nullptr;
+	return 1;
+}
+
+void MDP_RagRemove(const int ent)
+{
+	if (RagOf(ent))
+	{
+		RemoveRag(ent);
+	}
+}
+
+int MDP_RagHas(const int ent)
+{
+	return RagOf(ent) ? 1 : 0;
+}
+
+
+int MDP_RagCount(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	return rag ? rag->count : 0;
+}
+
+int MDP_RagPart(const int ent, const int part, float origin[3], float turn[4])
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || part < 0 || part >= rag->count)
+	{
+		return 0;
+	}
+	JPH::RVec3 place;
+	JPH::Quat now;
+	Bodies().GetPositionAndRotation(rag->part[part], place, now);
+	const JPH::Quat since = (now * rag->made[part].Conjugated()).Normalized();
+	for (int i = 0; i < 3; i++)
+	{
+		origin[i] = static_cast<float>(place[i]) * M2U;
+	}
+	turn[0] = since.GetX();
+	turn[1] = since.GetY();
+	turn[2] = since.GetZ();
+	turn[3] = since.GetW();
+	return 1;
+}
+
+void MDP_RagPartVelocity(const int ent, const int part, float vel[3])
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || part < 0 || part >= rag->count)
+	{
+		vel[0] = vel[1] = vel[2] = 0.0f;
+		return;
+	}
+	const JPH::Vec3 v = Bodies().GetLinearVelocity(rag->part[part]);
+	for (int i = 0; i < 3; i++)
+	{
+		vel[i] = v[i] * M2U;
+	}
+}
+
+float MDP_RagMotion(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	return rag ? rag->motion * M2U : 0.0f;
+}
+
+int MDP_RagAwake(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag)
+	{
+		return 0;
+	}
+	for (int i = 0; i < rag->count; i++)
+	{
+		if (Bodies().IsActive(rag->part[i]))
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
+void MDP_RagWake(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	if (rag)
+	{
+		Bodies().ActivateBodies(rag->part, rag->count);
+	}
+}
+
+void MDP_RagKick(const int ent, const int part, const float dv[3], const float point[3])
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || part < 0 || part >= rag->count)
+	{
+		return;
+	}
+	Bodies().AddImpulse(rag->part[part], JPH::Vec3(dv[0], dv[1], dv[2]) * (U2M * rag->mass[part]), Metres(point));
+}
+
+void MDP_RagPull(const int ent, const int part, const float target[3], const float most, const float dt)
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || part < 0 || part >= rag->count || dt <= 0.0f)
+	{
+		return;
+	}
+	const JPH::RVec3 place = Bodies().GetCenterOfMassPosition(rag->part[part]);
+	JPH::Vec3 want = (Metres(target) - JPH::Vec3(place)) / dt;
+	const float limit = most * U2M;
+	if (want.Length() > limit)
+	{
+		want = want.Normalized() * limit;
+	}
+	Bodies().SetLinearVelocity(rag->part[part], want);
+	Bodies().ActivateBody(rag->part[part]);
+}
+
+void MDP_RagPartOff(const int ent, const int part, const int off)
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || part < 0 || part >= rag->count)
+	{
+		return;
+	}
+	Bodies().SetObjectLayer(rag->part[part], off ? LAYER_GHOST : LAYER_MOVING);
+}
+
+void MDP_RagHold(const int ent, const int part, const float point[3], const float target[3], const float lag, const float speed,
+	const float rise, const float dt)
+{
+	// The held part stays a body of the physics: it hangs by the held point on a point joint, on an anchor the game leads
+	// (a kinematic body that meets nothing) - as one picks up a body in a physics game. It turns about that point as it
+	// will: a body lifted by its head hangs down from it. (Made kinematic itself, it kept the turn it had lying, and the
+	// neck's cone held the whole body out level from it: a plank lifted by one end.)
+	Rag* rag = RagOf(ent);
+	if (!rag)
+	{
+		return;
+	}
+	if (rag->held >= 0 && rag->held != part)
+	{
+		RagLetGo(rag);
+	}
+	if (part < 0 || part >= rag->count || !point || !target)
+	{
+		return;
+	}
+	const JPH::BodyID id = rag->part[part];
+	if (rag->held != part)
+	{
+		// the point (as it lay when the ragdoll was made) where it is now: the anchor is put there, joined to it
+		JPH::RVec3 at;
+		JPH::Quat now;
+		Bodies().GetPositionAndRotation(id, at, now);
+		const JPH::RVec3 grip = at + (now * rag->made[part].Conjugated()) * (Metres(point) - JPH::Vec3(rag->madeAt[part]));
+		JPH::BodyCreationSettings settings(new JPH::SphereShape(0.02f), grip, JPH::Quat::sIdentity(), JPH::EMotionType::Kinematic, LAYER_GHOST);
+		rag->anchor = Bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
+		if (rag->anchor.IsInvalid())
+		{
+			return;
+		}
+		JPH::PointConstraintSettings pin;
+		pin.mSpace = JPH::EConstraintSpace::WorldSpace;
+		pin.mPoint1 = pin.mPoint2 = grip;
+		pin.mNumVelocityStepsOverride = 15;
+		pin.mNumPositionStepsOverride = 4;
+		rag->holdJoint = Bodies().CreateConstraint(&pin, rag->anchor, id);
+		if (!rag->holdJoint)
+		{
+			RagLetGo(rag);
+			return;
+		}
+		s_system->AddConstraint(rag->holdJoint);
+		rag->held = part;
+		rag->heldPoint = Metres(point) - JPH::Vec3(rag->madeAt[part]);
+		RagDamping(rag, RAG_HELD_DAMP_MOVE, RAG_HELD_DAMP_TURN);
+	}
+	// 'lag': the pin goes the way to the target over about that long (s), not in one step - a grip that yanks a body up
+	// and stops dead brakes harder than its weight falls: the legs flew on up over the head. At most RAG_HOLD_STEP a step:
+	// a holder who is put somewhere else at once (a teleport, a cut scene) does not tear the held part off the body - it
+	// gets there over a few steps, the body after it.
+	const float step = dt > 0.001f ? dt : 0.05f;
+	const JPH::RVec3 now_at = Bodies().GetPosition(rag->anchor);
+	JPH::Vec3 way = Metres(target) - JPH::Vec3(now_at);
+	if (lag > step)
+	{
+		way *= step / lag;
+	}
+	// 'speed' (units / s): no faster than that either - and up no faster than 'rise': led up fast and stopped, the legs flew
+	// on over the head even so (jp_jr22: the head lifted 130 units in 0.5 s, its parts at 600 units / s, the feet 24 over
+	// the head). To a side and down it may go faster: held back there as well, the body trailed far behind the hand that
+	// carried it, a sack (DH 2026-12-12: "ist es normal das die leichen so schwer sind")
+	const float most = (speed > 0.0f && speed * step < RAG_HOLD_STEP ? speed * step : RAG_HOLD_STEP) * U2M;
+	const float up_speed = rise > 0.0f ? rise : speed;
+	const float most_up = (up_speed > 0.0f && up_speed * step < RAG_HOLD_STEP ? up_speed * step : RAG_HOLD_STEP) * U2M;
+	const float up = way.GetZ() > 0.0f ? (way.GetZ() < most_up ? way.GetZ() : most_up) : 0.0f;
+	if (way.GetZ() > 0.0f)
+	{
+		way.SetZ(0.0f);
+	}
+	if (way.Length() > most)
+	{
+		way = way.Normalized() * most;
+	}
+	way.SetZ(way.GetZ() + up);
+	Bodies().MoveKinematic(rag->anchor, now_at + way, JPH::Quat::sIdentity(), step);
+	Bodies().ActivateBodies(rag->part, rag->count);
+}
+
+int MDP_RagHeld(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	return rag ? rag->held : -1;
+}
+
+float MDP_RagHeldStretch(const int ent)
+{
+	const Rag* rag = RagOf(ent);
+	if (!rag || rag->held < 0 || rag->anchor.IsInvalid())
+	{
+		return 0.0f;
+	}
+	JPH::RVec3 at;
+	JPH::Quat now;
+	Bodies().GetPositionAndRotation(rag->part[rag->held], at, now);
+	const JPH::RVec3 point = at + (now * rag->made[rag->held].Conjugated()) * rag->heldPoint;
+	return static_cast<float>((Bodies().GetPosition(rag->anchor) - point).Length()) * M2U;
+}
+
+void MDP_RagStiffness(const int ent, float strength)
+{
+	Rag* rag = RagOf(ent);
+	if (!rag)
+	{
+		return;
+	}
+	strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+	if (strength == rag->strength)
+	{
+		return;
+	}
+	const bool on = strength > 0.0f;
+	rag->strength = strength;
+	for (int i = 0; i < rag->count; i++)
+	{
+		JPH::Constraint* joint = rag->joint[i];
+		if (!joint)
+		{
+			continue;
+		}
+		const float torque = rag->holdTorque[i] * strength;
+		if (rag->kind[i] == MDP_JOINT_CONE)
+		{
+			JPH::SwingTwistConstraint* cone = static_cast<JPH::SwingTwistConstraint*>(joint);
+			cone->GetSwingMotorSettings().SetTorqueLimit(torque);
+			cone->GetTwistMotorSettings().SetTorqueLimit(torque);
+			cone->SetSwingMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+			cone->SetTwistMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+			if (on)
+			{
+				cone->SetTargetOrientationBS(rag->relMade[i]);
+			}
+		}
+		else
+		{
+			JPH::HingeConstraint* hinge = static_cast<JPH::HingeConstraint*>(joint);
+			hinge->GetMotorSettings().SetTorqueLimit(torque);
+			hinge->SetMotorState(on ? JPH::EMotorState::Position : JPH::EMotorState::Off);
+			if (on)
+			{
+				hinge->SetTargetAngle(rag->bendMade[i]);
+			}
+		}
+	}
+	MDP_RagWake(ent);
 }
 
 } // extern "C"

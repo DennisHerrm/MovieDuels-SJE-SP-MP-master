@@ -12840,19 +12840,23 @@ PM_GroundTrace
 // The edge of a crate (DH 2026-12-11: "ich kann immer noch auf den boxen neben denen stehen"). A figure is a square box 30
 // wide: with one unit of it over the edge of a crate it stood on the crate, its feet up to 15 units beside it in the air. As
 // in today's games (the perch radius of Unreal's character movement) one stands on a box only with the middle under his feet
-// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP; with only the rim of his box
-// on it he slides off its edge, pushed off at PM_PERCH_PUSH. Only on the box of a solid thing that is no figure and no brush
-// model (a crate, a barrel); the world's ledges, lifts, doors and the heads of figures are as ever. (As single player.)
+// over it - a box PM_PERCH_HALF to each side, that has to meet something within PM_PERCH_DROP. With only the rim of his box
+// on it, going towards its middle (by his keys, or still on his way there) he steps onto it, as today's games help one up onto
+// a ledge; else he slips off its edge, moved out from over it at PM_PERCH_SLIP, and falls down beside it. Only on the box of a
+// solid thing that is no figure and no brush model (a crate, a barrel); the world's ledges, lifts, doors and the heads of
+// figures are as ever. (As single player; pushed off with a speed of 60 instead, he hung at its height, driven back against
+// his keys, and flew on back as he fell - DH 2026-12-11: "Statt abzurutschen werde ich zurueck geschleudert".)
 #define PM_PERCH_HALF 4.0f
 #define PM_PERCH_DROP 4.0f
-#define PM_PERCH_PUSH 60.0f // (units / s)
+#define PM_PERCH_SLIP 150.0f // (units / s: off a rim - 12 units at most - in under a tenth of a second)
+#define PM_PERCH_INWARD 20.0f // (units / s: on his way to its middle)
 
 static qboolean PM_OnThingEdge(const trace_t* ground)
 {
 	const bgEntity_t* thing = NULL;
-	trace_t feet = { 0 }, room = { 0 };
-	vec3_t mins = { 0 }, maxs = { 0 }, down = { 0 }, away = { 0 }, off = { 0 };
-	float along = 0.0f;
+	trace_t feet = { 0 }, room = { 0 }, slip = { 0 };
+	vec3_t mins = { 0 }, maxs = { 0 }, down = { 0 }, away = { 0 }, off = { 0 }, wish = { 0 }, to = { 0 };
+	int i = 0;
 
 	if (ground->entityNum < 0 || ground->entityNum >= ENTITYNUM_WORLD || pm->maxs[0] <= PM_PERCH_HALF + 1.0f
 		|| pm_entSelf && pm_entSelf->s.NPC_class == CLASS_VEHICLE)
@@ -12888,10 +12892,21 @@ static qboolean PM_OnThingEdge(const trace_t* ground)
 	{
 		return qfalse;
 	}
-	along = DotProduct(pm->ps->velocity, away);
-	if (along < PM_PERCH_PUSH)
+	// going towards its middle: he steps onto it
+	for (i = 0; i < 2; i++)
 	{
-		VectorMA(pm->ps->velocity, PM_PERCH_PUSH - along, away, pm->ps->velocity);
+		wish[i] = pml.forward[i] * pm->cmd.forwardmove + pml.right[i] * pm->cmd.rightmove;
+	}
+	if ((VectorNormalize(wish) > 0.0f && DotProduct(wish, away) < -0.3f) || DotProduct(pm->ps->velocity, away) < -PM_PERCH_INWARD)
+	{
+		return qfalse;
+	}
+	// else he slips off it: moved out from over it, his own speed as it was (so nothing throws him on when he falls)
+	VectorMA(pm->ps->origin, PM_PERCH_SLIP * pml.frametime, away, to);
+	pm->trace(&slip, pm->ps->origin, pm->mins, pm->maxs, to, pm->ps->clientNum, pm->tracemask);
+	if (!slip.startsolid && !slip.allsolid)
+	{
+		VectorCopy(slip.endpos, pm->ps->origin);
 	}
 	return qtrue;
 }

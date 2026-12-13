@@ -71,6 +71,8 @@ set(SPGameGameFiles
 	"${SPDir}/game/g_things.h"
 	"${SharedDir}/game/md_physics.cpp"
 	"${SharedDir}/game/md_physics.h"
+	"${SPDir}/game/g_ragphys.cpp"
+	"${SharedDir}/game/md_ragbody.h"
 	"${SPDir}/game/G_Timer.cpp"
 	"${SPDir}/game/g_trigger.cpp"
 	"${SPDir}/game/g_turret.cpp"

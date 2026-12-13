@@ -3600,6 +3600,25 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 		return;
 	}
 	// Dead entity
+	extern qboolean G_JoltRagged(const gentity_t * ent);
+	if (cent->gent && G_JoltRagged(cent->gent))
+	{
+		// a ragdoll of the physics world (dead, or knocked down alive - g_main.cpp G_RagFall): its spine is turned as its
+		// parts lie (G_JoltRagDraw) - not set straight here, nor turned where he looks. The
+		// model is turned by its yaw only, as the server's traces put it (sv_world.cpp: legsYaw) - the parts' turns are
+		// drawn against that, a blade meets the limbs where they are drawn
+		VectorSet(angles, 0.0f, cent->lerpAngles[YAW], 0.0f);
+		cent->pe.torso.pitchAngle = 0;
+		cent->pe.torso.yawAngle = 0;
+		cent->pe.legs.pitchAngle = angles[0];
+		cent->pe.legs.yawAngle = angles[1];
+		if (cent->gent->client)
+		{
+			cent->gent->client->renderInfo.legsYaw = angles[1];
+		}
+		AnglesToAxis(angles, legs);
+		return;
+	}
 	if (cent->gent && cent->gent->health <= 0)
 	{
 		if (cent->gent->hipsBone != -1)
@@ -19417,6 +19436,12 @@ void CG_Player(centity_t* cent)
 			CG_G2PlayerAngles(cent, ent.axis, tempAngles);
 			//Deal with facial expressions
 			CG_G2PlayerHeadAnims(cent);
+			{
+				// a ragdoll of the physics world (g_ragphys.cpp, DH 2026-12-11): its bones are turned as its parts lie now,
+				// and the model is drawn where its pelvis is on the hips part
+				extern void G_JoltRagDraw(gentity_t * ent, float* origin, const float* angles);
+				G_JoltRagDraw(cent->gent, cent->lerpOrigin, tempAngles);
+			}
 			{
 				VectorCopy(cent->lerpOrigin, ent.origin);
 				// DH 2026-12-02: a held body that swings is drawn where its ragdoll was put (g_main.cpp G_RagGripSwing) -

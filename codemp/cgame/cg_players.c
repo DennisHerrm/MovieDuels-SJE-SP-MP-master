@@ -5948,10 +5948,40 @@ static void CG_RagFallWatch(const centity_t* cent, const vec3_t angles, const ve
 	w->told = qtrue;
 }
 
+// DH 2026-12-12: a body the server's physics moves (cg_joltrag.c; game g_ragphys.c, bg_joltpose.h)
+#define JRP_MARK_ON_CG 1 // (CG_JoltRagState: it is moved by the server now)
+#define JRP_MARK_WAIT_CG 2 // (... it will be: its death animation still runs there)
+int CG_JoltRagState(const centity_t* cent);
+qboolean CG_JoltRagDraw(centity_t* cent, vec3_t forced_angles);
+qboolean CG_JoltRagPlace(const centity_t* cent, vec3_t origin);
+void CG_JoltRagAfterFootIK(centity_t* cent);
+void CG_JoltRagUndraw(centity_t* cent);
+
 qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 {
 	vec3_t   used_org = { 0 };
 	qboolean in_something = qfalse;
+
+	// DH 2026-12-12 ("mach mit MP weiter bis es in beiden geht"): a body the server's physics moves (a crate lies on it
+	// there) is drawn as the server has it - no ragdoll of the client's own. One that will be (its death animation still
+	// runs on the server): none either, until it is.
+	{
+		const int jolt = CG_JoltRagState(cent);
+		if (jolt == JRP_MARK_ON_CG && CG_JoltRagDraw(cent, forced_angles))
+		{
+			return qtrue;
+		}
+		CG_JoltRagUndraw(cent);
+		if (jolt == JRP_MARK_WAIT_CG)
+		{
+			if (cent->isRagging)
+			{
+				cent->isRagging = qfalse;
+				trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+			}
+			return qfalse;
+		}
+	}
 
 	// -----------------------------------------------------------------
 	// 0. Basic validation and early outs
@@ -7283,6 +7313,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 	}
 	else if (cent->isRagging)
 	{
+		CG_JoltRagUndraw(cent); // (a body the server's physics moved)
 		cent->isRagging = qfalse;
 		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
 		CG_RagFallEnded(cent); // (one knocked down gets up)
@@ -25516,6 +25547,7 @@ void CG_Player(centity_t* cent)
 	if (cent->isRagging && !(cent->currentState.eFlags & EF_DEAD) && !(cent->currentState.eFlags & EF_RAG))
 	{
 		//make sure we don't ragdoll ever while alive unless directly told to with eFlags
+		CG_JoltRagUndraw(cent); // (a body the server's physics moved)
 		cent->isRagging = qfalse;
 		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
 		CG_RagFallEnded(cent); // (one knocked down gets up)
@@ -26052,6 +26084,12 @@ void CG_Player(centity_t* cent)
 	VectorCopy(legs.origin, legs.oldorigin); // don't positionally lerp at all
 
 	CG_G2PlayerAngles(cent, legs.axis, root_angles);
+	if (CG_JoltRagPlace(cent, legs.origin))
+	{
+		// DH 2026-12-12: a body the server's physics moves - drawn where its pelvis lies on the server
+		VectorCopy(legs.origin, legs.oldorigin);
+		VectorCopy(legs.origin, legs.lightingOrigin);
+	}
 	CG_ProbeCorpseTip(cent, root_angles, legs.axis);
 	CG_G2PlayerHeadAnims(cent);
 
@@ -26251,6 +26289,7 @@ SkipTrueView:
 
 	ScaleModelAxis(&legs);
 	CG_FootIK(cent, root_angles); // the feet on the ground under them (cg_footIK, SP CG_FootIK)
+	CG_JoltRagAfterFootIK(cent); // (DH 2026-12-12: it lets go of the pelvis and the ankles of one who falls)
 	CG_SaberSliceApply(cent, &legs); // saber cuts (g_combat.c G_SaberSlice)
 	CG_DroidWreckFx(cent, &legs); // dead saber droid / remote smoke + scorch marks (item 353)
 

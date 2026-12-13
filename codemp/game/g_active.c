@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /// /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////// ///
 
 #include "g_local.h"
+#include "g_things.h"
 extern float BG_WaterDeathFrame(const playerState_t* ps, const animation_t* anims);	// bg_panimate.c
 #include "bg_saga.h"
 #include "g_pazaak.h"
@@ -7419,10 +7420,14 @@ static void ClientThink_real(gentity_t* ent)
 		}
 	}
 
+	qboolean jolt_lead = qfalse;
 	if (ent->s.number >= MAX_CLIENTS)
 	{
 		VectorCopy(ent->r.mins, pmove.mins);
 		VectorCopy(ent->r.maxs, pmove.maxs);
+		// a ragdoll of the physics held up by a grip: pmove moves it with a small box, its own (its limbs) is put back
+		// after (G_JoltRagLeadBox, g_ragphys.c: a body that had lain a while stuck in the floor and could not be lifted)
+		jolt_lead = G_JoltRagLeadBox(ent, pmove.mins, pmove.maxs);
 #if 1
 		if (ent->s.NPC_class == CLASS_VEHICLE &&
 			ent->m_pVehicle)
@@ -7471,7 +7476,18 @@ static void ClientThink_real(gentity_t* ent)
 	// SS_BLASTER: remember the saberlock enemy, a lock shot breaks the lock inside Pmove
 	ent->client->saberBlasterLockEnemy = ent->client->ps.saberLockTime >= level.time ? ent->client->ps.saberLockEnemy : ENTITYNUM_NONE;
 
+	vec3_t jolt_rag_origin = { 0 }, jolt_rag_vel = { 0 };
+	VectorCopy(ent->client->ps.origin, jolt_rag_origin);
+	VectorCopy(ent->client->ps.velocity, jolt_rag_vel);
 	Pmove(&pmove);
+	if (G_JoltRagged(ent) && !G_JoltRagLed(ent))
+	{
+		// a body the physics moves (a ragdoll of the physics, g_ragphys.c; DH 2026-12-12, as single player) stays where its
+		// hips lie: pmove does not let it fall or slide on as a box, nor brakes its speed (what a blow, a push adds to it
+		// goes to its limbs). One held up by a grip is moved by pmove, as before.
+		VectorCopy(jolt_rag_origin, ent->client->ps.origin);
+		VectorCopy(jolt_rag_vel, ent->client->ps.velocity);
+	}
 
 	if (npc_impacts && ent->inuse && ent->client)
 	{
@@ -7995,7 +8011,11 @@ static void ClientThink_real(gentity_t* ent)
 	// use the snapped origin for linking so it matches client predicted versions
 	VectorCopy(ent->s.pos.trBase, ent->r.currentOrigin);
 
-	if (ent->s.eType != ET_NPC ||
+	if (jolt_lead)
+	{
+		// (its own box stays: G_JoltRagBox takes it on from there)
+	}
+	else if (ent->s.eType != ET_NPC ||
 		ent->s.NPC_class != CLASS_VEHICLE ||
 		!ent->m_pVehicle ||
 		!ent->m_pVehicle->m_iRemovedSurfaces)
@@ -8004,6 +8024,7 @@ static void ClientThink_real(gentity_t* ent)
 		VectorCopy(pmove.mins, ent->r.mins);
 		VectorCopy(pmove.maxs, ent->r.maxs);
 	}
+	G_JoltRagBox(ent, qtrue); // (a ragdoll of the physics: its box takes in its parts - g_ragphys.c)
 
 	ent->waterlevel = pmove.waterlevel;
 	ent->watertype = pmove.watertype;

@@ -86,6 +86,8 @@ static float saberHitFraction;
 static float sabersCrossed;
 static int saberHitEntity;
 static int numVictims = 0;
+extern qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point); // g_ragphys.cpp: a held body's place for the grip
+extern void G_JoltRagLeadSpeed(gentity_t* ent); // ... and the most speed it may get
 extern cvar_t* g_debugFatigueBars;
 extern cvar_t* g_RealisticBlockingMode;
 extern cvar_t* g_sex;
@@ -47907,6 +47909,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//move
 				VectorCopy(grip_ent->client->renderInfo.headPoint, grip_ent_org);
+				G_JoltRagLeadPoint(grip_ent, grip_ent_org); // (a body the physics holds up: where its head is led, g_ragphys.cpp)
 			}
 			else
 			{
@@ -48011,6 +48014,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 						}
 					}
 				}
+				G_JoltRagLeadSpeed(grip_ent); // (a body the physics holds up: no faster than it can go)
 				//stop them from thinking
 				grip_ent->client->ps.pm_time = 2000;
 				grip_ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -48817,6 +48821,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//move
 				VectorCopy(grip_ent->client->renderInfo.headPoint, grip_ent_org);
+				G_JoltRagLeadPoint(grip_ent, grip_ent_org); // (a body the physics holds up: where its head is led, g_ragphys.cpp)
 			}
 			else
 			{
@@ -48919,6 +48924,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 						}
 					}
 				}
+				G_JoltRagLeadSpeed(grip_ent); // (a body the physics holds up: no faster than it can go)
 				//stop them from thinking
 				grip_ent->client->ps.pm_time = 2000;
 				grip_ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;

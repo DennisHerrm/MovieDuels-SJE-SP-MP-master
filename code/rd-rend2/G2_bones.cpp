@@ -1733,6 +1733,11 @@ void G2_SetRagDoll(CGhoul2Info_v& ghoul2_v, CRagDollParams* parms)
 				rag_bone.RagFlags = 0;
 				rag_bone.hasOverGoal = false;
 				rag_bone.overGradSpeed = 0.0f;
+				// and set up anew when the next ragdoll begins (G2_Set_Bone_Angles_Rag does it only for a bone not yet
+				// updated): else the next one - knocked down again, or killed - had bones without their joints and
+				// effectors, and the body folded up into a lump under the floor, unseen (DH 2026-12-11: "so oft mit der
+				// Box geragdollt das er irgendwann unsichtbar wurde")
+				rag_bone.lastTimeUpdated = 0;
 			}
 			const auto skel_bone = reinterpret_cast<const mdxaSkel_t*>(reinterpret_cast<const byte*>(mod_a) + sizeof(mdxaHeader_t)
 				+ skel_offsets->offsets[rag_bone.boneNumber]);
