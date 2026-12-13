@@ -583,6 +583,12 @@ struct gentity_s
 	int saberSliceGoneSlot[4];
 	float saberSliceGonePlane[4][4];
 	float saberSliceGoneOwned[4][2]; // ... and who went with it (the cut's owners, G_SaberSliceOwners; 0 0: not decided)
+	// Missions: this entity's block in the map's entity string, from 1 (0: not one of the map's own), so a checkpoint's
+	// state finds it again after the map's next load (g_missionstate.c)
+	int missionSpawnIndex;
+	// Missions: an NPC's spawner (its missionSpawnIndex; | 0x10000: its last NPC, the one with its closetarget), so a
+	// checkpoint's state brings it back from there (g_missionstate.c)
+	int missionSpawner;
 };
 
 #define DAMAGEREDIRECT_HEAD		1
@@ -1219,6 +1225,14 @@ struct gclient_s
 	int mdWheelPitch;			// his view's pitch (short units) before it opened: it goes back there when the wheel closes
 	int mdWheelLastPitch;		// his last move's pitch
 	char mdForceLevelsSent[NUM_FORCE_POWERS + 1];	// his force levels as his wheel was told last ("mdfplv", g_active.c)
+
+	// a script switched his weapon (g_ICARUScb.c G_ScriptWeaponSwitch): his cgame is told ("mdweapon"), and until his
+	// moves carry that weapon (at most SCRIPT_WEAPON_TIME) they are taken as if they did (g_active.c)
+	int scriptWeapon;
+	int scriptWeaponTime;
+	// Missions, the story's gear: a script's SET_WEAPON WP_NONE left his hands empty, as SP's (he keeps his weapons,
+	// holds his fists and can't strike) until he takes up a weapon or a script gives him one (g_active.c)
+	qboolean missionHandsEmpty;
 };
 
 //animations
@@ -1323,6 +1337,7 @@ typedef struct
 	qboolean spawned; // he came into this map's game (saved / given back from then on)
 	qboolean saved;   // what follows is his, kept at his respawn
 	qboolean locked;  // FL_LOCK_PLAYER_WEAPONS
+	qboolean handsEmpty; // gclient_t missionHandsEmpty
 	int weapons, weapons2, weapon, items, item, known, saberAnimLevel;
 	int ammo[AMMO_MAX];
 	int levels[NUM_FORCE_POWERS];
@@ -1519,6 +1534,7 @@ typedef struct level_locals_s
 	int missionStoryForceSet;
 	int missionStoryForce[NUM_FORCE_POWERS];
 	missionStoryGear_t missionStoryGear[MAX_CLIENTS];
+	qboolean missionStoryLocked; // the scripts locked the players' weapons (SET_LOCK_PLAYER_WEAPONS): who spawns now is too
 } level_locals_t;
 
 qboolean sje_is_ally(const gentity_t* ent, const gentity_t* other);
@@ -1660,6 +1676,7 @@ qboolean G_EntitiesFree(void);
 qboolean G_ActivateBehavior(gentity_t* self, int bset);
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)
+qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker); // g_ICARUScb.c: no hurt (2026-12-12)
 int G_NPCTeamForName(const char* name); // NPC_stats.c: a team name ("enemy", "TEAM_ENEMY", "NPCTEAM_ENEMY") to its NPCTEAM_, -1 if none (2026-11-19)
 
 void GetAnglesForDirection(const vec3_t p1, const vec3_t p2, vec3_t out);
@@ -1844,6 +1861,7 @@ void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity); // (g_active.c)
 qboolean G_ClearViewEntity(gentity_t* ent);
 gentity_t* G_ViewEntityController(const gentity_t* self);
 void G_MiscCameraPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* cmd); // (g_misc.c, a security camera)
+void G_PanelTurretPlayerCmd(gentity_t* self, gentity_t* player, const usercmd_t* ucmd); // (g_turret.c, a panel's gun)
 gentity_t* SelectSpawnPoint(vec3_t avoidPoint, vec3_t origin, vec3_t angles, team_t team, qboolean isbot);
 void MaintainBodyQueue(gentity_t* ent);
 void ClientRespawn(gentity_t* ent);
@@ -1853,6 +1871,7 @@ void ClientSpawn(gentity_t* ent);
 void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker, const int damage, const int means_of_death);
 // Missions downed / revive (g_target.c)
 qboolean G_MissionDownPlayer(gentity_t* targ, int mod);
+extern int g_disintegratingHit;	// set around a G_Damage that disintegrates this entity if it kills him
 qboolean G_MissionIsDowned(int clientNum);
 qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)
 void G_MissionClearDown(int clientNum);

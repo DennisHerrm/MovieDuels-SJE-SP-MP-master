@@ -71,6 +71,12 @@ static qboolean Board(Vehicle_t* p_veh, bgEntity_t* pEnt)
 }
 #endif //_GAME
 
+// (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh);
+extern float BG_VehApproachAngle(float cur, float target, float maxRate, float gain, float dt);
+extern void BG_VehModernThrottle(const Vehicle_t* p_veh, playerState_t* ps, float speedInc, float speedIdleDec,
+	float speedIdle, float speedMin, qboolean boosting, float* speedMax);
+
 //MP RULE - ALL PROCESS MOVE COMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
 //By BG-compatible, I mean no use of game-specific data - ONLY use
@@ -128,7 +134,12 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 		p_veh->m_ucmd.forwardmove ||
 		p_veh->m_ucmd.upmove > 0)
 	{
-		if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
+		if (BG_VehicleModern(p_veh))
+		{
+			//(2026-12-12) g_vehicleModernControls: eases into its top speed, brakes harder than it coasts (SpeederNPC.c)
+			BG_VehModernThrottle(p_veh, parent_ps, speedInc, speedIdleDec, speedIdle, speedMin, qfalse, NULL);
+		}
+		else if (p_veh->m_ucmd.forwardmove > 0 && speedInc)
 		{
 			parent_ps->speed += speedInc;
 		}
@@ -212,6 +223,59 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	/********************************************************************************/
 	/*	END Here is where we move the vehicle (forward or back or whatever). END	*/
 	/********************************************************************************/
+}
+
+// (2026-12-12) g_vehicleModernControls, a walker (the AT-ST) a player drives: the mouse moves the view (the camera) and
+// the head with it as far as lookYaw left and right - the guns aim where it looks (BG_WalkerHeadYaw: the cgame and the
+// game turn its "thoracic" bone, g_weapon.c aims by it) - and the legs turn toward the view at turningSpeed x
+// WALKER_MODERN_TURN_FACTOR deg/s, standing too: with turnWhenStopped all the way, without it (the AT-ST) only as far
+// as keeps the view within the head's reach. The old: the legs turned only while walking, faster the faster it walked,
+// and the guns pointed where the legs did.
+#define WALKER_MODERN_TURN_FACTOR	24.0f	// deg/s per point of turningSpeed (the AT-ST's 5: 120 deg/s, the old's peak)
+#define WALKER_MODERN_TURN_GAIN		10.0f	// 1/s: the last degrees close smoothly
+
+// a modern walker's turn rate (deg/s) - the turn keys and a controller's stick turn the view at it (SpeederNPC.c)
+float BG_WalkerModernTurnRate(const Vehicle_t* p_veh)
+{
+	return p_veh->m_pVehicleInfo->turningSpeed * WALKER_MODERN_TURN_FACTOR;
+}
+
+// how far a modern walker's head is turned from its legs toward the pilot's view (deg, within lookYaw)
+float BG_WalkerHeadYaw(const vehicleInfo_t* info, const float viewYaw, const float bodyYaw)
+{
+	const float lookYaw = info && info->lookYaw > 0.0f ? info->lookYaw : 0.0f;
+	float dif = AngleSubtract(viewYaw, bodyYaw);
+
+	if (dif > lookYaw)
+	{
+		dif = lookYaw;
+	}
+	else if (dif < -lookYaw)
+	{
+		dif = -lookYaw;
+	}
+	return dif;
+}
+
+static void WalkerModernYaw(const Vehicle_t* p_veh, const playerState_t* rider_ps, const playerState_t* parent_ps)
+{
+	const float dt = p_veh->m_fTimeModifier / 60.0f;
+	const float rate = p_veh->m_pVehicleInfo->turningSpeed * WALKER_MODERN_TURN_FACTOR;
+	float target = rider_ps->viewangles[YAW];
+
+	if (dt <= 0.0f || rate <= 0.0f || !parent_ps)
+	{
+		return;
+	}
+	if (!p_veh->m_pVehicleInfo->turnWhenStopped && fabsf(parent_ps->speed) < 1.0f)
+	{
+		//standing: the head looks around, the legs turn only to keep the view within its reach
+		const float head = BG_WalkerHeadYaw(p_veh->m_pVehicleInfo, target, p_veh->m_vOrientation[YAW]);
+
+		target = AngleNormalize180(target - head);
+	}
+	p_veh->m_vOrientation[YAW] = BG_VehApproachAngle(p_veh->m_vOrientation[YAW], target, rate, WALKER_MODERN_TURN_GAIN,
+		dt);
 }
 
 static void WalkerYawAdjust(const Vehicle_t* p_veh, const playerState_t* rider_ps, const playerState_t* parent_ps)
@@ -301,7 +365,15 @@ static void ProcessOrientCommands(const Vehicle_t* p_veh)
 	if (rider->s.number < MAX_CLIENTS)
 	{
 		//FIXME: use the vehicle's turning stat in this calc
-		WalkerYawAdjust(p_veh, rider_ps, parent_ps);
+		if (BG_VehicleModern(p_veh))
+		{
+			//(2026-12-12) g_vehicleModernControls
+			WalkerModernYaw(p_veh, rider_ps, parent_ps);
+		}
+		else
+		{
+			WalkerYawAdjust(p_veh, rider_ps, parent_ps);
+		}
 		//FighterPitchAdjust(p_veh, rider_ps, parent_ps);
 		p_veh->m_vOrientation[PITCH] = rider_ps->viewangles[PITCH];
 	}

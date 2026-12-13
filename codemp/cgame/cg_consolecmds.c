@@ -418,6 +418,7 @@ static void CG_ForceStrikeDown_f(void) { CG_ForceBind_Down(FP_LIGHTNING_STRIKE);
 
 static consoleCommand_t commands[] = {
 	{ "missionobjectives", CG_MissionObjectives_f },
+	{ "datapad", CG_MissionObjectives_f }, // SP's datapad key (TAB in the SP configs; controls menu "Datapad"): the objective list (2026-12-12)
 	{ "+md_forcewheel", CG_MDWheel_ForceDown_f }, // the same wheel on the force ring (the "Force Wheel" bind)
 	{ "+force_stasis", CG_ForceStasisDown_f }, // SP's direct force power binds (DH 2026-11-12)
 	{ "+force_destruction", CG_ForceDestructionDown_f },

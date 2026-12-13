@@ -545,6 +545,11 @@ void CL_SystemInfoChanged(void)
 		}
 		Cvar_Server_Set(key, value);
 	}
+	// (2026-12-11) a server without sv_outcast (an older program): its maps are taken for Jedi Academy's (FS_OutcastData)
+	if (!Info_ValueForKey(systemInfo, "sv_outcast")[0])
+	{
+		Cvar_Server_Set("sv_outcast", "0");
+	}
 	// if game folder should not be set and it is set at the client side
 	if (!gameSet && *Cvar_VariableString("fs_game"))
 	{

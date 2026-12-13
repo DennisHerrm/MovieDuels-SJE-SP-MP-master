@@ -531,8 +531,16 @@ static void G_Give(gentity_t* ent, const char* name, const char* args, const int
 		gentity_t* it_ent = G_Spawn();
 		VectorCopy(ent->currentOrigin, it_ent->s.origin);
 		it_ent->classname = G_NewString(it->classname);
+		// It is picked up right here, so it need not find the floor: next to a wall a small character (Yoda, box 10)
+		// stands closer than the item box (15), the floor trace started solid and FinishSpawningItem freed the item.
+		it_ent->spawnflags |= 1; // ITMSF_SUSPEND
 		G_SpawnItem(it_ent, it);
 		FinishSpawningItem(it_ent);
+		if (!it_ent->inuse)
+		{
+			// freed after all: touching the empty slot ended the game (BG_CanItemBeGrabbed: index out of range)
+			return;
+		}
 		memset(&trace, 0, sizeof trace);
 		Touch_Item(it_ent, ent, &trace);
 		if (it_ent->inuse)

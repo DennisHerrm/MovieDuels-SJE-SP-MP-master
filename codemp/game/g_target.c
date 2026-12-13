@@ -802,6 +802,12 @@ extern const char* G_MissionCutsceneSeen(void);
 // can be told apart (g_ICARUScb.c G_MissionCutsceneMessage)
 static char missionScriptRun[MAX_GENTITIES][MAX_QPATH];
 static int missionScriptRunLevel[MAX_GENTITIES];
+// ... and the ones started in this frame on any entity (2026-12-12: a cutscene's camera comes on in an affect block on
+// another entity - t2_dpred's end_intro1, run on npc_fakeplayer4, turns it on on Rax, after its use of a switch has
+// started that one's script)
+#define MISSION_SCRIPTS_NOW	8
+static char missionScriptNow[MISSION_SCRIPTS_NOW][MAX_QPATH];
+static int missionScriptsNow, missionScriptNowTime = -1, missionScriptNowLevel = -1;
 
 void G_MissionNoteScript(const int entNum, const char* script)
 {
@@ -811,6 +817,26 @@ void G_MissionNoteScript(const int entNum, const char* script)
 	}
 	Q_strncpyz(missionScriptRun[entNum], script, sizeof missionScriptRun[entNum]);
 	missionScriptRunLevel[entNum] = level.startTime;
+	if (missionScriptNowTime != level.time || missionScriptNowLevel != level.startTime)
+	{
+		missionScriptsNow = 0;
+		missionScriptNowTime = level.time;
+		missionScriptNowLevel = level.startTime;
+	}
+	if (missionScriptsNow < MISSION_SCRIPTS_NOW)
+	{
+		Q_strncpyz(missionScriptNow[missionScriptsNow++], script, sizeof missionScriptNow[0]);
+	}
+}
+
+// the n-th script started in this very frame, on any entity, the last one first ("" if none)
+const char* G_MissionScriptStartedNow(const int n)
+{
+	if (missionScriptNowTime != level.time || missionScriptNowLevel != level.startTime || n < 0 || n >= missionScriptsNow)
+	{
+		return "";
+	}
+	return missionScriptNow[missionScriptsNow - 1 - n];
 }
 
 const char* G_MissionScriptRunOn(const int entNum)
@@ -1193,9 +1219,58 @@ qboolean G_MissionSaveText(const char* campaign, char* buf, const int bufSize)
 	return buf[0] ? qtrue : qfalse;
 }
 
-// write the campaign save: the map, the checkpoint spot (hasSpot) or spawn target, the loadouts, the objectives
+/*
+-------------------------
+Missions: the checkpoints of a map stay done (DH 2026-12-12, g_missionCheckpointState 1)
+
+A checkpoint (target_autosave) saves once per map start: Use_Autosave takes its use away. A map that goes back to a
+checkpoint starts fresh, so every checkpoint before it was there again: on t1_surprise the players come back in the
+trigger of the second one (it saved again at once), and walking back over the first one moved the save back to it.
+So the save names the checkpoints of its map reached so far ("reached x y z", the target_autosave's spot), and a map
+start that goes back to that save takes their use away again (G_MissionCheckpointLevelStart). As SP, whose save has
+them used.
+-------------------------
+*/
+#define MISSION_MAX_REACHED	64
+
+// the map's state at a checkpoint (g_missionstate.c)
+extern qboolean G_MissionStateDefer(const vec3_t spot, float yaw);
+extern void G_MissionStateCancel(void);
+extern void G_MissionStateRestore(const char* campaign, int id);
+
+static vec3_t mission_reached[MISSION_MAX_REACHED]; // the target_autosave spots of this map reached so far
+static int mission_numReached, mission_reachedLevel = -1; // (for the map start mission_reachedLevel)
+
+static void G_MissionReachedClear(void)
+{
+	if (mission_reachedLevel != level.startTime)
+	{
+		mission_reachedLevel = level.startTime;
+		mission_numReached = 0;
+	}
+}
+
+static void G_MissionReachedAdd(const vec3_t spot)
+{
+	G_MissionReachedClear();
+	for (int i = 0; i < mission_numReached; i++)
+	{
+		if (Distance(mission_reached[i], spot) < 1.0f)
+		{
+			return;
+		}
+	}
+	if (mission_numReached < MISSION_MAX_REACHED)
+	{
+		VectorCopy(spot, mission_reached[mission_numReached]);
+		mission_numReached++;
+	}
+}
+
+// write the campaign save: the map, the checkpoint spot (hasSpot) or spawn target, the loadouts, the objectives;
+// stateId: the map's state at this checkpoint (g_missionstate.c), 0 none
 static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const vec3_t spot, const float yaw,
-	const char* target)
+	const char* target, const int stateId)
 {
 	static char buf[MISSION_SAVE_MAXSIZE];
 	char mapname[MAX_QPATH] = { 0 }, loadout[MAX_CVAR_VALUE_STRING] = { 0 };
@@ -1238,6 +1313,17 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 		// (the objectives of this map; a new map starts with none)
 		const int len = strlen(buf);
 		G_MissionObjectivesString(buf + len, sizeof buf - len);
+		// (its checkpoints reached so far: they stay done when the map goes back to this save)
+		G_MissionReachedClear();
+		for (int i = 0; i < mission_numReached && g_missionCheckpointState.integer; i++)
+		{
+			Q_strcat(buf, sizeof buf, va("reached %.0f %.0f %.0f\n", mission_reached[i][0], mission_reached[i][1],
+				mission_reached[i][2]));
+		}
+		if (stateId)
+		{
+			Q_strcat(buf, sizeof buf, va("state %i\n", stateId)); // (missions/<campaign>.state)
+		}
 	}
 
 	trap->FS_Open(va("missions/%s.sav", G_MissionCampaign(map)), &f, FS_WRITE);
@@ -1252,12 +1338,104 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 }
 
 // a checkpoint was reached (Use_Autosave): saved, so a restart / continue starts here
-void G_MissionCheckpointReached(const vec3_t spot, const float yaw)
+void G_MissionCheckpointReached(const gentity_t* autosave, const vec3_t spot, const float yaw)
+{
+	char mapname[MAX_QPATH] = { 0 };
+
+	if (autosave)
+	{
+		G_MissionReachedAdd(autosave->s.origin);
+	}
+	if (G_MissionStateDefer(spot, yaw))
+	{
+		return; // (a little later, with the map's state: G_MissionCheckpointWrite)
+	}
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	G_MissionWriteSave(mapname, qtrue, spot, yaw, "", 0);
+}
+
+// g_missionstate.c: the checkpoint that waited for the map's state, whose file has that id (0: none)
+void G_MissionCheckpointWrite(const vec3_t spot, const float yaw, const int stateId)
 {
 	char mapname[MAX_QPATH] = { 0 };
 
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	G_MissionWriteSave(mapname, qtrue, spot, yaw, "");
+	G_MissionWriteSave(mapname, qtrue, spot, yaw, "", stateId);
+}
+
+// G_InitGame, after the map's entities: a map start that goes back to a checkpoint of this map (G_MissionLoadSave,
+// also after G_MissionLateStart's restart) gets the save's reached checkpoints done again; qtrue if it is one
+qboolean G_MissionCheckpointLevelStart(void)
+{
+	static char buf[MISSION_SAVE_MAXSIZE];
+	char mapname[MAX_QPATH] = { 0 }, cpMap[MAX_QPATH] = { 0 };
+	extern qboolean G_MissionIsReplay(void);
+	int done = 0;
+
+	G_MissionReachedClear();
+	if (level.gametype != GT_SINGLE_PLAYER || !G_MissionIsReplay())
+	{
+		return qfalse;
+	}
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	trap->Cvar_VariableStringBuffer("g_missionCheckpointMap", cpMap, sizeof cpMap);
+	if (Q_stricmp(cpMap, mapname) || !G_MissionSaveText(G_MissionCampaign(mapname), buf, sizeof buf))
+	{
+		return qfalse;
+	}
+	const char* p = buf;
+	if (Q_stricmp(COM_ParseExt(&p, qtrue), "map") || Q_stricmp(COM_ParseExt(&p, qfalse), mapname))
+	{
+		return qfalse; // (the save is another map's)
+	}
+	if (!g_missionCheckpointState.integer)
+	{
+		return qtrue;
+	}
+	int stateId = 0;
+	while (1)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+		vec3_t spot = { 0 };
+		gentity_t* ent = NULL;
+
+		if (!token[0])
+		{
+			break;
+		}
+		if (!Q_stricmp(token, "state"))
+		{
+			stateId = atoi(COM_ParseExt(&p, qfalse));
+			continue;
+		}
+		if (Q_stricmp(token, "reached"))
+		{
+			SkipRestOfLine(&p);
+			continue;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			spot[i] = atof(COM_ParseExt(&p, qfalse));
+		}
+		G_MissionReachedAdd(spot);
+		while ((ent = G_Find(ent, FOFS(classname), "target_autosave")) != NULL)
+		{
+			if (Distance(ent->s.origin, spot) < 1.5f && ent->use)
+			{
+				ent->use = 0; // (as Use_Autosave leaves it)
+				ent->touch = 0;
+				done++;
+			}
+		}
+	}
+	if (done)
+	{
+		Com_Printf("Missions: %i checkpoint%s reached before stay%s done\n", done, done == 1 ? "" : "s",
+			done == 1 ? "s" : "");
+	}
+	// the map as it was at the checkpoint (g_missionstate.c; a save without a state: fresh, as before)
+	G_MissionStateRestore(G_MissionCampaign(mapname), stateId);
+	return qtrue;
 }
 
 // load a campaign's save: set everything up for its map (loadouts, checkpoint, spawn target), then load that map
@@ -1595,18 +1773,19 @@ static qboolean G_MissionLoadoutFor(const int clientNum, char* buf, const int bu
 }
 
 // a free spot for a player at a spawn spot or around it, on the floor, that the spot can see (all the players come in
-// at the same place); qfalse if there is none
-static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center, vec3_t out)
+// at the same place); qfalse if there is none. rings: how far around (5: 192; 8: 384, its outer rings in 16 steps)
+static qboolean G_MissionFreeSpotRings(const gentity_t* ent, const vec3_t center, vec3_t out, const int rings)
 {
-	static const float radii[] = { 0.0f, 48.0f, 96.0f, 144.0f, 192.0f };
+	static const float radii[] = { 0.0f, 48.0f, 96.0f, 144.0f, 192.0f, 256.0f, 320.0f, 384.0f };
 	static const vec3_t mins = { -15.0f, -15.0f, DEFAULT_MINS_2 };
 	static const vec3_t maxs = { 15.0f, 15.0f, DEFAULT_MAXS_2 };
 
-	for (int r = 0; r < 5; r++)
+	for (int r = 0; r < rings && r < (int)ARRAY_LEN(radii); r++)
 	{
-		for (int k = 0; k < (r ? 8 : 1); k++)
+		const int steps = r ? r >= 5 ? 16 : 8 : 1;
+		for (int k = 0; k < steps; k++)
 		{
-			const float yaw = DEG2RAD(k * 45.0f + ent->s.number * 15.0f);
+			const float yaw = DEG2RAD(k * 360.0f / steps + ent->s.number * 15.0f);
 			vec3_t loc = { 0 }, eye = { 0 };
 			trace_t tr = { 0 };
 
@@ -1641,6 +1820,45 @@ static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center,
 	return qfalse;
 }
 
+static qboolean G_MissionFreeSpotNear(const gentity_t* ent, const vec3_t center, vec3_t out)
+{
+	return G_MissionFreeSpotRings(ent, center, out, 5);
+}
+
+// the checkpoint (its target_autosave) a checkpoint spot was saved at: of the save's reached ones the nearest to it,
+// else the map's nearest target_autosave; qfalse if there is none
+static qboolean G_MissionCheckpointOrigin(const vec3_t spot, vec3_t out)
+{
+	float best = -1.0f;
+
+	if (mission_reachedLevel == level.startTime)
+	{
+		for (int i = 0; i < mission_numReached; i++)
+		{
+			const float d = Distance(mission_reached[i], spot);
+			if (best < 0.0f || d < best)
+			{
+				best = d;
+				VectorCopy(mission_reached[i], out);
+			}
+		}
+	}
+	if (best < 0.0f)
+	{
+		gentity_t* as = NULL;
+		while ((as = G_Find(as, FOFS(classname), "target_autosave")) != NULL)
+		{
+			const float d = Distance(as->s.origin, spot);
+			if (best < 0.0f || d < best)
+			{
+				best = d;
+				VectorCopy(as->s.origin, out);
+			}
+		}
+	}
+	return best >= 0.0f ? qtrue : qfalse;
+}
+
 // Missions: the spot a player who came along from the last map starts this map at (its spawn target), or NULL
 gentity_t* G_MissionSpawnPoint(const gentity_t* ent, vec3_t origin, vec3_t angles)
 {
@@ -1669,6 +1887,19 @@ gentity_t* G_MissionSpawnPoint(const gentity_t* ent, vec3_t origin, vec3_t angle
 				VectorSet(angles, 0, cpYaw, 0);
 				return cpSpot;
 			}
+			// DH 2026-12-12: no room there (the spot in a wall, the place full): at the checkpoint itself (its
+			// target_autosave) or around it, a little further; the map's start only as the very last - the map is as it
+			// was at the checkpoint (g_missionCheckpointState), its start may be far behind the players
+			vec3_t asOrigin = { 0 };
+			if (cpSpot && G_MissionCheckpointOrigin(cpOrigin, asOrigin) && G_MissionFreeSpotRings(ent, asOrigin, origin, 8))
+			{
+				Com_Printf("Missions: no room at the checkpoint spot %s, %s comes back at its checkpoint %s\n",
+					vtos(cpOrigin), ent->client->pers.netname, vtos(asOrigin));
+				VectorSet(angles, 0, cpYaw, 0);
+				return cpSpot;
+			}
+			Com_Printf(S_COLOR_YELLOW "Missions: no room for %s" S_COLOR_YELLOW " at the checkpoint %s nor around it: "
+				"the map's start\n", ent->client->pers.netname, vtos(cpOrigin));
 		}
 	}
 
@@ -1715,6 +1946,244 @@ void G_MissionSpreadSpawn(const gentity_t* ent, const gentity_t* spot, vec3_t or
 	{
 		VectorCopy(loc, origin);
 	}
+}
+
+/*
+-------------------------
+Missions: a start vehicle for every player (2026-12-12)
+
+DH: "man spawnt auch in dem level nur mit einem bike, es müssten mehrere sein, pro spieler 1, und wenn man stirbt und
+respawnt müsste da dann wieder eines stehen". An SP map that starts the player on a vehicle has it right under its
+info_player_start (t2_trip: a swoop 60 units under it; SP's player drops onto it and is on it - and the save he goes
+back to after a death has him on it). In MP that one is there once, for whoever comes first. Now every player who
+spawns there or anywhere else on such a map (start, respawn, checkpoint, beside the team) gets one under him the same
+way, so he drops onto it (bg_pmove.c PM_GroundTrace boards it): his own from before if it is empty and whole (brought
+over - they do not pile up), else a free one of that type near the spot, else a new one. Not for bots.
+-------------------------
+*/
+static struct
+{
+	int level;			// level.startTime of the look below
+	qboolean found;
+	char type[MAX_QPATH];	// its NPC_type (vehicle file)
+	char name[MAX_QPATH];	// its targetname: the map's scripts treat the new ones as the map's own (t2_trip: "playerswoop")
+	float hover;		// its origin over the floor
+	float above;		// the player's spawn origin over its origin
+	vec3_t mins, maxs;
+} missionStartVehicle;
+
+static int missionPlayerVehicle[MAX_CLIENTS]; // each player's vehicle (entity number + 1)
+
+extern gentity_t* NPC_Spawn_Do(gentity_t* ent);
+
+static float G_MissionFloorUnder(const vec3_t org, const int skip)
+{
+	trace_t tr;
+	vec3_t down = { 0 };
+
+	VectorCopy(org, down);
+	down[2] -= 512.0f;
+	trap->Trace(&tr, org, NULL, NULL, down, skip, MASK_SOLID, qfalse, 0, 0);
+	return tr.fraction < 1.0f && !tr.allsolid ? tr.endpos[2] : org[2] - 512.0f;
+}
+
+// a speeder / animal no one rides and that is not dying (of this map's start type)
+static qboolean G_MissionFreeVehicle(const gentity_t* veh)
+{
+	return veh->inuse && veh->client && veh->s.eType == ET_NPC && veh->s.NPC_class == CLASS_VEHICLE && veh->m_pVehicle
+		&& veh->health > 0 && !veh->m_pVehicle->m_pPilot && !veh->m_pVehicle->m_iNumPassengers
+		&& veh->NPC_type && !Q_stricmp(veh->NPC_type, missionStartVehicle.type) ? qtrue : qfalse;
+}
+
+// once a level: does the player start on a vehicle here?
+static qboolean G_MissionStartVehicleFind(void)
+{
+	gentity_t* spot = NULL;
+
+	if (missionStartVehicle.level == level.startTime)
+	{
+		return missionStartVehicle.found;
+	}
+	memset(&missionStartVehicle, 0, sizeof missionStartVehicle);
+	memset(missionPlayerVehicle, 0, sizeof missionPlayerVehicle);
+	missionStartVehicle.level = level.startTime;
+	while ((spot = G_Find(spot, FOFS(classname), "info_player_deathmatch")) != NULL && !missionStartVehicle.found)
+	{
+		for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+		{
+			const gentity_t* veh = &g_entities[i];
+			if (!veh->inuse || !veh->client || veh->s.eType != ET_NPC || veh->s.NPC_class != CLASS_VEHICLE || !veh->m_pVehicle
+				|| veh->m_pVehicle->m_pVehicleInfo->type != VH_SPEEDER && veh->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL
+				|| !veh->NPC_type || fabs(veh->r.currentOrigin[0] - spot->s.origin[0]) > 32.0f
+				|| fabs(veh->r.currentOrigin[1] - spot->s.origin[1]) > 32.0f
+				|| spot->s.origin[2] - veh->r.currentOrigin[2] <= 0.0f || spot->s.origin[2] - veh->r.currentOrigin[2] > 128.0f)
+			{
+				continue;
+			}
+			missionStartVehicle.found = qtrue;
+			Q_strncpyz(missionStartVehicle.type, veh->NPC_type, sizeof missionStartVehicle.type);
+			Q_strncpyz(missionStartVehicle.name, veh->targetname ? veh->targetname : "", sizeof missionStartVehicle.name);
+			missionStartVehicle.hover = veh->r.currentOrigin[2] - G_MissionFloorUnder(veh->r.currentOrigin, veh->s.number);
+			missionStartVehicle.above = spot->s.origin[2] + 9.0f - veh->r.currentOrigin[2]; // (+9: SelectSPSpawnPoint)
+			VectorCopy(veh->r.mins, missionStartVehicle.mins);
+			VectorCopy(veh->r.maxs, missionStartVehicle.maxs);
+			Com_Printf("Missions: the players start on a vehicle here (%s \"%s\"): one for each\n", veh->NPC_type,
+				missionStartVehicle.name);
+			break;
+		}
+	}
+	return missionStartVehicle.found;
+}
+
+// where his vehicle can stand: at his spawn or around it, on the floor, room for it and for him on it; qfalse if none
+static qboolean G_MissionVehicleSpot(const gentity_t* ent, const gentity_t* veh, const vec3_t origin, vec3_t vehOrg)
+{
+	static const float radii[] = { 0.0f, 96.0f, 160.0f, 224.0f };
+	static const vec3_t mins = { -15.0f, -15.0f, DEFAULT_MINS_2 };
+	static const vec3_t maxs = { 15.0f, 15.0f, DEFAULT_MAXS_2 };
+	const int skip = veh ? veh->s.number : ent->s.number;
+
+	for (int r = 0; r < (int)ARRAY_LEN(radii); r++)
+	{
+		for (int k = 0; k < (r ? 8 : 1); k++)
+		{
+			const float yaw = DEG2RAD(k * 45.0f);
+			vec3_t loc = { 0 }, me = { 0 };
+			trace_t tr;
+
+			VectorCopy(origin, loc);
+			loc[0] += cos(yaw) * radii[r];
+			loc[1] += sin(yaw) * radii[r];
+			if (r)
+			{
+				trap->Trace(&tr, origin, NULL, NULL, loc, ent->s.number, MASK_SOLID, qfalse, 0, 0); // (not through a wall)
+				if (tr.fraction < 1.0f)
+				{
+					continue;
+				}
+			}
+			const float floor = G_MissionFloorUnder(loc, ent->s.number);
+			if (loc[2] - floor > 256.0f)
+			{
+				continue; // (over a drop)
+			}
+			loc[2] = floor + missionStartVehicle.hover;
+			trap->Trace(&tr, loc, missionStartVehicle.mins, missionStartVehicle.maxs, loc, skip, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if ((tr.startsolid || tr.allsolid) && tr.entityNum != ent->s.number && tr.entityNum != ENTITYNUM_WORLD)
+			{
+				continue; // (another vehicle, a player) - the floor itself it may touch, as the map's own did
+			}
+			VectorCopy(loc, me);
+			me[2] += missionStartVehicle.above;
+			trap->Trace(&tr, me, mins, maxs, me, ent->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+			if ((tr.startsolid || tr.allsolid) && tr.entityNum != skip)
+			{
+				continue;
+			}
+			VectorCopy(loc, vehOrg);
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// Missions: the player spawns at origin - on a map that starts him on a vehicle, his own goes under him (origin
+// becomes the spot over it)
+void G_MissionPlayerVehicle(const gentity_t* ent, vec3_t origin, const vec3_t angles)
+{
+	gentity_t* veh = NULL;
+	vec3_t vehOrg = { 0 }, vehAngles = { 0 };
+
+	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT
+		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || !G_MissionStartVehicleFind())
+	{
+		return;
+	}
+
+	// his own from before, if no one else has got on it since
+	const int own = missionPlayerVehicle[ent->s.number] - 1;
+	if (own >= MAX_CLIENTS && own < level.num_entities && G_MissionFreeVehicle(&g_entities[own]))
+	{
+		veh = &g_entities[own];
+	}
+	// a free one near the spot no other player has (the map's own at the start)
+	for (int i = MAX_CLIENTS; i < level.num_entities && !veh; i++)
+	{
+		gentity_t* other = &g_entities[i];
+		qboolean taken = qfalse;
+
+		if (!G_MissionFreeVehicle(other) || DistanceSquared(other->r.currentOrigin, origin) > 512.0f * 512.0f)
+		{
+			continue;
+		}
+		for (int c = 0; c < MAX_CLIENTS && !taken; c++)
+		{
+			taken = c != ent->s.number && missionPlayerVehicle[c] == i + 1 && g_entities[c].inuse && g_entities[c].client
+				&& g_entities[c].client->pers.connected != CON_DISCONNECTED ? qtrue : qfalse;
+		}
+		if (!taken)
+		{
+			veh = other;
+		}
+	}
+	missionPlayerVehicle[ent->s.number] = 0;
+
+	if (!G_MissionVehicleSpot(ent, veh, origin, vehOrg))
+	{
+		Com_Printf(S_COLOR_YELLOW "Missions: no room for %s's %s at his spawn\n", ent->client->pers.netname,
+			missionStartVehicle.type);
+		return;
+	}
+	VectorSet(vehAngles, 0.0f, angles[YAW], 0.0f);
+	if (veh)
+	{
+		// (brought over: no new one each death)
+		G_SetOrigin(veh, vehOrg);
+		VectorCopy(vehOrg, veh->client->ps.origin);
+		VectorClear(veh->client->ps.velocity);
+		veh->client->ps.eFlags ^= EF_TELEPORT_BIT;
+		SetClientViewAngle(veh, vehAngles);
+		if (veh->m_pVehicle->m_vOrientation)
+		{
+			VectorCopy(vehAngles, veh->m_pVehicle->m_vOrientation);
+		}
+		trap->LinkEntity((sharedEntity_t*)veh);
+	}
+	else
+	{
+		// a new one, as the map's spawner made its own (g_vehicles.c G_VehicleSpawn)
+		gentity_t* spawner = G_Spawn();
+		if (!spawner)
+		{
+			return;
+		}
+		spawner->classname = "NPC_Vehicle";
+		spawner->NPC_type = G_NewString(missionStartVehicle.type);
+		if (missionStartVehicle.name[0])
+		{
+			spawner->NPC_targetname = G_NewString(missionStartVehicle.name);
+		}
+		spawner->count = 1;
+		G_SetOrigin(spawner, vehOrg);
+		VectorCopy(vehOrg, spawner->s.origin);
+		VectorCopy(vehAngles, spawner->s.angles);
+		spawner->think = G_FreeEntity;
+		spawner->nextthink = level.time + FRAMETIME;
+		trap->LinkEntity((sharedEntity_t*)spawner);
+		veh = NPC_Spawn_Do(spawner);
+		if (!veh || !veh->m_pVehicle || !veh->NPC)
+		{
+			return;
+		}
+		veh->s.angles[YAW] = vehAngles[YAW];
+		if (veh->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL)
+		{
+			veh->NPC->behaviorState = BS_CINEMATIC;
+		}
+	}
+	missionPlayerVehicle[ent->s.number] = veh->s.number + 1;
+	VectorCopy(vehOrg, origin);
+	origin[2] += missionStartVehicle.above;
 }
 
 // Missions: the most players (humans + bots) in a mission, g_missionMaxPlayers (default 4, 0 = no limit); qtrue if
@@ -1847,7 +2316,8 @@ static qboolean G_MissionLevelChange(const gentity_t* self, const qboolean newCa
 	if (!newCampaign)
 	{
 		G_MissionSaveLoadouts(next);
-		G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget); // (a continue starts the next map)
+		G_MissionStateCancel(); // (a checkpoint still waiting is older than this)
+		G_MissionWriteSave(next, qfalse, vec3_origin, 0.0f, spawnTarget, 0); // (a continue starts the next map)
 	}
 	trap->Cvar_Set("nextmap", va("map %s", next));
 	ExitLevel();
@@ -2298,8 +2768,8 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// Missions: the checkpoint is saved (a restart / continue starts here)
-		extern void G_MissionCheckpointReached(const vec3_t spot, float yaw);
-		G_MissionCheckpointReached(spawnloc, spawnang[YAW]);
+		extern void G_MissionCheckpointReached(const gentity_t * autosave, const vec3_t spot, float yaw);
+		G_MissionCheckpointReached(ent, spawnloc, spawnang[YAW]);
 	}
 
 	ent->touch = 0;
@@ -2533,11 +3003,21 @@ static void G_MissionPitRescue(gentity_t* ent, const missionDown_t* d)
 	trap->LinkEntity((sharedEntity_t*)ent);
 }
 
+// the entity a G_Damage under way disintegrates if it kills him (a full sniper shot, repulse, lightning on a gunner, the
+// taser's bolt); ENTITYNUM_NONE otherwise
+int g_disintegratingHit = ENTITYNUM_NONE;
+
 /*
 G_Damage, when a hit would kill targ (or targ is already down): qtrue = he stays down at 1 health instead.
 */
 qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 {
+	if (targ && g_disintegratingHit == targ->s.number)
+	{
+		// a hit that disintegrates him: no body is left to revive, as in a rancor's mouth - he dies and respawns (DH
+		// 2026-12-12). Put down, he kept his health of 1, and the disintegration (only at 0) never came
+		return qfalse;
+	}
 	if (level.gametype != GT_SINGLE_PLAYER || !targ || !targ->client || targ->NPC || targ->s.number >= MAX_CLIENTS
 		|| !G_MissionInGame(targ) || targ->client->ps.pm_type == PM_DEAD)
 	{
@@ -2545,6 +3025,13 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	}
 	G_MissionDownInit();
 	missionDown_t* d = &missionDown[targ->s.number];
+	if (targ->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
+	{
+		// in a rancor's or a wampa's hand or mouth (also when he was down already): eaten or mauled, nothing is left to
+		// revive - he dies and respawns at the checkpoint, as after giving up. Downed there, the rancor swallowed him
+		// alive: he lay inside it, unseen, for the whole countdown (2026-12-12, the team)
+		return qfalse;
+	}
 	if (d->downTime)
 	{
 		return qtrue; // already down: damage doesn't finish him (bleeding out, giving up or a team wipe do)
@@ -2586,8 +3073,18 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	d->reviveStart = 0;
 	d->giveUpStart = 0;
 	d->nextNote = level.time + 5000;
+	// his powers end as at death (WP_ForcePowersUpdate): each one stopped. Only clearing the bits left what the stop undoes -
+	// the lightning's hand effect (activeForcePass) ran on while he was down and after his revive, a grip's victim
+	// stayed caught, a loop sound went on (2026-12-12, DH). (Before the notarget: Force Projection's stop clears it)
+	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+	{
+		if (targ->client->ps.fd.forcePowerDuration[fp] || targ->client->ps.fd.forcePowersActive & 1 << fp)
+		{
+			WP_ForcePowerStop(targ, (forcePowers_t)fp);
+			targ->client->ps.fd.forcePowerDuration[fp] = 0;
+		}
+	}
 	targ->flags |= FL_NOTARGET;
-	targ->client->ps.fd.forcePowersActive = 0;
 	trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_RED " is down!\n" S_COLOR_WHITE "Stand next to him and hold USE to revive.\n\"",
 		targ->client->pers.netname));
 	return qtrue;

@@ -11238,6 +11238,46 @@ void CG_CenterPrint(const char* str, const int y, const int char_width)
 }
 
 /*
+=================
+CG_DrawMissionInfoUpdated
+
+Missions (2026-12-12): SP's "New Objective Information" at the top (SP cg_draw.cpp, missionInfo_Updated) after an
+objective was shown, completed or failed, for 10 s or until the datapad opens (cg_servercmds.c CG_MissionObjective_f)
+=================
+*/
+extern int cg_missionInfoUpdatedTime;
+
+static void CG_DrawMissionInfoUpdated(void)
+{
+	char text[256] = { 0 };
+
+	if (!cg_missionInfoUpdatedTime)
+	{
+		return;
+	}
+	if (cg.time < cg_missionInfoUpdatedTime || cg.time - cg_missionInfoUpdatedTime > 10000)
+	{
+		cg_missionInfoUpdatedTime = 0; // time's up, they didn't read it (or a map restart)
+		return;
+	}
+	if (cg.predictedPlayerState.pm_type == PM_DEAD || cg.predictedPlayerState.pm_type == PM_INTERMISSION)
+	{
+		return;
+	}
+	if (!trap->SE_GetStringTextString("MD_MP_GAME_NEW_OBJECTIVE_INFO", text, sizeof text) || !text[0] || text[0] == '?')
+	{
+		trap->SE_GetStringTextString("SP_INGAME_NEW_OBJECTIVE_INFO", text, sizeof text);
+	}
+
+	const float scale = Q_max(cg_textprintscale.value, 0.0f);
+	const int w = CG_Text_Width(text, scale, FONT_MEDIUM);
+	const int h = CG_Text_Height(text, scale, FONT_MEDIUM);
+
+	CG_Text_Paint((SCREEN_WIDTH - w) / 2, 20 + h, scale, colorTable[CT_LTRED1], text, 0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE,
+		FONT_MEDIUM);
+}
+
+/*
 ===================
 CG_DrawCenterString
 ===================
@@ -13222,7 +13262,7 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 			}
 			else if (crossEnt->currentState.eType == ET_MOVER && crossEnt->currentState.bolt1 && cg.
 				predictedPlayerState
-				.weapon == WP_SABER)
+				.weapon == WP_SABER && cg_crosshairForceHint.integer)
 			{
 				//can push/pull this mover. Only show it if we're using the saber.
 				ecolor[0] = 0.2f;
@@ -13463,10 +13503,42 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 		CG_DrawHaqrBar(chX, chY - 50, w, h);
 	}
 
-	if (corona) // drawing extra bits
+	// the force hint: the swirl round the crosshair fades in over 0.3 s while a push / pull mover is under it and out
+	// over 0.5 s after, from the level it had got to (as SP, cg_draw.cpp)
+	if (cg.forceCrosshairStartTime > cg.time || cg.forceCrosshairEndTime > cg.time)
 	{
-		ecolor[3] = 0.5f;
-		ecolor[0] = ecolor[1] = ecolor[2] = (1 - ecolor[3]) * (sin(cg.time * 0.001f) * 0.08f + 0.35f);
+		cg.forceCrosshairStartTime = cg.forceCrosshairEndTime = 0; // (a time from before a restart)
+	}
+	float coronaLevel = 0.0f;
+	if (cg.forceCrosshairStartTime)
+	{
+		coronaLevel = cg.forceCrosshairEndTime ? 1.0f - (cg.time - cg.forceCrosshairEndTime) / 500.0f
+			: (cg.time - cg.forceCrosshairStartTime) / 300.0f;
+		coronaLevel = Com_Clamp(0.0f, 1.0f, coronaLevel);
+	}
+	if (corona)
+	{
+		if (!cg.forceCrosshairStartTime || cg.forceCrosshairEndTime)
+		{
+			cg.forceCrosshairStartTime = cg.time - (int)(coronaLevel * 300.0f);
+			cg.forceCrosshairEndTime = 0;
+		}
+	}
+	else if (cg.forceCrosshairStartTime)
+	{
+		if (!cg.forceCrosshairEndTime)
+		{
+			cg.forceCrosshairEndTime = cg.time - (int)((1.0f - coronaLevel) * 500.0f);
+		}
+		if (cg.time - cg.forceCrosshairEndTime > 500)
+		{
+			cg.forceCrosshairStartTime = cg.forceCrosshairEndTime = 0;
+		}
+	}
+
+	if (cg.forceCrosshairStartTime && cg_crosshairForceHint.integer) // drawing extra bits
+	{
+		ecolor[0] = ecolor[1] = ecolor[2] = coronaLevel * (sin(cg.time * 0.001f) * 0.08f + 0.35f);
 		// don't draw full color
 		ecolor[3] = 1.0f;
 
@@ -14208,9 +14280,14 @@ static qboolean CG_CalcVehiclemuzzlePoint(const int entityNum, vec3_t start, vec
 	if (veh_cent->m_pVehicle && veh_cent->m_pVehicle->m_pVehicleInfo->type == VH_WALKER)
 	{
 		//draw from barrels
+		extern float CG_WalkerHeadYaw(const centity_t * veh);
+		vec3_t aim = { 0 };
 		VectorCopy(veh_cent->lerpOrigin, start);
 		start[2] += veh_cent->m_pVehicle->m_pVehicleInfo->height - DEFAULT_MINS_2 - 48;
-		AngleVectors(veh_cent->lerpAngles, d_f, d_rt, d_up);
+		//(2026-12-12) g_vehicleModernControls: where the head looks (cg_players.c; the game aims the same, g_weapon.c)
+		VectorCopy(veh_cent->lerpAngles, aim);
+		aim[YAW] += CG_WalkerHeadYaw(veh_cent);
+		AngleVectors(aim, d_f, d_rt, d_up);
 	}
 	else
 	{
@@ -17066,6 +17143,15 @@ static float CG_DynamicHudAlpha(void)
 	{
 		dynamicHud.wakeTime = cg.time;
 	}
+	// (2026-12-12, Jace / DH) in any vehicle (pilot or passenger, an animal too) the HUD stays fully shown; after
+	// getting off it fades as before (cg_dynamicHudTime after the ride)
+	if (cg.predictedPlayerState.m_iVehicleNum)
+	{
+		dynamicHud.wakeTime = cg.time;
+		dynamicHud.lastTime = cg.time;
+		dynamicHud.alpha = 1.0f;
+		return 1.0f;
+	}
 
 	frame_ms = cg.time - dynamicHud.lastTime;
 	if (frame_ms > 100)
@@ -17440,6 +17526,27 @@ static void CG_Draw2D(void)
 				droidViewShader = trap->R_RegisterShaderNoMip("gfx/2d/droid_view");
 			}
 			CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, droidViewShader);
+		}
+		else if (cg_entities[cg.snap->ps.viewEntity].currentState.weapon == WP_TURRET)
+		{
+			// a panel's gun (misc_panel_turret, 2026-12-12), as SP: the computer frames at both sides and its crosshair at
+			// twice the size; and its health (SP: a hud of its own) under that, for one that can be destroyed
+			const centity_t* gun = &cg_entities[cg.snap->ps.viewEntity];
+			const float w = cg_crosshairSize.value;
+			static qhandle_t overlayShader = 0, crosshairShader = 0;
+
+			if (!overlayShader)
+			{
+				overlayShader = trap->R_RegisterShaderNoMip("gfx/hud/generic_target");
+				crosshairShader = trap->R_RegisterShaderNoMip("gfx/2d/panel_crosshair");
+			}
+			CG_DrawPic(30, 90, 128, 300, overlayShader);
+			trap->R_DrawStretchPic(SCREEN_WIDTH - 30 - 128, 90, 128, 300, 1, 0, 0, 1, overlayShader); // (mirrored)
+			CG_DrawPic(SCREEN_WIDTH / 2 - w, SCREEN_HEIGHT / 2 - w, w * 2, w * 2, crosshairShader);
+			if (gun->currentState.maxhealth)
+			{
+				CG_DrawHealthBar(gun, SCREEN_WIDTH / 2 - w, SCREEN_HEIGHT / 2 - w, w * 2, w * 2);
+			}
 		}
 		else
 		{
@@ -17974,6 +18081,7 @@ static void CG_Draw2D(void)
 	if (!cg.scoreBoardShowing)
 	{
 		CG_DrawCenterString();
+		CG_DrawMissionInfoUpdated();
 	}
 
 	// always draw chat

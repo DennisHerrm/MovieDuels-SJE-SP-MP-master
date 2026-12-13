@@ -224,6 +224,8 @@ cvar_t* g_dismemberProbabilities;
 cvar_t* g_speederControlScheme;
 cvar_t* g_fighterArcade; // (2026-10-13) fighters: 1 = responsive flight, 0 = the old flight exactly (FighterNPC.cpp)
 cvar_t* g_fighterTurnScale; // (2026-10-13) fighters, g_fighterArcade 1: top turn rate = turningSpeed x this x 12 deg/s
+cvar_t* g_vehicleModernControls; // (2026-12-12) swoops / speeders: 1 = modern handling, 0 = the old handling exactly (SpeederNPC.cpp)
+cvar_t* g_speederTurnScale; // (2026-12-12) swoops / speeders, g_vehicleModernControls 1: x the turn rate
 
 cvar_t* g_char_model;
 cvar_t* g_transitionSaberFix;
@@ -313,6 +315,7 @@ cvar_t* g_noAutoFollow;
 
 cvar_t* g_AllowLedgeGrab;
 cvar_t* g_ledgeGrabMinAir;
+cvar_t* g_ledgeGrabModern;
 cvar_t* g_saberscanstickinwall;
 cvar_t* g_saberscanstickinenemy; // 0 = thrown sabers never stick in an enemy's body
 cvar_t* g_candojumpdash;         // 0 = no air (jump) dash
@@ -899,6 +902,8 @@ static void G_InitCvars()
 	g_speederControlScheme = gi.cvar("g_speederControlScheme", "2", CVAR_ARCHIVE); //2 is default, 1 is alternate
 	g_fighterArcade = gi.cvar("g_fighterArcade", "1", CVAR_ARCHIVE); // (2026-10-13)
 	g_fighterTurnScale = gi.cvar("g_fighterTurnScale", "1.6", CVAR_ARCHIVE); // (2026-10-13)
+	g_vehicleModernControls = gi.cvar("g_vehicleModernControls", "1", CVAR_ARCHIVE); // (2026-12-12)
+	g_speederTurnScale = gi.cvar("g_speederTurnScale", "1", CVAR_ARCHIVE); // (2026-12-12)
 
 	g_char_model = gi.cvar("g_char_model", "jedi_hm", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART);
 	g_transitionSaberFix = gi.cvar("g_transitionSaberFix", "1", CVAR_ARCHIVE); // no empty second saber after a level change (T-pose)
@@ -998,6 +1003,7 @@ static void G_InitCvars()
 
 	g_AllowLedgeGrab = gi.cvar("g_allowledgegrab", "0", CVAR_ARCHIVE);
 	g_ledgeGrabMinAir = gi.cvar("g_ledgeGrabMinAir", "16", CVAR_ARCHIVE); // a ledge is grabbed only with the feet this high off the floor (DH 2026-10-26; 0 = old)
+	g_ledgeGrabModern = gi.cvar("g_ledgeGrabModern", "1", CVAR_ARCHIVE); // 1 = the modern ledge grab (smooth, lands on the top, shimmy stops at the end; DH 2026-12-12), 0 = the old one
 	// internal move locks (no menu entries): 1 = allowed, 0 = turned off
 	g_saberscanstickinenemy = gi.cvar("g_saberscanstickinenemy", "0", CVAR_ARCHIVE);
 	g_saberscanstickinwall = gi.cvar("g_saberscanstickinwall", "0", CVAR_ARCHIVE);

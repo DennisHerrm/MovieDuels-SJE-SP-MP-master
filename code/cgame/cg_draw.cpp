@@ -10242,6 +10242,15 @@ static float CG_DynamicHudAlpha()
 	{
 		dynamicHud.wakeTime = cg.time;
 	}
+	// (2026-12-12, Jace / DH) in any vehicle (pilot or passenger, an animal too) the HUD stays fully shown; after
+	// getting off it fades as before (cg_dynamicHudTime after the ride)
+	if (cg.predictedPlayerState.m_iVehicleNum)
+	{
+		dynamicHud.wakeTime = cg.time;
+		dynamicHud.lastTime = cg.time;
+		dynamicHud.alpha = 1.0f;
+		return 1.0f;
+	}
 
 	int frame_ms = cg.time - dynamicHud.lastTime;
 	if (frame_ms > 100)

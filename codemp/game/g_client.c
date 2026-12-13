@@ -5933,6 +5933,11 @@ void ClientSpawn(gentity_t* ent)
 			extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
 			G_MissionSpawnBesideTeam(ent, spawn_origin, spawn_angles);
 		}
+		{
+			// (a map that starts the player on a vehicle: each player gets his own under him, g_target.c)
+			extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
+			G_MissionPlayerVehicle(ent, spawn_origin, spawn_angles);
+		}
 		goto spawn_done;
 	}
 
@@ -8683,6 +8688,9 @@ void ClientDisconnect(const int clientNum)
 
 	G_Pazaak_ClientDisconnect(clientNum);
 	G_MissionQueueRemove(clientNum); // Missions: no longer waiting for a place in the squad
+	// Missions, the story's gear: what he had is not given to the next player in this slot (g_ICARUScb.c
+	// G_MissionStoryGearSpawn: he gets the others' gear, and the lock as the story has it now)
+	memset(&level.missionStoryGear[clientNum], 0, sizeof level.missionStoryGear[clientNum]);
 
 	gentity_t* ent = g_entities + clientNum;
 	if (!ent->client || ent->client->pers.connected == CON_DISCONNECTED)
@@ -8819,6 +8827,10 @@ void ClientDisconnect(const int clientNum)
 	ent->client->sess.sessionTeam = TEAM_FREE;
 	ent->r.contents = 0;
 	ent->client->pers.plugindetect = qfalse;
+	// (2026-12-12) his admin status goes with him: SVF_ADMIN stayed on the entity, so whoever came into this client slot
+	// next was admin without a login, until the next map (a map_restart keeps the admins: no disconnect there)
+	ent->r.svFlags &= ~SVF_ADMIN;
+	ent->client->pers.iamanadmin = 0;
 	//============================grapplemod===================
 	if (ent->client->hook)
 	{

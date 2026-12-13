@@ -1371,7 +1371,14 @@ static void Svcmd_MissionPlayers_f(void)
 	extern qboolean G_MissionIsDowned(int clientNum);
 	static const char* const teamNames[] = { "free", "red", "blue", "spectator" };
 
-	trap->Print("map time %.1f s\n", (level.time - level.startTime) / 1000.0f);
+	extern qboolean in_camera;
+	extern qboolean G_MissionInCutscene(void);
+	extern qboolean G_CameraSkipped(void);
+	extern qboolean G_MissionSkipRunning(void);
+	// (a cutscene: shown, playing out unseen, or skipped and going on unseen - g_ICARUScb.c)
+	trap->Print("map time %.1f s%s%s%s%s\n", (level.time - level.startTime) / 1000.0f, in_camera ? "  camera" : "",
+		G_MissionInCutscene() ? "  cutscene unseen" : "", G_CameraSkipped() ? "  cutscene skipped" : "",
+		G_MissionSkipRunning() ? "  skip running" : "");
 	for (int i = 0; i < level.maxclients; i++)
 	{
 		const gentity_t* ent = &g_entities[i];
@@ -1563,6 +1570,11 @@ static void MissionEnts_Line(const gentity_t* ent)
 		if (ent->s.eType == ET_NPC)
 		{
 			trap->Print("  team %i/%i", ent->client->playerTeam, ent->client->enemyTeam);
+			if (ent->NPC && ent->NPC->behaviorState == BS_CINEMATIC)
+			{
+				// (a cutscene's actor: players can't hurt it while its cutscene runs, g_ICARUScb.c G_MissionSceneActorSafe)
+				trap->Print("  cinematic");
+			}
 			if (ent->enemy)
 			{
 				trap->Print("  enemy %i", ent->enemy->s.number);
@@ -1597,6 +1609,10 @@ static void MissionEnts_Line(const gentity_t* ent)
 			// (the gravity he has (a script's target_gravity_change), a script's lock on all players: SET_PLAYER_LOCKED)
 			extern qboolean player_locked;
 			trap->Print("  grav %i%s", ent->client->ps.gravity, player_locked ? "  playerlocked" : "");
+			// (the weapon his moves carry - his cgame's choice -, the weapon state, the saber's holster state, a script's
+			// empty hands: SET_WEAPON from a script, g_ICARUScb.c G_ScriptWeaponSwitch)
+			trap->Print("  cmdwp %i ws %i holster %i%s", ent->client->pers.cmd.weapon, ent->client->ps.weaponstate,
+				ent->client->ps.saberHolstered, ent->client->missionHandsEmpty ? "  handsempty" : "");
 		}
 	}
 	if (ent->message && ent->message[0])

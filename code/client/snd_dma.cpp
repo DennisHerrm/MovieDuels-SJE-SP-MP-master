@@ -985,6 +985,20 @@ void S_BeginRegistration()
 		S_RegisterSound("sound/null.wav");
 #endif
 	}
+
+	// (2026-12-11) Jedi Academy and Jedi Outcast have different sounds under the same names (files.cpp
+	// FS_OtherGameSound): after a change of game the sounds in memory are the other game's - they load again
+	static int s_lastOutcastData = -1;
+	const int outcastData = FS_OutcastData() ? 1 : 0;
+	if (s_lastOutcastData != -1 && outcastData != s_lastOutcastData && s_numSfx > 0)
+	{
+		S_StopAllSounds();
+		S_FreeAllSFXMem();
+		S_UnCacheDynamicMusic();
+		Com_Printf("Sounds of %s from now on: the sounds in memory load again\n",
+			outcastData ? "Jedi Outcast" : "Jedi Academy");
+	}
+	s_lastOutcastData = outcastData;
 }
 
 #ifdef USE_OPENAL

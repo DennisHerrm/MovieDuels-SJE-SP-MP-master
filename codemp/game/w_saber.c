@@ -36,6 +36,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 #include "ai_main.h"
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
+extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.c)
 extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir);
 #include <string.h>
 #include <qcommon\q_platform.h>
@@ -1481,6 +1483,13 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 
 		VectorCopy(ent->client->ps.viewangles, look_angles);
 		look_angles[YAW] = look_angles[ROLL] = 0;
+		if (BG_VehicleModern(ent->m_pVehicle) && ent->m_pVehicle->m_pPilot && ent->m_pVehicle->m_pPilot->playerState)
+		{
+			//(2026-12-12) g_vehicleModernControls: the head also turns toward the pilot's view, as far as lookYaw - the
+			//muzzles go with it (WalkerNPC.c; the cgame turns the head it draws the same way, cg_players.c)
+			look_angles[YAW] = BG_WalkerHeadYaw(ent->m_pVehicle->m_pVehicleInfo,
+				ent->m_pVehicle->m_pPilot->playerState->viewangles[YAW], ent->client->ps.viewangles[YAW]);
+		}
 
 		BG_G2ATSTAngles(ent->ghoul2, level.time, look_angles);
 	}
@@ -16973,6 +16982,8 @@ qboolean wp_saber_block_non_random_missile(gentity_t* self, vec3_t hitloc, const
 // top / middle / bottom and right / middle / left), the saber style (two-handed fast/medium, one-handed, dual, staff) and
 // the animation style (Anakin, Dooku, Galen...). MP played its saber parries; its WP_SaberBlockBolt keeps the block
 // logic (saberBlocked, timers) and takes the pose from here. Generated from SP's code (work\stylemap\boltchain.pl).
+// (2026-12-12: with SP's SETANIM_AFLAG_BLOCKPACE - every blocked bolt starts its pose again, as in SP; with MP's
+// SETANIM_AFLAG_PACE a second bolt from the same side during the pose's 680 ms played nothing)
 static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const float rightdot, const qboolean in_front)
 {
 	const animFlags_t flags = BG_AnimStyleFlags(self->client->ps.animStyle);
@@ -16986,16 +16997,16 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		case SS_DUAL:
@@ -17003,16 +17014,16 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		default:
@@ -17020,16 +17031,16 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		}
@@ -17046,23 +17057,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TR_S6, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TR_S6, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TR_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TR_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17076,23 +17087,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TL_S6, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TL_S6, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TL_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TL_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17102,13 +17113,13 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 			switch (self->client->ps.fd.saberAnimLevel)
 			{
 			case SS_STAFF:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K7_S7_T_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K7_S7_T_, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K6_S6_T_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K6_S6_T_, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R2_TL_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R2_TL_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17129,23 +17140,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TR_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TR_S6, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TR_S6, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TR_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TR_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17159,23 +17170,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R7_TL_S7, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TL_S6, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R6_TL_S6, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TL_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R1_TL_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17185,13 +17196,13 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 			switch (self->client->ps.fd.saberAnimLevel)
 			{
 			case SS_STAFF:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K7_S7_T_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K7_S7_T_, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K6_S6_T_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_K6_S6_T_, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R2_TL_S1, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_R2_TL_S1, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17208,23 +17219,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BR_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S6_BR_MD, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S6_BR_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_BR_MD, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_BR_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17238,23 +17249,23 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 				{
 					if (flags.isGalenMarek == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD_GALEN, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD_GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S7_BL_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S6_BL_MD, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S6_BL_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			default:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_BL_MD, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_BL_MD, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			}
 			self->client->ps.weaponTime = Q_irand(300, 600);
@@ -17266,6 +17277,7 @@ static void WP_SaberBoltBlockAnim_MD(gentity_t* self, const float zdiff, const f
 // top / middle / bottom and right / middle / left), the saber style (two-handed fast/medium, one-handed, dual, staff) and
 // the animation style (Anakin, Dooku, Galen...). MP played its saber parries; its WP_SaberBlockBolt keeps the block
 // logic (saberBlocked, timers) and takes the pose from here. Generated from SP's code (work\stylemap\boltchain.pl).
+// (2026-12-12: SP's SETANIM_AFLAG_BLOCKPACE, as WP_SaberBoltBlockAnim_MD)
 static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const float rightdot, const qboolean in_front)
 {
 	const animFlags_t flags = BG_AnimStyleFlags(self->client->ps.animStyle);
@@ -17279,16 +17291,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P7_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		case SS_DUAL:
@@ -17296,16 +17308,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P6_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		default:
@@ -17313,16 +17325,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B__GALEN, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B__GALEN, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 			}
 			else
 			{
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_P1_S1_B_, SETANIM_AFLAG_BLOCKPACE, 0);
 			}
 			break;
 		}
@@ -17337,31 +17349,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -17369,16 +17381,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -17386,16 +17398,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -17403,24 +17415,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -17428,24 +17440,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -17453,24 +17465,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -17483,31 +17495,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -17515,16 +17527,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -17532,16 +17544,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -17549,24 +17561,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -17574,24 +17586,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -17599,24 +17611,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -17629,31 +17641,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -17661,16 +17673,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -17678,16 +17690,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -17695,24 +17707,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -17720,24 +17732,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -17745,24 +17757,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -17782,31 +17794,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -17814,16 +17826,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -17831,16 +17843,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -17848,24 +17860,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -17873,24 +17885,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -17898,24 +17910,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -17928,31 +17940,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -17960,16 +17972,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -17977,16 +17989,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -17994,24 +18006,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -18019,24 +18031,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -18044,24 +18056,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_MIDDLE_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -18074,31 +18086,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -18106,16 +18118,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -18123,16 +18135,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -18140,24 +18152,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -18165,24 +18177,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -18190,24 +18202,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_TOP_MIDDLE, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -18223,31 +18235,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -18255,16 +18267,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -18272,16 +18284,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -18289,24 +18301,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -18314,24 +18326,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -18339,24 +18351,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_RIGHT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}
@@ -18369,31 +18381,31 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 			case SS_STAFF:
 				if (flags.isGalenMarek)
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_BACKHAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_STAFF_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DUAL:
-				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+				G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_DUAL_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				break;
 			case SS_FAST:
 				if (qtrue)
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_MEDIUM:
@@ -18401,16 +18413,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_STRONG:
@@ -18418,16 +18430,16 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isAnakin == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT_ANI, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_TWO_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_DESANN:
@@ -18435,24 +18447,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			case SS_TAVION:
@@ -18460,24 +18472,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			default:
@@ -18485,24 +18497,24 @@ static void WP_SaberBoltBlockAnim(gentity_t* self, const float zdiff, const floa
 				{
 					if (flags.isYoda == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_YODA, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isVader == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_VADER, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else if (flags.isCountDooku == qtrue)
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT_DOOKU, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 					else
 					{
-						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+						G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 					}
 				}
 				else
 				{
-					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_PACE, 0);
+					G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_BOLT_BLOCK_SINGLE_HAND_BOTTOM_LEFT, SETANIM_AFLAG_BLOCKPACE, 0);
 				}
 				break;
 			}

@@ -159,10 +159,26 @@ static void C_GetLerpData(void)
 	}
 }
 
+// while > 0, the effects' traces (a line's end, the effects engine's FX_ORG2_FROM_TRACE) go no further than this: a trip
+// mine's beam is drawn as far as the game's reaches (cg_ents.c)
+float cg_fxTraceMax = 0.0f;
+
 static void C_Trace(void)
 {
 	TCGTrace* td = &cg.sharedBuffer.trace;
+	vec3_t dir = { 0 };
+
+	VectorSubtract(td->mEnd, td->mStart, dir);
+	if (cg_fxTraceMax > 0.0f && VectorNormalize(dir) > cg_fxTraceMax)
+	{
+		VectorMA(td->mStart, cg_fxTraceMax, dir, td->mEnd);
+	}
 	CG_Trace(&td->mResult, td->mStart, td->mMins, td->mMaxs, td->mEnd, td->mSkipNumber, td->mMask);
+	if (cg_fxTraceMax > 0.0f && td->mResult.fraction >= 1.0f)
+	{
+		// (nothing there: the glow at its end faces back along it, as off a wall)
+		VectorScale(dir, -1, td->mResult.plane.normal);
+	}
 }
 
 static void C_G2Trace(void)
@@ -1717,6 +1733,9 @@ static void CG_RegisterGraphics(void)
 	{
 		cgs.media.crosshairShader[i] = trap->R_RegisterShaderNoMip(va("gfx/2d/crosshair%c", 'a' + i));
 	}
+	// the force hint round the crosshair (a mover that can be pushed / pulled, CG_DrawCrosshair) - it was never
+	// registered in MP: handle 0, the renderer's default image, an empty grey box with a white frame (2026-12-12)
+	cgs.media.forceCoronaShader = trap->R_RegisterShaderNoMip("gfx/hud/force_swirl");
 
 	cg.loadLCARSStage = 4;
 

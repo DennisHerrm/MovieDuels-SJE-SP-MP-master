@@ -9088,7 +9088,7 @@ void NPC_BSST_Attack(void)
 					}
 					else
 					{
-						swing_anim = Q_irand(BOTH_MELEE_R, BOTH_MELEE_L); //kick
+						swing_anim = Q_irand(BOTH_MELEE_L, BOTH_MELEE_R); //kick (L comes first in anims.h: R, L printed "irand() called with max < min")
 					}
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick2.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -10550,7 +10550,7 @@ void NPC_BSST_Attack(void)
 					}
 					else
 					{
-						swing_anim = Q_irand(BOTH_MELEE_R, BOTH_MELEE_L); //kick
+						swing_anim = Q_irand(BOTH_MELEE_L, BOTH_MELEE_R); //kick (L comes first in anims.h: R, L printed "irand() called with max < min")
 					}
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick2.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);

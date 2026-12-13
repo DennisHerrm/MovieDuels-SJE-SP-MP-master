@@ -291,6 +291,25 @@ static void G_ViewEntityThink(gentity_t* ent, usercmd_t* ucmd)
 			return;
 		}
 	}
+	else if (!controlled->client && !Q_stricmp(controlled->classname, "misc_panel_turret"))
+	{
+		// a panel's gun (2026-12-12): his mouse aims it, attack fires it, a move key, block or use gives him his own
+		// view back
+		G_PanelTurretPlayerCmd(controlled, ent, ucmd);
+		if (!client->ps.viewEntity)
+		{
+			// he is out of it. Jump, block and use do nothing until he lets go of them (SP: nothing for half a second
+			// after a jump)
+			client->viewEntityKeysHeld = (ucmd->upmove > 0 ? 1 : 0) | (ucmd->buttons & BUTTON_BLOCK ? 2 : 0)
+				| (ucmd->buttons & BUTTON_USE ? 4 : 0);
+			if (ucmd->upmove > 0)
+			{
+				ucmd->upmove = 0;
+			}
+			ucmd->buttons = 0;
+			return;
+		}
+	}
 	else if (controlled->client && G_ViewEntityCantJump(controlled) && !(controlled->client->ps.eFlags2 & EF2_FLYING))
 	{
 		//jumping gets you out of it
@@ -5015,6 +5034,36 @@ static void ClientThink_real(gentity_t* ent)
 		}
 	}
 
+	if (!isNPC && ent->s.number < MAX_CLIENTS)
+	{
+		// a script switched his weapon (g_ICARUScb.c G_ScriptWeaponSwitch): until his moves carry it, as if they did
+		if (client->scriptWeaponTime)
+		{
+			if (ucmd->weapon == client->scriptWeapon || level.time > client->scriptWeaponTime)
+			{
+				client->scriptWeaponTime = 0;
+			}
+			else
+			{
+				ucmd->weapon = client->scriptWeapon;
+			}
+		}
+		// Missions, the story's gear: empty hands (a script's SET_WEAPON WP_NONE) don't strike, as SP's - until he takes
+		// up a weapon (not while a script locks them)
+		if (client->missionHandsEmpty)
+		{
+			// (not WP_NONE: Pmove puts a dead player's weapon there - he died with them empty and comes back so)
+			if (client->ps.weapon > WP_NONE && client->ps.weapon != WP_MELEE)
+			{
+				client->missionHandsEmpty = qfalse;
+			}
+			else if (client->ps.stats[STAT_HEALTH] > 0) // (dead, his attack key respawns him)
+			{
+				ucmd->buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK | BUTTON_KICK | BUTTON_THERMALTHROW);
+			}
+		}
+	}
+
 	if (isNPC)
 	{
 		const gentity_t* controller = G_ViewEntityController(ent);
@@ -5311,7 +5360,10 @@ static void ClientThink_real(gentity_t* ent)
 			if (!skippingCutscene && cine_pressed)
 			{
 				G_CameraSkip(ent);
-				skippingCutscene = qtrue;
+				// (2026-12-12: not if its skip script turned the camera off at once - ICam_Disable has cleared it; set
+				// again here it stayed on, and the next cutscene's key did nothing: t2_dpred's intro_skip, then the
+				// docking bay's 22 s could not be skipped)
+				skippingCutscene = in_camera;
 				return;
 			}
 			G_CameraSkipThink();

@@ -3062,6 +3062,7 @@ extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern void AI_DeleteSelfFromGroup(const gentity_t* self);
 extern void AI_GroupMemberKilled(const gentity_t* self);
 extern void Boba_FlyStop(gentity_t* self);
+extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
 extern void Rancor_DropVictim(gentity_t* self);
@@ -3622,6 +3623,10 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		if (self->client->NPC_class == CLASS_BOBAFETT && self->client->ps.eFlags2 & EF2_FLYING)
 		{
 			Boba_FlyStop(self);
+		}
+		else if (self->client->NPC_class == CLASS_ROCKETTROOPER && self->client->ps.eFlags2 & EF2_FLYING)
+		{
+			RT_FlyStop(self); // as SP (jet_fly_stop): shot down, he falls instead of hanging in the air
 		}
 
 		if (self->s.NPC_class == CLASS_RANCOR ||
@@ -4207,7 +4212,12 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	// EF_RAG is not set here: a ragdoll started from the standing pose sinks into the floor, so the death anim
 	// plays first and the normal ragdoll check (CG_RagDoll) takes over once the body has dropped (as SJE MP)
 	self->corpsePushUntil = level.time + CORPSE_PUSH_TIME;
-	ScalePlayer(self, self->client->pers.botmodelscale);
+	if (self->s.eType != ET_NPC)
+	{
+		// (a player's or bot's own scale, as ClientSpawn sets it. An NPC keeps its npc file "scale": this set it to
+		// 100 % when it died - the wampa's corpse shrank, Yoda's grew; 2026-12-12, DH)
+		ScalePlayer(self, self->client->pers.botmodelscale);
+	}
 
 	// remove powerups
 	memset(self->client->ps.powerups, 0, sizeof self->client->ps.powerups);
@@ -9013,6 +9023,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		return;
 	}
 
+	if (G_MissionSceneActorSafe(targ, attacker))
+	{
+		return; // (Missions: an actor of a cutscene that goes on without its camera, g_ICARUScb.c)
+	}
+
 	if (targ->flags & FL_SHIELDED && mod != MOD_SABER && !targ->client)
 	{
 		//magnetically protected, this thing can only be damaged by lightsabers
@@ -9075,6 +9090,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 
 			tent = G_TempEntity(targ->r.currentOrigin, EV_STUNNED);
 			tent->owner = targ;
+			tent->s.owner = targ->s.number; // the cgame starts the stunned view for this client only (it reads s.owner)
 		}
 		// (Jace 2026-11-04) the stun hit still does its damage (the 5 - 25 above): it returned here, so the DEMP2,
 		// the charged pistol and the seeker did no damage at all to a character

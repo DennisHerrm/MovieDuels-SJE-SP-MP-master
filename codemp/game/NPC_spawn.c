@@ -61,6 +61,7 @@ extern void NPC_GalakMech_Precache(void);
 extern void NPC_GalakMech_Init(gentity_t* ent);
 extern void NPC_Protocol_Precache(void);
 extern void Boba_Precache(void);
+extern void RT_FlyStart(gentity_t* self);
 extern void NPC_Wampa_Precache(void);
 extern void npc_rosh_dark_precache(void);
 gentity_t* NPC_SpawnType(const gentity_t* ent, const char* npc_type, const char* targetname, qboolean isVehicle);
@@ -393,6 +394,22 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
 		ent->client->ps.fd.forcePower = 100;
 		ent->NPC->scriptFlags |= SCF_ALT_FIRE | SCF_NO_GROUPS;
+	}
+	else if (ent->client->NPC_class == CLASS_ROCKETTROOPER)
+	{
+		// as SP: the jetpack jump (NPC_TryJump -> NPC_JumpSound -> JET_FlyStart) takes them off, and the officers
+		// start in the air (MP's SCF_FLY_WITH_JET bit is SCF_IGNORE_ENEMIES, so that SP flag is left out)
+		ent->client->ps.fd.forcePowersKnown |= 1 << FP_LEVITATION;
+		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+		ent->client->ps.fd.forcePower = 100;
+		ent->NPC->scriptFlags |= SCF_NAV_CAN_FLY | SCF_NAV_CAN_JUMP;
+		if (!Q_stricmp("rockettrooper2Officer", ent->NPC_type))
+		{
+			//start in the air
+			RT_FlyStart(ent);
+			NPC_SetMoveGoal(ent, ent->client->ps.origin, 16, qfalse, -1, NULL);
+			VectorCopy(ent->client->ps.origin, ent->pos1);
+		}
 	}
 	if (ent->s.NPC_class == CLASS_VEHICLE && ent->m_pVehicle)
 	{
@@ -1933,6 +1950,16 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 {
 	vec3_t saveOrg = { 0 };
 
+	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
+	{
+		// Missions: a map start that went back to a checkpoint - what the map's start spawned then is there already
+		extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
+		if (G_MissionStateSpawnBlocked(ent))
+		{
+			return NULL;
+		}
+	}
+
 	if (ent->spawnflags & 4096)
 	{
 		if (!NPC_SafeSpawn(ent, 64))
@@ -2323,6 +2350,13 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 
 	trap->LinkEntity((sharedEntity_t*)newent);
 
+	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
+	{
+		// Missions: whose NPC this is (a checkpoint's state brings it back from its spawner, g_missionstate.c)
+		extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
+		G_MissionStateNPCSpawned(ent, newent);
+	}
+
 	if (!ent->use)
 	{
 		if (ent->target)
@@ -2545,7 +2579,7 @@ extern void Precashe_Key(void);
 -------------------------
 Missions: cutscene-only actors never spawn (DH 2026-11-03)
 
-A cutscene in a mission is not shown (g_ICARUScb.c), so the NPCs that only play in a map's start cutscene (Kyle and the
+A cutscene in a mission is not shown in co-op (g_ICARUScb.c), so the NPCs that only play in a map's start cutscene (Kyle and the
 masters at academy1, the fake players...) would just stand there. ext_data/mission_cutscene_actors.dat lists them per
 map: <map> NPC_targetname ... (built from the campaign scripts: named by the start cutscene's scripts only, targeted by
 no entity, their killing fires nothing; only maps whose start cutscene has a skip script). A listed spawner whose killing
@@ -2565,6 +2599,11 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 	if (level.gametype != GT_SINGLE_PLAYER || !self->NPC_targetname || !self->NPC_targetname[0])
 	{
 		return qfalse;
+	}
+	if (g_missionCutscenes.integer || md_soloGame.integer)
+	{
+		return qfalse; // (2026-12-12: the cutscenes are watched - g_missionCutscenes 1, a solo game: G_MissionSoloThink -
+		// so they have their actors; without them the start cutscene's camera never went off)
 	}
 	if (G_SpawnString("deathtarget", "", &s) && s[0] || self->target && self->target[0]
 		|| self->target2 && self->target2[0])
@@ -2688,11 +2727,10 @@ void SP_NPC_spawner(gentity_t* self)
 			self->wait *= 1000; //1 = 1 msec, 1000 = 1 sec
 		}
 	}
-
-	if (!(self->spawnflags & 65536)) // dont multiply if has this flag
-	{
-		self->wait *= 1000; //1 = 1 msec, 1000 = 1 sec
-	}
+	// As SP: the seconds become milliseconds once (2026-12-12). A second "wait *= 1000" here made the half second an
+	// NPC waits when his spot is taken (NPC_Begin) 500 s, and a map's own wait a thousand times its seconds: an NPC
+	// that spawned onto one of his squad came only after eight minutes (ns_starpad: the hangar squads 2 and 3, 8 units
+	// apart - Lando's path counters never got their deaths, he never went into the ship, the fuel panels stayed off)
 
 	self->spawnflags |= 65536;
 

@@ -1894,11 +1894,13 @@ killProj:
 				}
 
 				vec3_t dummy = { 0 };
+				g_disintegratingHit = other->s.number; // (a mission doesn't put him down: below he is gone)
 				G_Damage(other, ent, ent,
 					dummy, ent->r.currentOrigin,
 					TASER_DAMAGE,
 					DAMAGE_NO_KNOCKBACK,
 					MOD_STUN_BATON);
+				g_disintegratingHit = ENTITYNUM_NONE;
 
 				if (other->client->ps.stats[STAT_HEALTH] <= 0)
 				{

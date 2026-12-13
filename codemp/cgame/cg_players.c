@@ -3983,6 +3983,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			flags &= ~BONE_ANIM_BLEND;
 		}
 
+		// modern ledge grab: the pull up's last frame is drawn where the next stand pose is (CG_LedgeClimbOffset), a
+		// blend from it would slide the body back over the ledge
+		if (g_ledgeGrabModern.integer && old_anim >= 0 && BG_LedgePullAnim(old_anim)
+			&& !BG_LedgePullAnim(new_animation))
+		{
+			flags &= ~BONE_ANIM_BLEND;
+		}
+
 		if (flags & BONE_ANIM_BLEND)
 		{
 			if (PM_FlippingAnim(new_animation))
@@ -4696,11 +4704,6 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 
 	const int clientNum = cent->currentState.clientNum;
 
-	const qboolean is_holding_block_button = ((cent->currentState.ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
-	const qboolean is_holding_block_button_and_attack = ((cent->currentState.ManualBlockingFlags & (1 << MBF_HOLDINGBLOCKANDATTACK)) != 0)
-		? qtrue
-		: qfalse;
-
 	if (cg_noPlayerAnims.integer)
 	{
 		*legs_old = *legs = *torso_old = *torso = 0;
@@ -4739,14 +4742,10 @@ static void CG_PlayerAnimation(centity_t* cent, int* legs_old, int* legs, float*
 	// If this is not a vehicle, you may lerp the frame (since vehicles never have a torso anim). -AReis
 	if (cent->currentState.NPC_class != CLASS_VEHICLE)
 	{
-		if (!PM_WalkingOrRunningAnim(cent->currentState.legsAnim) && !PM_InKataAnim(cent->currentState.torsoAnim))
-		{
-			//make smooth animations
-			if ((is_holding_block_button_and_attack || is_holding_block_button) && cent->currentState.saberMove == LS_READY)
-			{
-				speed_scale *= 0.3f;
-			}
-		}
+		// (2026-12-12, DH: "die schuss block animation ist immer noch zu langsam in mp ... in sp ist sie schneller") no
+		// slower torso while the block button is held: it played every torso anim of a standing block at 0.3 times its
+		// speed - the bolt block poses (Vader's own ones too) at 0.44 instead of SP's 1.47, and the server ended them
+		// after their normal length, at under a third of the pose. SP plays them at their speed.
 
 		if (cent->currentState.userFloat2 > 0.0f)
 		{// a script's anim speed for the torso (SET_ANIM_SPEED_UPPER_FORCED, SP ps.forceUpperAnimSpeed)
@@ -6602,6 +6601,23 @@ static qboolean CG_TurnPelvisToLegs(void* ghoul2, const int time, const int blen
 	return qtrue;
 }
 
+// (2026-12-12) g_vehicleModernControls: how far a walker's head is turned from its legs toward its pilot's view, as far
+// as lookYaw (BG_WalkerHeadYaw, WalkerNPC.c) - its model's head (below) and the crosshair (cg_draw.c); the game turns
+// the head on its model the same way (w_saber.c), so the guns fire where this one shows. 0: the old (no pilot, cvar 0)
+extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw);
+float CG_WalkerHeadYaw(const centity_t* veh)
+{
+	const int owner = veh->currentState.owner;
+
+	if (!g_vehicleModernControls.integer || !veh->m_pVehicle || !veh->m_pVehicle->m_pVehicleInfo
+		|| veh->m_pVehicle->m_pVehicleInfo->type != VH_WALKER || owner < 0 || owner >= MAX_CLIENTS)
+	{
+		return 0.0f;
+	}
+	return BG_WalkerHeadYaw(veh->m_pVehicle->m_pVehicleInfo, owner == cg.predictedPlayerState.clientNum
+		? cg.predictedPlayerState.viewangles[YAW] : cg_entities[owner].lerpAngles[YAW], veh->lerpAngles[YAW]);
+}
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const entityState_t* es, const int animIndex, turnState_t* st)
 {
@@ -7004,6 +7020,8 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 
 		VectorCopy(cent->lerpAngles, look_angles);
 		look_angles[YAW] = look_angles[ROLL] = 0;
+		//(2026-12-12) g_vehicleModernControls: the head also turns toward the pilot's view (as the game, w_saber.c)
+		look_angles[YAW] = CG_WalkerHeadYaw(cent);
 
 		BG_G2ATSTAngles(cent->ghoul2, cg.time, look_angles);
 	}
@@ -24332,6 +24350,38 @@ static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 	ci->breathPuffTime = cg.time + (trap->S_GetVoiceVolume(cent->currentState.number) > 0 ? 300 : 3000);
 }
 
+// modern ledge grab (g_ledgeGrabModern, bg_pmove.c PM_LedgeMoveModern): in a pull up the box goes up, then over the edge,
+// while the clip moves the body itself - draw the model off the box by the difference, so the hands and feet stay on
+// the ledge and the last frame is drawn where the stand pose after it is
+static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
+{
+	const int legs_anim = cent->currentState.legsAnim;
+	const animation_t* anims;
+	const animation_t* anim;
+	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
+	vec3_t yaw_angles = { 0 }, dir = { 0 };
+
+	if (!g_ledgeGrabModern.integer || !cent->ghoul2 || legs_anim < 0 || legs_anim >= MAX_TOTALANIMATIONS
+		|| !BG_LedgePullAnim(legs_anim))
+	{
+		return;
+	}
+	anims = CG_EntAnims(cent);
+	anim = &anims[legs_anim];
+	if (anim->numFrames < 2
+		|| !trap->G2API_GetBoneFrame(cent->ghoul2, "model_root", cg.time, &frame, cgs.game_models, 0))
+	{
+		return;
+	}
+	BG_LedgeClimbDrawOffset(anims, legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
+		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
+		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
+	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
+	AngleVectors(yaw_angles, dir, NULL, NULL);
+	VectorMA(origin, fwd, dir, origin);
+	origin[2] += up;
+}
+
 void CG_Player(centity_t* cent)
 {
 	clientInfo_t* ci = NULL;
@@ -25401,6 +25451,7 @@ void CG_Player(centity_t* cent)
 	// DH 2026-12-03 (as single player b811e6f): a held body that swings is drawn where its ragdoll was put
 	// (CG_RagGripSwing) - the ragdoll's bones are kept against that place, not against the entity's origin
 	CG_RagGripSwingPlace(cent, legs.origin);
+	CG_LedgeClimbOffset(cent, legs.origin);
 
 	VectorCopy(cent->lerpOrigin, legs.lightingOrigin);
 	legs.shadowPlane = shadowPlane;
