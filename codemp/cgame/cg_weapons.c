@@ -4469,14 +4469,25 @@ static void CG_MDWheel_UpdateHover(void)
 // ps.viewEntity): CG_Draw2D draws neither the HUD nor the wheel then, so it was open unseen and took the attack presses.
 // The move types as SP's "pm_type != PM_NORMAL": MP's jetpack (PM_JETPACK) and a gripped player (PM_FLOAT) are
 // PM_NORMAL in SP, so only noclip, freeze, spectator and the intermissions keep it shut
+// ... and not as SP's for an AT-ST, a super battle droid or a droideka (cg_main.cpp, NPC_class; DH 2026-12-12: "Rad bei SBD,
+// Droideka und AT-ST sperren wie in SP? singleplayer"): MP's AT-ST is a walker one rides (CG_InATST), its droids the
+// player's class (botclass)
 extern qboolean CG_InServerCamera(void);
+extern qboolean CG_InATST(void);
 static qboolean CG_MDWheel_CanOpen(void)
 {
 	const int pmType = cg.predictedPlayerState.pm_type;
+	int botClass;
 
 	if (!cg.snap || cg.demoPlayback || cg.snap->ps.pm_flags & PMF_FOLLOW || cg.snap->ps.emplacedIndex
 		|| (pmType != PM_NORMAL && pmType != PM_JETPACK && pmType != PM_FLOAT)
 		|| cg.predictedPlayerState.stats[STAT_HEALTH] <= 0 || CG_InServerCamera() || CG_ViewEntityNum())
+	{
+		return qfalse;
+	}
+	botClass = cg_entities[cg.snap->ps.clientNum].currentState.botclass;
+	if (botClass == BCLASS_SBD || botClass == BCLASS_DROIDEKA || CG_InATST()
+		|| cg_entities[cg.snap->ps.clientNum].currentState.NPC_class == CLASS_ATST)
 	{
 		return qfalse;
 	}
