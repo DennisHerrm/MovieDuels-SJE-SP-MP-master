@@ -4681,6 +4681,7 @@ extern bot_state_t* botstates[MAX_CLIENTS];
 extern void Bot_GiveStartingCredits(bot_state_t* bs);
 extern void G_MissionCheckContinue(void);
 extern void G_MissionSendObjectives(int clientNum);
+extern qboolean G_MissionFull(int clientNum);
 
 void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 {
@@ -4707,7 +4708,6 @@ void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 	if (level.gametype == GT_SINGLE_PLAYER && ent->client && ent->client->sess.sessionTeam != TEAM_SPECTATOR)
 	{
 		// Missions: no more than g_missionMaxPlayers players (humans + bots) in the game (g_target.c G_MissionFull)
-		extern qboolean G_MissionFull(int clientNum);
 		if (G_MissionFull(clientNum))
 		{
 			ent->client->sess.sessionTeam = TEAM_SPECTATOR;

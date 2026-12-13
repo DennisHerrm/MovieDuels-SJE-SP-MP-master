@@ -51,7 +51,7 @@ static qboolean turretG2_SPTurbo(const gentity_t* self)
 }
 
 //special routine for tracking angles between client and server -rww
-void G2Tur_SetBoneAngles(gentity_t* ent, const char* bone, vec3_t angles)
+static void G2Tur_SetBoneAngles(gentity_t* ent, const char* bone, vec3_t angles)
 {
 	int* thebone = &ent->s.boneIndex1;
 	int* first_free = NULL;
@@ -237,7 +237,7 @@ void turretG2_set_models(gentity_t* self, const qboolean dying)
 }
 
 //------------------------------------------------------------------------------------------------------------
-void TurretG2Pain(gentity_t* self, gentity_t* attacker, int damage)
+static void TurretG2Pain(gentity_t* self, gentity_t* attacker, int damage)
 //------------------------------------------------------------------------------------------------------------
 {
 	if (self->paintarget && self->paintarget[0])
@@ -351,7 +351,7 @@ void turretG2_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, in
 #define START_DIS 15
 
 //start an animation on model_root both server side and client side
-void TurboLaser_SetBoneAnim(gentity_t* eweb, const int startFrame, const int endFrame)
+static void TurboLaser_SetBoneAnim(gentity_t* eweb, const int startFrame, const int endFrame)
 {
 	//set info on the entity so it knows to start the anim on the client next snapshot.
 	eweb->s.eFlags |= EF_G2ANIMATING;
@@ -445,7 +445,7 @@ static void turretG2_fire(gentity_t* ent, vec3_t start, vec3_t dir)
 	}
 }
 
-void turretG2_respawn(gentity_t* self)
+static void turretG2_respawn(gentity_t* self)
 {
 	self->use = turretG2_base_use;
 	self->pain = TurretG2Pain;
@@ -469,7 +469,7 @@ void turretG2_respawn(gentity_t* self)
 }
 
 //-----------------------------------------------------
-void turretG2_head_think(gentity_t* self)
+static void turretG2_head_think(gentity_t* self)
 //-----------------------------------------------------
 {
 	// if it's time to fire and we have an enemy, then gun 'em down!  pushDebounce time controls next fire time

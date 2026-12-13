@@ -1190,7 +1190,7 @@ static void CG_SVStringEdLookup(const char* ref, char* out, const int outSize)
 	Q_strncpyz(out, text, outSize);
 }
 
-void CG_CheckSVStringEdRef(char* buf, const char* str)
+static void CG_CheckSVStringEdRef(char* buf, const char* str)
 { //I don't really like doing this. But it utilizes the system that was already in place.
 	int i = 0;
 	int b = 0;

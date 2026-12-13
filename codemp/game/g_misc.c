@@ -6314,7 +6314,7 @@ qboolean INV_SecurityKeyGive(const gentity_t* target, const char* keyname)
 	return qfalse;
 }
 
-qboolean INV_SecurityKeyCheck(const char* keyname)
+static qboolean INV_SecurityKeyCheck(const char* keyname)
 {
 	if (!keyname || !keyname[0])
 	{

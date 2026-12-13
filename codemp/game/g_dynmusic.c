@@ -59,8 +59,8 @@ static int DMS_LoadExitPoints(const char* group, int* exitPoints, const char* so
 
 	while (*p)
 	{
-		char key[MAX_QPATH];
-		char value[MAX_QPATH];
+		char key[MAX_QPATH] = { 0 };
+		char value[MAX_QPATH] = { 0 };
 		int k = 0;
 		int v = 0;
 
