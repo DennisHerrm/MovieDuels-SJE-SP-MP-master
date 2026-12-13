@@ -12181,6 +12181,20 @@ static void PM_CrashLand(void)
 	// Never take falling damage if completely underwater
 	if (pm->waterlevel == 3)
 	{
+#ifdef _GAME
+		// g_missionSPFall (DH 2026-12-12: "wie in SP"): SP has no such return (code/game/bg_pmove.cpp PM_CrashLand) - a
+		// high fall to the bottom of deep water still costs, the water takes 0.6 of it off (PM_SPFallDamage)
+		if (pm->ps->clientNum < MAX_CLIENTS && G_SPFallRule())
+		{
+			const int sp_damage = PM_SPFallDamage(qfalse);
+
+			if (sp_damage > 0)
+			{
+				g_entities[pm->ps->clientNum].client->spFallDamage = sp_damage;
+				PM_AddEventWithParm(EV_FALL, 0); // ClientEvents deals it (g_active.c G_SPFallHurt)
+			}
+		}
+#endif
 		return;
 	}
 
