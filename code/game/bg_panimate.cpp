@@ -6988,6 +6988,10 @@ static qboolean PM_JetpackTurnAround(const int old_anim, const int new_anim)
 	return (a == 1 && b == 2) || (a == 2 && b == 1) || (a == 3 && b == 4) || (a == 4 && b == 3) ? qtrue : qfalse;
 }
 
+// Modern ledge grab, the mantle (bg_pmove.cpp PM_CheckMantle): the pull up is entered part way through its clip. Set
+// to 0..1 around the PM_SetAnim call, the anim starts that far through; -1 (always, but for that call): from its start.
+float pm_setAnimStartQ = -1.0f;
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7413,6 +7417,16 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 				jet_blend_running = true;
 			}
 		}
+	}
+
+	// the mantle: this anim starts part way through its clip (pm_setAnimStartQ)
+	if (pm_setAnimStartQ >= 0.0f)
+	{
+		if (animSpeed > 0.0f && anim_end - anim_start > 1)
+		{
+			anim_current = static_cast<float>(anim_start) + pm_setAnimStartQ * static_cast<float>(anim_end - anim_start - 1);
+		}
+		pm_setAnimStartQ = -1.0f;
 	}
 
 	// PLAY ON THE TORSO
@@ -10457,6 +10471,12 @@ void PM_TorsoAnimation()
 	if (PM_InKnockDown(pm->ps) || PM_InRoll(pm->ps))
 	{
 		//in knockdown
+		return;
+	}
+
+	if (pm->ps->pm_flags & PMF_STUCK_TO_WALL && PM_InLedgeMove(pm->ps->legsAnim) && PM_InLedgeMove(pm->ps->torsoAnim))
+	{
+		// on a ledge with a gun in his hand (the mantle keeps it): its ready and aim poses stay off the ledge clip
 		return;
 	}
 

@@ -328,9 +328,9 @@ XCVAR_DEF(d_attackinfo, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(com_outcast, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(g_SaberInnonblockableAttackWarning, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(g_IsSaberDoingAttackDamage, "0", NULL, CVAR_ARCHIVE)
-XCVAR_DEF(g_AllowLedgeGrab, "0", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules
+XCVAR_DEF(g_AllowLedgeGrab, "1", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules
 XCVAR_DEF(g_ledgeGrabMinAir, "16", NULL, CVAR_SYSTEMINFO) // a ledge is grabbed only with the feet this high off the floor (DH 2026-10-26; 0 = old)
-XCVAR_DEF(g_ledgeGrabModern, "1", NULL, CVAR_SYSTEMINFO) // the server's value: 1 = the modern ledge grab (DH 2026-12-12), 0 = the old one
+XCVAR_DEF(g_ledgeGrabModern, "1", NULL, CVAR_SYSTEMINFO) // the server's value: 1 = the modern ledge grab (DH 2026-12-12) with the mantle, 2 = without the mantle, 0 = the old one
 // move locks read by bg_pmove (value comes from the server, as bg_fighterAltControl)
 XCVAR_DEF(g_candojumpdash, "1", NULL, CVAR_SYSTEMINFO)
 XCVAR_DEF(g_candodoublejump, "1", NULL, CVAR_SYSTEMINFO)

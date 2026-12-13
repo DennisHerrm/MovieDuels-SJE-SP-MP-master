@@ -312,9 +312,9 @@ XCVAR_DEF(g_DebugSaberCombat, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_WeaponRemovalTime, "10", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_remove_unused_weapons, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(com_outcast, "0", NULL, CVAR_ARCHIVE, qtrue)
-XCVAR_DEF(g_AllowLedgeGrab, "0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
+XCVAR_DEF(g_AllowLedgeGrab, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 XCVAR_DEF(g_ledgeGrabMinAir, "16", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // a ledge is grabbed only with the feet this high off the floor (DH 2026-10-26; 0 = old)
-XCVAR_DEF(g_ledgeGrabModern, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // 1 = the modern ledge grab (smooth, lands on the top, shimmy stops at the end; DH 2026-12-12), 0 = the old one
+XCVAR_DEF(g_ledgeGrabModern, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // 1 = the modern ledge grab (smooth, lands on the top, shimmy stops at the end; DH 2026-12-12) with the mantle (low tops are climbed straight onto, 2026-12-13), 2 = without the mantle, 0 = the old one
 // internal move locks (no menu entries): 1 = allowed, 0 = turned off. The pmove ones go to clients (SYSTEMINFO) for prediction.
 XCVAR_DEF(g_saberscanstickinenemy, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_candojumpdash, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
