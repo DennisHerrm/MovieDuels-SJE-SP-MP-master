@@ -13199,6 +13199,20 @@ qboolean PM_KnockDownAnimExtended(int anim);
 #ifdef _GAME
 extern void NPC_RemoveBody(gentity_t* self);
 extern qboolean FlyingCreature(const gentity_t* ent);
+
+// (2026-12-14) not a fall to death: an NPC on a vehicle (it carries him) or a fighter (it flies). A TIE let go from
+// its rack on siege_destroyer2 drops about 1800 units: its pilot was taken for one falling into a pit, and
+// PM_FallToDeath stopped his thinking for good, so the Empire's AI ships flew on straight and never fought. (A ridden
+// animal still throws its riders off over a pit, as before.)
+static qboolean PM_NPCNoFallDeath(const gentity_t* self)
+{
+	if (self->client->NPC_class == CLASS_VEHICLE)
+	{
+		return self->m_pVehicle && self->m_pVehicle->m_pVehicleInfo
+			&& self->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER ? qtrue : qfalse;
+	}
+	return self->client->ps.m_iVehicleNum ? qtrue : qfalse;
+}
 #endif
 
 static void PM_GroundTraceMissed(void)
@@ -13284,7 +13298,8 @@ static void PM_GroundTraceMissed(void)
 	else if (pm->ps->clientNum >= MAX_CLIENTS
 		&& g_entities[pm->ps->clientNum].NPC
 		&& g_entities[pm->ps->clientNum].client
-		&& g_entities[pm->ps->clientNum].client->NPC_class != CLASS_DESANN) //desann never falls to his death
+		&& g_entities[pm->ps->clientNum].client->NPC_class != CLASS_DESANN //desann never falls to his death
+		&& !PM_NPCNoFallDeath(&g_entities[pm->ps->clientNum])) // (2026-12-14) nor one on a vehicle, nor a fighter
 	{
 		gentity_t* self = &g_entities[pm->ps->clientNum];
 		if (pm->ps->groundEntityNum == ENTITYNUM_NONE)
