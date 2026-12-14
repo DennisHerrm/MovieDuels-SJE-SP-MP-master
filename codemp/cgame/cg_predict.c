@@ -1393,6 +1393,7 @@ void CG_PredictPlayerState(void)
 		cg_pmove.gametype = cgs.gametype;
 
 		cg_pmove.stepSlideFix = cgs.stepSlideFix;
+		cg_pmove.thermalCookTime = BG_ThermalCookTime(g_thermalCook.integer); // as the game (g_weapon.c WP_ThermalCookTime)
 		cg_pmove.noSpecMove = cgs.noSpecMove;
 
 		cg_pmove.nonHumanoid = !BG_AnimSetIsHumanoid(pEnt->localAnimIndex);

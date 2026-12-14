@@ -10156,7 +10156,8 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 	// Not in a mission (the team, 2026-12-13): every shield pickup turns the suit on for good (g_items.c Pickup_Armor,
 	// "make sure that the shield effect is on"), so a player who ever took a shield got no damage from any explosion,
 	// grenade, rocket or fire trap and half of everything else. SP has no suit; the other game types keep the rule.
-	if (client && client->ps.powerups[PW_BATTLESUIT] && level.gametype != GT_SINGLE_PLAYER)
+	if (client && client->ps.powerups[PW_BATTLESUIT] && level.gametype != GT_SINGLE_PLAYER
+		&& targ != g_radiusNoDodge) // (nor against the detonator that went off in his own hand: g_thermalCook)
 	{
 		G_AddEvent(targ, EV_POWERUP_BATTLESUIT, 0);
 		// A map's falling death is no fall onto the ground: a trigger_hurt that kills as MOD_FALLING (an SP map's pit in a
@@ -11211,6 +11212,10 @@ static void Do_DustFallNear(const vec3_t origin, const int dustcount)
 	}
 }
 
+// who cannot dodge the next radius damage: a thermal detonator went off in his own hand (g_thermalCook,
+// g_weapon.c thermalDetonatorExplode)
+gentity_t* g_radiusNoDodge = NULL;
+
 qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage, float radius, const gentity_t* ignore,
 	gentity_t* missile, const int mod)
 {
@@ -11315,7 +11320,8 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 			continue;
 		}
 
-		if (CanDamage(ent, origin) && !G_DoDodge(ent, attacker, origin, -1, &dodge_dmg, mod))
+		if (CanDamage(ent, origin)
+			&& (ent == g_radiusNoDodge || !G_DoDodge(ent, attacker, origin, -1, &dodge_dmg, mod)))
 		{
 			points = (float)dodge_dmg;
 

@@ -160,6 +160,13 @@ extern ammoData_t ammoData[AMMO_MAX];
 // Missions: SP's shot delays and shot costs in weaponData (bg_weapons.c); the game and every player's game with the
 // same answer
 // (int, not qboolean: this header is read before q_shared.h in places)
+// Cooking a thermal detonator (g_thermalCook; g_weapon.c WP_ThermalCookTime): a player's fuse as g_weapon.c has it
+// (TD_TIME, in a mission with SP's weapons SPW_TD_TIME) and the warning beep before it goes off
+// (thermalDetonatorExplode). BG_ThermalCookTime: ms a player can hold one ready before it goes off, 0 = no cooking.
+#define THERMAL_FUSE_MP		2000
+#define THERMAL_FUSE_SP		4000
+#define THERMAL_FUSE_WARN	500
+int BG_ThermalCookTime(int cook);
 void BG_MissionWeaponData(int sp);
 int BG_MissionWeaponsSP(void);
 

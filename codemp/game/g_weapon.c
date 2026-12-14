@@ -3923,8 +3923,10 @@ static void thermalDetonatorExplode(gentity_t* ent)
 		ent->freeAfterEvent = qtrue;
 
 		g_clothBlastByCgame = G_ClothBlastByCgame(ent);	// not a map explosion: its EV_MISSILE_MISS blows the cloth
+		g_radiusNoDodge = ent->count == 2 ? ent->parent : NULL; // cooked off in his hand (WP_FireThermalDetonator): no dodging that
 		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius, ent, ent,
 			ent->splashMethodOfDeath);
+		g_radiusNoDodge = NULL;
 		g_clothBlastByCgame = qfalse;
 		if (splashHit)
 		{
@@ -4056,6 +4058,47 @@ static void WP_GrenadeThink(gentity_t* ent)
 	ent->nextthink = level.time;
 }
 
+/*
+Cooking a thermal detonator (g_thermalCook, default 1; the team, 2026-12-13: "a grenade cook timer for thermal")
+
+The fuse of a player's detonator runs from the moment he begins to hold it ready (ps.weaponChargeTime), not from the
+throw: what he has held it is gone from its fuse, so one let go late goes off in the air or as it lands. In the last
+half second it beeps in his hand (the warning a thrown one gives, WP_ThermalCookWarn). Held to the end it leaves the
+hand by itself (bg_pmove.c PM_DoChargedWeapons) and goes off right there. The cgame draws the time left as a bar
+under the crosshair (cg_draw.c CG_DrawThermalCookBar). The fuse itself is as long as before (TD_TIME, in a mission
+with SP's weapons SPW_TD_TIME). A bot and an NPC throw as before: they hold one as long as their aim takes.
+*/
+typedef char thermalFuseTimesMatch[TD_TIME == THERMAL_FUSE_MP && SPW_TD_TIME == THERMAL_FUSE_SP ? 1 : -1];
+
+int WP_ThermalCookTime(const gentity_t* ent)
+{
+	if (!g_thermalCook.integer || !ent || !ent->client || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS
+		|| ent->r.svFlags & SVF_BOT)
+	{
+		return 0;
+	}
+	return BG_ThermalCookTime(qtrue);
+}
+
+// every frame of a player (g_active.c ClientThink_real): the warning beep of the one in his hand
+void WP_ThermalCookWarn(gentity_t* ent)
+{
+	static int warned[MAX_CLIENTS]; // the hold (its start) that has beeped
+	const int cook = WP_ThermalCookTime(ent);
+
+	if (cook <= 0 || ent->health <= 0 || ent->client->ps.weapon != WP_THERMAL
+		|| (ent->client->ps.weaponstate != WEAPON_CHARGING && ent->client->ps.weaponstate != WEAPON_CHARGING_ALT))
+	{
+		return;
+	}
+	if (level.time - ent->client->ps.weaponChargeTime >= cook - THERMAL_FUSE_WARN
+		&& warned[ent->s.number] != ent->client->ps.weaponChargeTime)
+	{
+		warned[ent->s.number] = ent->client->ps.weaponChargeTime;
+		G_Sound(ent, CHAN_WEAPON, G_SoundIndex("sound/weapons/thermal/warning.wav"));
+	}
+}
+
 //---------------------------------------------------------
 static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
@@ -4131,6 +4174,36 @@ static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fir
 		bolt->s.pos.trDelta[2] += 120;
 	}
 
+	if (WP_ThermalCookTime(ent) > 0)
+	{
+		// cooked (WP_ThermalCookTime): the fuse has run since he began to hold it
+		const int fuse = bolt->genericValue5 - level.time;
+		int held = level.time - ent->client->ps.weaponChargeTime;
+
+		if (held < 0 || held > fuse + THERMAL_FUSE_WARN + 1000)
+		{
+			held = 0; // no hold behind this throw (a time left over from an earlier one)
+		}
+		if (held < fuse)
+		{
+			bolt->genericValue5 = level.time + fuse - held;
+		}
+		else
+		{
+			// its warning has begun in his hand (WP_ThermalCookWarn): it goes off when that half second is over
+			const int left = fuse + THERMAL_FUSE_WARN - held;
+
+			bolt->genericValue5 = level.time + (left > 0 ? left : 0);
+			if (bolt->think == thermalThinkStandard)
+			{
+				bolt->count = left > 0 ? 1 : 2; // (thermalDetonatorExplode: the warning is done; 2: it goes off in his hand)
+			}
+			if (left <= 0)
+			{
+				VectorClear(bolt->s.pos.trDelta); // held to the end: no throw, it goes off in the hand
+			}
+		}
+	}
 	if (!alt_fire)
 	{
 		bolt->flags |= FL_BOUNCE_HALF;

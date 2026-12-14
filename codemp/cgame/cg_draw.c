@@ -9370,6 +9370,56 @@ static void CG_DrawMissionReviveBar(void)
 
 /*
 ================
+The cook bar of a thermal detonator (g_thermalCook; the team, 2026-12-13)
+
+While the player holds a detonator ready its fuse runs (g_weapon.c WP_ThermalCookTime): the bar under the crosshair
+shows what is left of it. In the last half second - the warning beep - it is red and blinks; at its end the detonator
+goes off in the hand. The revive bar's look and place (above); with both at once this one sits below it.
+================
+*/
+static void CG_DrawThermalCookBar(void)
+{
+	const playerState_t* ps = &cg.predictedPlayerState;
+	const int total = BG_ThermalCookTime(g_thermalCook.integer);
+
+	if (total <= 0 || ps->weapon != WP_THERMAL || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type == PM_SPECTATOR
+		|| ps->m_iVehicleNum || (ps->weaponstate != WEAPON_CHARGING && ps->weaponstate != WEAPON_CHARGING_ALT))
+	{
+		return;
+	}
+	{
+		const int leftTime = ps->weaponChargeTime + total - cg.time;
+		float left = (float)leftTime / (float)total;
+		const qboolean revive = cg_reviveStart && cg_reviveLength > 0 && cg.time <= cg_reviveStart + cg_reviveLength + 1000
+			? qtrue : qfalse;
+		const float w = 110.0f, h = 7.0f, x = 320.0f - w * 0.5f, y = revive ? 282.0f : 268.0f;
+		vec4_t back = { 0.05f, 0.07f, 0.1f, 0.7f };
+		vec4_t edge = { 1.0f, 1.0f, 1.0f, 0.8f };
+		vec4_t fill = { 1.0f, 0.6f, 0.15f, 0.95f };
+
+		if (left > 1.0f)
+		{
+			left = 1.0f;
+		}
+		if (leftTime <= THERMAL_FUSE_WARN)
+		{
+			// the warning: red, blinking
+			VectorSet(fill, 1.0f, 0.15f, 0.1f);
+			fill[3] = ((cg.time / 80) & 1) ? 0.95f : 0.45f;
+			VectorSet(edge, 1.0f, 0.3f, 0.25f);
+		}
+		CG_FillRect(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, edge);
+		CG_FillRect(x, y, w, h, back);
+		if (left > 0.0f)
+		{
+			CG_FillRect(x + 1.0f, y + 1.0f, (w - 2.0f) * left, h - 2.0f, fill);
+		}
+		trap->R_SetColor(NULL);
+	}
+}
+
+/*
+================
 CG_DrawStats
 
 ================
@@ -17869,6 +17919,7 @@ static void CG_Draw2D(void)
 			}
 
 			CG_DrawMissionReviveBar(); // (Missions: reviving a teammate, or being revived - 2026-12-12)
+			CG_DrawThermalCookBar(); // (g_thermalCook: the fuse of the detonator in the hand)
 			CG_DrawPickupItem();
 			//Do we want to use this system again at some point?
 			//CG_DrawReward();

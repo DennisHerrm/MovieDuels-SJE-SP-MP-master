@@ -752,6 +752,10 @@ typedef struct pmove_s {
 
 	//rww - bg entitystate access method
 	bgEntity_t* baseEnt; //base address of the entity array (g_entities or cg_entities)
+	// ms after which a thermal detonator held ready leaves the hand by itself (bg_weapons.c BG_ThermalCookTime;
+	// g_thermalCook). 0: it is held as long as the key is - no cooking, a bot, an NPC
+	int			thermalCookTime;
+
 	int			entSize; //size of the struct (gentity_t or centity_t) so things can be dynamic
 } pmove_t;
 

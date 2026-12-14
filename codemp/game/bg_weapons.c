@@ -776,6 +776,15 @@ int BG_MissionWeaponsSP(void)
 	return bg_missionWeaponsSP;
 }
 
+int BG_ThermalCookTime(const int cook)
+{
+	if (!cook)
+	{
+		return 0;
+	}
+	return (bg_missionWeaponsSP ? THERMAL_FUSE_SP : THERMAL_FUSE_MP) + THERMAL_FUSE_WARN;
+}
+
 void BG_MissionWeaponData(const int sp)
 {
 	static const struct

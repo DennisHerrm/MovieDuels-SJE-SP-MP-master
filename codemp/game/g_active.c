@@ -7276,6 +7276,13 @@ static void ClientThink_real(gentity_t* ent)
 	// a model that can't jump: the jump key plays a taunt
 	G_NoJumpTaunt(ent, ucmd);
 
+	{
+		extern int WP_ThermalCookTime(const gentity_t* ent); // g_weapon.c (g_thermalCook)
+		extern void WP_ThermalCookWarn(gentity_t* ent);
+
+		pmove.thermalCookTime = WP_ThermalCookTime(ent);
+		WP_ThermalCookWarn(ent);
+	}
 	pmove.ps = &client->ps;
 	pmove.cmd = *ucmd;
 	if (pmove.ps->pm_type == PM_DEAD)

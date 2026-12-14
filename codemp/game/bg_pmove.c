@@ -19202,6 +19202,14 @@ static qboolean PM_DoChargedWeapons(const qboolean vehicleRocketLock, const bgEn
 			//------------------
 		case WP_THERMAL:
 
+			if (pm->thermalCookTime > 0
+				&& (pm->ps->weaponstate == WEAPON_CHARGING || pm->ps->weaponstate == WEAPON_CHARGING_ALT)
+				&& pm->cmd.serverTime - pm->ps->weaponChargeTime >= pm->thermalCookTime)
+			{
+				// cooked to the end (g_thermalCook): key held or not, it leaves the hand now, as if he had let go -
+				// and goes off right there (g_weapon.c WP_FireThermalDetonator)
+				break;
+			}
 			if (pm->cmd.buttons & BUTTON_ALT_ATTACK)
 			{
 				alt_fire = qtrue; // override default of not being an alt-fire
