@@ -7444,6 +7444,12 @@ static void ClientThink_real(gentity_t* ent)
 	pmove.baseEnt = (bgEntity_t*)g_entities;
 	pmove.entSize = sizeof(gentity_t);
 
+	// (2026-12-14) SP G_CheckClampUcmd: in the back-and-front kick (the multi kick) he turns at his enemies (w_saber.c)
+	{
+		extern void G_AdjustAnglesForBFKick(gentity_t* self);
+		G_AdjustAnglesForBFKick(ent);
+	}
+
 	if (ent->client->ps.saberLockTime > level.time)
 	{
 		gentity_t* blockOpp = &g_entities[ent->client->ps.saberLockEnemy];
