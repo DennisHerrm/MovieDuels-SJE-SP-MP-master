@@ -597,7 +597,8 @@ static void P_WorldEffects(gentity_t* ent)
 	// Poisoned?
 	if (ent->client->poisonDamage && ent->client->tempSpectate < level.time && ent->client->poisonTime < level.time)
 	{
-		ent->client->poisonDamage -= 4;
+		// in missions as SP: 2 a second, so all of the dose hurts (an interrogator's 18 did 10; the team, 2026-12-14)
+		ent->client->poisonDamage -= level.gametype == GT_SINGLE_PLAYER ? 2 : 4;
 		ent->client->poisonTime = level.time + 1000;
 		G_Damage(ent, NULL, NULL, 0, 0, 2, DAMAGE_NO_KNOCKBACK | DAMAGE_NO_ARMOR, MOD_UNKNOWN); //FIXME: MOD_POISON?
 
