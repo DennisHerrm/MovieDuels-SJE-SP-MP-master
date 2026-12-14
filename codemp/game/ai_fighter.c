@@ -334,7 +334,11 @@ static int Fighter_ShipSide(const gentity_t* ship)
 	{
 		return TEAM_FREE;
 	}
-	if (pilot->client->sess.sessionTeam == TEAM_RED || pilot->client->sess.sessionTeam == TEAM_BLUE)
+	// (2026-12-14) a player's team only in team games: in missions every player is on NPCTEAM_PLAYER - the number of
+	// TEAM_BLUE -, which made a player in a Rebel X-wing an Empire ship on siege_destroyer2, and the Rebels' AI shot him
+	// down as he flew out. NPC pilots are on the side they were given.
+	if ((level.gametype >= GT_TEAM || pilot->NPC)
+		&& (pilot->client->sess.sessionTeam == TEAM_RED || pilot->client->sess.sessionTeam == TEAM_BLUE))
 	{
 		return pilot->client->sess.sessionTeam;
 	}
@@ -373,7 +377,8 @@ static int Fighter_PlayersWithoutShip(const int side)
 			continue;
 		}
 		const team_t team = ent->client->sess.sessionTeam;
-		if (team == TEAM_SPECTATOR || team != TEAM_FREE && team != side)
+		// (2026-12-14: without teams - missions, where the players are all on NPCTEAM_PLAYER = TEAM_BLUE - for both)
+		if (team == TEAM_SPECTATOR || level.gametype >= GT_TEAM && team != TEAM_FREE && team != side)
 		{
 			continue;
 		}
@@ -1845,8 +1850,10 @@ static qboolean Fighter_Fly(gentity_t* npc, Vehicle_t* p_veh)
 	const float turn_rate = 60.0f + 20.0f * (float)skill; // degrees per second
 	const float max_step = turn_rate * FIGHTER_THINK_SECONDS;
 	const float aim_error = 3.0f - 0.8f * (float)skill; // degrees
-	// his side: his team's, or (no teams: a bot in a free for all) the side of the hangar the ship came from
-	const int my_side = npc->client->sess.sessionTeam == TEAM_RED || npc->client->sess.sessionTeam == TEAM_BLUE
+	// his side: his team's, or (no teams: a bot in a free for all or a mission) the side of the hangar the ship came from
+	// (2026-12-14: a mission's bot is on NPCTEAM_PLAYER = TEAM_BLUE, no side of the battle); an NPC pilot's own
+	const int my_side = (level.gametype >= GT_TEAM || npc->NPC)
+		&& (npc->client->sess.sessionTeam == TEAM_RED || npc->client->sess.sessionTeam == TEAM_BLUE)
 		? npc->client->sess.sessionTeam
 		: ship->s.teamowner;
 
@@ -2187,7 +2194,8 @@ gentity_t* G_FighterAI_BotShip(const gentity_t* bot, gentity_t* current)
 		{
 			gentity_t* cand = &g_entities[i];
 			if (!Fighter_BotShipFree(cand, n)
-				|| (team == TEAM_RED || team == TEAM_BLUE) && cand->s.teamowner != team)
+				// (2026-12-14: his team only in team games - a mission's bot is on NPCTEAM_PLAYER = TEAM_BLUE)
+				|| level.gametype >= GT_TEAM && (team == TEAM_RED || team == TEAM_BLUE) && cand->s.teamowner != team)
 			{
 				continue;
 			}
