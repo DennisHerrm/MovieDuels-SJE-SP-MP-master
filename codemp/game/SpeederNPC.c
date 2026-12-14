@@ -397,9 +397,10 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	{
 		if ((parent_ps->electrifyTime > curTime) ||
 			(p_veh->m_pPilot->playerState &&
+				// fists or a saber, on or off, as SP (old MP: only an unlit saber - alt attack threw a lit one, but no
+				// saber is thrown from a vehicle any more; the team, 2026-12-13, t2_trip)
 				(p_veh->m_pPilot->playerState->weapon == WP_MELEE ||
-					(p_veh->m_pPilot->playerState->weapon == WP_SABER &&
-						BG_SabersOff(p_veh->m_pPilot->playerState)))))
+					p_veh->m_pPilot->playerState->weapon == WP_SABER)))
 		{
 			if (curTime - p_veh->m_iTurboTime > p_veh->m_pVehicleInfo->turboRecharge)
 			{

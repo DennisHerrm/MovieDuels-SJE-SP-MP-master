@@ -7509,6 +7509,14 @@ static qboolean PM_LedgeSideToClimb(const playerState_t* ps, const vec3_t fwd, c
 	return qfalse;
 }
 
+// (2026-12-14) block lets go of a ledge only when pressed while hanging. Held since before the grab - the sprint key
+// is the block key, held through the jump - it did not hold on: he let go at once and grabbed again, every frame.
+// (PMF_BLOCK_HELD is still the last move's button here: Pmove_Internal sets it after the move.)
+static qboolean PM_LedgeBlockPressed(const playerState_t* ps, const usercmd_t* ucmd)
+{
+	return ucmd->buttons & BUTTON_BLOCK && !(ps->pm_flags & PMF_BLOCK_HELD) ? qtrue : qfalse;
+}
+
 // hanging, shimmying and pulling up (modern ledge grab)
 static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 {
@@ -7602,8 +7610,9 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 		}
 		if (!found
 			|| ps->clientNum >= MAX_CLIENTS
-			|| ucmd->buttons & (BUTTON_FORCEPOWER | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP | BUTTON_BLOCK
-				| BUTTON_KICK | BUTTON_DASH))
+			|| ucmd->buttons & (BUTTON_FORCEPOWER | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP
+				| BUTTON_KICK | BUTTON_DASH)
+			|| PM_LedgeBlockPressed(ps, ucmd))
 		{
 			// lost the ledge, or a force power / block / kick / dash: let go
 			PM_LedgeLetGoModern(ps);
@@ -7762,7 +7771,7 @@ static void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH)
 			{
@@ -7836,7 +7845,7 @@ static void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH)
 			{
@@ -8329,7 +8338,8 @@ static qboolean pm_check_jump(void)
 		return qfalse;
 	}
 
-	if (pm->ps->weapon == WP_SABER)
+	// (2026-12-14) the character's saber forbids flips whatever he holds, as SP (PM_CheckJump reads saber[0/1].saberFlags
+	// without a weapon check): Vader flipped with his fists
 	{
 		if (saber1
 			&& saber1->saberFlags & SFL_NO_FLIPS)
@@ -8832,7 +8842,7 @@ static qboolean pm_check_jump(void)
 		qboolean allowWallFlips = qtrue;
 		qboolean allowWallGrabs = qtrue;
 
-		if (pm->ps->weapon == WP_SABER)
+		// (2026-12-14) the character's saber forbids these whatever he holds, as SP
 		{
 			if (saber1
 				&& saber1
@@ -9761,7 +9771,23 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	return qtrue;
 }
 
+// the hang spot holds the ledge: from there, facing the wall, the search the hang makes every move
+// (PM_LedgeMoveModern, once the body is there) finds a ledge again. (2026-12-14, kejim_post: a wall with a trim
+// 8 under its top and 8 out - the grab found the wall below the trim, the hang found the trim, which is no
+// ledge, and let go 0.2 s after the grab started)
+static qboolean PM_LedgeHeldAt(const vec3_t hang, const ledgeSpot_t* ls)
+{
+	const float vert = PM_LedgeHangHeight();
+	vec3_t toWall = { 0 };
+	ledgeSpot_t held;
+
+	VectorScale(ls->normal, -1.0f, toWall);
+	return PM_LedgeFind(hang, toWall, vert - 12.0f, vert + 12.0f, &held);
+}
+
 // modern ledge grab: grab the ledge the player is going at (see PM_LedgeMoveModern)
+static void PM_RemoveSprintFlag(qboolean removeFlag);
+
 static void PM_CheckGrabModern(void)
 {
 	vec3_t fwdAngles = { 0 }, fwd = { 0 }, right = { 0 }, dirs[2] = { { 0 } }, hang = { 0 };
@@ -9818,11 +9844,13 @@ static void PM_CheckGrabModern(void)
 	}
 	if (i < numDirs)
 	{
-		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
+		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there, and the hang there
+		// holds the ledge
 		PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 		PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
 		if (tr.fraction < 1.0f || tr.startsolid
-			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal)))
+			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal))
+			|| !PM_LedgeHeldAt(hang, &ls))
 		{
 			i = numDirs;
 		}
@@ -9840,6 +9868,7 @@ static void PM_CheckGrabModern(void)
 	PM_LedgeHandsFree();
 	// no snap and no turn here: PM_LedgeMoveModern takes him to the hang spot, facing the wall
 	VectorClear(pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	PM_GrabWallForJump(grabAnim);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 }
@@ -9887,9 +9916,10 @@ static void PM_CheckGrab(void)
 		return;
 	}
 
+	// (2026-12-14, as SP) no sprint check here any more: the sprint flag stays on through the whole jump, so a jump out
+	// of a sprint never grabbed a ledge. The grab ends the sprint. An overheated blaster still may not grab.
 	if (is_holding_block_button ||
-		pm->ps->PlayerEffectFlags & 1 << PEF_SPRINTING ||
-		pm->ps->BlasterAttackChainCount >= BLASTERMISHAPLEVEL_TWELVE) // as SP: running with a gun (weapon sprint) may grab a ledge, an overheated blaster may not
+		pm->ps->BlasterAttackChainCount >= BLASTERMISHAPLEVEL_TWELVE)
 	{
 		return;
 	}
@@ -10031,6 +10061,7 @@ static void PM_CheckGrab(void)
 	}
 	VectorCopy(trace.endpos, pm->ps->origin);
 	VectorCopy(vec3_origin, pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	PM_GrabWallForJump(BOTH_LEDGE_GRAB);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 }
@@ -12310,7 +12341,7 @@ static int pm_try_roll(void)
 		return 0;
 	}
 
-	if (pm->ps->weapon == WP_SABER)
+	// (2026-12-14) the character's saber forbids rolls whatever he holds, as SP (PM_TryRoll): Vader rolled with his fists
 	{
 		const saberInfo_t* saber = BG_MySaber(pm->ps->clientNum, 0);
 		if (saber
@@ -13168,6 +13199,20 @@ qboolean PM_KnockDownAnimExtended(int anim);
 #ifdef _GAME
 extern void NPC_RemoveBody(gentity_t* self);
 extern qboolean FlyingCreature(const gentity_t* ent);
+
+// (2026-12-14) not a fall to death: an NPC on a vehicle (it carries him) or a fighter (it flies). A TIE let go from
+// its rack on siege_destroyer2 drops about 1800 units: its pilot was taken for one falling into a pit, and
+// PM_FallToDeath stopped his thinking for good, so the Empire's AI ships flew on straight and never fought. (A ridden
+// animal still throws its riders off over a pit, as before.)
+static qboolean PM_NPCNoFallDeath(const gentity_t* self)
+{
+	if (self->client->NPC_class == CLASS_VEHICLE)
+	{
+		return self->m_pVehicle && self->m_pVehicle->m_pVehicleInfo
+			&& self->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER ? qtrue : qfalse;
+	}
+	return self->client->ps.m_iVehicleNum ? qtrue : qfalse;
+}
 #endif
 
 static void PM_GroundTraceMissed(void)
@@ -13253,7 +13298,8 @@ static void PM_GroundTraceMissed(void)
 	else if (pm->ps->clientNum >= MAX_CLIENTS
 		&& g_entities[pm->ps->clientNum].NPC
 		&& g_entities[pm->ps->clientNum].client
-		&& g_entities[pm->ps->clientNum].client->NPC_class != CLASS_DESANN) //desann never falls to his death
+		&& g_entities[pm->ps->clientNum].client->NPC_class != CLASS_DESANN //desann never falls to his death
+		&& !PM_NPCNoFallDeath(&g_entities[pm->ps->clientNum])) // (2026-12-14) nor one on a vehicle, nor a fighter
 	{
 		gentity_t* self = &g_entities[pm->ps->clientNum];
 		if (pm->ps->groundEntityNum == ENTITYNUM_NONE)
@@ -16931,7 +16977,9 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 		if ((qfalse) ||
 			(PM_MoveIsNPC()))
 		{// in camera or npc
-			return BOTH_WALK1;
+			// (2026-12-14) as SP PM_GetWalkWithSaberOnAnim: an NPC with one saber walks with BOTH_WALK2 in
+			// realistic blocking, else with BOTH_WALK1_MDA. BOTH_WALK1 (the unarmed walk) was played here
+			return realisticBlocking ? BOTH_WALK2 : BOTH_WALK1_MDA;
 		}
 		else
 		{

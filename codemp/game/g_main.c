@@ -73,6 +73,7 @@ extern qboolean G_ThingRun(gentity_t* ent);
 extern void G_CivilianThink(void);
 extern void G_CivilianReset(void);
 void G_RunFrame(int levelTime);
+extern void G_NPCWorldEffects(gentity_t* ent); // (2026-12-14) drowning, lava / slime for NPCs (g_active.c)
 void G_ShutdownGame(int restart);
 void CheckExitRules(void);
 void G_ROFF_NotetrackCallback(gentity_t* cent, const char* notetrack);
@@ -98,6 +99,7 @@ extern void G_CheckSpecialPersistentEvents(gentity_t* ent);
 extern qboolean PM_RestAnim(const int anim);
 extern qboolean PM_CrouchAnim(const int anim);
 extern void WP_BlockPointsUpdate(const gentity_t* self);
+extern void WP_NPCBlockPointsRegen(const gentity_t* ent);
 
 /*
 ================
@@ -5370,13 +5372,12 @@ void G_RunFrame(const int levelTime)
 			WP_SaberPositionUpdate(ent, &ent->client->pers.cmd);
 			wp_saber_start_missile_block_check(ent, &ent->client->pers.cmd);
 
-			if (ent->client->ps.fd.blockPoints < BLOCK_POINTS_MAX)
-			{
-				WP_BlockPointsUpdate(ent);
-			}
+			// an NPC's block points come back as SP's: one every 2 seconds (it ran the player's 10 a second, 2026-12-14)
+			WP_NPCBlockPointsRegen(ent);
 
-			// acid rain / lava weather damage (players get it in P_WorldEffects, NPCs don't run that)
+			// acid rain / lava weather damage (players get it in P_WorldEffects, NPCs only its water part)
 			G_WeatherDamageCheck(ent);
+			G_NPCWorldEffects(ent); // (2026-12-14) as SP: an NPC drowns in deep water (it never did in MP)
 		}
 
 		G_RunThink(ent);

@@ -416,6 +416,8 @@ static void CG_ForceDeadlySightDown_f(void) { CG_ForceBind_Down(FP_DEADLYSIGHT);
 static void CG_ForceBlastDown_f(void) { CG_ForceBind_Down(FP_BLAST); }
 static void CG_ForceStrikeDown_f(void) { CG_ForceBind_Down(FP_LIGHTNING_STRIKE); }
 
+extern void CG_VehicleCam_f(void); // (2026-12-14) cg_view.c
+
 static consoleCommand_t commands[] = {
 	{ "missionobjectives", CG_MissionObjectives_f },
 	{ "datapad", CG_MissionObjectives_f }, // SP's datapad key (TAB in the SP configs; controls menu "Datapad"): the objective list (2026-12-12)
@@ -465,6 +467,7 @@ static consoleCommand_t commands[] = {
 	{ "testgun", CG_TestGun_f },
 	{ "testmodel", CG_TestModel_f },
 	{ "trueview_save", CG_TrueViewSave_f }, // saves the player's model with cg_trueeyeposition in trueview.cfg
+	{ "vehcam", CG_VehicleCam_f }, // (2026-12-14) the vehicle camera's distance: normal, far, very far, close
 	{ "viewpos", CG_Viewpos_f },
 	{ "weapnext", CG_NextWeapon_f },
 	{ "weapon", CG_Weapon_f },

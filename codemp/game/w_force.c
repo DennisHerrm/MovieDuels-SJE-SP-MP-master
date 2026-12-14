@@ -1889,7 +1889,16 @@ void ForceHeal(gentity_t* self)
 		}
 	}
 
-	if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2)
+	if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2
+		&& (self->client->NPC_class == CLASS_VADER || self->client->NPC_class == CLASS_DESANN
+			|| self->s.eType != ET_NPC && (self->client->pers.botclass == BCLASS_VADER || self->client->pers.botclass == BCLASS_DESANN)))
+	{
+		// (2026-12-14) Vader and Desann don't meditate: SP's quick gesture (ForceHeal: BOTH_FORCEHEAL_QUICK, torso only)
+		G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_FORCEHEAL_QUICK, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+		self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
+		self->client->ps.saberBlocked = BLOCKED_NONE;
+	}
+	else if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2)
 	{
 		G_SetAnim(self, &self->client->pers.cmd, SETANIM_BOTH, BOTH_FORCEHEAL_START, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 		self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
@@ -9548,6 +9557,14 @@ static void SJE_FireForceProjectile(gentity_t* self, const qboolean blast)
 
 	missile->classname = "rocket_proj";
 	missile->s.weapon = blast ? WP_REPEATER : WP_CONCUSSION;
+	if (!blast)
+	{
+		// (2026-12-14) Force Destruction's missile carries SP's force projectile flag (wp_saber.cpp
+		// ForceDestruction): the clients draw its own shot and impact by it (cg_ents.c, cg_missile_hit_wall), not a
+		// concussion shot's - whose impact wants a smoke effect missing in the assets ("invalid effect ID 0", 5 a
+		// cast) - and the Jedi treat it as SP's do (w_saber.c). Blast stays without: MP draws it as a repeater shot
+		missile->s.powerups |= 1 << PW_FORCE_PROJECTILE;
+	}
 	missile->mass = blast ? 20 : 10;
 	if (blast)
 	{
@@ -12948,6 +12965,46 @@ void WP_BlockPointsUpdate(const gentity_t* self)
 	}
 }
 
+// an NPC's block points come back as SP's (g_active.cpp ClientTimerActions, SJE mode 2, 2026-12-14): one point every
+// 2 seconds, not while staggered, in a slow bounce, knocked down, in a broken parry or just after a bolt block; full at
+// once with the script's endless block points. MP ran the player's regeneration (10 a second) for NPCs.
+extern qboolean BG_InSlowBounce(const playerState_t* ps);
+extern qboolean PM_SaberInMassiveBounce(int anim);
+void WP_NPCBlockPointsRegen(const gentity_t* ent)
+{
+	static int next_point[MAX_GENTITIES];
+	gclient_t* client = ent->client;
+	const int n = ent->s.number;
+
+	if (!client || n < 0 || n >= MAX_GENTITIES || client->ps.fd.blockPoints >= BLOCK_POINTS_MAX)
+	{
+		return;
+	}
+	if (ent->flags & FL_BLOCKPOINTMODE)
+	{
+		client->ps.fd.blockPoints = BLOCK_POINTS_MAX;
+		return;
+	}
+	if (next_point[n] - level.time > 2000)
+	{
+		// a time left over from an earlier map (level.time restarted)
+		next_point[n] = 0;
+	}
+	if (level.time < next_point[n])
+	{
+		return;
+	}
+	next_point[n] = level.time + 2000;
+
+	if (!PM_SaberInMassiveBounce(client->ps.torsoAnim)
+		&& !BG_InSlowBounce(&client->ps)
+		&& !PM_InKnockDown(&client->ps)
+		&& !PM_SaberInBrokenParry(client->ps.saberMove)
+		&& client->ps.saberBlockingTime < level.time)
+	{
+		client->ps.fd.blockPoints++;
+	}
+}
 qboolean Jedi_DrainReaction(gentity_t* self)
 {
 	if (self->health > 0 && !PM_InKnockDown(&self->client->ps)

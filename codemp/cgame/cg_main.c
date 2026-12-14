@@ -1693,9 +1693,11 @@ static void CG_RegisterGraphics(void)
 	cgs.effects.mSaberBodyHit = trap->FX_RegisterEffect("saber/saber_bodyhit.efx");
 	cgs.effects.mSaberlimb_Bolton = trap->FX_RegisterEffect("saber/limb_bolton.efx");
 
-	cgs.effects.mSaberBloodSparks = trap->FX_RegisterEffect("saber/blood_sparks_mp.efx");
-	cgs.effects.mSaberBloodSparksSmall = trap->FX_RegisterEffect("saber/blood_sparks_25_mp.efx");
-	cgs.effects.mSaberBloodSparksMid = trap->FX_RegisterEffect("saber/blood_sparks_50_mp.efx");
+	// a blade hitting a body: SP's effects (wp_saber.cpp hit_blood_sparks*; 2026-12-14, the team: MP played Raven's
+	// MP effect saber/blood_sparks_mp, a bright yellow flare)
+	cgs.effects.mSaberBloodSparks = trap->FX_RegisterEffect("sparks/blood_sparks.efx");
+	cgs.effects.mSaberBloodSparksMD = trap->FX_RegisterEffect("sparks/blood_sparks_MD.efx");
+	cgs.effects.mSaberBloodSparksAMD = trap->FX_RegisterEffect("sparks/blood_sparks_AMD.efx");
 
 	cgs.effects.mSpawn = trap->FX_RegisterEffect("mp/spawn.efx");
 	cgs.effects.mJediSpawn = trap->FX_RegisterEffect("mp/jedispawn.efx");
@@ -1704,12 +1706,13 @@ static void CG_RegisterGraphics(void)
 	cgs.effects.mBlasterSmoke = trap->FX_RegisterEffect("blaster/smoke_bolton");
 	cgs.effects.mForceConfustionOld = trap->FX_RegisterEffect("force/confusion_old.efx");
 	cgs.effects.mSaberFriction = trap->FX_RegisterEffect("saber/saber_friction.efx");
-	cgs.effects.mSaberLock = trap->FX_RegisterEffect("saber/saber_lock2.efx");
+	cgs.effects.mSaberLock = trap->FX_RegisterEffect("saber/saber_lock.efx"); // as SP (was saber_lock2)
 	cgs.effects.ForceConfustionNew = trap->FX_RegisterEffect("force/confusion.efx");
 
 	cgs.effects.forceLightning = trap->FX_RegisterEffect("effects/force/lightning.efx");
 	cgs.effects.forceLightningWide = trap->FX_RegisterEffect("effects/force/lightningwide.efx");
 	cgs.effects.forceLightningWide_md = trap->FX_RegisterEffect("effects/force/lightningwide_md.efx");
+	cgs.effects.forceLightning_md = trap->FX_RegisterEffect("effects/force/lightning_md.efx");
 	cgs.effects.forceDrain = trap->FX_RegisterEffect("effects/mp/drain.efx");
 	cgs.effects.forceDrainWide = trap->FX_RegisterEffect("effects/mp/drainwide.efx");
 	cgs.effects.forceDrained = trap->FX_RegisterEffect("effects/mp/drainhit.efx");

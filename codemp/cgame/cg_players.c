@@ -8752,45 +8752,29 @@ static void CG_ForcePushBodyBlur(centity_t* cent)
 	}
 }
 
-static void CG_ForceGripEffect(vec3_t org)
+// SP's force blur (cg_players.cpp CG_ForcePushBlur with dark side, CG_ForceDeadlySightBlur, CG_GraspBlur): two
+// forcePush sprites going apart, dark red or blue. Here for grip, deadly sight and grasp (2026-12-14, the team:
+// "all effects as in SP"; MP drew its own bright red one and a red saber glow at the gripping hand)
+static void CG_ForceBlurSP(const vec3_t org, const qboolean dark)
 {
-	const float wv = sin(cg.time * 0.004f) * 0.08f + 0.1f;
-
-	localEntity_t* ex = CG_AllocLocalEntity();
-	ex->leType = LE_PUFF;
-	ex->refEntity.reType = RT_SPRITE;
-	ex->radius = 2.0f;
-	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 120;
-	VectorCopy(org, ex->pos.trBase);
-	ex->pos.trTime = cg.time;
-	ex->pos.trType = TR_LINEAR;
-	VectorScale(cg.refdef.viewaxis[1], 55, ex->pos.trDelta);
-
-	ex->color[0] = 200 + wv * 255;
-	if (ex->color[0] > 255)
+	for (int k = 0; k < 2; k++)
 	{
-		ex->color[0] = 255;
+		localEntity_t* ex = CG_AllocLocalEntity();
+		ex->leType = LE_PUFF;
+		ex->refEntity.reType = RT_SPRITE;
+		ex->refEntity.rotation = k ? 180.0f : 0.0f;
+		ex->radius = 2.0f;
+		ex->startTime = cg.time;
+		ex->endTime = ex->startTime + 120;
+		VectorCopy(org, ex->pos.trBase);
+		ex->pos.trTime = cg.time;
+		ex->pos.trType = TR_LINEAR;
+		VectorScale(cg.refdef.viewaxis[1], k ? -55 : 55, ex->pos.trDelta);
+		ex->color[0] = dark ? 60 : 24;
+		ex->color[1] = dark ? 8 : 32;
+		ex->color[2] = dark ? 8 : 40;
+		ex->refEntity.customShader = trap->R_RegisterShader("gfx/effects/forcePush");
 	}
-	ex->color[1] = 0;
-	ex->color[2] = 0;
-	ex->refEntity.customShader = trap->R_RegisterShader("gfx/effects/forcePush");
-
-	ex = CG_AllocLocalEntity();
-	ex->leType = LE_PUFF;
-	ex->refEntity.reType = RT_SPRITE;
-	ex->refEntity.rotation = 180.0f;
-	ex->radius = 2.0f;
-	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 120;
-	VectorCopy(org, ex->pos.trBase);
-	ex->pos.trTime = cg.time;
-	ex->pos.trType = TR_LINEAR;
-	VectorScale(cg.refdef.viewaxis[1], -55, ex->pos.trDelta);
-	ex->color[0] = 255;
-	ex->color[1] = 255;
-	ex->color[2] = 255;
-	ex->refEntity.customShader = cgs.media.redSaberGlowShader;
 }
 
 /*
@@ -16209,7 +16193,7 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 							// Blood sparks + hit sound
 							if (client && client->infoValid)
 							{
-								trap->FX_PlayEffectID(cgs.effects.mSaberBloodSparksMid,
+								trap->FX_PlayEffectID(CG_SaberBloodEffectForMode(),
 									trace.endpos,
 									trace.plane.normal,
 									-1, -1, qfalse);
@@ -16239,7 +16223,7 @@ static void CG_SaberCompWork(vec3_t start, vec3_t end, centity_t* owner,
 	// Apply hit effects (sparks, body hit, etc.)
 	if (doEffect)
 	{
-		int hitPersonFX = cgs.effects.mSaberBloodSparksSmall;
+		int hitPersonFX = CG_SaberBloodEffectForMode();
 		int hitOtherFX = cgs.effects.mSaberBodyHit;
 
 		// Resolve client info
@@ -21571,6 +21555,50 @@ static void CG_ScepterUpdate(centity_t* cent, const clientInfo_t* ci)
 	}
 }
 
+// (2026-12-14) As SP, a rider has no second saber: SP adds none while he rides (wp_saber.cpp WP_SaberAddG2SaberModels)
+// and takes the weapon models off when he gets on (g_vehicles.cpp Board). The swoop / tauntaun saber anims (the swing to
+// the left, BOTH_VS_ATL_S / BOTH_VT_ATL_S, the *_SL poses) move the *r_hand tag (rhang_tag_bone) into his left hand -
+// SP's toss of the saber to the left hand -, where the second saber already is: both sabers were in his left hand. The
+// second saber's hilt goes out of ghoul2 slot 2 while he rides and back in when he is off; its blades are not drawn
+// then (CG_Player's saber loop) and do no damage (w_saber.c)
+static void* cg_riderSaberOwner[MAX_GENTITIES]; // the model instance whose second saber hilt is out (a rider)
+
+static void CG_RiderSecondSaber(centity_t* cent, const clientInfo_t* ci)
+{
+	const int num = cent->currentState.number;
+
+	if (!cent->ghoul2 || !ci || num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	if (cg_riderSaberOwner[num] != cent->ghoul2)
+	{
+		cg_riderSaberOwner[num] = NULL; // (a new model instance: its weapon models are the weapon code's)
+	}
+	if (cent->currentState.weapon != WP_SABER || !ci->saber[1].model[0] || !ci->ghoul2Weapons[1]
+		|| cent->currentState.eFlags & EF_DEAD)
+	{
+		cg_riderSaberOwner[num] = NULL; // (a weapon change puts the models in itself: CG_CopyG2WeaponInstance)
+		return;
+	}
+	if (cent->currentState.m_iVehicleNum)
+	{
+		if (trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2))
+		{
+			trap->G2API_RemoveGhoul2Model(&cent->ghoul2, 2);
+		}
+		cg_riderSaberOwner[num] = cent->ghoul2;
+	}
+	else if (cg_riderSaberOwner[num])
+	{
+		if (!trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2))
+		{
+			trap->G2API_CopySpecificGhoul2Model(ci->ghoul2Weapons[1], 0, cent->ghoul2, 2);
+		}
+		cg_riderSaberOwner[num] = NULL;
+	}
+}
+
 static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 {
 	//renders holstered weapons on players.
@@ -25976,6 +26004,7 @@ void CG_Player(centity_t* cent)
 	CG_SaberBlasterChargeGlow(cent); // the charged shot's glow (2026-10-31)
 	CG_ScepterUpdate(cent, ci); // Ragnos' scepter in the left hand (EF2_SCEPTER, 2026-10-23)
 	CG_HandModelUpdate(cent, ci); // a script's model in an NPC's hand (SET_ADDLHANDBOLT_MODEL, 2026-11-19)
+	CG_RiderSecondSaber(cent, ci); // as SP: no second saber on a vehicle (2026-12-14)
 
 	if (cent->saberWasInFlight && g2_has_weapon && cent->ghoul2weapon == CG_G2WeaponInstance(cent, WP_SABER))
 	{
@@ -26657,40 +26686,36 @@ SkipTrueView:
 
 		CG_LightningScorch(cent, ef_org_l, cent->currentState.activeForcePass); // scorch marks (DH 2026-11-02)
 
-		if (cent->currentState.activeForcePass > FORCE_LEVEL_2)
+		// as SP (cg_players.cpp): above level 2 the arc from the left hand, and from the right one too in the
+		// two-handed anims; below it the line from the left hand only; the _md effects in combat mode 2.
+		// (2026-12-14, the team: "all effects as in SP" - MP took the _md arc for every two-handed lightning and
+		// the plain arc else, and a line from both hands)
 		{
-			//arc
-			if (BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING
+			const int lightning_anim = BG_UnstyleAnim(cent->currentState.torsoAnim);
+			const qboolean two_handed = lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING
 				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
 				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_START
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE)
+				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_START
+				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
+				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE ? qtrue : qfalse;
+			const qboolean md_fx = cg_SerenityJediEngineMode.integer == 2 ? qtrue : qfalse;
+
+			if (cent->currentState.activeForcePass > FORCE_LEVEL_2)
 			{
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightningWide_md, ef_org_r, axis, -1, -1, -1, -1);
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightningWide_md, ef_org_l, axis, -1, -1, -1, -1);
+				//arc
+				const fxHandle_t arc_fx = md_fx ? cgs.effects.forceLightningWide_md : cgs.effects.forceLightningWide;
+
+				trap->FX_PlayEntityEffectID(arc_fx, ef_org_l, axis, -1, -1, -1, -1);
+				if (two_handed)
+				{
+					trap->FX_PlayEntityEffectID(arc_fx, ef_org_r, axis, -1, -1, -1, -1);
+				}
 			}
 			else
 			{
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightningWide, ef_org_l, axis, -1, -1, -1, -1);
-			}
-		}
-		else
-		{
-			//arc
-			if (BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING
-				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_START
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-				|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE)
-			{
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightning, ef_org_r, axis, -1, -1, -1, -1);
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightning, ef_org_l, axis, -1, -1, -1, -1);
-			}
-			else
-			{
-				trap->FX_PlayEntityEffectID(cgs.effects.forceLightning, ef_org_l, axis, -1, -1, -1, -1);
+				//line
+				trap->FX_PlayEntityEffectID(md_fx ? cgs.effects.forceLightning_md : cgs.effects.forceLightning,
+					ef_org_l, axis, -1, -1, -1, -1);
 			}
 		}
 	}
@@ -26839,7 +26864,7 @@ SkipTrueView:
 			VectorCopy(ef_org, orig_bolt);
 			BG_GiveMeVectorFromMatrix(&l_hand_matrix, NEGATIVE_Y, bolt_dir);
 
-			CG_ForceGripEffect(ef_org);
+			CG_ForceBlurSP(ef_org, qtrue); // as SP: the gripping hand's dark red blur
 		}
 		else if (!(cent->currentState.forcePowersActive & 1 << FP_GRIP))
 		{
@@ -26851,6 +26876,75 @@ SkipTrueView:
 	{
 		//reset the counter for keeping track of push refraction effect state
 		cent->bodyFadeTime = 0;
+	}
+
+	// as SP (cg_players.cpp; not with cg_outcastpusheffect 2): the one held by grip or grasp (the choke anims) and the
+	// user of Deadly Sight get the dark red blur at the head, the hand that holds with Grasp the blue one; with the JKO
+	// setting (cg_outcastpusheffect 1, the default) the one choking also gets SP's force/grip_neck on the neck, every
+	// 300 ms as SP's choke ticks play it (wp_saber.cpp). MP had none of these (2026-12-14, the team: "all effects as
+	// in SP"). Not in one's own first person view, as the gripping hand above.
+	if (cg_outcastpusheffect.integer != 2 && cent->ghoul2 && !(cent->currentState.eFlags & EF_DEAD)
+		&& (cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum))
+	{
+		const int sp_fx_torso = BG_UnstyleAnim(cent->currentState.torsoAnim);
+		const qboolean choking = sp_fx_torso == BOTH_CHOKE1 || sp_fx_torso == BOTH_CHOKE3 || sp_fx_torso == BOTH_CHOKE4
+			? qtrue : qfalse;
+
+		if ((choking || cent->currentState.forcePowersActive & 1 << FP_DEADLYSIGHT) && ci->bolt_head >= 0)
+		{
+			mdxaBone_t head_matrix = { 0 };
+			vec3_t head_org = { 0 };
+
+			trap->G2API_GetBoltMatrix(cent->ghoul2, 0, ci->bolt_head, &head_matrix, cent->turAngles, cent->lerpOrigin,
+				cg.time, cgs.game_models, cent->modelScale);
+			head_org[0] = head_matrix.matrix[0][3];
+			head_org[1] = head_matrix.matrix[1][3];
+			head_org[2] = head_matrix.matrix[2][3];
+			CG_ForceBlurSP(head_org, qtrue);
+		}
+
+		if (choking && cg_outcastpusheffect.integer != 0)
+		{
+			static int s_gripNeckTime[MAX_GENTITIES];
+			static int s_gripNeckFx;
+			const int neck_num = cent->currentState.number;
+
+			if (!s_gripNeckFx)
+			{
+				s_gripNeckFx = trap->FX_RegisterEffect("force/grip_neck");
+			}
+			if (s_gripNeckTime[neck_num] > cg.time + 1000)
+			{
+				// cg.time restarted (new map)
+				s_gripNeckTime[neck_num] = 0;
+			}
+			if (s_gripNeckFx && cg.time >= s_gripNeckTime[neck_num])
+			{
+				const int neck_bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "cervical");
+
+				s_gripNeckTime[neck_num] = cg.time + 300;
+				if (neck_bolt >= 0)
+				{
+					trap->FX_PlayBoltedEffectID(s_gripNeckFx, cent->lerpOrigin, cent->ghoul2, neck_bolt, neck_num, 0, 0, qtrue);
+				}
+			}
+		}
+
+		if (cent->currentState.forcePowersActive & 1 << FP_GRASP)
+		{
+			vec3_t grasp_org = { 0 };
+
+			if (!got_l_hand_matrix)
+			{
+				trap->G2API_GetBoltMatrix(cent->ghoul2, 0, ci->bolt_lhand, &l_hand_matrix, cent->turAngles,
+					cent->lerpOrigin, cg.time, cgs.game_models, cent->modelScale);
+				got_l_hand_matrix = qtrue;
+			}
+			grasp_org[0] = l_hand_matrix.matrix[0][3];
+			grasp_org[1] = l_hand_matrix.matrix[1][3];
+			grasp_org[2] = l_hand_matrix.matrix[2][3];
+			CG_ForceBlurSP(grasp_org, qfalse);
+		}
 	}
 
 	if (cent->currentState.powerups & (1 << PW_SPHERESHIELDED))
@@ -27810,6 +27904,10 @@ stillDoSaber:
 			if (!ci->saber[l].model[0])
 			{
 				break;
+			}
+			if (l > 0 && cent->currentState.m_iVehicleNum)
+			{
+				break; // (2026-12-14) as SP: a rider has no second saber (CG_RiderSecondSaber)
 			}
 
 			if (cent->currentState.eFlags2 & EF2_HELD_BY_MONSTER)

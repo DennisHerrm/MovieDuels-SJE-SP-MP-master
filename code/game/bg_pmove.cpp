@@ -37832,6 +37832,14 @@ static qboolean PM_LedgeSideToClimb(const playerState_t* ps, const vec3_t fwd, c
 	return qfalse;
 }
 
+// (2026-12-14) block lets go of a ledge only when pressed while hanging. Held since before the grab - the sprint key
+// is the block key, held through the jump - it did not hold on: he let go at once and grabbed again, every frame.
+// (PMF_BLOCK_HELD is still the last move's button here: Pmove_Internal sets it after the move.)
+static qboolean PM_LedgeBlockPressed(const playerState_t* ps, const usercmd_t* ucmd)
+{
+	return ucmd->buttons & BUTTON_BLOCK && !(ps->pm_flags & PMF_BLOCK_HELD) ? qtrue : qfalse;
+}
+
 // hanging, shimmying and pulling up (modern ledge grab)
 static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 {
@@ -37930,7 +37938,8 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 		}
 		if (!found
 			|| ucmd->buttons & (BUTTON_USE_FORCE | BUTTON_FORCE_LIGHTNING | BUTTON_LIGHTNING_STRIKE | BUTTON_PROJECTION
-				| BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP | BUTTON_BLOCK | BUTTON_KICK | BUTTON_DASH)
+				| BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP | BUTTON_KICK | BUTTON_DASH)
+			|| PM_LedgeBlockPressed(ps, ucmd)
 			|| pm->gent && pm->gent->painDebounceTime > level.time
 			|| ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer())
 		{
@@ -38148,6 +38157,20 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	return qtrue;
 }
 
+// the hang spot holds the ledge: from there, facing the wall, the search the hang makes every move
+// (PM_LedgeMoveModern, once the body is there) finds a ledge again. (2026-12-14, kejim_post: a wall with a trim
+// 8 under its top and 8 out - the grab found the wall below the trim, the hang found the trim, which is no
+// ledge, and let go 0.2 s after the grab started)
+static qboolean PM_LedgeHeldAt(const vec3_t hang, const ledgeSpot_t* ls)
+{
+	const float vert = PM_LedgeHangHeight();
+	vec3_t to_wall = {};
+	ledgeSpot_t held;
+
+	VectorScale(ls->normal, -1.0f, to_wall);
+	return PM_LedgeFind(hang, to_wall, vert - 12.0f, vert + 12.0f, &held);
+}
+
 // modern ledge grab: grab the ledge the player is going at (see PM_LedgeMoveModern)
 static void PM_CheckGrabModern()
 {
@@ -38205,11 +38228,13 @@ static void PM_CheckGrabModern()
 	}
 	if (i < num_dirs)
 	{
-		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
+		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there, and the hang there
+		// holds the ledge
 		PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 		PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
 		if (tr.fraction < 1.0f || tr.startsolid
-			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal)))
+			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal))
+			|| !PM_LedgeHeldAt(hang, &ls))
 		{
 			i = num_dirs;
 		}
@@ -38227,6 +38252,7 @@ static void PM_CheckGrabModern()
 	PM_LedgeHandsFree();
 	// no snap and no turn here: PM_LedgeMoveModern takes him to the hang spot, facing the wall
 	VectorClear(pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	PM_GrabWallForJump(grab_anim);
 	pm->ps->weaponTime = pm->ps->legsAnimTimer;
 }
@@ -38270,7 +38296,7 @@ void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_PROJECTION
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH
 				|| pm->gent->painDebounceTime > level.time
@@ -38393,7 +38419,7 @@ void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_PROJECTION
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH
 				|| pm->gent->painDebounceTime > level.time)
@@ -38607,8 +38633,9 @@ void PM_CheckGrab()
 		return;
 	}
 
+	// (2026-12-14) no sprint check here any more: the sprint flag stays on through the whole jump, so a jump out of a
+	// sprint never grabbed a ledge (DH: sprinting at a ledge and jumping, he doesn't grab it). The grab ends the sprint.
 	if (pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK ||
-		pm->ps->PlayerEffectFlags & 1 << PEF_SPRINTING ||
 		pm->ps->BlasterAttackChainCount >= BLASTERMISHAPLEVEL_TWELVE)
 	{
 		return;
@@ -38750,6 +38777,7 @@ void PM_CheckGrab()
 	}
 	VectorCopy(trace.endpos, pm->ps->origin);
 	VectorCopy(vec3_origin, pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 	{
 		if (PM_Animationstyletable(pm).isGalenMarek == qtrue)

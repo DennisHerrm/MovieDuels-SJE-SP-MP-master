@@ -67,6 +67,9 @@ extern int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, qboolean
 	int rSaberNum, int rBladeNum);
 extern int wp_player_must_dodge(const gentity_t* self, const gentity_t* shooter);
 extern qboolean WP_SaberBlockBolt(gentity_t* self, vec3_t hitloc, qboolean missileBlock);
+extern qboolean WP_SaberBlockBolt_MD(gentity_t* self, vec3_t hitloc, qboolean missileBlock);
+extern int WP_SaberMustDisruptorBlock(gentity_t* self, const gentity_t* atk, qboolean check_b_box_block, vec3_t point,
+	int rSaberNum, int rBladeNum);
 extern void G_MissileReflectEffect(const gentity_t* ent, vec3_t dir);
 extern void WP_ForcePowerDrain(playerState_t* ps, forcePowers_t force_power, int override_amt);
 extern void Sphereshield_Off(gentity_t* self);
@@ -1938,7 +1941,8 @@ static void WP_DisruptorMainFire(gentity_t* ent)
 		// BLOCK / DODGE logic only valid for client entities
 		if (traceEnt && traceEnt->client)
 		{
-			if (WP_SaberMustBoltBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1) &&
+			// SP's beam rule (WP_SaberMustDisruptorBlock) and pose (_MD), wp_disruptor.cpp - 2026-12-14
+			if (WP_SaberMustDisruptorBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1) &&
 				!WP_DoingForcedAnimationForForcePowers(traceEnt))
 			{
 				// players can block or dodge disruptor shots
@@ -1952,7 +1956,7 @@ static void WP_DisruptorMainFire(gentity_t* ent)
 					Com_Printf(S_COLOR_ORANGE "should be blocking now\n");
 				}
 
-				WP_SaberBlockBolt(traceEnt, tr.endpos, qtrue);
+				WP_SaberBlockBolt_MD(traceEnt, tr.endpos, qtrue);
 
 				ignore = tr.entityNum;
 				VectorCopy(tr.endpos, start);
@@ -2246,7 +2250,8 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 
 		if (traceEnt)
 		{
-			if (WP_SaberMustBoltBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1) &&
+			// SP's beam rule (WP_SaberMustDisruptorBlock) and pose (_MD), wp_disruptor.cpp - 2026-12-14
+			if (WP_SaberMustDisruptorBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1) &&
 				!WP_DoingForcedAnimationForForcePowers(traceEnt))
 			{
 				// players can block disruptor shots
@@ -2263,7 +2268,7 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 					Com_Printf(S_COLOR_ORANGE "should be blocking now\n");
 				}
 
-				WP_SaberBlockBolt(traceEnt, tr.endpos, qtrue);
+				WP_SaberBlockBolt_MD(traceEnt, tr.endpos, qtrue);
 
 				ignore = tr.entityNum;
 				VectorCopy(tr.endpos, start);
@@ -2859,34 +2864,135 @@ static void WP_StickSwing(gentity_t* ent)
 }
 
 //---------------------------------------------------------
-// the tusken rifle's shot (from SJE SP's wp_tusken.cpp)
+// the tusken rifle's shot as SP (wp_tusken.cpp, 2026-12-14): before the bolt leaves, the line ahead is traced like a
+// beam - a Jedi on it blocks it by the beam rule (WP_SaberMustDisruptorBlock, pose _MD, force cost) or dodges it, and
+// the bolt starts behind him (up to 10 of them). Then SP's spread, its overheat pose and its damage by difficulty.
+// (MP fired the bolt only; the bolt's own hit on a blade stays the bolt block of g_missile.c, as in SP)
 //---------------------------------------------------------
 #define TUSKEN_RIFLE_VEL			3000 // as SP
-#define TUSKEN_RIFLE_DAMAGE			50 // as SP for the player
-#define TUSKEN_RIFLE_NPC_DAMAGE		30 // as SP's NPCs on medium
+#define TUSKEN_RIFLE_DAMAGE_EASY	20 // as SP (weapons.h)
+#define TUSKEN_RIFLE_DAMAGE_MEDIUM	30
+#define TUSKEN_RIFLE_DAMAGE_HARD	50
+#define TUSKEN_SP_RUNNING_SPREAD	1.3f // SP's spreads (weapons.h; MP's blaster numbers differ)
+#define TUSKEN_SP_WALKING_SPREAD	1.2f
+#define TUSKEN_SP_MAIN_SPREAD		1.0f
+#define TUSKEN_SP_NPC_SPREAD		1.8f
+
+static void WP_TraceSetStart(const gentity_t* ent, vec3_t start, vec3_t mins, vec3_t maxs);
 
 static void WP_FireTuskenRifle(gentity_t* ent)
 {
-	vec3_t dir = { 0 }, angs = { 0 };
+	vec3_t start = { 0 }, dir = { 0 }, angs = { 0 };
+	trace_t tr = { 0 };
+	int ignore = ent->s.number;
+	int traces = 0;
 
-	vectoangles(forward, angs);
+	VectorCopy(muzzle, start);
+	WP_TraceSetStart(ent, start, vec3_origin, vec3_origin);
 
-	if (ent->s.eType == ET_NPC && ent->NPC && NPC_IsNotHavingEnoughForceSight(ent))
+	while (traces < 10)
 	{
-		// as SP: add some slop to the NPCs' aim (force sight 2+ gives perfect aim)
-		angs[PITCH] += Q_flrand(-1.0f, 1.0f) * BLASTER_NPC_SPREAD;
-		angs[YAW] += Q_flrand(-1.0f, 1.0f) * BLASTER_NPC_SPREAD;
+		vec3_t end = { 0 };
+		VectorMA(start, 8192.0f, forward, end);
+		//need to loop this in case we hit a Jedi who dodges the shot
+		trap->Trace(&tr, start, NULL, NULL, end, ignore, MASK_SHOT, qfalse, 0, 0);
+		if (tr.fraction >= 1.0f || tr.entityNum >= ENTITYNUM_WORLD)
+		{
+			break;
+		}
+		gentity_t* traceEnt = &g_entities[tr.entityNum];
+
+		if (traceEnt->client)
+		{
+			//players can block or dodge disruptor shots.
+			if (WP_SaberMustDisruptorBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1)
+				&& !WP_DoingForcedAnimationForForcePowers(traceEnt))
+			{
+				G_MissileReflectEffect(traceEnt, tr.plane.normal);
+				WP_ForcePowerDrain(&traceEnt->client->ps, FP_SABER_DEFENSE, WP_SaberBlockCost(traceEnt, ent, tr.endpos));
+				//force player into a projective block move.
+				WP_SaberBlockBolt_MD(traceEnt, tr.endpos, qtrue);
+
+				VectorCopy(tr.endpos, start);
+				ignore = tr.entityNum;
+				traces++;
+				continue;
+			}
+			// the dodge as MP's beam weapons do it (SP: jedi_disruptor_dodge_evasion, which checks the same in itself)
+			if (wp_player_must_dodge(traceEnt, ent) && !WP_DoingForcedAnimationForForcePowers(traceEnt))
+			{
+				WP_ForcePowerDrain(&traceEnt->client->ps, FP_SABER_DEFENSE,
+					traceEnt->r.svFlags & SVF_BOT ? FATIGUE_DODGEINGBOT : FATIGUE_DODGEING);
+				if (!(traceEnt->NPC && jedi_npc_disruptor_dodge_evasion(traceEnt, ent, tr.endpos, -1)))
+				{
+					jedi_disruptor_dodge_evasion(traceEnt, ent, tr.endpos, -1);
+				}
+				//act like we didn't even hit him
+				VectorCopy(tr.endpos, start);
+				ignore = tr.entityNum;
+				traces++;
+				continue;
+			}
+		}
+		//a Jedi is not dodging this shot
+		break;
 	}
 
+	if (ent->client->ps.BlasterAttackChainCount > BLASTERMISHAPLEVEL_FULL) // (SP's FIFTEEN)
+	{
+		G_SetAnim(ent, NULL, SETANIM_BOTH, BOTH_H1_S1_TR, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	}
+
+	vectoangles(forward, angs);
+	if (ent->client->NPC_class == CLASS_VEHICLE)
+	{
+		//no inherent aim screw up
+	}
+	else if (NPC_IsNotHavingEnoughForceSight(ent))
+	{
+		//force sight 2+ gives perfect aim
+		if (G_WeaponPlayerAim(ent))
+		{
+			if (PM_CrouchAnim(ent->client->ps.legsAnim) || ent->client->IsAiming)
+			{
+				// firing position: no spread
+			}
+			else if (PM_RunningAnim(ent->client->ps.legsAnim)
+				|| (ent->client->ps.BlasterAttackChainCount >= BLASTERMISHAPLEVEL_ELEVEN && !ent->client->IsAiming)) // (SP's FULL)
+			{
+				angs[PITCH] += Q_flrand(-1.2f, 1.2f) * TUSKEN_SP_RUNNING_SPREAD;
+				angs[YAW] += Q_flrand(-1.2f, 1.2f) * TUSKEN_SP_RUNNING_SPREAD;
+			}
+			else if (PM_WalkingAnim(ent->client->ps.legsAnim)
+				|| (ent->client->ps.BlasterAttackChainCount >= BLASTERMISHAPLEVEL_HALF && !ent->client->IsAiming))
+			{
+				angs[PITCH] += Q_flrand(-1.0f, 1.0f) * TUSKEN_SP_WALKING_SPREAD;
+				angs[YAW] += Q_flrand(-1.0f, 1.0f) * TUSKEN_SP_WALKING_SPREAD;
+			}
+			else
+			{
+				angs[PITCH] += Q_flrand(-0.5f, 0.5f) * TUSKEN_SP_MAIN_SPREAD;
+				angs[YAW] += Q_flrand(-0.5f, 0.5f) * TUSKEN_SP_MAIN_SPREAD;
+			}
+		}
+		else
+		{
+			// add some slop to the fire direction for NPCs
+			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * TUSKEN_SP_NPC_SPREAD;
+			angs[YAW] += Q_flrand(-1.0f, 1.0f) * TUSKEN_SP_NPC_SPREAD;
+		}
+	}
 	AngleVectors(angs, dir, NULL, NULL);
 
-	gentity_t* missile = CreateMissile(muzzle, dir, TUSKEN_RIFLE_VEL, 10000, ent, qtrue);
+	gentity_t* missile = CreateMissile(start, dir, TUSKEN_RIFLE_VEL, 10000, ent, qtrue);
 
 	missile->classname = "trifle_proj";
 	missile->s.weapon = WP_TUSKEN_RIFLE;
-	missile->damage = ent->s.eType == ET_NPC ? TUSKEN_RIFLE_NPC_DAMAGE : TUSKEN_RIFLE_DAMAGE;
+	// SP: a player's shot (and every shot on hard) the hard damage, else by the difficulty
+	missile->damage = ent->s.number < MAX_CLIENTS || g_npcspskill.integer == 2 ? TUSKEN_RIFLE_DAMAGE_HARD
+		: g_npcspskill.integer > 0 ? TUSKEN_RIFLE_DAMAGE_MEDIUM : TUSKEN_RIFLE_DAMAGE_EASY;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
-	missile->methodOfDeath = MOD_BLASTER;
+	missile->methodOfDeath = MOD_BLASTER; // (SP: MOD_BRYAR - MP keeps its kill message)
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 	missile->bounceCount = 8; // as SP: it doesn't bounce forever
 }
@@ -5601,7 +5707,17 @@ static void WP_FireConcussionAlt(gentity_t* ent)
 
 		if (traceEnt)
 		{
-			if (wp_player_must_dodge(traceEnt, ent) && !
+			// the concussion beam can be blocked with the saber, as SP (wp_concussion.cpp: SP's beam rule and pose; MP could
+			// only dodge it - 2026-12-14). Blocked, it doesn't hurt him and goes on
+			if (traceEnt->client && WP_SaberMustDisruptorBlock(traceEnt, ent, qfalse, tr.endpos, -1, -1)
+				&& !WP_DoingForcedAnimationForForcePowers(traceEnt))
+			{
+				G_MissileReflectEffect(traceEnt, tr.plane.normal);
+				WP_ForcePowerDrain(&traceEnt->client->ps, FP_SABER_DEFENSE, WP_SaberBlockCost(traceEnt, ent, tr.endpos));
+				//force him into a projective block move.
+				hit_dodged = WP_SaberBlockBolt_MD(traceEnt, tr.endpos, qtrue);
+			}
+			else if (wp_player_must_dodge(traceEnt, ent) && !
 				WP_DoingForcedAnimationForForcePowers(traceEnt))
 			{
 				//players can block or dodge disruptor shots.

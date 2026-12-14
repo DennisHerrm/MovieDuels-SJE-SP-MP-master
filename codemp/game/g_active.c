@@ -88,6 +88,7 @@ extern qboolean PM_SaberInTransitionAny(int move);
 extern qboolean PM_SaberInMassiveBounce(const int anim);
 extern qboolean PM_Saberinstab(int move);
 extern float manual_npc_saberblocking(const gentity_t* defender);
+extern qboolean WP_NPCCinematicNoBlock(const gentity_t* ent);
 extern float Manual_NPCKickAbsorbing(const gentity_t* defender);
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_RunningAnim(int anim);
@@ -586,7 +587,17 @@ static void P_WorldEffects(gentity_t* ent)
 					G_Damage(ent, NULL, NULL, NULL, NULL, 10 * waterlevel, 0, MOD_SLIME);
 				}
 			}
+			if (ent->s.eType == ET_NPC)
+			{	// (2026-12-14) a player's pain sets this (P_DamageFeedback), an NPC's never did: a hit every frame
+				ent->pain_debounce_time = level.time + 700;
+			}
 		}
+	}
+
+	if (ent->s.eType == ET_NPC)
+	{	// (2026-12-14) an NPC gets the water part above only (G_NPCWorldEffects); its weather damage is done in
+		// G_RunFrame, and poison, stun and space stay as they were for NPCs
+		return;
 	}
 
 	//
@@ -597,7 +608,8 @@ static void P_WorldEffects(gentity_t* ent)
 	// Poisoned?
 	if (ent->client->poisonDamage && ent->client->tempSpectate < level.time && ent->client->poisonTime < level.time)
 	{
-		ent->client->poisonDamage -= 4;
+		// in missions as SP: 2 a second, so all of the dose hurts (an interrogator's 18 did 10; the team, 2026-12-14)
+		ent->client->poisonDamage -= level.gametype == GT_SINGLE_PLAYER ? 2 : 4;
 		ent->client->poisonTime = level.time + 1000;
 		G_Damage(ent, NULL, NULL, 0, 0, 2, DAMAGE_NO_KNOCKBACK | DAMAGE_NO_ARMOR, MOD_UNKNOWN); //FIXME: MOD_POISON?
 
@@ -699,6 +711,17 @@ static void P_WorldEffects(gentity_t* ent)
 				ent->client->inSpaceSuffocation = level.time + Q_irand(1000, 2000);
 			}
 		}
+	}
+}
+
+// (2026-12-14) NPCs never come to ClientEndFrame, so in MP an NPC never ran out of air: one pushed into deep water
+// stayed alive down there (DH). As SP (its ClientThink runs P_WorldEffects for every NPC), once a frame from
+// G_RunFrame: drowning, and lava / slime they are in. Not vehicles (no breath, their own damage rules).
+void G_NPCWorldEffects(gentity_t* ent)
+{
+	if (ent->client && ent->client->NPC_class != CLASS_VEHICLE)
+	{
+		P_WorldEffects(ent);
 	}
 }
 
@@ -5070,6 +5093,17 @@ static int G_SaberLockBaseStrength(const gentity_t* ent)
 	return strength;
 }
 
+// (2026-12-14) SP's character checks (client->NPC_class) for MP: an NPC has its NPC_class, a player his class from
+// his model (pers.botclass, g_classmodels.h) - SP's player is checked by NPC_class too, MP's player has none
+static qboolean G_SprintCharacter(const gentity_t* ent, const int npcClass, const int botClass)
+{
+	if (ent->s.eType == ET_NPC || ent->NPC)
+	{
+		return ent->client->NPC_class == npcClass ? qtrue : qfalse;
+	}
+	return botClass != BCLASS_NONE && ent->client->pers.botclass == botClass ? qtrue : qfalse;
+}
+
 static void ClientThink_real(gentity_t* ent)
 {
 	if (!ent || !ent->client)
@@ -5993,15 +6027,31 @@ static void ClientThink_real(gentity_t* ent)
 				BG_SprintAnim(ent->client->ps.legsAnim) == qtrue ||
 				BG_WeaponSprintAnim(ent->client->ps.legsAnim) == qtrue))
 		{
+			// (2026-12-14) per character as SP (ClientAlterSpeed) - for players too: their character is their class
+			// (G_SprintCharacter); with the animation styles on (SP g_ActivateAnimationStyle 1) Yoda's and Vader's
+			// styles count as well
+			const qboolean sprintVader = G_SprintCharacter(ent, CLASS_VADER, BCLASS_VADER);
+			const qboolean sprintYoda = G_SprintCharacter(ent, CLASS_YODA, BCLASS_YODA);
+			const qboolean sprintDroid = G_SprintCharacter(ent, CLASS_PROTOCOL, BCLASS_PROTOCOL)
+				|| G_SprintCharacter(ent, CLASS_GONK, BCLASS_GONK);
+
 			// Saber sprint
 			if ((ent->client->ps.PlayerEffectFlags & (1 << PEF_SPRINTING)) != 0)
 			{
 				if (!(ent->r.svFlags & SVF_BOT))
 				{
-					if (client->NPC_class == CLASS_VADER) sprintMul *= 1.15f;
-					else if (client->NPC_class == CLASS_PROTOCOL) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_GONK) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_YODA) sprintMul *= 1.65f;
+					if (client->ps.animStyle > ANIMSTYLE_DEFAULT && client->ps.animStyle < ANIMSTYLE_COUNT)
+					{
+						const animFlags_t style = BG_AnimStyleFlags(client->ps.animStyle);
+
+						if (style.isYoda || sprintYoda) sprintMul *= sprintYoda ? 1.50f : 1.20f;
+						else if (style.isVader || sprintVader) sprintMul *= 1.15f;
+						else if (sprintDroid) sprintMul *= 1.10f;
+						else sprintMul *= 1.60f;
+					}
+					else if (sprintVader) sprintMul *= 1.15f;
+					else if (sprintDroid) sprintMul *= 1.10f;
+					else if (sprintYoda) sprintMul *= 1.65f;
 					else sprintMul *= 1.60f;
 				}
 			}
@@ -6011,10 +6061,9 @@ static void ClientThink_real(gentity_t* ent)
 			{
 				if (!(ent->r.svFlags & SVF_BOT))
 				{
-					if (client->NPC_class == CLASS_VADER) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_PROTOCOL) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_GONK) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_YODA) sprintMul *= 1.60f;
+					if (sprintVader) sprintMul *= 1.10f;
+					else if (sprintDroid) sprintMul *= 1.10f;
+					else if (sprintYoda) sprintMul *= 1.60f;
 					else sprintMul *= 1.50f;
 				}
 			}
@@ -6540,6 +6589,21 @@ static void ClientThink_real(gentity_t* ent)
 		client->ps.ManualBlockingFlags &= ~(1 << MBF_MELEEDODGE);
 	}
 
+	// an NPC (not a bot, not one a player steers): MBF_NPCBLOCKING every frame, off in a cutscene, as SP (g_active.cpp,
+	// Manual_NPCSaberblocking). Only the Jedi AI set it here (an enemy within 150, never cleared) - 2026-12-14
+	if (ent->s.eType == ET_NPC && ent->NPC && !(ent->r.svFlags & SVF_BOT) && !G_ControlledByPlayer(ent))
+	{
+		if (!WP_NPCCinematicNoBlock(ent) && manual_npc_saberblocking(ent))
+		{
+			client->ps.ManualBlockingFlags |= 1 << MBF_NPCBLOCKING;
+			client->ps.userInt3 |= 1 << FLAG_NPCBLOCKING;
+		}
+		else
+		{
+			client->ps.ManualBlockingFlags &= ~(1 << MBF_NPCBLOCKING);
+			client->ps.userInt3 &= ~(1 << FLAG_NPCBLOCKING);
+		}
+	}
 	// 5 second minimum active time
 	const int kickBlockMinTime = 5000;
 
@@ -7298,6 +7362,13 @@ static void ClientThink_real(gentity_t* ent)
 		// As SP, where every figure moves with its own clip mask: under the sand the creature goes through everyone
 		// (NPC_spawn.c, AI_SandCreature.c) - it has to get right under its victim to swallow him. With the players' mask
 		// it stopped at his body, a body's width away, and never attacked (the team, 2026-12-08).
+		pmove.tracemask = ent->clipmask;
+	}
+	else if (ent->s.eType == ET_NPC && level.gametype == GT_SINGLE_PLAYER)
+	{
+		// In missions every NPC moves with its own clip mask, as in SP (g_active.cpp). With the players' mask a
+		// player clip stopped it: doom_comm's R5, steered through the console, stuck at the blue shields of the
+		// droid bays (world brushes with PLAYERCLIP, made to let droids through; the team, 2026-12-14).
 		pmove.tracemask = ent->clipmask;
 	}
 	else
