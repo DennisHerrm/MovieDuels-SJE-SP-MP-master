@@ -8329,7 +8329,8 @@ static qboolean pm_check_jump(void)
 		return qfalse;
 	}
 
-	if (pm->ps->weapon == WP_SABER)
+	// (2026-12-14) the character's saber forbids flips whatever he holds, as SP (PM_CheckJump reads saber[0/1].saberFlags
+	// without a weapon check): Vader flipped with his fists
 	{
 		if (saber1
 			&& saber1->saberFlags & SFL_NO_FLIPS)
@@ -8832,7 +8833,7 @@ static qboolean pm_check_jump(void)
 		qboolean allowWallFlips = qtrue;
 		qboolean allowWallGrabs = qtrue;
 
-		if (pm->ps->weapon == WP_SABER)
+		// (2026-12-14) the character's saber forbids these whatever he holds, as SP
 		{
 			if (saber1
 				&& saber1
@@ -12326,7 +12327,7 @@ static int pm_try_roll(void)
 		return 0;
 	}
 
-	if (pm->ps->weapon == WP_SABER)
+	// (2026-12-14) the character's saber forbids rolls whatever he holds, as SP (PM_TryRoll): Vader rolled with his fists
 	{
 		const saberInfo_t* saber = BG_MySaber(pm->ps->clientNum, 0);
 		if (saber

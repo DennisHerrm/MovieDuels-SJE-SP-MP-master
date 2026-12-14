@@ -5072,6 +5072,17 @@ static int G_SaberLockBaseStrength(const gentity_t* ent)
 	return strength;
 }
 
+// (2026-12-14) SP's character checks (client->NPC_class) for MP: an NPC has its NPC_class, a player his class from
+// his model (pers.botclass, g_classmodels.h) - SP's player is checked by NPC_class too, MP's player has none
+static qboolean G_SprintCharacter(const gentity_t* ent, const int npcClass, const int botClass)
+{
+	if (ent->s.eType == ET_NPC || ent->NPC)
+	{
+		return ent->client->NPC_class == npcClass ? qtrue : qfalse;
+	}
+	return botClass != BCLASS_NONE && ent->client->pers.botclass == botClass ? qtrue : qfalse;
+}
+
 static void ClientThink_real(gentity_t* ent)
 {
 	if (!ent || !ent->client)
@@ -5995,15 +6006,31 @@ static void ClientThink_real(gentity_t* ent)
 				BG_SprintAnim(ent->client->ps.legsAnim) == qtrue ||
 				BG_WeaponSprintAnim(ent->client->ps.legsAnim) == qtrue))
 		{
+			// (2026-12-14) per character as SP (ClientAlterSpeed) - for players too: their character is their class
+			// (G_SprintCharacter); with the animation styles on (SP g_ActivateAnimationStyle 1) Yoda's and Vader's
+			// styles count as well
+			const qboolean sprintVader = G_SprintCharacter(ent, CLASS_VADER, BCLASS_VADER);
+			const qboolean sprintYoda = G_SprintCharacter(ent, CLASS_YODA, BCLASS_YODA);
+			const qboolean sprintDroid = G_SprintCharacter(ent, CLASS_PROTOCOL, BCLASS_PROTOCOL)
+				|| G_SprintCharacter(ent, CLASS_GONK, BCLASS_GONK);
+
 			// Saber sprint
 			if ((ent->client->ps.PlayerEffectFlags & (1 << PEF_SPRINTING)) != 0)
 			{
 				if (!(ent->r.svFlags & SVF_BOT))
 				{
-					if (client->NPC_class == CLASS_VADER) sprintMul *= 1.15f;
-					else if (client->NPC_class == CLASS_PROTOCOL) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_GONK) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_YODA) sprintMul *= 1.65f;
+					if (client->ps.animStyle > ANIMSTYLE_DEFAULT && client->ps.animStyle < ANIMSTYLE_COUNT)
+					{
+						const animFlags_t style = BG_AnimStyleFlags(client->ps.animStyle);
+
+						if (style.isYoda || sprintYoda) sprintMul *= sprintYoda ? 1.50f : 1.20f;
+						else if (style.isVader || sprintVader) sprintMul *= 1.15f;
+						else if (sprintDroid) sprintMul *= 1.10f;
+						else sprintMul *= 1.60f;
+					}
+					else if (sprintVader) sprintMul *= 1.15f;
+					else if (sprintDroid) sprintMul *= 1.10f;
+					else if (sprintYoda) sprintMul *= 1.65f;
 					else sprintMul *= 1.60f;
 				}
 			}
@@ -6013,10 +6040,9 @@ static void ClientThink_real(gentity_t* ent)
 			{
 				if (!(ent->r.svFlags & SVF_BOT))
 				{
-					if (client->NPC_class == CLASS_VADER) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_PROTOCOL) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_GONK) sprintMul *= 1.10f;
-					else if (client->NPC_class == CLASS_YODA) sprintMul *= 1.60f;
+					if (sprintVader) sprintMul *= 1.10f;
+					else if (sprintDroid) sprintMul *= 1.10f;
+					else if (sprintYoda) sprintMul *= 1.60f;
 					else sprintMul *= 1.50f;
 				}
 			}

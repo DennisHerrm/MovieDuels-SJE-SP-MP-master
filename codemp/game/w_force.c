@@ -1889,7 +1889,16 @@ void ForceHeal(gentity_t* self)
 		}
 	}
 
-	if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2)
+	if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2
+		&& (self->client->NPC_class == CLASS_VADER || self->client->NPC_class == CLASS_DESANN
+			|| self->s.eType != ET_NPC && (self->client->pers.botclass == BCLASS_VADER || self->client->pers.botclass == BCLASS_DESANN)))
+	{
+		// (2026-12-14) Vader and Desann don't meditate: SP's quick gesture (ForceHeal: BOTH_FORCEHEAL_QUICK, torso only)
+		G_SetAnim(self, &self->client->pers.cmd, SETANIM_TORSO, BOTH_FORCEHEAL_QUICK, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+		self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
+		self->client->ps.saberBlocked = BLOCKED_NONE;
+	}
+	else if (self->client->ps.fd.forcePowerLevel[FP_HEAL] < FORCE_LEVEL_2)
 	{
 		G_SetAnim(self, &self->client->pers.cmd, SETANIM_BOTH, BOTH_FORCEHEAL_START, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 		self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
