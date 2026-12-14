@@ -16790,6 +16790,7 @@ qboolean manual_meleeblocking(const gentity_t* defender) //Is this guy blocking 
 	const qboolean is_sprinting = ((defender->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING) != 0) ? qtrue : qfalse;
 
 	if (defender->client->ps.weapon == WP_MELEE
+		&& !G_IsRidingVehicle(defender) // no melee block stance on a vehicle
 		&& !defender->client->ps.inventory[INV_GRAPPLEHOOK] // MD: with a grappling hook (jetpack users) melee + block fires the hook instead
 		&& (!(defender->client->buttons & BUTTON_WALKING))
 		&& defender->client->buttons & BUTTON_BLOCK
