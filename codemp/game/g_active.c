@@ -88,6 +88,7 @@ extern qboolean PM_SaberInTransitionAny(int move);
 extern qboolean PM_SaberInMassiveBounce(const int anim);
 extern qboolean PM_Saberinstab(int move);
 extern float manual_npc_saberblocking(const gentity_t* defender);
+extern qboolean WP_NPCCinematicNoBlock(const gentity_t* ent);
 extern float Manual_NPCKickAbsorbing(const gentity_t* defender);
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_RunningAnim(int anim);
@@ -6541,6 +6542,21 @@ static void ClientThink_real(gentity_t* ent)
 		client->ps.ManualBlockingFlags &= ~(1 << MBF_MELEEDODGE);
 	}
 
+	// an NPC (not a bot, not one a player steers): MBF_NPCBLOCKING every frame, off in a cutscene, as SP (g_active.cpp,
+	// Manual_NPCSaberblocking). Only the Jedi AI set it here (an enemy within 150, never cleared) - 2026-12-14
+	if (ent->s.eType == ET_NPC && ent->NPC && !(ent->r.svFlags & SVF_BOT) && !G_ControlledByPlayer(ent))
+	{
+		if (!WP_NPCCinematicNoBlock(ent) && manual_npc_saberblocking(ent))
+		{
+			client->ps.ManualBlockingFlags |= 1 << MBF_NPCBLOCKING;
+			client->ps.userInt3 |= 1 << FLAG_NPCBLOCKING;
+		}
+		else
+		{
+			client->ps.ManualBlockingFlags &= ~(1 << MBF_NPCBLOCKING);
+			client->ps.userInt3 &= ~(1 << FLAG_NPCBLOCKING);
+		}
+	}
 	// 5 second minimum active time
 	const int kickBlockMinTime = 5000;
 

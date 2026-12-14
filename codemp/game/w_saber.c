@@ -3001,34 +3001,6 @@ int WP_SaberBlockCost(gentity_t* defender, const gentity_t* attacker, vec3_t hit
 			saber_block_cost += 2.0f;
 		}
 
-		// Defender movement / stance modifiers
-		if (defender->client->ps.weapon == WP_SABER)
-		{
-			// Force speed active
-			if ((defender->client->ps.fd.forcePowersActive & (1 << FP_SPEED)) != 0)
-			{
-				saber_block_cost += 10.0f;
-			}
-
-			// Running
-			if (PM_RunningAnim(defender->client->ps.legsAnim))
-			{
-				saber_block_cost += 5.0f;
-			}
-
-			// Airborne
-			if (defender->client->ps.groundEntityNum == ENTITYNUM_NONE)
-			{
-				saber_block_cost += 10.0f;
-			}
-
-			// Walking + moving
-			if (WalkCheck(defender) && IsMoving(defender))
-			{
-				saber_block_cost += 2.0f;
-			}
-		}
-
 		//===========================================================
 		// Projectile weapon‑specific logic
 		//===========================================================
@@ -3127,6 +3099,35 @@ int WP_SaberBlockCost(gentity_t* defender, const gentity_t* attacker, vec3_t hit
 			if (defender->client->ps.saberAnimLevel == SS_FAST)
 			{
 				saber_block_cost -= 1.0f;
+			}
+		}
+
+		// Defender movement / stance modifiers. Added after the weapon cost, as SP (2026-12-14): before it they came
+		// first and the weapon branch above then set the cost, so they never applied
+		if (defender->client->ps.weapon == WP_SABER)
+		{
+			// Force speed active
+			if ((defender->client->ps.fd.forcePowersActive & (1 << FP_SPEED)) != 0)
+			{
+				saber_block_cost += 10.0f;
+			}
+
+			// Running
+			if (PM_RunningAnim(defender->client->ps.legsAnim))
+			{
+				saber_block_cost += 5.0f;
+			}
+
+			// Airborne
+			if (defender->client->ps.groundEntityNum == ENTITYNUM_NONE)
+			{
+				saber_block_cost += 10.0f;
+			}
+
+			// Walking + moving
+			if (WalkCheck(defender) && IsMoving(defender))
+			{
+				saber_block_cost += 2.0f;
 			}
 		}
 	}
@@ -3799,6 +3800,70 @@ int wp_player_must_dodge(const gentity_t* self, const gentity_t* shooter)
 	return qtrue;
 }
 
+// the disruptor and concussion beam block, as SP (wp_saber.cpp WP_SaberMustDisruptorBlock, mode 2, 2026-12-14): an NPC
+// with its saber on and in hand always blocks it; a player has to hold block, have the saber in hand, not be knocked
+// down, in a broken parry, a melee move or a kick, and have the block points. No facing test (SP: "blocking behind our
+// backs"; a beam is no missile). Bots take the NPC rule (SP has no bots).
+int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, qboolean check_b_box_block, vec3_t point, int rSaberNum,
+	int rBladeNum);
+int WP_SaberMustDisruptorBlock(gentity_t* self, const gentity_t* atk, const qboolean check_b_box_block, vec3_t point,
+	const int rSaberNum, const int rBladeNum)
+{
+	// (a bot too: SP has no bots, a computer saberist is an NPC there - 2026-12-14)
+	const qboolean npc = self && self->client && ((self->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(self))
+		|| (self->r.svFlags & SVF_BOT)) ? qtrue : qfalse;
+	const qboolean saber_ready = self && self->client && self->client->ps.weapon == WP_SABER
+		&& !BG_SabersOff(&self->client->ps) && !self->client->ps.saberInFlight ? qtrue : qfalse;
+
+	if (!self || !self->client || !atk)
+	{
+		return 0;
+	}
+
+	if (atk->s.eType == ET_MISSILE
+		&& (atk->s.weapon == WP_ROCKET_LAUNCHER ||
+			atk->s.weapon == WP_THERMAL ||
+			atk->s.weapon == WP_TRIP_MINE ||
+			atk->s.weapon == WP_DET_PACK ||
+			atk->methodOfDeath == MOD_CONC ||
+			atk->methodOfDeath == MOD_CONC_ALT ||
+			atk->methodOfDeath == MOD_REPEATER_ALT ||
+			atk->methodOfDeath == MOD_FLECHETTE_ALT_SPLASH))
+	{
+		//can't block this stuff with a saber
+		return 0;
+	}
+
+	if (!((self->client->ps.ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK) != 0))
+	{
+		//an NPC just parries it with the saber on and in hand
+		return npc && saber_ready ? 1 : 0;
+	}
+
+	if (PM_SaberInBrokenParry(self->client->ps.saberMove)
+		|| PM_InGrappleMove(self->client->ps.torsoAnim)
+		|| PM_KickMove(self->client->ps.saberMove))
+	{
+		//stunned from a broken parry, or in a melee move / kick
+		return 0;
+	}
+	if (self->client->ps.weapon != WP_SABER || self->client->ps.saberInFlight)
+	{
+		//saber not here
+		return 0;
+	}
+	if (PM_InKnockDown(&self->client->ps))
+	{
+		//can't block while knocked down or getting up from knockdown.
+		return 0;
+	}
+	if (self->client->ps.fd.blockPoints < WP_SaberBlockCost(self, atk, point))
+	{
+		//not the block points for it (an NPC parries anyway)
+		return npc && saber_ready ? 1 : 0;
+	}
+	return 1;
+}
 int WP_SaberMustBoltBlock(gentity_t* self, const gentity_t* atk, const qboolean check_b_box_block, vec3_t point,
 	const int rSaberNum, const int rBladeNum)
 {
@@ -4856,6 +4921,46 @@ static void WP_BoltBlockStaggerOrStumble(gentity_t* victim)
 	}
 }
 
+// the saber goes on a bolt block with almost no block points, as SP (wp_saber.cpp): dropped on the easier skills,
+// knocked out of the hand from g_npcspskill 2 (SP's g_spskill). It was 75 % knocked away, 25 % dropped (2026-12-14)
+static void WP_BoltBlockDisarm(gentity_t* victim)
+{
+	const int saber_ent_num = victim->client->ps.saberEntityNum;
+
+	if (saber_ent_num > 0 && saber_ent_num < ENTITYNUM_WORLD)
+	{
+		vec3_t throw_dir = { 0, 0, 350 };
+
+		if (g_npcspskill.integer < 2)
+		{
+			WP_SaberDisarmed(&g_entities[saber_ent_num], victim, throw_dir);
+		}
+		else
+		{
+			WP_saberKnockOutOfHand(&g_entities[saber_ent_num], victim, throw_dir);
+		}
+	}
+}
+
+// a bolt BLOCKED under 15 block points, as SP (wp_saber.cpp WP_BoltBlockVictimFatigued): only from 10 down he staggers
+// or stumbles and loses the saber. (MP used the glance reaction below here: a stagger from 15 down.) 2026-12-14
+qboolean WP_BoltBlockVictimFatigued(gentity_t* victim)
+{
+	if (!victim || !victim->client)
+	{
+		return qfalse;
+	}
+
+	if (victim->s.weapon == WP_SABER && !BG_SabersOff(&victim->client->ps)
+		&& victim->client->ps.fd.blockPoints <= BLOCKPOINTS_TEN)
+	{
+		//knock their asses down!!
+		WP_BoltBlockStaggerOrStumble(victim);
+		WP_BoltBlockDisarm(victim);
+		G_AddEvent(victim, EV_PAIN, victim->health);
+	}
+	return qtrue;
+}
 qboolean WP_BrokenBoltBlockKnockBack(gentity_t* victim)
 {
 	if (!victim || !victim->client)
@@ -4876,22 +4981,8 @@ qboolean WP_BrokenBoltBlockKnockBack(gentity_t* victim)
 	// Very low block points: the saber goes too
 	if (victim->client->ps.fd.blockPoints <= BLOCKPOINTS_TEN)
 	{
-		// Knock the saber out of their hand
-		const int saberEntNum = victim->client->ps.saberEntityNum;
-
-		if (saberEntNum > 0 && saberEntNum < ENTITYNUM_WORLD)
-		{
-			vec3_t throw_dir = { 0, 0, 350 };
-
-			if (Q_irand(0, 3))
-			{// 75% chance
-				WP_saberKnockOutOfHand(&g_entities[saberEntNum], victim, throw_dir);
-			}
-			else
-			{
-				WP_SaberDisarmed(&g_entities[saberEntNum], victim, throw_dir);
-			}
-		}
+		// the saber goes, as SP (by skill, WP_BoltBlockDisarm)
+		WP_BoltBlockDisarm(victim);
 
 		// Pain event
 		G_AddEvent(victim, EV_PAIN, victim->health);
@@ -7915,6 +8006,390 @@ void NPC_SetLookTarget(const gentity_t* self, int entNum, int clear_time);
 int blockedfor_quad(int quad);
 int invert_quad(int quad);
 
+// ---- NPC pre-block as SP (wp_saber.cpp wp_saber_start_missile_block_check, 2026-12-14) ----------------------------
+// SP runs it for an NPC jedi in its normal AI and not in a cutscene (g_active.cpp). In MP every NPC left the shared
+// check below at its "block key held" test: no raised saber before a bolt, no rocket / thermal pushed away, no dodge.
+extern qboolean Rosh_BeingHealed(const gentity_t* self);
+extern void SetNPCGlobals(gentity_t* ent);
+extern void SaveNPCGlobals(void);
+extern void RestoreNPCGlobals(void);
+qboolean WP_ComputerSaberistBlocking(const gentity_t* ent);
+
+// as SP (NPC.c G_JediInNormalAI): the behavior states the Jedi AI fights in
+static qboolean wp_npc_in_normal_ai(const gentity_t* ent)
+{
+	bState_t b_state;
+
+	if (!ent->NPC)
+	{
+		return qfalse;
+	}
+	b_state = ent->NPC->tempBehavior != BS_DEFAULT ? ent->NPC->tempBehavior
+		: ent->NPC->behaviorState == BS_DEFAULT ? ent->NPC->defaultBehavior : ent->NPC->behaviorState;
+
+	switch (b_state)
+	{
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+	case BS_STAND_AND_SHOOT:
+	case BS_HUNT_AND_KILL:
+	case BS_INVESTIGATE:
+	case BS_DEFAULT:
+	case BS_FOLLOW_LEADER:
+	case BS_FOLLOW_OVERRIDE:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// as SP (g_active.cpp G_NPCCinematicNoBlock, g_cinematicblocking 1): an NPC doesn't autoblock while a camera cutscene
+// runs or while it is in BS_CINEMATIC (MP has no SET_AUTOBLOCKING_OFF script flag)
+qboolean WP_NPCCinematicNoBlock(const gentity_t* ent)
+{
+	if (!ent || !ent->client || !ent->NPC || ent->s.number < MAX_CLIENTS || G_ControlledByPlayer(ent))
+	{
+		return qfalse;
+	}
+	return in_camera || ent->NPC->behaviorState == BS_CINEMATIC ? qtrue : qfalse;
+}
+
+// a saber flying at him, as SP ("lightsaber": its owner's, in flight, on, the owner alive unless realistic combat 2+)
+static qboolean wp_npc_thrown_saber(const gentity_t* ent, const gentity_t* owner)
+{
+	return !ent->client && !(ent->s.eFlags & EF_NODRAW) && owner && owner->inuse && owner->client
+		&& owner->client->ps.saberEntityNum == ent->s.number && owner->client->ps.saberInFlight
+		&& !BG_SabersOff(&owner->client->ps) && (owner->health > 0 || g_saberRealisticCombat.integer >= 2)
+		? qtrue : qfalse;
+}
+
+// SP: "!ent->owner || !OnSameTeam(self, ent->owner)" - NPC teams are playerTeam (MP's OnSameTeam knows no NPC teams)
+static qboolean wp_npc_not_ally(const gentity_t* self, const gentity_t* owner)
+{
+	return !owner || !owner->client || owner->client->playerTeam != self->client->playerTeam ? qtrue : qfalse;
+}
+
+static void wp_saber_start_missile_block_check_npc(gentity_t* self)
+{
+	gentity_t* incoming = NULL;
+	static int entity_list[MAX_GENTITIES];
+	vec3_t mins = { 0 }, maxs = { 0 };
+	const float radius = 256;
+	vec3_t forward = { 0 }, fwdangles = { 0 };
+	trace_t trace = { 0 };
+	vec3_t trace_to = { 0 }, ent_dir = { 0 };
+	qboolean dodge_only_sabers = qfalse;
+	const int npc_class = self->client->NPC_class;
+	const qboolean boba_like = npc_class == CLASS_BOBAFETT || npc_class == CLASS_MANDO || npc_class == CLASS_JANGO
+		|| npc_class == CLASS_JANGODUAL ? qtrue : qfalse;
+	float closest_dist;
+	int num_listed_entities, i, e;
+
+	if (self->NPC->scriptFlags & SCF_IGNORE_ALERTS)
+	{
+		//don't react to things flying at me...
+		return;
+	}
+	if (self->health <= 0)
+	{
+		//dead don't try to block (NOTE: actual deflection happens in missile code)
+		return;
+	}
+	if (PM_InKnockDown(&self->client->ps))
+	{
+		//can't block when knocked down
+		return;
+	}
+	if (PM_SuperBreakLoseAnim(self->client->ps.torsoAnim) || PM_SuperBreakWinAnim(self->client->ps.torsoAnim))
+	{
+		//can't block while in break anim
+		return;
+	}
+	if (Rosh_BeingHealed(self))
+	{
+		return;
+	}
+
+	if (npc_class == CLASS_ROCKETTROOPER)
+	{
+		if (self->client->ps.groundEntityNum != ENTITYNUM_NONE)
+		{
+			//must be in air
+			return;
+		}
+		if (Q_irand(0, 4 - g_npcspskill.integer * 2))
+		{
+			//easier level guys do this less
+			return;
+		}
+		if (Q_irand(0, 3))
+		{
+			//base level: 25% chance of looking for something to dodge
+			if (Q_irand(0, 1))
+			{
+				//dodge sabers twice as frequently as other projectiles
+				dodge_only_sabers = qtrue;
+			}
+			else
+			{
+				return;
+			}
+		}
+	}
+
+	if (boba_like)
+	{
+		//Boba doesn't dodge quite as much
+		if (Q_irand(0, 2 - g_npcspskill.integer))
+		{
+			//easier level guys do this less
+			return;
+		}
+	}
+
+	if (!boba_like
+		&& (npc_class != CLASS_REBORN || self->s.weapon == WP_SABER)
+		&& (npc_class != CLASS_ROCKETTROOPER || self->NPC->rank < RANK_LT))
+	{
+		// (SP's lean + force speed exception here is the player's)
+		if (self->client->ps.weapon != WP_SABER
+			|| self->client->ps.saberInFlight
+			|| self->client->saber[0].saberFlags & SFL_NOT_ACTIVE_BLOCKING)
+		{
+			return;
+		}
+		if (self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] < FORCE_LEVEL_1)
+		{
+			//you have not the SKILLZ
+			return;
+		}
+		if (self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time)
+		{
+			//can't block while already blocking
+			return;
+		}
+		if (self->client->ps.fd.forcePowersActive & (1 << FP_LIGHTNING | 1 << FP_LIGHTNING_STRIKE | 1 << FP_DRAIN
+			| 1 << FP_PUSH | 1 << FP_GRIP | 1 << FP_GRASP))
+		{
+			//can't block while zapping, draining, shoving or gripping
+			return;
+		}
+	}
+
+	fwdangles[1] = self->client->ps.viewangles[1];
+	AngleVectors(fwdangles, forward, NULL, NULL);
+
+	for (i = 0; i < 3; i++)
+	{
+		mins[i] = self->r.currentOrigin[i] - radius;
+		maxs[i] = self->r.currentOrigin[i] + radius;
+	}
+
+	num_listed_entities = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
+	closest_dist = radius;
+
+	for (e = 0; e < num_listed_entities; e++)
+	{
+		gentity_t* ent = &g_entities[entity_list[e]];
+		gentity_t* owner;
+		vec3_t dir = { 0 }, missile_dir = { 0 };
+		float dist;
+
+		if (ent == self || !ent->inuse || ent->r.ownerNum == self->s.number)
+		{
+			continue;
+		}
+		owner = ent->r.ownerNum >= 0 && ent->r.ownerNum < ENTITYNUM_WORLD ? &g_entities[ent->r.ownerNum] : NULL;
+
+		if (dodge_only_sabers && !wp_npc_thrown_saber(ent, owner))
+		{
+			//only care about thrown sabers
+			continue;
+		}
+		if (ent->s.eType != ET_MISSILE && !(ent->s.eFlags & EF_MISSILE_STICK) && !wp_npc_thrown_saber(ent, owner))
+		{
+			//not a normal projectile, not a lightsaber flying at me
+			continue;
+		}
+
+		VectorSubtract(ent->r.currentOrigin, self->r.currentOrigin, dir);
+		dist = VectorNormalize(dir);
+
+		if (ent->s.weapon == WP_THERMAL)
+		{
+			//thermal detonator!
+			if (dist < ent->splashRadius)
+			{
+				if (ent->nextthink < level.time + 600
+					&& ent->count
+					&& self->client->ps.groundEntityNum != ENTITYNUM_NONE
+					&& (ent->s.pos.trType == TR_STATIONARY
+						|| ent->s.pos.trType == TR_INTERPOLATE
+						|| DotProduct(dir, forward) < SABER_REFLECT_MISSILE_CONE
+						|| !WP_ForcePowerUsable(self, FP_PUSH)))
+				{
+					//TD is close enough to hurt me, I'm on the ground and the thing is at rest or behind me and about to blow up, or I don't have force-push so force-jump!
+					self->client->ps.fd.forceJumpCharge = 480;
+				}
+				else if (!boba_like
+					&& (npc_class != CLASS_REBORN || self->s.weapon == WP_SABER)
+					&& npc_class != CLASS_ROCKETTROOPER && npc_class != CLASS_GUARD)
+				{
+					if (wp_npc_not_ally(self, owner))
+					{
+						ForceThrow(self, qfalse);
+					}
+				}
+			}
+			continue;
+		}
+		// (a turret's bolt has a little splash in MP, but it is a blaster bolt: blocked like one, see the player's check)
+		if (ent->splashDamage && ent->splashRadius && !(ent->s.powerups & 1 << PW_FORCE_PROJECTILE)
+			&& Q_stricmp(ent->classname ? ent->classname : "", "turret_proj")
+			&& !boba_like && npc_class != CLASS_ROCKETTROOPER)
+		{
+			//exploding missile, a normal Jedi (Boba, Mandalorians, Jango and rocket troopers avoid it like any shot)
+			if (ent->s.pos.trType == TR_STATIONARY && ent->s.eFlags & EF_MISSILE_STICK
+				&& (npc_class != CLASS_REBORN || self->s.weapon == WP_SABER))
+			{
+				//a placed explosive like a tripmine or detpack
+				if (InFOV3(ent->r.currentOrigin, self->client->renderInfo.eyePoint, self->client->ps.viewangles, 90, 90)
+					&& G_ClearLOS4(self, ent))
+				{
+					//in front of me and I can see it: make the gesture, take it off the wall and toss it
+					vec3_t throw_dir = { 0 };
+					ForceThrow(self, qfalse);
+					ent->s.pos.trType = TR_GRAVITY;
+					ent->s.eType = ET_MISSILE;
+					ent->s.eFlags &= ~EF_MISSILE_STICK;
+					ent->flags |= FL_BOUNCE_HALF;
+					AngleVectors(ent->r.currentAngles, throw_dir, NULL, NULL);
+					VectorMA(ent->r.currentOrigin, ent->r.maxs[0] + 4, throw_dir, ent->r.currentOrigin);
+					VectorCopy(ent->r.currentOrigin, ent->s.pos.trBase);
+					VectorScale(throw_dir, 300, ent->s.pos.trDelta);
+					ent->s.pos.trDelta[2] += 150;
+					VectorMA(ent->s.pos.trDelta, 800, dir, ent->s.pos.trDelta);
+					ent->s.pos.trTime = level.time; // move a bit on the very first frame
+					VectorCopy(ent->r.currentOrigin, ent->s.pos.trBase);
+					ent->r.ownerNum = self->s.number;
+					// make it explode, but with less damage
+					ent->splashDamage /= 3;
+					ent->splashRadius /= 3;
+					ent->nextthink = level.time + Q_irand(500, 3000);
+				}
+			}
+			else if (dist < ent->splashRadius && npc_class != CLASS_GUARD
+				&& self->client->ps.groundEntityNum != ENTITYNUM_NONE
+				&& (DotProduct(dir, forward) < SABER_REFLECT_MISSILE_CONE || !WP_ForcePowerUsable(self, FP_PUSH)))
+			{
+				//NPCs try to evade it
+				self->client->ps.fd.forceJumpCharge = 480;
+			}
+			else if ((npc_class != CLASS_REBORN || self->s.weapon == WP_SABER) && npc_class != CLASS_GUARD)
+			{
+				//else, try to force-throw it away
+				if (wp_npc_not_ally(self, owner))
+				{
+					ForceThrow(self, qfalse);
+				}
+			}
+			//otherwise, can't block it, so we're screwed
+			continue;
+		}
+
+		if (ent->s.weapon != WP_SABER)
+		{
+			//only block shots coming from in front
+			if (DotProduct(dir, forward) < SABER_REFLECT_MISSILE_CONE)
+			{
+				continue;
+			}
+		} //NPCs always try to block sabers coming from behind!
+
+		//see if they're heading towards me
+		VectorCopy(ent->s.pos.trDelta, missile_dir);
+		VectorNormalize(missile_dir);
+		if (DotProduct(dir, missile_dir) > 0)
+		{
+			continue;
+		}
+
+		if (dist < closest_dist)
+		{
+			VectorCopy(self->r.currentOrigin, trace_to);
+			trace_to[2] = self->r.absmax[2] - 4;
+			trap->Trace(&trace, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, trace_to, ent->s.number, ent->clipmask,
+				qfalse, 0, 0);
+			if (trace.allsolid || trace.startsolid || trace.fraction < 1.0f && trace.entityNum != self->s.number &&
+				trace.entityNum != self->client->ps.saberEntityNum)
+			{
+				//okay, try one more check
+				VectorNormalize2(ent->s.pos.trDelta, ent_dir);
+				VectorMA(ent->r.currentOrigin, radius, ent_dir, trace_to);
+				trap->Trace(&trace, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, trace_to, ent->s.number,
+					ent->clipmask, qfalse, 0, 0);
+				if (trace.allsolid || trace.startsolid || trace.fraction < 1.0f && trace.entityNum != self->s.number &&
+					trace.entityNum != self->client->ps.saberEntityNum)
+				{
+					//can't hit me, ignore it
+					continue;
+				}
+			}
+			if (!self->enemy && owner && owner->inuse)
+			{
+				if (owner->health >= 0 && (!owner->client || owner->client->playerTeam != self->client->playerTeam))
+				{
+					G_SetEnemy(self, owner);
+				}
+			}
+			closest_dist = dist;
+			incoming = ent;
+		}
+	}
+
+	if (incoming)
+	{
+		// the Jedi AI below reads the NPC globals (NPCS.NPCInfo): this runs before the NPC's own think
+		SaveNPCGlobals();
+		SetNPCGlobals(self);
+		if (Jedi_WaitingAmbush(self))
+		{
+			Jedi_Ambush(self);
+		}
+		if ((boba_like || npc_class == CLASS_ROCKETTROOPER)
+			&& self->client->ps.eFlags2 & EF2_FLYING
+			&& incoming->methodOfDeath != MOD_ROCKET_HOMING)
+		{
+			//a hovering Boba Fett, not a tracking rocket
+			if (!Q_irand(0, 1))
+			{
+				//strafe
+				self->NPC->standTime = 0;
+				self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + Q_irand(1000, 2000);
+			}
+			if (!Q_irand(0, 1))
+			{
+				//go up/down
+				TIMER_Set(self, "heightChange", Q_irand(1000, 3000));
+				self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + Q_irand(1000, 2000);
+			}
+		}
+		else if (npc_class != CLASS_ROCKETTROOPER
+			&& jedi_saber_block_go(self, &self->NPC->last_ucmd, NULL, NULL, incoming, 0.0f) != EVASION_NONE)
+		{
+			//make sure to turn on your saber if it's not on
+			if (!boba_like
+				&& (npc_class != CLASS_REBORN || self->s.weapon == WP_SABER)
+				&& (npc_class != CLASS_GROGU || self->s.weapon == WP_SABER)
+				&& self->s.weapon == WP_SABER)
+			{
+				WP_ActivateSaber(self);
+			}
+		}
+		RestoreNPCGlobals();
+	}
+}
+// ---- end NPC pre-block -----------------------------------------------------------------------------------------
 void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 {
 	qboolean swing_block = qfalse;
@@ -7959,6 +8434,16 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		}
 	}
 
+	// an NPC: SP's NPC check above, in its normal AI and not in a cutscene, as SP (g_active.cpp). The block key test
+	// below sent every NPC away (2026-12-14)
+	if (self->s.eType == ET_NPC && self->NPC && !G_ControlledByPlayer(self) && !(self->r.svFlags & SVF_BOT))
+	{
+		if (wp_npc_in_normal_ai(self) && !WP_NPCCinematicNoBlock(self))
+		{
+			wp_saber_start_missile_block_check_npc(self);
+		}
+		return;
+	}
 	if (self->client->ps.weapon != WP_SABER) //saber not here
 	{
 		return;
@@ -8039,16 +8524,13 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		return;
 	}
 
-	if (BG_SabersOff(&self->client->ps) && self->client->NPC_class != CLASS_BOBAFETT
-		|| self->client->pers.botclass != BCLASS_BOBAFETT
-		|| self->client->pers.botclass != BCLASS_MANDOLORIAN1
-		|| self->client->pers.botclass != BCLASS_MANDOLORIAN2)
+	// the player's pre-block as SP (wp_saber.cpp wp_saber_start_missile_block_check_md): sabers on, block held. This
+	// was "sabers off && not Boba || botclass != A || != B || != C" - always true: no player ever got the pre-block pose
+	// (2026-12-14). A bot gets it like an NPC in SP: without the block key, by SP's NPC block rule (below)
+	if (self->s.eType != ET_NPC && BG_SabersOff(&self->client->ps))
 	{
-		if (self->s.eType != ET_NPC)
-		{
-			//player doesn't auto-activate
-			do_full_routine = qfalse;
-		}
+		//player doesn't auto-activate
+		do_full_routine = qfalse;
 	}
 
 	if (self->s.eType == ET_PLAYER)
@@ -8206,7 +8688,8 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		if (ent->s.weapon == WP_THERMAL)
 		{
 			//thermal detonator!
-			if (dist < ent->splashRadius && !OnSameTeam(&g_entities[ent->r.ownerNum], self))
+			// a human player doesn't push thermals away, as SP (self->NPC only, wp_saber.cpp; bots as before, 2026-12-14)
+			if (self->r.svFlags & SVF_BOT && dist < ent->splashRadius && !OnSameTeam(&g_entities[ent->r.ownerNum], self))
 			{
 				if (dist < ent->splashRadius &&
 					ent->nextthink < level.time + 600 &&
@@ -8465,7 +8948,12 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		}
 		else //player
 		{
-			gentity_t* blocker = &g_entities[incoming->r.ownerNum];
+			// the one blocking is self, as SP (wp_saber.cpp). This was incoming->r.ownerNum - the shooter: the player got
+			// no block pose before the bolt, the shooting NPC's saberBlocked was set, and a shooter without a client (a
+			// turret) was a NULL client (2026-12-14)
+			gentity_t* blocker = self;
+			gentity_t* shooter = incoming->r.ownerNum >= 0 && incoming->r.ownerNum < ENTITYNUM_WORLD
+				? &g_entities[incoming->r.ownerNum] : NULL;
 
 			if (self->client && self->client->ps.saberHolstered == 2)
 			{
@@ -8476,7 +8964,9 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 				blocker->client->ps.saberBlocked = blockedfor_quad(closest_swing_quad);
 				blocker->client->ps.userInt3 |= 1 << FLAG_PREBLOCK;
 			}
-			else if (blocker->health > 0 && (((blocker->client->ps.ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK) != 0) || ((blocker->client->ps.ManualBlockingFlags & 1 << MBF_NPCBLOCKING) != 0)))
+			else if (blocker->health > 0 && (((blocker->client->ps.ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK) != 0)
+				|| (blocker->r.svFlags & SVF_BOT ? WP_ComputerSaberistBlocking(blocker) // (a bot: SP's NPC block rule, 2026-12-14)
+					: (blocker->client->ps.ManualBlockingFlags & 1 << MBF_NPCBLOCKING) != 0)))
 			{
 				WP_SaberBlockNonRandom(blocker, incoming->r.currentOrigin, qtrue); // as SP
 			}
@@ -8491,12 +8981,14 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 				end[2] += self->maxs[2] * 0.75f;
 				trap->Trace(&trace, start, incoming->mins, incoming->maxs, end, incoming->s.number, MASK_SHOT, qfalse, 0, 0);
 
-				jedi_dodge_evasion(self, incoming->owner, &trace, HL_NONE);
+				jedi_dodge_evasion(self, shooter, &trace, HL_NONE);
 			}
-			if (incoming->owner && incoming->owner->client && (!self->enemy || self->enemy->s.weapon != WP_SABER))
+			// the shooter becomes his enemy, as SP (the bolt block aims there); incoming->owner is never set for an MP
+			// missile, so this never happened (2026-12-14)
+			if (shooter && shooter->inuse && shooter->client && (!self->enemy || self->enemy->s.weapon != WP_SABER))
 			{
-				self->enemy = incoming->owner;
-				NPC_SetLookTarget(self, incoming->owner->s.number, level.time + 1000);
+				self->enemy = shooter;
+				NPC_SetLookTarget(self, shooter->s.number, level.time + 1000);
 			}
 		}
 	}
@@ -14080,8 +14572,67 @@ qboolean manual_melee_dodging(const gentity_t* defender) //Is this guy dodgeing 
 	return qfalse;
 }
 
+// an NPC's block, as SP (wp_saber.cpp Manual_NPCSaberblocking, 2026-12-14): saber on and in hand, on the ground, not
+// knocked down, rolling, in a taunt, kata, special attack or jump, a stagger or a super break, not gripped, no cutscene
+// camera, not a guard. (SP's drained / grasped tests have no MP state.)
+static qboolean wp_npc_saber_blocking(const gentity_t* defender)
+{
+	const playerState_t* ps = &defender->client->ps;
+
+	if (ps->weapon != WP_SABER || BG_SabersOff(ps) || ps->saberInFlight)
+	{
+		return qfalse;
+	}
+	if (BG_IsAlreadyinTauntAnim(ps->torsoAnim)
+		|| ps->fd.forceGripBeingGripped > level.time
+		|| PM_SaberInKata(ps->saberMove)
+		|| defender->client->NPC_class == CLASS_GUARD
+		|| in_camera)
+	{
+		return qfalse;
+	}
+	if (defender->health <= 1
+		|| BG_InKnockDown(ps->legsAnim)
+		|| BG_InKnockDown(ps->torsoAnim)
+		|| PM_InRoll(ps)
+		|| PM_SuperBreakLoseAnim(ps->torsoAnim)
+		|| PM_SuperBreakWinAnim(ps->torsoAnim)
+		|| PM_SaberInSpecialAttack(ps->torsoAnim)
+		|| PM_SaberInMassiveBounce(ps->torsoAnim)
+		|| PM_SaberInBashedAnim(ps->torsoAnim)
+		|| PM_InSpecialJump(ps->torsoAnim)
+		|| ps->groundEntityNum == ENTITYNUM_NONE)
+	{
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// a computer saberist's block against bolts and beams, as SP (wp_saber.cpp Manual_NPCSaberblocking, 2026-12-14): an
+// NPC by its flag (set every frame by that rule), a bot by the same rule (SP has no bots: there it is an NPC). A bot's
+// MBF_NPCBLOCKING stays MP's (manual_npc_saberblocking): his saber-vs-saber block
+qboolean WP_ComputerSaberistBlocking(const gentity_t* ent)
+{
+	if (!ent || !ent->client)
+	{
+		return qfalse;
+	}
+	if (ent->r.svFlags & SVF_BOT)
+	{
+		return wp_npc_saber_blocking(ent);
+	}
+	return (ent->client->ps.ManualBlockingFlags & 1 << MBF_NPCBLOCKING) != 0 ? qtrue : qfalse;
+}
+
 float manual_npc_saberblocking(const gentity_t* defender)
 {
+	// an NPC: SP's rules above. This was for bots only, so an MP NPC never blocked a bolt (2026-12-14)
+	if (defender->s.eType == ET_NPC && defender->NPC && !(defender->r.svFlags & SVF_BOT)
+		&& !G_ControlledByPlayer(defender))
+	{
+		return wp_npc_saber_blocking(defender) ? 1.0f : 0.0f;
+	}
+
 	if (!(defender->r.svFlags & SVF_BOT))
 	{
 		return 0.0f;
@@ -18565,9 +19116,9 @@ static qboolean WP_SaberBlockBoltPose(gentity_t* self, vec3_t hitloc, const qboo
 	if (self->client->ps.weaponstate == WEAPON_DROPPING ||
 		self->client->ps.weaponstate == WEAPON_RAISING)
 	{
-		//don't block
+		//don't block (an NPC counts as blocked, as SP; bots as before - 2026-12-14)
 		if (self->health > 0
-			&& self->r.svFlags & SVF_BOT
+			&& (self->r.svFlags & SVF_BOT || self->s.eType == ET_NPC)
 			&& self->client->ps.weapon == WP_SABER)
 		{
 			return qtrue;
@@ -18580,31 +19131,23 @@ static qboolean WP_SaberBlockBoltPose(gentity_t* self, vec3_t hitloc, const qboo
 		PM_SuperBreakWinAnim(self->client->ps.torsoAnim) ||
 		PM_SaberInBrokenParry(self->client->ps.saberMove) ||
 		PM_SaberInKnockaway(self->client->ps.saberMove) ||
-		BG_InRoll(&self->client->ps, self->client->ps.legsAnim))
+		BG_InRoll(&self->client->ps, self->client->ps.legsAnim) ||
+		BG_InKnockDown(self->client->ps.legsAnim) || // knocked down / getting up: no pose, as SP (2026-12-14)
+		BG_InKnockDown(self->client->ps.torsoAnim) ||
+		PM_InKnockDown(&self->client->ps))
 	{
-		//don't block
-		if (self->health > 0
-			&& self->r.svFlags & SVF_BOT
-			&& self->client->ps.weapon == WP_SABER)
-		{
-			return qtrue;
-		}
+		//don't block (bots too, as SP's NPCs - 2026-12-14)
 		return qfalse;
 	}
 
 	if (PM_SaberInMassiveBounce(self->client->ps.torsoAnim) || PM_SaberInBashedAnim(self->client->ps.torsoAnim))
 	{
-		// can't block in a stagger animation
-		if (self->health > 0
-			&& self->r.svFlags & SVF_BOT
-			&& self->client->ps.weapon == WP_SABER)
-		{
-			return qtrue;
-		}
+		// can't block in a stagger animation (bots too, as SP's NPCs - 2026-12-14)
 		return qfalse;
 	}
 
-	if (self->client->ps.fd.blockPoints <= BLOCKPOINTS_FAIL || self->client->ps.fd.forcePower <= BLOCKPOINTS_DANGER)
+	// block points only, as SP mode 2 (it also gave no pose with the force pool at 4 or less - 2026-12-14)
+	if (self->client->ps.fd.blockPoints <= BLOCKPOINTS_FAIL)
 	{
 		return qfalse;
 	}
@@ -18629,7 +19172,9 @@ static qboolean WP_SaberBlockBoltPose(gentity_t* self, vec3_t hitloc, const qboo
 		self->client->ps.weaponTime = Q_irand(300, 600);
 	}
 
-	if (self->r.svFlags & SVF_BOT && self->client->ps.saberBlocked != BLOCKED_NONE)
+	// bots, and NPCs as SP (2026-12-14)
+	if ((self->r.svFlags & SVF_BOT || (self->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(self)))
+		&& self->client->ps.saberBlocked != BLOCKED_NONE)
 	{
 		const int parryReCalcTime = Jedi_ReCalcParryTime(self, EVASION_PARRY);
 		if (self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] < level.time + parryReCalcTime)
@@ -19820,6 +20365,25 @@ qboolean WP_BlockMasterClass(const gentity_t* self)
 	if (!self || !self->client)
 	{
 		return qfalse;
+	}
+
+	// an NPC by its NPC_class, as SP (wp_saber.cpp). It went by botclass only, so no MP NPC was a master (2026-12-14)
+	if (self->s.eType == ET_NPC && !(self->r.svFlags & SVF_BOT))
+	{
+		switch (self->client->NPC_class)
+		{
+		case CLASS_SITHLORD:
+		case CLASS_DESANN:
+		case CLASS_VADER:
+		case CLASS_KYLE:
+		case CLASS_GALEN:
+		case CLASS_TAVION:
+		case CLASS_YODA:
+		case CLASS_LUKE:
+			return qtrue;
+		default:
+			return qfalse;
+		}
 	}
 
 	switch (self->client->pers.botclass)
