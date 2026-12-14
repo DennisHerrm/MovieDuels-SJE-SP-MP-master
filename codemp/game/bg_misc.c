@@ -1122,7 +1122,8 @@ qboolean BG_LegalizedForcePowers(
 	// ----------------------------------------------------------------------
 	// Non-team gametypes: remove team powers
 	// ----------------------------------------------------------------------
-	if (gametype < GT_TEAM)
+	// (a mission is a team game for them: who has one revives a downed teammate faster - Team Revive, g_target.c)
+	if (gametype < GT_TEAM && gametype != GT_SINGLE_PLAYER)
 	{
 		final_powers[FP_TEAM_HEAL] = 0;
 		final_powers[FP_TEAM_FORCE] = 0;

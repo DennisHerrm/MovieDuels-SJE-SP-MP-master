@@ -5596,6 +5596,10 @@ qboolean G_MissionCharacterForce(gentity_t* ent)
 		return qfalse;
 	}
 	gclient_t* client = ent->client;
+	// Team Revive (Jace, DH 2026-12-14): no character has a team force power - those two stay the player's own pick
+	// (a mission lets him pick them as a team game does: bg_misc.c BG_LegalizedForcePowers)
+	levels[FP_TEAM_HEAL] = client->ps.fd.forcePowerLevel[FP_TEAM_HEAL];
+	levels[FP_TEAM_FORCE] = client->ps.fd.forcePowerLevel[FP_TEAM_FORCE];
 	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
 	{
 		client->ps.fd.forcePowerLevel[fp] = client->ps.fd.forcePowerBaseLevel[fp] = levels[fp];
