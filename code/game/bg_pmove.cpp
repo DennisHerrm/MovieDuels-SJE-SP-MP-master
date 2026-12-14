@@ -36920,6 +36920,9 @@ constexpr auto LEDGE_GRAB_GRACE = 8.0f;		// falling, the hands still catch a top
 constexpr auto LEDGE_DEPTH_MIN = 16.0f;		// the top must go this far back from the edge (a rail or a fence top: no grab)
 constexpr auto LEDGE_TOP_STEP = 4.0f;		// ... and stay level within this
 constexpr auto LEDGE_SHIMMY_STEP = 10.0f;	// one shimmy cycle moves this far along the edge (as the old shimmy)
+constexpr auto LEDGE_HAND_WALL = 13.0f;		// the hands hold the edge this far to either side of the origin, to their outer edge:
+constexpr auto LEDGE_HAND_FREE = 11.0f;		// the WALL set and the FREE set (their hand tags in the idles: 11.6 and 9.4)
+constexpr auto LEDGE_SLIDE_SPEED = 30.0f;	// less than a shimmy step to the ledge's end: the hands slide there at this speed
 constexpr auto LEDGE_CLIMB_UP = 77.4f;		// the box crosses the edge this high above the hang spot (1 over the top) ...
 constexpr auto LEDGE_CLIMB_END_UP = 76.4f;	// ... and ends here, the feet on the top (LEDGEVERTOFFSET + 24) ...
 constexpr auto LEDGE_CLIMB_END_FWD = 39.1f;	// ... this far past the hang spot, where the clip's last frame has the body
@@ -37610,27 +37613,83 @@ static void PM_LedgeLetGoModern(playerState_t* ps)
 	VectorClear(ps->velocity);
 }
 
-// the ledge goes on that way (side: along the wall) - the shimmy stops where it ends, turns a corner (there are no
-// corner clips) or something is in the way
-// (step: how far the box still goes that way)
-static qboolean PM_LedgeGoesOn(const playerState_t* ps, const vec3_t fwd, const vec3_t side, const ledgeSpot_t* here,
-	const float step)
+// how far to either side of the origin the hands hold the edge, to their outer edge
+static float PM_LedgeHandSide(const vec3_t hang, const vec3_t normal)
+{
+	if (!PM_LedgeSetsOn())
+	{
+		// (the old clips: as it was)
+		return PM_LedgeHalfWidth() + 8.0f;
+	}
+	return (PM_LedgeWallUnder(hang, normal) ? LEDGE_HAND_WALL : LEDGE_HAND_FREE) * PM_LedgeModelScale();
+}
+
+// the same ledge is there for the hand 'out' to the side of the origin
+static qboolean PM_LedgeHolds(const playerState_t* ps, const vec3_t fwd, const vec3_t side, const ledgeSpot_t* here,
+	const float out)
 {
 	ledgeSpot_t there;
-	trace_t tr;
 	vec3_t p = {};
 	const float vert = PM_LedgeHangHeight();
 
-	VectorMA(ps->origin, PM_LedgeHalfWidth() + 8.0f, side, p);
-	if (!PM_LedgeFind(p, fwd, vert - 12.0f, vert + 12.0f, &there)
-		|| fabsf(there.top - here->top) > LEDGE_TOP_STEP * 2.0f
-		|| DotProduct(there.normal, here->normal) < 0.95f)
-	{
-		return qfalse;
-	}
-	VectorMA(ps->origin, step, side, p);
+	VectorMA(ps->origin, out, side, p);
+	return PM_LedgeFind(p, fwd, vert - 12.0f, vert + 12.0f, &there)
+		&& fabsf(there.top - here->top) <= LEDGE_TOP_STEP * 2.0f
+		&& DotProduct(there.normal, here->normal) >= 0.95f ? qtrue : qfalse;
+}
+
+// how far the shimmy can still go that way (side: along the wall), 0..max: until the leading hand is at the ledge's end
+// or where it turns a corner (there are no corner clips), or the box meets something
+// (2026-12-13: it looked for the ledge 23 to the side of the origin and stopped a hand's width and more short of the end)
+static float PM_LedgeWayOn(const playerState_t* ps, const vec3_t fwd, const vec3_t side, const vec3_t hang,
+	const ledgeSpot_t* here, const float max)
+{
+	trace_t tr;
+	vec3_t p = {};
+	const float hand = PM_LedgeHandSide(hang, here->normal);
+	float way, good, bad;
+	int i;
+
+	VectorMA(ps->origin, max, side, p);
 	PM_LedgeBoxTrace(&tr, ps->origin, p);
-	return !tr.startsolid && tr.fraction >= 1.0f ? qtrue : qfalse;
+	if (tr.startsolid || !PM_LedgeHolds(ps, fwd, side, here, hand))
+	{
+		return 0.0f;
+	}
+	way = max * tr.fraction;
+	if (way <= 0.0f)
+	{
+		return 0.0f;
+	}
+	if (PM_LedgeHolds(ps, fwd, side, here, hand + way * 0.5f))
+	{
+		if (PM_LedgeHolds(ps, fwd, side, here, hand + way))
+		{
+			return way;
+		}
+		good = way * 0.5f;
+		bad = way;
+	}
+	else
+	{
+		good = 0.0f;
+		bad = way * 0.5f;
+	}
+	// the ledge ends on the way: where
+	for (i = 0; i < 6; i++)
+	{
+		const float mid = (good + bad) * 0.5f;
+
+		if (PM_LedgeHolds(ps, fwd, side, here, hand + mid))
+		{
+			good = mid;
+		}
+		else
+		{
+			bad = mid;
+		}
+	}
+	return good;
 }
 
 // A pull up entered from the air (the mantle) starts where he met the wall: while its box is still below the edge
@@ -37663,6 +37722,48 @@ static void PM_LedgeMantleAlign(playerState_t* ps, const float box_up, vec3_t mo
 		const float step = LEDGE_MANTLE_TURN * pml.msec * 0.001f;
 		ps->viewangles[YAW] = AngleNormalize360(ps->viewangles[YAW] + Com_Clamp(-step, step, turn));
 	}
+}
+
+// No room to pull up where he hangs, but a little along the ledge: that way (into 'move').
+// (The hands go to the very end of a ledge and his box is wider than they are: beside a higher wall there, or where the
+// top ends ahead of him, the box has no room to go up or no floor to end on - forward did nothing.)
+// As far as the box is wider than the hands he is put there with this move and can pull up at once (true); further, he
+// slides that way while the key is held.
+static qboolean PM_LedgeSideToClimb(const playerState_t* ps, const vec3_t fwd, const vec3_t right, const vec3_t hang,
+	const ledgeSpot_t* ls, vec3_t move)
+{
+	const float scale = PM_LedgeModelScale();
+	const float end_fwd = PM_LedgePullEndFwd(PM_LedgePullUpAnim(hang, ls->normal), hang, ls->normal);
+	const float go = LEDGE_SLIDE_SPEED * scale * pml.msec * 0.001f;
+	float dist[4];
+	int i, j;
+
+	// (the first: as far as the box is wider than the hands)
+	dist[0] = PM_LedgeHalfWidth() - PM_LedgeHandSide(hang, ls->normal) + 1.0f;
+	dist[1] = 6.0f * scale;
+	dist[2] = 12.0f * scale;
+	dist[3] = 18.0f * scale;
+	for (i = 0; i < 4; i++)
+	{
+		if (dist[i] <= 0.0f || i && dist[i] <= dist[0])
+		{
+			continue;
+		}
+		for (j = 0; j < 2; j++)
+		{
+			vec3_t side = {}, there = {};
+
+			VectorScale(right, j ? 1.0f : -1.0f, side);
+			VectorMA(hang, dist[i], side, there);
+			if (PM_LedgeWayOn(ps, fwd, side, hang, ls, dist[i]) >= dist[i] - 0.01f
+				&& PM_LedgeRoomToClimb(there, ls, 0.0f, end_fwd))
+			{
+				VectorMA(move, i && go < dist[i] ? go : dist[i], side, move);
+				return i ? qfalse : qtrue;
+			}
+		}
+	}
+	return qfalse;
 }
 
 // hanging, shimmying and pulling up (modern ledge grab)
@@ -37799,9 +37900,12 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 			vec3_t side = {};
 
 			VectorScale(right, sh->side, side);
-			if (PM_LedgeGoesOn(ps, fwd, side, &ls, left > 2.0f ? left : 2.0f))
 			{
-				VectorMA(move, (BG_LedgeShimmyAt(sh, q1) - BG_LedgeShimmyAt(sh, q0)) * sh->step * scale, side, move);
+				// (no further than the ledge holds the leading hand and the box has room)
+				const float go = (BG_LedgeShimmyAt(sh, q1) - BG_LedgeShimmyAt(sh, q0)) * sh->step * scale;
+				const float way = PM_LedgeWayOn(ps, fwd, side, hang, &ls, left > 2.0f ? left : 2.0f);
+
+				VectorMA(move, go < way ? go : way, side, move);
 			}
 		}
 
@@ -37834,7 +37938,8 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 				const int step_anim = PM_LedgeShimmyAnim(hang, ls.normal, ucmd->rightmove < 0 ? -1 : 1);
 
 				VectorScale(right, ucmd->rightmove < 0 ? -1.0f : 1.0f, side);
-				if (PM_LedgeGoesOn(ps, fwd, side, &ls, BG_LedgeShimmy(step_anim)->step * scale))
+				if (PM_LedgeWayOn(ps, fwd, side, hang, &ls, BG_LedgeShimmy(step_anim)->step * scale)
+					>= BG_LedgeShimmy(step_anim)->step * scale - 0.5f)
 				{
 					PM_SetAnim(pm, SETANIM_BOTH, step_anim, AFLAG_LEDGE);
 					// (the timers still drop by this move's msec, with the box where it is: the step starts with the next move)
@@ -37843,6 +37948,11 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 				}
 				else
 				{
+					// less than a step to the ledge's end (or to what is in the way): the hands slide the rest of it
+					const float way = PM_LedgeWayOn(ps, fwd, side, hang, &ls, BG_LedgeShimmy(step_anim)->step * scale);
+					const float go = LEDGE_SLIDE_SPEED * scale * pml.msec * 0.001f;	// (pml.frametime is not set yet here)
+
+					VectorMA(move, go < way ? go : way, side, move);
 					ps->torsoAnimTimer = ps->legsAnimTimer = 500;
 				}
 				ps->weaponTime = ps->legsAnimTimer;
@@ -37855,8 +37965,16 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS);
 				ps->weaponTime = ps->legsAnimTimer;
 			}
+			else if ((ucmd->forwardmove > 0 || ucmd->upmove > 0) && PM_LedgeSideToClimb(ps, fwd, right, hang, &ls, move))
+			{
+				// no room to pull up here, but next to it (this move puts him there): pull up
+				PM_SetAnim(pm, SETANIM_BOTH, PM_LedgePullUpAnim(hang, ls.normal),
+					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS);
+				ps->weaponTime = ps->legsAnimTimer;
+			}
 			else
 			{
+				// (no room to pull up, but close by: PM_LedgeSideToClimb has him slide there)
 				ps->torsoAnimTimer = ps->legsAnimTimer = 500;
 				ps->weaponTime = ps->legsAnimTimer;
 			}
