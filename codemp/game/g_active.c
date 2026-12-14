@@ -594,16 +594,15 @@ static void P_WorldEffects(gentity_t* ent)
 		}
 	}
 
-	if (ent->s.eType == ET_NPC)
-	{	// (2026-12-14) an NPC gets the water part above only (G_NPCWorldEffects); its weather damage is done in
-		// G_RunFrame, and poison, stun and space stay as they were for NPCs
-		return;
-	}
-
 	//
 	// acid rain / lava weather while standing outside (g_weather.c; as SP's WE_IsOutsideCausingPain check)
+	// (2026-12-14) an NPC's is done in G_RunFrame. The rest - poison, stun, the amputation bleed, space - counts for
+	// NPCs too, as in SP (G_NPCWorldEffects)
 	//
-	G_WeatherDamageCheck(ent);
+	if (ent->s.eType != ET_NPC)
+	{
+		G_WeatherDamageCheck(ent);
+	}
 
 	// Poisoned?
 	if (ent->client->poisonDamage && ent->client->tempSpectate < level.time && ent->client->poisonTime < level.time)
@@ -716,7 +715,8 @@ static void P_WorldEffects(gentity_t* ent)
 
 // (2026-12-14) NPCs never come to ClientEndFrame, so in MP an NPC never ran out of air: one pushed into deep water
 // stayed alive down there (DH). As SP (its ClientThink runs P_WorldEffects for every NPC), once a frame from
-// G_RunFrame: drowning, and lava / slime they are in. Not vehicles (no breath, their own damage rules).
+// G_RunFrame: drowning, and lava / slime they are in; poison, stun and space as well (DH). Not vehicles (no breath,
+// their own damage rules).
 void G_NPCWorldEffects(gentity_t* ent)
 {
 	if (ent->client && ent->client->NPC_class != CLASS_VEHICLE)
