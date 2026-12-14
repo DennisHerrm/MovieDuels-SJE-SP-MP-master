@@ -7300,6 +7300,13 @@ static void ClientThink_real(gentity_t* ent)
 		// it stopped at his body, a body's width away, and never attacked (the team, 2026-12-08).
 		pmove.tracemask = ent->clipmask;
 	}
+	else if (ent->s.eType == ET_NPC && level.gametype == GT_SINGLE_PLAYER)
+	{
+		// In missions every NPC moves with its own clip mask, as in SP (g_active.cpp). With the players' mask a
+		// player clip stopped it: doom_comm's R5, steered through the console, stuck at the blue shields of the
+		// droid bays (world brushes with PLAYERCLIP, made to let droids through; the team, 2026-12-14).
+		pmove.tracemask = ent->clipmask;
+	}
 	else
 	{
 		pmove.tracemask = MASK_PLAYERSOLID;
