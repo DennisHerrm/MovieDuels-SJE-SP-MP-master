@@ -13852,6 +13852,12 @@ nextStep:
 				//don't to saber 1 if the left arm is broken
 				break;
 			}
+			if (rSaberNum == 1 && self->client->ps.m_iVehicleNum)
+			{
+				// (2026-12-14) as SP: a rider has no second saber (cg_players.c CG_RiderSecondSaber): its
+				// blades do nothing while he rides
+				break;
+			}
 			if (rSaberNum > 0
 				&& self->client->saber[1].model
 				&& self->client->saber[1].model[0]

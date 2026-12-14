@@ -16962,7 +16962,9 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 		if ((qfalse) ||
 			(PM_MoveIsNPC()))
 		{// in camera or npc
-			return BOTH_WALK1;
+			// (2026-12-14) as SP PM_GetWalkWithSaberOnAnim: an NPC with one saber walks with BOTH_WALK2 in
+			// realistic blocking, else with BOTH_WALK1_MDA. BOTH_WALK1 (the unarmed walk) was played here
+			return realisticBlocking ? BOTH_WALK2 : BOTH_WALK1_MDA;
 		}
 		else
 		{

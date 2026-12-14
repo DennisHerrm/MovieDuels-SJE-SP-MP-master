@@ -776,6 +776,19 @@ static qboolean Fighter_Walk(gentity_t* npc)
 	}
 	fighter_reserved[ship_num] = level.time + 3000; // nobody else takes it while he walks
 	fighter_reserver[ship_num] = 0;
+	// (2026-12-14) as SP's walking pilot (AI_Fighter.cpp: made whole at once, then unarmed): unarmed. MP's
+	// NPC_Begin comes a frame after Fighter_MakePilot and, finding WP_NONE, hands him his team's weapons
+	// (NPC_SetWeapons): he ran with a blaster / two pistols (BOTH_RUN_BLASTER / BOTH_RUN_DOUBLE_PISTOL)
+	if (npc->client->ps.weapon != WP_NONE)
+	{
+		npc->client->ps.weapon = WP_NONE;
+		npc->s.weapon = WP_NONE;
+		BG_ClearWeapons(npc->client->ps.stats);
+	}
+	// and at a run all the way: the NPC speed code (g_active.c) slows an NPC near his goal by distToGoal, which only
+	// NPC_MoveToGoal sets - his stayed 0, so every other frame he was slowed to a walk (walk / run anim 50 ms apart).
+	// His goal is his ship
+	npc->NPC->distToGoal = DistanceHorizontal(npc->r.currentOrigin, ship->r.currentOrigin);
 
 	vec3_t goal = { 0 }, dir = { 0 };
 	Walk_NextGoal(npc->r.currentOrigin, ship->r.currentOrigin, goal);
