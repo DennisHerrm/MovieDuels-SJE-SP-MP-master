@@ -2247,7 +2247,7 @@ qboolean PM_InReboundHold(int anim);
 qboolean PM_InReboundRelease(int anim);
 qboolean PM_InLedgeMove(int anim);
 qboolean BG_LedgePullAnim(int anim); // modern ledge grab (g_ledgeGrabModern): a pull up with its own root motion
-void BG_LedgeClimbDrawOffset(const animation_t* animations, int anim, float q, float scale, float* up, float* fwd);
+void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
 qboolean BG_LedgeSetClimbAnim(int anim); // a climb of the two ledge sets (it ends on its origin)
 int BG_LedgeSetBlend(int old_anim, int new_anim); // msec to blend into a clip of the ledge sets (0: the usual)
 qboolean In_LedgeIdle(int anim);

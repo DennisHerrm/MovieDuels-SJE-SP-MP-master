@@ -25106,7 +25106,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 	{
 		return;
 	}
-	BG_LedgeClimbDrawOffset(anims, legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
+	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
 		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
 		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
 	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);

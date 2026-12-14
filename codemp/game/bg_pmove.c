@@ -6617,7 +6617,7 @@ static qboolean LedgeGrabableEntity(const int entityNum)
 //   length above the floor - is climbed straight onto. It is the merc pull up entered where its box is as high above
 //   the hang spot as his is now (PM_CheckMantle); the rest of the clip takes him up and over as from a hang
 // - back lets go (he drops where he hangs, nothing pushes him off the wall), back + jump kicks off the wall (the wall rebound)
-// - scaled models: all of it scales with the model (as the old one); Yoda's own clips hang his body higher (ledgeClips)
+// - scaled models: all of it scales with the model (as the old one)
 // Only playerState values and traces: the server and the client prediction make the same moves.
 // =====================================================================================================================
 #define LEDGE_ALIGN_MS		150		// grab: from where the hands met the ledge to the hang spot in this time
@@ -6671,33 +6671,7 @@ static const float ledgeJediPull[46][3] = { // box up, box forward, drawn clip u
 	{ 77.4f, 37.5f, 89.5f },{ 77.4f, 38.3f, 89.6f },{ 77.4f, 38.7f, 89.6f },{ 77.4f, 39.0f, 89.5f },{ 77.4f, 39.1f, 89.5f },
 	{ 76.4f, 39.1f, 89.5f },
 };
-// Yoda's (BOTH_LEDGE_*_YODA, the ones his style plays): his body hangs 94.2 higher and 24.3 further from the wall in them
-// (made for his small model: scaled 0.45 its hands meet the ledge where an unscaled model's do), so the box hangs that
-// much lower and further out and climbs that much more. BOTH_LEDGE_MERCPULL_YODA: 40 frames; over the edge from frame 25
-static const float ledgeMercPullYoda[40][3] = { // box up, box forward, drawn clip up
-	{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },
-	{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.3f, 0.0f, 0.3f },
-	{ 2.2f, 0.0f, 2.2f },{ 12.1f, 0.0f, 12.1f },{ 24.8f, 0.0f, 24.8f },{ 32.9f, 0.0f, 32.9f },{ 39.9f, 0.0f, 39.9f },
-	{ 47.4f, 0.0f, 47.4f },{ 57.0f, 0.0f, 57.0f },{ 70.9f, 0.0f, 70.9f },{ 87.3f, 0.0f, 87.3f },{ 104.5f, 0.0f, 104.5f },
-	{ 115.4f, 0.0f, 115.4f },{ 120.6f, 0.0f, 120.6f },{ 134.0f, 0.0f, 134.0f },{ 151.0f, 0.0f, 151.0f },{ 166.0f, 0.0f, 166.0f },
-	{ 171.6f, 0.0f, 173.5f },{ 171.6f, 0.0f, 173.4f },{ 171.6f, 0.0f, 173.1f },{ 171.6f, 0.0f, 173.0f },{ 171.6f, 0.0f, 173.1f },
-	{ 171.6f, 1.5f, 173.2f },{ 171.6f, 6.0f, 173.3f },{ 171.6f, 14.1f, 173.4f },{ 171.6f, 24.5f, 173.4f },{ 171.6f, 34.3f, 173.5f },
-	{ 171.6f, 41.9f, 173.5f },{ 171.6f, 48.9f, 173.6f },{ 171.6f, 57.0f, 173.7f },{ 171.6f, 71.6f, 173.4f },{ 170.6f, 81.5f, 173.0f },
-};
-// BOTH_LEDGE_JEDIPULL_YODA: 46 frames; over the edge from frame 33 (the clip ends with him on the edge: 45.1 forward)
-static const float ledgeJediPullYoda[46][3] = { // box up, box forward, drawn clip up
-	{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },
-	{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 0.0f },{ 0.5f, 0.0f, 0.5f },
-	{ 2.2f, 0.0f, 2.2f },{ 5.8f, 0.0f, 5.8f },{ 12.3f, 0.0f, 12.3f },{ 21.1f, 0.0f, 21.1f },{ 36.5f, 0.0f, 36.5f },
-	{ 51.2f, 0.0f, 51.2f },{ 61.9f, 0.0f, 61.9f },{ 65.0f, 0.0f, 65.0f },{ 65.0f, 0.0f, 65.0f },{ 66.8f, 0.0f, 66.8f },
-	{ 73.1f, 0.0f, 73.1f },{ 76.6f, 0.0f, 76.6f },{ 77.8f, 0.0f, 77.8f },{ 81.2f, 0.0f, 81.2f },{ 86.6f, 0.0f, 86.6f },
-	{ 93.6f, 0.0f, 93.6f },{ 101.9f, 0.0f, 101.9f },{ 111.3f, 0.0f, 111.3f },{ 121.4f, 0.0f, 121.4f },{ 131.9f, 0.0f, 131.9f },
-	{ 142.6f, 0.0f, 142.6f },{ 153.2f, 0.0f, 153.2f },{ 163.3f, 0.0f, 163.3f },{ 171.6f, 0.0f, 172.7f },{ 171.6f, 1.6f, 181.0f },
-	{ 171.6f, 5.1f, 188.0f },{ 171.6f, 8.5f, 193.4f },{ 171.6f, 13.0f, 196.8f },{ 171.6f, 23.6f, 198.0f },{ 171.6f, 35.1f, 199.5f },
-	{ 171.6f, 39.2f, 202.2f },{ 171.6f, 40.8f, 202.6f },{ 171.6f, 42.4f, 202.8f },{ 171.6f, 43.8f, 202.9f },{ 171.6f, 44.7f, 203.0f },
-	{ 170.6f, 45.1f, 203.0f },
-};
-// shimmy: the reaching hand comes back while the body follows it (0..1 of LEDGE_SHIMMY_STEP per cycle; Yoda's the same)
+// shimmy: the reaching hand comes back while the body follows it (0..1 of LEDGE_SHIMMY_STEP per cycle)
 static const float ledgeShimmyLeft[41] = { // BOTH_LEDGE_LEFT: the left hand reaches 6.4 out by frame 16
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.01f, 0.02f, 0.06f,
@@ -6712,27 +6686,6 @@ static const float ledgeShimmyRight[41] = { // BOTH_LEDGE_RIGHT: the right hand 
 	0.69f, 0.74f, 0.79f, 0.83f, 0.87f, 0.91f, 0.94f, 0.97f, 0.99f, 0.99f,
 	1.00f,
 };
-
-// the ledge clips he plays: the others' or Yoda's
-typedef struct
-{
-	float up, fwd;		// the hold pose's hands off the others' (model units): the hang spot is that much lower, further out
-	float end_fwd;		// the box ends this far past the hang spot (the further of the two pull ups)
-	const float* merc;	// the pull up tables (40 and 46 frames)
-	const float* jedi;
-} ledgeClips_t;
-
-static const ledgeClips_t ledgeClips[2] = {
-	{ 0.0f, 0.0f, LEDGE_CLIMB_END_FWD, &ledgeMercPull[0][0], &ledgeJediPull[0][0] },
-	{ 94.2f, 24.3f, 81.5f, &ledgeMercPullYoda[0][0], &ledgeJediPullYoda[0][0] },
-};
-
-// from his animation set (his style's copy of the Master set: Yoda's plays BOTH_LEDGE_HOLD_YODA for BOTH_LEDGE_HOLD)
-static const ledgeClips_t* BG_LedgeClipsFor(const animation_t* animations)
-{
-	return animations && animations[BOTH_LEDGE_HOLD_YODA].numFrames > 0
-		&& animations[BOTH_LEDGE_HOLD].firstFrame == animations[BOTH_LEDGE_HOLD_YODA].firstFrame ? &ledgeClips[1] : &ledgeClips[0];
-}
 
 // a value of a per-frame table at q = 0..1 through the clip (between frames: linear)
 static float BG_LedgeTable(const float* tab, const int stride, const int frames, const float q)
@@ -6874,16 +6827,16 @@ int BG_LedgeSetBlend(const int old_anim, const int new_anim)
 	return 0;
 }
 
-static const float* BG_LedgePullTable(const ledgeClips_t* clips, const int anim, int* frames)
+static const float* BG_LedgePullTable(const int anim, int* frames)
 {
 	switch (BG_UnstyleAnim(anim))
 	{
 	case BOTH_LEDGE_JEDIPULL:
 		*frames = 46;
-		return clips->jedi;
+		return &ledgeJediPull[0][0];
 	case BOTH_LEDGE_MERCPULL:
 		*frames = 40;
-		return clips->merc;
+		return &ledgeMercPull[0][0];
 	default:
 		*frames = 0;
 		return NULL;
@@ -6910,10 +6863,10 @@ static float BG_LedgePullProgressAt(const float* tab, const int frames, const fl
 // forward, and where the drawn clip wants its origin: at[2] up, at[3] forward. An old pull up moves the body forward by
 // itself (at[3] 0); a climb of the sets stays on its origin, so that goes with the box - but for the 1 the box clears
 // the edge by on its way over it (it sets down behind the 'fwd' part).
-static qboolean BG_LedgePullAt(const ledgeClips_t* clips, const int anim, const float q, float* at)
+static qboolean BG_LedgePullAt(const int anim, const float q, float* at)
 {
 	int frames = 0;
-	const float* tab = BG_LedgePullTable(clips, anim, &frames);
+	const float* tab = BG_LedgePullTable(anim, &frames);
 	const ledgeClimb_t* climb = tab ? NULL : BG_LedgeSetClimb(anim);
 
 	at[0] = at[1] = at[2] = at[3] = 0.0f;
@@ -6942,18 +6895,17 @@ static qboolean BG_LedgePullAt(const ledgeClips_t* clips, const int anim, const 
 qboolean BG_LedgePullAnim(const int anim)
 {
 	int frames = 0;
-	return BG_LedgePullTable(&ledgeClips[0], anim, &frames) || BG_LedgeSetClimb(anim) ? qtrue : qfalse;
+	return BG_LedgePullTable(anim, &frames) || BG_LedgeSetClimb(anim) ? qtrue : qfalse;
 }
 
 // cgame (modern ledge grab): how far to draw the model off its origin in a pull up, q = 0..1 through the clip - the
 // box goes its own way (up, then over the edge), the drawn clip keeps its hands and feet on the ledge
-void BG_LedgeClimbDrawOffset(const animation_t* animations, const int anim, const float q, const float scale, float* up,
-	float* fwd)
+void BG_LedgeClimbDrawOffset(const int anim, const float q, const float scale, float* up, float* fwd)
 {
 	float at[4] = { 0 };
 
 	*up = *fwd = 0.0f;
-	if (!BG_LedgePullAt(BG_LedgeClipsFor(animations), anim, q, at))
+	if (!BG_LedgePullAt(anim, q, at))
 	{
 		return;
 	}
@@ -6996,11 +6948,6 @@ static void PM_LedgeBoxTrace(trace_t* tr, const vec3_t from, const vec3_t to)
 	pm->trace(tr, from, mins, maxs, to, pm->ps->clientNum, MASK_PLAYERSOLID);
 }
 
-static const ledgeClips_t* PM_LedgeClips(void)
-{
-	return BG_LedgeClipsFor(pm->animations);
-}
-
 // distance from the wall at which the (scaled) model's hands are on the ledge - never inside the box. The box does
 // not turn with him: at a wall that runs at a slant across the map's axes its corner comes first, and it needs up to
 // 1.41 half widths of room. (2026-12-14, DH at the turned crate of duel_hangar: SP's box is 16 wide and stops 22.6
@@ -7010,7 +6957,7 @@ static float PM_LedgeHangOffset(const vec3_t normal)
 {
 	const float scale = PM_LedgeModelScale();
 	const float min_offset = PM_LedgeHalfWidth() * ((float)fabs(normal[0]) + (float)fabs(normal[1])) + 1.0f;
-	const float offset = (LEDGEHOROFFSET + PM_LedgeClips()->fwd) * scale;
+	const float offset = LEDGEHOROFFSET * scale;
 
 	return offset < min_offset ? min_offset : offset;
 }
@@ -7018,18 +6965,18 @@ static float PM_LedgeHangOffset(const vec3_t normal)
 // how far below the top the box hangs (the scaled model's hands on it)
 static float PM_LedgeHangHeight(void)
 {
-	return PM_LedgeScaledHeight(LEDGEVERTOFFSET + PM_LedgeClips()->up);
+	return PM_LedgeScaledHeight(LEDGEVERTOFFSET);
 }
 
-// the two sets: his animation set has all nine clips, and he plays no old ledge clips with tables of their own (Yoda's,
-// in the Master sets before 2026-12-13). A style with a hang pose of its own (Galen's: the blades turned round) plays
-// the sets only in its own versions of all nine (its style's copy of the Master set has them), else its old clips
+// the two sets: his animation set has all nine clips (a set without them - a Master set before 2026-12-13 - plays
+// the old clips). A style with a hang pose of its own (Galen's: the blades turned round) plays the sets only in
+// its own versions of all nine (its style's copy of the Master set has them), else its old clips
 static qboolean PM_LedgeSetsOn(void)
 {
 	qboolean own = qfalse;
 	int i;
 
-	if (!pm->animations || PM_LedgeClips() != &ledgeClips[0])
+	if (!pm->animations)
 	{
 		return qfalse;
 	}
@@ -7136,7 +7083,7 @@ static float PM_LedgePullEndFwd(const int anim, const vec3_t hang, const vec3_t 
 	{
 		return PM_LedgeWallUnder(hang, normal) ? ledgeClimbs[0].fwd : ledgeClimbs[1].fwd;
 	}
-	return PM_LedgeClips()->end_fwd;
+	return LEDGE_CLIMB_END_FWD;
 }
 
 // 0..1 through the legs anim (a held anim's timer counts down from (frames - 1) * frame time), msec later
@@ -7241,12 +7188,11 @@ static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls, co
 	trace_t tr;
 	vec3_t from = { 0 }, up = { 0 }, over = { 0 }, down = { 0 };
 	const float scale = PM_LedgeModelScale();
-	const ledgeClips_t* clips = PM_LedgeClips();
 
 	VectorCopy(hang, from);
 	from[2] += from_up;
 	VectorCopy(hang, up);
-	up[2] += (LEDGE_CLIMB_UP + clips->up) * scale;
+	up[2] += LEDGE_CLIMB_UP * scale;
 	PM_LedgeBoxTrace(&tr, from, up);
 	if (tr.startsolid || tr.fraction < 1.0f)
 	{
@@ -7468,12 +7414,11 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 	if (BG_LedgePullAnim(anim))
 	{
 		// pulling up: the box follows the clip's own root motion (the sets' climbs: the path of their parts)
-		const ledgeClips_t* clips = PM_LedgeClips();
 		const qboolean done = ps->legsTimer <= 50 ? qtrue : qfalse;
 		const float q0 = PM_LedgeAnimProgress(ps, 0);
 		const float q1 = done ? 1.0f : PM_LedgeAnimProgress(ps, pml.msec);
 		float at0[4] = { 0 }, at1[4] = { 0 };
-		const qboolean tab = BG_LedgePullAt(clips, ps->legsAnim, q0, at0) && BG_LedgePullAt(clips, ps->legsAnim, q1, at1)
+		const qboolean tab = BG_LedgePullAt(ps->legsAnim, q0, at0) && BG_LedgePullAt(ps->legsAnim, q1, at1)
 			? qtrue : qfalse;
 
 		if (tab && at0[1] <= 0.0f)
@@ -9654,7 +9599,7 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	const float scale = PM_LedgeModelScale();
 	const float vert = PM_LedgeHangHeight();
 	int frames = 0;
-	const float* tab = BG_LedgePullTable(PM_LedgeClips(), BOTH_LEDGE_MERCPULL, &frames);
+	const float* tab = BG_LedgePullTable(BOTH_LEDGE_MERCPULL, &frames);
 	float up, q, dur;
 
 	if (!PM_LedgeMantleOn() || !tab || pm->cmd.forwardmove <= 0 || pm->ps->velocity[2] > LEDGE_MANTLE_RISE_MAX
@@ -9677,7 +9622,7 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 	VectorSet(spot, hang[0], hang[1], pm->ps->origin[2]);
 	PM_LedgeBoxTrace(&tr, pm->ps->origin, spot);
-	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, up, PM_LedgeClips()->end_fwd))
+	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, up, LEDGE_CLIMB_END_FWD))
 	{
 		return qfalse;
 	}
@@ -9700,8 +9645,8 @@ static void PM_CheckGrabModern(void)
 	vec3_t fwdAngles = { 0 }, fwd = { 0 }, right = { 0 }, dirs[2] = { { 0 } }, hang = { 0 };
 	ledgeSpot_t ls;
 	trace_t tr;
-	float lo = PM_LedgeScaledHeight(LEDGEGRABMINHEIGHT + PM_LedgeClips()->up);
-	float hi = PM_LedgeScaledHeight(LEDGEGRABMAXHEIGHT + PM_LedgeClips()->up);
+	float lo = PM_LedgeScaledHeight(LEDGEGRABMINHEIGHT);
+	float hi = PM_LedgeScaledHeight(LEDGEGRABMAXHEIGHT);
 	const float dz = pm->ps->velocity[2] * pml.frametime;
 	int numDirs = 0, i;
 
