@@ -23721,6 +23721,13 @@ static void CG_DroidWreckFx(centity_t* cent, const refEntity_t* ent)
 	{
 		return;
 	}
+	if (cent->currentState.eFlags & EF_DISINTEGRATION && cent->dustTrailTime && cg.time - cent->dustTrailTime > 1500)
+	{
+		// the body has disintegrated and is drawn no more (CG_Player): nothing lies there that could smoke. The game
+		// keeps such a body as long as its script runs or it holds a key (NPC.c G_OkayToRemoveCorpse) - on a mission's
+		// maps smoke and sparks stood over an empty floor for up to a minute (the team, 2026-12-13)
+		return;
+	}
 
 	if (DistanceSquared(ent->origin, cg.refdef.vieworg) > 3000.0f * 3000.0f)
 	{
