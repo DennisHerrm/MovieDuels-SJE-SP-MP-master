@@ -4615,7 +4615,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 			}
 
 			ByteToDir(es->eventParm, dir);
-			cg_missile_hit_wall(WP_CONCUSSION, position, dir, qtrue, 0);
+			cg_missile_hit_wall(WP_CONCUSSION, position, dir, qtrue, 0, 0);
 
 			FX_ConcAltShot(es->origin2, spot);
 
@@ -4661,11 +4661,11 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				}
 				else if (cent->currentState.eFlags & EF_ALT_FIRING)
 				{
-					cg_missile_hit_player(es->weapon, position, dir, qtrue);
+					cg_missile_hit_player(es->weapon, position, dir, qtrue, es->powerups);
 				}
 				else
 				{
-					cg_missile_hit_player(es->weapon, position, dir, qfalse);
+					cg_missile_hit_player(es->weapon, position, dir, qfalse, es->powerups);
 				}
 
 				if (cg_ghoul2Marks.integer &&
@@ -4712,11 +4712,11 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				}
 				else if (cent->currentState.eFlags & EF_ALT_FIRING)
 				{
-					cg_missile_hit_wall(es->weapon, position, dir, qtrue, es->generic1);
+					cg_missile_hit_wall(es->weapon, position, dir, qtrue, es->generic1, es->powerups);
 				}
 				else
 				{
-					cg_missile_hit_wall(es->weapon, position, dir, qfalse, 0);
+					cg_missile_hit_wall(es->weapon, position, dir, qfalse, 0, es->powerups);
 				}
 
 				if (cg_ghoul2Marks.integer &&
@@ -4762,11 +4762,11 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				}
 				else if (cent->currentState.eFlags & EF_ALT_FIRING)
 				{
-					cg_missile_hit_wall(es->weapon, position, dir, qtrue, es->generic1);
+					cg_missile_hit_wall(es->weapon, position, dir, qtrue, es->generic1, es->powerups);
 				}
 				else
 				{
-					cg_missile_hit_wall(es->weapon, position, dir, qfalse, 0);
+					cg_missile_hit_wall(es->weapon, position, dir, qfalse, 0, es->powerups);
 				}
 			}
 		}

@@ -2411,8 +2411,9 @@ void CG_RegisterWeapon(int weapon_num);
 void CG_RegisterItemVisuals(int itemNum);
 
 void CG_FireWeapon(centity_t* cent, const qboolean alt_fire);
-void cg_missile_hit_wall(int weapon, vec3_t origin, vec3_t dir, qboolean alt_fire, int charge);
-void cg_missile_hit_player(int weapon, vec3_t origin, vec3_t dir, qboolean alt_fire);
+// powerups: the missile's (PW_FORCE_PROJECTILE: Force Destruction's impact, as SP) - 2026-12-14
+void cg_missile_hit_wall(int weapon, vec3_t origin, vec3_t dir, qboolean alt_fire, int charge, int powerups);
+void cg_missile_hit_player(int weapon, vec3_t origin, vec3_t dir, qboolean alt_fire, int powerups);
 
 void CG_AddViewWeapon(playerState_t* ps);
 void CG_AddViewWeaponDuals(refEntity_t* parent, playerState_t* ps, centity_t* cent, vec3_t new_angles, qboolean third_person, qboolean leftweap);

@@ -9557,6 +9557,14 @@ static void SJE_FireForceProjectile(gentity_t* self, const qboolean blast)
 
 	missile->classname = "rocket_proj";
 	missile->s.weapon = blast ? WP_REPEATER : WP_CONCUSSION;
+	if (!blast)
+	{
+		// (2026-12-14) Force Destruction's missile carries SP's force projectile flag (wp_saber.cpp
+		// ForceDestruction): the clients draw its own shot and impact by it (cg_ents.c, cg_missile_hit_wall), not a
+		// concussion shot's - whose impact wants a smoke effect missing in the assets ("invalid effect ID 0", 5 a
+		// cast) - and the Jedi treat it as SP's do (w_saber.c). Blast stays without: MP draws it as a repeater shot
+		missile->s.powerups |= 1 << PW_FORCE_PROJECTILE;
+	}
 	missile->mass = blast ? 20 : 10;
 	if (blast)
 	{
