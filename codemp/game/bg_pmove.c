@@ -7001,11 +7001,15 @@ static const ledgeClips_t* PM_LedgeClips(void)
 	return BG_LedgeClipsFor(pm->animations);
 }
 
-// distance from the wall at which the (scaled) model's hands are on the ledge (never inside the box)
-static float PM_LedgeHangOffset(void)
+// distance from the wall at which the (scaled) model's hands are on the ledge - never inside the box. The box does
+// not turn with him: at a wall that runs at a slant across the map's axes its corner comes first, and it needs up to
+// 1.41 half widths of room. (2026-12-14, DH at the turned crate of duel_hangar: SP's box is 16 wide and stops 22.6
+// from a wall at 45 degrees, the hang spot was 22.3 from it - in the wall, so nothing between about 35 and 55
+// degrees could be hung on.)
+static float PM_LedgeHangOffset(const vec3_t normal)
 {
 	const float scale = PM_LedgeModelScale();
-	const float min_offset = PM_LedgeHalfWidth() + 1.0f;
+	const float min_offset = PM_LedgeHalfWidth() * ((float)fabs(normal[0]) + (float)fabs(normal[1])) + 1.0f;
 	const float offset = (LEDGEHOROFFSET + PM_LedgeClips()->fwd) * scale;
 
 	return offset < min_offset ? min_offset : offset;
@@ -7048,7 +7052,7 @@ static qboolean PM_LedgeSetsOn(void)
 // knees, as far as the FREE set swings in behind the wall's face (a body standing there is no wall)
 static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
 {
-	const float reach = PM_LedgeHangOffset() + LEDGE_SET_REACH * PM_LedgeModelScale();
+	const float reach = PM_LedgeHangOffset(normal) + LEDGE_SET_REACH * PM_LedgeModelScale();
 	int i;
 
 	for (i = 0; i < 2; i++)
@@ -7226,7 +7230,7 @@ static qboolean PM_LedgeFind(const vec3_t origin, const vec3_t dir, const float 
 // where the box hangs from this ledge (the hands on it), level with the origin along the wall
 static void PM_LedgeHangSpot(const vec3_t origin, const ledgeSpot_t* ls, vec3_t hang)
 {
-	VectorMA(origin, PM_LedgeHangOffset() - ls->dist, ls->normal, hang);
+	VectorMA(origin, PM_LedgeHangOffset(ls->normal) - ls->dist, ls->normal, hang);
 	hang[2] = ls->top - PM_LedgeHangHeight();
 }
 
