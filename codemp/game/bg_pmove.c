@@ -7509,6 +7509,14 @@ static qboolean PM_LedgeSideToClimb(const playerState_t* ps, const vec3_t fwd, c
 	return qfalse;
 }
 
+// (2026-12-14) block lets go of a ledge only when pressed while hanging. Held since before the grab - the sprint key
+// is the block key, held through the jump - it did not hold on: he let go at once and grabbed again, every frame.
+// (PMF_BLOCK_HELD is still the last move's button here: Pmove_Internal sets it after the move.)
+static qboolean PM_LedgeBlockPressed(const playerState_t* ps, const usercmd_t* ucmd)
+{
+	return ucmd->buttons & BUTTON_BLOCK && !(ps->pm_flags & PMF_BLOCK_HELD) ? qtrue : qfalse;
+}
+
 // hanging, shimmying and pulling up (modern ledge grab)
 static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 {
@@ -7602,8 +7610,9 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 		}
 		if (!found
 			|| ps->clientNum >= MAX_CLIENTS
-			|| ucmd->buttons & (BUTTON_FORCEPOWER | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP | BUTTON_BLOCK
-				| BUTTON_KICK | BUTTON_DASH))
+			|| ucmd->buttons & (BUTTON_FORCEPOWER | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_FORCEGRIP
+				| BUTTON_KICK | BUTTON_DASH)
+			|| PM_LedgeBlockPressed(ps, ucmd))
 		{
 			// lost the ledge, or a force power / block / kick / dash: let go
 			PM_LedgeLetGoModern(ps);
@@ -7762,7 +7771,7 @@ static void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH)
 			{
@@ -7836,7 +7845,7 @@ static void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 				|| pm->cmd.buttons & BUTTON_FORCE_LIGHTNING
 				|| pm->cmd.buttons & BUTTON_FORCE_DRAIN
 				|| pm->cmd.buttons & BUTTON_FORCEGRIP
-				|| pm->cmd.buttons & BUTTON_BLOCK
+				|| PM_LedgeBlockPressed(pm->ps, &pm->cmd)
 				|| pm->cmd.buttons & BUTTON_KICK
 				|| pm->cmd.buttons & BUTTON_DASH)
 			{
@@ -9777,6 +9786,8 @@ static qboolean PM_LedgeHeldAt(const vec3_t hang, const ledgeSpot_t* ls)
 }
 
 // modern ledge grab: grab the ledge the player is going at (see PM_LedgeMoveModern)
+static void PM_RemoveSprintFlag(qboolean removeFlag);
+
 static void PM_CheckGrabModern(void)
 {
 	vec3_t fwdAngles = { 0 }, fwd = { 0 }, right = { 0 }, dirs[2] = { { 0 } }, hang = { 0 };
@@ -9857,6 +9868,7 @@ static void PM_CheckGrabModern(void)
 	PM_LedgeHandsFree();
 	// no snap and no turn here: PM_LedgeMoveModern takes him to the hang spot, facing the wall
 	VectorClear(pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	PM_GrabWallForJump(grabAnim);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 }
@@ -9904,9 +9916,10 @@ static void PM_CheckGrab(void)
 		return;
 	}
 
+	// (2026-12-14, as SP) no sprint check here any more: the sprint flag stays on through the whole jump, so a jump out
+	// of a sprint never grabbed a ledge. The grab ends the sprint. An overheated blaster still may not grab.
 	if (is_holding_block_button ||
-		pm->ps->PlayerEffectFlags & 1 << PEF_SPRINTING ||
-		pm->ps->BlasterAttackChainCount >= BLASTERMISHAPLEVEL_TWELVE) // as SP: running with a gun (weapon sprint) may grab a ledge, an overheated blaster may not
+		pm->ps->BlasterAttackChainCount >= BLASTERMISHAPLEVEL_TWELVE)
 	{
 		return;
 	}
@@ -10048,6 +10061,7 @@ static void PM_CheckGrab(void)
 	}
 	VectorCopy(trace.endpos, pm->ps->origin);
 	VectorCopy(vec3_origin, pm->ps->velocity);
+	PM_RemoveSprintFlag(qtrue); // (2026-12-14) on the ledge he no longer sprints
 	PM_GrabWallForJump(BOTH_LEDGE_GRAB);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 }
