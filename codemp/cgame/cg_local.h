@@ -1922,6 +1922,7 @@ typedef struct cgEffects_s {
 	fxHandle_t	purplelightning;
 	fxHandle_t	forceInvincibility;
 	fxHandle_t forceLightningWide_md;
+	fxHandle_t forceLightning_md;	// SP's line in combat mode 2 (2026-12-14)
 
 	fxHandle_t	yellowlightningwide;
 	fxHandle_t	yellowlightning;
@@ -1952,9 +1953,9 @@ typedef struct cgEffects_s {
 	fxHandle_t	mSaberBlockPlain;	// saber_block (mode 0)
 	fxHandle_t	mSaberBodyHit;
 	fxHandle_t	mSaberlimb_Bolton;
-	fxHandle_t	mSaberBloodSparks;
-	fxHandle_t	mSaberBloodSparksSmall;
-	fxHandle_t	mSaberBloodSparksMid;
+	fxHandle_t	mSaberBloodSparks;		// a blade hitting a body, as SP: sparks/blood_sparks (mode 0)
+	fxHandle_t	mSaberBloodSparksMD;	// sparks/blood_sparks_MD (mode 1)
+	fxHandle_t	mSaberBloodSparksAMD;	// sparks/blood_sparks_AMD (mode 2)
 	fxHandle_t	mSaberprfectBlock;
 	fxHandle_t	mSpawn;
 	fxHandle_t	mJediSpawn;
@@ -2360,6 +2361,7 @@ void CG_PainEvent(centity_t* cent, int health);
 void CG_ReattachLimb(centity_t* source);
 fxHandle_t CG_SaberBlockEffectForMode(void);
 fxHandle_t CG_SaberCutEffectForMode(void);
+fxHandle_t CG_SaberBloodEffectForMode(void);
 
 //
 // cg_ents.c
