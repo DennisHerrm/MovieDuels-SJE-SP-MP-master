@@ -587,7 +587,17 @@ static void P_WorldEffects(gentity_t* ent)
 					G_Damage(ent, NULL, NULL, NULL, NULL, 10 * waterlevel, 0, MOD_SLIME);
 				}
 			}
+			if (ent->s.eType == ET_NPC)
+			{	// (2026-12-14) a player's pain sets this (P_DamageFeedback), an NPC's never did: a hit every frame
+				ent->pain_debounce_time = level.time + 700;
+			}
 		}
+	}
+
+	if (ent->s.eType == ET_NPC)
+	{	// (2026-12-14) an NPC gets the water part above only (G_NPCWorldEffects); its weather damage is done in
+		// G_RunFrame, and poison, stun and space stay as they were for NPCs
+		return;
 	}
 
 	//
@@ -701,6 +711,17 @@ static void P_WorldEffects(gentity_t* ent)
 				ent->client->inSpaceSuffocation = level.time + Q_irand(1000, 2000);
 			}
 		}
+	}
+}
+
+// (2026-12-14) NPCs never come to ClientEndFrame, so in MP an NPC never ran out of air: one pushed into deep water
+// stayed alive down there (DH). As SP (its ClientThink runs P_WorldEffects for every NPC), once a frame from
+// G_RunFrame: drowning, and lava / slime they are in. Not vehicles (no breath, their own damage rules).
+void G_NPCWorldEffects(gentity_t* ent)
+{
+	if (ent->client && ent->client->NPC_class != CLASS_VEHICLE)
+	{
+		P_WorldEffects(ent);
 	}
 }
 
