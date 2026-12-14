@@ -13850,7 +13850,30 @@ static void CG_BracketEntity(centity_t* cent, const float radius)
 	//CG_DrawPic( x-2, y-2, 4, 4, cgs.media.whiteShader );
 
 	const clientInfo_t* local = &cgs.clientinfo[cg.snap->ps.clientNum];
-	if (cent->currentState.m_iVehicleNum //vehicle has a driver
+	// without teams, the space battle's sides (ai_fighter.c Fighter_ShipSide: the side whose hangar a ship came from,
+	// its s.teamowner): a piloted ship of the side of the ship one flies is a friend, of the other side an enemy (the
+	// team, 2026-12-13: every circle was red)
+	int my_ship_side = 0;
+	int its_ship_side = 0;
+	if (cgs.gametype < GT_TEAM && cent->currentState.m_iVehicleNum
+		&& (cent->currentState.teamowner == TEAM_RED || cent->currentState.teamowner == TEAM_BLUE))
+	{
+		const int my_veh = cg.predictedPlayerState.m_iVehicleNum;
+
+		its_ship_side = cent->currentState.teamowner;
+		if (my_veh > 0 && my_veh < ENTITYNUM_WORLD && my_veh != cent->currentState.number
+			&& (cg_entities[my_veh].currentState.teamowner == TEAM_RED
+				|| cg_entities[my_veh].currentState.teamowner == TEAM_BLUE))
+		{
+			my_ship_side = cg_entities[my_veh].currentState.teamowner;
+		}
+	}
+	if (my_ship_side && its_ship_side)
+	{
+		is_enemy = my_ship_side != its_ship_side ? qtrue : qfalse;
+		trap->R_SetColor(g_color_table[ColorIndex(is_enemy ? COLOR_RED : COLOR_GREEN)]);
+	}
+	else if (cent->currentState.m_iVehicleNum //vehicle has a driver
 		&& cent->currentState.m_iVehicleNum - 1 < MAX_CLIENTS
 		&& cgs.clientinfo[cent->currentState.m_iVehicleNum - 1].infoValid)
 	{
