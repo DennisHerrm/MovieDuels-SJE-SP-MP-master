@@ -9761,6 +9761,20 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	return qtrue;
 }
 
+// the hang spot holds the ledge: from there, facing the wall, the search the hang makes every move
+// (PM_LedgeMoveModern, once the body is there) finds a ledge again. (2026-12-14, kejim_post: a wall with a trim
+// 8 under its top and 8 out - the grab found the wall below the trim, the hang found the trim, which is no
+// ledge, and let go 0.2 s after the grab started)
+static qboolean PM_LedgeHeldAt(const vec3_t hang, const ledgeSpot_t* ls)
+{
+	const float vert = PM_LedgeHangHeight();
+	vec3_t toWall = { 0 };
+	ledgeSpot_t held;
+
+	VectorScale(ls->normal, -1.0f, toWall);
+	return PM_LedgeFind(hang, toWall, vert - 12.0f, vert + 12.0f, &held);
+}
+
 // modern ledge grab: grab the ledge the player is going at (see PM_LedgeMoveModern)
 static void PM_CheckGrabModern(void)
 {
@@ -9818,11 +9832,13 @@ static void PM_CheckGrabModern(void)
 	}
 	if (i < numDirs)
 	{
-		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
+		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there, and the hang there
+		// holds the ledge
 		PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 		PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
 		if (tr.fraction < 1.0f || tr.startsolid
-			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal)))
+			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal))
+			|| !PM_LedgeHeldAt(hang, &ls))
 		{
 			i = numDirs;
 		}
