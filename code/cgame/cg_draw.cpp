@@ -6801,6 +6801,17 @@ static const Vehicle_t* CG_PlayerInsideVehicle()
 	{
 		return G_IsRidingVehicle(cg_entities[0].gent);
 	}
+	//(2026-12-14) or the vehicle he drives in the open (a swoop) while its guns are what his attack key fires - with
+	//empty hands (g_weapon.cpp FireVehicleWeapon): the crosshair shows where they shoot (as MP)
+	if (cg_entities[0].gent && cg.snap && cg.snap->ps.weapon == WP_NONE)
+	{
+		const Vehicle_t* p_veh = G_IsRidingVehicle(cg_entities[0].gent);
+		if (p_veh && p_veh->m_pPilot == cg_entities[0].gent && p_veh->m_pParentEntity && p_veh->m_pVehicleInfo
+			&& p_veh->m_pVehicleInfo->weapon[0].ID > VEH_WEAPON_BASE)
+		{
+			return p_veh;
+		}
+	}
 	return nullptr;
 }
 
