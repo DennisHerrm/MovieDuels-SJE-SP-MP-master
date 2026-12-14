@@ -189,6 +189,8 @@ static void G_CacheGametype(void)
 		level.gametype = atoi(g_gametype.string);
 
 	bg_shotClip = level.gametype == GT_SINGLE_PLAYER ? CONTENTS_SHOTCLIP : 0; // SP's MASK_SHOT (bg_public.h)
+	// SP's shot delays and shot costs for the weapons (bg_weapons.c; the players' games do the same from the server info)
+	BG_MissionWeaponData(level.gametype == GT_SINGLE_PLAYER && g_missionSPWeapons.integer ? qtrue : qfalse);
 	bg_opaqueMask = level.gametype == GT_SINGLE_PLAYER ? MASK_OPAQUE_SP : MASK_OPAQUE_BASE; // SP's MASK_OPAQUE
 
 	trap->Cvar_Set("g_gametype", va("%i", level.gametype));

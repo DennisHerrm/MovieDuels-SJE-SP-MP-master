@@ -5731,6 +5731,27 @@ typedef enum //# animNumber_e
 	BOTH_JETPACK_DODGE_LEFT,
 	BOTH_JETPACK_DODGE_RIGHT,
 	BOTH_FLAMETHROWER_BOBA,
+	// ledge grab, two sets (2026-12-13): WALL - the feet on the wall under the ledge; FREE - hanging free, no wall
+	// under it (an overhang, a beam)
+	BOTH_LEDGE_WALL_IDLE,
+	BOTH_LEDGE_WALL_LEFT,
+	BOTH_LEDGE_WALL_RIGHT,
+	BOTH_LEDGE_WALL_CLIMB,
+	BOTH_LEDGE_FREE_IDLE,
+	BOTH_LEDGE_FREE_LEFT,
+	BOTH_LEDGE_FREE_RIGHT,
+	BOTH_LEDGE_FREE_CLIMB1,
+	BOTH_LEDGE_FREE_CLIMB2,
+	// Galen's versions of them (the blades turned round), played through his style's copy of the Master set
+	BOTH_LEDGE_WALL_IDLE_GALEN,
+	BOTH_LEDGE_WALL_LEFT_GALEN,
+	BOTH_LEDGE_WALL_RIGHT_GALEN,
+	BOTH_LEDGE_WALL_CLIMB_GALEN,
+	BOTH_LEDGE_FREE_IDLE_GALEN,
+	BOTH_LEDGE_FREE_LEFT_GALEN,
+	BOTH_LEDGE_FREE_RIGHT_GALEN,
+	BOTH_LEDGE_FREE_CLIMB1_GALEN,
+	BOTH_LEDGE_FREE_CLIMB2_GALEN,
 
 	// every humanoid set's own versions merged into the Master _humanoid (2026-11-22), e.g. BOTH_RUN2_ANI
 #define ANIM_VARIANT(x) x,

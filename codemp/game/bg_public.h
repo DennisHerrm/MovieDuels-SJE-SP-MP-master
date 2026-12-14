@@ -752,6 +752,10 @@ typedef struct pmove_s {
 
 	//rww - bg entitystate access method
 	bgEntity_t* baseEnt; //base address of the entity array (g_entities or cg_entities)
+	// ms after which a thermal detonator held ready leaves the hand by itself (bg_weapons.c BG_ThermalCookTime;
+	// g_thermalCook). 0: it is held as long as the key is - no cooking, a bot, an NPC
+	int			thermalCookTime;
+
 	int			entSize; //size of the struct (gentity_t or centity_t) so things can be dynamic
 } pmove_t;
 
@@ -2243,7 +2247,9 @@ qboolean PM_InReboundHold(int anim);
 qboolean PM_InReboundRelease(int anim);
 qboolean PM_InLedgeMove(int anim);
 qboolean BG_LedgePullAnim(int anim); // modern ledge grab (g_ledgeGrabModern): a pull up with its own root motion
-void BG_LedgeClimbDrawOffset(const animation_t* animations, int anim, float q, float scale, float* up, float* fwd);
+void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
+qboolean BG_LedgeSetClimbAnim(int anim); // a climb of the two ledge sets (it ends on its origin)
+int BG_LedgeSetBlend(int old_anim, int new_anim); // msec to blend into a clip of the ledge sets (0: the usual)
 qboolean In_LedgeIdle(int anim);
 qboolean PM_InBackFlip(int anim);
 qboolean BG_DirectFlippingAnim(int anim);

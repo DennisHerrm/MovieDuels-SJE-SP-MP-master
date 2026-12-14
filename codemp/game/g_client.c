@@ -5467,8 +5467,9 @@ have: the folder's default row. Its NPC: SP's definition in a mission (g_mission
 A power the NPC has no line for is not known (his own setup does not mix in); levels above 3 (SP's NPCs may go to
 5) are 3: MP's tables (forcePowerNeeded, bgForcePowerCost, forceJumpHeight ...) end there. The class rules still come
 after it at spawn (a gunner class has no force).
-Not with g_missionStoryGear 1 (the scripts give the powers, as in SP's story) and not for bots; a model no character
-has, or a character whose NPC has no FP_ line (the gunners), keeps the player's own setup.
+Also on the maps that go as SP's story (g_missionStoryGear, DH 2026-12-13): the story gives and takes weapons and
+items there, the force powers stay the character's. Not for bots; a model no character has, or a character whose NPC
+has no FP_ line (the gunners), keeps the player's own setup.
 */
 extern qboolean G_MissionStoryGear(void);
 
@@ -5555,7 +5556,7 @@ qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_P
 	char model[MAX_QPATH] = { 0 };
 	char saber1[MAX_QPATH] = { 0 };
 
-	if (level.gametype != GT_SINGLE_PLAYER || !g_missionCharForce.integer || G_MissionStoryGear() || !ent
+	if (level.gametype != GT_SINGLE_PLAYER || !g_missionCharForce.integer || !ent
 		|| !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
 	{
 		return qfalse;
@@ -5595,6 +5596,10 @@ qboolean G_MissionCharacterForce(gentity_t* ent)
 		return qfalse;
 	}
 	gclient_t* client = ent->client;
+	// Team Revive (Jace, DH 2026-12-14): no character has a team force power - those two stay the player's own pick
+	// (a mission lets him pick them as a team game does: bg_misc.c BG_LegalizedForcePowers)
+	levels[FP_TEAM_HEAL] = client->ps.fd.forcePowerLevel[FP_TEAM_HEAL];
+	levels[FP_TEAM_FORCE] = client->ps.fd.forcePowerLevel[FP_TEAM_FORCE];
 	for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
 	{
 		client->ps.fd.forcePowerLevel[fp] = client->ps.fd.forcePowerBaseLevel[fp] = levels[fp];

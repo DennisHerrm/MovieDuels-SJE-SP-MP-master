@@ -617,6 +617,75 @@ void CG_Text_Paint(const float x, const float y, const float scale, vec4_t color
 }
 
 /*
+Missions, the light amp goggles (2026-12-13; the key "la_zoom", cg_servercmds.c CG_LAGoggles_f): SP's goggle frame
+(code/cgame/cg_draw.cpp, cg.zoomMode 3) over a faint green tint - the static in the window, the side scale with its
+bracket and the arrow that drifts along it, the pulsing dot and the dark mask around the window. No battery here: SP's
+batteryCharge has no MP twin. The HUD stays (SP hides it with the goggles on): in a mission with others a player wants
+to see his health. Off by itself when I die, watch or zoom.
+*/
+static void CG_DrawLAGoggles(void)
+{
+	static qhandle_t window = 0, sideBit = 0, bracket = 0, arrow = 0, mask = 0;
+	static qboolean registered = qfalse;
+	vec4_t color = { 0.3f, 1.0f, 0.3f, 0.10f };
+
+	if (!cg.laGoggles || !cg.snap)
+	{
+		return;
+	}
+	if (cg.snap->ps.stats[STAT_HEALTH] <= 0 || cg.snap->ps.pm_type == PM_SPECTATOR
+		|| cg.snap->ps.pm_type == PM_INTERMISSION || cg.predictedPlayerState.zoomMode)
+	{
+		cg.laGoggles = qfalse;
+		return;
+	}
+	if (!registered)
+	{
+		window = trap->R_RegisterShaderNoMip("gfx/2d/lagogglesWindow");
+		sideBit = trap->R_RegisterShaderNoMip("gfx/2d/side_bit");
+		bracket = trap->R_RegisterShaderNoMip("gfx/2d/bracket");
+		arrow = trap->R_RegisterShaderNoMip("gfx/2d/bracket2");
+		mask = trap->R_RegisterShaderNoMip("gfx/2d/amp_mask");
+		registered = qtrue;
+	}
+	CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, color);
+
+	trap->R_SetColor(colorTable[CT_WHITE]);
+	if (window)
+	{
+		CG_DrawPic(34, 29, 580, 410, window);
+	}
+	if (sideBit)
+	{
+		CG_DrawPic(570, 140, 12, 160, sideBit);
+	}
+	color[0] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f; // (flickery, as SP)
+	color[1] = 0.8f + Q_flrand(-1.0f, 1.0f) * 0.2f;
+	color[2] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f;
+	color[3] = 1.0f;
+	trap->R_SetColor(color);
+	if (bracket)
+	{
+		CG_DrawPic(565, 220, 22, 8, bracket);
+	}
+	if (arrow)
+	{
+		CG_DrawPic(558, 220 + cos(cg.time * 0.0004f) * 40 + sin(cg.time * 0.0013f + 1) * 20 + sin(cg.time * 0.0021f) * 5, 14, 5,
+			arrow);
+	}
+	color[0] = sin(cg.time * 0.01f) * 0.5f + 0.5f; // (the pulsing dot, as SP)
+	color[0] = color[0] * color[0];
+	color[1] = color[2] = color[0];
+	trap->R_SetColor(color);
+	CG_DrawPic(65, 94, 16, 16, cgs.media.binocularCircle);
+	trap->R_SetColor(NULL);
+	if (mask)
+	{
+		CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, mask);
+	}
+}
+
+/*
 ================
 CG_DrawZoomMask
 
@@ -9301,6 +9370,56 @@ static void CG_DrawMissionReviveBar(void)
 
 /*
 ================
+The cook bar of a thermal detonator (g_thermalCook; the team, 2026-12-13)
+
+While the player holds a detonator ready its fuse runs (g_weapon.c WP_ThermalCookTime): the bar under the crosshair
+shows what is left of it. In the last half second - the warning beep - it is red and blinks; at its end the detonator
+goes off in the hand. The revive bar's look and place (above); with both at once this one sits below it.
+================
+*/
+static void CG_DrawThermalCookBar(void)
+{
+	const playerState_t* ps = &cg.predictedPlayerState;
+	const int total = BG_ThermalCookTime(g_thermalCook.integer);
+
+	if (total <= 0 || ps->weapon != WP_THERMAL || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type == PM_SPECTATOR
+		|| ps->m_iVehicleNum || (ps->weaponstate != WEAPON_CHARGING && ps->weaponstate != WEAPON_CHARGING_ALT))
+	{
+		return;
+	}
+	{
+		const int leftTime = ps->weaponChargeTime + total - cg.time;
+		float left = (float)leftTime / (float)total;
+		const qboolean revive = cg_reviveStart && cg_reviveLength > 0 && cg.time <= cg_reviveStart + cg_reviveLength + 1000
+			? qtrue : qfalse;
+		const float w = 110.0f, h = 7.0f, x = 320.0f - w * 0.5f, y = revive ? 282.0f : 268.0f;
+		vec4_t back = { 0.05f, 0.07f, 0.1f, 0.7f };
+		vec4_t edge = { 1.0f, 1.0f, 1.0f, 0.8f };
+		vec4_t fill = { 1.0f, 0.6f, 0.15f, 0.95f };
+
+		if (left > 1.0f)
+		{
+			left = 1.0f;
+		}
+		if (leftTime <= THERMAL_FUSE_WARN)
+		{
+			// the warning: red, blinking
+			VectorSet(fill, 1.0f, 0.15f, 0.1f);
+			fill[3] = ((cg.time / 80) & 1) ? 0.95f : 0.45f;
+			VectorSet(edge, 1.0f, 0.3f, 0.25f);
+		}
+		CG_FillRect(x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, edge);
+		CG_FillRect(x, y, w, h, back);
+		if (left > 0.0f)
+		{
+			CG_FillRect(x + 1.0f, y + 1.0f, (w - 2.0f) * left, h - 2.0f, fill);
+		}
+		trap->R_SetColor(NULL);
+	}
+}
+
+/*
+================
 CG_DrawStats
 
 ================
@@ -17563,6 +17682,8 @@ static void CG_Draw2D(void)
 				cg_entities[cg.snap->ps.viewEntity].currentState.eFlags & EF_NODRAW
 				? brokenCameraShader : workingCameraShader);
 		}
+		// voice chat: who talks, here too (DH 2026-12-13: at a panel's gun nothing showed that the voice chat was on)
+		CG_DrawVoipSpeakers();
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;
@@ -17671,6 +17792,7 @@ static void CG_Draw2D(void)
 
 	// Draw this before the text so that any text won't get clipped off
 	CG_DrawZoomMask();
+	CG_DrawLAGoggles();
 
 	// as SP: the clash flare is drawn whatever the player's state (also when dead or with the scoreboard up),
 	// once (spectators used to get the BlockFlare sprite stacked on top of it)
@@ -17797,6 +17919,7 @@ static void CG_Draw2D(void)
 			}
 
 			CG_DrawMissionReviveBar(); // (Missions: reviving a teammate, or being revived - 2026-12-12)
+			CG_DrawThermalCookBar(); // (g_thermalCook: the fuse of the detonator in the hand)
 			CG_DrawPickupItem();
 			//Do we want to use this system again at some point?
 			//CG_DrawReward();

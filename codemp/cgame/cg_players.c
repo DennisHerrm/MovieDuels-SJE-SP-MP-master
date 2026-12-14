@@ -2024,6 +2024,9 @@ static qboolean CG_ScanForExistingClientInfo(clientInfo_t* ci, const int clientN
 	return qfalse;
 }
 
+// when the last player was deferred (cg.time); CG_AutoLoadDeferredPlayers waits a moment from there
+static int cg_deferredSince = 0;
+
 /*
 ======================
 CG_SetDeferredClientInfo
@@ -2538,6 +2541,7 @@ void CG_NewClientInfo(int clientNum, qboolean entities_initialized)
 		{
 			// keep whatever they had if it won't violate team skins
 			CG_SetDeferredClientInfo(&new_info);
+			cg_deferredSince = cg.time;
 		}
 		else
 		{
@@ -2794,6 +2798,38 @@ so deferred players can be loaded
 void CG_LoadDeferredPlayers(void)
 {
 	cgQueueLoad = qtrue;
+}
+
+/*
+======================
+CG_AutoLoadDeferredPlayers
+
+Called each frame. A player who picks another character while the game runs is deferred (cg_deferPlayers) and
+used to stay a copy of somebody else's model until the viewer opened the scoreboard - everybody else kept
+seeing the wrong character. Load them without being asked: a quarter second after the change (so somebody
+flipping through characters loads once) and one player a frame (several changes at once are spread out).
+======================
+*/
+#define DEFERRED_AUTOLOAD_DELAY 250
+
+void CG_AutoLoadDeferredPlayers(void)
+{
+	int i = 0;
+	clientInfo_t* ci = NULL;
+
+	if (cg.time >= cg_deferredSince && cg.time - cg_deferredSince < DEFERRED_AUTOLOAD_DELAY)
+	{
+		return;
+	}
+
+	for (i = 0, ci = cgs.clientinfo; i < cgs.maxclients; i++, ci++)
+	{
+		if (ci->infoValid && ci->deferred)
+		{
+			CG_LoadClientInfo(ci);
+			return;
+		}
+	}
 }
 
 /*
@@ -3985,10 +4021,17 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 		// modern ledge grab: the pull up's last frame is drawn where the next stand pose is (CG_LedgeClimbOffset), a
 		// blend from it would slide the body back over the ledge
-		if (g_ledgeGrabModern.integer && old_anim >= 0 && BG_LedgePullAnim(old_anim)
+		// (a climb of the two sets ends on its origin, crouched or standing: that one blends)
+		if (g_ledgeGrabModern.integer && old_anim >= 0 && BG_LedgePullAnim(old_anim) && !BG_LedgeSetClimbAnim(old_anim)
 			&& !BG_LedgePullAnim(new_animation))
 		{
 			flags &= ~BONE_ANIM_BLEND;
+		}
+		// the two ledge sets: longer blends where 100 msec show a jump (the old grab's end to the WALL hang pose, the
+		// FREE set's clips, out of a climb)
+		if (flags & BONE_ANIM_BLEND && old_anim >= 0 && BG_LedgeSetBlend(old_anim, new_animation) > blendTime)
+		{
+			blendTime = BG_LedgeSetBlend(old_anim, new_animation);
 		}
 
 		if (flags & BONE_ANIM_BLEND)
@@ -23678,6 +23721,13 @@ static void CG_DroidWreckFx(centity_t* cent, const refEntity_t* ent)
 	{
 		return;
 	}
+	if (cent->currentState.eFlags & EF_DISINTEGRATION && cent->dustTrailTime && cg.time - cent->dustTrailTime > 1500)
+	{
+		// the body has disintegrated and is drawn no more (CG_Player): nothing lies there that could smoke. The game
+		// keeps such a body as long as its script runs or it holds a key (NPC.c G_OkayToRemoveCorpse) - on a mission's
+		// maps smoke and sparks stood over an empty floor for up to a minute (the team, 2026-12-13)
+		return;
+	}
 
 	if (DistanceSquared(ent->origin, cg.refdef.vieworg) > 3000.0f * 3000.0f)
 	{
@@ -25056,7 +25106,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 	{
 		return;
 	}
-	BG_LedgeClimbDrawOffset(anims, legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
+	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
 		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
 		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
 	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
@@ -25514,13 +25564,24 @@ void CG_Player(centity_t* cent)
 		&& (cent->currentState.NPC_class == CLASS_BOBAFETT || cent->currentState.NPC_class == CLASS_MANDO
 			|| cent->currentState.NPC_class == CLASS_JANGO || cent->currentState.NPC_class == CLASS_JANGODUAL);
 
+	// a player of a jetpack class who flies without the jetpack item (2026-12-13): Jango (BCLASS_JANGO_NOJP) carries no
+	// HI_JETPACK - his model has its own pack - and the others may have lost theirs to a mission's story gear. The class
+	// flies all the same (bg_pmove.c, "player playing as boba fett"), but the flames and the sound above hang on the
+	// item (EF_JETPACK): he flew without them. The flames of his own jets, as the NPCs of these classes have them.
+	const qboolean playerJets = cent->currentState.eType == ET_PLAYER && !(cent->currentState.eFlags & EF_JETPACK)
+		&& cent->currentState.eFlags & EF_JETPACK_ACTIVE
+		&& (cent->currentState.botclass == BCLASS_BOBAFETT || cent->currentState.botclass == BCLASS_JANGO_NOJP
+			|| cent->currentState.botclass == BCLASS_MANDOLORIAN || cent->currentState.botclass == BCLASS_MANDOLORIAN1
+			|| cent->currentState.botclass == BCLASS_MANDOLORIAN2);
+
 	if (((cent->currentState.botclass == BCLASS_BOBAFETT ||
 		cent->currentState.botclass == BCLASS_JANGO_NOJP ||
 		cent->currentState.NPC_class == CLASS_BOBAFETT ||
 		cent->currentState.NPC_class == CLASS_ROCKETTROOPER ||
 		cent->currentState.botclass == BCLASS_MANDOLORIAN ||
 		cent->currentState.botclass == BCLASS_MANDOLORIAN1 ||
-		cent->currentState.botclass == BCLASS_MANDOLORIAN2) && cent->currentState.eFlags2 & EF2_FLYING || scriptJets)
+		cent->currentState.botclass == BCLASS_MANDOLORIAN2) && cent->currentState.eFlags2 & EF2_FLYING || scriptJets
+		|| playerJets)
 		&& !(cent->currentState.eFlags & EF_DEAD))
 	{
 		mdxaBone_t mat = { 0 };
@@ -25549,7 +25610,21 @@ void CG_Player(centity_t* cent)
 			}
 		}
 
-		if (!wj)
+		if (playerJets && !wj)
+		{
+			// his own jets: the flame starts at the nozzle (the bolt) and leaves along the bolt's long axis. The effect
+			// burns against the direction it is given (the thrust: the bolt's -X, up his back, as for the NPCs below);
+			// the NPCs' 13.5 back along it started Jango's flames at his knees
+			for (int n = 0; n < 2; n++)
+			{
+				trap->G2API_GetBoltMatrix(cent->ghoul2, 0, n ? cent->bolt_jet2 : cent->bolt_jet1, &mat, cent->turAngles,
+					cent->lerpOrigin, cg.time, cgs.game_models, cent->modelScale);
+				BG_GiveMeVectorFromMatrix(&mat, ORIGIN, flame_pos);
+				BG_GiveMeVectorFromMatrix(&mat, NEGATIVE_X, flame_dir);
+				trap->FX_PlayEffectID(flame_effect, flame_pos, flame_dir, -1, -1, qfalse);
+			}
+		}
+		else if (!wj)
 		{
 			//1st flamme
 			trap->G2API_GetBoltMatrix(cent->ghoul2, 0, cent->bolt_jet1, &mat, cent->turAngles, cent->lerpOrigin,
@@ -25598,8 +25673,19 @@ void CG_Player(centity_t* cent)
 			trap->FX_PlayEffectID(flame_effect, flame_pos, flame_dir, -1, -1, qfalse);
 		}
 
-		trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
-			trap->S_RegisterSound("sound/chars/boba/jethover"));
+		if (playerJets)
+		{
+			// a player's flight sounds as it does with the item (above)
+			trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
+				trap->S_RegisterSound("sound/jetpack/thrust"));
+			trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
+				trap->S_RegisterSound("sound/jetpack/idle.wav"));
+		}
+		else
+		{
+			trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
+				trap->S_RegisterSound("sound/chars/boba/jethover"));
+		}
 	}
 
 	g2_has_weapon = trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 1);

@@ -147,6 +147,9 @@ void CG_ParseServerinfo(void) {
 
 	cgs.gametype = atoi(Info_ValueForKey(info, "g_gametype"));
 	bg_shotClip = cgs.gametype == GT_SINGLE_PLAYER ? CONTENTS_SHOTCLIP : 0; // SP's MASK_SHOT (bg_public.h)
+	// SP's shot delays and shot costs for the weapons, as the server has them (bg_weapons.c; without the cvar: MP's)
+	BG_MissionWeaponData(cgs.gametype == GT_SINGLE_PLAYER && atoi(Info_ValueForKey(info, "g_missionSPWeapons"))
+		? qtrue : qfalse);
 	bg_opaqueMask = cgs.gametype == GT_SINGLE_PLAYER ? MASK_OPAQUE_SP : MASK_OPAQUE_BASE; // SP's MASK_OPAQUE
 	trap->Cvar_Set("g_gametype", va("%i", cgs.gametype));
 	cgs.needpass = atoi(Info_ValueForKey(info, "g_needpass"));
@@ -1972,6 +1975,22 @@ void CG_MissionObjectives_f(void)
 	trap->OpenUIMenu(UIMENU_BRIEFING); // (ui_main.c loads ui/<ui_menubrief>.menu)
 }
 
+// the server command "lagoggles": my light amp goggles go on or off (Missions on a Jedi Outcast map, the key "la_zoom":
+// g_cmds.c Cmd_LAGoggles_f). As SP's CG_ToggleLAGoggles: not while dead or zoomed, with the zoom sounds.
+static void CG_LAGoggles_f(void)
+{
+	if (!cg.snap)
+	{
+		return;
+	}
+	if (!cg.laGoggles && (cg.snap->ps.stats[STAT_HEALTH] <= 0 || cg.predictedPlayerState.zoomMode))
+	{
+		return;
+	}
+	cg.laGoggles = cg.laGoggles ? qfalse : qtrue;
+	trap->S_StartSound(NULL, cg.snap->ps.clientNum, CHAN_AUTO, cg.laGoggles ? cgs.media.zoomStart : cgs.media.zoomEnd);
+}
+
 static serverCommand_t	commands[] = {
 	{ "chat",				CG_Chat_f },
 	{ "mobj",				CG_MissionObjective_f },
@@ -1979,6 +1998,7 @@ static serverCommand_t	commands[] = {
 	{ "mcredits",			CG_MissionCredits_f },
 	{ "mdark",				CG_MissionDarkSide_f },
 	{ "mdweapon",			CG_MDScriptWeapon_f }, // a script switched my weapon (g_ICARUScb.c, 2026-12-12)
+	{ "lagoggles",			CG_LAGoggles_f }, // Missions: my light amp goggles on / off (2026-12-13)
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "cp",					CG_CenterPrint_f },

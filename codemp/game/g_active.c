@@ -487,7 +487,8 @@ static void P_WorldEffects(gentity_t* ent)
 
 	const int waterlevel = ent->waterlevel;
 
-	const qboolean envirosuit = ent->client->ps.powerups[PW_BATTLESUIT] > level.time;
+	// (not in a mission: there the suit is only the mark of a shield pickup, and SP has none - g_combat.c G_Damage)
+	const qboolean envirosuit = ent->client->ps.powerups[PW_BATTLESUIT] > level.time && level.gametype != GT_SINGLE_PLAYER;
 
 	//
 	// check for drowning
@@ -1112,6 +1113,17 @@ void Client_CheckImpactBBrush(gentity_t* self, gentity_t* other)
 		return;
 	}
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions, as SP (g_active.cpp DoImpact, the one the NPCs use here): a player breaks something by landing
+		// on it or flying into it only with a hard impact - speed / 5 has to reach 100, twice as easy against glass,
+		// grates and thin brushes - and the damage is small (speed 500: 2). MP's rule below takes every breakable
+		// brush of 10 health or less for fragile and breaks it at a touch after 100 ms in the air: a crate blew up
+		// when jumped on (DH 2026-12-13). No harm to himself from it, MP's own falling damage does that.
+		DoImpact(self, other, qfalse);
+		return;
+	}
+
 	if (other->material == MAT_GLASS
 		|| other->material == MAT_GLASS_METAL
 		|| other->material == MAT_GRATE1
@@ -1292,8 +1304,11 @@ static void ClientImpacts(gentity_t* ent, const pmove_t* pmove)
 		}
 		gentity_t* other = &g_entities[pmove->touchents[i]];
 
-		if (ent->r.svFlags & SVF_BOT && ent->touch)
+		if ((ent->r.svFlags & SVF_BOT || (ent->NPC && level.gametype == GT_SINGLE_PLAYER)) && ent->touch)
 		{
+			// Missions, as SP (g_active.cpp ClientImpacts): an NPC's own touch function hears of what he walks into.
+			// The rancor takes the breakable in his way from it (NPC_Touch: blockedEntity) and smashes it - without it
+			// he walked against t3_stamp's crates and walls for good (DH 2026-12-13).
 			ent->touch(ent, other, &trace);
 		}
 
@@ -3479,11 +3494,71 @@ static int G_TauntEngageAnim(const animFlags_t* flags)
 	return flags->isCountDooku ? BOTH_ENGAGETAUNT_DOOKU : BOTH_ENGAGETAUNT;
 }
 
+/*
+The reload key in a vehicle (the team, 2026-12-14: "When in ATST the reload function should cool down / reload ATST
+ammo not start the saber"). A vehicle's guns have their own ammo (ext_data/vehicles: the AT-ST's lasers 50 shots with
+one back every 500 ms, its rockets 20 and none back), so after a while in the AT-STs nobody could fire any more. The
+pilot's reload key fills every gun of his vehicle that is not full; none of them fires for VEH_RELOAD_TIME.
+*/
+#define VEH_RELOAD_TIME	2500
+
+static void G_VehicleReload(const gentity_t* rider)
+{
+	const int vehNum = rider->client->ps.m_iVehicleNum;
+	gentity_t* veh = vehNum > 0 && vehNum < MAX_GENTITIES ? &g_entities[vehNum] : NULL;
+	qboolean filled = qfalse;
+
+	if (!veh || !veh->inuse || !veh->client || veh->health <= 0 || !veh->m_pVehicle || !veh->m_pVehicle->m_pVehicleInfo
+		|| veh->m_pVehicle->m_pPilot != (bgEntity_t*)rider)
+	{
+		return; // (its pilot only)
+	}
+	Vehicle_t* p_veh = veh->m_pVehicle;
+
+	for (int i = 0; i < MAX_VEHICLE_WEAPONS; i++)
+	{
+		if (p_veh->m_pVehicleInfo->weapon[i].ID > VEH_WEAPON_BASE
+			&& p_veh->weaponStatus[i].ammo < p_veh->m_pVehicleInfo->weapon[i].ammoMax)
+		{
+			p_veh->weaponStatus[i].ammo = p_veh->m_pVehicleInfo->weapon[i].ammoMax;
+			veh->client->ps.ammo[i] = p_veh->weaponStatus[i].ammo; // (how the clients learn it, g_vehicles.c)
+			filled = qtrue;
+		}
+	}
+	if (!filled)
+	{
+		return; // (all full: nothing to reload, no pause)
+	}
+	for (int i = 0; i < MAX_VEHICLE_MUZZLES; i++)
+	{
+		if (p_veh->m_iMuzzleWait[i] < level.time + VEH_RELOAD_TIME)
+		{
+			p_veh->m_iMuzzleWait[i] = level.time + VEH_RELOAD_TIME;
+		}
+	}
+	G_SoundOnEnt(veh, CHAN_WEAPON, "sound/weapons/reload.mp3");
+}
+
 void G_SetTauntAnim(gentity_t* ent, int taunt)
 {
 	if (!ent || !ent->client)
 	{
 		return;
+	}
+
+	if (ent->client->ps.m_iVehicleNum)
+	{
+		// in a vehicle: the reload key is its guns' (G_VehicleReload). And no gesture of a rider nobody sees (an AT-ST
+		// hides him): with a staff or two sabers the reload gesture and the flourish light the blades (G_TauntSaberOn)
+		if (taunt == TAUNT_RELOAD)
+		{
+			G_VehicleReload(ent);
+			return;
+		}
+		if (ent->client->ps.eFlags & EF_NODRAW)
+		{
+			return;
+		}
 	}
 
 	const qboolean is_holding_block_button = ((ent->client->ps.ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;//Normal Blocking
@@ -4627,6 +4702,21 @@ qboolean Bot_Is_Allowed_to_use_force(gentity_t* ent)
 		return qfalse;
 	}
 	return qtrue;
+}
+
+// (the team, 2026-12-13: as Yoda, a dash right after landing from a jump broke jumping until he changed his character)
+// ClientThink_real's button chain ends in an "else" that takes back the flags of what a button started - the dash,
+// the kick, the saber smash, the stun - once none of them is held. The size classes - the undersized Jedi (Yoda) and
+// the over- and undersized gunners - have their own branch before it and never got there: a dash its own branch did
+// not end itself (it is skipped as soon as the legs play no running clip or the button is let go) left CF_DASHING
+// set for good, and pm_check_jump (bg_pmove.c) allows no jump while it is set. The same for the other three.
+static void G_ClearButtonActionFlags(gclient_t* client)
+{
+	client->ps.communicatingflags &= ~(1 << CF_DASHING | 1 << CF_KICKING | 1 << CF_SABERSMASHING);
+	if (client->ps.weapon != WP_STUN_BATON)
+	{
+		client->ps.communicatingflags &= ~(1 << CF_STUNNING);
+	}
 }
 
 static qboolean Is_Oversized_Gunner(gentity_t* ent)
@@ -6755,6 +6845,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Oversized_Gunner(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_OVERSIZEDGUNNER))
 			{
 				client->ps.communicatingflags |= 1 << CF_OVERSIZEDGUNNER;
@@ -6774,6 +6865,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Undersized_Jedi(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_UNDERSIZEDJEDI))
 			{
 				client->ps.communicatingflags |= 1 << CF_UNDERSIZEDJEDI;
@@ -6793,6 +6885,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Undersized_Gunner(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_UNDERSIZEDGUNNER))
 			{
 				client->ps.communicatingflags |= 1 << CF_UNDERSIZEDGUNNER;
@@ -7183,6 +7276,13 @@ static void ClientThink_real(gentity_t* ent)
 	// a model that can't jump: the jump key plays a taunt
 	G_NoJumpTaunt(ent, ucmd);
 
+	{
+		extern int WP_ThermalCookTime(const gentity_t* ent); // g_weapon.c (g_thermalCook)
+		extern void WP_ThermalCookWarn(gentity_t* ent);
+
+		pmove.thermalCookTime = WP_ThermalCookTime(ent);
+		WP_ThermalCookWarn(ent);
+	}
 	pmove.ps = &client->ps;
 	pmove.cmd = *ucmd;
 	if (pmove.ps->pm_type == PM_DEAD)

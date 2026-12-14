@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 XCVAR_DEF(bg_fighterAltControl, "0", NULL, CVAR_SYSTEMINFO)
 XCVAR_DEF(g_fighterArcade, "1", NULL, CVAR_SYSTEMINFO)	// (2026-10-13) fighter flight model, value from the server (bg prediction)
 XCVAR_DEF(g_fighterTurnScale, "1.6", NULL, CVAR_SYSTEMINFO)	// (2026-10-13) fighter turn rate scale, value from the server (bg prediction)
+XCVAR_DEF(g_thermalCook, "0", NULL, CVAR_SYSTEMINFO)	// (2026-12-13) a held thermal detonator cooks, value from the server (bg prediction + the bar, cg_draw.c CG_DrawThermalCookBar; not in the serverinfo: that is nearly full). 0 here: a server that does not know the setting does not cook
 XCVAR_DEF(g_vehicleModernControls, "1", NULL, CVAR_SYSTEMINFO)	// (2026-12-12) swoop / speeder handling, value from the server (bg prediction, SpeederNPC.c; the chase camera, cg_view.c)
 XCVAR_DEF(g_speederTurnScale, "1", NULL, CVAR_SYSTEMINFO)	// (2026-12-12) swoop / speeder turn rate scale, value from the server (bg prediction)
 XCVAR_DEF(cg_fighterCamTight, "1", NULL, CVAR_ARCHIVE)	// (2026-10-13) fighters: 1 = closer chase camera that does not swing out when strafing, 0 = the old camera

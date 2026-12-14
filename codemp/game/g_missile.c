@@ -1595,6 +1595,13 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 				float distance = owner ? VectorDistance(owner->r.currentOrigin,
 					other->r.currentOrigin) : 999999.0f;
 
+				if (level.gametype == GT_SINGLE_PLAYER && g_missionSPWeapons.integer)
+				{
+					// Missions with SP's weapon numbers (g_weapon.c WP_MissionPlayerShot): SP has no close range
+					// bonus - a shot deals its damage at any distance, a player's and an NPC's alike
+					distance = 999999.0f;
+				}
+
 				if (distance <= 100.0f)
 				{
 					G_Damage(other, ent, owner,

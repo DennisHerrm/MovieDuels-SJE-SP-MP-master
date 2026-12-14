@@ -7107,10 +7107,19 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	// CG_LedgeClimbOffset), a blend from it would slide the body back over the ledge
 	extern cvar_t* g_ledgeGrabModern;
 	extern qboolean BG_LedgePullAnim(int anim);
+	extern qboolean BG_LedgeSetClimbAnim(int anim);
+	extern int BG_LedgeSetBlend(int old_anim, int new_anim);
+	// (a climb of the two ledge sets ends on its origin, crouched or standing: that one blends)
 	if (g_ledgeGrabModern && g_ledgeGrabModern->integer && set_anim_parts & SETANIM_LEGS && BG_LedgePullAnim(*legs_anim)
-		&& !BG_LedgePullAnim(anim))
+		&& !BG_LedgeSetClimbAnim(*legs_anim) && !BG_LedgePullAnim(anim))
 	{
 		blend_time = 0;
+	}
+	// the two ledge sets: longer blends where 100 msec show a jump (the old grab's end to the WALL hang pose, the FREE
+	// set's clips, out of a climb)
+	if (set_anim_parts & SETANIM_LEGS && blend_time > 0 && BG_LedgeSetBlend(*legs_anim, anim) > blend_time)
+	{
+		blend_time = BG_LedgeSetBlend(*legs_anim, anim);
 	}
 
 	// If We Have A Blend Timer, Add The Blend Flag

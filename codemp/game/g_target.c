@@ -2826,18 +2826,37 @@ him and holds USE for 3 s brings him back with 40 % of his max health. Unhelped 
 give up) he really dies and respawns at the checkpoint as before. Falls, crushers, drowning, lava, trigger_hurt and
 suicide still kill at once. When nobody is up any more, everyone down really dies and respawns at the checkpoint (with
 g_missionTeamDownRestart 1, G_MissionWipeCheck takes the mission back to the last checkpoint, the map fresh).
+
+2026-12-13 (Jace, DH):
+- A player is revived three times in one life at most (g_missionReviveMax, 0 = no limit): the lethal hit after that
+  kills him as it would without the revive. Respawned, he has his three again.
+- Several players can revive the same one at once, and it goes that many times as fast: two take 1.5 s, three 1 s.
+  Each reviver's time counts (reviveWork: the ms of work done, one reviver does one a ms); the bars on the screens
+  are sent again whenever the number of revivers changes. A reviver counts while he has worked within the last
+  MISSION_REVIVER_ACTIVE ms - so one who is shot down or leaves in the middle of it no longer blocks the others (before,
+  the downed player stayed "taken" by him until he bled out).
+
+2026-12-14 (Jace, DH) - Team Revive (g_missionTeamRevive, default 1):
+- A reviver who has a team force power (Team Heal or Team Energize; a mission lets a player pick them as a team game
+  does, and with the character's force powers these two stay his own pick) works faster: 1.5, 2 and 3 times at level
+  1, 2 and 3 - alone he needs 2 s, 1.5 s and 1 s in place of 3 s. It adds up with several revivers (one at level 3
+  and one without: four times, 0.75 s). The bar says "Team Revive" and how fast it goes.
 ============================================================================
 */
 #define MISSION_DOWN_BLEED		60000	// ms down before he dies
 #define MISSION_DOWN_REVIVE		3000	// ms of USE held next to him
 #define MISSION_DOWN_RANGE		96.0f	// how close the reviver must be
 #define MISSION_DOWN_GIVEUP		2000	// ms of JUMP held to give up
+#define MISSION_REVIVER_ACTIVE	250		// ms since his last work that a reviver still counts as at it
 
 typedef struct
 {
 	int downTime;		// level.time he went down, 0 = up
-	int reviver;		// client reviving him, -1 = none
-	int reviveStart;	// level.time that reviver started
+	int reviverTime[MAX_CLIENTS];	// level.time each client last worked on reviving him, 0 = not at it
+	float reviveWork;	// ms of revive done (MISSION_DOWN_REVIVE brings him back; n revivers do n a ms)
+	int reviveWorkTime;	// level.time reviveWork was last counted up
+	int reviveBar;		// the revivers' speed (x100, G_MissionReviveMark) the bars on the screens were last sent for, 0 = no bar
+	int revives;		// times he has been revived in this life (g_missionReviveMax)
 	int giveUpStart;	// level.time he started holding JUMP, 0 = not
 	int nextNote;		// next progress print
 	vec3_t safeOrigin;	// last ground he stood on (pit rescue)
@@ -2849,6 +2868,8 @@ static missionDown_t missionDown[MAX_CLIENTS];
 extern void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int setAnimFlags, int blendTime);
 static int missionDownLevel = -1;
 static vmCvar_t g_missionRevive;
+static vmCvar_t g_missionReviveMax;
+static vmCvar_t g_missionTeamRevive;
 static vmCvar_t g_missionPitRescue;
 
 static void G_MissionDownInit(void)
@@ -2857,19 +2878,19 @@ static void G_MissionDownInit(void)
 	if (!registered)
 	{
 		trap->Cvar_Register(&g_missionRevive, "g_missionRevive", "1", CVAR_ARCHIVE);
+		trap->Cvar_Register(&g_missionReviveMax, "g_missionReviveMax", "3", CVAR_ARCHIVE);
+		trap->Cvar_Register(&g_missionTeamRevive, "g_missionTeamRevive", "1", CVAR_ARCHIVE);
 		trap->Cvar_Register(&g_missionPitRescue, "g_missionPitRescue", "1", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
 	trap->Cvar_Update(&g_missionRevive);
+	trap->Cvar_Update(&g_missionReviveMax);
+	trap->Cvar_Update(&g_missionTeamRevive);
 	trap->Cvar_Update(&g_missionPitRescue);
 	if (missionDownLevel != level.startTime)
 	{
 		missionDownLevel = level.startTime;
 		memset(missionDown, 0, sizeof missionDown);
-		for (int i = 0; i < MAX_CLIENTS; i++)
-		{
-			missionDown[i].reviver = -1;
-		}
 	}
 }
 
@@ -2884,25 +2905,150 @@ qboolean G_MissionIsDowned(const int clientNum)
 }
 
 // ClientSpawn: a (re)spawned player is up
-// The revive bar (2026-12-12, Jace): the reviver and the downed player see a bar that runs down like the grenade
-// cook bar, with who is reviving whom over it (cgame "mdrevive <start> <length> <label>"; "mdrevive 0": gone). It
-// took the place of the "... 3, 2, 1" centre prints.
-static void G_MissionReviveBar(const int reviver, const int downed, const qboolean on)
+// the players at work on reviving him now (first: one of them)
+static int G_MissionRevivers(const missionDown_t* d, int* first)
 {
-	if (reviver < 0 || reviver >= MAX_CLIENTS || downed < 0 || downed >= MAX_CLIENTS)
+	int n = 0;
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (d->reviverTime[i] && level.time >= d->reviverTime[i] && level.time - d->reviverTime[i] <= MISSION_REVIVER_ACTIVE)
+		{
+			if (!n && first)
+			{
+				*first = i;
+			}
+			n++;
+		}
+	}
+	return n;
+}
+
+// Team Revive: how fast this player revives - 1 without a team force power, 1.5 / 2 / 3 at its level 1 / 2 / 3
+static float G_MissionReviverRate(const int clientNum)
+{
+	static const float rate[4] = { 1.0f, 1.5f, 2.0f, 3.0f };
+	const gclient_t* client = clientNum >= 0 && clientNum < MAX_CLIENTS ? g_entities[clientNum].client : NULL;
+	int rank = 0;
+
+	G_MissionDownInit();
+	if (!client || !g_missionTeamRevive.integer)
+	{
+		return 1.0f;
+	}
+	if (client->ps.fd.forcePowersKnown & 1 << FP_TEAM_HEAL)
+	{
+		rank = client->ps.fd.forcePowerLevel[FP_TEAM_HEAL];
+	}
+	if (client->ps.fd.forcePowersKnown & 1 << FP_TEAM_FORCE && client->ps.fd.forcePowerLevel[FP_TEAM_FORCE] > rank)
+	{
+		rank = client->ps.fd.forcePowerLevel[FP_TEAM_FORCE];
+	}
+	return rate[rank < 0 ? 0 : rank > 3 ? 3 : rank];
+}
+
+// the work the players at it now do together in one ms (one reviver without a team power: 1), 0 = nobody is at it
+static float G_MissionReviveSpeed(const missionDown_t* d)
+{
+	float speed = 0.0f;
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (d->reviverTime[i] && level.time >= d->reviverTime[i] && level.time - d->reviverTime[i] <= MISSION_REVIVER_ACTIVE)
+		{
+			speed += G_MissionReviverRate(i);
+		}
+	}
+	return speed;
+}
+
+// that speed as the number the bars remember (reviveBar): another one = send the bars again
+static int G_MissionReviveMark(const missionDown_t* d)
+{
+	return (int)(G_MissionReviveSpeed(d) * 100.0f + 0.5f);
+}
+
+// The revive bar (2026-12-12, Jace): the revivers and the downed player see a bar that runs down like the grenade
+// cook bar, with who is reviving whom over it (cgame "mdrevive <start> <length> <label>"; "mdrevive 0": gone). It
+// took the place of the "... 3, 2, 1" centre prints. Sent again when the number of revivers changes: start and
+// length are made up so that the bar stands where the work stands now and is empty when it will be done at this
+// number of revivers. A reviver who is no longer at it loses his bar; with nobody left, the downed player's goes too.
+static void G_MissionReviveBars(const int downed)
+{
+	if (downed < 0 || downed >= MAX_CLIENTS)
 	{
 		return;
 	}
-	if (!on)
+	missionDown_t* d = &missionDown[downed];
+	int first = -1;
+	const int n = G_MissionRevivers(d, &first);
+	const float speed = G_MissionReviveSpeed(d);
+	const int length = n > 0 && speed > 0.0f ? (int)(MISSION_DOWN_REVIVE / speed) : MISSION_DOWN_REVIVE;
+	float done = d->reviveWork / MISSION_DOWN_REVIVE;
+	done = done < 0.0f ? 0.0f : done > 1.0f ? 1.0f : done;
+	const int start = level.time - (int)(done * length);
+	char label[128] = { 0 };
+
+	Com_sprintf(label, sizeof label, n > 1 ? "Reviving %s" S_COLOR_WHITE " (x%i)" : "Reviving %s" S_COLOR_WHITE,
+		g_entities[downed].client ? g_entities[downed].client->pers.netname : "", n);
+	if (speed > (float)n + 0.01f)
 	{
-		trap->SendServerCommand(reviver, "mdrevive 0");
+		// a team force power among them: Team Revive, and how fast it goes
+		Com_sprintf(label, sizeof label, "Team Revive: %s" S_COLOR_WHITE " (x%.1f)",
+			g_entities[downed].client ? g_entities[downed].client->pers.netname : "", speed);
+	}
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (!d->reviverTime[i])
+		{
+			continue;
+		}
+		if (n > 0 && level.time >= d->reviverTime[i] && level.time - d->reviverTime[i] <= MISSION_REVIVER_ACTIVE)
+		{
+			trap->SendServerCommand(i, va("mdrevive %i %i \"%s\"", start, length, label));
+		}
+		else
+		{
+			d->reviverTime[i] = 0;
+			trap->SendServerCommand(i, "mdrevive 0");
+		}
+	}
+	d->reviveBar = G_MissionReviveMark(d);
+	if (n <= 0)
+	{
 		trap->SendServerCommand(downed, "mdrevive 0");
 		return;
 	}
-	trap->SendServerCommand(reviver, va("mdrevive %i %i \"Reviving %s" S_COLOR_WHITE "\"", level.time, MISSION_DOWN_REVIVE,
-		g_entities[downed].client ? g_entities[downed].client->pers.netname : ""));
-	trap->SendServerCommand(downed, va("mdrevive %i %i \"%s" S_COLOR_WHITE " is reviving you\"", level.time, MISSION_DOWN_REVIVE,
-		g_entities[reviver].client ? g_entities[reviver].client->pers.netname : ""));
+	if (n > 1)
+	{
+		Com_sprintf(label, sizeof label, "%i players are reviving you", n);
+	}
+	else
+	{
+		Com_sprintf(label, sizeof label, "%s" S_COLOR_WHITE " is reviving you",
+			first >= 0 && g_entities[first].client ? g_entities[first].client->pers.netname : "");
+	}
+	trap->SendServerCommand(downed, va("mdrevive %i %i \"%s\"", start, length, label));
+}
+
+// nobody is reviving him any more (revived, dead or gone): the bars go
+static void G_MissionReviveBarsOff(const int downed)
+{
+	missionDown_t* d = &missionDown[downed];
+	qboolean any = d->reviveBar > 0 ? qtrue : qfalse;
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (d->reviverTime[i])
+		{
+			d->reviverTime[i] = 0;
+			trap->SendServerCommand(i, "mdrevive 0");
+			any = qtrue;
+		}
+	}
+	if (any)
+	{
+		trap->SendServerCommand(downed, "mdrevive 0");
+	}
+	d->reviveBar = 0;
+	d->reviveWork = 0.0f;
 }
 
 void G_MissionClearDown(const int clientNum)
@@ -2916,12 +3062,8 @@ void G_MissionClearDown(const int clientNum)
 	{
 		g_entities[clientNum].flags &= ~FL_NOTARGET;
 	}
-	if (missionDown[clientNum].reviver >= 0 && missionDown[clientNum].reviveStart)
-	{
-		G_MissionReviveBar(missionDown[clientNum].reviver, clientNum, qfalse); // (revived, dead or gone: the bar goes)
-	}
+	G_MissionReviveBarsOff(clientNum); // (revived, dead or gone: the bars go)
 	memset(&missionDown[clientNum], 0, sizeof missionDown[clientNum]);
-	missionDown[clientNum].reviver = -1;
 }
 
 // a player in the game who is up (alive and not down)
@@ -3040,6 +3182,10 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	{
 		return qfalse;
 	}
+	if (g_missionReviveMax.integer > 0 && d->revives >= g_missionReviveMax.integer)
+	{
+		return qfalse; // revived as often as one life allows: this hit kills him (Jace 2026-12-13)
+	}
 	switch (mod)
 	{
 	case MOD_WATER:
@@ -3069,8 +3215,10 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 	}
 
 	d->downTime = level.time;
-	d->reviver = -1;
-	d->reviveStart = 0;
+	memset(d->reviverTime, 0, sizeof d->reviverTime);
+	d->reviveWork = 0.0f;
+	d->reviveWorkTime = 0;
+	d->reviveBar = 0;
 	d->giveUpStart = 0;
 	d->nextNote = level.time + 5000;
 	// his powers end as at death (WP_ForcePowersUpdate): each one stopped. Only clearing the bits left what the stop undoes -
@@ -3093,7 +3241,7 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 static void G_MissionReallyDie(gentity_t* ent)
 {
 	missionDown[ent->s.number].downTime = 0;
-	missionDown[ent->s.number].reviver = -1;
+	G_MissionReviveBarsOff(ent->s.number);
 	ent->flags &= ~FL_NOTARGET;
 	ent->health = 0;
 	ent->client->ps.stats[STAT_HEALTH] = 0;
@@ -3112,6 +3260,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	}
 	G_MissionDownInit();
 	missionDown_t* d = &missionDown[ent->s.number];
+	ent->client->ps.userInt3 &= ~(1 << FLAG_DOWNED); // (set again below while he lies there)
 
 	if (d->downTime)
 	{
@@ -3138,7 +3287,25 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 			return;
 		}
 
-		// lying there: no moving, fighting or using
+		// lying there: no moving, fighting or using - but he may look around: the pmove holds his view angles
+		// (PM_AdjustAnglesForKnockdown), the cgame turns the camera alone (CG_DownedLook; the team, 2026-12-13)
+		ent->client->ps.userInt3 |= 1 << FLAG_DOWNED;
+		if (ent->client->ps.weapon == WP_SABER && ent->client->ps.saberHolstered < 2 && !ent->client->ps.saberInFlight)
+		{
+			// his lightsaber goes off (the team, 2026-12-13). Here and not once as he goes down: a thrown saber comes
+			// back first. It stays off - Cmd_ToggleSaber_f refuses while forceHandExtend is set, and he cannot attack
+			ent->client->ps.saberHolstered = 2;
+			if (ent->client->saber[0].soundOff)
+			{
+				G_Sound(ent, CHAN_AUTO, ent->client->saber[0].soundOff);
+			}
+			if (ent->client->saber[1].soundOff && ent->client->saber[1].model[0])
+			{
+				G_Sound(ent, CHAN_AUTO, ent->client->saber[1].soundOff);
+			}
+			ent->client->ps.ManualBlockingFlags &= ~(1 << MBF_HOLDINGBLOCK);
+			ent->client->ps.ManualBlockingFlags &= ~(1 << MBF_HOLDINGBLOCKANDATTACK);
+		}
 		ucmd->forwardmove = 0;
 		ucmd->rightmove = 0;
 		ucmd->upmove = 0;
@@ -3151,7 +3318,16 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		ent->client->ps.forceHandExtendTime = level.time + 500;
 		ent->client->ps.forceDodgeAnim = 0;
 
-		if (level.time >= d->nextNote && d->reviver < 0)
+		if (d->reviveBar > 0 && G_MissionReviveMark(d) != d->reviveBar)
+		{
+			// a reviver stopped without letting go (shot down himself, gone): the bars for those who are left
+			if (G_MissionRevivers(d, NULL) <= 0)
+			{
+				d->reviveWork = 0.0f;
+			}
+			G_MissionReviveBars(ent->s.number);
+		}
+		if (level.time >= d->nextNote && d->reviveBar <= 0)
 		{
 			d->nextNote = level.time + 5000;
 			trap->SendServerCommand(ent->s.number, va("cp \"" S_COLOR_RED "You are down (%i s).\n" S_COLOR_WHITE
@@ -3190,11 +3366,19 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	// let go of anyone else this player was reviving
 	for (int i = 0; i < level.maxclients; i++)
 	{
-		if (missionDown[i].reviver == ent->s.number && i != target)
+		missionDown_t* od = &missionDown[i];
+		if (od->reviverTime[ent->s.number] && i != target)
 		{
-			G_MissionReviveBar(ent->s.number, i, qfalse);
-			missionDown[i].reviver = -1;
-			missionDown[i].reviveStart = 0;
+			od->reviverTime[ent->s.number] = 0;
+			trap->SendServerCommand(ent->s.number, "mdrevive 0");
+			if (od->downTime)
+			{
+				if (G_MissionRevivers(od, NULL) <= 0)
+				{
+					od->reviveWork = 0.0f; // nobody is left at it: from the start next time
+				}
+				G_MissionReviveBars(i); // (the others' bars at their number now, or gone)
+			}
 		}
 	}
 	if (target < 0)
@@ -3204,33 +3388,51 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 
 	missionDown_t* td = &missionDown[target];
 	gentity_t* downed = &g_entities[target];
-	if (td->reviver != ent->s.number)
 	{
-		if (td->reviver >= 0)
+		// the work since it was last counted, at the speed of the revivers of that time (before this one joins)
+		const int before = G_MissionRevivers(td, NULL);
+		const float speedBefore = G_MissionReviveSpeed(td);
+		if (before <= 0)
 		{
-			return; // someone else is on it
+			td->reviveWork = 0.0f;
 		}
-		td->reviver = ent->s.number;
-		td->reviveStart = level.time;
-		td->nextNote = 0;
-		G_MissionReviveBar(ent->s.number, target, qtrue);
+		else if (level.time > td->reviveWorkTime)
+		{
+			td->reviveWork += (float)(level.time - td->reviveWorkTime) * speedBefore;
+		}
+		td->reviveWorkTime = level.time;
 	}
-	if (level.time - td->reviveStart >= MISSION_DOWN_REVIVE)
+	td->reviverTime[ent->s.number] = level.time;
+	td->nextNote = 0;
+	if (G_MissionReviveMark(td) != td->reviveBar)
+	{
+		G_MissionReviveBars(target);
+	}
+	if (td->reviveWork >= MISSION_DOWN_REVIVE)
 	{
 		int health = downed->client->ps.stats[STAT_MAX_HEALTH] * 40 / 100;
+		const int revives = td->revives + 1;
+		char count[96] = { 0 };
 		if (health < 1)
 		{
 			health = 1;
 		}
 		G_MissionClearDown(target);
+		td->revives = revives; // (kept through the clear: it is this life's count)
 		downed->health = health;
 		downed->client->ps.stats[STAT_HEALTH] = health;
 		// gets up (the knockdown's getup anim)
 		downed->client->ps.forceHandExtend = HANDEXTEND_KNOCKDOWN;
 		downed->client->ps.forceDodgeAnim = 1;
 		downed->client->ps.forceHandExtendTime = level.time + 1000;
-		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_GREEN " revived %s" S_COLOR_GREEN ".\n\"",
-			ent->client->pers.netname, downed->client->pers.netname));
+		if (g_missionReviveMax.integer > 0)
+		{
+			Com_sprintf(count, sizeof count, revives >= g_missionReviveMax.integer
+				? S_COLOR_WHITE "Revive %i of %i: his last one.\n" : S_COLOR_WHITE "Revive %i of %i.\n",
+				revives, g_missionReviveMax.integer);
+		}
+		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_GREEN " revived %s" S_COLOR_GREEN ".\n%s\"",
+			ent->client->pers.netname, downed->client->pers.netname, count));
 		return;
 	}
 	// (the bar runs down on both screens: G_MissionReviveBar.) Kneeling at him and working on him (2026-12-12, Jace):

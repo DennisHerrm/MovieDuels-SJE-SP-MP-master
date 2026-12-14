@@ -773,13 +773,74 @@ static qboolean G_DoorIsLift(const gentity_t* ent)
 	{
 		return qfalse; // (not vertical)
 	}
-	return size[2] < size[0] && size[2] < size[1] ? qtrue : qfalse;
+	if (size[2] < size[0] && size[2] < size[1])
+	{
+		return qtrue;
+	}
+	// a pillar that carries the players on its top (the team, 2026-12-13, bespin_undercity: "the lift behind us does
+	// not work any more"): wide both ways and a long way to go - JKO's lifts (128 x 128 x 392, 376 up) and MD's
+	// (md_dd controlroom_elevator, falconelevator). A door that slides up is thin one way or goes its own height
+	return size[0] >= 96.0f && size[1] >= 96.0f && len >= 192.0f ? qtrue : qfalse;
+}
+
+// A door that fires a closetarget has to shut again: the map waits for it. JKO's lifts are such doors - they go up,
+// come back after their wait and their closetarget (lift_end) switches their call buttons back on; held open they
+// stayed up for good with the buttons off (bespin_undercity, bespin_streets, bespin_platform, doom_comm,
+// doom_detention, doom_shields). The same for a real door whose shutting goes on with the map (yavin2, taspir2,
+// ns_hideout, kejim_base, md_jt). Any door of its team counts.
+static qboolean G_DoorHasCloseTarget(const gentity_t* ent)
+{
+	const gentity_t* door = ent->teammaster ? ent->teammaster : ent;
+
+	if (ent->closetarget && ent->closetarget[0])
+	{
+		return qtrue;
+	}
+	for (int i = 0; door && i < 16; door = door->teamchain, i++)
+	{
+		if (door->closetarget && door->closetarget[0])
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// (the team, 2026-12-13: "after its lock is cut the door should not stand open for good, but open and shut like a
+// normal door") A door every player opens himself shuts again after its wait, as in SP: nobody is shut out behind it.
+// That is a door with its own touch trigger (no targetname; not opened by use, the Force or a shot) while the trigger
+// is on - a JKO door's maglock switches it off until the lock is cut (g_misc.c maglock_link) - and the door is not
+// locked. Doors a script, a switch or a map trigger opens stay open as before.
+qboolean G_TriggerActive(const gentity_t* self);
+
+static qboolean G_DoorOpensByTouch(const gentity_t* ent)
+{
+	const gentity_t* door = ent;
+	gentity_t* trigger = NULL;
+
+	for (int i = 0; i < 8 && door->teammaster && door->teammaster != door && door->flags & FL_TEAMSLAVE; i++)
+	{
+		door = door->teammaster;
+	}
+	if (door->spawnflags & MOVER_LOCKED)
+	{
+		return qfalse;
+	}
+	while ((trigger = G_Find(trigger, FOFS(classname), "trigger_door")) != NULL)
+	{
+		if (trigger->parent == door)
+		{
+			return G_TriggerActive(trigger);
+		}
+	}
+	return qfalse;
 }
 
 static qboolean G_MissionDoorStaysOpen(const gentity_t* ent)
 {
 	return level.gametype == GT_SINGLE_PLAYER && !(ent->spawnflags & 8)
-		&& ent->classname && !Q_stricmp(ent->classname, "func_door") && !G_DoorIsLift(ent) ? qtrue : qfalse;
+		&& ent->classname && !Q_stricmp(ent->classname, "func_door") && !G_DoorIsLift(ent) && !G_DoorHasCloseTarget(ent)
+		&& !G_DoorOpensByTouch(ent) ? qtrue : qfalse;
 }
 
 /*

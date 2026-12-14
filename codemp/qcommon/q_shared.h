@@ -1574,6 +1574,8 @@ typedef struct siegePers_s
 #define FLAG_RIPOSTEREADY	26	// riposte window after a perfect parry (g_saberPerfectParry): the next attack is the riposte (2026-11-09)
 #define FLAG_RIPOSTE		27	// the riposte swing is playing: 15% faster, can't be perfect-parried (PM_SetSaberMove, 2026-11-09)
 #define FLAG_RAGHELD		28	// a dead body held by Force Grip / Grasp (w_force.c DoGripCorpse): its ragdoll hangs and swings (cg_players.c, 2026-12-03)
+#define FLAG_TRIGGERPUSHED	29	// thrown by a push trigger and not back on the ground yet (SP: PMF_TRIGGER_PUSHED): a held jump key leaves the throw alone (bg_pmove.c PM_ForceJumpingUp)
+#define FLAG_DOWNED			30	// down in a mission, waiting for a revive (g_target.c G_MissionDownThink): his camera may look around (cg_view.c CG_DownedLook)
 
 #define DODGE_BOLTBLOCK			1	//standard DP cost to block a missile bolt
 #define DODGE_BOWCASTERBLOCK	2
