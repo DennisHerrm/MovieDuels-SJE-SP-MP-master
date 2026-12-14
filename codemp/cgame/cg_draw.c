@@ -13081,6 +13081,29 @@ static qboolean CG_SaberBlasterAiming(void)
 		|| ps->torsoAnim == BOTH_FORCELIGHTNING_RELEASE) && ps->torsoTimer > 0 ? qtrue : qfalse;
 }
 
+// (2026-12-14) The vehicle's guns are what the player aims: he sits hidden inside it (a ship, a walker), or he drives
+// one in the open (a swoop) that has guns, with no gun of his own in hand (the swoop fires whatever he holds; a gun of
+// his keeps its own crosshair). The crosshair shows where the vehicle's guns shoot then (SP the same).
+static qboolean CG_VehicleGunsAimed(void)
+{
+	const centity_t* veh;
+	const int weapon = cg.predictedPlayerState.weapon;
+
+	if (!cg.predictedPlayerState.m_iVehicleNum)
+	{
+		return qfalse;
+	}
+	if (cg.predictedPlayerState.eFlags & EF_NODRAW)
+	{
+		return qtrue;
+	}
+	veh = &cg_entities[cg.predictedPlayerState.m_iVehicleNum];
+	return (qboolean)(!cg.predictedPlayerState.generic1 //the pilot
+		&& (weapon == WP_NONE || weapon == WP_SABER || weapon == WP_MELEE)
+		&& veh->m_pVehicle && veh->m_pVehicle->m_pVehicleInfo
+		&& veh->m_pVehicle->m_pVehicleInfo->weapon[0].ID > VEH_WEAPON_BASE);
+}
+
 static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 {
 	float w = 0.0f, h = 0.0f;
@@ -13103,8 +13126,7 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 
 	//the adaptive crosshair hides it for a saber or empty hands; not inside a ship, where those are not what is aimed
 	//(a pilot holds no weapon: he never had a crosshair)
-	const qboolean in_ship = (cg.predictedPlayerState.m_iVehicleNum
-		&& (cg.predictedPlayerState.eFlags & EF_NODRAW)) ? qtrue : qfalse;
+	const qboolean in_ship = CG_VehicleGunsAimed(); // (2026-12-14) also a swoop's pilot with no gun in hand
 
 	if (cg_adaptiveCrosshair.integer == 1 && !in_ship &&
 		(cg.snap->ps.weapon == WP_SABER) && !CG_SaberBlasterAiming()) // SS_BLASTER: shown while the pistol is aimed
@@ -13850,7 +13872,30 @@ static void CG_BracketEntity(centity_t* cent, const float radius)
 	//CG_DrawPic( x-2, y-2, 4, 4, cgs.media.whiteShader );
 
 	const clientInfo_t* local = &cgs.clientinfo[cg.snap->ps.clientNum];
-	if (cent->currentState.m_iVehicleNum //vehicle has a driver
+	// without teams, the space battle's sides (ai_fighter.c Fighter_ShipSide: the side whose hangar a ship came from,
+	// its s.teamowner): a piloted ship of the side of the ship one flies is a friend, of the other side an enemy (the
+	// team, 2026-12-13: every circle was red)
+	int my_ship_side = 0;
+	int its_ship_side = 0;
+	if (cgs.gametype < GT_TEAM && cent->currentState.m_iVehicleNum
+		&& (cent->currentState.teamowner == TEAM_RED || cent->currentState.teamowner == TEAM_BLUE))
+	{
+		const int my_veh = cg.predictedPlayerState.m_iVehicleNum;
+
+		its_ship_side = cent->currentState.teamowner;
+		if (my_veh > 0 && my_veh < ENTITYNUM_WORLD && my_veh != cent->currentState.number
+			&& (cg_entities[my_veh].currentState.teamowner == TEAM_RED
+				|| cg_entities[my_veh].currentState.teamowner == TEAM_BLUE))
+		{
+			my_ship_side = cg_entities[my_veh].currentState.teamowner;
+		}
+	}
+	if (my_ship_side && its_ship_side)
+	{
+		is_enemy = my_ship_side != its_ship_side ? qtrue : qfalse;
+		trap->R_SetColor(g_color_table[ColorIndex(is_enemy ? COLOR_RED : COLOR_GREEN)]);
+	}
+	else if (cent->currentState.m_iVehicleNum //vehicle has a driver
 		&& cent->currentState.m_iVehicleNum - 1 < MAX_CLIENTS
 		&& cgs.clientinfo[cent->currentState.m_iVehicleNum - 1].infoValid)
 	{
@@ -14518,8 +14563,7 @@ static void CG_ScanForCrosshairEntity(void)
 		vec3_t d_f = { 0 }, d_rt = { 0 }, d_up = { 0 };
 
 		// For now we still want to draw the crosshair in relation to the player's world coordinates
-		if (cg.predictedPlayerState.m_iVehicleNum &&
-			(cg.predictedPlayerState.eFlags & EF_NODRAW))
+		if (CG_VehicleGunsAimed()) // (2026-12-14) also a swoop's pilot with no gun in hand
 		{
 			// we're *inside* a vehicle
 			const centity_t* veh = &cg_entities[cg.predictedPlayerState.m_iVehicleNum];

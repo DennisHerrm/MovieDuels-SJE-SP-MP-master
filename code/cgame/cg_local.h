@@ -727,6 +727,11 @@ extern vmCvar_t cg_vehicleStickYaw;
 extern vmCvar_t cg_vehicleStickPitch;
 extern vmCvar_t cg_vehicleStickEaseIn;
 extern vmCvar_t cg_fighterCamTight; // (2026-10-13)
+extern vmCvar_t cg_vehCamPreset; // (2026-12-14) the vehicle camera
+extern vmCvar_t cg_vehCamDistance;
+extern vmCvar_t cg_vehCamFx;
+extern vmCvar_t cg_vehCamShake;
+extern vmCvar_t cg_vehCamRoll;
 
 extern vmCvar_t cg_drawRadar;
 extern vmCvar_t cg_dynamicHud;

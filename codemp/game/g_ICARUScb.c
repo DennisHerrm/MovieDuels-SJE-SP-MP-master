@@ -3681,6 +3681,37 @@ static void Q3_SetEnemy(const int entID, const char* name)
 					}
 				}
 			}
+
+			// in missions the closest living player of the NPC's enemy team, as SP's one player. The loop above always
+			// ends on the first player of the list: doom_comm's interrogation droids all went for player 1 (the team,
+			// 2026-12-13). NPC_MissionCloserEnemy may still switch to a closer one later.
+			if (level.gametype == GT_SINGLE_PLAYER)
+			{
+				gentity_t* closest = NULL;
+				float closest_dist = 0.0f;
+
+				for (i = 0; i < MAX_CLIENTS; i++)
+				{
+					gentity_t* pl = &g_entities[i];
+
+					if (!pl->inuse || !pl->client || pl->client->pers.connected != CON_CONNECTED
+						|| pl->client->sess.sessionTeam == TEAM_SPECTATOR || pl->health <= 0
+						|| pl->client->playerTeam != ent->client->enemyTeam)
+					{
+						continue;
+					}
+					const float dist = DistanceSquared(pl->r.currentOrigin, ent->r.currentOrigin);
+					if (!closest || dist < closest_dist)
+					{
+						closest = pl;
+						closest_dist = dist;
+					}
+				}
+				if (closest)
+				{
+					enemy = closest;
+				}
+			}
 		}
 		if (enemy == NULL)
 		{

@@ -40,6 +40,11 @@ XCVAR_DEF(g_thermalCook, "0", NULL, CVAR_SYSTEMINFO)	// (2026-12-13) a held ther
 XCVAR_DEF(g_vehicleModernControls, "1", NULL, CVAR_SYSTEMINFO)	// (2026-12-12) swoop / speeder handling, value from the server (bg prediction, SpeederNPC.c; the chase camera, cg_view.c)
 XCVAR_DEF(g_speederTurnScale, "1", NULL, CVAR_SYSTEMINFO)	// (2026-12-12) swoop / speeder turn rate scale, value from the server (bg prediction)
 XCVAR_DEF(cg_fighterCamTight, "1", NULL, CVAR_ARCHIVE)	// (2026-10-13) fighters: 1 = closer chase camera that does not swing out when strafing, 0 = the old camera
+XCVAR_DEF(cg_vehCamPreset, "1", NULL, CVAR_ARCHIVE)	// (2026-12-14) vehicle camera (cg_view.c, the same in SP): 1 = the player's camera preset shapes it, 0 = the vehicle's camera alone
+XCVAR_DEF(cg_vehCamDistance, "1", NULL, CVAR_ARCHIVE)	// (2026-12-14) vehicle camera: x its range, 0.5 .. 3 (the "vehcam" command steps it: normal, far, very far, close)
+XCVAR_DEF(cg_vehCamFx, "1", NULL, CVAR_ARCHIVE)	// (2026-12-14) vehicle camera: the pilot's speed effects (pulls back, wider view, kick, shake, lean), 0 = off .. 2
+XCVAR_DEF(cg_vehCamShake, "1", NULL, CVAR_ARCHIVE)	// (2026-12-14) vehicle camera: the shake in a boost, 0 = none .. 2
+XCVAR_DEF(cg_vehCamRoll, "0.25", NULL, CVAR_ARCHIVE)	// (2026-12-14) vehicle camera: the part of the vehicle's bank it leans with, 0 = none
 XCVAR_DEF(g_repulseHoverHeight, "90", NULL, CVAR_SYSTEMINFO)	// Force Repulse hover height, value from the server (bg_pmove)
 XCVAR_DEF(broadsword, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_animBlend, "1", NULL, CVAR_NONE)

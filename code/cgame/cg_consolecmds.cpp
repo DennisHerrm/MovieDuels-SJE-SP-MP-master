@@ -224,6 +224,8 @@ int cmdcmp(const void* a, const void* b)
 	return Q_stricmp(static_cast<const char*>(a), ((consoleCommand_t*)b)->cmd);
 }
 
+extern void CG_VehicleCam_f(); // (2026-12-14) cg_view.cpp
+
 /* This array MUST be sorted correctly by alphabetical name field */
 static consoleCommand_t commands[] = {
 	{ "+md_wheel", CG_MDWheel_Down_f }, // the radial weapon / force wheel (cg_main.cpp), held
@@ -259,6 +261,7 @@ static consoleCommand_t commands[] = {
 	{ "testmodel", CG_TestModel_f },
 	{ "testsurface", CG_TestModelSurfaceOnOff_f },
 	{ "trueview_save", CG_TrueViewSave_f }, // saves the player's model with cg_trueeyeposition in trueview.cfg
+	{ "vehcam", CG_VehicleCam_f }, // (2026-12-14) the vehicle camera's distance: normal, far, very far, close
 	{ "viewpos", CG_Viewpos_f },
 	{ "weapnext", CG_NextWeapon_f },
 	{ "weapon", CG_Weapon_f },

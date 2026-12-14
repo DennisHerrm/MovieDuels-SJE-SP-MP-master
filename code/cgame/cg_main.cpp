@@ -453,6 +453,11 @@ vmCvar_t cg_vehicleStickYaw;
 vmCvar_t cg_vehicleStickPitch;
 vmCvar_t cg_vehicleStickEaseIn;
 vmCvar_t cg_fighterCamTight; // (2026-10-13)
+vmCvar_t cg_vehCamPreset; // (2026-12-14) the vehicle camera (cg_view.cpp)
+vmCvar_t cg_vehCamDistance;
+vmCvar_t cg_vehCamFx;
+vmCvar_t cg_vehCamShake;
+vmCvar_t cg_vehCamRoll;
 
 vmCvar_t cg_SFXSabers;
 vmCvar_t cg_SFXSabersGlowSize;
@@ -722,6 +727,17 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_vehicleStickEaseIn, "cg_vehicleStickEaseIn", "400", CVAR_ARCHIVE },
 	//(2026-10-13) fighters: 1 = closer chase camera (x 0.8 of the vehicle cameraRange), 0 = the old camera
 	{ &cg_fighterCamTight, "cg_fighterCamTight", "1", CVAR_ARCHIVE },
+	//(2026-12-14) the vehicle camera (cg_view.cpp, the same in MP): 1 = the player's camera preset shapes it, 0 = the
+	//vehicle's camera alone
+	{ &cg_vehCamPreset, "cg_vehCamPreset", "1", CVAR_ARCHIVE },
+	// x its range, 0.5 .. 3 (the "vehcam" command steps it: normal, far, very far, close)
+	{ &cg_vehCamDistance, "cg_vehCamDistance", "1", CVAR_ARCHIVE },
+	// the pilot's speed effects (pulls back, wider view, kick, shake, lean): 0 = off .. 2
+	{ &cg_vehCamFx, "cg_vehCamFx", "1", CVAR_ARCHIVE },
+	// the shake in a boost: 0 = none .. 2
+	{ &cg_vehCamShake, "cg_vehCamShake", "1", CVAR_ARCHIVE },
+	// the part of the vehicle's bank the camera leans with: 0 = none
+	{ &cg_vehCamRoll, "cg_vehCamRoll", "0.25", CVAR_ARCHIVE },
 
 	{ &cg_SFXSabers, "cg_SFXSabers", "4", CVAR_ARCHIVE },
 	{ &cg_SFXSabersGlowSize, "cg_SFXSabersGlowSize", "1.0", CVAR_ARCHIVE },
