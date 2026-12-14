@@ -2307,6 +2307,36 @@ static void EnergyShieldStationSettings(gentity_t* ent)
 	}
 }
 
+// Stations (shield, ammo, health) and several players at once (DH 2026-12-13).
+// The 100 ms between two portions - and the pause after "he is full" - were the station's own clock (setTime): whoever's
+// use came first in a server frame got every portion, and a full player who kept USE held shut the station for the
+// others. Each user has his own clock now; the station's is left for "ran dry".
+static int s_stationUserTime[MAX_GENTITIES];
+static int s_stationUserLevel = -1;
+
+static qboolean G_StationUserDue(const gentity_t* user)
+{
+	if (s_stationUserLevel != level.startTime)
+	{
+		// a new map: the old clocks mean nothing
+		memset(s_stationUserTime, 0, sizeof s_stationUserTime);
+		s_stationUserLevel = level.startTime;
+	}
+	return s_stationUserTime[user->s.number] < level.time ? qtrue : qfalse;
+}
+
+static void G_StationUserWait(const gentity_t* user, const int msec)
+{
+	s_stationUserTime[user->s.number] = level.time + msec;
+}
+
+// someone else is drawing from this station right now (his last portion is less than half a second old): its sound
+// and its clock are his
+static qboolean G_StationBusyWithAnother(const gentity_t* self, const gentity_t* user)
+{
+	return self->activator && self->activator != user && self->fly_sound_debounce_time >= level.time ? qtrue : qfalse;
+}
+
 /*
 ================
 shield_power_converter_use
@@ -2315,10 +2345,16 @@ shield_power_converter_use
 static void shield_power_converter_use(gentity_t* self, const gentity_t* other, gentity_t* activator)
 {
 	int stop = 1;
+	qboolean ranDry = qfalse;
 
 	if (!activator || !activator->client)
 	{
 		return;
+	}
+
+	if (!G_StationUserDue(activator))
+	{
+		return; // his 100 ms between two portions are not over
 	}
 
 	if (level.gametype == GT_SIEGE
@@ -2342,7 +2378,7 @@ static void shield_power_converter_use(gentity_t* self, const gentity_t* other, 
 			self->s.loopSound = G_SoundIndex("sound/interface/shieldcon_run");
 			self->s.loopIsSoundset = qfalse;
 		}
-		self->setTime = level.time + 100;
+		G_StationUserWait(activator, 100); // (was the station's one clock, setTime: a second player at it got nothing)
 
 		if (level.gametype == GT_SIEGE
 			&& other
@@ -2381,7 +2417,7 @@ static void shield_power_converter_use(gentity_t* self, const gentity_t* other, 
 			}
 			if (self->count <= 0)
 			{
-				self->setTime = 0;
+				ranDry = qtrue;
 			}
 			stop = 0;
 
@@ -2392,9 +2428,10 @@ static void shield_power_converter_use(gentity_t* self, const gentity_t* other, 
 		}
 	}
 
-	if (stop || self->count <= 0)
+	// (he is full while someone else still draws: the station's sound goes on for the other)
+	if ((stop || self->count <= 0) && (ranDry || !G_StationBusyWithAnother(self, activator)))
 	{
-		if (self->s.loopSound && self->setTime < level.time)
+		if (self->s.loopSound && ranDry)
 		{
 			if (self->count <= 0)
 			{
@@ -2407,7 +2444,7 @@ static void shield_power_converter_use(gentity_t* self, const gentity_t* other, 
 		}
 		self->s.loopSound = 0;
 		self->s.loopIsSoundset = qfalse;
-		if (self->setTime < level.time)
+		if (ranDry)
 		{
 			self->setTime = level.time + self->genericValue5 + 100;
 		}
@@ -2489,11 +2526,19 @@ static void ammo_generic_power_converter_use(gentity_t* self, gentity_t* other, 
 {
 	//int ammoType;
 	int stop = 1;
+	qboolean tried = qfalse;
 
 	if (!activator || !activator->client)
 	{
 		return;
 	}
+
+	if (!G_StationUserDue(activator))
+	{
+		return; // his pause after "full" is not over
+	}
+
+	const qboolean others = G_StationBusyWithAnother(self, activator);
 
 	if (self->setTime < level.time)
 	{
@@ -2506,8 +2551,12 @@ static void ammo_generic_power_converter_use(gentity_t* self, gentity_t* other, 
 			self->s.loopIsSoundset = qfalse;
 		}
 		//self->setTime = level.time + 100;
-		self->fly_sound_debounce_time = level.time + 500;
-		self->activator = activator;
+		tried = qtrue;
+		if (!others)
+		{
+			self->fly_sound_debounce_time = level.time + 500;
+			self->activator = activator;
+		}
 		for (int i = AMMO_BLASTER; i < AMMO_MAX; i++)
 		{
 			if (i == AMMO_EMPLACED) continue; // screw you emplaced
@@ -2543,6 +2592,27 @@ static void ammo_generic_power_converter_use(gentity_t* self, gentity_t* other, 
 				}
 			}
 		}
+	}
+
+	if (stop && self->count > 0 && tried)
+	{
+		// he is full and the station is not empty: the pause after it is his own, not the station's (it shut the
+		// station for everyone) - and while someone else draws, the station's sound goes on for the other
+		if (!others)
+		{
+			if (self->s.loopSound)
+			{
+				G_Sound(self, CHAN_AUTO, self->genericValue7);
+			}
+			self->s.loopSound = 0;
+			self->s.loopIsSoundset = qfalse;
+		}
+		G_StationUserWait(activator, self->genericValue5 + 100);
+		return;
+	}
+	if (stop && others)
+	{
+		return;
 	}
 
 	if (stop || self->count <= 0)
@@ -2822,6 +2892,11 @@ static void ammo_power_converter_use(gentity_t* self, gentity_t* other, gentity_
 		return;
 	}
 
+	if (!G_StationUserDue(activator))
+	{
+		return; // his 100 ms between two portions are not over
+	}
+
 	if (self->setTime < level.time)
 	{
 		//overcharge = qfalse; // ensiform - not rly used
@@ -2831,7 +2906,7 @@ static void ammo_power_converter_use(gentity_t* self, gentity_t* other, gentity_
 			self->s.loopSound = G_SoundIndex("sound/player/pickupshield.wav");
 		}
 
-		self->setTime = level.time + 100;
+		G_StationUserWait(activator, 100); // (was the station's one clock, setTime: a second player at it got nothing)
 
 		if (self->count) // Has it got any power left?
 		{
@@ -2866,7 +2941,7 @@ static void ammo_power_converter_use(gentity_t* self, gentity_t* other, gentity_
 		}
 	}
 
-	if (stop)
+	if (stop && !G_StationBusyWithAnother(self, activator)) // (full while someone else draws: the sound goes on for him)
 	{
 		self->s.loopSound = 0;
 		self->s.loopIsSoundset = qfalse;
@@ -3009,13 +3084,18 @@ static void health_power_converter_use(gentity_t* self, gentity_t* other, gentit
 		return;
 	}
 
+	if (!G_StationUserDue(activator))
+	{
+		return; // his 100 ms between two portions are not over
+	}
+
 	if (self->setTime < level.time)
 	{
 		if (!self->s.loopSound)
 		{
 			self->s.loopSound = G_SoundIndex("sound/player/pickuphealth.wav");
 		}
-		self->setTime = level.time + 100;
+		G_StationUserWait(activator, 100); // (was the station's one clock, setTime: a second player at it got nothing)
 
 		const int dif = activator->client->ps.stats[STAT_MAX_HEALTH] - activator->health;
 
@@ -3046,7 +3126,7 @@ static void health_power_converter_use(gentity_t* self, gentity_t* other, gentit
 		}
 	}
 
-	if (stop)
+	if (stop && !G_StationBusyWithAnother(self, activator)) // (full while someone else draws: the sound goes on for him)
 	{
 		self->s.loopSound = 0;
 		self->s.loopIsSoundset = qfalse;
@@ -3613,9 +3693,11 @@ static void fx_explosion_trail_think(gentity_t* ent)
 	trap->Trace(&tr, ent->r.currentOrigin, vec3_origin, vec3_origin, origin,
 		ent->parent ? ent->parent->s.number : ENTITYNUM_NONE, ent->clipmask, qfalse, 0, 0);
 
-	if (tr.fraction < 1.0f || tr.startsolid)
+	if (tr.fraction < 1.0f)
 	{
-		// it hit something (never explodes on the sky)
+		// it hit something (never explodes on the sky). As SP, a trail that starts inside something and gets out of
+		// it goes on: yavin_final's fire traps start in the middle of their brazier, they never showed and never
+		// hurt (DH 2026-12-13).
 		if (!(tr.surfaceFlags & SURF_NOIMPACT))
 		{
 			if (ent->splashDamage && ent->splashRadius)
@@ -3675,6 +3757,17 @@ static void fx_explosion_trail_use(gentity_t* self, gentity_t* other, gentity_t*
 	trail->think = fx_explosion_trail_think;
 	trail->nextthink = level.time + 50;
 	trap->LinkEntity((sharedEntity_t*)trail);
+
+	if (self->soundSet && self->soundSet[0])
+	{
+		// as SP (g_fx.cpp): the sound set's start sound from where the trail starts, its middle sound along with it
+		// (yavin_final's "fireburst" - the traps were silent)
+		self->s.soundSetIndex = G_SoundSetIndex(self->soundSet);
+		G_AddEvent(self, EV_BMODEL_SOUND, BMS_START);
+		trail->s.soundSetIndex = self->s.soundSetIndex;
+		trail->s.loopSound = BMS_MID;
+		trail->s.loopIsSoundset = qtrue;
+	}
 }
 
 static void fx_explosion_trail_link(gentity_t* ent)

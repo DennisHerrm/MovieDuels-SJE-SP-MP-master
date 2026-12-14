@@ -487,7 +487,8 @@ static void P_WorldEffects(gentity_t* ent)
 
 	const int waterlevel = ent->waterlevel;
 
-	const qboolean envirosuit = ent->client->ps.powerups[PW_BATTLESUIT] > level.time;
+	// (not in a mission: there the suit is only the mark of a shield pickup, and SP has none - g_combat.c G_Damage)
+	const qboolean envirosuit = ent->client->ps.powerups[PW_BATTLESUIT] > level.time && level.gametype != GT_SINGLE_PLAYER;
 
 	//
 	// check for drowning
@@ -1112,6 +1113,17 @@ void Client_CheckImpactBBrush(gentity_t* self, gentity_t* other)
 		return;
 	}
 
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions, as SP (g_active.cpp DoImpact, the one the NPCs use here): a player breaks something by landing
+		// on it or flying into it only with a hard impact - speed / 5 has to reach 100, twice as easy against glass,
+		// grates and thin brushes - and the damage is small (speed 500: 2). MP's rule below takes every breakable
+		// brush of 10 health or less for fragile and breaks it at a touch after 100 ms in the air: a crate blew up
+		// when jumped on (DH 2026-12-13). No harm to himself from it, MP's own falling damage does that.
+		DoImpact(self, other, qfalse);
+		return;
+	}
+
 	if (other->material == MAT_GLASS
 		|| other->material == MAT_GLASS_METAL
 		|| other->material == MAT_GRATE1
@@ -1292,8 +1304,11 @@ static void ClientImpacts(gentity_t* ent, const pmove_t* pmove)
 		}
 		gentity_t* other = &g_entities[pmove->touchents[i]];
 
-		if (ent->r.svFlags & SVF_BOT && ent->touch)
+		if ((ent->r.svFlags & SVF_BOT || (ent->NPC && level.gametype == GT_SINGLE_PLAYER)) && ent->touch)
 		{
+			// Missions, as SP (g_active.cpp ClientImpacts): an NPC's own touch function hears of what he walks into.
+			// The rancor takes the breakable in his way from it (NPC_Touch: blockedEntity) and smashes it - without it
+			// he walked against t3_stamp's crates and walls for good (DH 2026-12-13).
 			ent->touch(ent, other, &trace);
 		}
 
@@ -4629,6 +4644,21 @@ qboolean Bot_Is_Allowed_to_use_force(gentity_t* ent)
 	return qtrue;
 }
 
+// (the team, 2026-12-13: as Yoda, a dash right after landing from a jump broke jumping until he changed his character)
+// ClientThink_real's button chain ends in an "else" that takes back the flags of what a button started - the dash,
+// the kick, the saber smash, the stun - once none of them is held. The size classes - the undersized Jedi (Yoda) and
+// the over- and undersized gunners - have their own branch before it and never got there: a dash its own branch did
+// not end itself (it is skipped as soon as the legs play no running clip or the button is let go) left CF_DASHING
+// set for good, and pm_check_jump (bg_pmove.c) allows no jump while it is set. The same for the other three.
+static void G_ClearButtonActionFlags(gclient_t* client)
+{
+	client->ps.communicatingflags &= ~(1 << CF_DASHING | 1 << CF_KICKING | 1 << CF_SABERSMASHING);
+	if (client->ps.weapon != WP_STUN_BATON)
+	{
+		client->ps.communicatingflags &= ~(1 << CF_STUNNING);
+	}
+}
+
 static qboolean Is_Oversized_Gunner(gentity_t* ent)
 {
 	gclient_t* client = ent->client;
@@ -6755,6 +6785,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Oversized_Gunner(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_OVERSIZEDGUNNER))
 			{
 				client->ps.communicatingflags |= 1 << CF_OVERSIZEDGUNNER;
@@ -6774,6 +6805,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Undersized_Jedi(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_UNDERSIZEDJEDI))
 			{
 				client->ps.communicatingflags |= 1 << CF_UNDERSIZEDJEDI;
@@ -6793,6 +6825,7 @@ static void ClientThink_real(gentity_t* ent)
 		}
 		else if (Is_Undersized_Gunner(ent))
 		{
+			G_ClearButtonActionFlags(client);
 			if (!(client->ps.communicatingflags & 1 << CF_UNDERSIZEDGUNNER))
 			{
 				client->ps.communicatingflags |= 1 << CF_UNDERSIZEDGUNNER;

@@ -9595,6 +9595,18 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
+	if (level.gametype == GT_SINGLE_PLAYER && !targ->client && targ->NPC_targetname && targ->NPC_targetname[0]
+		&& (targ->flags & FL_BBRUSH || (targ->classname && !Q_stricmp("misc_model_breakable", targ->classname))))
+	{
+		// Missions, as SP (g_combat.cpp G_Damage): a breakable brush or model with an "NPC_targetname" can only be
+		// destroyed by the one of that name. t3_stamp's crates and walls (135, most with 1 health) are the rancor's
+		// ("beast") to smash - here a player broke them with anything, even by landing on one (DH 2026-12-13).
+		if (!attacker || !attacker->targetname || Q_stricmp(targ->NPC_targetname, attacker->targetname) != 0)
+		{
+			return;
+		}
+	}
+
 	if (targ->flags & FL_DMG_BY_HEAVY_WEAP_ONLY)
 	{
 		//only take damage from explosives and such
@@ -10141,10 +10153,19 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 	}
 	// battle suit protects from all radius damage (but takes knockback)
 	// and protects 50% against all damage
-	if (client && client->ps.powerups[PW_BATTLESUIT])
+	// Not in a mission (the team, 2026-12-13): every shield pickup turns the suit on for good (g_items.c Pickup_Armor,
+	// "make sure that the shield effect is on"), so a player who ever took a shield got no damage from any explosion,
+	// grenade, rocket or fire trap and half of everything else. SP has no suit; the other game types keep the rule.
+	if (client && client->ps.powerups[PW_BATTLESUIT] && level.gametype != GT_SINGLE_PLAYER)
 	{
 		G_AddEvent(targ, EV_POWERUP_BATTLESUIT, 0);
-		if (dflags & DAMAGE_RADIUS || mod == MOD_FALLING)
+		// A map's falling death is no fall onto the ground: a trigger_hurt that kills as MOD_FALLING (an SP map's pit in a
+		// mission, g_trigger.c hurt_touch_sp) kills with the suit on too. Every shield pickup turns the suit on for good
+		// (g_items.c Pickup_Armor), so a player with any shield left fell into bespin_undercity's and t2_dpred's pits and
+		// stood at the bottom, alive and stuck (the team, 2026-12-13).
+		const qboolean deathPit = mod == MOD_FALLING && attacker && !attacker->client && attacker->classname
+			&& !Q_stricmp(attacker->classname, "trigger_hurt") ? qtrue : qfalse;
+		if (!deathPit && (dflags & DAMAGE_RADIUS || mod == MOD_FALLING))
 		{
 			return;
 		}

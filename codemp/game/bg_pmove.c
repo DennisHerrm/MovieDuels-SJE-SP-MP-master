@@ -5633,6 +5633,14 @@ qboolean PM_InBackFlip(const int anim)
 
 static qboolean PM_ForceJumpingUp(void)
 {
+	if (pm->gametype == GT_SINGLE_PLAYER && pm->ps->userInt3 & 1 << FLAG_TRIGGERPUSHED)
+	{
+		// Thrown by a push trigger (SP's PM_ForceJumpingUp: "not pushed by a trigger"). Going up with the jump key held
+		// counted as holding a force jump, which sets the upward speed from the jump's own height every move - the
+		// throw was gone the move after the trigger gave it. bespin_undercity's updrafts stand free over the pit, the
+		// players jump into them: "the wind blew, it just had no effect" (the team, 2026-12-13).
+		return qfalse;
+	}
 	if (!(pm->ps->fd.forcePowersActive & 1 << FP_LEVITATION) && pm->ps->fd.forceJumpCharge)
 	{
 		//already jumped and let go
@@ -6740,6 +6748,129 @@ static float BG_LedgeTable(const float* tab, const int stride, const int frames,
 	return tab[i * stride] + (tab[(i + 1) * stride] - tab[i * stride]) * (f - i);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The two ledge sets (DH 2026-12-13; clips from Mixamo on the JKA rig): WALL - the feet on the wall under the ledge -
+// and FREE - hanging free, for a ledge with no wall under it (an overhang, a bridge, a beam). Which one: two lines from
+// the hang spot into the wall, at the WALL set's balls of the feet and at its knees (PM_LedgeWallUnder), looked at
+// again whenever the hang pose starts, a shimmy step starts or he pulls up - the set changes where the wall under the
+// ledge ends. The set is told by the legs anim, nothing else is kept. The hang poses loop until he shimmies, climbs or
+// lets go. The grab is still the one there was (BOTH_LEDGE_GRAB). An animation set without the clips plays the one
+// set there was. Galen's style plays its own versions of the sets (the blades turned round; BOTH_LEDGE_WALL_IDLE_GALEN
+// ... take the plain clips' place in his style's copy of the Master set), and the one set there was without them.
+// The sets' climbs have no root motion of their own and their lengths differ a lot (1.2 s and 3.9 s): the box rises
+// LEDGE_CLIMB_END_UP while the clip goes through its 'up' part and then goes 'fwd' over the edge in its 'fwd' part,
+// each at a steady pace. (The old pull ups: tables per frame, and the drawn clip moves forward by itself.)
+// ---------------------------------------------------------------------------------------------------------------------
+#define LEDGE_SET_FEET		5.0f	// the WALL set's balls of the feet are this far above the hang origin ...
+#define LEDGE_SET_KNEES		21.0f	// ... its knees here ...
+#define LEDGE_SET_REACH		14.0f	// ... and the FREE set swings this far in behind the wall's face
+#define LEDGE_SET_GRAB_BLEND	300		// msec from the old grab clip to the WALL hang pose (the legs swing to the wall) ...
+#define LEDGE_SET_FREE_BLEND	200		// ... and between the FREE set's clips, and out of a climb that ends crouched
+
+typedef struct
+{
+	int anim;
+	float up0, up1;			// 0..1 through the clip: the box rises between these ...
+	float fwd, fwd0, fwd1;	// ... and goes this far past the hang spot between these
+} ledgeClimb_t;
+
+static const ledgeClimb_t ledgeClimbs[3] = {
+	{ BOTH_LEDGE_WALL_CLIMB, 0.12f, 0.53f, 29.3f, 0.53f, 0.91f },	// 35 frames, ends crouched on the edge
+	{ BOTH_LEDGE_FREE_CLIMB1, 0.12f, 0.90f, 43.4f, 0.90f, 0.98f },	// 117 frames, ends standing
+	{ BOTH_LEDGE_FREE_CLIMB2, 0.17f, 0.65f, 31.5f, 0.70f, 0.93f },	// 116 frames, ends crouched
+};
+
+// a shimmy step of the WALL set: the box along the edge per clip frame, 0..1 of the step (it keeps the holding hand
+// where it is; the FREE set's steps go at a steady pace)
+static const float ledgeWallLeft[36] = { // BOTH_LEDGE_WALL_LEFT: 17.56 in the cycle
+	0.000f, 0.033f, 0.070f, 0.106f, 0.142f, 0.176f, 0.211f, 0.244f, 0.269f, 0.286f,
+	0.302f, 0.321f, 0.343f, 0.355f, 0.354f, 0.391f, 0.432f, 0.474f, 0.511f, 0.539f,
+	0.562f, 0.585f, 0.611f, 0.640f, 0.670f, 0.695f, 0.719f, 0.739f, 0.767f, 0.804f,
+	0.846f, 0.886f, 0.923f, 0.953f, 0.977f, 1.000f,
+};
+static const float ledgeWallRight[36] = { // BOTH_LEDGE_WALL_RIGHT: 17.43 in the cycle
+	0.000f, 0.032f, 0.067f, 0.102f, 0.133f, 0.158f, 0.182f, 0.207f, 0.227f, 0.244f,
+	0.262f, 0.284f, 0.309f, 0.328f, 0.329f, 0.368f, 0.412f, 0.456f, 0.493f, 0.523f,
+	0.546f, 0.567f, 0.593f, 0.622f, 0.654f, 0.683f, 0.709f, 0.731f, 0.761f, 0.799f,
+	0.841f, 0.883f, 0.920f, 0.951f, 0.976f, 1.000f,
+};
+
+typedef struct
+{
+	int anim;
+	float side;			// -1 to his left, 1 to his right
+	float step;			// the box goes this far along the edge in one cycle
+	const float* tab;	// 0..1 of it per clip frame (NULL: at a steady pace)
+	int frames;
+} ledgeShimmy_t;
+
+static const ledgeShimmy_t ledgeShimmies[6] = {
+	{ BOTH_LEDGE_LEFT, -1.0f, LEDGE_SHIMMY_STEP, ledgeShimmyLeft, 41 },
+	{ BOTH_LEDGE_RIGHT, 1.0f, LEDGE_SHIMMY_STEP, ledgeShimmyRight, 41 },
+	{ BOTH_LEDGE_WALL_LEFT, -1.0f, 17.56f, ledgeWallLeft, 36 },
+	{ BOTH_LEDGE_WALL_RIGHT, 1.0f, 17.43f, ledgeWallRight, 36 },
+	{ BOTH_LEDGE_FREE_LEFT, -1.0f, 12.74f, NULL, 0 },
+	{ BOTH_LEDGE_FREE_RIGHT, 1.0f, 13.50f, NULL, 0 },
+};
+
+static const ledgeShimmy_t* BG_LedgeShimmy(const int anim)
+{
+	const int base = BG_UnstyleAnim(anim);
+	int i;
+
+	for (i = 0; i < 6; i++)
+	{
+		if (ledgeShimmies[i].anim == base)
+		{
+			return &ledgeShimmies[i];
+		}
+	}
+	return NULL;
+}
+
+static float BG_LedgeShimmyAt(const ledgeShimmy_t* sh, const float q)
+{
+	return sh->tab ? BG_LedgeTable(sh->tab, 1, sh->frames, q) : Com_Clamp(0.0f, 1.0f, q);
+}
+
+static const ledgeClimb_t* BG_LedgeSetClimb(const int anim)
+{
+	int i;
+
+	for (i = 0; i < 3; i++)
+	{
+		if (ledgeClimbs[i].anim == anim)
+		{
+			return &ledgeClimbs[i];
+		}
+	}
+	return NULL;
+}
+
+// a climb of the sets (the cgame: these end on their origin and blend into what comes next)
+qboolean BG_LedgeSetClimbAnim(const int anim)
+{
+	return BG_LedgeSetClimb(anim) ? qtrue : qfalse;
+}
+
+// the cgame's blend into a clip of the sets where the usual 100 msec show a jump (0: the usual)
+int BG_LedgeSetBlend(const int old_anim, const int new_anim)
+{
+	const qboolean new_free = new_anim >= BOTH_LEDGE_FREE_IDLE && new_anim <= BOTH_LEDGE_FREE_CLIMB2 ? qtrue : qfalse;
+	const qboolean old_free = old_anim >= BOTH_LEDGE_FREE_IDLE && old_anim <= BOTH_LEDGE_FREE_CLIMB2 ? qtrue : qfalse;
+
+	if (new_anim == BOTH_LEDGE_WALL_IDLE && BG_UnstyleAnim(old_anim) == BOTH_LEDGE_GRAB)
+	{
+		return LEDGE_SET_GRAB_BLEND;
+	}
+	if (new_free && (old_free || PM_InLedgeMove(old_anim)) || old_free && PM_InLedgeMove(new_anim)
+		|| BG_LedgeSetClimbAnim(old_anim) && !PM_InLedgeMove(new_anim))
+	{
+		return LEDGE_SET_FREE_BLEND;
+	}
+	return 0;
+}
+
 static const float* BG_LedgePullTable(const ledgeClips_t* clips, const int anim, int* frames)
 {
 	switch (BG_UnstyleAnim(anim))
@@ -6772,10 +6903,43 @@ static float BG_LedgePullProgressAt(const float* tab, const int frames, const fl
 	return 1.0f;
 }
 
+// where a pull up is at q = 0..1 through its clip, from the hang spot (model units): at[0] the box up, at[1] the box
+// forward, and where the drawn clip wants its origin: at[2] up, at[3] forward. An old pull up moves the body forward by
+// itself (at[3] 0); a climb of the sets stays on its origin, so that goes with the box - but for the 1 the box clears
+// the edge by on its way over it (it sets down behind the 'fwd' part).
+static qboolean BG_LedgePullAt(const ledgeClips_t* clips, const int anim, const float q, float* at)
+{
+	int frames = 0;
+	const float* tab = BG_LedgePullTable(clips, anim, &frames);
+	const ledgeClimb_t* climb = tab ? NULL : BG_LedgeSetClimb(anim);
+
+	at[0] = at[1] = at[2] = at[3] = 0.0f;
+	if (tab)
+	{
+		at[0] = BG_LedgeTable(tab, 3, frames, q);
+		at[1] = BG_LedgeTable(tab + 1, 3, frames, q);
+		at[2] = BG_LedgeTable(tab + 2, 3, frames, q);
+		return qtrue;
+	}
+	if (climb)
+	{
+		const float up = Com_Clamp(0.0f, 1.0f, (q - climb->up0) / (climb->up1 - climb->up0));
+		const float fwd = Com_Clamp(0.0f, 1.0f, (q - climb->fwd0) / (climb->fwd1 - climb->fwd0));
+		const float down = Com_Clamp(0.0f, 1.0f, (q - climb->fwd1) / (1.0f - climb->fwd1));
+
+		at[0] = LEDGE_CLIMB_UP * up - (LEDGE_CLIMB_UP - LEDGE_CLIMB_END_UP) * down;
+		at[1] = climb->fwd * fwd;
+		at[2] = LEDGE_CLIMB_END_UP * up;
+		at[3] = at[1];
+		return qtrue;
+	}
+	return qfalse;
+}
+
 qboolean BG_LedgePullAnim(const int anim)
 {
 	int frames = 0;
-	return BG_LedgePullTable(&ledgeClips[0], anim, &frames) ? qtrue : qfalse;
+	return BG_LedgePullTable(&ledgeClips[0], anim, &frames) || BG_LedgeSetClimb(anim) ? qtrue : qfalse;
 }
 
 // cgame (modern ledge grab): how far to draw the model off its origin in a pull up, q = 0..1 through the clip - the
@@ -6783,16 +6947,15 @@ qboolean BG_LedgePullAnim(const int anim)
 void BG_LedgeClimbDrawOffset(const animation_t* animations, const int anim, const float q, const float scale, float* up,
 	float* fwd)
 {
-	int frames = 0;
-	const float* tab = BG_LedgePullTable(BG_LedgeClipsFor(animations), anim, &frames);
+	float at[4] = { 0 };
 
 	*up = *fwd = 0.0f;
-	if (!tab)
+	if (!BG_LedgePullAt(BG_LedgeClipsFor(animations), anim, q, at))
 	{
 		return;
 	}
-	*up = (BG_LedgeTable(tab + 2, 3, frames, q) - BG_LedgeTable(tab, 3, frames, q)) * scale;
-	*fwd = -BG_LedgeTable(tab + 1, 3, frames, q) * scale;
+	*up = (at[2] - at[0]) * scale;
+	*fwd = (at[3] - at[1]) * scale;
 }
 
 static qboolean PM_LedgeModern(void)
@@ -6849,6 +7012,124 @@ static float PM_LedgeHangOffset(void)
 static float PM_LedgeHangHeight(void)
 {
 	return PM_LedgeScaledHeight(LEDGEVERTOFFSET + PM_LedgeClips()->up);
+}
+
+// the two sets: his animation set has all nine clips, and he plays no old ledge clips with tables of their own (Yoda's,
+// in the Master sets before 2026-12-13). A style with a hang pose of its own (Galen's: the blades turned round) plays
+// the sets only in its own versions of all nine (its style's copy of the Master set has them), else its old clips
+static qboolean PM_LedgeSetsOn(void)
+{
+	qboolean own = qfalse;
+	int i;
+
+	if (!pm->animations || PM_LedgeClips() != &ledgeClips[0])
+	{
+		return qfalse;
+	}
+	if (PM_ANIMSTYLE_ACTIVE && (PM_Animationstyletable().isGalenMarek
+		|| BG_StyleAnim(pm->ps->animStyle, pm->animations, BOTH_LEDGE_HOLD) != BOTH_LEDGE_HOLD))
+	{
+		own = qtrue;
+	}
+	for (i = BOTH_LEDGE_WALL_IDLE; i <= BOTH_LEDGE_FREE_CLIMB2; i++)
+	{
+		if (pm->animations[i].numFrames < 2 || own && !BG_StyledAnimIsOwn(pm->animations, i))
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// a wall under the ledge for the WALL set's feet: from the hang spot into the wall, at the balls of its feet and at its
+// knees, as far as the FREE set swings in behind the wall's face (a body standing there is no wall)
+static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
+{
+	const float reach = PM_LedgeHangOffset() + LEDGE_SET_REACH * PM_LedgeModelScale();
+	int i;
+
+	for (i = 0; i < 2; i++)
+	{
+		trace_t tr;
+		vec3_t from = { 0 }, to = { 0 };
+
+		VectorCopy(hang, from);
+		from[2] += PM_LedgeScaledHeight(i ? LEDGE_SET_KNEES : LEDGE_SET_FEET);
+		VectorMA(from, -reach, normal, to);
+		pm->trace(&tr, from, NULL, NULL, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY);
+		if (tr.startsolid || tr.fraction < 1.0f)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the hang pose there (the sets' loop on; set again while it plays, it is not started again)
+static int PM_LedgeHoldAnim(const vec3_t hang, const vec3_t normal)
+{
+	if (PM_LedgeSetsOn())
+	{
+		return PM_LedgeWallUnder(hang, normal) ? BOTH_LEDGE_WALL_IDLE : BOTH_LEDGE_FREE_IDLE;
+	}
+	if (PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isGalenMarek
+		&& pm->animations && pm->animations[BOTH_LEDGE_HOLD_IDLE_GALEN].numFrames > 0)
+	{
+		return PM_KeepStyleAnim(BOTH_LEDGE_HOLD_IDLE_GALEN);
+	}
+	return BOTH_LEDGE_HOLD;
+}
+
+static qboolean PM_LedgeHolding(const int anim)
+{
+	return anim == BOTH_LEDGE_HOLD || anim == BOTH_LEDGE_HOLD_IDLE || anim == BOTH_LEDGE_WALL_IDLE
+		|| anim == BOTH_LEDGE_FREE_IDLE ? qtrue : qfalse;
+}
+
+// a shimmy step there, to his left (-1) or right
+static int PM_LedgeShimmyAnim(const vec3_t hang, const vec3_t normal, const int side)
+{
+	if (!PM_LedgeSetsOn())
+	{
+		return side < 0 ? BOTH_LEDGE_LEFT : BOTH_LEDGE_RIGHT;
+	}
+	if (PM_LedgeWallUnder(hang, normal))
+	{
+		return side < 0 ? BOTH_LEDGE_WALL_LEFT : BOTH_LEDGE_WALL_RIGHT;
+	}
+	return side < 0 ? BOTH_LEDGE_FREE_LEFT : BOTH_LEDGE_FREE_RIGHT;
+}
+
+// the pull up there (as the old one: the jedi's with the saber off, else the merc's; the WALL set has one for both)
+static int PM_LedgePullUpAnim(const playerState_t* ps, const vec3_t hang, const vec3_t normal)
+{
+	const qboolean jedi = ps->weapon == WP_SABER && BG_SabersOff(ps) ? qtrue : qfalse;
+
+	if (!PM_LedgeSetsOn())
+	{
+		return jedi ? BOTH_LEDGE_JEDIPULL : BOTH_LEDGE_MERCPULL;
+	}
+	if (PM_LedgeWallUnder(hang, normal))
+	{
+		return BOTH_LEDGE_WALL_CLIMB;
+	}
+	return jedi ? BOTH_LEDGE_FREE_CLIMB1 : BOTH_LEDGE_FREE_CLIMB2;
+}
+
+// how far past the hang spot a pull up ends (model units); anim -1: the furthest he may get from there
+static float PM_LedgePullEndFwd(const int anim, const vec3_t hang, const vec3_t normal)
+{
+	const ledgeClimb_t* climb = BG_LedgeSetClimb(anim);
+
+	if (climb)
+	{
+		return climb->fwd;
+	}
+	if (anim < 0 && PM_LedgeSetsOn())
+	{
+		return PM_LedgeWallUnder(hang, normal) ? ledgeClimbs[0].fwd : ledgeClimbs[1].fwd;
+	}
+	return PM_LedgeClips()->end_fwd;
 }
 
 // 0..1 through the legs anim (a held anim's timer counts down from (frames - 1) * frame time), msec later
@@ -6947,7 +7228,8 @@ static void PM_LedgeHangSpot(const vec3_t origin, const ledgeSpot_t* ls, vec3_t 
 }
 
 // room to pull up from the hang spot (the mantle: from from_up above it): up, over the edge, and a floor to stand on
-static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls, const float from_up)
+// (end_fwd: how far past the hang spot the pull up ends, PM_LedgePullEndFwd)
+static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls, const float from_up, const float end_fwd)
 {
 	trace_t tr;
 	vec3_t from = { 0 }, up = { 0 }, over = { 0 }, down = { 0 };
@@ -6963,7 +7245,7 @@ static qboolean PM_LedgeRoomToClimb(const vec3_t hang, const ledgeSpot_t* ls, co
 	{
 		return qfalse;
 	}
-	VectorMA(up, -clips->end_fwd * scale, ls->normal, over);
+	VectorMA(up, -end_fwd * scale, ls->normal, over);
 	PM_LedgeBoxTrace(&tr, up, over);
 	if (tr.startsolid || tr.fraction < 1.0f)
 	{
@@ -7007,7 +7289,9 @@ static void PM_LedgeLetGoModern(playerState_t* ps)
 
 // the ledge goes on that way (side: along the wall) - the shimmy stops where it ends, turns a corner (there are no
 // corner clips) or something is in the way
-static qboolean PM_LedgeGoesOn(const playerState_t* ps, const vec3_t fwd, const vec3_t side, const ledgeSpot_t* here)
+// (step: how far the box still goes that way)
+static qboolean PM_LedgeGoesOn(const playerState_t* ps, const vec3_t fwd, const vec3_t side, const ledgeSpot_t* here,
+	const float step)
 {
 	ledgeSpot_t there;
 	trace_t tr;
@@ -7021,7 +7305,7 @@ static qboolean PM_LedgeGoesOn(const playerState_t* ps, const vec3_t fwd, const 
 	{
 		return qfalse;
 	}
-	VectorMA(ps->origin, LEDGE_SHIMMY_STEP, side, p);
+	VectorMA(ps->origin, step, side, p);
 	PM_LedgeBoxTrace(&tr, ps->origin, p);
 	return !tr.startsolid && tr.fraction >= 1.0f ? qtrue : qfalse;
 }
@@ -7076,26 +7360,28 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 	VectorSet(fwdAngles, 0, ps->viewangles[YAW], 0);
 	AngleVectors(fwdAngles, fwd, right, NULL);
 
-	if (anim == BOTH_LEDGE_MERCPULL || anim == BOTH_LEDGE_JEDIPULL)
+	if (BG_LedgePullAnim(anim))
 	{
-		// pulling up: the box follows the clip's own root motion
-		int frames = 0;
-		const float* tab = BG_LedgePullTable(PM_LedgeClips(), ps->legsAnim, &frames);
+		// pulling up: the box follows the clip's own root motion (the sets' climbs: the path of their parts)
+		const ledgeClips_t* clips = PM_LedgeClips();
 		const qboolean done = ps->legsTimer <= 50 ? qtrue : qfalse;
 		const float q0 = PM_LedgeAnimProgress(ps, 0);
 		const float q1 = done ? 1.0f : PM_LedgeAnimProgress(ps, pml.msec);
+		float at0[4] = { 0 }, at1[4] = { 0 };
+		const qboolean tab = BG_LedgePullAt(clips, ps->legsAnim, q0, at0) && BG_LedgePullAt(clips, ps->legsAnim, q1, at1)
+			? qtrue : qfalse;
 
-		if (tab && BG_LedgeTable(tab + 1, 3, frames, q0) <= 0.0f)
+		if (tab && at0[1] <= 0.0f)
 		{
 			// still below the edge (the mantle: to the hang distance, facing the wall)
-			PM_LedgeMantleAlign(ps, BG_LedgeTable(tab, 3, frames, q0) * scale, move);
+			PM_LedgeMantleAlign(ps, at0[0] * scale, move);
 		}
 		PM_SetPMViewAngle(ps, ps->viewangles, ucmd);
 		ucmd->angles[YAW] = ANGLE2SHORT(ps->viewangles[YAW]) - ps->delta_angles[YAW];
 		if (tab)
 		{
-			VectorMA(move, (BG_LedgeTable(tab + 1, 3, frames, q1) - BG_LedgeTable(tab + 1, 3, frames, q0)) * scale, fwd, move);
-			move[2] += (BG_LedgeTable(tab, 3, frames, q1) - BG_LedgeTable(tab, 3, frames, q0)) * scale;
+			VectorMA(move, (at1[1] - at0[1]) * scale, fwd, move);
+			move[2] += (at1[0] - at0[0]) * scale;
 			PM_LedgeMoveBox(ps, move);
 		}
 		if (done)
@@ -7172,38 +7458,32 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 
 	if (aligned)
 	{
-		if (anim == BOTH_LEDGE_LEFT || anim == BOTH_LEDGE_RIGHT)
+		const ledgeShimmy_t* sh = BG_LedgeShimmy(anim);
+
+		if (sh)
 		{
 			// shimmy: the body follows the reaching hand along the wall
-			const float* tab = anim == BOTH_LEDGE_LEFT ? ledgeShimmyLeft : ledgeShimmyRight;
 			const float q0 = PM_LedgeAnimProgress(ps, 0);
 			const float q1 = ps->legsTimer <= 50 ? 1.0f : PM_LedgeAnimProgress(ps, pml.msec);
+			const float left = (1.0f - BG_LedgeShimmyAt(sh, q0)) * sh->step * scale;
 			vec3_t side = { 0 };
 
-			VectorScale(right, anim == BOTH_LEDGE_LEFT ? -1.0f : 1.0f, side);
-			if (PM_LedgeGoesOn(ps, fwd, side, &ls))
+			VectorScale(right, sh->side, side);
+			if (PM_LedgeGoesOn(ps, fwd, side, &ls, left > 2.0f ? left : 2.0f))
 			{
-				VectorMA(move, (BG_LedgeTable(tab, 1, 41, q1) - BG_LedgeTable(tab, 1, 41, q0)) * LEDGE_SHIMMY_STEP * scale, side, move);
+				VectorMA(move, (BG_LedgeShimmyAt(sh, q1) - BG_LedgeShimmyAt(sh, q0)) * sh->step * scale, side, move);
 			}
 		}
 
 		if (ps->legsTimer <= 50)
 		{
-			// the grab or a shimmy cycle is over: hang on
-			if (PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isGalenMarek
-				&& pm->animations && pm->animations[BOTH_LEDGE_HOLD_IDLE_GALEN].numFrames > 0)
-			{
-				PM_SetAnim(SETANIM_BOTH, PM_KeepStyleAnim(BOTH_LEDGE_HOLD_IDLE_GALEN), SETANIM_FLAG_OVERRIDE);
-			}
-			else
-			{
-				PM_SetAnim(SETANIM_BOTH, BOTH_LEDGE_HOLD, SETANIM_FLAG_OVERRIDE);
-			}
+			// the grab or a shimmy cycle is over: hang on (the sets: by the wall under the ledge here)
+			PM_SetAnim(SETANIM_BOTH, PM_LedgeHoldAnim(hang, ls.normal), SETANIM_FLAG_OVERRIDE);
 			ps->torsoTimer = 500;
 			ps->legsTimer = 500;
 			ps->weaponTime = ps->legsTimer;
 		}
-		else if (anim == BOTH_LEDGE_HOLD || anim == BOTH_LEDGE_HOLD_IDLE)
+		else if (PM_LedgeHolding(anim))
 		{
 			if (ucmd->forwardmove < 0 && ucmd->upmove > 0)
 			{
@@ -7221,10 +7501,15 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 			if (ucmd->rightmove)
 			{
 				vec3_t side = { 0 };
+				const int step_anim = PM_LedgeShimmyAnim(hang, ls.normal, ucmd->rightmove < 0 ? -1 : 1);
+
 				VectorScale(right, ucmd->rightmove < 0 ? -1.0f : 1.0f, side);
-				if (PM_LedgeGoesOn(ps, fwd, side, &ls))
+				if (PM_LedgeGoesOn(ps, fwd, side, &ls, BG_LedgeShimmy(step_anim)->step * scale))
 				{
-					PM_SetAnim(SETANIM_BOTH, ucmd->rightmove < 0 ? BOTH_LEDGE_LEFT : BOTH_LEDGE_RIGHT, AFLAG_LEDGE);
+					PM_SetAnim(SETANIM_BOTH, step_anim, AFLAG_LEDGE);
+					// (the timers still drop by this move's msec, with the box where it is: the step starts with the next move)
+					ps->legsTimer += pml.msec;
+					ps->torsoTimer += pml.msec;
 				}
 				else
 				{
@@ -7232,10 +7517,11 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 				}
 				ps->weaponTime = ps->legsTimer;
 			}
-			else if ((ucmd->forwardmove > 0 || ucmd->upmove > 0) && PM_LedgeRoomToClimb(hang, &ls, 0.0f))
+			else if ((ucmd->forwardmove > 0 || ucmd->upmove > 0) && PM_LedgeRoomToClimb(hang, &ls, 0.0f,
+				PM_LedgePullEndFwd(PM_LedgePullUpAnim(ps, hang, ls.normal), hang, ls.normal)))
 			{
-				// pull up (as the old one: the jedi pull up with the saber off, else the merc pull up)
-				PM_SetAnim(SETANIM_BOTH, ps->weapon == WP_SABER && BG_SabersOff(ps) ? BOTH_LEDGE_JEDIPULL : BOTH_LEDGE_MERCPULL,
+				// pull up (as the old one: the jedi pull up with the saber off, else the merc pull up; the sets: their climbs)
+				PM_SetAnim(SETANIM_BOTH, PM_LedgePullUpAnim(ps, hang, ls.normal),
 					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS);
 				ps->weaponTime = ps->legsTimer;
 			}
@@ -9195,7 +9481,8 @@ static void PM_LedgeHandsFree(void)
 	pm->ps->saberMove = 0;
 	pm->cmd.upmove = 0;
 	//We are clear to latch to the wall
-	if (pm->ps->weapon == WP_SABER && !pm->ps->saberHolstered)
+	// (any lit blade: with one of two sabers on - saberHolstered 1 - it stayed lit at the ledge)
+	if (pm->ps->weapon == WP_SABER && pm->ps->saberHolstered < 2)
 	{
 		pm->ps->saberHolstered = 2;
 #ifdef _GAME
@@ -9211,16 +9498,24 @@ static void PM_LedgeHandsFree(void)
 	}
 }
 
-// The mantle keeps what he holds in his hand - it is over in a second. (With the hang's rule he stood on the crate
-// with his saber off; a gun came back by itself half way up and its clips played over the climb.) A swing ends.
+// The mantle keeps a gun in his hand - it is over in a second, and with the hang's rule the gun came back by itself
+// half way up and its clips played over the climb. A lightsaber goes off as at the hang (DH 2026-12-13): both hands
+// are on the top. A swing ends.
 static void PM_LedgeMantleHands(void)
 {
 	pm->ps->weaponTime = 0;
 	pm->cmd.upmove = 0;
 	if (pm->ps->weapon == WP_SABER)
 	{
-		pm->ps->saberMove = pm->ps->saberHolstered ? LS_NONE : LS_READY;
+		pm->ps->saberMove = LS_NONE;
 		pm->ps->saberBlocked = BLOCKED_NONE;
+		if (pm->ps->saberHolstered < 2)
+		{
+			pm->ps->saberHolstered = 2;
+#ifdef _GAME
+			G_Sound(&g_entities[pm->ps->clientNum], CHAN_BODY, G_SoundIndex("sound/weapons/saber/saberoff.mp3"));
+#endif
+		}
 	}
 }
 
@@ -9260,7 +9555,7 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 	VectorSet(spot, hang[0], hang[1], pm->ps->origin[2]);
 	PM_LedgeBoxTrace(&tr, pm->ps->origin, spot);
-	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, up))
+	if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, up, PM_LedgeClips()->end_fwd))
 	{
 		return qfalse;
 	}
@@ -9337,7 +9632,8 @@ static void PM_CheckGrabModern(void)
 		// room to hang there (the body goes there in LEDGE_ALIGN_MS) and to pull up from there
 		PM_LedgeHangSpot(pm->ps->origin, &ls, hang);
 		PM_LedgeBoxTrace(&tr, pm->ps->origin, hang);
-		if (tr.fraction < 1.0f || tr.startsolid || !PM_LedgeRoomToClimb(hang, &ls, 0.0f))
+		if (tr.fraction < 1.0f || tr.startsolid
+			|| !PM_LedgeRoomToClimb(hang, &ls, 0.0f, PM_LedgePullEndFwd(-1, hang, ls.normal)))
 		{
 			i = numDirs;
 		}
@@ -10832,7 +11128,10 @@ static void PM_AirMove(void)
 	if (pm->ps->clientNum < MAX_CLIENTS
 		&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0
 		&& pm->ps->fd.forceJumpZStart
-		&& pm->ps->velocity[2] > 0)
+		&& pm->ps->velocity[2] > 0
+		// (not thrown by a push trigger: SP's trigger sets forceJumpZStart 0. After a jump into bespin_undercity's updraft
+		// the throw ended at the jump's own height limit over where he had jumped off, 2026-12-13)
+		&& !(pm->ps->userInt3 & 1 << FLAG_TRIGGERPUSHED))
 	{
 		//I am force jumping and I'm not holding the button anymore
 		const float curHeight = pm->ps->origin[2] - pm->ps->fd.forceJumpZStart + pm->ps->velocity[2] * pml.frametime;
@@ -13494,6 +13793,16 @@ static qboolean PM_CanStand(void)
 	return canStand;
 }
 
+// MovieDuels (the team, 2026-12-13): MP keeps the standing eye height in a roll, and after one for as long as the
+// player cannot stand up (PMF_ROLLING stays: he crawls on without being ducked). Rolled into a vent, the eye point
+// was inside the ceiling for the whole crawl, and the third person camera - it starts at the eye point - came out
+// above the vent, outside the map. Under a ceiling too low to stand under, the eye is at the crouch height, as when
+// ducking in. (Call with pm->maxs[2] at the crouch height.)
+static int PM_RollViewHeight(void)
+{
+	return PM_CanStand() ? DEFAULT_VIEWHEIGHT : CROUCH_VIEWHEIGHT;
+}
+
 /*
 ==============
 PM_CheckDuck
@@ -13597,7 +13906,7 @@ static void PM_CheckDuck(void)
 		if (BG_InRoll(pm->ps, pm->ps->legsAnim) && !PM_KickingAnim(pm->ps->legsAnim))
 		{
 			pm->maxs[2] = pm->ps->crouchheight; //CROUCH_MAXS_2;
-			pm->ps->viewheight = DEFAULT_VIEWHEIGHT;
+			pm->ps->viewheight = PM_RollViewHeight();
 			pm->ps->pm_flags &= ~PMF_DUCKED;
 			pm->ps->pm_flags |= PMF_ROLLING;
 			return;
@@ -13655,7 +13964,7 @@ static void PM_CheckDuck(void)
 	else if (pm->ps->pm_flags & PMF_ROLLING)
 	{
 		pm->maxs[2] = pm->ps->crouchheight; //CROUCH_MAXS_2;
-		pm->ps->viewheight = DEFAULT_VIEWHEIGHT;
+		pm->ps->viewheight = PM_RollViewHeight();
 	}
 	else
 	{
@@ -21787,6 +22096,14 @@ static void PM_Weapon(void)
 			addTime *= 2;
 		}
 	}
+	if (BG_MissionWeaponsSP() && pm->ps->eFlags & EF3_DUAL_WEAPONS
+		&& (pm->ps->weapon == WP_BRYAR_PISTOL || pm->ps->weapon == WP_REY || pm->ps->weapon == WP_CLONEPISTOL
+			|| pm->ps->weapon == WP_JANGO))
+	{
+		// Missions, SP's shot delays (bg_weapons.c): two pistols fire both bolts at once here, SP's fire in turn, one
+		// bolt per delay - so twice the delay, the same bolts in the same time
+		addTime *= 2;
+	}
 	pm->ps->weaponTime += addTime;
 	// when we last fired our gun (bots hold the aim after it: PM_BotHoldsGunAim). Its lowest bit tells how: set by an alt
 	// shot, cleared by a primary one (PM_SPGunLastShotAlt) - the time is a millisecond early at most, never late
@@ -27551,6 +27868,13 @@ static void PmoveSingle(pmove_t* pmove)
 
 	// set groundentity, watertype, and waterlevel
 	PM_GroundTrace();
+
+	if (pm->ps->groundEntityNum != ENTITYNUM_NONE)
+	{
+		// back on the ground: a push trigger's throw is over (after this move's ground trace - who stood on the ground
+		// when the trigger threw him is in the air by now)
+		pm->ps->userInt3 &= ~(1 << FLAG_TRIGGERPUSHED);
+	}
 
 	if (pm_flying == FLY_HOVER)
 	{

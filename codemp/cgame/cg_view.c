@@ -2428,6 +2428,66 @@ static void CG_ViewEntityView(void)
 	AnglesToAxis(cg.refdef.viewangles, cg.refdef.viewaxis);
 }
 
+/*
+Down in a mission and waiting for a revive (g_target.c G_MissionDownThink, FLAG_DOWNED): the body lies still - the
+pmove holds his view angles (PM_AdjustAnglesForKnockdown) - but he may look around (the team, 2026-12-13). Only the
+camera turns: what the mouse or the stick has turned since he went down is added to the camera's angles, never to the
+player's. Up again (or dead), the camera swings back to where he looks.
+*/
+static void CG_DownedLook(void)
+{
+	static qboolean wasDown = qfalse;
+	static float look[2] = { 0.0f, 0.0f }; // PITCH, YAW: the camera's offset from his held view angles
+	static int lastAngles[2] = { 0, 0 };
+	usercmd_t cmd;
+	const qboolean isDown = cg.snap && !(cg.snap->ps.pm_flags & PMF_FOLLOW) && !cg.demoPlayback && !in_camera
+		&& cg.predictedPlayerState.userInt3 & 1 << FLAG_DOWNED
+		&& cg.predictedPlayerState.stats[STAT_HEALTH] > 0 ? qtrue : qfalse;
+
+	trap->GetUserCmd(trap->GetCurrentCmdNumber(), &cmd);
+	if (isDown)
+	{
+		if (wasDown)
+		{
+			look[PITCH] += SHORT2ANGLE((short)(cmd.angles[PITCH] - lastAngles[PITCH]));
+			look[YAW] = AngleNormalize180(look[YAW] + SHORT2ANGLE((short)(cmd.angles[YAW] - lastAngles[YAW])));
+		}
+		else
+		{
+			look[PITCH] = look[YAW] = 0.0f;
+		}
+		// (up and down as far as the third person camera goes)
+		const float pitch = AngleNormalize180(cg.refdef.viewangles[PITCH]);
+		if (pitch + look[PITCH] > 80.0f)
+		{
+			look[PITCH] = 80.0f - pitch;
+		}
+		else if (pitch + look[PITCH] < -80.0f)
+		{
+			look[PITCH] = -80.0f - pitch;
+		}
+	}
+	else if (look[PITCH] || look[YAW])
+	{
+		// back to his own view in a moment
+		const float keep = 1.0f - cg.frametime / 150.0f;
+		if (keep <= 0.0f || fabsf(look[PITCH]) < 0.5f && fabsf(look[YAW]) < 0.5f)
+		{
+			look[PITCH] = look[YAW] = 0.0f;
+		}
+		else
+		{
+			look[PITCH] *= keep;
+			look[YAW] *= keep;
+		}
+	}
+	wasDown = isDown;
+	lastAngles[PITCH] = cmd.angles[PITCH];
+	lastAngles[YAW] = cmd.angles[YAW];
+	cg.refdef.viewangles[PITCH] += look[PITCH];
+	cg.refdef.viewangles[YAW] = AngleNormalize360(cg.refdef.viewangles[YAW] + look[YAW]);
+}
+
 static int CG_CalcViewValues(void)
 {
 	memset(&cg.refdef, 0, sizeof cg.refdef);
@@ -2515,6 +2575,7 @@ static int CG_CalcViewValues(void)
 		}
 	}
 	VectorCopy(cg.refdef.viewangles, cg_lastTurretViewAngles);
+	CG_DownedLook();
 
 	if (cg_cameraOrbit.integer)
 	{
@@ -3989,6 +4050,13 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 	if (!in_camera && !CG_InServerCamera() && !CG_ViewEntityNum()) // (no gun in a cutscene, nor through a droid's eyes)
 	{
 		CG_AddViewWeapon(&cg.predictedPlayerState);
+	}
+	if (cg.laGoggles && cg.snap && cg.snap->ps.stats[STAT_HEALTH] > 0 && cg.snap->ps.pm_type != PM_SPECTATOR
+		&& cg.snap->ps.pm_type != PM_INTERMISSION)
+	{
+		// Missions, the light amp goggles (2026-12-13): SP's renderer draws the world full bright with them; MP's have
+		// no such pass, so a wide greenish light at my eyes shows what is around me in the dark
+		trap->R_AddLightToScene(cg.refdef.vieworg, 2200.0f, 0.55f, 1.0f, 0.55f);
 	}
 
 	if (!cg.hyperspace)

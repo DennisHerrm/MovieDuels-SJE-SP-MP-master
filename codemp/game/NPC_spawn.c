@@ -3683,7 +3683,9 @@ void SP_NPC_Jedi(gentity_t* self)
 		}
 		else if (self->spawnflags & 1)
 		{
-			switch (Q_irand(0, 3))
+			// Missions: as SP, the trainer only (2026-12-13). MP's other three are no SP types, and jeditrainer4's
+			// model (t_yoda) is in no package.
+			switch (level.gametype == GT_SINGLE_PLAYER ? 0 : Q_irand(0, 3))
 			{
 			case 0:
 				self->NPC_type = "jeditrainer";
@@ -3702,7 +3704,9 @@ void SP_NPC_Jedi(gentity_t* self)
 		}
 		else
 		{
-			switch (Q_irand(0, 3))
+			// Missions: as SP, "Jedi" or "Jedi2" (2026-12-13; yavin_courtyard had a white Jedi: Jedi3's skin parts,
+			// head_if5|torso_if4|lower_if1, are in no package. SP's spawner picks neither Jedi3 nor JediF.)
+			switch (level.gametype == GT_SINGLE_PLAYER ? Q_irand(1, 2) : Q_irand(0, 3))
 			{
 			case 0:
 				self->NPC_type = "JediF";

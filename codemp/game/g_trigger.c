@@ -1185,6 +1185,11 @@ void trigger_push_touch(gentity_t* self, gentity_t* other, trace_t* trace)
 	}
 	//so we don't take damage unless we land lower than we start here...
 	other->client->triggerPushed = qtrue; // (SP: PMF_TRIGGER_PUSHED; g_missionSPFall)
+	if (other->client->ps.velocity[2] > 100.0f)
+	{
+		// lifted off the ground (not a conveyor belt's carry): a throw for the pmove too
+		other->client->ps.userInt3 |= 1 << FLAG_TRIGGERPUSHED;
+	}
 
 	if (self->wait == -1)
 	{
@@ -1336,6 +1341,7 @@ void Use_target_push(gentity_t* self, gentity_t* other, gentity_t* activator)
 
 	VectorCopy(self->s.origin2, activator->client->ps.velocity);
 	activator->client->triggerPushed = qtrue; // thrown by a trigger (SP: PMF_TRIGGER_PUSHED): this landing costs nothing
+	activator->client->ps.userInt3 |= 1 << FLAG_TRIGGERPUSHED;
 
 	// play fly sound every 1.5 seconds
 	if (activator->fly_sound_debounce_time < level.time)

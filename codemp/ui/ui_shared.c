@@ -5605,7 +5605,8 @@ static const char* g_bindCommands[] = {
 	"shop", // the shop menu (2026-11-01, g_pazaak.c)
 	"recorddemo",	// controls menu "Record Demo" (the engine command is recorddemo, there is no "record")
 	"stoprecord",	// controls menu "Stop Recording"
-	"+voip"	// controls menu "Voice Chat (hold to talk)" (cl_voip.cpp, push-to-talk)
+	"+voip",	// controls menu "Voice Chat (hold to talk)" (cl_voip.cpp, push-to-talk)
+	"la_zoom"	// controls menu "Light Amp Goggles" (Missions on a Jedi Outcast map: g_cmds.c Cmd_LAGoggles_f)
 };
 
 #define g_bindCount ARRAY_LEN(g_bindCommands)

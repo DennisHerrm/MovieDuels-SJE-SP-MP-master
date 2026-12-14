@@ -359,7 +359,7 @@ extern qboolean IsHoldingReloadableGun(const gentity_t* ent);
 #define ROCKET_NPC_DAMAGE_EASY			20
 #define ROCKET_NPC_DAMAGE_NORMAL		40
 #define ROCKET_NPC_DAMAGE_HARD			60
-#define SP_JANGO_DAMAGE					10	// SP's own Jango pistol / droideka damage (a mandalorian NPC keeps it there)
+
 #define SP_ROCKET_SPLASH_DAMAGE			100	// SP's rocket splash, an NPC's rocket has it there
 #define SP_ROCKET_SPLASH_RADIUS			160
 #define SP_TD_DAMAGE					100	// SP's thermal detonator: an NPC's deals TD_NPC_DAMAGE_CUT of it there
@@ -386,11 +386,70 @@ static qboolean WP_MissionNPCShot(const gentity_t* ent)
 	return G_IsMission() && ent && ent->s.number >= MAX_CLIENTS ? qtrue : qfalse;
 }
 
+/*
+Missions (DH 2026-12-13: "jede Waffe in MP wie in SP"): a PLAYER's weapon deals what it deals in SP - SP's damage,
+splash and projectile speed (here), SP's shot delays and shot costs (bg_weapons.c BG_MissionWeaponData), and no close
+range bonus (g_missile.c). MP's own numbers are tuned for
+players against players (rocket 800, thermal detonator 500, charged disruptor 870+ ...): against the campaign's NPCs,
+who have SP's health, they made some weapons kill everything at once and others weak.
+SP's numbers are its code defaults (code/game/weapons.h, g_weaponLoad.cpp) with MD's ext_data/weapons.dat on top
+(MD_Assets.pk3, the [dat] ones). g_missionSPWeapons 0: MP's numbers. Every other game type keeps MP's.
+*/
+#define SPW_PISTOL_DAMAGE			14		// bryar / blaster pistol, Rey's, the clone pistol; charged: times 1..5
+#define SPW_PISTOL_VEL				1800
+#define SPW_REBELBLASTER_DAMAGE		15		// [dat] 15 / 15
+#define SPW_REBELBLASTER_VEL		2000
+#define SPW_CLONERIFLE_DAMAGE		15		// [dat] 15 / 15
+#define SPW_CLONECOMMANDO_DAMAGE	15		// [dat]
+#define SPW_CLONECOMMANDO_ALT		20		// [dat]
+#define SPW_Z6_DAMAGE				10		// [dat] 10 / 10
+#define SPW_REBELRIFLE_DAMAGE		20		// [dat]
+#define SPW_REBELRIFLE_ALT			15		// [dat]
+#define SPW_JANGO_DAMAGE			8		// [dat] (the droideka's and the dual pistols' too)
+#define SPW_JANGO_ALT				10		// [dat]
+#define SPW_JANGO_VEL				3800
+#define SPW_BOBA_DAMAGE				10		// [dat]
+#define SPW_BOBA_ALT				35		// [dat]
+#define SPW_DISRUPTOR_DAMAGE		14
+#define SPW_DISRUPTOR_ALT_DAMAGE	12		// per charge step (1..10, one every 150 ms), plus half of the main damage
+#define SPW_BOWCASTER_DAMAGE		45		// every bolt, main and alt
+#define SPW_BOWCASTER_VEL			1300
+#define SPW_REPEATER_DAMAGE			10
+#define SPW_REPEATER_VEL			1600
+#define SPW_DEMP2_DAMAGE			15
+#define SPW_DEMP2_VEL				1800
+#define SPW_DEMP2_ALT_DAMAGE		15		// the blast's damage to everyone it reaches, whatever the charge (wp_demp2.cpp)
+#define SPW_FLECHETTE_SHOTS			6
+#define SPW_FLECHETTE_DAMAGE		15
+#define SPW_FLECHETTE_VEL			3500
+#define SPW_FLECHETTE_SPREAD		3.0f
+#define SPW_FLECHETTE_ALT_DAMAGE	20		// and its splash; the radius is the same (128)
+#define SPW_ROCKET_DAMAGE			100
+#define SPW_ROCKET_VEL				900
+#define SPW_TD_TIME					4000
+#define SPW_CONC_VEL				3000
+#define SPW_STUN_BATON_DAMAGE		22
+#define SPW_LT_DAMAGE				150
+
+// a player's (or a bot's) shot in a mission, with SP's numbers on
+static qboolean WP_MissionPlayerShot(const gentity_t* ent)
+{
+	return G_IsMission() && g_missionSPWeapons.integer && ent && ent->client && ent->s.number >= 0
+		&& ent->s.number < MAX_CLIENTS ? qtrue : qfalse;
+}
+
+// MP's number, in a mission SP's for a player's shot
+#define WP_SPW(ent, mp, sp)	(WP_MissionPlayerShot(ent) ? (sp) : (mp))
+
 // SP's blaster family (wp_blaster_rifle.cpp, wp_clone.cpp): an NPC nobody steers shoots the NPC damage of the
 // difficulty, a mandalorian (SP NPC_IsMando) or a steered one the weapon's own SP damage. Outside missions: as before.
 static int WP_MissionBlasterDamage(const gentity_t* ent, const int damage, const int spOwn, const int easy,
 	const int normal, const int hard)
 {
+	if (WP_MissionPlayerShot(ent))
+	{
+		return spOwn; // (2026-12-13: a player's shot too, see WP_MissionPlayerShot)
+	}
 	if (!WP_MissionNPCShot(ent) || !ent->client)
 	{
 		return damage;
@@ -491,10 +550,14 @@ BRYAR PISTOL
 static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = BRYAR_PISTOL_DAMAGE;
+	int damage = WP_SPW(ent, BRYAR_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, BRYAR_PISTOL_VEL, 10000, ent, alt_fire);
-	gentity_t* missile2 = CreateMissile(muzzle2, forward, BRYAR_PISTOL_VEL, 10000, ent, alt_fire);
+	const int velocity = WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL);
+	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
+	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
+	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
+	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
+		? CreateMissile(muzzle2, forward, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_BRYAR_PISTOL;
@@ -520,6 +583,10 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
+		if (WP_MissionPlayerShot(ent))
+		{
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
 
@@ -543,6 +610,10 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
+			if (WP_MissionPlayerShot(ent))
+			{
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			}
 
 			missile2->s.generic1 = count;
 
@@ -591,9 +662,9 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = SBD_PISTOL_DAMAGE;
+	int damage = WP_SPW(ent, SBD_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, BRYAR_PISTOL_VEL, 10000, ent, alt_fire);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL), 10000, ent, alt_fire);
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_BRYAR_OLD;
@@ -611,7 +682,11 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 			count = 5;
 		}
 
-		if (count > 1)
+		if (WP_MissionPlayerShot(ent))
+		{
+			damage *= count; // (SP: the damage times the charge)
+		}
+		else if (count > 1)
 		{
 			damage *= count * 1.7;
 		}
@@ -648,10 +723,14 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = REY_DAMAGE;
+	int damage = WP_SPW(ent, REY_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, REY_VEL, 10000, ent, alt_fire);
-	gentity_t* missile2 = CreateMissile(muzzle2, forward, REY_VEL, 10000, ent, alt_fire);
+	const int velocity = WP_SPW(ent, REY_VEL, SPW_PISTOL_VEL);
+	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
+	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
+	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
+	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
+		? CreateMissile(muzzle2, forward, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_REY;
@@ -677,6 +756,10 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
+		if (WP_MissionPlayerShot(ent))
+		{
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
 
@@ -700,6 +783,10 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
+			if (WP_MissionPlayerShot(ent))
+			{
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			}
 
 			missile2->s.generic1 = count;
 
@@ -748,10 +835,14 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = CLONEPISTOL_DAMAGE;
+	int damage = WP_SPW(ent, CLONEPISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, CLONEPISTOL_VEL, 10000, ent, alt_fire);
-	gentity_t* missile2 = CreateMissile(muzzle2, forward, CLONEPISTOL_VEL, 10000, ent, alt_fire);
+	const int velocity = WP_SPW(ent, CLONEPISTOL_VEL, SPW_PISTOL_VEL);
+	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
+	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
+	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
+	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
+		? CreateMissile(muzzle2, forward, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "clone_proj";
 	missile->s.weapon = WP_CLONEPISTOL;
@@ -777,6 +868,10 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
+		if (WP_MissionPlayerShot(ent))
+		{
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
 
@@ -800,6 +895,10 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
+			if (WP_MissionPlayerShot(ent))
+			{
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			}
 
 			missile2->s.generic1 = count;
 
@@ -1064,7 +1163,7 @@ static void WP_FireCloneCarbineMissile(gentity_t* ent, vec3_t start, vec3_t dir,
 static void WP_FireRebelBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = REBELBLASTER_VELOCITY;
+	const int velocity = WP_SPW(ent, REBELBLASTER_VELOCITY, SPW_REBELBLASTER_VEL);
 	int	damage = REBELBLASTER_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1077,7 +1176,7 @@ static void WP_FireRebelBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir,
 	missile->classname = "blaster_proj";
 	missile->s.weapon = WP_REBELBLASTER;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, REBELBLASTER_DAMAGE, REBELBLASTER_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, SPW_REBELBLASTER_DAMAGE, REBELBLASTER_NPC_DAMAGE_EASY,
 		REBELBLASTER_NPC_DAMAGE_NORMAL, REBELBLASTER_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_REBELBLASTER;
@@ -1104,7 +1203,7 @@ static void WP_FireCloneRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, q
 	missile->classname = "clone_proj";
 	missile->s.weapon = WP_CLONERIFLE;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, CLONERIFLE_DAMAGE, CLONERIFLE_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, SPW_CLONERIFLE_DAMAGE, CLONERIFLE_NPC_DAMAGE_EASY,
 		CLONERIFLE_NPC_DAMAGE_NORMAL, CLONERIFLE_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_CLONERIFLE;
@@ -1131,7 +1230,7 @@ static void WP_FireCloneCommandoMissile(gentity_t* ent, vec3_t start, vec3_t dir
 	missile->classname = "clone_proj";
 	missile->s.weapon = WP_CLONECOMMANDO;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, CLONECOMMANDO_DAMAGE, CLONECOMMANDO_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_CLONECOMMANDO_ALT : SPW_CLONECOMMANDO_DAMAGE, CLONECOMMANDO_NPC_DAMAGE_EASY,
 		CLONECOMMANDO_NPC_DAMAGE_NORMAL, CLONECOMMANDO_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_CLONECOMMANDO;
@@ -1158,7 +1257,7 @@ static void WP_FireZ6RotaryCannonMissile(gentity_t* ent, vec3_t start, vec3_t di
 	missile->classname = "z6_rotary_proj";
 	missile->s.weapon = WP_Z6_ROTARY_CANNON;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, Z6_ROTARY_CANNON_DAMAGE, Z6_ROTARY_CANNON_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, SPW_Z6_DAMAGE, Z6_ROTARY_CANNON_NPC_DAMAGE_EASY,
 		Z6_ROTARY_CANNON_NPC_DAMAGE_NORMAL, Z6_ROTARY_CANNON_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_Z6_ROTARY_CANNON;
@@ -1184,7 +1283,7 @@ static void WP_FireRebelRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, q
 	missile->classname = "blaster_proj";
 	missile->s.weapon = WP_REBELRIFLE;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, REBELRIFLE_DAMAGE, REBELRIFLE_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_REBELRIFLE_ALT : SPW_REBELRIFLE_DAMAGE, REBELRIFLE_NPC_DAMAGE_EASY,
 		REBELRIFLE_NPC_DAMAGE_NORMAL, REBELRIFLE_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_REBELRIFLE;
@@ -1205,14 +1304,14 @@ static void WP_FireJangoPistolMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 		damage = 10;
 	}
 
-	damage = WP_MissionBlasterDamage(ent, damage, SP_JANGO_DAMAGE, JANGO_NPC_DAMAGE_EASY, JANGO_NPC_DAMAGE_NORMAL,
+	damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_JANGO_ALT : SPW_JANGO_DAMAGE, JANGO_NPC_DAMAGE_EASY, JANGO_NPC_DAMAGE_NORMAL,
 		JANGO_NPC_DAMAGE_HARD);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, JANGO_VELOCITY, 10000, ent, alt_fire);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, JANGO_VELOCITY, SPW_JANGO_VEL), 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-10: it was made with every shot - with one pistol an empty
 	// missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, forward, JANGO_VELOCITY, 10000, ent, alt_fire) : NULL;
+		? CreateMissile(muzzle2, forward, WP_SPW(ent, JANGO_VELOCITY, SPW_JANGO_VEL), 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_JANGO;
@@ -1265,7 +1364,7 @@ static void WP_FireBobaRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, qb
 	missile->classname = "blaster_proj";
 	missile->s.weapon = WP_BOBA;
 
-	missile->damage = WP_MissionBlasterDamage(ent, damage, BOBA_DAMAGE, BOBA_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_BOBA_ALT : SPW_BOBA_DAMAGE, BOBA_NPC_DAMAGE_EASY,
 		BOBA_NPC_DAMAGE_NORMAL, BOBA_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_BOBA;
@@ -1772,6 +1871,10 @@ static void WP_DisruptorMainFire(gentity_t* ent)
 		damage = WP_SPSkillDamage(DISRUPTOR_NPC_MAIN_DAMAGE_EASY, DISRUPTOR_NPC_MAIN_DAMAGE_MEDIUM,
 			DISRUPTOR_NPC_MAIN_DAMAGE_HARD);
 	}
+	else if (WP_MissionPlayerShot(ent))
+	{
+		damage = SPW_DISRUPTOR_DAMAGE;
+	}
 
 	memset(&tr, 0, sizeof(tr));
 
@@ -2053,6 +2156,24 @@ static void WP_DisruptorAltFire(gentity_t* ent)
 	ent->genericValue6 = count;
 
 	damage += count;
+
+	if (WP_MissionPlayerShot(ent))
+	{
+		// SP (wp_disruptor.cpp): a charge step every 150 ms after the first 50, 1 to 10 of them; the step damage each
+		// plus half of the main shot's - 19 uncharged, 127 at the full charge after 1.5 s (MP: 870 and up). Through one
+		// target below 3 steps, two below 6, else three. MP's count is one every 50 ms.
+		int steps = (count - 1) / 3;
+		if (steps < 1)
+		{
+			steps = 1;
+		}
+		else if (steps > 10)
+		{
+			steps = 10;
+		}
+		damage = SPW_DISRUPTOR_ALT_DAMAGE * steps + SPW_DISRUPTOR_DAMAGE / 2;
+		traces = steps < 3 ? 1 : steps < 6 ? 2 : DISRUPTOR_ALT_TRACES;
+	}
 
 	if (G_IsMission() && ent->NPC)
 	{// Missions: SP doesn't let NPCs charge (wp_disruptor.cpp) - the NPC damage of the difficulty, through as much as
@@ -2340,9 +2461,9 @@ static void WP_BowcasterAltFire(gentity_t* ent)
 {
 	const int damage = WP_MissionNPCShot(ent)
 		? WP_SPSkillDamage(BOWCASTER_NPC_DAMAGE_EASY, BOWCASTER_NPC_DAMAGE_NORMAL, BOWCASTER_NPC_DAMAGE_HARD)
-		: BOWCASTER_DAMAGE;
+		: WP_SPW(ent, BOWCASTER_DAMAGE, SPW_BOWCASTER_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, BOWCASTER_VELOCITY, 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL), 10000, ent, qfalse);
 
 	missile->classname = "bowcaster_proj";
 	missile->s.weapon = WP_BOWCASTER;
@@ -2424,13 +2545,17 @@ static void WP_BowcasterMainFire(gentity_t* ent)
 	{// Missions: every bolt SP's NPC damage (wp_bowcaster.cpp)
 		damage = WP_SPSkillDamage(BOWCASTER_NPC_DAMAGE_EASY, BOWCASTER_NPC_DAMAGE_NORMAL, BOWCASTER_NPC_DAMAGE_HARD);
 	}
+	else if (WP_MissionPlayerShot(ent))
+	{
+		damage = SPW_BOWCASTER_DAMAGE; // (SP: every bolt the full damage, however many the charge sends)
+	}
 
 	for (int i = 0; i < count; i++)
 	{
 		vec3_t dir = { 0 };
 
 		// create a range of different velocities
-		const float vel = BOWCASTER_VELOCITY *
+		const float vel = WP_SPW(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL) *
 			(Q_flrand(-1.0f, 1.0f) * BOWCASTER_VEL_RANGE + 1.0f);
 
 		vectoangles(forward, angs);
@@ -2530,9 +2655,9 @@ static void WP_RepeaterMainFire(gentity_t* ent, vec3_t dir)
 {
 	const int damage = WP_MissionNPCShot(ent)
 		? WP_SPSkillDamage(REPEATER_NPC_DAMAGE_EASY, REPEATER_NPC_DAMAGE_NORMAL, REPEATER_NPC_DAMAGE_HARD)
-		: REPEATER_DAMAGE;
+		: WP_SPW(ent, REPEATER_DAMAGE, SPW_REPEATER_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, dir, REPEATER_VELOCITY, 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, dir, WP_SPW(ent, REPEATER_VELOCITY, SPW_REPEATER_VEL), 10000, ent, qfalse);
 
 	missile->classname = "repeater_proj";
 	missile->s.weapon = WP_REPEATER;
@@ -2854,9 +2979,9 @@ static void WP_DEMP2_MainFire(gentity_t* ent)
 {
 	const int damage = WP_MissionNPCShot(ent)
 		? WP_SPSkillDamage(DEMP2_NPC_DAMAGE_EASY, DEMP2_NPC_DAMAGE_NORMAL, DEMP2_NPC_DAMAGE_HARD)
-		: DEMP2_DAMAGE;
+		: WP_SPW(ent, DEMP2_DAMAGE, SPW_DEMP2_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, DEMP2_VELOCITY, 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, DEMP2_VELOCITY, SPW_DEMP2_VEL), 10000, ent, qfalse);
 
 	missile->classname = "demp2_proj";
 	missile->s.weapon = WP_DEMP2;
@@ -3089,6 +3214,13 @@ static void WP_DEMP2_AltFire(gentity_t* ent)
 		//this was just a tap-fire
 		damage = 1;
 	}
+	if (WP_MissionPlayerShot(ent))
+	{
+		// SP (wp_demp2.cpp DEMP2_AltRadiusDamage): the blast deals the DEMP2's alt damage, 15, to everyone it reaches,
+		// whatever the charge and also on a tap - the charge only makes the blast bigger. (SP's WP_DEMP2_AltFire works
+		// out a charged number as well, but nothing reads it: an alt shot never runs the missile's own impact.)
+		damage = SPW_DEMP2_ALT_DAMAGE;
+	}
 
 	trap->Trace(&tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, qfalse, 0, 0);
 
@@ -3155,7 +3287,9 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 		return;
 	}
 
-	for (int i = 0; i < FLECHETTE_SHOTS; i++)
+	const int shots = WP_SPW(ent, FLECHETTE_SHOTS, SPW_FLECHETTE_SHOTS);
+
+	for (int i = 0; i < shots; i++)
 	{
 		vec3_t fwd = { 0 };
 		vectoangles(forward, angs);
@@ -3164,8 +3298,8 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 		if (i != 0)
 		{
 			// do nothing on the first shot, it will hit the crosshairs
-			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
-			angs[YAW] += Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
+			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * WP_SPW(ent, FLECHETTE_SPREAD, SPW_FLECHETTE_SPREAD);
+			angs[YAW] += Q_flrand(-1.0f, 1.0f) * WP_SPW(ent, FLECHETTE_SPREAD, SPW_FLECHETTE_SPREAD);
 		}
 		else
 		{
@@ -3219,7 +3353,7 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 
 		AngleVectors(angs, fwd, NULL, NULL);
 
-		gentity_t* missile = CreateMissile(muzzle, fwd, FLECHETTE_VEL, 10000, ent, qfalse);
+		gentity_t* missile = CreateMissile(muzzle, fwd, WP_SPW(ent, FLECHETTE_VEL, SPW_FLECHETTE_VEL), 10000, ent, qfalse);
 
 		missile->classname = "flech_proj";
 		missile->s.weapon = WP_FLECHETTE;
@@ -3227,7 +3361,7 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 		VectorSet(missile->r.maxs, FLECHETTE_SIZE, FLECHETTE_SIZE, FLECHETTE_SIZE);
 		VectorScale(missile->r.maxs, -1, missile->r.mins);
 
-		missile->damage = FLECHETTE_DAMAGE;
+		missile->damage = WP_SPW(ent, FLECHETTE_DAMAGE, SPW_FLECHETTE_DAMAGE);
 		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
 		missile->methodOfDeath = MOD_FLECHETTE;
 		missile->clipmask = MASK_SHOT;
@@ -3399,9 +3533,9 @@ static void WP_CreateFlechetteBouncyThing(vec3_t start, vec3_t fwd, gentity_t* s
 
 	missile->bounceCount = 50;
 
-	missile->damage = FLECHETTE_ALT_DAMAGE;
+	missile->damage = WP_SPW(self, FLECHETTE_ALT_DAMAGE, SPW_FLECHETTE_ALT_DAMAGE);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-	missile->splashDamage = FLECHETTE_ALT_SPLASH_DAM;
+	missile->splashDamage = WP_SPW(self, FLECHETTE_ALT_SPLASH_DAM, SPW_FLECHETTE_ALT_DAMAGE);
 	missile->splashRadius = FLECHETTE_ALT_SPLASH_RAD;
 
 	missile->r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -3631,8 +3765,8 @@ void RocketDie(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int d
 static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int damage = ROCKET_DAMAGE;
-	int vel = ROCKET_VELOCITY;
+	const int damage = WP_SPW(ent, ROCKET_DAMAGE, SPW_ROCKET_DAMAGE);
+	int vel = WP_SPW(ent, ROCKET_VELOCITY, SPW_ROCKET_VEL);
 
 	if (alt_fire)
 	{
@@ -3713,8 +3847,8 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 	//===testing being able to shoot rockets out of the air==================================
 
 	missile->clipmask = MASK_SHOT;
-	missile->splashDamage = ROCKET_SPLASH_DAMAGE;
-	missile->splashRadius = ROCKET_SPLASH_RADIUS;
+	missile->splashDamage = WP_SPW(ent, ROCKET_SPLASH_DAMAGE, SP_ROCKET_SPLASH_DAMAGE);
+	missile->splashRadius = WP_SPW(ent, ROCKET_SPLASH_RADIUS, SP_ROCKET_SPLASH_RADIUS);
 
 	if (WP_MissionNPCShot(ent))
 	{// Missions: SP's NPC rocket (wp_rocket_launcher.cpp) - the NPC damage of the difficulty, half of it from a
@@ -3986,7 +4120,7 @@ static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fir
 	}
 
 	// normal ones bounce, alt ones explode on impact
-	bolt->genericValue5 = level.time + TD_TIME; // How long 'til she blows
+	bolt->genericValue5 = level.time + WP_SPW(ent, TD_TIME, SPW_TD_TIME); // How long 'til she blows
 	bolt->s.pos.trType = TR_GRAVITY;
 	bolt->parent = ent;
 	bolt->r.ownerNum = ent->s.number;
@@ -4005,10 +4139,10 @@ static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fir
 	bolt->s.loopSound = G_SoundIndex("sound/weapons/thermal/thermloop.wav");
 	bolt->s.loopIsSoundset = qfalse;
 
-	bolt->damage = TD_DAMAGE;
+	bolt->damage = WP_SPW(ent, TD_DAMAGE, SP_TD_DAMAGE);
 	bolt->dflags = 0;
-	bolt->splashDamage = TD_SPLASH_DAM;
-	bolt->splashRadius = TD_SPLASH_RAD;
+	bolt->splashDamage = WP_SPW(ent, TD_SPLASH_DAM, SP_TD_SPLASH_DAM);
+	bolt->splashRadius = WP_SPW(ent, TD_SPLASH_RAD, SP_TD_SPLASH_RAD);
 
 	if (WP_MissionNPCShot(ent))
 	{// Missions: an NPC's detonator as SP's (wp_thermal.cpp) - TD_NPC_DAMAGE_CUT of SP's own, over SP's radius
@@ -4637,7 +4771,7 @@ void CreateLaserTrap(gentity_t* laser_trap, vec3_t start, gentity_t* owner)
 	laser_trap->s.eFlags |= EF_MISSILE_STICK;
 	laser_trap->splashDamage = G_TripMineAsSP() ? LT_SPLASH_DAM_SP : LT_SPLASH_DAM;
 	laser_trap->splashRadius = LT_SPLASH_RAD;
-	laser_trap->damage = LT_DAMAGE;
+	laser_trap->damage = WP_SPW(owner, LT_DAMAGE, SPW_LT_DAMAGE);
 	laser_trap->methodOfDeath = MOD_TRIP_MINE_SPLASH;
 	laser_trap->splashMethodOfDeath = MOD_TRIP_MINE_SPLASH;
 	laser_trap->s.eType = ET_GENERAL;
@@ -5551,7 +5685,7 @@ static void WP_FireConcussion(gentity_t* ent)
 	const int damage = WP_MissionNPCShot(ent) // (Missions: SP's NPC damage, wp_concussion.cpp)
 		? WP_SPSkillDamage(CONC_NPC_DAMAGE_EASY, CONC_NPC_DAMAGE_NORMAL, CONC_NPC_DAMAGE_HARD)
 		: CONC_DAMAGE;
-	const float vel = CONC_VELOCITY;
+	const float vel = WP_SPW(ent, CONC_VELOCITY, SPW_CONC_VEL);
 
 	VectorCopy(muzzle, start);
 	WP_TraceSetStart(ent, start, vec3_origin, vec3_origin);
@@ -5646,7 +5780,7 @@ static void WP_FireStunBaton(gentity_t* ent, const qboolean alt_fire)
 			G_PlayEffect(EFFECT_STUNHIT, tr.endpos, tr.plane.normal);
 
 			G_Sound(tr_ent, CHAN_WEAPON, G_SoundIndex(va("sound/weapons/melee/punch%d", Q_irand(1, 4))));
-			G_Damage(tr_ent, ent, ent, forward, tr.endpos, STUN_BATON_DAMAGE, DAMAGE_NO_KNOCKBACK | DAMAGE_HALF_ABSORB,
+			G_Damage(tr_ent, ent, ent, forward, tr.endpos, WP_SPW(ent, STUN_BATON_DAMAGE, SPW_STUN_BATON_DAMAGE), DAMAGE_NO_KNOCKBACK | DAMAGE_HALF_ABSORB,
 				MOD_STUN_BATON);
 
 			if (tr_ent->client)
@@ -7329,7 +7463,7 @@ static void WP_FireDroideka(gentity_t* ent, const qboolean alt_fire)
 	missile->classname = "blaster_proj";
 	missile->s.weapon = WP_DROIDEKA;
 	// (Missions: SP's droideka arms - Jango's NPC damage, wp_blaster_rifle.cpp WP_FireDroidekaDualPistolMissile)
-	missile->damage = WP_MissionBlasterDamage(ent, damage, SP_JANGO_DAMAGE, JANGO_NPC_DAMAGE_EASY,
+	missile->damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_JANGO_ALT : SPW_JANGO_DAMAGE, JANGO_NPC_DAMAGE_EASY,
 		JANGO_NPC_DAMAGE_NORMAL, JANGO_NPC_DAMAGE_HARD);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_BLASTER;

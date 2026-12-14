@@ -157,6 +157,12 @@ typedef struct ammoData_s
 extern weaponData_t weaponData[WP_NUM_WEAPONS];
 extern ammoData_t ammoData[AMMO_MAX];
 
+// Missions: SP's shot delays and shot costs in weaponData (bg_weapons.c); the game and every player's game with the
+// same answer
+// (int, not qboolean: this header is read before q_shared.h in places)
+void BG_MissionWeaponData(int sp);
+int BG_MissionWeaponsSP(void);
+
 // Specific weapon information
 
 #define DEFAULT_SHOTGUN_SPREAD	700

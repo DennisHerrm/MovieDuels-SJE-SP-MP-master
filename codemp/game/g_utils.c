@@ -2305,6 +2305,75 @@ static qboolean G_TryUseWeaponItem(gentity_t* ent, const vec3_t src, const vec3_
 	return qtrue;
 }
 
+/*
+-------------------------
+Missions: a usable NPC the use key cannot hit (2026-12-13, the team: ns_streets, "the bar keeper is not triggered")
+
+An NPC_spawner with NOTSOLID gives an NPC without contents (NPC_Begin) - the bartender behind ns_streets' counter, whose
+use script starts the bar fight. No trace hits him, so the use key never reached him. The NPC of this kind the player
+looks at, within reach and in clear sight, is used like any other one; a player, an NPC or a usable thing the use key
+hits goes first.
+-------------------------
+*/
+#define USE_NOTSOLID_NPC_DISTANCE	96.0f // (across a counter)
+
+static gentity_t* G_MissionNotSolidUsableNPC(const gentity_t* ent, const vec3_t src, const vec3_t vf)
+{
+	static int touch[MAX_GENTITIES];
+	vec3_t dest = { 0 }, mins = { 0 }, maxs = { 0 };
+	gentity_t* best = NULL;
+	float best_frac = USE_NOTSOLID_NPC_DISTANCE + 1.0f;
+
+	if (level.gametype != GT_SINGLE_PLAYER || ent->s.number >= MAX_CLIENTS)
+	{
+		return NULL;
+	}
+	VectorMA(src, USE_NOTSOLID_NPC_DISTANCE, vf, dest);
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = (src[i] < dest[i] ? src[i] : dest[i]) - 16.0f;
+		maxs[i] = (src[i] > dest[i] ? src[i] : dest[i]) + 16.0f;
+	}
+	const int num = trap->EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+
+	for (int i = 0; i < num; i++)
+	{
+		gentity_t* npc = &g_entities[touch[i]];
+		vec3_t bmins = { 0 }, bmaxs = { 0 }, spot = { 0 };
+		float frac = 0.0f;
+		trace_t tr = { 0 };
+
+		if (!npc->inuse || npc == ent || !npc->client || !npc->NPC || npc->health <= 0 || npc->r.contents
+			|| npc->s.eFlags & EF_NODRAW || npc->r.svFlags & SVF_NOCLIENT || !ValidUseTarget(npc))
+		{
+			continue;
+		}
+		VectorSet(bmins, npc->r.absmin[0] - 4.0f, npc->r.absmin[1] - 4.0f, npc->r.absmin[2] - 4.0f);
+		VectorSet(bmaxs, npc->r.absmax[0] + 4.0f, npc->r.absmax[1] + 4.0f, npc->r.absmax[2] + 4.0f);
+		if (!G_RayHitsBox(src, vf, USE_NOTSOLID_NPC_DISTANCE, bmins, bmaxs, &frac) || frac >= best_frac)
+		{
+			continue;
+		}
+		// in clear sight (not through a wall or a closed door): his head, over a counter, or his middle
+		VectorAdd(npc->r.absmin, npc->r.absmax, spot);
+		VectorScale(spot, 0.5f, spot);
+		spot[2] = npc->r.absmax[2] - 8.0f;
+		trap->Trace(&tr, src, NULL, NULL, spot, ent->s.number, MASK_SOLID, qfalse, 0, 0);
+		if (tr.fraction < 1.0f && tr.entityNum != npc->s.number)
+		{
+			spot[2] = (npc->r.absmin[2] + npc->r.absmax[2]) * 0.5f;
+			trap->Trace(&tr, src, NULL, NULL, spot, ent->s.number, MASK_SOLID, qfalse, 0, 0);
+			if (tr.fraction < 1.0f && tr.entityNum != npc->s.number)
+			{
+				continue;
+			}
+		}
+		best = npc;
+		best_frac = frac;
+	}
+	return best;
+}
+
 void TryUse(gentity_t* ent)
 {
 	trace_t trace = { 0 };
@@ -2394,12 +2463,19 @@ void TryUse(gentity_t* ent)
 	trap->Trace(&trace, src, vec3_origin, vec3_origin, dest, ent->s.number,
 		MASK_OPAQUE | CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM | CONTENTS_CORPSE, qfalse, 0, 0);
 
-	if (trace.fraction == 1.0f || trace.entityNum == ENTITYNUM_NONE)
+	// (Missions: a usable NPC that is not solid, above)
+	gentity_t* notSolidNPC = NULL;
+	if (trace.fraction == 1.0f || trace.entityNum == ENTITYNUM_NONE
+		|| !g_entities[trace.entityNum].client && !ValidUseTarget(&g_entities[trace.entityNum]))
+	{
+		notSolidNPC = G_MissionNotSolidUsableNPC(ent, src, vf);
+	}
+	if (!notSolidNPC && (trace.fraction == 1.0f || trace.entityNum == ENTITYNUM_NONE))
 	{
 		goto tryJetPack;
 	}
 
-	gentity_t* target = &g_entities[trace.entityNum];
+	gentity_t* target = notSolidNPC ? notSolidNPC : &g_entities[trace.entityNum];
 
 	if (target != ent && G_IsLivingGonk(target))
 	{
@@ -2696,6 +2772,11 @@ static qboolean G_CanUseInfrontOf(const gentity_t* ent)
 		{
 			return qtrue;
 		}
+	}
+	if (!(tr.fraction < 1.0f && tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client)
+		&& G_MissionNotSolidUsableNPC(ent, src, vf))
+	{
+		return qtrue; // a usable NPC that is not solid (TryUse)
 	}
 	return G_CanUseInfrontOfPartOfLevel(ent);
 }

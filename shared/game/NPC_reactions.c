@@ -1432,7 +1432,7 @@ void NPC_Touch(gentity_t* self, gentity_t* other, trace_t* trace)
 		//FIXME: check for SVF_NONNPC_ENEMY flag here?
 		if (other->health > 0)
 		{
-			if (NPCS.NPC->enemy == other && other->NPC->scriptFlags & SVF_NONNPC_ENEMY)
+			if (NPCS.NPC->enemy == other && other->r.svFlags & SVF_NONNPC_ENEMY) // (as SP: no NPC, the entity's own flag)
 				//if (0)
 			{
 				NPCS.NPCInfo->touchedByPlayer = other;

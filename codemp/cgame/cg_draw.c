@@ -617,6 +617,75 @@ void CG_Text_Paint(const float x, const float y, const float scale, vec4_t color
 }
 
 /*
+Missions, the light amp goggles (2026-12-13; the key "la_zoom", cg_servercmds.c CG_LAGoggles_f): SP's goggle frame
+(code/cgame/cg_draw.cpp, cg.zoomMode 3) over a faint green tint - the static in the window, the side scale with its
+bracket and the arrow that drifts along it, the pulsing dot and the dark mask around the window. No battery here: SP's
+batteryCharge has no MP twin. The HUD stays (SP hides it with the goggles on): in a mission with others a player wants
+to see his health. Off by itself when I die, watch or zoom.
+*/
+static void CG_DrawLAGoggles(void)
+{
+	static qhandle_t window = 0, sideBit = 0, bracket = 0, arrow = 0, mask = 0;
+	static qboolean registered = qfalse;
+	vec4_t color = { 0.3f, 1.0f, 0.3f, 0.10f };
+
+	if (!cg.laGoggles || !cg.snap)
+	{
+		return;
+	}
+	if (cg.snap->ps.stats[STAT_HEALTH] <= 0 || cg.snap->ps.pm_type == PM_SPECTATOR
+		|| cg.snap->ps.pm_type == PM_INTERMISSION || cg.predictedPlayerState.zoomMode)
+	{
+		cg.laGoggles = qfalse;
+		return;
+	}
+	if (!registered)
+	{
+		window = trap->R_RegisterShaderNoMip("gfx/2d/lagogglesWindow");
+		sideBit = trap->R_RegisterShaderNoMip("gfx/2d/side_bit");
+		bracket = trap->R_RegisterShaderNoMip("gfx/2d/bracket");
+		arrow = trap->R_RegisterShaderNoMip("gfx/2d/bracket2");
+		mask = trap->R_RegisterShaderNoMip("gfx/2d/amp_mask");
+		registered = qtrue;
+	}
+	CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, color);
+
+	trap->R_SetColor(colorTable[CT_WHITE]);
+	if (window)
+	{
+		CG_DrawPic(34, 29, 580, 410, window);
+	}
+	if (sideBit)
+	{
+		CG_DrawPic(570, 140, 12, 160, sideBit);
+	}
+	color[0] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f; // (flickery, as SP)
+	color[1] = 0.8f + Q_flrand(-1.0f, 1.0f) * 0.2f;
+	color[2] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f;
+	color[3] = 1.0f;
+	trap->R_SetColor(color);
+	if (bracket)
+	{
+		CG_DrawPic(565, 220, 22, 8, bracket);
+	}
+	if (arrow)
+	{
+		CG_DrawPic(558, 220 + cos(cg.time * 0.0004f) * 40 + sin(cg.time * 0.0013f + 1) * 20 + sin(cg.time * 0.0021f) * 5, 14, 5,
+			arrow);
+	}
+	color[0] = sin(cg.time * 0.01f) * 0.5f + 0.5f; // (the pulsing dot, as SP)
+	color[0] = color[0] * color[0];
+	color[1] = color[2] = color[0];
+	trap->R_SetColor(color);
+	CG_DrawPic(65, 94, 16, 16, cgs.media.binocularCircle);
+	trap->R_SetColor(NULL);
+	if (mask)
+	{
+		CG_DrawPic(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, mask);
+	}
+}
+
+/*
 ================
 CG_DrawZoomMask
 
@@ -17563,6 +17632,8 @@ static void CG_Draw2D(void)
 				cg_entities[cg.snap->ps.viewEntity].currentState.eFlags & EF_NODRAW
 				? brokenCameraShader : workingCameraShader);
 		}
+		// voice chat: who talks, here too (DH 2026-12-13: at a panel's gun nothing showed that the voice chat was on)
+		CG_DrawVoipSpeakers();
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;
@@ -17671,6 +17742,7 @@ static void CG_Draw2D(void)
 
 	// Draw this before the text so that any text won't get clipped off
 	CG_DrawZoomMask();
+	CG_DrawLAGoggles();
 
 	// as SP: the clash flare is drawn whatever the player's state (also when dead or with the scoreboard up),
 	// once (spectators used to get the BlockFlare sprite stacked on top of it)

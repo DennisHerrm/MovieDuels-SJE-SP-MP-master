@@ -945,6 +945,7 @@ typedef struct cg_s {
 
 	int			forceSelect;
 	int			itemSelect;
+	qboolean	laGoggles; // Missions: my light amp goggles are on (cg_servercmds.c "lagoggles", cg_draw.c)
 
 	// auto rotating items
 	vec3_t		autoAngles;
