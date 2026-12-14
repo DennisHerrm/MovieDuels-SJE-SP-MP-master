@@ -463,6 +463,10 @@ qboolean PM_InLedgeMove(const int anim)
 	case BOTH_LEDGE_FREE_RIGHT:
 	case BOTH_LEDGE_FREE_CLIMB1:
 	case BOTH_LEDGE_FREE_CLIMB2:
+	case BOTH_LEDGE_WALL_GRAB: // (the sets' own grabs, 2026-12-14)
+	case BOTH_LEDGE_WALL_BIG_GRAB:
+	case BOTH_LEDGE_FREE_GRAB:
+	case BOTH_LEDGE_FREE_BIG_GRAB:
 		return qtrue;
 	default:;
 	}
@@ -489,6 +493,10 @@ qboolean In_LedgeIdle(const int anim)
 	case BOTH_LEDGE_HOLD_IDLE: // (Galen's hold loop, BOTH_LEDGE_HOLD_IDLE_GALEN)
 	case BOTH_LEDGE_WALL_IDLE: // (the two sets, 2026-12-13)
 	case BOTH_LEDGE_FREE_IDLE:
+	case BOTH_LEDGE_WALL_GRAB:
+	case BOTH_LEDGE_WALL_BIG_GRAB:
+	case BOTH_LEDGE_FREE_GRAB:
+	case BOTH_LEDGE_FREE_BIG_GRAB:
 		return qtrue;
 	default:;
 	}

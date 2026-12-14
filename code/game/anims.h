@@ -5749,6 +5749,16 @@ using animNumber_t = enum animNumber_e //# animNumber_e
 	BOTH_LEDGE_FREE_RIGHT_GALEN,
 	BOTH_LEDGE_FREE_CLIMB1_GALEN,
 	BOTH_LEDGE_FREE_CLIMB2_GALEN,
+	// the sets' own grabs (2026-12-14), a small one and a big one (he meets the ledge fast): each ends in its set's
+	// hang pose. Galen's versions behind them, as above
+	BOTH_LEDGE_WALL_GRAB,
+	BOTH_LEDGE_WALL_BIG_GRAB,
+	BOTH_LEDGE_FREE_GRAB,
+	BOTH_LEDGE_FREE_BIG_GRAB,
+	BOTH_LEDGE_WALL_GRAB_GALEN,
+	BOTH_LEDGE_WALL_BIG_GRAB_GALEN,
+	BOTH_LEDGE_FREE_GRAB_GALEN,
+	BOTH_LEDGE_FREE_BIG_GRAB_GALEN,
 
 	// every humanoid set's own versions merged into the Master _humanoid (2026-11-22), e.g. BOTH_RUN2_ANI
 #define ANIM_VARIANT(x) x,

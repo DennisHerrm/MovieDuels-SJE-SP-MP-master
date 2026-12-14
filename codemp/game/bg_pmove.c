@@ -6710,7 +6710,7 @@ static float BG_LedgeTable(const float* tab, const int stride, const int frames,
 // the hang spot into the wall, at the WALL set's balls of the feet and at its knees (PM_LedgeWallUnder), looked at
 // again whenever the hang pose starts, a shimmy step starts or he pulls up - the set changes where the wall under the
 // ledge ends. The set is told by the legs anim, nothing else is kept. The hang poses loop until he shimmies, climbs or
-// lets go. The grab is still the one there was (BOTH_LEDGE_GRAB). An animation set without the clips plays the one
+// lets go. The grab: one of the sets' own four (below), else the one there was. A set without the clips plays the one
 // set there was. Galen's style plays its own versions of the sets (the blades turned round; BOTH_LEDGE_WALL_IDLE_GALEN
 // ... take the plain clips' place in his style's copy of the Master set), and the one set there was without them.
 // The sets' climbs have no root motion of their own and their lengths differ a lot (1.2 s and 3.9 s): the box rises
@@ -6735,6 +6735,45 @@ static const ledgeClimb_t ledgeClimbs[3] = {
 	{ BOTH_LEDGE_FREE_CLIMB1, 0.12f, 0.90f, 43.4f, 0.90f, 0.98f },	// 117 frames, ends standing
 	{ BOTH_LEDGE_FREE_CLIMB2, 0.17f, 0.65f, 31.5f, 0.70f, 0.93f },	// 116 frames, ends crouched
 };
+
+// The sets' own grabs (DH 2026-12-14: a heavier grab after a big jump than after a small one; clips from Mixamo on the
+// JKA rig, the hands on the edge from the first frame). A small one and a big one per set, each ends in the first
+// frame of its set's hang pose - nothing to blend there. Which set: the wall under the ledge at the hang spot, as for
+// the hang pose. Small or big: how fast he meets the ledge - his speed into the wall and his fall, a rise does not
+// count - against g_ledgeGrabBigSpeed (0: never the big one). The clips are longer than the old grab (1.0 to 1.8 s,
+// the old one 0.75 s): from 'free_ms' on, both hands hold the edge and a grab counts as hanging - he shimmies, pulls
+// up, lets go or kicks off out of it (a blend of LEDGE_SET_GRAB_BLEND). The grab there was (BOTH_LEDGE_GRAB) is
+// played by an animation set without all four clips, and at a FREE ledge with something where the FREE grabs' legs
+// swing (they go further in behind the wall's face than the hang pose). Galen's style: his own versions, as the sets.
+typedef struct
+{
+	int anim;
+	int idle;		// the hang pose it ends in
+	int free_ms;	// both hands hold the edge from here on
+} ledgeGrab_t;
+
+static const ledgeGrab_t ledgeGrabs[4] = {
+	{ BOTH_LEDGE_WALL_GRAB, BOTH_LEDGE_WALL_IDLE, 930 },		// 37 frames, 1.20 s: the hands go on the top, then hold the edge
+	{ BOTH_LEDGE_WALL_BIG_GRAB, BOTH_LEDGE_WALL_IDLE, 750 },	// 32 frames, 1.03 s: he falls onto the edge
+	{ BOTH_LEDGE_FREE_GRAB, BOTH_LEDGE_FREE_IDLE, 1070 },		// 54 frames, 1.77 s
+	{ BOTH_LEDGE_FREE_BIG_GRAB, BOTH_LEDGE_FREE_IDLE, 750 },	// 42 frames, 1.37 s: a run-up, the legs swing through
+};
+#define LEDGE_GRAB_SWING		28.5f	// the FREE grabs' feet swing this far in behind the wall's face ...
+#define LEDGE_GRAB_SWING_LOW	-22.0f	// ... from here above the hang origin (the box's bottom) up to the knees
+
+static const ledgeGrab_t* BG_LedgeSetGrab(const int anim)
+{
+	int i;
+
+	for (i = 0; i < 4; i++)
+	{
+		if (ledgeGrabs[i].anim == anim)
+		{
+			return &ledgeGrabs[i];
+		}
+	}
+	return NULL;
+}
 
 // a shimmy step of the WALL set: the box along the edge per clip frame, 0..1 of the step (it keeps the holding hand
 // where it is; the FREE set's steps go at a steady pace)
@@ -6814,7 +6853,14 @@ int BG_LedgeSetBlend(const int old_anim, const int new_anim)
 {
 	const qboolean new_free = new_anim >= BOTH_LEDGE_FREE_IDLE && new_anim <= BOTH_LEDGE_FREE_CLIMB2 ? qtrue : qfalse;
 	const qboolean old_free = old_anim >= BOTH_LEDGE_FREE_IDLE && old_anim <= BOTH_LEDGE_FREE_CLIMB2 ? qtrue : qfalse;
+	const ledgeGrab_t* grab = BG_LedgeSetGrab(old_anim);
 
+	if (grab)
+	{
+		// a grab of the sets ends in its hang pose (the same frame); left before its end - a shimmy, a climb, the other
+		// set's pose, he lets go - it blends as the old grab
+		return new_anim == grab->idle ? 0 : LEDGE_SET_GRAB_BLEND;
+	}
 	if (new_anim == BOTH_LEDGE_WALL_IDLE && BG_UnstyleAnim(old_anim) == BOTH_LEDGE_GRAB)
 	{
 		return LEDGE_SET_GRAB_BLEND;
@@ -6971,7 +7017,7 @@ static float PM_LedgeHangHeight(void)
 // the two sets: his animation set has all nine clips (a set without them - a Master set before 2026-12-13 - plays
 // the old clips). A style with a hang pose of its own (Galen's: the blades turned round) plays the sets only in
 // its own versions of all nine (its style's copy of the Master set has them), else its old clips
-static qboolean PM_LedgeSetsOn(void)
+static qboolean PM_LedgeHasClips(const int first, const int last)
 {
 	qboolean own = qfalse;
 	int i;
@@ -6985,7 +7031,7 @@ static qboolean PM_LedgeSetsOn(void)
 	{
 		own = qtrue;
 	}
-	for (i = BOTH_LEDGE_WALL_IDLE; i <= BOTH_LEDGE_FREE_CLIMB2; i++)
+	for (i = first; i <= last; i++)
 	{
 		if (pm->animations[i].numFrames < 2 || own && !BG_StyledAnimIsOwn(pm->animations, i))
 		{
@@ -6993,6 +7039,17 @@ static qboolean PM_LedgeSetsOn(void)
 		}
 	}
 	return qtrue;
+}
+
+static qboolean PM_LedgeSetsOn(void)
+{
+	return PM_LedgeHasClips(BOTH_LEDGE_WALL_IDLE, BOTH_LEDGE_FREE_CLIMB2);
+}
+
+// the sets' own grabs: all four of them too
+static qboolean PM_LedgeGrabsOn(void)
+{
+	return PM_LedgeSetsOn() && PM_LedgeHasClips(BOTH_LEDGE_WALL_GRAB, BOTH_LEDGE_FREE_BIG_GRAB) ? qtrue : qfalse;
 }
 
 // a wall under the ledge for the WALL set's feet: from the hang spot into the wall, at the balls of its feet and at its
@@ -7017,6 +7074,52 @@ static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
 		}
 	}
 	return qfalse;
+}
+
+// something where the FREE grabs' legs swing: they go further in behind the wall's face than the FREE hang pose
+static qboolean PM_LedgeSwingBlocked(const vec3_t hang, const vec3_t normal)
+{
+	static const float heights[4] = { LEDGE_GRAB_SWING_LOW, -8.0f, LEDGE_SET_FEET, LEDGE_SET_KNEES };
+	const float reach = PM_LedgeHangOffset(normal) + LEDGE_GRAB_SWING * PM_LedgeModelScale();
+	int i;
+
+	for (i = 0; i < 4; i++)
+	{
+		trace_t tr;
+		vec3_t from = { 0 }, to = { 0 };
+
+		VectorCopy(hang, from);
+		from[2] += PM_LedgeScaledHeight(heights[i]);
+		VectorMA(from, -reach, normal, to);
+		pm->trace(&tr, from, NULL, NULL, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY);
+		if (tr.startsolid || tr.fraction < 1.0f)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the grab for the ledge he hangs on at 'hang', by the speed he meets it with (asked before the grab stops him)
+static int PM_LedgeGrabAnim(const vec3_t hang, const vec3_t normal)
+{
+	if (PM_LedgeGrabsOn())
+	{
+		const float into = -(pm->ps->velocity[0] * normal[0] + pm->ps->velocity[1] * normal[1]);
+		const float fall = -pm->ps->velocity[2];
+		const float speed = (float)sqrt((into > 0.0f ? into * into : 0.0f) + (fall > 0.0f ? fall * fall : 0.0f));
+		const qboolean big = g_ledgeGrabBigSpeed.value > 0.0f && speed >= g_ledgeGrabBigSpeed.value ? qtrue : qfalse;
+
+		if (PM_LedgeWallUnder(hang, normal))
+		{
+			return big ? BOTH_LEDGE_WALL_BIG_GRAB : BOTH_LEDGE_WALL_GRAB;
+		}
+		if (!PM_LedgeSwingBlocked(hang, normal))
+		{
+			return big ? BOTH_LEDGE_FREE_BIG_GRAB : BOTH_LEDGE_FREE_GRAB;
+		}
+	}
+	return BOTH_LEDGE_GRAB;
 }
 
 // the hang pose there (the sets' loop on; set again while it plays, it is not started again)
@@ -7101,6 +7204,17 @@ static float PM_LedgeAnimProgress(const playerState_t* ps, const int msec)
 		return 1.0f;
 	}
 	return Com_Clamp(0.0f, 1.0f, (dur - ps->legsTimer + msec) / dur);
+}
+
+// a grab of the sets, so far through it that both hands hold the edge: it counts as hanging
+static qboolean PM_LedgeGrabFree(const playerState_t* ps, const ledgeGrab_t* grab)
+{
+	if (!pm->animations || ps->legsAnim < 0 || ps->legsAnim >= MAX_TOTALANIMATIONS)
+	{
+		return qtrue;
+	}
+	return (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp)
+		- ps->legsTimer >= grab->free_ms ? qtrue : qfalse;
 }
 
 // the ledge of the wall a trace ahead has met ('wall'): its top lo..hi above the origin, deep and level enough to be held
@@ -7399,6 +7513,7 @@ static qboolean PM_LedgeSideToClimb(const playerState_t* ps, const vec3_t fwd, c
 static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 {
 	const int anim = BG_UnstyleAnim(ps->legsAnim);
+	const ledgeGrab_t* grab = BG_LedgeSetGrab(anim);	// (a grab of the sets)
 	const float scale = PM_LedgeModelScale();
 	const float vert = PM_LedgeHangHeight();
 	// (the grab window starts no higher than a normal sized one's, PM_CheckGrabModern: so does the align window)
@@ -7457,7 +7572,7 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 	}
 
 	// hanging: the ledge again, every move (while the body still comes to the hang spot: a wider window)
-	if (anim == BOTH_LEDGE_GRAB)
+	if (anim == BOTH_LEDGE_GRAB || grab)
 	{
 		const float elapsed = PM_LedgeAnimProgress(ps, 0) * (pm->animations
 			? (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp) : 0.0f);
@@ -7536,8 +7651,9 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 			ps->legsTimer = 500;
 			ps->weaponTime = ps->legsTimer;
 		}
-		else if (PM_LedgeHolding(anim))
+		else if (PM_LedgeHolding(anim) || grab && PM_LedgeGrabFree(ps, grab))
 		{
+			// (a grab of the sets with both hands on the edge: as hanging, but its clip goes on - its timers stay)
 			if (ucmd->forwardmove < 0 && ucmd->upmove > 0)
 			{
 				// back + jump: kick off the wall (the wall rebound takes it from here)
@@ -7572,7 +7688,10 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 					const float go = LEDGE_SLIDE_SPEED * scale * pml.msec * 0.001f;	// (pml.frametime is not set yet here)
 
 					VectorMA(move, go < way ? go : way, side, move);
-					ps->torsoTimer = ps->legsTimer = 500;
+					if (!grab)
+					{
+						ps->torsoTimer = ps->legsTimer = 500;
+					}
 				}
 				ps->weaponTime = ps->legsTimer;
 			}
@@ -7594,7 +7713,10 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 			else
 			{
 				// (no room to pull up, but close by: PM_LedgeSideToClimb has him slide there)
-				ps->torsoTimer = ps->legsTimer = 500;
+				if (!grab)
+				{
+					ps->torsoTimer = ps->legsTimer = 500;
+				}
 				ps->weaponTime = ps->legsTimer;
 			}
 		}
@@ -9648,7 +9770,7 @@ static void PM_CheckGrabModern(void)
 	float lo = PM_LedgeScaledHeight(LEDGEGRABMINHEIGHT);
 	float hi = PM_LedgeScaledHeight(LEDGEGRABMAXHEIGHT);
 	const float dz = pm->ps->velocity[2] * pml.frametime;
-	int numDirs = 0, i;
+	int numDirs = 0, i, grabAnim;
 
 	// the hands' window (as the old one), over the height this move covers: a fast fall can't skip a ledge, and
 	// falling the hands still catch a top a bit below it
@@ -9712,10 +9834,13 @@ static void PM_CheckGrabModern(void)
 		return;
 	}
 
+	// (the sets' own grabs: by the speed he meets the ledge with)
+	grabAnim = PM_LedgeGrabAnim(hang, ls.normal);
+
 	PM_LedgeHandsFree();
 	// no snap and no turn here: PM_LedgeMoveModern takes him to the hang spot, facing the wall
 	VectorClear(pm->ps->velocity);
-	PM_GrabWallForJump(BOTH_LEDGE_GRAB);
+	PM_GrabWallForJump(grabAnim);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 }
 
