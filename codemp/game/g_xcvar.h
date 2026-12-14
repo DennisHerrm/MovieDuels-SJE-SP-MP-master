@@ -258,7 +258,7 @@ XCVAR_DEF(m_nerf, "0", NULL, CVAR_INTERNAL | CVAR_SERVERINFO, qtrue)
 XCVAR_DEF(g_vehAutoAimLead, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_hookChangeProtectTime, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_grapple_shoot_speed, "900", NULL, CVAR_ARCHIVE, qtrue)
-XCVAR_DEF(g_allowROQ, "0", NULL, CVAR_NONE, qtrue)
+XCVAR_DEF(g_allowROQ, "1", NULL, CVAR_NONE, qtrue)
 
 XCVAR_DEF(storyhead, "", NULL, CVAR_NONE, qfalse)
 XCVAR_DEF(tier_storyinfo, "0", NULL, CVAR_ARCHIVE, qfalse)

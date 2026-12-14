@@ -9523,6 +9523,7 @@ static void Q3_SetSkinMP(gentity_t* ent, const char* skinPath)
 	ent->s.modelIndex = G_model_index(newEntry);
 }
 
+qboolean G_MissionSolo(void);
 //returns qtrue if it got to the end, otherwise qfalse.
 qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const char* data)
 {
@@ -10654,7 +10655,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 
 	case SET_VIDEO_PLAY:
 		// (never in a mission: a video would stop everybody's game; it is skipped)
-		if (g_allowROQ.integer && !G_IsMission())
+		if (g_allowROQ.integer && !g_missionSkipIntro.integer && G_MissionSolo())
 		{
 			trap->SendServerCommand(-1, va("inGameCinematic %s", (char*)data));
 			inGameCinematic = qtrue;
@@ -11297,6 +11298,35 @@ qboolean G_MissionShowsCutscenes(void)
 		return qtrue;
 	}
 	return g_mdMapCutscenes.integer && !Q_stricmpn(level.sjemapname, "md_", 3) ? qtrue : qfalse;
+}
+
+/*
+-------------------------
+Missions: SOLO game only (DH 2026-12-10)
+
+The player's intro and cutscene settings count only in a SOLO game: started from the menu's SOLO GAME
+(ui_singlePlayerActive 1), not dedicated, no other human in it. Intros (g_missionSkipIntro 0) play the first time a map
+starts, not again when it starts over after a death (G_MissionReplayBlocksScript); cutscenes (g_missionCutscenes 1)
+play when they trigger. Any other game - a server made in the menu or the launcher, a dedicated server, an online game,
+or a SOLO game another human joins - skips every intro and cutscene, whatever the settings.
+-------------------------
+*/
+qboolean G_MissionSolo(void)
+{
+	if (!G_IsMission() || trap->Cvar_VariableIntegerValue("dedicated")
+		|| !trap->Cvar_VariableIntegerValue("ui_singlePlayerActive"))
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		const gclient_t* cl = &level.clients[i];
+		if (cl->pers.connected != CON_DISCONNECTED && !(g_entities[i].r.svFlags & SVF_BOT) && !cl->pers.localClient)
+		{
+			return qfalse; // another human
+		}
+	}
+	return qtrue;
 }
 
 qboolean G_MissionSkipsCutscenes(void)
