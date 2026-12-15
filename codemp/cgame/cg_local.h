@@ -364,6 +364,8 @@ typedef struct clientInfo_s {
 	//offset bolts
 	qhandle_t	bolt_rfemurYZ;  //right hip used for the holster offsetting method
 	qhandle_t	bolt_lfemurYZ;	//left hip used for the holster offsetting method
+	qhandle_t	bolt_saberHolster[SABER_HOLSTER_TAG_COUNT]; // SP's saber holster tags (*hip_l, *back...; CG_SaberHolstersSP), -1 = none
+	qboolean	saberHolsterTags; // the model has them: SP's saber holsters, not holster.cfg's
 
 	holster_t	holsterData[MAX_HOLSTER];
 

@@ -5884,6 +5884,34 @@ static int PM_StyleStaffPutawayAnim(void)
 	return BOTH_S7_S1;
 }
 
+// SP PM_SetSaberMove (g_SerenityJediEngineMode 0, its default): a saber holstered on the back is drawn over the
+// shoulder, BOTH_S1_S7 or the character's own (DH 2026-12-15)
+static int PM_StyleBackDrawAnim(void)
+{
+	if (PM_SaberStyleActive())
+	{
+		const animFlags_t flags = PM_SaberStyleFlags();
+
+		if (flags.isGalenMarek && PM_SaberStyleHasAnim(BOTH_S1_S7_GALEN))
+		{
+			return BOTH_S1_S7_GALEN;
+		}
+		if (flags.isCalKestis && PM_SaberStyleHasAnim(BOTH_S1_S7_CAL))
+		{
+			return BOTH_S1_S7_CAL;
+		}
+		if (flags.isGrievous && PM_SaberStyleHasAnim(BOTH_S1_S7_GRIEV))
+		{
+			return BOTH_S1_S7_GRIEV;
+		}
+		if (flags.isMaul && PM_SaberStyleHasAnim(BOTH_S1_S7_MAUL))
+		{
+			return BOTH_S1_S7_MAUL;
+		}
+	}
+	return BOTH_S1_S7;
+}
+
 // SP PM_ApplySaberAnimOverride: the character's own version of a saber move's anim (attacks, transitions, returns,
 // parries, kicks...), plus SP's character katas (SP plays them as their own saber moves - LS_A1_SPECIAL_YODA,
 // LS_A2_SPECIAL_ANAKIN, LS_DUAL_SPIN_PROTECT_GRIEVOUS - with the same move data as the moves they replace, so here
@@ -8063,6 +8091,11 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			anim = BOTH_STAND1TO2; // SS_BLASTER: draw anim placeholder
 		}
+		else if (saber1 && saber2 && BG_SaberHolsterOnLeftHip(saber1) && BG_SaberHolsterOnHip(saber2)
+			&& !(saber1->stylesForbidden & 1 << SS_DUAL) && !(saber2->stylesForbidden & 1 << SS_DUAL))
+		{
+			anim = PM_StyleDualDrawAnim(); // SP: two sabers on the hips are drawn together (BOTH_S1_S6), 2026-12-15
+		}
 		else if (saber1
 			&& saber1->drawAnim != -1)
 		{
@@ -8072,6 +8105,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			&& saber2->drawAnim != -1)
 		{
 			anim = saber2->drawAnim;
+		}
+		else if (saber1 && BG_SaberHolsterOnBack(saber1))
+		{
+			anim = PM_StyleBackDrawAnim(); // SP: holstered on the back, drawn over the shoulder (2026-12-15)
 		}
 		else if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{

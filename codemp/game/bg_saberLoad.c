@@ -1102,6 +1102,7 @@ static void wp_saber_set_defaults(saberInfo_t* saber)
 	saber->brokenSaber1[0] = 0;
 	saber->brokenSaber2[0] = 0;
 	saber->skin = 0;
+	saber->holsterPlace = SABER_HOLSTER_INVALID; // SP: none in the .sab file (BG_SaberHolsterPlace)
 	saber->soundOn = BG_SoundIndex("sound/weapons/saber/enemy_saber_on");
 	saber->soundLoop = BG_SoundIndex("sound/weapons/saber/saberhum3");
 	saber->soundOff = BG_SoundIndex("sound/weapons/saber/enemy_saber_off");
@@ -2909,6 +2910,97 @@ static void Saber_ParseNoClashFlare2(saberInfo_t* saber, const char** p)
 		saber->saberFlags2 |= SFL2_NO_CLASH_FLARE2;
 }
 
+// SP's holsterPlace (wp_saberLoad.cpp HolsterTable / Saber_ParseHolsterPlace, DH 2026-12-15): SP's names and short names
+static stringID_table_t saberHolsterTable[] =
+{
+	{ "HOLSTER_NONE", SABER_HOLSTER_NONE },
+	{ "HOLSTER_RHIP", SABER_HOLSTER_RHIP },
+	{ "HOLSTER_RHIPF", SABER_HOLSTER_RHIPF },
+	{ "HOLSTER_RHIPB", SABER_HOLSTER_RHIPB },
+	{ "HOLSTER_LHIP", SABER_HOLSTER_LHIP },
+	{ "HOLSTER_LHIPF", SABER_HOLSTER_LHIPF },
+	{ "HOLSTER_LHIPB", SABER_HOLSTER_LHIPB },
+	{ "HOLSTER_BACKU", SABER_HOLSTER_BACKU },
+	{ "HOLSTER_BACKL", SABER_HOLSTER_BACKL },
+	{ "HOLSTER_LCHESTL", SABER_HOLSTER_LCHESTL },
+	{ "HOLSTER_RCHESTL", SABER_HOLSTER_RCHESTL },
+	{ "HOLSTER_LCHESTU", SABER_HOLSTER_LCHESTU },
+	{ "HOLSTER_RCHESTU", SABER_HOLSTER_RCHESTU },
+	{ "HOLSTER_BACK", SABER_HOLSTER_BACK },
+	{ "none", SABER_HOLSTER_NONE },
+	{ "rhip", SABER_HOLSTER_RHIP },
+	{ "rhipf", SABER_HOLSTER_RHIPF },
+	{ "rhipb", SABER_HOLSTER_RHIPB },
+	{ "lhip", SABER_HOLSTER_LHIP },
+	{ "lhipf", SABER_HOLSTER_LHIPF },
+	{ "lhipb", SABER_HOLSTER_LHIPB },
+	{ "backu", SABER_HOLSTER_BACKU },
+	{ "backl", SABER_HOLSTER_BACKL },
+	{ "lchestl", SABER_HOLSTER_LCHESTL },
+	{ "rchestl", SABER_HOLSTER_RCHESTL },
+	{ "lchestu", SABER_HOLSTER_LCHESTU },
+	{ "rchestu", SABER_HOLSTER_RCHESTU },
+	{ "back", SABER_HOLSTER_BACK },
+	{ "", -1 }
+};
+
+static void Saber_ParseHolsterPlace(saberInfo_t* saber, const char** p)
+{
+	const char* value = NULL;
+	if (COM_ParseString(p, &value))
+	{
+		return;
+	}
+	const int place = GetIDForString(saberHolsterTable, value);
+	if (place >= SABER_HOLSTER_NONE && place <= SABER_HOLSTER_BACK)
+	{
+		saber->holsterPlace = place;
+	}
+}
+
+// The place a saber hangs at: its .sab file's, else SP's for its type (wp_saberLoad.cpp WP_SaberParseParms): the sith
+// sword on the left hip, the staffs at the back of the right hip, the others at the front of the left hip
+int BG_SaberHolsterPlace(const saberInfo_t* saber)
+{
+	if (!saber)
+	{
+		return SABER_HOLSTER_NONE;
+	}
+	if (saber->holsterPlace != SABER_HOLSTER_INVALID)
+	{
+		return saber->holsterPlace;
+	}
+	if (saber->type == SABER_SITH_SWORD)
+	{
+		return SABER_HOLSTER_LHIP;
+	}
+	if (saber->type == SABER_STAFF || saber->type == SABER_STAFF_SFX || saber->type == SABER_STAFF_UNSTABLE
+		|| saber->type == SABER_STAFF_THIN)
+	{
+		return SABER_HOLSTER_RHIPB;
+	}
+	return SABER_HOLSTER_LHIPF;
+}
+
+qboolean BG_SaberHolsterOnBack(const saberInfo_t* saber)
+{
+	const int place = BG_SaberHolsterPlace(saber);
+	return place == SABER_HOLSTER_BACKU || place == SABER_HOLSTER_BACKL || place == SABER_HOLSTER_BACK ? qtrue : qfalse;
+}
+
+qboolean BG_SaberHolsterOnLeftHip(const saberInfo_t* saber)
+{
+	const int place = BG_SaberHolsterPlace(saber);
+	return place == SABER_HOLSTER_LHIP || place == SABER_HOLSTER_LHIPF || place == SABER_HOLSTER_LHIPB ? qtrue : qfalse;
+}
+
+qboolean BG_SaberHolsterOnHip(const saberInfo_t* saber)
+{
+	const int place = BG_SaberHolsterPlace(saber);
+	return BG_SaberHolsterOnLeftHip(saber) || place == SABER_HOLSTER_RHIP || place == SABER_HOLSTER_RHIPF
+		|| place == SABER_HOLSTER_RHIPB ? qtrue : qfalse;
+}
+
 /*
 ===============
 Keyword Hash
@@ -3118,6 +3210,7 @@ static keywordHash_t saberParseKeywords[] = {
 	{ "bladeEffect2", Saber_ParseBladeEffect2, NULL },
 	{ "noClashFlare", Saber_ParseNoClashFlare, NULL },
 	{ "noClashFlare2", Saber_ParseNoClashFlare2, NULL },
+	{ "holsterPlace", Saber_ParseHolsterPlace, NULL }, // SP's (2026-12-15)
 	{ "surrenderAnim", Saber_ParseSurrenderAnim, NULL },
 	{ "combatstanceAnim", Saber_ParsecombatstanceAnim, NULL },
 

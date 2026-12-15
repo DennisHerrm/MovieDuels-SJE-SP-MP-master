@@ -4831,6 +4831,31 @@ qboolean G_ValidSaberStyle(const gentity_t* ent, const int saber_style)
 extern qboolean PM_InKnockDown(const playerState_t* ps);
 extern qboolean PM_InSlapDown(const playerState_t* ps);
 extern qboolean PM_InRoll(const playerState_t* ps);
+// SP (g_svcmds.cpp Svcmd_SaberAttackCycle_f): the second saber turned off goes to its holster with BOTH_S6_S1, the
+// character's own with the animation styles (DH 2026-12-15; its hilt: cgame CG_SecondSaberToHolster)
+static void G_SecondSaberPutawayAnim(gentity_t* ent)
+{
+	const animFlags_t flags = BG_AnimStyleFlags(ent->client->ps.animStyle);
+	int anim = BOTH_S6_S1;
+
+	if (flags.isGalenMarek && BG_HasAnimation(ent->localAnimIndex, BOTH_S6_S1_GALEN))
+	{
+		anim = BOTH_S6_S1_GALEN;
+	}
+	else if (flags.isPalpatine && BG_HasAnimation(ent->localAnimIndex, BOTH_S6_S1_PAL))
+	{
+		anim = BOTH_S6_S1_PAL;
+	}
+	else if (flags.isMaul && BG_HasAnimation(ent->localAnimIndex, BOTH_S6_S1_MAUL))
+	{
+		anim = BOTH_S6_S1_MAUL;
+	}
+	if (BG_HasAnimation(ent->localAnimIndex, anim))
+	{
+		G_SetAnim(ent, NULL, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	}
+}
+
 void Cmd_SaberAttackCycle_f(gentity_t* ent)
 {
 	int select_level = 0;
@@ -4939,6 +4964,7 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 					ent->client->ps.saberHolstered = 1;
 					//g_active should take care of this, but...
 					ent->client->ps.fd.saberAnimLevel = SS_FAST;
+					G_SecondSaberPutawayAnim(ent); // SP: it goes to its holster (2026-12-15)
 				}
 			}
 			else if (!ent->client->ps.saberInFlight)

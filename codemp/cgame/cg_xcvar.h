@@ -270,6 +270,9 @@ XCVAR_DEF(cg_ignitionSpeedstaff, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_holsterHide, "", NULL, CVAR_ARCHIVE | CVAR_USERINFO)	// the guns not carried on the body (hex mask of weapon numbers; weapon wheel "On Person"), sent to the others as "hh"
 XCVAR_DEF(cg_holsterdebug, "0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_holsterdebug_boneindex, "0", NULL, CVAR_NONE)
+XCVAR_DEF(g_InvertedHolsteredSabers, "0", NULL, CVAR_ARCHIVE) // SP's: the holstered sabers hilt up (client side here, 2026-12-15)
+XCVAR_DEF(g_CannonHolsteredSabers, "1", NULL, CVAR_ARCHIVE) // SP's: 0 = a first saber of the front of the left hip on the right hip
+XCVAR_DEF(cg_blasterHipPullIn, "2.5", NULL, CVAR_NONE) // SP's (SS_BLASTER): the blaster style pistol on the hip this much closer to the body
 XCVAR_DEF(cg_holsterdebug_posoffset, "0.0 0.0 0.0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_holsterdebug_angoffset, "0.0 0.0 0.0", NULL, CVAR_NONE)
 

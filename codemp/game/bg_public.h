@@ -2214,8 +2214,35 @@ typedef struct saberInfo_s {
 
 	char			brokenSaber1[SABER_NAME_LENGTH];	// "" - breakable saber staffs: when it breaks the right hand gets this saber
 	char			brokenSaber2[SABER_NAME_LENGTH];	// "" - and the left hand this one
+
+	int				holsterPlace;						// SP: where it hangs when it is not in the hand (saberHolsterPlace_t, 2026-12-15)
 } saberInfo_t;
 #define MAX_SABERS 2
+
+// SP's saber holster places (code/qcommon/q_shared.h holster_locations_t), the .sab file's holsterPlace: where the
+// saber hangs when it is not in the hand (cgame CG_SaberHolstersSP, DH 2026-12-15)
+typedef enum
+{
+	SABER_HOLSTER_INVALID = -1, // none in the .sab file: its type's (BG_SaberHolsterPlace)
+	SABER_HOLSTER_NONE = 0,
+	SABER_HOLSTER_RHIP, // right hip
+	SABER_HOLSTER_RHIPF, // right hip front
+	SABER_HOLSTER_RHIPB, // right hip back
+	SABER_HOLSTER_LHIP, // left hip
+	SABER_HOLSTER_LHIPF, // left hip front
+	SABER_HOLSTER_LHIPB, // left hip back
+	SABER_HOLSTER_BACKU, // upper back
+	SABER_HOLSTER_BACKL, // lower back
+	SABER_HOLSTER_LCHESTL, // left chest lower
+	SABER_HOLSTER_RCHESTL, // right chest lower
+	SABER_HOLSTER_LCHESTU, // left chest upper
+	SABER_HOLSTER_RCHESTU, // right chest upper
+	SABER_HOLSTER_BACK
+} saberHolsterPlace_t;
+int BG_SaberHolsterPlace(const saberInfo_t* saber); // bg_saberLoad.c
+qboolean BG_SaberHolsterOnBack(const saberInfo_t* saber);
+qboolean BG_SaberHolsterOnLeftHip(const saberInfo_t* saber);
+qboolean BG_SaberHolsterOnHip(const saberInfo_t* saber);
 
 bgEntity_t* PM_BGEntForNum(int num);
 qboolean BG_KnockDownable(const playerState_t* ps);

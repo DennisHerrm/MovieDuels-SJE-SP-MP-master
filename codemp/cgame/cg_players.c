@@ -941,6 +941,21 @@ retryModel:
 
 	ci->bolt_rfemurYZ = trap->G2API_AddBolt(ci->ghoul2Model, 0, "rfemurYZ");
 	ci->bolt_lfemurYZ = trap->G2API_AddBolt(ci->ghoul2Model, 0, "lfemurYZ");
+	{
+		// SP's saber holster tags (CG_SaberHolstersSP)
+		static const char* const saber_holster_tags[SABER_HOLSTER_TAG_COUNT] = { "*hip_l", "*hip_r", "*hip_fl", "*hip_fr",
+			"*hip_bl", "*hip_br", "*back", "*lchest_l", "*lchest_r", "*uchest_l", "*uchest_r" };
+
+		ci->saberHolsterTags = qfalse;
+		for (int t = 0; t < SABER_HOLSTER_TAG_COUNT; t++)
+		{
+			ci->bolt_saberHolster[t] = trap->G2API_AddBolt(ci->ghoul2Model, 0, saber_holster_tags[t]);
+			if (ci->bolt_saberHolster[t] != -1)
+			{
+				ci->saberHolsterTags = qtrue;
+			}
+		}
+	}
 
 	if (ci->creatureSkel)
 	{
@@ -1912,6 +1927,8 @@ static void CG_CopyClientInfoModel(const clientInfo_t* from, clientInfo_t* to)
 	//offset bolts
 	to->bolt_rfemurYZ = from->bolt_rfemurYZ;
 	to->bolt_lfemurYZ = from->bolt_lfemurYZ;
+	memcpy(to->bolt_saberHolster, from->bolt_saberHolster, sizeof to->bolt_saberHolster);
+	to->saberHolsterTags = from->saberHolsterTags;
 
 	memcpy(to->holsterData, from->holsterData, sizeof to->holsterData);
 	memcpy(to->sounds, from->sounds, sizeof to->sounds);
@@ -2009,6 +2026,8 @@ static qboolean CG_ScanForExistingClientInfo(clientInfo_t* ci, const int clientN
 
 					ci->bolt_rfemurYZ = match->bolt_rfemurYZ;
 					ci->bolt_lfemurYZ = match->bolt_lfemurYZ;
+					memcpy(ci->bolt_saberHolster, match->bolt_saberHolster, sizeof ci->bolt_saberHolster);
+					ci->saberHolsterTags = match->saberHolsterTags;
 
 					memcpy(ci->holsterData, match->holsterData, sizeof ci->holsterData);
 					memcpy(ci->sounds, match->sounds, sizeof ci->sounds);
@@ -20742,7 +20761,8 @@ static void ApplyAxisRotation(vec3_t axis[3], const int rot_type, const float va
 	AxisCopy(result, axis);
 }extern stringID_table_t holsterTypeTable[];
 
-static void CG_HolsteredWeaponRender(centity_t* cent, const clientInfo_t* ci, const int holster_type, const int weapon)
+static void CG_HolsteredWeaponRenderPull(centity_t* cent, const clientInfo_t* ci, const int holster_type, const int weapon,
+	const float pull_in)
 {
 	refEntity_t ent = { 0 };
 	vec3_t axis[3] = { 0 };
@@ -20904,6 +20924,16 @@ static void CG_HolsteredWeaponRender(centity_t* cent, const clientInfo_t* ci, co
 	VectorMA(bolt_org, pos_offset[0], axis[0], bolt_org);
 	VectorMA(bolt_org, pos_offset[1], axis[1], bolt_org);
 	VectorMA(bolt_org, pos_offset[2], axis[2], bolt_org);
+	if (pull_in > 0.0f)
+	{
+		// SS_BLASTER (SP cg_holster.cpp Hls_Render, cg_blasterHipPullIn): this far sideways towards the middle of the
+		// body, never past it, so the gun sits closer to the body (2026-12-15)
+		vec3_t to_body = { 0 };
+		VectorSubtract(cent->lerpOrigin, bolt_org, to_body);
+		const float side = DotProduct(to_body, axis[0]);
+		const float move = fabsf(side) < pull_in ? fabsf(side) : pull_in;
+		VectorMA(bolt_org, side < 0.0f ? -move : move, axis[0], bolt_org);
+	}
 
 	// Apply rotational offsets
 	VectorCopy(axis[1], ent.axis[0]);
@@ -20935,6 +20965,11 @@ static void CG_HolsteredWeaponRender(centity_t* cent, const clientInfo_t* ci, co
 
 	// Submit to renderer
 	trap->R_AddRefEntityToScene(&ent);
+}
+
+static void CG_HolsteredWeaponRender(centity_t* cent, const clientInfo_t* ci, const int holster_type, const int weapon)
+{
+	CG_HolsteredWeaponRenderPull(cent, ci, holster_type, weapon, 0.0f);
 }
 
 //Defines for the ghoul2 model indexes
@@ -21626,6 +21661,478 @@ static void CG_RiderSecondSaber(centity_t* cent, const clientInfo_t* ci)
 	}
 }
 
+// ======================================================================
+// SP's saber holsters (DH 2026-12-15: "das ganze SP-Holster-System nach MP ... wie in SP").
+// SP (code/game/wp_saber.cpp WP_SaberAddHolsteredG2SaberModels) hangs a saber that is not in the hand at the
+// holsterPlace of its .sab file (BG_SaberHolsterPlace: else the front of the left hip, the staffs the back of the right
+// hip, the sith sword the left hip), on the model's tag for that place (*hip_fl, *back...), turned by that place.
+// g_InvertedHolsteredSabers 1 hangs the hilts up; g_CannonHolsteredSabers 0 puts a first saber of the front of the left
+// hip on the right hip (console cvars there and here; client side here). A saber on the side of a hip is 5 down, one
+// on a hip that has a gun goes to the front of that hip (WP_SaberHolsterAvoidGuns). Some characters have their own
+// places (Maul and Cal Kestis on the right hip, the Second Sister on the left hip, the turn and the height of the
+// inquisitors', the gamorrean's and the royal guard's), SP by their NPC types, here by their models. The hilt is drawn
+// where SP's ghoul2 draws its holster model: the tag's matrix times SP's matrix of the hilt's root bone (its angles and
+// its offset, G2API_SetBoneAnglesOffset; on the side of a hip the hip's 5 down instead of the offset), turned back by
+// the quarter turn the renderer gives a ghoul2 model of its own. They hang whether cg_holsteredweapons shows the guns
+// or not, as SP. A model
+// without these tags (made for multiplayer) keeps the multiplayer holster (holster.cfg, CG_VisualWeaponsUpdate).
+// With two sabers, the second one turned off (saberHolstered 1, the saber style key) hangs at its holster too
+// (SP g_svcmds.cpp Svcmd_SaberAttackCycle_f): its hilt goes out of the left hand (CG_SecondSaberToHolster).
+// ======================================================================
+typedef struct
+{
+	int tag; // SHT_*: the model tag it hangs at
+	vec3_t angles; // SP's angles (PITCH YAW ROLL) of the hilt's root bone
+	vec3_t offset; // SP's offset of it in the tag's frame (not on the side of a hip: there it is 5 down)
+	int hipSide; // on the side of a hip: 1 right, 2 left (5 down; at the front of it when a gun hangs there)
+	qboolean back; // a back place: keeps the guns off the back (SP cg_holster.cpp backBlocked)
+} cgSaberHolster_t;
+
+static int cg_saberHolsterGunHips[MAX_GENTITIES]; // the hips with a gun (1 right, 2 left), from CG_VisualWeaponsUpdate
+static void* cg_secondSaberHolsterOwner[MAX_GENTITIES]; // the model instance whose second saber hilt is at its holster
+
+// The model has SP's holster tags (CG_RegisterClientModelname)
+static qboolean CG_SaberHolsterSPModel(const clientInfo_t* ci)
+{
+	return ci && ci->saberHolsterTags ? qtrue : qfalse;
+}
+
+static qboolean CG_SaberHolsterModelIn(const clientInfo_t* ci, const char* const* models)
+{
+	for (int i = 0; models[i]; i++)
+	{
+		if (!Q_stricmp(ci->modelName, models[i]))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// Where saber saber_num hangs (SP WP_SaberAddHolsteredG2SaberModels); qfalse: not at all (SP: none for it, or the
+// model has no tag there)
+static qboolean CG_SaberHolsterSPPlace(const centity_t* cent, const clientInfo_t* ci, const int saber_num,
+	cgSaberHolster_t* out)
+{
+	// SP's characters with their own holsters (DarthMaulHolster, CalKestisHolster...: their NPC types' models)
+	static const char* const maul_models[] = { "darthmaul", "maul_rebels", "maul_tcw", "cyber_maul", NULL };
+	static const char* const cal_models[] = { "cal_kestis", "cal_inquisitor", NULL };
+	static const char* const turned_models[] = { "5thbrother", "7thsister", "8thbrother", "grandinquisitor", NULL };
+	static const char* const galen_models[] = { "stk_adventure_robes", "stk_temple_eg", "stk_ceremonial_robes",
+		"stk_training_gear", "sithstalker", "lord_stk", "lord_stk_tat", NULL };
+	const saberInfo_t* first = &ci->saber[0];
+	const int place0 = BG_SaberHolsterPlace(first);
+	const qboolean inverted = g_InvertedHolsteredSabers.integer > 0 ? qtrue : qfalse;
+	const qboolean cannon = g_CannonHolsteredSabers.integer > 0 ? qtrue : qfalse;
+	const qboolean maul = CG_SaberHolsterModelIn(ci, maul_models);
+	const qboolean cal = CG_SaberHolsterModelIn(ci, cal_models);
+	const qboolean second_sister = !Q_stricmp(ci->modelName, "secondsister") ? qtrue : qfalse;
+	// SP SaberStaffWeapon: a staff as the first saber hangs higher on a hip - not Galen's (GalenHolster)
+	const qboolean galen = first->type == SABER_STAFF && CG_SaberHolsterModelIn(ci, galen_models);
+	const qboolean staff = !galen && (first->type == SABER_STAFF || first->type == SABER_STAFF_SFX
+		|| first->type == SABER_STAFF_UNSTABLE || first->type == SABER_STAFF_THIN) ? qtrue : qfalse;
+	int place = SABER_HOLSTER_NONE;
+	int tag = -1;
+
+	memset(out, 0, sizeof * out);
+	out->tag = -1;
+	if (saber_num < 0 || saber_num >= MAX_SABERS || !first->model[0] || !ci->saber[saber_num].model[0])
+	{
+		return qfalse;
+	}
+	place = BG_SaberHolsterPlace(&ci->saber[saber_num]);
+	// SP SaberCanNotHolster: no holster model for these
+	if (first->type == SABER_DAGGER || first->type == SABER_STAFF_SFX || first->type == SABER_DUAL_GRIE
+		|| cent->currentState.eType == ET_NPC
+		&& (cent->currentState.NPC_class == CLASS_JANGO || cent->currentState.NPC_class == CLASS_JANGODUAL)
+		|| !Q_stricmp(ci->modelName, "grievous4") || !Q_stricmp(ci->modelName, "gungan"))
+	{
+		return qfalse;
+	}
+	if (place0 == SABER_HOLSTER_NONE || place == SABER_HOLSTER_NONE)
+	{
+		return qfalse;
+	}
+
+	// the angles and the offset (SP WP_SaberAddHolsteredG2SaberModels)
+	switch (place)
+	{
+	case SABER_HOLSTER_RHIP:
+	case SABER_HOLSTER_RHIPF:
+	case SABER_HOLSTER_RHIPB:
+	case SABER_HOLSTER_LHIP:
+	case SABER_HOLSTER_LHIPF:
+	case SABER_HOLSTER_LHIPB:
+		out->angles[PITCH] = 180.0f;
+		out->angles[ROLL] = 180.0f;
+		out->angles[YAW] = inverted ? 180.0f : 0.0f; // inverted: facing up
+		if (inverted)
+		{
+			VectorSet(out->offset, 0.0f, -1.0f, staff ? 10.0f : -5.0f);
+		}
+		else if (staff && !((place == SABER_HOLSTER_RHIP || place == SABER_HOLSTER_RHIPF || place == SABER_HOLSTER_RHIPB)
+			&& (maul && place == SABER_HOLSTER_RHIPB || cal)))
+		{
+			VectorSet(out->offset, 0.0f, -1.0f, 10.0f);
+		}
+		else
+		{
+			VectorSet(out->offset, 0.0f, -1.0f, -10.0f);
+		}
+		break;
+	case SABER_HOLSTER_LCHESTL:
+	case SABER_HOLSTER_RCHESTL:
+	case SABER_HOLSTER_LCHESTU:
+	case SABER_HOLSTER_RCHESTU:
+		out->angles[PITCH] = 180.0f;
+		out->angles[ROLL] = 180.0f;
+		out->angles[YAW] = inverted ? 180.0f : 0.0f; // inverted: facing up
+		VectorSet(out->offset, 0.0f, -2.0f, inverted ? 0.0f : -5.0f);
+		break;
+	case SABER_HOLSTER_BACKU:
+	case SABER_HOLSTER_BACKL:
+		out->angles[ROLL] = 90.0f;
+		out->angles[YAW] = inverted ? 270.0f : 90.0f;
+		VectorSet(out->offset, 0.0f, -2.0f, place == SABER_HOLSTER_BACKU ? 4.0f : -10.0f);
+		break;
+	case SABER_HOLSTER_BACK:
+		VectorSet(out->offset, 0.0f, -2.0f, -4.0f);
+		if (inverted)
+		{
+			out->angles[YAW] = 180.0f;
+			out->offset[2] = 4.0f;
+		}
+		else if (second_sister)
+		{
+			out->angles[ROLL] = 90.0f;
+		}
+		else if (CG_SaberHolsterModelIn(ci, turned_models))
+		{
+			out->angles[ROLL] = 90.0f;
+			out->angles[YAW] = 90.0f;
+			if (!Q_stricmp(ci->modelName, "grandinquisitor"))
+			{
+				out->offset[2] = 4.0f;
+			}
+			else if (!Q_stricmp(ci->modelName, "5thbrother"))
+			{
+				out->offset[2] = 0.0f;
+			}
+		}
+		else if (!Q_stricmp(ci->modelName, "gamorrean"))
+		{
+			out->angles[ROLL] = 90.0f;
+			out->angles[YAW] = 20.0f;
+			VectorSet(out->offset, 0.0f, -8.0f, -12.0f);
+		}
+		else if (!Q_stricmp(ci->modelName, "royal"))
+		{
+			out->offset[2] = -12.0f; // the royal guard
+		}
+		out->angles[PITCH] = 22.5f;
+		break;
+	default:
+		return qfalse;
+	}
+
+	// the tag
+	if (saber_num == 0)
+	{
+		switch (place)
+		{
+		case SABER_HOLSTER_LHIP:
+			tag = SHT_HIP_L;
+			break;
+		case SABER_HOLSTER_LHIPF:
+			tag = cannon ? cal ? SHT_HIP_R : SHT_HIP_FL : SHT_HIP_R;
+			break;
+		case SABER_HOLSTER_LHIPB:
+			tag = SHT_HIP_BL;
+			break;
+		case SABER_HOLSTER_RHIP:
+			tag = SHT_HIP_R;
+			break;
+		case SABER_HOLSTER_RHIPF:
+			tag = SHT_HIP_FR;
+			break;
+		case SABER_HOLSTER_RHIPB:
+			tag = maul || cal ? SHT_HIP_R : SHT_HIP_BR;
+			break;
+		default:
+			break;
+		}
+	}
+	else
+	{
+		switch (place)
+		{
+		case SABER_HOLSTER_RHIP:
+		case SABER_HOLSTER_LHIP:
+			tag = place0 == SABER_HOLSTER_LHIP ? SHT_HIP_R : SHT_HIP_L;
+			break;
+		case SABER_HOLSTER_RHIPF:
+		case SABER_HOLSTER_LHIPF:
+			tag = place0 == SABER_HOLSTER_LHIPF ? cannon ? SHT_HIP_L : cal ? SHT_HIP_R : SHT_HIP_FR : SHT_HIP_FL;
+			break;
+		case SABER_HOLSTER_RHIPB:
+		case SABER_HOLSTER_LHIPB:
+			tag = place0 == SABER_HOLSTER_LHIPB ? maul ? SHT_HIP_R : SHT_HIP_BR : cal ? SHT_HIP_R : SHT_HIP_BL;
+			break;
+		case SABER_HOLSTER_BACKU:
+		case SABER_HOLSTER_BACKL:
+		case SABER_HOLSTER_BACK:
+			if (BG_SaberHolsterOnBack(first))
+			{
+				return qfalse; // the first one has the back
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	switch (place)
+	{
+	case SABER_HOLSTER_LCHESTL:
+		tag = SHT_LCHEST_L;
+		break;
+	case SABER_HOLSTER_RCHESTL:
+		tag = SHT_LCHEST_R;
+		break;
+	case SABER_HOLSTER_LCHESTU:
+		tag = SHT_UCHEST_L;
+		break;
+	case SABER_HOLSTER_RCHESTU:
+		tag = SHT_UCHEST_R;
+		break;
+	case SABER_HOLSTER_BACKU:
+	case SABER_HOLSTER_BACKL:
+	case SABER_HOLSTER_BACK:
+		tag = second_sister ? SHT_HIP_L : SHT_BACK;
+		out->back = qtrue;
+		break;
+	default:
+		break;
+	}
+	if (tag < 0 || tag >= SABER_HOLSTER_TAG_COUNT || ci->bolt_saberHolster[tag] == -1)
+	{
+		return qfalse;
+	}
+	out->tag = tag;
+	out->hipSide = tag == SHT_HIP_R || tag == SHT_HIP_BR ? 1 : tag == SHT_HIP_L || tag == SHT_HIP_BL ? 2 : 0;
+	return qtrue;
+}
+
+// Has a saber with him (the weapons the holstered guns go by, CG_VisualWeaponsUpdate)
+static qboolean CG_SaberHolsterHasSaber(const centity_t* cent, const clientInfo_t* ci)
+{
+	int weap_inv = 0;
+
+	if (cg.snap && cg.snap->ps.clientNum == cent->currentState.number)
+	{
+		weap_inv = cg.snap->ps.stats[STAT_WEAPONS] & ~(int)strtoul(cg_holsterHide.string, NULL, 16);
+	}
+	else
+	{
+		weap_inv = cent->weapons & ~(int)ci->holsterHide;
+	}
+	return weap_inv & 1 << WP_SABER ? qtrue : qfalse;
+}
+
+// Which sabers hang at SP's holsters now (bit 0 the first, bit 1 the second) and where
+static int CG_SaberHolsterSPPick(const centity_t* cent, const clientInfo_t* ci, cgSaberHolster_t hang[MAX_SABERS])
+{
+	int hanging = 0;
+
+	memset(hang, 0, sizeof(cgSaberHolster_t) * MAX_SABERS);
+	if (!cent->ghoul2 || !ci || !cg.snap || cent->currentState.eFlags & EF_DEAD || cent->torsoBolt
+		|| !CG_SaberHolsterSPModel(ci)
+		|| cent->currentState.eType == ET_NPC && (cent->currentState.NPC_class == CLASS_VEHICLE
+			|| cent->currentState.NPC_class == CLASS_REMOTE || cent->currentState.NPC_class == CLASS_SEEKER))
+	{
+		return 0;
+	}
+	if (cent->currentState.weapon != WP_SABER)
+	{
+		if (!CG_SaberHolsterHasSaber(cent, ci))
+		{
+			return 0;
+		}
+		// SP: both at their holsters, the first one only while it is not thrown (or lying somewhere)
+		if (cent->currentState.saberEntityNum && !cent->currentState.saberInFlight
+			&& CG_SaberHolsterSPPlace(cent, ci, 0, &hang[0]))
+		{
+			hanging |= 1;
+		}
+		if (CG_SaberHolsterSPPlace(cent, ci, 1, &hang[1]))
+		{
+			hanging |= 2;
+		}
+	}
+	else if (cg_secondSaberHolsterOwner[cent->currentState.number] == cent->ghoul2
+		&& CG_SaberHolsterSPPlace(cent, ci, 1, &hang[1]))
+	{
+		hanging |= 2; // the second one turned off (CG_SecondSaberToHolster)
+	}
+	return hanging;
+}
+
+// SP Svcmd_SaberAttackCycle_f: two sabers, the second one turned off with the saber style key (saberHolstered 1) -
+// only where it can hang (else it stays in the hand, as before)
+static qboolean CG_SecondSaberWantsHolster(const centity_t* cent, const clientInfo_t* ci)
+{
+	cgSaberHolster_t h;
+
+	return cent->currentState.weapon == WP_SABER && ci->saber[1].model[0] && ci->ghoul2Weapons[1]
+		&& cent->currentState.saberHolstered == 1 && !cent->currentState.saberInFlight
+		&& !cent->currentState.m_iVehicleNum && !(cent->currentState.eFlags & EF_DEAD) && !cent->torsoBolt
+		&& CG_SaberHolsterSPModel(ci) && CG_SaberHolsterSPPlace(cent, ci, 1, &h) ? qtrue : qfalse;
+}
+
+// Its hilt out of the left hand (ghoul2 slot 2, as CG_RiderSecondSaber does) while it hangs at its holster; its
+// blades are not drawn then (CG_Player's saber loop) and grow again when it is turned on
+static void CG_SecondSaberToHolster(centity_t* cent, clientInfo_t* ci)
+{
+	const int num = cent->currentState.number;
+
+	if (!cent->ghoul2 || !ci || num < 0 || num >= MAX_GENTITIES)
+	{
+		return;
+	}
+	if (cg_secondSaberHolsterOwner[num] != cent->ghoul2)
+	{
+		cg_secondSaberHolsterOwner[num] = NULL; // (a new model instance: its weapon models are the weapon code's)
+	}
+	if (cent->currentState.weapon != WP_SABER || !ci->saber[1].model[0] || !ci->ghoul2Weapons[1])
+	{
+		cg_secondSaberHolsterOwner[num] = NULL; // (a weapon change puts the models in itself: CG_CopyG2WeaponInstance)
+		return;
+	}
+	if (CG_SecondSaberWantsHolster(cent, ci))
+	{
+		if (trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2))
+		{
+			trap->G2API_RemoveGhoul2Model(&cent->ghoul2, 2);
+		}
+		BG_SI_SetLength(&ci->saber[1], 0);
+		cg_secondSaberHolsterOwner[num] = cent->ghoul2;
+	}
+	else if (cg_secondSaberHolsterOwner[num])
+	{
+		if (!trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2) && !cent->currentState.m_iVehicleNum)
+		{
+			trap->G2API_CopySpecificGhoul2Model(ci->ghoul2Weapons[1], 0, cent->ghoul2, 2);
+		}
+		cg_secondSaberHolsterOwner[num] = NULL;
+	}
+}
+
+// Draws the sabers that hang at SP's holsters now, on the body as CG_Player draws it (origin: its legs.origin)
+static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const vec3_t origin)
+{
+	cgSaberHolster_t hang[MAX_SABERS];
+	const int hanging = CG_SaberHolsterSPPick(cent, ci, hang);
+
+	if (!hanging)
+	{
+		return;
+	}
+	if (cent->currentState.number != cg.snap->ps.clientNum
+		&& CG_IsMindTricked(cent->currentState.trickedentindex, cent->currentState.trickedentindex2,
+			cent->currentState.trickedentindex3, cent->currentState.trickedentindex4, cg.predictedPlayerState.clientNum))
+	{
+		return; // as the holstered guns: nothing on someone who mind-tricked us
+	}
+	for (int i = 0; i < MAX_SABERS; i++)
+	{
+		const cgSaberHolster_t* h = &hang[i];
+		int tag = h->tag;
+		vec3_t extra = { 0.0f, 0.0f, 0.0f };
+		vec3_t g2_angles = { 0.0f, 0.0f, 0.0f };
+		vec3_t rot[3] = { { 0.0f } };
+		vec3_t axis0;
+		mdxaBone_t bolt;
+		refEntity_t ent;
+		void* g2 = NULL;
+
+		if (!(hanging & 1 << i))
+		{
+			continue;
+		}
+		g2 = CG_G2HolsterWeaponInstance(cent, WP_SABER, i ? qtrue : qfalse);
+		if (!g2)
+		{
+			continue;
+		}
+		if (h->hipSide)
+		{
+			// SP: on the side of a hip 5 down (the tag puts the hilt across the belt); a gun on that hip: at its
+			// front, out of the leg - 2 away from the body, 2 forward, 6 down
+			VectorSet(extra, 0.0f, 0.0f, -5.0f);
+			if (cg_saberHolsterGunHips[cent->currentState.number] & h->hipSide)
+			{
+				const int front = h->hipSide == 2 ? SHT_HIP_FL : SHT_HIP_FR;
+				if (ci->bolt_saberHolster[front] != -1)
+				{
+					VectorSet(extra, h->hipSide == 1 ? -2.0f : 2.0f, -2.0f, -6.0f);
+					tag = front;
+				}
+			}
+		}
+		else
+		{
+			VectorCopy(h->offset, extra); // SP: the offset given with the angles (G2API_SetBoneAnglesOffset)
+		}
+		memset(&bolt, 0, sizeof bolt);
+		// the tag as the renderer has it (SP's G2API_GetBoltMatrix): MP's G2API_GetBoltMatrix turns its answer a
+		// quarter about z for old game code, _NoRecNoRot does not
+		if (!trap->G2API_GetBoltMatrix_NoRecNoRot(cent->ghoul2, 0, ci->bolt_saberHolster[tag], &bolt, cent->turAngles,
+			origin, cg.time, cgs.game_models, cent->modelScale))
+		{
+			continue;
+		}
+		// SP's matrix of the hilt's root bone: G2_Generate_Matrix with POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z takes the
+		// angles as PITCH, ROLL, YAW (Create_Matrix: AnglesToAxis's axes are its columns); the offset (or the hip's
+		// extra) is its translation. The hilt's model axes are the tag's matrix times them.
+		VectorSet(g2_angles, h->angles[PITCH], h->angles[ROLL], h->angles[YAW]);
+		AnglesToAxis(g2_angles, rot);
+		memset(&ent, 0, sizeof ent);
+		for (int c = 0; c < 3; c++)
+		{
+			for (int r = 0; r < 3; r++)
+			{
+				ent.axis[c][r] = bolt.matrix[r][0] * rot[c][0] + bolt.matrix[r][1] * rot[c][1] + bolt.matrix[r][2] * rot[c][2];
+			}
+		}
+		// The renderer draws a ghoul2 model of its own a quarter turn about its Z (the root matrix of its bones,
+		// tr_ghoul2.cpp identityMatrix: X to Y); SP's holster model hangs on the body's tag without that turn. Turned
+		// back here, or a hilt that is not round (Dooku's curve, the emitters, the switches) faces another way.
+		VectorCopy(ent.axis[0], axis0);
+		VectorScale(ent.axis[1], -1.0f, ent.axis[0]);
+		VectorCopy(axis0, ent.axis[1]);
+		for (int r = 0; r < 3; r++)
+		{
+			ent.origin[r] = bolt.matrix[r][0] * extra[0] + bolt.matrix[r][1] * extra[1] + bolt.matrix[r][2] * extra[2]
+				+ bolt.matrix[r][3];
+		}
+		VectorCopy(ent.origin, ent.oldorigin);
+		// lit like the body it hangs on, with its shadow settings (as the holstered guns)
+		VectorCopy(origin, ent.lightingOrigin);
+		ent.renderfx = (cent->bodyShadowRenderfx & (RF_THIRD_PERSON | RF_SHADOW_PLANE | RF_SHADOW_ONLY)) | RF_LIGHTING_ORIGIN;
+		ent.shadowPlane = cent->bodyShadowPlane;
+		if (cent->modelScale[0] && (cent->modelScale[0] != 1.0f || cent->modelScale[1] != 1.0f
+			|| cent->modelScale[2] != 1.0f))
+		{
+			ent.nonNormalizedAxes = qtrue; // the body's scale is in the tag's matrix
+		}
+		ent.ghoul2 = g2;
+		if (cent->currentState.powerups & 1 << PW_CLOAKED)
+		{
+			ent.customShader = cgs.media.cloakedShader;
+		}
+		trap->R_AddRefEntityToScene(&ent);
+	}
+}
+
 static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 {
 	//renders holstered weapons on players.
@@ -21635,6 +22142,7 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 	int weap_inv = 0;
 	int weap_inv2 = 0; // weapons 32-63 (STAT_WEAPONS2)
 #define CG_HOLSTER_HAS(w) ((w) < 32 ? (weap_inv & 1 << ((w) & 31)) != 0 : (weap_inv2 & 1 << ((w) & 31)) != 0)
+	cg_saberHolsterGunHips[cent->currentState.number] = 0; // SP's saber holsters: set again below while guns hang on the hips
 
 	if (cg.snap && cg.snap->ps.clientNum == cent->currentState.number)
 	{
@@ -21684,6 +22192,7 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 	{
 		int left_hip_in_use = 0;
 		int right_hip_in_use = 0;
+		qboolean blaster_hip_drawn = qfalse; // the blaster style's pistol hangs on the left hip (SP's saber holsters)
 		// SS_BLASTER (Jace 2026-10-31): someone who can use the blaster saber style (Kyle Katarn's model, single one-blade
 		// saber that does not forbid it) carries one bryar pistol - the style's, on the left hip or in his left hand -
 		// so his inventory bryar pistol is not shown on the right hip as well
@@ -21695,7 +22204,7 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 			&& !(ci->saber[0].stylesForbidden & 1 << SS_BLASTER) ? qtrue : qfalse;
 		//this player can have holstered weapons
 		//sabers
-		if (CG_HOLSTER_HAS(WP_SABER))
+		if (CG_HOLSTER_HAS(WP_SABER) && !CG_SaberHolsterSPModel(ci)) // a model with SP's holster tags: CG_SaberHolstersSP
 		{
 			//have saber in inventory
 			if (cent->currentState.weapon != WP_SABER)
@@ -21842,6 +22351,20 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 					trap->G2API_RemoveGhoul2Model(&cent->ghoul2, G2MODEL_SABER2_HOLSTERED);
 				}
 				ci->saber2_holstered = qfalse;
+			}
+		}
+
+		{
+			// SP's saber holsters (CG_SaberHolstersSP): a saber on the back keeps the guns off it (SP cg_holster.cpp)
+			cgSaberHolster_t hang[MAX_SABERS];
+			const int hanging = CG_SaberHolsterSPPick(cent, ci, hang);
+
+			for (int i = 0; i < MAX_SABERS; i++)
+			{
+				if (hanging & 1 << i && hang[i].back)
+				{
+					back_in_use = qtrue;
+				}
 			}
 		}
 
@@ -22400,6 +22923,7 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 				&& cent->currentState.saberHolstered != 2) // SS_BLASTER (Jace 2026-10-29): saber off = on the hip
 				&& cent->currentState.weapon != WP_BRYAR_PISTOL) // (2026-10-31) the bryar in his hand is this one, as SP
 			{
+				blaster_hip_drawn = qtrue;
 				if (ci->holster_blaster2 != -1)
 				{
 					if (ci->blaster2_holstered != SABERBLASTER_HIP_HOLSTERED)
@@ -22417,7 +22941,8 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 				}
 				else
 				{
-					CG_HolsteredWeaponRender(cent, ci, HLR_PISTOL_L, WP_BRYAR_PISTOL);
+					// SP (cg_holster.cpp): at the bryar pistol's place, cg_blasterHipPullIn closer to the body
+					CG_HolsteredWeaponRenderPull(cent, ci, HLR_BRYARPISTOL_L, WP_BRYAR_PISTOL, cg_blasterHipPullIn.value);
 				}
 			}
 			else if (ci->holster_blaster2 != -1 && ci->blaster2_holstered == SABERBLASTER_HIP_HOLSTERED)
@@ -23005,6 +23530,10 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 		* End Left Hip Holster code
 		*============================
 		*/
+
+		// SP's saber holsters: the hips with a gun now (CG_SaberHolstersSP moves a saber on the side of one to its front)
+		cg_saberHolsterGunHips[cent->currentState.number] = (right_hip_in_use ? 1 : 0)
+			| (left_hip_in_use && (left_hip_in_use != SABERBLASTER_HIP_HOLSTERED || blaster_hip_drawn) ? 2 : 0);
 
 		//at most 2 holstered guns: a gun on the back only while a hip is free
 		if (right_hip_in_use && left_hip_in_use)
@@ -26032,6 +26561,7 @@ void CG_Player(centity_t* cent)
 	CG_ScepterUpdate(cent, ci); // Ragnos' scepter in the left hand (EF2_SCEPTER, 2026-10-23)
 	CG_HandModelUpdate(cent, ci); // a script's model in an NPC's hand (SET_ADDLHANDBOLT_MODEL, 2026-11-19)
 	CG_RiderSecondSaber(cent, ci); // as SP: no second saber on a vehicle (2026-12-14)
+	CG_SecondSaberToHolster(cent, ci); // as SP: the second saber turned off hangs at its holster (2026-12-15)
 
 	if (cent->saberWasInFlight && g2_has_weapon && cent->ghoul2weapon == CG_G2WeaponInstance(cent, WP_SABER))
 	{
@@ -26383,6 +26913,7 @@ void CG_Player(centity_t* cent)
 	got_l_hand_matrix = qtrue;
 
 	CG_MapBreathPuffs(cent, ci); // (an SP map's cold breath / bubbles, as SP)
+	CG_SaberHolstersSP(cent, ci, legs.origin); // SP's saber holsters, on the body as it is drawn (2026-12-15)
 
 	//Restrict True View Model changes to the player and do the True View camera view work.
 	if (cent->currentState.number == cg.snap->ps.clientNum && cg_truebobbing.integer)
@@ -27935,6 +28466,10 @@ stillDoSaber:
 			if (l > 0 && cent->currentState.m_iVehicleNum)
 			{
 				break; // (2026-12-14) as SP: a rider has no second saber (CG_RiderSecondSaber)
+			}
+			if (l > 0 && cent->ghoul2 && cg_secondSaberHolsterOwner[cent->currentState.number] == cent->ghoul2)
+			{
+				break; // (2026-12-15) as SP: the second saber turned off hangs at its holster (CG_SecondSaberToHolster)
 			}
 
 			if (cent->currentState.eFlags2 & EF2_HELD_BY_MONSTER)
