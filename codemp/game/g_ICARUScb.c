@@ -4149,6 +4149,45 @@ static int G_ScriptAnimForActor(const int entID, const int anim)
 	return jk2AnimAlias[anim] - 1;
 }
 
+// A JKA map's cutscene anims (2026-12-15, as SP): SP plays a JKA map's plain BOTH_CIN_N from the map's own cutscene GLA
+// (models/players/_humanoid_<map>, code/game/NPC_stats.cpp G_CinematicGLAHandles); MP has only the master, whose plain
+// BOTH_CIN_N are MD's own cutscene clips. The master has the maps' clips as BOTH_CIN_N_<MAP> (anims_variants.h).
+static int G_MapCinematicAnim(const int entID, const int anim, const char* animName)
+{
+	const gentity_t* ent = &g_entities[entID];
+	const char* p;
+	char suffix[MAX_QPATH];
+	int mapAnim;
+
+	if (anim < 0 || !ent->client || ent->localAnimIndex != 0 || !animName || Q_stricmpn(animName, "BOTH_CIN_", 9)
+		|| !animName[9])
+	{
+		return anim;
+	}
+	for (p = animName + 9; *p; p++)
+	{
+		if (*p < '0' || *p > '9')
+		{
+			return anim; // only the plain BOTH_CIN_N
+		}
+	}
+	if (!Q_stricmp(level.sjemapname, "t1_surprise"))
+	{
+		Q_strncpyz(suffix, "T1_SURPISE", sizeof suffix); // the master's spelling
+	}
+	else if (!Q_stricmp(level.sjemapname, "academy4"))
+	{
+		Q_strncpyz(suffix, "ACADEMY6", sizeof suffix); // _humanoid_academy4.gla is academy6's (all but its name)
+	}
+	else
+	{
+		Q_strncpyz(suffix, level.sjemapname, sizeof suffix);
+		Q_strupr(suffix);
+	}
+	mapAnim = GetIDForString(animTable, va("%s_%s", animName, suffix));
+	return mapAnim >= 0 && BG_HasAnimation(ent->localAnimIndex, mapAnim) ? mapAnim : anim;
+}
+
 /*
 ============
 SetUpperAnim
@@ -4196,6 +4235,7 @@ static qboolean Q3_SetAnimUpper(const int entID, const char* anim_name)
 	}
 	if (entID >= 0 && entID < MAX_GENTITIES)
 	{
+		animID = G_MapCinematicAnim(entID, animID, anim_name); // (a JKA map's cutscene anim: above)
 		animID = G_ScriptAnimForActor(entID, animID); // (a JK2 actor's stand-in name: above)
 	}
 
@@ -4236,6 +4276,7 @@ static qboolean Q3_SetAnimLower(const int entID, const char* anim_name)
 	}
 	if (entID >= 0 && entID < MAX_GENTITIES)
 	{
+		animID = G_MapCinematicAnim(entID, animID, anim_name); // (a JKA map's cutscene anim: above)
 		animID = G_ScriptAnimForActor(entID, animID); // (a JK2 actor's stand-in name: above)
 	}
 
