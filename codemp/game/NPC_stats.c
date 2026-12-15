@@ -2484,6 +2484,16 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				{
 					continue;
 				}
+				if (!Q_stricmp(value, "WP_SCEPTER"))
+				{
+					// SP's Ragnos scepter (2026-12-15, SP -> MP item 6): no MP weapon. EF2_SCEPTER puts it in her left
+					// hand (ai_main.c G_ScepterNPCSetup); her saber stays the weapon in her hand
+					if (npc->NPC)
+					{
+						npc->client->ps.eFlags2 |= EF2_SCEPTER;
+					}
+					continue;
+				}
 				//FIXME: need to precache the weapon, too?  (in above func)
 				weap = GetIDForString(WPTable, value);
 

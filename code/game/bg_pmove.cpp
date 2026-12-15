@@ -5469,6 +5469,7 @@ static int PM_GetLandingAnim()
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -23946,6 +23947,14 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		}
 	}
 
+	// ANAKIN (2026-12-15): his old yellow kata is his Desann-style special (SP's Desann special is LS_A3_SPECIAL; MP's
+	// LS_A5_SPECIAL gets it too)
+	if (flags.isAnakin && new_move == LS_A3_SPECIAL && pm->ps->saberAnimLevel == SS_DESANN
+		&& PM_HasAnimation(pm->gent, BOTH_A4_SPECIAL_ANI))
+	{
+		return BOTH_A4_SPECIAL_ANI;
+	}
+
 	// YODA OVERRIDES
 	if (flags.isYoda)
 	{
@@ -36531,6 +36540,7 @@ static qboolean PM_SaberInFullDamageMove(const playerState_t* ps)
 			break;
 
 		case BOTH_A2_SPECIAL_ANI:
+		case BOTH_A4_SPECIAL_ANI:
 			if (torso_anim_point >= 0.10f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 

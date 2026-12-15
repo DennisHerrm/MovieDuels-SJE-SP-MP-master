@@ -2620,6 +2620,22 @@ static void CG_DrawWeaponCloneCommando(const int x, const int y)
 		CG_DrawPic(x + 30, y + 35, 20, 20, cgs.media.weapontype_clonecommando);
 	}
 }
+static void CG_DrawWeaponWrist(const int x, const int y)
+{
+	// SP's wrist blaster (2026-12-15): where the clone commando's icon goes
+	if (g_SerenityJediEngineHudMode.integer == 2) //movie duels right vert
+	{
+		CG_DrawPic(x + 36, y + 20, 20, 20, cgs.media.weapontype_wrist);
+	}
+	else if (g_SerenityJediEngineHudMode.integer == 3) //movie duels right hoz
+	{
+		CG_DrawPic(x + 21, y + 38, 20, 20, cgs.media.weapontype_wrist);
+	}
+	else
+	{
+		CG_DrawPic(x + 30, y + 35, 20, 20, cgs.media.weapontype_wrist);
+	}
+}
 static void CG_DrawWeaponZ6RotaryCannon(const int x, const int y)
 {
 	if (g_SerenityJediEngineHudMode.integer == 0) //movie duels right
@@ -2873,6 +2889,10 @@ static void CG_DrawMDWeaponIcon(const centity_t* cent)
 	else if (cent->currentState.weapon == WP_CLONECOMMANDO)
 	{
 		CG_DrawWeaponCloneCommando(SCREEN_WIDTH - 80, SCREEN_HEIGHT - 80);
+	}
+	else if (cent->currentState.weapon == WP_WRIST_BLASTER)
+	{
+		CG_DrawWeaponWrist(SCREEN_WIDTH - 80, SCREEN_HEIGHT - 80);
 	}
 	else if (cent->currentState.weapon == WP_Z6_ROTARY_CANNON)
 	{
@@ -5144,6 +5164,24 @@ static void CG_DrawCusweapontype(const centity_t* cent, const menuDef_t* menu_hu
 	else if (cent->currentState.weapon == WP_CLONECOMMANDO)
 	{
 		focus_item = Menu_FindItemByName(menu_hud, "weapontype_clonecommando");
+
+		if (focus_item)
+		{
+			trap->R_SetColor(colorTable[CT_WHITE]);
+
+			CG_DrawPic(
+				focus_item->window.rect.x + 5,
+				focus_item->window.rect.y + 5,
+				focus_item->window.rect.w,
+				focus_item->window.rect.h,
+				focus_item->window.background
+			);
+		}
+	}
+	else if (cent->currentState.weapon == WP_WRIST_BLASTER)
+	{
+		// SP's wrist blaster (2026-12-15): SP's hud.menu item
+		focus_item = Menu_FindItemByName(menu_hud, "weapontype_wrist");
 
 		if (focus_item)
 		{

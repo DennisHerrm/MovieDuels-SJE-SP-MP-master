@@ -269,6 +269,7 @@ int BG_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 	case BOTH_A1_SPECIAL_YODA: return BOTH_A1_SPECIAL;
 		// Anakin
 	case BOTH_A2_SPECIAL_ANI: return BOTH_A2_SPECIAL;
+	case BOTH_A4_SPECIAL_ANI: return BOTH_A5_SPECIAL; // (2026-12-15) Anakin's Desann-style special (MP's Desann special)
 		// Mace Windu (his kata stands in for the single-saber smashdown)
 	case BOTH_STABDOWN_WINDU: return BOTH_SMASHDOWN_SINGLE;
 		// Galen

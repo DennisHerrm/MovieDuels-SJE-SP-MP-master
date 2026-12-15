@@ -64,6 +64,7 @@ typedef enum
 	WP_NOGHRI_STICK,     // the noghri stick (from SJE): poison dart + gas cloud, alt fire swings the stick
 	WP_TUSKEN_RIFLE,     // the tusken rifle (from SJE SP): the primary fire swings the butt, the alt fire shoots
 	WP_TUSKEN_STAFF,     // the tusken staff (gaffi stick, from SJE SP): swings only, the alt fire is the lunge
+	WP_WRIST_BLASTER,    // SP's wrist blaster (2026-12-15): Boba, Jango, the mandalorians; the clone commando's bolt
 	//end of new guns
 
 	WP_BRYAR_OLD,        // Only BCLASS_SBD can select this from WP_MELEE and back to WP_MELEE if cycling weapons

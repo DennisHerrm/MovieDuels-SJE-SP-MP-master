@@ -6378,7 +6378,8 @@ spawn_done:
 	// MovieDuels (port of SJE MP): except the classes that have no melee at all (SP NPC files: R2 only the stun; R5,
 	// gonk and protocol nothing)
 	if ((!wDisable || !(WP_MASK_HAS(wDisable, WP_MELEE))) &&
-		!(level.gametype != GT_SIEGE && ent->s.eType != ET_NPC && BG_ClassHasNoFists(client->pers.botclass)))
+		!(level.gametype != GT_SIEGE && ent->s.eType != ET_NPC && BG_ClassHasNoFists(client->pers.botclass))
+		&& (com_freeMelee.integer == 1 || ent->s.eType == ET_NPC)) // (2026-12-15) SP's switch: 0 = no free fists
 	{
 		BG_GiveWeapon(client->ps.stats, WP_MELEE);
 	}
@@ -6633,6 +6634,7 @@ spawn_done:
 					break;
 				case BCLASS_BOBAFETT:
 					BG_GiveWeapon(client->ps.stats, WP_MELEE);
+					BG_GiveWeapon(client->ps.stats, WP_WRIST_BLASTER); // SP's wrist blaster, as SP's Boba (2026-12-15)
 					BG_GiveWeapon(client->ps.stats, WP_BLASTER);
 					client->skillLevel[SK_ACROBATICS] = FORCE_LEVEL_3;
 					client->skillLevel[SK_BLASTER] = FORCE_LEVEL_3;
@@ -6651,6 +6653,7 @@ spawn_done:
 					break;
 				case BCLASS_JANGO_NOJP:
 					BG_GiveWeapon(client->ps.stats, WP_MELEE);
+					BG_GiveWeapon(client->ps.stats, WP_WRIST_BLASTER); // SP's wrist blaster, as SP's Jango (2026-12-15)
 					BG_GiveWeapon(client->ps.stats, WP_CLONERIFLE);
 					client->skillLevel[SK_ACROBATICS] = FORCE_LEVEL_3;
 					client->skillLevel[SK_BLASTER] = FORCE_LEVEL_3;
@@ -6966,6 +6969,7 @@ spawn_done:
 					break;
 				case BCLASS_MANDOLORIAN: //boba fett
 					BG_GiveWeapon(client->ps.stats, WP_MELEE);
+					BG_GiveWeapon(client->ps.stats, WP_WRIST_BLASTER); // SP's wrist blaster (2026-12-15)
 					client->skillLevel[SK_ACROBATICS] = FORCE_LEVEL_3;
 					BG_GiveWeapon(client->ps.stats, WP_BLASTER);
 					client->skillLevel[SK_BLASTER] = FORCE_LEVEL_3;
@@ -6978,6 +6982,7 @@ spawn_done:
 					break;
 				case BCLASS_MANDOLORIAN1:
 					BG_GiveWeapon(client->ps.stats, WP_MELEE);
+					BG_GiveWeapon(client->ps.stats, WP_WRIST_BLASTER); // SP's wrist blaster (2026-12-15)
 					client->skillLevel[SK_ACROBATICS] = FORCE_LEVEL_3;
 					BG_GiveWeapon(client->ps.stats, WP_BATTLEDROID);
 					client->skillLevel[SK_BLASTER] = FORCE_LEVEL_3;
@@ -6995,6 +7000,7 @@ spawn_done:
 					break;
 				case BCLASS_MANDOLORIAN2:
 					BG_GiveWeapon(client->ps.stats, WP_MELEE);
+					BG_GiveWeapon(client->ps.stats, WP_WRIST_BLASTER); // SP's wrist blaster (2026-12-15)
 					client->skillLevel[SK_ACROBATICS] = FORCE_LEVEL_3;
 					BG_GiveWeapon(client->ps.stats, WP_JANGO);
 					client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
@@ -7285,6 +7291,24 @@ spawn_done:
 			}
 		}
 
+		if (!com_freeMelee.integer && ent->s.eType != ET_NPC && BG_HasWeapon(client->ps.stats, WP_MELEE))
+		{
+			// (2026-12-15) SP's switch com_freeMelee 0: no free fists. The class loadouts above give them as well;
+			// a class whose only weapon is melee keeps it (there the fists are its weapon, not a free extra)
+			int freeMeleeOther = WP_NONE + 1;
+			for (; freeMeleeOther < WP_NUM_OWNABLE_WEAPONS; freeMeleeOther++)
+			{
+				if (freeMeleeOther != WP_MELEE && BG_HasWeapon(client->ps.stats, freeMeleeOther))
+				{
+					break;
+				}
+			}
+			if (freeMeleeOther < WP_NUM_OWNABLE_WEAPONS)
+			{
+				BG_TakeWeapon(client->ps.stats, WP_MELEE);
+			}
+		}
+
 		if (BG_HasWeapon(client->ps.stats, WP_SABER))
 		{
 			//sabers auto selected if we have them.
@@ -7295,9 +7319,10 @@ spawn_done:
 			int i1 = 0;
 			for (i1 = LAST_SELECTABLE_WEAPON; i1 > WP_NONE; i1--)
 			{
-				if (BG_HasWeapon(client->ps.stats, i1))
+				if (BG_HasWeapon(client->ps.stats, i1) && i1 != WP_WRIST_BLASTER)
 				{
-					//have this one, equip it.
+					//have this one, equip it. (Not SP's wrist blaster, 2026-12-15: it has a higher number than the
+					//class's guns, but SP's figures never spawn with it in hand)
 					client->ps.weapon = i1;
 					break;
 				}
@@ -7305,7 +7330,7 @@ spawn_done:
 			if (i1 == WP_NONE)
 			{
 				// MovieDuels (port of SJE MP): a class without any weapon (R5, gonk, protocol droid): hold nothing
-				client->ps.weapon = WP_NONE;
+				client->ps.weapon = BG_HasWeapon(client->ps.stats, WP_WRIST_BLASTER) ? WP_WRIST_BLASTER : WP_NONE;
 			}
 		}
 	}

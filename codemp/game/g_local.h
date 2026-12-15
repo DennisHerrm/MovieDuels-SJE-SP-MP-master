@@ -1648,6 +1648,9 @@ void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int 
 // Ragnos' scepter for the Possessed Tavion bot (ai_main.c): EF2_SCEPTER and her attack timers, at each spawn
 void G_ScepterSpawnCheck(gentity_t* ent);
 void G_ScepterShutdown(void); // G_ShutdownGame: frees the scepter model
+// the same scepter for NPCs whose file lists SP's WP_SCEPTER (2026-12-15): NPC_Begin, and AI_Jedi.c's beam and slam
+void G_ScepterNPCSetup(gentity_t* ent);
+qboolean G_ScepterBolt(gentity_t* self, int time, qboolean tip, vec3_t org, vec3_t dir);
 gentity_t* G_PickTarget(char* targetname);
 void GlobalUse(gentity_t* self, gentity_t* other, gentity_t* activator);
 void G_UseTargets2(gentity_t* ent, gentity_t* activator, const char* string);
@@ -1674,6 +1677,7 @@ void G_FreeEntity(gentity_t* ed);
 qboolean G_EntitiesFree(void);
 
 qboolean G_ActivateBehavior(gentity_t* self, int bset);
+const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ file of a script name, as SP (2026-12-15)
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)
 qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker); // g_ICARUScb.c: no hurt (2026-12-12)

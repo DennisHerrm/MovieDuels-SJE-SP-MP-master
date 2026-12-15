@@ -4698,6 +4698,7 @@ void clear_registered_items(void)
 	RegisterItem(BG_FindItemForWeapon(WP_NOGHRI_STICK));
 	RegisterItem(BG_FindItemForWeapon(WP_TUSKEN_RIFLE));
 	RegisterItem(BG_FindItemForWeapon(WP_TUSKEN_STAFF));
+	RegisterItem(BG_FindItemForWeapon(WP_WRIST_BLASTER)); // SP's wrist blaster (2026-12-15)
 
 	if (level.gametype == GT_SIEGE)
 	{//kind of cheesy, maybe check if siege class with disp's is gonna be on this map too

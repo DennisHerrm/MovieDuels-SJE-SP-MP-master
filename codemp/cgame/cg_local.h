@@ -364,6 +364,8 @@ typedef struct clientInfo_s {
 	//offset bolts
 	qhandle_t	bolt_rfemurYZ;  //right hip used for the holster offsetting method
 	qhandle_t	bolt_lfemurYZ;	//left hip used for the holster offsetting method
+	qhandle_t	bolt_saberHolster[SABER_HOLSTER_TAG_COUNT]; // SP's saber holster tags (*hip_l, *back...; CG_SaberHolstersSP), -1 = none
+	qboolean	saberHolsterTags; // the model has them: SP's saber holsters, not holster.cfg's
 
 	holster_t	holsterData[MAX_HOLSTER];
 
@@ -1805,6 +1807,7 @@ typedef struct cgMedia_s {
 	qhandle_t weapontype_rebelblaster;
 	qhandle_t weapontype_clonerifle;
 	qhandle_t weapontype_clonecommando;
+	qhandle_t weapontype_wrist; // SP's wrist blaster (2026-12-15)
 	qhandle_t weapontype_z6rotarycannon;
 	qhandle_t weapontype_rebelrifle;
 	qhandle_t weapontype_rey;
@@ -1848,6 +1851,7 @@ typedef struct cgEffects_s {
 
 	// Clone
 	fxHandle_t	cloneShotEffect;
+	fxHandle_t	wristShotEffect; // SP's wrist blaster bolt (2026-12-15)
 	fxHandle_t	clonePowerupShotEffect;
 	fxHandle_t	cloneOverchargeEffect;
 	fxHandle_t	cloneWallImpactEffect;
@@ -2612,6 +2616,7 @@ void FX_EwebWeaponHitWall(vec3_t origin, vec3_t normal);
 void FX_EwebWeaponHitPlayer(vec3_t origin, vec3_t normal, qboolean humanoid);
 
 void FX_CloneProjectileThink(centity_t* cent, const struct weaponInfo_s* weapon);
+void FX_WristProjectileThink(centity_t* cent, const struct weaponInfo_s* weapon);
 void FX_CloneAltProjectileThink(centity_t* cent, const struct weaponInfo_s* weapon);
 void FX_CloneAltFireThink(centity_t* cent, const struct weaponInfo_s* weapon);
 void FX_CloneAltHitWall(vec3_t origin, vec3_t normal, int power);

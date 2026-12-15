@@ -1947,17 +1947,37 @@ static int PM_SaberLockResultAnim(playerState_t* duelist, const qboolean super_b
 
 extern vmCvar_t g_allowSuperSaberLockBreaks; // g_xcvar.h / cg_xcvar.h (SP g_allowSuperSaberLockBreaks, DH 2026-11-11)
 
-static void PM_SaberLockBreak(playerState_t* genemy, const saberLockResult_t result, const int strength)
+#ifdef _GAME
+extern qboolean G_SaberLockBossResistsSuperBreak(int loser_num); // g_combat.c (2026-12-14)
+extern qboolean G_SaberLockHandChop(int winner_num, int loser_num, int victory_strength, qboolean single_vs_single);
+#endif
+
+static void PM_SaberLockBreak(playerState_t* genemy, const saberLockResult_t result, const int frame_strength)
 {
+	// (2026-12-14) SP passes the winner's G_SaberLockStrength as the victory strength (bg_pmove.cpp PM_SaberLocked). MP
+	// passed its frame step (1 up to the saber offense level, bots 1), so "strength > 3" never came true: no super break,
+	// no hand chop. A win by pushing now takes SP's strength (PM_SaberLockPushStrength, the same on server and client); a
+	// win without a push (the blaster lock shot passes 0) keeps 0.
+	const int strength = result == LOCK_VICTORY && frame_strength > 0 ? PM_SaberLockPushStrength(pm->ps) : frame_strength;
 	// SP PM_SaberLockBreak (g_allowSuperSaberLockBreaks 1): a win with strength above 3 may be a super break. Was
 	// "strength + pm->cmd.buttons & BUTTON_ATTACK", which is (strength + buttons) & BUTTON_ATTACK
-	const qboolean super_break = g_allowSuperSaberLockBreaks.integer && result == LOCK_VICTORY && strength > 3
+	qboolean super_break = g_allowSuperSaberLockBreaks.integer && result == LOCK_VICTORY && strength > 3
 		&& PM_irand_timesync(0, 10) < strength ? qtrue : qfalse;
+#ifdef _GAME
+	if (super_break && G_SaberLockBossResistsSuperBreak(genemy->clientNum))
+	{	// (2026-12-14) SP: against a boss, sub-boss, shadowtrooper or jedi master NPC 4 super breaks in 5 are normal
+		// breaks (server only - a client does not know NPC flags; its predicted win anim is corrected by the server)
+		super_break = qfalse;
+	}
+#endif
 
 	pm->ps->userInt3 &= ~(1 << FLAG_SABERLOCK_ATTACKER);
 	genemy->userInt3 &= ~(1 << FLAG_SABERLOCK_ATTACKER);
 
 	int win_anim = PM_SaberLockWinAnim(result, super_break);
+#ifdef _GAME
+	const qboolean single_vs_single = win_anim != -1 ? qtrue : qfalse; // (2026-12-14) SP: the hand chop is single vs. single only
+#endif
 	int loseAnim = PM_SaberLockLoseAnim(genemy, result, super_break);
 
 	if (win_anim != -1)
@@ -1977,7 +1997,35 @@ static void PM_SaberLockBreak(playerState_t* genemy, const saberLockResult_t res
 	{//someone lost the lock, so punish them by knocking them down
 		if (!super_break)
 		{//if we're not in a superbreak, force the loser to mishap.
-			pm->checkDuelLoss = genemy->clientNum + 1;
+#ifdef _GAME
+			// (2026-12-14) SP PM_SaberLockBreak: a strong normal win may cut off the loser's sword hand instead of
+			// disarming him (G_SaberLockHandChop); the winner then swings through with SP's chop anim
+			if (G_SaberLockHandChop(pm->ps->clientNum, genemy->clientNum, strength, single_vs_single))
+			{
+				int chop_anim = win_anim;
+				int chop_move = pm->ps->saberMove;
+
+				if (win_anim == BOTH_A3_T__B_)
+				{
+					chop_anim = BOTH_D1_TL___;
+					chop_move = LS_D1_TL;
+				}
+				else if (win_anim == BOTH_CCWCIRCLEBREAK)
+				{
+					chop_anim = BOTH_A1_BR_TL;
+					chop_move = LS_A_BR2TL;
+				}
+				PM_SetAnim(SETANIM_BOTH, chop_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				pm->ps->weaponTime = pm->ps->torsoTimer + 500;
+				pm->ps->saberMove = chop_move;
+				pm->ps->saberBlocked = BLOCKED_NONE;
+				pm->ps->weaponstate = WEAPON_FIRING;
+			}
+			else
+#endif
+			{
+				pm->checkDuelLoss = genemy->clientNum + 1;
+			}
 		}
 	}
 	else
@@ -5836,6 +5884,34 @@ static int PM_StyleStaffPutawayAnim(void)
 	return BOTH_S7_S1;
 }
 
+// SP PM_SetSaberMove (g_SerenityJediEngineMode 0, its default): a saber holstered on the back is drawn over the
+// shoulder, BOTH_S1_S7 or the character's own (DH 2026-12-15)
+static int PM_StyleBackDrawAnim(void)
+{
+	if (PM_SaberStyleActive())
+	{
+		const animFlags_t flags = PM_SaberStyleFlags();
+
+		if (flags.isGalenMarek && PM_SaberStyleHasAnim(BOTH_S1_S7_GALEN))
+		{
+			return BOTH_S1_S7_GALEN;
+		}
+		if (flags.isCalKestis && PM_SaberStyleHasAnim(BOTH_S1_S7_CAL))
+		{
+			return BOTH_S1_S7_CAL;
+		}
+		if (flags.isGrievous && PM_SaberStyleHasAnim(BOTH_S1_S7_GRIEV))
+		{
+			return BOTH_S1_S7_GRIEV;
+		}
+		if (flags.isMaul && PM_SaberStyleHasAnim(BOTH_S1_S7_MAUL))
+		{
+			return BOTH_S1_S7_MAUL;
+		}
+	}
+	return BOTH_S1_S7;
+}
+
 // SP PM_ApplySaberAnimOverride: the character's own version of a saber move's anim (attacks, transitions, returns,
 // parries, kicks...), plus SP's character katas (SP plays them as their own saber moves - LS_A1_SPECIAL_YODA,
 // LS_A2_SPECIAL_ANAKIN, LS_DUAL_SPIN_PROTECT_GRIEVOUS - with the same move data as the moves they replace, so here
@@ -5859,6 +5935,10 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 	else if (new_move == LS_A2_SPECIAL && flags.isAnakin)
 	{
 		styled = BOTH_A2_SPECIAL_ANI;
+	}
+	else if (new_move == LS_A5_SPECIAL && flags.isAnakin && PM_SaberStyleHasAnim(BOTH_A4_SPECIAL_ANI))
+	{
+		styled = BOTH_A4_SPECIAL_ANI; // (2026-12-15) his old yellow kata is his Desann-style special, as SP
 	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{
@@ -8015,6 +8095,11 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			anim = BOTH_STAND1TO2; // SS_BLASTER: draw anim placeholder
 		}
+		else if (saber1 && saber2 && BG_SaberHolsterOnLeftHip(saber1) && BG_SaberHolsterOnHip(saber2)
+			&& !(saber1->stylesForbidden & 1 << SS_DUAL) && !(saber2->stylesForbidden & 1 << SS_DUAL))
+		{
+			anim = PM_StyleDualDrawAnim(); // SP: two sabers on the hips are drawn together (BOTH_S1_S6), 2026-12-15
+		}
 		else if (saber1
 			&& saber1->drawAnim != -1)
 		{
@@ -8024,6 +8109,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			&& saber2->drawAnim != -1)
 		{
 			anim = saber2->drawAnim;
+		}
+		else if (saber1 && BG_SaberHolsterOnBack(saber1))
+		{
+			anim = PM_StyleBackDrawAnim(); // SP: holstered on the back, drawn over the shoulder (2026-12-15)
 		}
 		else if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{

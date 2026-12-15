@@ -12477,8 +12477,8 @@ static void PM_CrashLandEffect(void)
 		case MATERIAL_GRAVEL:
 			effectID = EFFECT_LANDING_GRAVEL;
 			break;
-		case MATERIAL_LAVA:
-			effectID = EFFECT_LANDING_SAND;
+		case MATERIAL_LAVA: // (2026-12-15) as SP: its lava landing effect is "materials/dirt_large" (was the sand dust)
+			effectID = EFFECT_LANDING_DIRT;
 			break;
 		default:;
 		}
@@ -13695,6 +13695,7 @@ static void PM_GroundTrace(void)
 			// top of him, after the little throw below) would restart both knockdowns over and over.
 			if (trEnt->inuse && trEnt->client && !trEnt->item
 				&& trEnt->s.NPC_class != CLASS_SEEKER && trEnt->s.NPC_class != CLASS_VEHICLE && !G_InDFA(trEnt)
+				&& trEnt->s.NPC_class != CLASS_RANCOR // (2026-12-15) as SP: the Rancor bucks him off (g_active.c)
 				&& !PM_InKnockDown(&trEnt->client->ps))
 			{
 				vec3_t pushdir = { 0 };
@@ -20964,7 +20965,18 @@ static void PM_Weapon(void)
 			const int torsoAnimBefore = pm->ps->torsoAnim;
 
 			PM_SetAnim(SETANIM_TORSO, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			pm->ps->torsoTimer = 1;
+
+			// (2026-12-15) SP (ForceThrow) holds a push / pull anim on the torso for its whole length; an attack ends it.
+			// MP set the timer to 1 here in every frame, so a saber / melee figure dropped into its stance when the hand
+			// extend ended while its legs still played the anim (Anakin's BF2 pull: torso 0.85 s of 2.86 s). Such a
+			// figure now keeps the timer the anim got when it started (the same anim does not restart it); guns go on as
+			// before, into their raise anim at the end of the hand extend.
+			if (!((pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+				&& (pm->ps->weapon == WP_SABER || pm->ps->weapon == WP_MELEE)
+				&& pm->ps->torsoAnim == desiredAnim && PM_ForceAnim(desiredAnim)))
+			{
+				pm->ps->torsoTimer = 1;
+			}
 
 			// SP (ForceThrow): a figure that stands still, not crouched, pushes / pulls with its whole body - its legs
 			// play the anim too, once; a step cuts it (PM_Footsteps: moving overrides a force anim on the legs). MP
@@ -26289,6 +26301,7 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 {
 	if (PM_ComboRootMotion(qfalse))
 	{
+		// (2026-12-15) also Starkiller's staff kata (BOTH_A7_SOULCAL_GALEN): its own table, nothing else moves it
 		return;
 	}
 	if (pm->ps->legsAnim == BOTH_A7_SOULCAL
@@ -26345,30 +26358,22 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 	else if (BG_StyleSaberAnimToBase(pm->ps->legsAnim, SS_DESANN) == BOTH_A2_SPECIAL || pm->ps->legsAnim == BOTH_GRIEVOUS_SPIN)
 	{
 		//medium kata
-		const animFlags_t flags = PM_Animationstyletable();
-		const saberInfo_t* saber1 = BG_MySaber(pm->ps->clientNum, 0);
-
+		// (2026-12-14) MP held Anakin (or anyone with Anakin's saber type) still here; SP does not. Anakin's own kata
+		// (BOTH_A2_SPECIAL_ANI) goes forward by its table in PM_ComboRootMotion above, as in SP; the rest push as everyone
 		pm->cmd.rightmove = 0;
 		pm->cmd.upmove = 0;
 
-		if (flags.isAnakin || saber1 && saber1->type == SABER_SINGLE_ANAKIN)
+		if (pm->ps->legsTimer < 2700 && pm->ps->legsTimer > 2300)
 		{
-			pm->cmd.forwardmove = 0;
+			pm->cmd.forwardmove = 127;
+		}
+		else if (pm->ps->legsTimer < 900 && pm->ps->legsTimer > 500)
+		{
+			pm->cmd.forwardmove = 127;
 		}
 		else
 		{
-			if (pm->ps->legsTimer < 2700 && pm->ps->legsTimer > 2300)
-			{
-				pm->cmd.forwardmove = 127;
-			}
-			else if (pm->ps->legsTimer < 900 && pm->ps->legsTimer > 500)
-			{
-				pm->cmd.forwardmove = 127;
-			}
-			else
-			{
-				pm->cmd.forwardmove = 0;
-			}
+			pm->cmd.forwardmove = 0;
 		}
 	}
 	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL)

@@ -274,7 +274,7 @@ static qboolean G2_Stop_Bone_Index(boneInfo_v& blist, const int index, const int
 }
 
 // generate a matrix for a given bone given some new angles for it.
-static void G2_Generate_Matrix(const model_t* mod, boneInfo_v& blist, const int index, const float* angles, const int flags, const Eorientations up, const Eorientations left, const Eorientations forward)
+static void G2_Generate_Matrix(const model_t* mod, boneInfo_v& blist, const int index, const float* angles, const int flags, const Eorientations up, const Eorientations left, const Eorientations forward, const vec3_t offset = nullptr)
 {
 	mdxaSkel_t* skel = nullptr;
 	mdxaSkelOffsets_t* offsets = nullptr;
@@ -364,6 +364,12 @@ static void G2_Generate_Matrix(const model_t* mod, boneInfo_v& blist, const int 
 		}
 
 		Create_Matrix(newAngles, boneOverride);
+		if (offset) // (2026-12-15) as the old renderer: the offset of G2API_SetBoneAnglesOffset
+		{
+			boneOverride->matrix[0][3] = offset[0];
+			boneOverride->matrix[1][3] = offset[1];
+			boneOverride->matrix[2][3] = offset[2];
+		}
 
 		// figure out where the bone hirearchy info is
 		mdxaHeader_t* mdxa = mod->data.gla;
@@ -384,6 +390,12 @@ static void G2_Generate_Matrix(const model_t* mod, boneInfo_v& blist, const int 
 		}
 
 		Create_Matrix(newAngles, &temp1);
+		if (offset) // (2026-12-15) as the old renderer: the offset of G2API_SetBoneAnglesOffset
+		{
+			temp1.matrix[0][3] = offset[0];
+			temp1.matrix[1][3] = offset[1];
+			temp1.matrix[2][3] = offset[2];
+		}
 
 		permutation.matrix[0][0] = permutation.matrix[0][1] = permutation.matrix[0][2] = permutation.matrix[0][3] = 0;
 		permutation.matrix[1][0] = permutation.matrix[1][1] = permutation.matrix[1][2] = permutation.matrix[1][3] = 0;
@@ -507,7 +519,7 @@ qboolean G2_Set_Bone_Angles_Index(CGhoul2Info* ghlInfo, boneInfo_v& blist, const
 #if DEBUG_PCJ
 	OutputDebugString(va("%8x  %2d %6d   (%6.2f,%6.2f,%6.2f) %d %d %d %d\n", (int)ghlInfo, index, currentTime, angles[0], angles[1], angles[2], yaw, pitch, roll, flags));
 #endif
-	G2_Generate_Matrix(ghlInfo->animModel, blist, index, angles, flags, yaw, pitch, roll);
+	G2_Generate_Matrix(ghlInfo->animModel, blist, index, angles, flags, yaw, pitch, roll, offset);
 	return qtrue;
 }
 
@@ -539,7 +551,7 @@ qboolean G2_Set_Bone_Angles(const CGhoul2Info* ghlInfo, boneInfo_v& blist, const
 		Com_OPrintf("%2d %6d   (%6.2f,%6.2f,%6.2f) %d %d %d %d\n", index, currentTime, angles[0], angles[1], angles[2], up, left, forward, flags);
 #endif
 
-		G2_Generate_Matrix(mod_a, blist, index, angles, flags, up, left, forward);
+		G2_Generate_Matrix(mod_a, blist, index, angles, flags, up, left, forward, offset);
 		return qtrue;
 	}
 

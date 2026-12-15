@@ -3691,6 +3691,7 @@ static qboolean Holding_Gun_And_Walking(void)
 		case WP_NOGHRI_STICK:
 		case WP_TUSKEN_RIFLE:
 		case WP_TUSKEN_STAFF:
+		case WP_WRIST_BLASTER: // (SP's list, 2026-12-15)
 		case WP_REBELRIFLE:
 		case WP_REY:
 		case WP_JANGO:
@@ -3746,6 +3747,7 @@ static qboolean Holding_Gun_And_Walking_And_Blocking(void)
 		case WP_NOGHRI_STICK:
 		case WP_TUSKEN_RIFLE:
 		case WP_TUSKEN_STAFF:
+		case WP_WRIST_BLASTER: // (SP's list, 2026-12-15)
 		case WP_REBELRIFLE:
 		case WP_REY:
 		case WP_JANGO:

@@ -66,4 +66,21 @@ enum
 //max char size for the individual holster.cfg holster type data
 #define		MAX_HOLSTER_GROUP_SIZE					MAX_HOLSTER_INFO_SIZE/3
 
+// SP's saber holster tags (code/game/wp_saber.cpp WP_SaberAddHolsteredG2SaberModels; cg_players.c CG_SaberHolstersSP)
+enum
+{
+	SHT_HIP_L,
+	SHT_HIP_R,
+	SHT_HIP_FL,
+	SHT_HIP_FR,
+	SHT_HIP_BL,
+	SHT_HIP_BR,
+	SHT_BACK,
+	SHT_LCHEST_L,
+	SHT_LCHEST_R,
+	SHT_UCHEST_L,
+	SHT_UCHEST_R,
+	SABER_HOLSTER_TAG_COUNT
+};
+
 #endif

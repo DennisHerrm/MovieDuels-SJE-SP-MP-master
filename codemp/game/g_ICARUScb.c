@@ -2927,6 +2927,18 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		// (Missions: the campaign's light side objective, as SP: 0 pending, 1 succeeded, 2 failed = the dark side)
 		*value = (float)G_MissionLightSide();
 		break;
+	case SET_SABERACTIVE:
+		// Is a blade lit, as SP's ps.SaberActive(). MP had no get for it, and a get that fails makes ICARUS take the
+		// condition as false: MD's endings that wait for the player to put his saber away (md_fas_jedi's choice,
+		// md_dd_sith's) never went on, md_twj_jedi's cutscenes skipped giving their NPCs sabers. MP has no blade
+		// state of its own: the saber in hand and not all blades off (ps.saberHolstered, BG_SabersOff).
+		if (ent->client == NULL)
+		{
+			G_DebugPrint(WL_WARNING, "GetFloat: SET_SABERACTIVE, %s not a client\n", ent->targetname);
+			return 0;
+		}
+		*value = ent->client->ps.weapon == WP_SABER && !BG_SabersOff(&ent->client->ps) ? 1.0f : 0.0f;
+		break;
 
 	default:
 		/*if (trap->ICARUS_VariableDeclared(name) != VTYPE_FLOAT)
@@ -4149,6 +4161,45 @@ static int G_ScriptAnimForActor(const int entID, const int anim)
 	return jk2AnimAlias[anim] - 1;
 }
 
+// A JKA map's cutscene anims (2026-12-15, as SP): SP plays a JKA map's plain BOTH_CIN_N from the map's own cutscene GLA
+// (models/players/_humanoid_<map>, code/game/NPC_stats.cpp G_CinematicGLAHandles); MP has only the master, whose plain
+// BOTH_CIN_N are MD's own cutscene clips. The master has the maps' clips as BOTH_CIN_N_<MAP> (anims_variants.h).
+static int G_MapCinematicAnim(const int entID, const int anim, const char* animName)
+{
+	const gentity_t* ent = &g_entities[entID];
+	const char* p;
+	char suffix[MAX_QPATH];
+	int mapAnim;
+
+	if (anim < 0 || !ent->client || ent->localAnimIndex != 0 || !animName || Q_stricmpn(animName, "BOTH_CIN_", 9)
+		|| !animName[9])
+	{
+		return anim;
+	}
+	for (p = animName + 9; *p; p++)
+	{
+		if (*p < '0' || *p > '9')
+		{
+			return anim; // only the plain BOTH_CIN_N
+		}
+	}
+	if (!Q_stricmp(level.sjemapname, "t1_surprise"))
+	{
+		Q_strncpyz(suffix, "T1_SURPISE", sizeof suffix); // the master's spelling
+	}
+	else if (!Q_stricmp(level.sjemapname, "academy4"))
+	{
+		Q_strncpyz(suffix, "ACADEMY6", sizeof suffix); // _humanoid_academy4.gla is academy6's (all but its name)
+	}
+	else
+	{
+		Q_strncpyz(suffix, level.sjemapname, sizeof suffix);
+		Q_strupr(suffix);
+	}
+	mapAnim = GetIDForString(animTable, va("%s_%s", animName, suffix));
+	return mapAnim >= 0 && BG_HasAnimation(ent->localAnimIndex, mapAnim) ? mapAnim : anim;
+}
+
 /*
 ============
 SetUpperAnim
@@ -4196,6 +4247,7 @@ static qboolean Q3_SetAnimUpper(const int entID, const char* anim_name)
 	}
 	if (entID >= 0 && entID < MAX_GENTITIES)
 	{
+		animID = G_MapCinematicAnim(entID, animID, anim_name); // (a JKA map's cutscene anim: above)
 		animID = G_ScriptAnimForActor(entID, animID); // (a JK2 actor's stand-in name: above)
 	}
 
@@ -4236,6 +4288,7 @@ static qboolean Q3_SetAnimLower(const int entID, const char* anim_name)
 	}
 	if (entID >= 0 && entID < MAX_GENTITIES)
 	{
+		animID = G_MapCinematicAnim(entID, animID, anim_name); // (a JKA map's cutscene anim: above)
 		animID = G_ScriptAnimForActor(entID, animID); // (a JK2 actor's stand-in name: above)
 	}
 
@@ -11415,19 +11468,30 @@ static gentity_t* G_MissionCutscenePlayer(void)
 static int mission_skip_ent = -1, mission_skip_level = -1, mission_skip_start;
 static qboolean mission_skip_starting, mission_skip_updating;
 
+// the file ICARUS_RunScript is to load for a script name as maps and scripts give it. SP takes a name with or without
+// its script folder in front ("md_dotf/epilogue_jedi" or "scripts/md_dotf/epilogue_jedi", SP Q3_Interface.cpp
+// MakeValidScriptName); MP's folder is scriptsmp/, read from scripts/ when the script has no MP version
+// (GameInterface.cpp), so SP's folder in front is taken off as well before MP's is put there - with it, the name became
+// "scriptsmp/scripts/..." and the script did not run (md_dotf_epilogue's start, md_fas's ending death scripts)
+const char* G_ScriptFileName(const char* name)
+{
+	if (!Q_stricmpn(name, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
+	{
+		return name; // (already has MP's script folder)
+	}
+	if (!Q_stricmpn(name, "scripts/", 8) || !Q_stricmpn(name, "scripts\\", 8))
+	{
+		name += 8;
+	}
+	return va("%s/%s", Q3_SCRIPT_DIR, name);
+}
+
 // run a skip script on ent: its name as scripts give it ("t3_stamp/intro_skip"), with the script folder in front as
 // target_scriptrunner does (ICARUS_RunScript takes the file's path as it is)
 static void G_MissionRunScript(gentity_t* ent, const char* name)
 {
 	mission_skip_starting = qtrue;
-	if (!Q_stricmpn(name, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
-	{
-		trap->ICARUS_RunScript((sharedEntity_t*)ent, name);
-	}
-	else
-	{
-		trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, name));
-	}
+	trap->ICARUS_RunScript((sharedEntity_t*)ent, G_ScriptFileName(name));
 	mission_skip_starting = qfalse;
 	mission_skip_ent = ent->s.number;
 	mission_skip_level = level.startTime;
@@ -11787,6 +11851,10 @@ static void G_MissionScriptKey(const char* script, char* key, const int keySize)
 	if (!Q_stricmpn(script, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
 	{
 		script += strlen(Q3_SCRIPT_DIR) + 1;
+	}
+	else if (!Q_stricmpn(script, "scripts/", 8) || !Q_stricmpn(script, "scripts\\", 8))
+	{
+		script += 8; // (SP's folder in front, G_ScriptFileName)
 	}
 	Q_strncpyz(key, script, keySize);
 	for (char* c = key; *c; c++)

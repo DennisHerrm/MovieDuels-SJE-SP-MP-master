@@ -13547,6 +13547,15 @@ static qboolean jedi_in_special_move()
 		return qtrue;
 	}
 
+	if ((NPC->client->ps.torsoAnim == BOTH_SCEPTER_START || NPC->client->ps.torsoAnim == BOTH_SCEPTER_HOLD
+		|| NPC->client->ps.torsoAnim == BOTH_SCEPTER_STOP || NPC->client->ps.torsoAnim == BOTH_TAVION_SCEPTERGROUND)
+		&& NPC->client->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		// (2026-12-15) she stands still in a scepter attack. PMF_TIME_KNOCKBACK, which holds her, also takes away her
+		// ground friction: on uneven ground she slid around like on ice (MP: up to 170 a second, off ledges)
+		NPC->client->ps.velocity[0] = NPC->client->ps.velocity[1] = 0.0f;
+	}
+
 	if (NPC->client->ps.torsoAnim == BOTH_TAVION_SWORDPOWER)
 	{
 		NPC->health += Q_irand(1, 2);
@@ -15815,13 +15824,14 @@ void NPC_TavionSithSword_Precache(void)
 void Tavion_ScepterDamage(void)
 {
 	//Damage code for tavion's scepter weapon.
-	if (!NPCS.NPC->ghoul2 || !NPCS.NPC->client->weaponGhoul2[1])
+	if (!NPCS.NPC->ghoul2 || !(NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER))
 	{
 		//sanity checks
 		return;
 	}
 
-	if (NPCS.NPC->NPC->genericBolt1 != -1)
+	// (2026-12-15) the scepter's tip and the beam's way are the Possessed Tavion bot's (ai_main.c G_ScepterBolt): MP
+	// had looked for them on a scepter model of its own (weaponGhoul2[1]) that no NPC ever got
 	{
 		const int curTime = level.time;
 		qboolean hit = qfalse;
@@ -15829,18 +15839,13 @@ void Tavion_ScepterDamage(void)
 
 		for (int time = curTime - 25; time <= curTime + 25 && !hit; time += 25)
 		{
-			mdxaBone_t boltMatrix = { 0 };
-			vec3_t tip = { 0 }, dir = { 0 }, base = { 0 }, angles = { 0 };
+			vec3_t tip = { 0 }, dir = { 0 }, base = { 0 };
 			trace_t trace = { 0 };
 
-			VectorSet(angles, 0, NPCS.NPC->r.currentAngles[YAW], 0);
-
-			trap->G2API_GetBoltMatrix(NPCS.NPC->client->weaponGhoul2[1], 0,
-				NPCS.NPC->NPC->genericBolt1,
-				&boltMatrix, angles, NPCS.NPC->r.currentOrigin, time,
-				NULL, NPCS.NPC->modelScale);
-			BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, base);
-			BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_X, dir);
+			if (!G_ScepterBolt(NPCS.NPC, time, qtrue, base, dir))
+			{
+				return;
+			}
 			VectorMA(base, 512, dir, tip);
 			trap->Trace(&trace, base, vec3_origin, vec3_origin, tip, NPCS.NPC->s.number, MASK_SHOT, qfalse, 0, 0);
 			if (trace.fraction < 1.0f)
@@ -15862,8 +15867,9 @@ void Tavion_ScepterDamage(void)
 				{
 					//smack
 					const int dmg = Q_irand(10, 20) * (g_npcspskill.integer + 1); //NOTE: was 6-12
+					// MOD_FORCE_DARK as the bot's beam (SP: MOD_SABER, which in MP does 4x damage to non Jedi)
 					G_Damage(traceEnt, NPCS.NPC, NPCS.NPC, vec3_origin, trace.endpos, dmg, DAMAGE_NO_KNOCKBACK,
-						MOD_SABER); //MOD_MELEE );
+						MOD_FORCE_DARK);
 					if (traceEnt->client)
 					{
 						if (!Q_irand(0, 2))
@@ -15914,32 +15920,20 @@ static void Tavion_ScepterSlam(void)
 		return;
 	}
 
-	if (NPCS.NPC->client->weaponGhoul2[1] == NULL)
+	if (!(NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER))
 	{
-		// No weapon model → cannot slam
-		return;
-	}
-
-	// ----------------------------------------------------------------------
-	// Add bolt
-	// ----------------------------------------------------------------------
-	const int boltIndex =
-		trap->G2API_AddBolt(NPCS.NPC->client->weaponGhoul2[1], 0, "*weapon");
-
-	if (boltIndex == -1)
-	{
+		// no scepter (2026-12-15: EF2_SCEPTER, from WP_SCEPTER in her NPC file; MP had looked for a scepter model of
+		// its own, weaponGhoul2[1], that no NPC ever got)
 		return;
 	}
 
 	// ----------------------------------------------------------------------
 	// Move large objects off the stack (fixes MSVC C6262)
 	// ----------------------------------------------------------------------
-	static mdxaBone_t boltMatrix;                // ~16 KB
 	static int radius_ents[MAX_GENTITIES];       // 4096 bytes
 
 	vec3_t handle = { 0 };
 	vec3_t bottom = { 0 };
-	vec3_t angles = { 0 };
 	trace_t trace = { 0 };
 
 	const float radius = 300.0f;
@@ -15952,20 +15946,11 @@ static void Tavion_ScepterSlam(void)
 	// ----------------------------------------------------------------------
 	// Compute bolt matrix
 	// ----------------------------------------------------------------------
-	VectorSet(angles, 0.0f, NPCS.NPC->r.currentAngles[YAW], 0.0f);
-
-	trap->G2API_GetBoltMatrix(
-		NPCS.NPC->ghoul2,
-		2,
-		boltIndex,
-		&boltMatrix,
-		angles,
-		NPCS.NPC->r.currentOrigin,
-		level.time,
-		NULL,
-		NPCS.NPC->modelScale);
-
-	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, handle);
+	// the scepter's handle, as the Possessed Tavion bot's (ai_main.c G_ScepterBolt: the scepter model in her slot 2)
+	if (!G_ScepterBolt(NPCS.NPC, level.time, qfalse, handle, NULL))
+	{
+		return;
+	}
 
 	VectorCopy(handle, bottom);
 	bottom[2] -= 128.0f;
@@ -16034,7 +16019,7 @@ static void Tavion_ScepterSlam(void)
 					radius_ent->r.currentOrigin,
 					100,
 					0,
-					MOD_ROCKET_SPLASH);
+					MOD_FORCE_DARK); // as the bot's slam (SP: MOD_EXPLOSIVE_SPLASH, which MP doesn't have)
 			}
 			continue;
 		}
@@ -16068,7 +16053,7 @@ static void Tavion_ScepterSlam(void)
 				radius_ent->r.currentOrigin,
 				Q_irand(20, 30),
 				DAMAGE_NO_KNOCKBACK,
-				MOD_ROCKET_SPLASH);
+				MOD_FORCE_DARK); // as the bot's slam (SP: MOD_EXPLOSIVE_SPLASH)
 		}
 
 		// ------------------------------------------------------------------
@@ -16116,18 +16101,8 @@ static void Tavion_ScepterSlam(void)
 void Tavion_StartScepterBeam(void)
 {
 	//Activate the scepter beam for the current NPC.
-	//RAFIXME:  This probably needs to be moved to client side.
-	mdxaBone_t boltMatrix = { 0 };
-	vec3_t dir = { 0 }, base = { 0 }, angles = { 0 };
-
-	VectorSet(angles, 0, NPCS.NPC->r.currentAngles[YAW], 0);
-
-	trap->G2API_GetBoltMatrix(NPCS.NPC->client->weaponGhoul2[1], 0, NPCS.NPC->NPC->genericBolt1, &boltMatrix, angles,
-		NPCS.NPC->r.currentOrigin, level.time, NULL, NPCS.NPC->modelScale);
-	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, base);
-	BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_X, dir);
-
-	G_PlayEffect(G_EffectIndex("scepter/beam_warmup.efx"), base, dir);
+	// (2026-12-15) the warmup effect on the scepter's tip is the cgame's, as the beam's (cg_players.c
+	// CG_ScepterEffects; SP played it bolted to the tip, which a server effect can't follow)
 	G_SoundOnEnt(NPCS.NPC, CHAN_ITEM, "sound/weapons/scepter/beam_warmup.wav");
 	NPCS.NPC->client->ps.legsTimer = NPCS.NPC->client->ps.torsoTimer = 0;
 	NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_SCEPTER_START, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -16141,18 +16116,7 @@ void Tavion_StartScepterBeam(void)
 
 void Tavion_StartScepterSlam(void)
 {
-	mdxaBone_t boltMatrix = { 0 };
-	vec3_t dir = { 0 }, base = { 0 }, angles = { 0 };
-
-	VectorSet(angles, 0, NPCS.NPC->r.currentAngles[YAW], 0);
-
-	trap->G2API_GetBoltMatrix(NPCS.NPC->client->weaponGhoul2[1], 0,
-		NPCS.NPC->NPC->genericBolt1,
-		&boltMatrix, angles, NPCS.NPC->r.currentOrigin, level.time,
-		NULL, NPCS.NPC->modelScale);
-	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, base);
-	BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_X, dir);
-	G_PlayEffect(G_EffectIndex("scepter/slam_warmup.efx"), base, dir);
+	// (2026-12-15) the warmup effect on the scepter's tip is the cgame's (cg_players.c CG_ScepterEffects), as the beam's
 	G_SoundOnEnt(NPCS.NPC, CHAN_ITEM, "sound/weapons/scepter/slam_warmup.wav");
 	NPCS.NPC->client->ps.legsTimer = NPCS.NPC->client->ps.torsoTimer = 0;
 	NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_TAVION_SCEPTERGROUND, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -18509,7 +18473,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 			Kyle_TryGrab();
 		}
 
-		if ((NPCS.NPC->client->NPC_class == CLASS_TAVION && NPCS.NPC->client->weaponGhoul2[1] != NULL) && !Q_irand(0, 20))
+		if (NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER && !Q_irand(0, 20)) // she holds the scepter (2026-12-15, as SP)
 		{
 			Tavion_StartScepterSlam();
 		}
@@ -18535,7 +18499,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 				Kyle_TryGrab();
 			}
 
-			if ((NPCS.NPC->client->NPC_class == CLASS_TAVION && NPCS.NPC->client->weaponGhoul2[1] != NULL) && !Q_irand(0, 20))
+			if (NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER && !Q_irand(0, 20)) // she holds the scepter (2026-12-15, as SP)
 			{
 				Tavion_StartScepterSlam();
 			}
@@ -18805,7 +18769,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 				// 2026-11-10 (audit): "if (jedi_engine_mode)" had the same code in both branches; kept one
 				ForceThrow(NPCS.NPC, qtrue);
 			}
-			else if ((NPCS.NPC->client->NPC_class == CLASS_TAVION && NPCS.NPC->client->weaponGhoul2[1] != NULL)
+			else if (NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER // she holds the scepter (2026-12-15, as SP)
 				&& !Q_irand(0, 20))
 			{
 				Tavion_StartScepterBeam();
@@ -22780,7 +22744,7 @@ static void Jedi_CombatIdle(const int enemy_dist)
 		//never taunt while raging or recovering from rage
 		return;
 	}
-	if ((NPCS.NPC->client->NPC_class == CLASS_TAVION && NPCS.NPC->client->weaponGhoul2[1] != NULL))
+	if (NPCS.NPC->client->ps.eFlags2 & EF2_SCEPTER) // (2026-12-15, as SP)
 	{
 		//never taunt when holding scepter
 		return;
@@ -27603,6 +27567,16 @@ qboolean Jedi_InSpecialMove(void)
 		}
 		NPC_UpdateAngles(qtrue, qtrue);
 		return qtrue;
+	}
+
+	if ((NPCS.NPC->client->ps.torsoAnim == BOTH_SCEPTER_START || NPCS.NPC->client->ps.torsoAnim == BOTH_SCEPTER_HOLD
+		|| NPCS.NPC->client->ps.torsoAnim == BOTH_SCEPTER_STOP
+		|| NPCS.NPC->client->ps.torsoAnim == BOTH_TAVION_SCEPTERGROUND)
+		&& NPCS.NPC->client->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		// (2026-12-15) she stands still in a scepter attack. PMF_TIME_KNOCKBACK, which holds her, also takes away her
+		// ground friction: on uneven ground she slid around like on ice (MP: up to 170 a second, off ledges)
+		NPCS.NPC->client->ps.velocity[0] = NPCS.NPC->client->ps.velocity[1] = 0.0f;
 	}
 
 	if (NPCS.NPC->client->ps.torsoAnim == BOTH_TAVION_SWORDPOWER)

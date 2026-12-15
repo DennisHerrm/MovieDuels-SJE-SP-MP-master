@@ -3787,6 +3787,19 @@ static qboolean G_ComboRootMotion(gentity_t* ent, usercmd_t* ucmd)
 	return qtrue;
 }
 
+// (2026-12-15) the legs play a clip that moves the body by its own table (G_ComboRootMotion): the move is the clip's
+// own, so the drawing must not turn the legs toward it as for a run (cg_players.cpp CG_G2PlayerAngles). MP needs no
+// such test: there BG_G2PlayerAngles leaves the velocity out for every saber special (PM_SaberInSpecial).
+qboolean G_InComboRootMotion(const gentity_t* ent)
+{
+	if (!ent || !ent->client || !ValidAnimFileIndex(ent->client->clientInfo.animFileIndex))
+	{
+		return qfalse;
+	}
+	return BG_ComboRootMotionFor(level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations,
+		ent->client->ps.legsAnim) ? qtrue : qfalse;
+}
+
 qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 {
 	qboolean overridAngles = qfalse;
@@ -4142,6 +4155,14 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 	}
 
 	if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
+		&& G_StaffKataInPlace(ent)
+		&& G_ComboRootMotion(ent, ucmd))
+	{
+		// (2026-12-15) a style's own staff kata (Starkiller's BOTH_A7_SOULCAL_GALEN) goes forward by its own table
+		// (combo_root_motion.h: as far as its planted feet slide back, with its strikes), and nothing else moves it: no
+		// push forward, no jump, no roll out of it - as MP's PM_MoveForKata
+	}
+	else if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
 		&& ent->client->ps.saberMove == LS_STAFF_SOULCAL
 		&& G_StaffKataInPlace(ent))
 	{
@@ -5785,6 +5806,10 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			VectorClear(ent->client->ps.moveDir);
 			ent->client->ps.forceJumpCharge = 0;
 		}
+		// (2026-12-15) a style's own dual kata made in place (Starkiller's BOTH_A6_SABERPROTECT_GALEN) goes forward by
+		// its own table (combo_root_motion.h: as far as its planted feet slide back), as MP's PM_MoveForKata; without
+		// a fitting table (Raven's kata, the other styles) it stays still as before
+		G_ComboRootMotion(ent, ucmd);
 		if (!ent->s.number)
 		{
 			float anim_length = PM_AnimLength(ent->client->clientInfo.animFileIndex, static_cast<animNumber_t>(ent->client->ps.torsoAnim));
@@ -5858,8 +5883,10 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			cg.overrides.thirdPersonPitchOffset = cg_thirdPersonPitchOffset.value + back_dist / 2.0f;
 		}
 	}
-	else if (ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA || ent->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI)
+	else if (ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA)
 	{
+		// (2026-12-14) Anakin's own yellow kata (BOTH_A2_SPECIAL_ANI) is no longer held still: it goes forward by its
+		// table in G_ComboRootMotion below (combo_root_motion.h), as in MP
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 		if (ent->NPC)
 		{

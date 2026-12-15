@@ -118,6 +118,7 @@ XCVAR_DEF(cg_drawblockpointbar, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawfatiguepointbar, "0", NULL, CVAR_ARCHIVE) // the stamina (saber fatigue) bar with the block point bars over the heads (2026-11-03)
 XCVAR_DEF(cg_drawAirBar, "1", NULL, CVAR_ARCHIVE) // blue breath bar above the HUD while air runs out under water (DH 2026-10-25)
 XCVAR_DEF(cg_missingSoundsSilent, "1", NULL, CVAR_ARCHIVE) // a model without a sound file of its own plays nothing, not the generic voice (DH 2026-10-26; 0 = old)
+XCVAR_DEF(g_allowattackordermarker, "0", NULL, CVAR_ARCHIVE) // (2026-12-15) SP: mark the enemy of my attack order (cg_players.c)
 XCVAR_DEF(cg_debugPosition, "0", NULL, CVAR_CHEAT)
 XCVAR_DEF(cg_debugEvents, "0", NULL, CVAR_CHEAT)
 XCVAR_DEF(cg_duelHeadAngles, "0", NULL, CVAR_NONE)
@@ -269,6 +270,9 @@ XCVAR_DEF(cg_ignitionSpeedstaff, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_holsterHide, "", NULL, CVAR_ARCHIVE | CVAR_USERINFO)	// the guns not carried on the body (hex mask of weapon numbers; weapon wheel "On Person"), sent to the others as "hh"
 XCVAR_DEF(cg_holsterdebug, "0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_holsterdebug_boneindex, "0", NULL, CVAR_NONE)
+XCVAR_DEF(g_InvertedHolsteredSabers, "0", NULL, CVAR_ARCHIVE) // SP's: the holstered sabers hilt up (client side here, 2026-12-15)
+XCVAR_DEF(g_CannonHolsteredSabers, "1", NULL, CVAR_ARCHIVE) // SP's: 0 = a first saber of the front of the left hip on the right hip
+XCVAR_DEF(cg_blasterHipPullIn, "2.5", NULL, CVAR_NONE) // SP's (SS_BLASTER): the blaster style pistol on the hip this much closer to the body
 XCVAR_DEF(cg_holsterdebug_posoffset, "0.0 0.0 0.0", NULL, CVAR_NONE)
 XCVAR_DEF(cg_holsterdebug_angoffset, "0.0 0.0 0.0", NULL, CVAR_NONE)
 
