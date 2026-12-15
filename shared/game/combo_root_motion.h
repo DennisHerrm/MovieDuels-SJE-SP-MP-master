@@ -3,6 +3,8 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
+// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, cin\vorwaerts_eigen):
+// made in place, so their travel is made - forward during their turns only (kata_vorwaerts_eigen.py).
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -405,6 +407,36 @@ static const float comboRM_side_BOTH_A3_SPECIAL_REY[172] = {
 	-3.72f, -3.84f, -3.98f, -4.14f, -4.31f, -4.47f, -4.62f, -4.77f, -4.87f, -4.95f, -5.03f, -5.12f,
 	-5.21f, -5.28f, -5.33f, -5.34f,
 };
+static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[152] = {
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.13f, 0.53f, 1.19f, 2.11f, 3.28f, 4.69f, 6.33f, 8.19f, 10.25f, 12.50f, 14.92f,
+	17.50f, 20.21f, 23.03f, 25.94f, 28.92f, 31.95f, 35.00f, 38.05f, 41.08f, 44.06f, 46.97f, 49.79f,
+	52.50f, 55.08f, 57.50f, 59.75f, 61.81f, 63.67f, 65.31f, 66.72f, 67.89f, 68.81f, 69.47f, 69.87f,
+	70.00f, 70.00f, 70.00f, 70.00f, 70.00f, 70.26f, 71.02f, 72.28f, 74.02f, 76.20f, 78.79f, 81.74f,
+	85.00f, 88.52f, 92.24f, 96.08f, 100.00f, 103.92f, 107.76f, 111.48f, 115.00f, 118.26f, 121.21f, 123.80f,
+	125.98f, 127.72f, 128.98f, 129.74f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
+	130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
+	130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
+	130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
+};
+static const float comboRM_side_BOTH_A2_SPECIAL_ANI[152] = {
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+};
 
 static const comboRootMotion_t comboRootMotions[] =
 {
@@ -419,6 +451,7 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_OBI3, 271, comboRM_fwd_BOTH_A3_SPECIAL_OBI3, comboRM_side_BOTH_A3_SPECIAL_OBI3 },
 	{ BOTH_A3_SPECIAL_REN, 219, comboRM_fwd_BOTH_A3_SPECIAL_REN, comboRM_side_BOTH_A3_SPECIAL_REN },
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
+	{ BOTH_A2_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
 };
 #define NUM_COMBO_ROOT_MOTIONS ((int)(sizeof comboRootMotions / sizeof comboRootMotions[0]))
 

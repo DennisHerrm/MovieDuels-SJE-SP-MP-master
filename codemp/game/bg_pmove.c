@@ -26345,30 +26345,22 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 	else if (BG_StyleSaberAnimToBase(pm->ps->legsAnim, SS_DESANN) == BOTH_A2_SPECIAL || pm->ps->legsAnim == BOTH_GRIEVOUS_SPIN)
 	{
 		//medium kata
-		const animFlags_t flags = PM_Animationstyletable();
-		const saberInfo_t* saber1 = BG_MySaber(pm->ps->clientNum, 0);
-
+		// (2026-12-14) MP held Anakin (or anyone with Anakin's saber type) still here; SP does not. Anakin's own kata
+		// (BOTH_A2_SPECIAL_ANI) goes forward by its table in PM_ComboRootMotion above, as in SP; the rest push as everyone
 		pm->cmd.rightmove = 0;
 		pm->cmd.upmove = 0;
 
-		if (flags.isAnakin || saber1 && saber1->type == SABER_SINGLE_ANAKIN)
+		if (pm->ps->legsTimer < 2700 && pm->ps->legsTimer > 2300)
 		{
-			pm->cmd.forwardmove = 0;
+			pm->cmd.forwardmove = 127;
+		}
+		else if (pm->ps->legsTimer < 900 && pm->ps->legsTimer > 500)
+		{
+			pm->cmd.forwardmove = 127;
 		}
 		else
 		{
-			if (pm->ps->legsTimer < 2700 && pm->ps->legsTimer > 2300)
-			{
-				pm->cmd.forwardmove = 127;
-			}
-			else if (pm->ps->legsTimer < 900 && pm->ps->legsTimer > 500)
-			{
-				pm->cmd.forwardmove = 127;
-			}
-			else
-			{
-				pm->cmd.forwardmove = 0;
-			}
+			pm->cmd.forwardmove = 0;
 		}
 	}
 	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL)

@@ -5858,8 +5858,10 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			cg.overrides.thirdPersonPitchOffset = cg_thirdPersonPitchOffset.value + back_dist / 2.0f;
 		}
 	}
-	else if (ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA || ent->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI)
+	else if (ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA)
 	{
+		// (2026-12-14) Anakin's own yellow kata (BOTH_A2_SPECIAL_ANI) is no longer held still: it goes forward by its
+		// table in G_ComboRootMotion below (combo_root_motion.h), as in MP
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 		if (ent->NPC)
 		{
