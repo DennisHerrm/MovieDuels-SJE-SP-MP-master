@@ -6377,7 +6377,8 @@ spawn_done:
 	// MovieDuels (port of SJE MP): except the classes that have no melee at all (SP NPC files: R2 only the stun; R5,
 	// gonk and protocol nothing)
 	if ((!wDisable || !(WP_MASK_HAS(wDisable, WP_MELEE))) &&
-		!(level.gametype != GT_SIEGE && ent->s.eType != ET_NPC && BG_ClassHasNoFists(client->pers.botclass)))
+		!(level.gametype != GT_SIEGE && ent->s.eType != ET_NPC && BG_ClassHasNoFists(client->pers.botclass))
+		&& (com_freeMelee.integer == 1 || ent->s.eType == ET_NPC)) // (2026-12-15) SP's switch: 0 = no free fists
 	{
 		BG_GiveWeapon(client->ps.stats, WP_MELEE);
 	}
@@ -7281,6 +7282,24 @@ spawn_done:
 			if (!wDisable || !(WP_MASK_HAS(wDisable, WP_BRYAR_PISTOL)))
 			{
 				BG_GiveWeapon(client->ps.stats, WP_MELEE);
+			}
+		}
+
+		if (!com_freeMelee.integer && ent->s.eType != ET_NPC && BG_HasWeapon(client->ps.stats, WP_MELEE))
+		{
+			// (2026-12-15) SP's switch com_freeMelee 0: no free fists. The class loadouts above give them as well;
+			// a class whose only weapon is melee keeps it (there the fists are its weapon, not a free extra)
+			int freeMeleeOther = WP_NONE + 1;
+			for (; freeMeleeOther < WP_NUM_OWNABLE_WEAPONS; freeMeleeOther++)
+			{
+				if (freeMeleeOther != WP_MELEE && BG_HasWeapon(client->ps.stats, freeMeleeOther))
+				{
+					break;
+				}
+			}
+			if (freeMeleeOther < WP_NUM_OWNABLE_WEAPONS)
+			{
+				BG_TakeWeapon(client->ps.stats, WP_MELEE);
 			}
 		}
 

@@ -711,6 +711,12 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	{
 		ent->NPC->defaultBehavior = BS_CINEMATIC;
 	}
+	else if (g_noAutoFollow.integer)
+	{
+		// (2026-12-15) SP's switch: the ally follows nobody, it stands guard
+		ent->NPC->defaultBehavior = BS_STAND_GUARD;
+		ent->client->leader = NULL;
+	}
 	else
 	{
 		ent->NPC->defaultBehavior = BS_FOLLOW_LEADER;

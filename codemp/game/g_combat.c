@@ -646,6 +646,12 @@ void TossClientItems(gentity_t* self)
 		return;
 	}
 
+	if (!g_AllowWeaponDropping.integer)
+	{
+		// (2026-12-15) SP's switch: nothing is dropped
+		return;
+	}
+
 	if (client->NPC_class == CLASS_SEEKER
 		|| client->NPC_class == CLASS_REMOTE
 		|| client->NPC_class == CLASS_SABER_DROID

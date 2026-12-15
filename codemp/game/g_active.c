@@ -3968,7 +3968,7 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 			}
 			break;
 		case TAUNT_RELOAD:
-			if (IsHoldingReloadableGun(ent))
+			if (IsHoldingReloadableGun(ent) && g_AllowReload.integer == 1) // (2026-12-15) SP's switch
 			{
 				if (ent->reloadTime > 0)
 				{
@@ -4112,7 +4112,7 @@ void G_SetsaberdownorAnim(gentity_t* ent)
 	}
 	else
 	{
-		if (IsHoldingReloadableGun(ent)) //mp
+		if (IsHoldingReloadableGun(ent) && g_AllowReload.integer == 1) //mp (2026-12-15: SP's switch)
 		{
 			if (ent->reloadTime > 0)
 			{
