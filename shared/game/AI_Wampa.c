@@ -943,7 +943,12 @@ NPC_Wampa_Pain
 void NPC_Wampa_Pain(SHR_PAIN_PARAMS)
 {
 	qboolean hit_by_wampa = qfalse;
+#ifdef SP_GAME
 	if (self->count)
+#else
+	// MP: holding someone is monsterHold, not count (2026-12-15: hit while holding, it let go only by chance)
+	if (self->client && self->client->monsterHold)
+#endif
 	{
 		//FIXME: need pain anim
 		NPC_SetAnim(self, SETANIM_BOTH, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -2615,6 +2620,19 @@ void G_MonsterPlayerThink(gentity_t* ent, usercmd_t* ucmd)
 	{
 		return;
 	}
+	if (ent->s.number >= MAX_CLIENTS)
+	{
+		// an NPC: the wampa NPC holds its victim with the same fields, but its own AI grabs and lets go
+		// (Wampa_GrabThink); here only when it died holding him. Until 2026-12-15 every NPC holding someone was made
+		// to let go here, in the frame of the grab: the victim fell to the ground at once while the wampa lifted
+		// its empty hand (MP missions, hoth2)
+		if (ent->client->monsterHold && (ent->health <= 0 || !g_monsterGrab.integer))
+		{
+			G_MonsterReleaseVictim(ent, qfalse);
+		}
+		ent->client->monsterGrabTime = 0;
+		return;
+	}
 	if (monster == BCLASS_NONE || ent->health <= 0 || !g_monsterGrab.integer
 		|| ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
 	{
@@ -2671,6 +2689,12 @@ qboolean G_HeldByMonsterPlayer(gentity_t* ent, gentity_t* monster, usercmd_t* uc
 	BG_AttachToRancor(monster->ghoul2, monster->client->ps.viewangles[YAW], monster->r.currentOrigin, level.time, NULL,
 		monster->modelScale, monster->client->monsterHold == MONSTER_HOLD_MOUTH ? qtrue : qfalse,
 		ent->client->ps.origin, ent->client->ps.viewangles, NULL);
+	if (monsterClass == BCLASS_WAMPA)
+	{
+		// his view as SP gives it (PM_AdjustAnglesForHeldByMonster): the wampa's angles turned round. The hand's axis
+		// (above) is for his body, drawn by the client; as his view it put the camera on its side (2026-12-15)
+		VectorScale(monster->client->ps.viewangles, -1, ent->client->ps.viewangles);
+	}
 
 	if (ent->health > 0)
 	{
