@@ -369,7 +369,7 @@ XCVAR_DEF(g_autoHealthRegen, "1", NULL, CVAR_ARCHIVE, qtrue) // SP: Heal level 3
 XCVAR_DEF(g_AdvancedWeaponPickup, "0", NULL, CVAR_ARCHIVE, qtrue) // SP: gunners pick up weapons only while holding Use (g_items.c Touch_Item) (DH 2026-11-11)
 XCVAR_DEF(g_allowSuperSaberLockBreaks, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // SP: a strong saber lock win may be a super break (bg_saber.c PM_SaberLockBreak) (DH 2026-11-11)
 XCVAR_DEF(g_allowattackorder, "1", NULL, CVAR_ARCHIVE, qfalse) // (2026-12-15) SP: the use button orders an ally to attack (g_active.c G_AllyCallout)
-XCVAR_DEF(g_saberscanstickinwall, "0", NULL, CVAR_ARCHIVE, qtrue) // SP: a player's level 3 throw can stick in a wall (w_saber.c WP_thrownSaberTouch); SP default 0 (DH 2026-11-11)
+XCVAR_DEF(g_saberscanstickinwall, "0", NULL, CVAR_ARCHIVE, qtrue) // SP: a player's throw of level 2+ can stick in a wall (w_saber.c WP_thrownSaberTouch); SP default 0 (DH 2026-11-11)
 XCVAR_DEF(g_SaberBounceOnWalls, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_saberPerfectParry, "1", NULL, CVAR_ARCHIVE, qtrue) // perfect parry: heavy swing cost, guard break, riposte (SJE SP item 287, 2026-11-09)
 XCVAR_DEF(g_saberHitConfirm, "0", NULL, CVAR_ARCHIVE, qtrue) // hit-confirm chain boost + wind-up armour bypass, off by default (2026-11-09)
