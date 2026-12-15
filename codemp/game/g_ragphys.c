@@ -596,6 +596,21 @@ qboolean G_JoltRagLed(const gentity_t* ent)
 	return G_JoltRagged(ent) && s_jrag[ent->s.number].led ? qtrue : qfalse;
 }
 
+// DH 2026-12-15 (as single player G_JoltRagLeadPoint): a held body's place for the grip (w_force.c DoGripCorpse moves the
+// entity by the way from this to the hold point) - where its head (or the part it is held by) is led: the entity's origin
+// and the place the head had from it when the grip took it. From the origin, the head of a body that lay stayed where it
+// lay: the hold point is a little over the origin, the head was held at the origin + the way to the head as it lay.
+// qfalse: not led.
+qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point)
+{
+	if (!ent->client || !G_JoltRagLed(ent))
+	{
+		return qfalse;
+	}
+	VectorAdd(ent->client->ps.origin, s_jrag[ent->s.number].leadHead, point);
+	return qtrue;
+}
+
 // A body held up by a grip (led) is moved by pmove as the place its head is led to - not with its own box (as single
 // player G_JoltRagLeadBox): that takes in its limbs as they lie and reached into the floor; pmove found it stuck there and
 // never moved it - a body that had lain a while could not be lifted (DH 2026-12-12). The limbs meet the world themselves;

@@ -2765,11 +2765,20 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 	const int lvl = self->client->ps.fd.forcePowerLevel[forcePower]; // (Grip or Grasp: DH 2026-12-03)
 	const float reach = lvl >= FORCE_LEVEL_3 ? 160.0f : lvl == FORCE_LEVEL_2 ? 128.0f : 96.0f;
 	float len = 0;
+	vec3_t box_mins = { 0 }, box_maxs = { 0 };
 
 	if (!G_CorpsePushable(body) || Distance(body->client->ps.origin, self->client->ps.origin) > MAX_GRIP_DISTANCE)
 	{
 		WP_ForcePowerStop(self, forcePower);
 		return;
+	}
+	// DH 2026-12-15: a body of the physics that the grip leads (g_ragphys.c) is moved with the small box round its
+	// origin, as single player's pmove moves it (G_JoltRagLeadBox) - its own box takes in its limbs as they lie and
+	// reaches into the floor: from there no trace below moved it, a gripped body lay where it lay
+	if (!G_JoltRagLeadBox(body, box_mins, box_maxs))
+	{
+		VectorCopy(body->r.mins, box_mins);
+		VectorCopy(body->r.maxs, box_maxs);
 	}
 	VectorCopy(self->client->ps.origin, eye);
 	eye[2] += self->client->ps.viewheight;
@@ -2803,14 +2812,14 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 		// origin): pmove cannot move it from there, the grip held it and nothing moved - from where it is free (DH 2026-12-03)
 		trace_t tr = { 0 };
 		int lift = 0;
-		trap->Trace(&tr, body->client->ps.origin, body->r.mins, body->r.maxs, body->client->ps.origin, body->s.number,
+		trap->Trace(&tr, body->client->ps.origin, box_mins, box_maxs, body->client->ps.origin, body->s.number,
 			MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 		for (lift = 4; lift <= 24 && (tr.startsolid || tr.allsolid); lift += 4)
 		{
 			vec3_t up = { 0 };
 			VectorCopy(body->client->ps.origin, up);
 			up[2] += (float)lift;
-			trap->Trace(&tr, up, body->r.mins, body->r.maxs, up, body->s.number, MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
+			trap->Trace(&tr, up, box_mins, box_maxs, up, body->s.number, MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 			if (!tr.startsolid && !tr.allsolid)
 			{
 				VectorCopy(up, body->client->ps.origin);
@@ -2819,7 +2828,21 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			}
 		}
 	}
-	VectorSubtract(goal, body->client->ps.origin, vel);
+	{
+		// DH 2026-12-15 (as single player's grip, G_JoltRagLeadPoint): a body of the physics hangs by its head (or by what is
+		// left of its trunk) - the way to the hold point is measured from where that is led, not from the origin: the
+		// origin of a body that lay is a way off its head, and the head stayed where it lay
+		vec3_t place = { 0 };
+		if (G_JoltRagLeadPoint(body, place))
+		{
+			goal[2] += 8.0f; // (the hold point itself: the origin was to hang a little under it)
+			VectorSubtract(goal, place, vel);
+		}
+		else
+		{
+			VectorSubtract(goal, body->client->ps.origin, vel);
+		}
+	}
 	len = VectorLength(vel);
 	VectorScale(vel, 8.0f, vel); // reach it in about 1/8 s
 	if (len * 8.0f > 500.0f)
@@ -2846,7 +2869,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			}
 			s_corpseGripTime[body->s.number] = level.time;
 			VectorMA(body->client->ps.origin, ms * 0.001f, vel, next);
-			trap->Trace(&tr, body->client->ps.origin, body->r.mins, body->r.maxs, next, body->s.number,
+			trap->Trace(&tr, body->client->ps.origin, box_mins, box_maxs, next, body->s.number,
 				MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 			if (!tr.startsolid && !tr.allsolid)
 			{
