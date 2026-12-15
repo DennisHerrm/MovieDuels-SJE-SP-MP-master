@@ -544,6 +544,13 @@ static qboolean SV_EntityContact(const vec3_t mins, const vec3_t maxs, const sha
 	CM_TransformedBoxTrace(&trace, vec3_origin, vec3_origin, mins, maxs,
 		ch, -1, origin, angles, capsule);
 
+	// Missions: a trigger made of curves (patches) only is touched as in SP - MP's trace never finds a box that does not
+	// move inside a curve, SP's position test does (md_eitd's ring "maularrives": Maul never came; cm_trace.cpp)
+	if (!trace.startsolid && Cvar_VariableIntegerValue("g_gametype") == GT_SINGLE_PLAYER)
+	{
+		CM_TransformedBoxContact(&trace, mins, maxs, ch, origin, angles, capsule);
+	}
+
 	return static_cast<qboolean>(trace.startsolid);
 }
 

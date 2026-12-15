@@ -3,11 +3,12 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
-// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
+// Also the user's own in-place katas (BOTH_A1_SPECIAL_OBI3, BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A4_SPECIAL_OBI3, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
 // made in place, so their travel is made: Anakin's old yellow kata (A4_ANI) forward during its two turns
 // (kata_vorwaerts_eigen.py), Starkiller's staff kata as far as its planted feet slide back, with its strikes
 // (kata_vorwaerts_galen.py), and his dual kata (A6_SABERPROTECT_GALEN) as far as its planted feet slide back.
-// Anakin's new yellow special (A2_ANI, RotS) has the RotS source's root travel.
+// Anakin's new yellow special (A2_ANI, RotS) has the RotS source's root travel, and so have Obi-Wan EP3's RotS
+// specials A1_OBI3 (his fast one) and A4_OBI3 (his Tavion-style one, 2026-12-15).
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -410,6 +411,26 @@ static const float comboRM_side_BOTH_A3_SPECIAL_REY[172] = {
 	-3.72f, -3.84f, -3.98f, -4.14f, -4.31f, -4.47f, -4.62f, -4.77f, -4.87f, -4.95f, -5.03f, -5.12f,
 	-5.21f, -5.28f, -5.33f, -5.34f,
 };
+static const float comboRM_fwd_BOTH_A1_SPECIAL_OBI3[94] = {
+	0.00f, 0.04f, 0.14f, 0.28f, 0.41f, 0.52f, 0.56f, 3.58f, 7.66f, 12.03f, 17.25f, 21.99f,
+	24.80f, 27.48f, 30.04f, 33.04f, 36.62f, 40.01f, 43.38f, 45.71f, 51.83f, 58.57f, 65.58f, 72.15f,
+	77.33f, 82.48f, 87.66f, 92.24f, 96.15f, 100.34f, 104.44f, 108.44f, 112.44f, 117.19f, 122.64f, 129.55f,
+	137.33f, 144.45f, 151.63f, 158.59f, 164.36f, 168.20f, 170.11f, 171.53f, 173.19f, 174.90f, 176.92f, 179.69f,
+	183.52f, 188.29f, 193.58f, 199.39f, 205.17f, 211.22f, 217.89f, 222.79f, 225.98f, 228.83f, 234.51f, 240.82f,
+	245.78f, 250.64f, 255.58f, 261.35f, 266.17f, 269.70f, 273.24f, 276.24f, 279.27f, 282.20f, 285.19f, 288.32f,
+	291.55f, 294.54f, 296.93f, 298.49f, 299.22f, 299.64f, 300.09f, 300.14f, 300.18f, 300.19f, 300.10f, 300.01f,
+	299.92f, 299.83f, 299.73f, 299.64f, 299.56f, 299.48f, 299.42f, 299.37f, 299.33f, 299.32f,
+};
+static const float comboRM_side_BOTH_A1_SPECIAL_OBI3[94] = {
+	0.00f, 0.03f, 0.09f, 0.17f, 0.26f, 0.32f, 0.35f, 0.45f, 1.18f, 2.25f, 3.51f, 3.69f,
+	2.85f, 1.98f, 1.09f, 0.52f, 0.41f, 0.44f, 0.57f, 0.56f, 0.06f, -0.48f, -0.60f, -0.59f,
+	-0.57f, -0.55f, -0.57f, -0.63f, -0.68f, -0.61f, -0.38f, 0.02f, 0.42f, 0.89f, 1.43f, 1.74f,
+	1.22f, 0.29f, -0.65f, -1.58f, -2.29f, -2.53f, -2.24f, -2.13f, -2.43f, -2.74f, -3.07f, -3.43f,
+	-3.87f, -4.38f, -4.90f, -5.36f, -5.72f, -5.84f, -5.77f, -5.45f, -5.08f, -4.74f, -4.62f, -4.70f,
+	-4.79f, -4.80f, -4.48f, -3.65f, -3.68f, -5.14f, -6.60f, -7.98f, -9.39f, -10.25f, -10.63f, -10.77f,
+	-10.66f, -10.15f, -9.05f, -7.32f, -5.52f, -4.14f, -3.33f, -3.26f, -3.19f, -3.15f, -3.24f, -3.33f,
+	-3.42f, -3.50f, -3.58f, -3.66f, -3.74f, -3.81f, -3.87f, -3.91f, -3.94f, -3.95f,
+};
 static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[131] = {
 	0.00f, 0.17f, 0.60f, 1.15f, 1.70f, 2.13f, 2.30f, 8.46f, 14.61f, 20.97f, 27.96f, 36.10f,
 	45.31f, 52.58f, 56.65f, 61.09f, 67.56f, 74.04f, 80.53f, 84.99f, 86.27f, 87.16f, 85.63f, 84.23f,
@@ -465,6 +486,22 @@ static const float comboRM_side_BOTH_A4_SPECIAL_ANI[152] = {
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+};
+static const float comboRM_fwd_BOTH_A4_SPECIAL_OBI3[72] = {
+	0.00f, 0.14f, 0.50f, 0.96f, 1.42f, 1.78f, 1.92f, 5.64f, 11.25f, 19.79f, 27.88f, 35.25f,
+	41.92f, 47.68f, 53.50f, 59.44f, 66.23f, 72.66f, 76.17f, 77.94f, 83.08f, 88.90f, 96.88f, 105.16f,
+	113.08f, 121.07f, 128.72f, 135.63f, 141.35f, 146.17f, 150.61f, 158.79f, 168.43f, 178.00f, 187.24f, 196.01f,
+	203.70f, 211.40f, 218.23f, 224.08f, 228.28f, 234.73f, 245.07f, 255.70f, 265.47f, 273.82f, 281.53f, 288.78f,
+	294.38f, 298.21f, 301.46f, 305.34f, 310.52f, 316.68f, 323.98f, 330.66f, 336.95f, 343.57f, 347.01f, 351.15f,
+	355.32f, 358.57f, 364.00f, 368.15f, 368.99f, 369.10f, 369.03f, 368.89f, 368.77f, 368.67f, 368.60f, 368.58f,
+};
+static const float comboRM_side_BOTH_A4_SPECIAL_OBI3[72] = {
+	0.00f, 0.03f, 0.10f, 0.19f, 0.29f, 0.36f, 0.39f, 0.39f, 0.32f, 0.13f, 0.24f, 0.89f,
+	1.83f, 2.84f, 3.80f, 4.60f, 4.82f, 4.25f, 3.46f, 2.84f, 1.98f, 1.21f, 0.70f, 0.69f,
+	0.79f, 1.18f, 1.83f, 2.28f, 2.15f, 1.36f, 0.41f, -0.41f, -1.07f, -1.57f, -1.92f, -2.05f,
+	-1.94f, -1.76f, -1.65f, -1.70f, -1.81f, -1.91f, -1.59f, -1.59f, -2.42f, -3.98f, -5.48f, -6.96f,
+	-7.78f, -7.93f, -7.82f, -7.88f, -8.34f, -9.00f, -9.98f, -11.35f, -13.29f, -14.66f, -14.44f, -13.73f,
+	-12.68f, -11.75f, -10.39f, -10.47f, -10.51f, -10.36f, -10.22f, -10.09f, -10.00f, -9.94f, -9.90f, -9.89f,
 };
 static const float comboRM_fwd_BOTH_A6_SABERPROTECT_GALEN[124] = {
 	0.00f, 0.14f, 0.22f, 0.54f, 0.54f, 0.54f, 1.58f, 3.33f, 5.73f, 8.66f, 11.59f, 13.49f,
@@ -538,8 +575,10 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_OBI3, 271, comboRM_fwd_BOTH_A3_SPECIAL_OBI3, comboRM_side_BOTH_A3_SPECIAL_OBI3 },
 	{ BOTH_A3_SPECIAL_REN, 219, comboRM_fwd_BOTH_A3_SPECIAL_REN, comboRM_side_BOTH_A3_SPECIAL_REN },
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
+	{ BOTH_A1_SPECIAL_OBI3, 94, comboRM_fwd_BOTH_A1_SPECIAL_OBI3, comboRM_side_BOTH_A1_SPECIAL_OBI3 },
 	{ BOTH_A2_SPECIAL_ANI, 131, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
 	{ BOTH_A4_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A4_SPECIAL_ANI, comboRM_side_BOTH_A4_SPECIAL_ANI },
+	{ BOTH_A4_SPECIAL_OBI3, 72, comboRM_fwd_BOTH_A4_SPECIAL_OBI3, comboRM_side_BOTH_A4_SPECIAL_OBI3 },
 	{ BOTH_A6_SABERPROTECT_GALEN, 124, comboRM_fwd_BOTH_A6_SABERPROTECT_GALEN, comboRM_side_BOTH_A6_SABERPROTECT_GALEN },
 	{ BOTH_A7_SOULCAL_GALEN, 168, comboRM_fwd_BOTH_A7_SOULCAL_GALEN, comboRM_side_BOTH_A7_SOULCAL_GALEN },
 	// masters before 2026-12-15: BOTH_A2_SPECIAL_ANI is still the old yellow kata, now A4_ANI
@@ -556,8 +595,9 @@ static const comboRootMotion_t* BG_ComboRootMotionFor(const animation_t* anims, 
 		return NULL;
 	}
 	// (BOTH_A7_SOULCAL: the staff kata of a style that plays its own one, Starkiller's BOTH_A7_SOULCAL_GALEN;
-	// BOTH_A6_SABERPROTECT the same for the dual kata, his BOTH_A6_SABERPROTECT_GALEN)
-	if (legsAnim != BOTH_A1_SPECIAL && legsAnim != BOTH_A2_SPECIAL && legsAnim != BOTH_A3_SPECIAL
+	// BOTH_A6_SABERPROTECT the same for the dual kata, his BOTH_A6_SABERPROTECT_GALEN; BOTH_A4_SPECIAL: MP's
+	// Tavion-style special, LS_A4_SPECIAL, of a style that plays its own one, Obi-Wan EP3's BOTH_A4_SPECIAL_OBI3)
+	if (legsAnim != BOTH_A1_SPECIAL && legsAnim != BOTH_A2_SPECIAL && legsAnim != BOTH_A3_SPECIAL && legsAnim != BOTH_A4_SPECIAL
 		&& legsAnim != BOTH_A7_SOULCAL && legsAnim != BOTH_A6_SABERPROTECT)
 	{
 		// (a name can have one entry per frame count: an older master's clip under it)
