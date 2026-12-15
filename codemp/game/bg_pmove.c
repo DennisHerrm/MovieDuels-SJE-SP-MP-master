@@ -26301,6 +26301,7 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 {
 	if (PM_ComboRootMotion(qfalse))
 	{
+		// (2026-12-15) also Starkiller's staff kata (BOTH_A7_SOULCAL_GALEN): its own table, nothing else moves it
 		return;
 	}
 	if (pm->ps->legsAnim == BOTH_A7_SOULCAL

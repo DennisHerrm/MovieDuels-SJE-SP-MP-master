@@ -4142,6 +4142,14 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 	}
 
 	if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
+		&& G_StaffKataInPlace(ent)
+		&& G_ComboRootMotion(ent, ucmd))
+	{
+		// (2026-12-15) a style's own staff kata (Starkiller's BOTH_A7_SOULCAL_GALEN) goes forward by its own table
+		// (combo_root_motion.h: as far as its planted feet slide back, with its strikes), and nothing else moves it: no
+		// push forward, no jump, no roll out of it - as MP's PM_MoveForKata
+	}
+	else if (ent->client->ps.legsAnim == BOTH_A7_SOULCAL
 		&& ent->client->ps.saberMove == LS_STAFF_SOULCAL
 		&& G_StaffKataInPlace(ent))
 	{

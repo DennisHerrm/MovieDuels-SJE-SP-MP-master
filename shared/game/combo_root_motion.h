@@ -3,8 +3,9 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
-// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, cin\vorwaerts_eigen):
-// made in place, so their travel is made - forward during their turns only (kata_vorwaerts_eigen.py).
+// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
+// made in place, so their travel is made: Anakin's forward during its two turns (kata_vorwaerts_eigen.py),
+// Starkiller's staff kata as far as its planted feet slide back, with its strikes (kata_vorwaerts_galen.py).
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -437,6 +438,38 @@ static const float comboRM_side_BOTH_A2_SPECIAL_ANI[152] = {
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 };
+static const float comboRM_fwd_BOTH_A7_SOULCAL_GALEN[168] = {
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.70f, 1.40f, 2.10f, 2.80f, 3.50f, 3.50f, 3.50f,
+	3.76f, 4.30f, 5.14f, 6.34f, 7.88f, 9.50f, 11.24f, 13.08f, 15.00f, 18.06f, 21.18f, 24.02f,
+	26.58f, 28.78f, 29.60f, 30.18f, 30.82f, 31.58f, 32.48f, 33.28f, 33.92f, 34.38f, 34.60f, 34.60f,
+	34.60f, 34.60f, 34.78f, 35.36f, 36.08f, 36.98f, 37.98f, 38.80f, 39.22f, 39.50f, 39.60f, 39.60f,
+	39.66f, 39.78f, 40.44f, 41.64f, 43.36f, 45.54f, 48.16f, 50.76f, 53.22f, 55.54f, 57.92f, 60.50f,
+	63.24f, 65.90f, 68.40f, 70.68f, 72.70f, 74.34f, 75.94f, 77.72f, 79.14f, 80.12f, 80.80f, 81.20f,
+	82.08f, 83.76f, 86.14f, 89.12f, 92.50f, 95.38f, 97.82f, 99.88f, 101.64f, 103.00f, 103.98f, 104.60f,
+	105.16f, 105.96f, 107.18f, 108.78f, 110.94f, 113.40f, 115.32f, 116.82f, 117.94f, 118.50f, 118.50f, 118.50f,
+	118.52f, 120.04f, 123.38f, 126.72f, 130.54f, 134.78f, 137.78f, 139.24f, 140.96f, 142.46f, 143.84f, 145.34f,
+	146.92f, 148.48f, 149.94f, 151.24f, 152.28f, 153.12f, 153.88f, 154.68f, 155.58f, 156.74f, 158.22f, 159.54f,
+	160.96f, 162.76f, 164.84f, 167.02f, 169.94f, 173.34f, 176.82f, 179.90f, 182.70f, 185.14f, 187.44f, 189.82f,
+	191.94f, 193.76f, 196.30f, 198.42f, 200.16f, 202.12f, 204.26f, 205.56f, 206.86f, 207.84f, 208.64f, 209.46f,
+	210.24f, 211.06f, 212.02f, 213.20f, 214.44f, 215.46f, 216.22f, 216.74f, 217.00f, 217.00f, 217.00f, 217.00f,
+	217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f, 217.00f,
+};
+static const float comboRM_side_BOTH_A7_SOULCAL_GALEN[168] = {
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+};
 
 static const comboRootMotion_t comboRootMotions[] =
 {
@@ -452,6 +485,7 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_REN, 219, comboRM_fwd_BOTH_A3_SPECIAL_REN, comboRM_side_BOTH_A3_SPECIAL_REN },
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
 	{ BOTH_A2_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
+	{ BOTH_A7_SOULCAL_GALEN, 168, comboRM_fwd_BOTH_A7_SOULCAL_GALEN, comboRM_side_BOTH_A7_SOULCAL_GALEN },
 };
 #define NUM_COMBO_ROOT_MOTIONS ((int)(sizeof comboRootMotions / sizeof comboRootMotions[0]))
 
@@ -463,7 +497,9 @@ static const comboRootMotion_t* BG_ComboRootMotionFor(const animation_t* anims, 
 	{
 		return NULL;
 	}
-	if (legsAnim != BOTH_A1_SPECIAL && legsAnim != BOTH_A2_SPECIAL && legsAnim != BOTH_A3_SPECIAL)
+	// (BOTH_A7_SOULCAL: the staff kata of a style that plays its own one, Starkiller's BOTH_A7_SOULCAL_GALEN)
+	if (legsAnim != BOTH_A1_SPECIAL && legsAnim != BOTH_A2_SPECIAL && legsAnim != BOTH_A3_SPECIAL
+		&& legsAnim != BOTH_A7_SOULCAL)
 	{
 		for (int i = 0; i < NUM_COMBO_ROOT_MOTIONS; i++)
 		{
