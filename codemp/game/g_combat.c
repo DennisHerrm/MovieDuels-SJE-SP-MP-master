@@ -1961,6 +1961,13 @@ static int G_PickDeathAnim(gentity_t* self, vec3_t point, const int damage, int 
 		}
 	}
 
+	if (death_anim == -2)
+	{
+		// (2026-12-15) already in a death anim (or SP's BOTH_RIGHTHANDCHOPPEDOFF): keep it - SP returns -2 there. The
+		// validate step below took -2 for an anim the set lacks and picked a random death anim instead
+		return death_anim;
+	}
+
 	// Validate.....
 	if (death_anim == -1 || !BG_HasAnimation(self->localAnimIndex, death_anim))
 	{
@@ -8482,6 +8489,94 @@ void G_CheckForDismemberment(gentity_t* ent, const gentity_t* enemy, vec3_t poin
 		G_GetDismemberLoc(ent, bolt_point, hit_loc_use);
 	}
 	G_Dismember(ent, enemy, bolt_point, hit_loc_use);
+}
+
+// (2026-12-14) SP PM_SaberLockBreak: against a boss, sub-boss, shadowtrooper or jedi master NPC 4 super breaks in 5 are
+// normal breaks (bg_saber.c PM_SaberLockBreak, server only)
+qboolean G_SaberLockBossResistsSuperBreak(const int loser_num)
+{
+	if (loser_num < 0 || loser_num >= ENTITYNUM_WORLD)
+	{
+		return qfalse;
+	}
+	const gentity_t* loser = &g_entities[loser_num];
+
+	if (!loser->inuse || !loser->client || !loser->NPC)
+	{
+		return qfalse;
+	}
+	if (loser->NPC->aiFlags & NPCAI_BOSS_CHARACTER || loser->NPC->aiFlags & NPCAI_SUBBOSS_CHARACTER
+		|| loser->client->NPC_class == CLASS_SHADOWTROOPER || loser->client->NPC_class == CLASS_JEDIMASTER)
+	{
+		return Q_irand(0, 4) ? qtrue : qfalse;
+	}
+	return qfalse;
+}
+
+// (2026-12-14) SP PM_SaberLockBreak (bg_pmove.cpp): a normal win of a single vs. single saber lock may cut off the
+// loser's sword hand - he plays BOTH_RIGHTHANDCHOPPEDOFF and dies (no disarm then). Only with g_allowSuperSaberLockBreaks
+// on, when the winner's saber offense beats Q_irand(1, 2), the loser is an NPC (Kyle, Luke, Yoda, Tavion, Alora, Vader
+// and Desann only at 50 health or less) or a player at 10 health or less, and Q_irand(0, 25) is below the victory
+// strength (above 3). Called by the server's pmove (bg_saber.c PM_SaberLockBreak). SP's slow motion for the player is
+// left out (MP has no time of its own per player); the camera shake is kept.
+qboolean G_SaberLockHandChop(const int winner_num, const int loser_num, const int victory_strength,
+	const qboolean single_vs_single)
+{
+	vec3_t hand_point = { 0 };
+	vec3_t throw_dir = { 0, 0, 350 };
+
+	if (!single_vs_single || g_allowSuperSaberLockBreaks.integer <= 0 || victory_strength <= 3
+		|| winner_num < 0 || winner_num >= ENTITYNUM_WORLD || loser_num < 0 || loser_num >= ENTITYNUM_WORLD)
+	{
+		return qfalse;
+	}
+	gentity_t* winner = &g_entities[winner_num];
+	gentity_t* loser = &g_entities[loser_num];
+
+	if (!winner->inuse || !winner->client || !loser->inuse || !loser->client || !loser->ghoul2 || loser->health <= 0)
+	{
+		return qfalse;
+	}
+	if (Q_irand(FORCE_LEVEL_1, FORCE_LEVEL_2) >= winner->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE])
+	{
+		return qfalse;
+	}
+	if (loser->NPC)
+	{
+		const int npc_class = loser->client->NPC_class;
+
+		if ((npc_class == CLASS_KYLE || npc_class == CLASS_LUKE || npc_class == CLASS_YODA || npc_class == CLASS_TAVION
+			|| npc_class == CLASS_ALORA || npc_class == CLASS_VADER || npc_class == CLASS_DESANN) && loser->health > 50)
+		{
+			return qfalse;
+		}
+	}
+	else if (loser->health > 10)
+	{
+		return qfalse;
+	}
+	if (Q_irand(0, 25) >= victory_strength)
+	{
+		return qfalse;
+	}
+
+	NPC_SetAnim(loser, SETANIM_BOTH, BOTH_RIGHTHANDCHOPPEDOFF, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	loser->client->dismembered = qfalse;
+	G_GetDismemberBolt(loser, hand_point, G2_MODELPART_RHAND);
+	G_Dismember(loser, winner, hand_point, G2_MODELPART_RHAND);
+	G_Damage(loser, winner, winner, throw_dir, hand_point, loser->health >= 1000 ? loser->health + 1000 : loser->health + 10,
+		DAMAGE_NO_PROTECTION | DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK | DAMAGE_NO_HIT_LOC, MOD_SABER);
+
+	if (!winner->NPC && !(winner->r.svFlags & SVF_BOT))
+	{
+		CGCam_BlockShakeMP(winner->r.currentOrigin, winner, 0.45f, 100);
+	}
+	if (loser->NPC && loser->health > 1)
+	{
+		loser->client->AmputateDamage = loser->health > 100 ? 200 : 20;
+		loser->client->AmputateTime = level.time + 1000;
+	}
+	return qtrue;
 }
 
 void G_CheckForblowingup(gentity_t* ent, const gentity_t* enemy, const int damage)
