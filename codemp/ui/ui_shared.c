@@ -5603,6 +5603,9 @@ static const char* g_bindCommands[] = {
 	"use_decca",
 	"pazaak",
 	"shop", // the shop menu (2026-11-01, g_pazaak.c)
+	"ally_follow", // ally orders (2026-12-15, as SP's list; g_cmds.c Cmd_AllyOrder_f)
+	"ally_hold",
+	"ally_attack",
 	"recorddemo",	// controls menu "Record Demo" (the engine command is recorddemo, there is no "record")
 	"stoprecord",	// controls menu "Stop Recording"
 	"+voip",	// controls menu "Voice Chat (hold to talk)" (cl_voip.cpp, push-to-talk)
