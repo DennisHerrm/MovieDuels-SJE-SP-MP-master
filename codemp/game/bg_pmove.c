@@ -20964,7 +20964,18 @@ static void PM_Weapon(void)
 			const int torsoAnimBefore = pm->ps->torsoAnim;
 
 			PM_SetAnim(SETANIM_TORSO, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			pm->ps->torsoTimer = 1;
+
+			// (2026-12-15) SP (ForceThrow) holds a push / pull anim on the torso for its whole length; an attack ends it.
+			// MP set the timer to 1 here in every frame, so a saber / melee figure dropped into its stance when the hand
+			// extend ended while its legs still played the anim (Anakin's BF2 pull: torso 0.85 s of 2.86 s). Such a
+			// figure now keeps the timer the anim got when it started (the same anim does not restart it); guns go on as
+			// before, into their raise anim at the end of the hand extend.
+			if (!((pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+				&& (pm->ps->weapon == WP_SABER || pm->ps->weapon == WP_MELEE)
+				&& pm->ps->torsoAnim == desiredAnim && PM_ForceAnim(desiredAnim)))
+			{
+				pm->ps->torsoTimer = 1;
+			}
 
 			// SP (ForceThrow): a figure that stands still, not crouched, pushes / pulls with its whole body - its legs
 			// play the anim too, once; a step cuts it (PM_Footsteps: moving overrides a force anim on the legs). MP
