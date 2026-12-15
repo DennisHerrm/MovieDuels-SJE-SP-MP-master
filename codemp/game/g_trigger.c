@@ -1448,7 +1448,7 @@ static qboolean G_ClothFanZone(char* list, const size_t size, const vec3_t mins,
 	{
 		VectorScale(dir, G_FAN_MAX, push);
 	}
-	float zone[9];
+	float zone[9] = { 0 };
 	for (int k = 0; k < 3; k++)
 	{
 		zone[k] = mins[k] - G_FAN_GROW + (dir[k] < 0.0f ? G_FAN_REACH * dir[k] : 0.0f);
