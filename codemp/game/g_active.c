@@ -7727,6 +7727,43 @@ static void ClientThink_real(gentity_t* ent)
 		pmove.checkDuelLoss = 0;
 	}
 
+	// (2026-12-15) SP ClientThink_real: whoever stands on a living Rancor (not charging a force jump) is bucked off - the
+	// Rancor plays BOTH_BUCK_RIDER (not while it attacks or already bucks) and throws him back over its tail, a little to
+	// the side and up, and knocks him down if his set has the knockdown anims. MP had no such rule.
+	if (ent->client->ps.groundEntityNum < ENTITYNUM_WORLD && !ent->client->ps.fd.forceJumpCharge
+		&& ent->s.NPC_class != CLASS_RANCOR)
+	{
+		gentity_t* rancorBelow = &g_entities[ent->client->ps.groundEntityNum];
+
+		if (rancorBelow->inuse && rancorBelow->client && rancorBelow->s.eType == ET_NPC
+			&& rancorBelow->s.NPC_class == CLASS_RANCOR && rancorBelow->health > 0
+			&& rancorBelow->client->ps.legsAnim != BOTH_ATTACK3
+			&& rancorBelow->client->ps.legsAnim != BOTH_ATTACK4
+			&& rancorBelow->client->ps.legsAnim != BOTH_BUCK_RIDER)
+		{
+			vec3_t throwDir, throwRight;
+
+			AngleVectors(rancorBelow->r.currentAngles, throwDir, throwRight, NULL);
+			VectorScale(throwDir, -1, throwDir);
+			VectorMA(throwDir, Q_flrand(-0.5f, 0.5f), throwRight, throwDir);
+			throwDir[2] = 0.2f;
+			VectorNormalize(throwDir);
+			if (!(ent->flags & FL_NO_KNOCKBACK))
+			{
+				G_Throw(ent, throwDir, Q_flrand(50, 200));
+			}
+			// SP G_HasKnockdownAnims
+			if (BG_HasAnimation(ent->localAnimIndex, BOTH_KNOCKDOWN1) && BG_HasAnimation(ent->localAnimIndex, BOTH_KNOCKDOWN2)
+				&& BG_HasAnimation(ent->localAnimIndex, BOTH_KNOCKDOWN3) && BG_HasAnimation(ent->localAnimIndex, BOTH_KNOCKDOWN4)
+				&& BG_HasAnimation(ent->localAnimIndex, BOTH_KNOCKDOWN5) && BG_HasAnimation(ent->localAnimIndex, BOTH_SLAPDOWNRIGHT)
+				&& BG_HasAnimation(ent->localAnimIndex, BOTH_SLAPDOWNLEFT))
+			{
+				G_Knockdown(ent, rancorBelow, vec3_origin, 300, qtrue);
+			}
+			NPC_SetAnim(rancorBelow, SETANIM_BOTH, BOTH_BUCK_RIDER, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		}
+	}
+
 	if (ent->client->ps.groundEntityNum < ENTITYNUM_WORLD)
 	{
 		//standing on an ent

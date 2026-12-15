@@ -13695,6 +13695,7 @@ static void PM_GroundTrace(void)
 			// top of him, after the little throw below) would restart both knockdowns over and over.
 			if (trEnt->inuse && trEnt->client && !trEnt->item
 				&& trEnt->s.NPC_class != CLASS_SEEKER && trEnt->s.NPC_class != CLASS_VEHICLE && !G_InDFA(trEnt)
+				&& trEnt->s.NPC_class != CLASS_RANCOR // (2026-12-15) as SP: the Rancor bucks him off (g_active.c)
 				&& !PM_InKnockDown(&trEnt->client->ps))
 			{
 				vec3_t pushdir = { 0 };
