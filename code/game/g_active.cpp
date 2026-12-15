@@ -5793,6 +5793,10 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			VectorClear(ent->client->ps.moveDir);
 			ent->client->ps.forceJumpCharge = 0;
 		}
+		// (2026-12-15) a style's own dual kata made in place (Starkiller's BOTH_A6_SABERPROTECT_GALEN) goes forward by
+		// its own table (combo_root_motion.h: as far as its planted feet slide back), as MP's PM_MoveForKata; without
+		// a fitting table (Raven's kata, the other styles) it stays still as before
+		G_ComboRootMotion(ent, ucmd);
 		if (!ent->s.number)
 		{
 			float anim_length = PM_AnimLength(ent->client->clientInfo.animFileIndex, static_cast<animNumber_t>(ent->client->ps.torsoAnim));
