@@ -2328,7 +2328,9 @@ void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activ
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// (never a menu in a mission: with no next map, the server's map cycle)
-		if (!G_MissionLevelChange(self, qfalse))
+		// MD's missions end with "+creditsingame", SP's end menu: its "next mission" buttons start the next one fresh
+		// (devmap, setforceall 0) - so here too: nothing goes along, as a new campaign (2026-12-15)
+		if (!G_MissionLevelChange(self, self->message && !Q_stricmp(self->message, "+creditsingame") ? qtrue : qfalse))
 		{
 			ExitLevel();
 		}
