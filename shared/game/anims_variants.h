@@ -5252,3 +5252,7 @@ ANIM_VARIANT(BOTH_A7_SOULCAL_GALEN)
 // _humanoid_ani (2026-12-15): Anakin's old yellow kata, now his Desann-style special (BOTH_A2_SPECIAL_ANI is RotS'
 // "Spinning Jung Ma" since then)
 ANIM_VARIANT(BOTH_A4_SPECIAL_ANI)
+// _humanoid_obi3 (2026-12-15): Obi-Wan EP3's RotS specials - "Standing Rapid Sweep" (his fast one) and "Slashing Spin
+// Kick" (his Tavion-style one: MP's LS_A4_SPECIAL; single player plays it by PM_ApplySaberAnimOverride)
+ANIM_VARIANT(BOTH_A1_SPECIAL_OBI3)
+ANIM_VARIANT(BOTH_A4_SPECIAL_OBI3)
