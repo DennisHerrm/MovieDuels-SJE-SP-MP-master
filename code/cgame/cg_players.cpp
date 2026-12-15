@@ -3678,7 +3678,17 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 				{
 					//don't turn legs if in a spinning saber transition
 					//FIXME: use actual swing/clamp tolerances?
-					if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps)
+					extern qboolean G_InComboRootMotion(const gentity_t * ent);
+					if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && G_InComboRootMotion(cent->gent))
+					{
+						// (2026-12-15) a kata that moves the body by its own table (combo_root_motion.h): the move is the clip's,
+						// the legs face the front. Turned toward the move as for a run, the whole model swung up to 60 degrees
+						// and back while the view stood still, 5 degrees a frame, and the standing feet slid round ("die Fuesse
+						// zittern und bewegen sich nicht so wie in der Animation", DH). As MP's BG_G2PlayerAngles, which leaves
+						// the velocity out for a saber special.
+						CG_PlayerLegsYawFromMovement(cent, vec3_origin, &angles[YAW], cent->lerpAngles[YAW], -60, 60, qtrue);
+					}
+					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps)
 						&& PM_StrafeAnim(cent->gent->client->ps.legsAnim))
 					{
 						// a side step: the animation steps to the side, the legs turn only by how far the move is off his side

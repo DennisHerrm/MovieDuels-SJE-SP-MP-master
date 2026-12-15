@@ -1044,6 +1044,39 @@ void CG_RegisterWeapon(const int weapon_num)
 		cgs.effects.cloneFleshImpactEffect = trap->FX_RegisterEffect("clone/flesh_impact");
 		break;
 
+	case WP_WRIST_BLASTER:
+		// SP's wrist blaster (weapons.dat, 2026-12-15): no gun to see; the shot sound is in the muzzle effect
+		weaponInfo->selectSound = trap->S_RegisterSound("sound/weapons/blaster/select.wav");
+
+		weaponInfo->flashSound[0] = NULL_SOUND;
+		weaponInfo->firingSound = NULL_SOUND;
+		weaponInfo->chargeSound = NULL_SOUND;
+		weaponInfo->muzzleEffect = trap->FX_RegisterEffect("wrist/muzzle_flash");
+		weaponInfo->missileModel = NULL_HANDLE;
+		weaponInfo->missileSound = NULL_SOUND;
+		weaponInfo->missileDlight = 0;
+		weaponInfo->missilehit_sound = NULL_SOUND;
+		weaponInfo->missileTrailFunc = FX_WristProjectileThink;
+
+		weaponInfo->mOverloadMuzzleEffect = trap->FX_RegisterEffect("blaster/smokin_hot_muzzle");
+		weaponInfo->mOverloadMuzzleEffect2 = trap->FX_RegisterEffect("blaster/smokin_hot_muzzle2");
+		weaponInfo->mOverloadMuzzleEffect3 = trap->FX_RegisterEffect("blaster/smokin_hot_muzzle3");
+
+		weaponInfo->altFlashSound[0] = NULL_SOUND;
+		weaponInfo->altFiringSound = NULL_SOUND;
+		weaponInfo->altChargeSound = NULL_SOUND;
+		weaponInfo->altMuzzleEffect = trap->FX_RegisterEffect("wrist/muzzle_flash");
+		weaponInfo->altMissileModel = NULL_HANDLE;
+		weaponInfo->altMissileSound = NULL_SOUND;
+		weaponInfo->altMissileDlight = 0;
+		weaponInfo->altMissilehit_sound = NULL_SOUND;
+		weaponInfo->altMissileTrailFunc = FX_WristProjectileThink;
+
+		cgs.effects.wristShotEffect = trap->FX_RegisterEffect("wrist/wristprojectile");
+		cgs.effects.cloneWallImpactEffect = trap->FX_RegisterEffect("clone/wall_impact");
+		cgs.effects.cloneFleshImpactEffect = trap->FX_RegisterEffect("clone/flesh_impact");
+		break;
+
 	case WP_Z6_ROTARY_CANNON:
 		weaponInfo->selectSound = trap->S_RegisterSound("sound/weapons/blaster/select.mp3");
 

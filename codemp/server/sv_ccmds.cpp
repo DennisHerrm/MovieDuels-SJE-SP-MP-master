@@ -1494,6 +1494,7 @@ const char* weaponToggleNamePrints[WP_NUM_WEAPONS] =
 	"NOGHRI STICK",
 	"TUSKEN RIFLE",
 	"TUSKEN STAFF",
+	"WRIST BLASTER", // SP's (2026-12-15; past 31, never printed: g_weaponDisable is 32 bits)
 
 	"BRYAR OLD",
 	"EMPLACED GUN",

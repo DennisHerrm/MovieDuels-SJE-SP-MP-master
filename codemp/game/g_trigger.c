@@ -1529,6 +1529,8 @@ trigger_teleport
 ==============================================================================
 */
 
+extern qboolean SpotWouldTelefrag2(const gentity_t* mover, vec3_t dest); // g_client.c
+
 void trigger_teleporter_touch(const gentity_t* self, gentity_t* other, trace_t* trace)
 {
 	if (self->flags & FL_INACTIVE)
@@ -1539,6 +1541,34 @@ void trigger_teleporter_touch(const gentity_t* self, gentity_t* other, trace_t* 
 
 	if (!other->client)
 	{
+		return;
+	}
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// Missions: SP's flags (g_trigger.cpp) - 1 SNAP_ANGLES, 2 NO_MISSILES, 4 NO_NPCS, 16 DEAD_OK, 128 INACTIVE
+		// (init_trigger). MP's flag 1 is "spectators only": md_arena1-3 mark all their teleporters 1 (snap angles),
+		// so in MP the player was never taken to the next wave or the boss. (SP also sends moving movers and
+		// missiles through; MP has no TeleportMover, none of MD's maps needs it.)
+		if (other->client->ps.pm_type == PM_DEAD && !(self->spawnflags & 16))
+		{
+			return;
+		}
+		if (other->NPC && self->spawnflags & 4)
+		{
+			return;
+		}
+		gentity_t* spDest = G_PickTarget(self->target);
+		if (!spDest)
+		{
+			trap->Print("Couldn't find teleporter destination\n");
+			return;
+		}
+		// (don't go through if something blocks the other side)
+		if (other->client->playerTeam != NPCTEAM_FREE && SpotWouldTelefrag2(other, spDest->s.origin))
+		{
+			return;
+		}
+		TeleportPlayer(other, spDest->s.origin, spDest->s.angles);
 		return;
 	}
 	if (other->client->ps.pm_type == PM_DEAD)

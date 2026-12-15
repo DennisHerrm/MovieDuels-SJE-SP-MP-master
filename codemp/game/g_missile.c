@@ -898,6 +898,7 @@ static void G_Missile_Bounce_Effect(gentity_t* ent, vec3_t org, vec3_t dir, cons
 	case WP_BOBA:
 	case WP_CLONEPISTOL:
 	case WP_DROIDEKA:
+	case WP_WRIST_BLASTER: // (SP: blaster/deflect for every bolt, 2026-12-15)
 		G_PlayEffectID(G_EffectIndex("blaster/deflect"), ent->r.currentOrigin, dir);
 		break;
 	case WP_REPEATER:

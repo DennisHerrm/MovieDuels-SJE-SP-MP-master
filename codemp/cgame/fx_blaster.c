@@ -218,6 +218,24 @@ void FX_CloneProjectileThink(centity_t* cent, const struct weaponInfo_s* weapon)
 
 /*
 -------------------------
+FX_WristProjectileThink: SP's wrist blaster bolt (SP FX_Clone.cpp, 2026-12-15)
+-------------------------
+*/
+void FX_WristProjectileThink(centity_t* cent, const struct weaponInfo_s* weapon)
+{
+	vec3_t forward = { 0 };
+
+	if (VectorNormalize2(cent->currentState.pos.trDelta, forward) == 0.0f)
+	{
+		forward[2] = 1.0f;
+	}
+	FX_ShotTailScale(cent, forward);
+
+	trap->FX_PlayEffectID(cgs.effects.wristShotEffect, cent->lerpOrigin, forward, -1, -1, qfalse);
+}
+
+/*
+-------------------------
 FX_CloneAltFireThink
 -------------------------
 */

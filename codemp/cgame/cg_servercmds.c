@@ -1991,6 +1991,22 @@ static void CG_LAGoggles_f(void)
 	trap->S_StartSound(NULL, cg.snap->ps.clientNum, CHAN_AUTO, cg.laGoggles ? cgs.media.zoomStart : cgs.media.zoomEnd);
 }
 
+// (2026-12-15) SP cg_players.cpp's attack order marker: the server names the enemy my use button order marked
+// (game g_active.c G_AllyCallout); cg_players.c draws it while g_allowattackordermarker is 1
+int cg_allyMarkTime[MAX_GENTITIES];
+
+static void CG_AllyMark_f(void)
+{
+	const int entNum = atoi(CG_Argv(1));
+	const int duration = atoi(CG_Argv(2));
+
+	if (entNum < 0 || entNum >= MAX_GENTITIES || duration <= 0 || duration > 10000)
+	{
+		return;
+	}
+	cg_allyMarkTime[entNum] = cg.time + duration;
+}
+
 static serverCommand_t	commands[] = {
 	{ "chat",				CG_Chat_f },
 	{ "mobj",				CG_MissionObjective_f },
@@ -1999,6 +2015,7 @@ static serverCommand_t	commands[] = {
 	{ "mdark",				CG_MissionDarkSide_f },
 	{ "mdweapon",			CG_MDScriptWeapon_f }, // a script switched my weapon (g_ICARUScb.c, 2026-12-12)
 	{ "lagoggles",			CG_LAGoggles_f }, // Missions: my light amp goggles on / off (2026-12-13)
+	{ "allymark",			CG_AllyMark_f }, // the enemy my attack order marked (2026-12-15)
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "cp",					CG_CenterPrint_f },

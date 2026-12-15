@@ -5249,3 +5249,6 @@ ANIM_VARIANT(BOTH_A3_SPECIAL_REY)
 // _humanoid_galen
 ANIM_VARIANT(BOTH_A6_SABERPROTECT_GALEN)
 ANIM_VARIANT(BOTH_A7_SOULCAL_GALEN)
+// _humanoid_ani (2026-12-15): Anakin's old yellow kata, now his Desann-style special (BOTH_A2_SPECIAL_ANI is RotS'
+// "Spinning Jung Ma" since then)
+ANIM_VARIANT(BOTH_A4_SPECIAL_ANI)

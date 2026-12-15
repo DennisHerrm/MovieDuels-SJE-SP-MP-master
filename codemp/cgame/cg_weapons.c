@@ -3298,6 +3298,7 @@ void cg_missile_hit_wall(const int weapon, vec3_t origin, vec3_t dir, const qboo
 
 	case WP_CLONECOMMANDO:
 	case WP_Z6_ROTARY_CANNON:
+	case WP_WRIST_BLASTER: // (SP, 2026-12-15)
 		FX_CloneWeaponHitWall(origin, dir);
 		break;
 
@@ -3464,6 +3465,7 @@ void cg_missile_hit_player(const int weapon, vec3_t origin, vec3_t dir, const qb
 
 	case WP_CLONECOMMANDO:
 	case WP_Z6_ROTARY_CANNON:
+	case WP_WRIST_BLASTER: // (SP, 2026-12-15)
 		FX_CloneWeaponHitPlayer(origin, dir, humanoid);
 		break;
 
@@ -4290,6 +4292,7 @@ static int CG_MDWheel_WeaponGroup(const int weapon)
 	case WP_REBELBLASTER:
 	case WP_REY:
 	case WP_JANGO:
+	case WP_WRIST_BLASTER: // (SP's wheel, 2026-12-15)
 		return 1;
 	case WP_BLASTER:
 	case WP_DISRUPTOR:
@@ -4319,7 +4322,7 @@ static const int mdWheelWeaponOrder[] =
 {
 	WP_SABER, WP_BRYAR_PISTOL, WP_BLASTER, WP_DISRUPTOR, WP_BOWCASTER, WP_REPEATER, WP_DEMP2, WP_FLECHETTE,
 	WP_ROCKET_LAUNCHER, WP_THERMAL, WP_TRIP_MINE, WP_DET_PACK, WP_CONCUSSION, WP_MELEE, WP_STUN_BATON, WP_BRYAR_OLD,
-	WP_DROIDEKA, WP_TUSKEN_RIFLE, WP_TUSKEN_STAFF, WP_NOGHRI_STICK, WP_BATTLEDROID, WP_THEFIRSTORDER, WP_CLONECARBINE,
+	WP_DROIDEKA, WP_WRIST_BLASTER, WP_TUSKEN_RIFLE, WP_TUSKEN_STAFF, WP_NOGHRI_STICK, WP_BATTLEDROID, WP_THEFIRSTORDER, WP_CLONECARBINE,
 	WP_REBELBLASTER, WP_CLONERIFLE, WP_CLONECOMMANDO, WP_Z6_ROTARY_CANNON, WP_REBELRIFLE, WP_REY, WP_JANGO, WP_BOBA,
 	WP_CLONEPISTOL
 };
@@ -4778,6 +4781,7 @@ static const char* CG_MDWheel_WeaponName(const int weapon)
 		"WEAPON_BATTLEDROID", "WEAPON_THEFIRSTORDER", "WEAPON_CLONECARBINE", "WEAPON_REBELBLASTER", "WEAPON_CLONERIFLE",
 		"WEAPON_CLONECOMMANDO", "WEAPON_Z6ROTARYCANNON", "WEAPON_REBELRIFLE", "WEAPON_REY", "WEAPON_JANGO", "WEAPON_BOBA",
 		"WEAPON_CLONEPISTOL", NULL /* droideka */, "WEAPON_NOGHRI_STICK", "WEAPON_TUSKEN_RIFLE", "WEAPON_TUSKEN_STAFF",
+		"WEAPON_WRIST",
 		NULL /* the SBD's arm */, NULL, NULL, NULL /* AT-ST main */, NULL /* AT-ST side */
 	};
 	static char text[256];
@@ -4800,7 +4804,7 @@ static const char* CG_MDWheel_WeaponName(const int weapon)
 	return cg_weapons[weapon].item->classname;
 }
 // one name (or none) for every weapon
-typedef char mdWheelWeaponNamesComplete[WP_NUM_WEAPONS == 37 ? 1 : -1]; // 37 with SP's AT-ST weapons (2026-12-12)
+typedef char mdWheelWeaponNamesComplete[WP_NUM_WEAPONS == 38 ? 1 : -1]; // 38 with SP's AT-ST weapons (2026-12-12) + wrist blaster
 
 static const char* CG_MDWheel_ForceName(const int fp)
 {

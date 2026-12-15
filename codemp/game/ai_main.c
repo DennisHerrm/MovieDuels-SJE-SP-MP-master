@@ -323,6 +323,7 @@ int MinimumAttackDistance[WP_NUM_WEAPONS] =
 	0, //WP_NOGHRI_STICK,
 	0, //WP_TUSKEN_RIFLE,
 	0, //WP_TUSKEN_STAFF,
+	0, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	0, //WP_BRYAR_OLD,
 	0, //WP_EMPLACED_GUN,
@@ -367,6 +368,7 @@ int MaximumAttackDistance[WP_NUM_WEAPONS] =
 	1200, //WP_NOGHRI_STICK, (the darts are slow)
 	9999, //WP_TUSKEN_RIFLE,
 	110, //WP_TUSKEN_STAFF, (a swing reaches 78, the lunge 96)
+	9999, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	9999, //WP_BRYAR_OLD,
 	9999, //WP_EMPLACED_GUN,
@@ -411,6 +413,7 @@ int IdealAttackDistance[WP_NUM_WEAPONS] =
 	350, //WP_NOGHRI_STICK, (close enough to finish them with the stick)
 	1000, //WP_TUSKEN_RIFLE,
 	50, //WP_TUSKEN_STAFF,
+	1000, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	1000, //WP_BRYAR_OLD,
 	1000, //WP_EMPLACED_GUN,
@@ -3215,6 +3218,12 @@ static void bot_scepter_frame(bot_state_t* bs)
 		return;
 	}
 	scepterWasAttacking[n] = qtrue;
+	if (cl->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		// (2026-12-15) she stands still: PMF_TIME_KNOCKBACK (bot_scepter_set_anim) also takes away her ground friction,
+		// so on uneven ground she slid around like on ice
+		cl->ps.velocity[0] = cl->ps.velocity[1] = 0.0f;
+	}
 
 	switch (cl->ps.torsoAnim)
 	{
@@ -3364,6 +3373,38 @@ void G_ScepterSpawnCheck(gentity_t* ent)
 	}
 
 	cl->ps.eFlags2 |= EF2_SCEPTER;
+
+	// SP's NPC_TavionScepter_Precache (the warmup and beam effects are the cgame's)
+	G_EffectIndex("scepter/slam.efx");
+	G_EffectIndex("scepter/impact.efx");
+	G_SoundIndex("sound/weapons/scepter/loop.wav");
+	G_SoundIndex("sound/weapons/scepter/slam_warmup.wav");
+	G_SoundIndex("sound/weapons/scepter/beam_warmup.wav");
+	bot_scepter_attach(ent);
+}
+
+// the scepter's tip (tip qtrue, and where the beam goes) or handle, for an NPC that holds it (AI_Jedi.c
+// Tavion_ScepterDamage / Tavion_ScepterSlam, 2026-12-15)
+qboolean G_ScepterBolt(gentity_t* self, const int time, const qboolean tip, vec3_t org, vec3_t dir)
+{
+	return bot_scepter_bolt(self, time, tip, org, dir);
+}
+
+// NPC_Begin (2026-12-15, SP -> MP item 6): an NPC whose file lists SP's WP_SCEPTER (NPC_stats.c: EF2_SCEPTER) holds it
+// as SP's NPC_spawn.cpp gives it: in her left hand, if that hand is free. Her attacks are SP's NPC AI's (AI_Jedi.c
+// Jedi_CombatDistance, Jedi_InSpecialMove); the model, its tip and the effects are the bot's above
+void G_ScepterNPCSetup(gentity_t* ent)
+{
+	if (!ent || !ent->client || !(ent->client->ps.eFlags2 & EF2_SCEPTER))
+	{
+		return;
+	}
+	if (ent->client->saber[1].model[0])
+	{
+		// a second saber in her left hand: no scepter, as SP
+		ent->client->ps.eFlags2 &= ~EF2_SCEPTER;
+		return;
+	}
 
 	// SP's NPC_TavionScepter_Precache (the warmup and beam effects are the cgame's)
 	G_EffectIndex("scepter/slam.efx");
@@ -3811,6 +3852,7 @@ int bot_ai_setup_client(const int client, const struct bot_settings_s* settings)
 	bs->botWeaponWeights[WP_NOGHRI_STICK] = 0; // the noghri's weapon: only bots whose personality asks for it
 	bs->botWeaponWeights[WP_TUSKEN_RIFLE] = 0; // the tuskens' weapons: only bots whose personality asks for them
 	bs->botWeaponWeights[WP_TUSKEN_STAFF] = 0;
+	bs->botWeaponWeights[WP_WRIST_BLASTER] = 0; // SP's wrist blaster: only bots whose personality asks for it (no SP AI picks it)
 
 	BotUtilizePersonality(bs);
 

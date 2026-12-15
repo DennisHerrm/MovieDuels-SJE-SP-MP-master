@@ -2536,16 +2536,8 @@ qboolean G_ActivateBehavior(gentity_t* self, const int bset)
 		{
 			return qtrue; // (Missions: a replayed map's first cutscene does not run again, g_ICARUScb.c)
 		}
-		//make the code handle the case of the scripts directory already being given
-		if (!Q_strncmp(bs_name, va("%s/", Q3_SCRIPT_DIR), 8))
-		{
-			//already has script directory specified.
-			trap->ICARUS_RunScript((sharedEntity_t*)self, bs_name);
-		}
-		else
-		{
-			trap->ICARUS_RunScript((sharedEntity_t*)self, va("%s/%s", Q3_SCRIPT_DIR, bs_name));
-		}
+		//make the code handle the case of the scripts directory already being given (MP's or SP's, g_ICARUScb.c)
+		trap->ICARUS_RunScript((sharedEntity_t*)self, G_ScriptFileName(bs_name));
 	}
 	return qtrue;
 }

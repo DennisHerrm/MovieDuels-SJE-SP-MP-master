@@ -1640,6 +1640,7 @@ static void CG_G2MarkEvent(entityState_t* es)
 	case WP_DROIDEKA:
 	case WP_NOGHRI_STICK:
 	case WP_TUSKEN_RIFLE:
+	case WP_WRIST_BLASTER: // (2026-12-15: the clone commando's bolt)
 	case WP_TURRET:
 		if (!size)
 		{

@@ -909,17 +909,8 @@ void scriptrunner_run(gentity_t* ent)
 				return; // (Missions: a replayed map's first cutscene does not run again, g_ICARUScb.c)
 			}
 
-			//make the code handle the case of the scripts directory already being given
-			if (strncmp(ent->behaviorSet[BSET_USE], va("%s/", Q3_SCRIPT_DIR), 8) == 0)
-			{
-				//already has script directory specified.
-				trap->ICARUS_RunScript((sharedEntity_t*)ent->activator, ent->behaviorSet[BSET_USE]);
-			}
-			else
-			{
-				trap->ICARUS_RunScript((sharedEntity_t*)ent->activator,
-					va("%s/%s", Q3_SCRIPT_DIR, ent->behaviorSet[BSET_USE]));
-			}
+			//make the code handle the case of the scripts directory already being given (MP's or SP's, g_ICARUScb.c)
+			trap->ICARUS_RunScript((sharedEntity_t*)ent->activator, G_ScriptFileName(ent->behaviorSet[BSET_USE]));
 		}
 		else
 		{

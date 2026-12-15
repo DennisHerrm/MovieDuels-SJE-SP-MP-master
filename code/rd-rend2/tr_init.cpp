@@ -2785,6 +2785,7 @@ extern "C" Q_EXPORT refexport_t* QDECL GetRefAPI(const int api_version, const re
 	re.G2API_SetBoneAnimIndex = G2API_SetBoneAnimIndex;
 	re.G2API_SetBoneAngles = G2API_SetBoneAngles;
 	re.G2API_SetBoneAnglesIndex = G2API_SetBoneAnglesIndex;
+	re.G2API_SetBoneAnglesOffset = G2API_SetBoneAnglesOffset; // (2026-12-15) was missing: holster models kept no angles/offset
 	re.G2API_SetBoneAnglesMatrix = G2API_SetBoneAnglesMatrix;
 	re.G2API_SetBoneAnglesMatrixIndex = G2API_SetBoneAnglesMatrixIndex;
 	re.G2API_SetBoneIKState = G2API_SetBoneIKState;

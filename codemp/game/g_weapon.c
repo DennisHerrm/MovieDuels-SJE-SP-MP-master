@@ -2998,6 +2998,124 @@ static void WP_FireTuskenRifle(gentity_t* ent)
 }
 
 //---------------------------------------------------------
+// SP's wrist blaster (2026-12-15, wp_blaster_rifle.cpp WP_FireWristPistol / WP_FireJangoWristMissile): the clone
+// commando's bolt with SP's weapons.dat damage and SP's spread (force sight 2+ aims true); NPCs that are no
+// mandalorians shoot a slower bolt, so there is a chance to evade
+//---------------------------------------------------------
+#define WRIST_BLASTER_DAMAGE		15 // SP weapons.dat
+#define WRIST_BLASTER_ALT_DAMAGE	30
+#define WRIST_NPC_VEL_CUT			0.5f // SP CLONECOMMANDO_NPC_VEL_CUT
+#define WRIST_NPC_HARD_VEL_CUT		0.7f // SP CLONECOMMANDO_NPC_HARD_VEL_CUT
+#define WRIST_SP_RUNNING_SPREAD		1.3f // SP's spreads (weapons.h; MP's blaster numbers differ)
+#define WRIST_SP_WALKING_SPREAD		1.2f
+#define WRIST_SP_MAIN_SPREAD		1.0f // SP BLASTER_MAIN_SPREAD = BLASTER_ALT_SPREAD
+#define WRIST_SP_NPC_SPREAD			1.8f // SP BLASTER_NPC_SPREAD
+
+// SP NPC_IsMando (MP's class names)
+static qboolean WP_WristShooterIsMando(const gentity_t* ent)
+{
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_ROCKETTROOPER:
+	case CLASS_BOBAFETT:
+	case CLASS_JANGO:
+	case CLASS_JANGODUAL:
+	case CLASS_MANDO:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+static void WP_FireWristBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, const qboolean alt_fire)
+{
+	float velocity = CLONECOMMANDO_VELOCITY;
+	const int damage = alt_fire ? WRIST_BLASTER_ALT_DAMAGE : WRIST_BLASTER_DAMAGE;
+
+	if (ent->client && ent->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(ent) && !WP_WristShooterIsMando(ent))
+	{
+		velocity *= g_npcspskill.integer < 2 ? WRIST_NPC_VEL_CUT : WRIST_NPC_HARD_VEL_CUT;
+	}
+
+	gentity_t* missile = CreateMissile(start, dir, velocity, 10000, ent, alt_fire);
+
+	missile->classname = "clone_proj";
+	missile->s.weapon = WP_WRIST_BLASTER;
+
+	// in a mission an NPC nobody steers (no mandalorian) shoots SP's NPC damage of the difficulty
+	missile->damage = WP_MissionBlasterDamage(ent, damage, damage, CLONECOMMANDO_NPC_DAMAGE_EASY,
+		CLONECOMMANDO_NPC_DAMAGE_NORMAL, CLONECOMMANDO_NPC_DAMAGE_HARD);
+	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
+	missile->methodOfDeath = MOD_CLONECOMMANDO;
+	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
+
+	// we don't want it to bounce forever
+	missile->bounceCount = 8;
+}
+
+static void WP_FireWristBlaster(gentity_t* ent, const qboolean alt_fire)
+{
+	vec3_t dir = { 0 }, angs = { 0 };
+
+	vectoangles(forward, angs);
+
+	if (ent->client && ent->client->NPC_class != CLASS_VEHICLE && NPC_IsNotHavingEnoughForceSight(ent))
+	{
+		// (bots aim as NPCs, as with MP's other SP spreads - G_WeaponPlayerAim)
+		const qboolean is_player = G_WeaponPlayerAim(ent) || G_ControlledByPlayer(ent) ? qtrue : qfalse;
+		const int mishap = ent->client->ps.BlasterAttackChainCount;
+		const qboolean running = PM_RunningAnim(ent->client->ps.legsAnim) ? qtrue : qfalse;
+		const qboolean walking = PM_WalkingAnim(ent->client->ps.legsAnim) ? qtrue : qfalse;
+		float spread;
+
+		if (alt_fire)
+		{
+			if (!is_player)
+			{
+				spread = WRIST_SP_MAIN_SPREAD;
+			}
+			else if (running || mishap >= BLASTERMISHAPLEVEL_ELEVEN) // (SP's FULL)
+			{
+				spread = WRIST_SP_RUNNING_SPREAD * 1.5f;
+			}
+			else if (walking || mishap >= BLASTERMISHAPLEVEL_HEAVY)
+			{
+				spread = WRIST_SP_WALKING_SPREAD * 1.2f;
+			}
+			else
+			{
+				spread = WRIST_SP_MAIN_SPREAD;
+			}
+		}
+		else
+		{
+			if (!is_player)
+			{
+				spread = WRIST_SP_NPC_SPREAD * 0.5f;
+			}
+			else if (running || mishap >= BLASTERMISHAPLEVEL_ELEVEN) // (SP's FULL)
+			{
+				spread = WRIST_SP_RUNNING_SPREAD * 1.2f;
+			}
+			else if (walking || mishap >= BLASTERMISHAPLEVEL_HALF)
+			{
+				spread = WRIST_SP_WALKING_SPREAD;
+			}
+			else
+			{
+				spread = WRIST_SP_MAIN_SPREAD * 0.5f;
+			}
+		}
+		angs[PITCH] += Q_flrand(-spread, spread);
+		angs[YAW] += Q_flrand(-spread, spread);
+	}
+
+	AngleVectors(angs, dir, NULL, NULL);
+
+	WP_FireWristBlasterMissile(ent, muzzle, dir, alt_fire);
+}
+
+//---------------------------------------------------------
 static void WP_FireRepeater(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
@@ -7597,6 +7715,7 @@ static qboolean doesnot_drain_mishap(const gentity_t* ent)
 	case WP_DET_PACK:
 	case WP_EMPLACED_GUN:
 	case WP_TURRET:
+	case WP_WRIST_BLASTER: // (SP's list, 2026-12-15)
 		return qtrue;
 	default:;
 	}
@@ -8360,6 +8479,10 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 
 	case WP_CLONECOMMANDO:
 		WP_FireCloneCommando(ent, alt_fire);
+		break;
+
+	case WP_WRIST_BLASTER: // SP's wrist blaster (2026-12-15)
+		WP_FireWristBlaster(ent, alt_fire);
 		break;
 
 	case WP_Z6_ROTARY_CANNON:
