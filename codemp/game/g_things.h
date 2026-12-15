@@ -53,6 +53,7 @@ qboolean G_JoltRagNow(gentity_t* ent); // one knocked down: his body is one now 
 void G_JoltRagStruck(const gentity_t* ent); // a heavy thing knocked him down and goes on into him
 qboolean G_JoltRagUnder(const gentity_t* ent, const vec3_t centre, const vec3_t half, const vec3_t angles);
 qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t front);
+int G_JoltRagPoints(const gentity_t* ent, vec3_t* out, int most); // where its parts lie (Force Grip's search near the aim)
 qboolean G_JoltRagStandAt(const gentity_t* ent, const float* from, vec3_t place, vec3_t mins, vec3_t maxs);
 void G_JoltRagRise(gentity_t* ent, const float* from);
 void G_JoltRagBox(gentity_t* ent, qboolean fresh);

@@ -2868,6 +2868,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 extern qboolean G_LimbIsPartMP(const gentity_t* ent); // g_combat.c
 extern void G_LimbHoldMP(gentity_t* limb, const vec3_t to);
 extern void G_LimbDropMP(gentity_t* limb);
+extern int G_LimbBodyPointsMP(const gentity_t* ent, vec3_t* out, int most); // g_limbbody.c
 
 // is this part or body held by someone else's Grip or Grasp?
 static qboolean WP_GripHeldByOtherMP(const gentity_t* self, const int num)
@@ -2892,6 +2893,10 @@ static qboolean WP_GripHeldByOtherMP(const gentity_t* self, const int num)
 // the part or dead body nearest to his crosshair, within about 20 degrees and the grip's reach, in sight; of two that lie
 // as good as on it together, one well behind the other, the one in front. A part by its origin; a body by its middle and
 // four points round it at the floor (where it lies is the client's ragdoll: the server does not know its limbs).
+// DH 2026-12-15 (as single player 9ef728a, g_gripCutBodies 1): a part by its origin AND every point of its body
+// (g_limbbody.c) - it is found wherever on it he aims, not only at its cut end; a dead body that is a ragdoll of the
+// physics (g_ragphys.c, the default) by its pelvis, thighs, shins, feet, chest and head as they lie - the legs of a body
+// cut through the trunk lie well away from its middle. The clients' own ragdoll: round its middle, as before.
 static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, const vec3_t fwd)
 {
 	static int near_list[MAX_GENTITIES];
@@ -2915,7 +2920,7 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 	for (e = 0; e < num && found_count < 48; e++)
 	{
 		gentity_t* ent = &g_entities[near_list[e]];
-		vec3_t points[6] = { { 0 } };
+		vec3_t points[20] = { { 0 } };
 		int count = 0, p = 0;
 		float own_dot = 0.94f, own_dist = 0.0f;
 		qboolean own = qfalse;
@@ -2931,15 +2936,23 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 			}
 			VectorCopy(ent->r.currentOrigin, points[0]);
 			count = 1;
+			if (g_gripCutBodies.integer)
+			{
+				count += G_LimbBodyPointsMP(ent, points + 1, 16);
+			}
 		}
 		else
 		{
-			const float floor_z = ent->r.currentOrigin[2] + ent->r.mins[2] + 6.0f;
 			if (ent->health > 0 || !G_CorpsePushable(ent) || !G_GripCorpseClassOk(ent) || ent->client->ps.m_iVehicleNum
 				|| (ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE))
 			{
 				continue;
 			}
+			count = g_gripCutBodies.integer ? G_JoltRagPoints(ent, points, 20) : 0;
+		}
+		if (!count)
+		{
+			const float floor_z = ent->r.currentOrigin[2] + ent->r.mins[2] + 6.0f;
 			VectorCopy(ent->r.currentOrigin, points[0]);
 			for (p = 1; p < 6; p++)
 			{
@@ -2957,6 +2970,10 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 			trace_t tr = { 0 };
 			vec3_t dir = { 0 }, see = { 0 };
 			float dist = 0.0f;
+			if (VectorCompare(points[p], vec3_origin))
+			{
+				continue; // (a part of the physics' body that has not been placed yet)
+			}
 			VectorSubtract(points[p], eye, dir);
 			dist = VectorNormalize(dir);
 			if (dist > MAX_GRIP_DISTANCE || dist < 1.0f || DotProduct(dir, fwd) <= own_dot)

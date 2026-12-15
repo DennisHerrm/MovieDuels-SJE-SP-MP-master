@@ -105,6 +105,7 @@ XCVAR_DEF(g_limbPhysics, "1", NULL, CVAR_ARCHIVE, qtrue) // cut-off body parts l
 XCVAR_DEF(g_limbEffects, "1", NULL, CVAR_ARCHIVE, qtrue) // a cut-off body part that lands hard thuds and leaves a blood mark; 0 = silent, no marks
 XCVAR_DEF(g_limbBody, "1", NULL, CVAR_ARCHIVE, qtrue) // DH 2026-12-04: a cut-off part moves as a body with its real shape (g_limbbody.c, as single player); 0 = as one point, laid flat (needs g_limbPhysics)
 XCVAR_DEF(g_gripParts, "1", NULL, CVAR_ARCHIVE, qtrue) // Force Grip / Grasp take a cut-off body part or a dead body near the aim; 0 = parts not, a body only straight ahead
+XCVAR_DEF(g_gripCutBodies, "1", NULL, CVAR_ARCHIVE, qtrue) // DH 2026-12-15, as single player: that search finds a part wherever on it he aims, a dead body of the physics at its pelvis, legs, chest and head as they lie; 0 = a part at its cut end, a body round its middle, as before
 XCVAR_DEF(g_gripKeepsTop, "1", NULL, CVAR_ARCHIVE, qtrue) // a held body cut through the trunk: the upper half stays in the grip, the legs fall; 0 = the legs stay
 XCVAR_DEF(g_ragGripHang, "1", NULL, CVAR_ARCHIVE, qtrue) // a dead body held by Force Grip / Grasp is held up by its head (it hangs and swings on the clients); 0 = its origin at the view's spot, as before
 XCVAR_DEF(g_saberThrowGripAim, "1", NULL, CVAR_ARCHIVE, qfalse) // holding an enemy with grip / grasp: the thrown saber flies into him (DH 2026-11-01); 0 = where the crosshair is

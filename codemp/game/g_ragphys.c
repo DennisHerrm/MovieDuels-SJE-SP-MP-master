@@ -1256,6 +1256,33 @@ qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t f
 	return qtrue;
 }
 
+// DH 2026-12-15 (as single player WP_GripFindLimb, g_gripCutBodies): where a body of the physics lies, for Force Grip's and
+// Force Grasp's search near the aim (w_force.c WP_GripFindNearMP). Single player looks for a dead body at its pelvis,
+// legs, chest and head as they are drawn; here the server knows them as the parts lie: the pelvis, each leg's thigh,
+// shin and foot, the chest and the head - not a part that is cut off. 0: not a body of the physics (the clients' own
+// ragdoll: the server does not know where its limbs are).
+int G_JoltRagPoints(const gentity_t* ent, vec3_t* out, const int most)
+{
+	static const int parts[] = { MDR_PELVIS, MDR_THIGH_R, MDR_SHIN_R, MDR_FOOT_R, MDR_THIGH_L, MDR_SHIN_L, MDR_FOOT_L, MDR_CHEST, MDR_HEAD };
+	const joltRag_t* r = NULL;
+	int n = 0, i = 0;
+	if (!G_JoltRagged(ent) || !MDP_RagHas(ent->s.number))
+	{
+		return 0;
+	}
+	r = &s_jrag[ent->s.number];
+	for (i = 0; i < (int)(sizeof parts / sizeof parts[0]) && n < most; i++)
+	{
+		if (r->gone & 1 << parts[i])
+		{
+			continue; // (cut off: it is no longer the body - G_JoltRagFrame)
+		}
+		VectorCopy(r->at[parts[i]], out[n]);
+		n++;
+	}
+	return n;
+}
+
 // where one who lay there stands up (as single player JoltRag_StandPlace)
 static void JoltRag_StandPlace(const gentity_t* ent, const vec3_t hips, const vec3_t mins, const vec3_t maxs, const float* from,
 	vec3_t place)
