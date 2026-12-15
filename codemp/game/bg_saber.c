@@ -5936,6 +5936,10 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 	{
 		styled = BOTH_A2_SPECIAL_ANI;
 	}
+	else if (new_move == LS_A5_SPECIAL && flags.isAnakin && PM_SaberStyleHasAnim(BOTH_A4_SPECIAL_ANI))
+	{
+		styled = BOTH_A4_SPECIAL_ANI; // (2026-12-15) his old yellow kata is his Desann-style special, as SP
+	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{
 		styled = BOTH_A6_SABERPROTECT_GRIEV;

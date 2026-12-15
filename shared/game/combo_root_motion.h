@@ -3,9 +3,10 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
-// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
-// made in place, so their travel is made: Anakin's forward during its two turns (kata_vorwaerts_eigen.py),
-// Starkiller's staff kata as far as its planted feet slide back, with its strikes (kata_vorwaerts_galen.py).
+// Also the user's own in-place katas (BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
+// made in place, so their travel is made: Anakin's old yellow kata (A4_ANI) forward during its two turns
+// (kata_vorwaerts_eigen.py), Starkiller's staff kata as far as its planted feet slide back, with its strikes
+// (kata_vorwaerts_galen.py). Anakin's new yellow special (A2_ANI, RotS) has the RotS source's root travel.
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -408,7 +409,33 @@ static const float comboRM_side_BOTH_A3_SPECIAL_REY[172] = {
 	-3.72f, -3.84f, -3.98f, -4.14f, -4.31f, -4.47f, -4.62f, -4.77f, -4.87f, -4.95f, -5.03f, -5.12f,
 	-5.21f, -5.28f, -5.33f, -5.34f,
 };
-static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[152] = {
+static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[131] = {
+	0.00f, 0.17f, 0.60f, 1.15f, 1.70f, 2.13f, 2.30f, 8.46f, 14.61f, 20.97f, 27.96f, 36.10f,
+	45.31f, 52.58f, 56.65f, 61.09f, 67.56f, 74.04f, 80.53f, 84.99f, 86.27f, 87.16f, 85.63f, 84.23f,
+	82.79f, 80.97f, 79.40f, 78.07f, 77.09f, 76.29f, 75.44f, 74.69f, 74.20f, 76.42f, 79.62f, 82.87f,
+	86.51f, 91.08f, 95.22f, 99.63f, 103.77f, 107.63f, 111.50f, 115.16f, 118.25f, 120.68f, 124.03f, 126.95f,
+	129.67f, 132.65f, 135.48f, 140.00f, 142.35f, 144.97f, 147.94f, 151.52f, 155.76f, 159.35f, 162.05f, 165.32f,
+	168.08f, 170.52f, 174.55f, 176.63f, 177.39f, 179.22f, 182.64f, 188.30f, 193.99f, 197.10f, 199.49f, 201.46f,
+	203.46f, 205.51f, 207.80f, 209.43f, 210.97f, 212.51f, 214.48f, 216.90f, 219.69f, 222.72f, 225.65f, 228.58f,
+	231.49f, 233.80f, 235.67f, 238.15f, 240.98f, 243.05f, 244.96f, 246.73f, 248.53f, 250.34f, 252.09f, 253.82f,
+	255.64f, 257.62f, 259.75f, 261.48f, 262.94f, 264.00f, 265.06f, 266.20f, 267.36f, 268.69f, 270.24f, 272.00f,
+	272.83f, 272.85f, 272.64f, 272.39f, 272.12f, 271.90f, 271.65f, 271.35f, 271.11f, 270.89f, 270.57f, 270.45f,
+	270.26f, 270.00f, 269.71f, 269.40f, 269.10f, 268.79f, 268.51f, 268.25f, 268.05f, 267.92f, 267.87f,
+};
+static const float comboRM_side_BOTH_A2_SPECIAL_ANI[131] = {
+	0.00f, 0.09f, 0.31f, 0.60f, 0.90f, 1.12f, 1.21f, 1.03f, 0.84f, 0.64f, 0.44f, 0.24f,
+	0.17f, 0.29f, 0.38f, 0.49f, 1.39f, 2.32f, 3.25f, 4.62f, 6.58f, 8.17f, 7.42f, 6.73f,
+	6.08f, 5.56f, 5.32f, 5.19f, 5.12f, 5.08f, 5.06f, 5.06f, 5.10f, 5.26f, 5.46f, 5.66f,
+	5.89f, 6.17f, 6.36f, 6.46f, 6.39f, 6.20f, 5.97f, 5.74f, 5.53f, 5.36f, 5.13f, 4.52f,
+	3.69f, 2.92f, 2.73f, 2.50f, 2.87f, 3.28f, 3.66f, 3.98f, 4.29f, 4.52f, 4.70f, 4.91f,
+	5.09f, 5.28f, 5.70f, 6.01f, 6.36f, 6.90f, 7.47f, 8.15f, 8.52f, 8.42f, 8.27f, 8.05f,
+	7.81f, 7.54f, 7.24f, 6.97f, 6.71f, 6.42f, 5.99f, 5.41f, 4.72f, 3.96f, 3.23f, 2.54f,
+	1.92f, 1.70f, 1.78f, 1.90f, 1.76f, 1.65f, 1.55f, 1.46f, 1.58f, 1.85f, 2.11f, 2.48f,
+	2.89f, 3.34f, 3.84f, 4.25f, 4.57f, 4.75f, 4.93f, 5.12f, 5.32f, 5.55f, 5.81f, 6.92f,
+	7.66f, 7.78f, 7.34f, 6.30f, 5.22f, 4.33f, 3.34f, 2.12f, 1.16f, 0.25f, -1.01f, -1.34f,
+	-1.68f, -2.06f, -2.42f, -2.70f, -2.93f, -3.15f, -3.37f, -3.57f, -3.72f, -3.82f, -3.85f,
+};
+static const float comboRM_fwd_BOTH_A4_SPECIAL_ANI[152] = {
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
@@ -423,7 +450,7 @@ static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[152] = {
 	130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
 	130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f, 130.00f,
 };
-static const float comboRM_side_BOTH_A2_SPECIAL_ANI[152] = {
+static const float comboRM_side_BOTH_A4_SPECIAL_ANI[152] = {
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
@@ -484,8 +511,11 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_OBI3, 271, comboRM_fwd_BOTH_A3_SPECIAL_OBI3, comboRM_side_BOTH_A3_SPECIAL_OBI3 },
 	{ BOTH_A3_SPECIAL_REN, 219, comboRM_fwd_BOTH_A3_SPECIAL_REN, comboRM_side_BOTH_A3_SPECIAL_REN },
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
-	{ BOTH_A2_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
+	{ BOTH_A2_SPECIAL_ANI, 131, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
+	{ BOTH_A4_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A4_SPECIAL_ANI, comboRM_side_BOTH_A4_SPECIAL_ANI },
 	{ BOTH_A7_SOULCAL_GALEN, 168, comboRM_fwd_BOTH_A7_SOULCAL_GALEN, comboRM_side_BOTH_A7_SOULCAL_GALEN },
+	// masters before 2026-12-15: BOTH_A2_SPECIAL_ANI is still the old yellow kata, now A4_ANI
+	{ BOTH_A2_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A4_SPECIAL_ANI, comboRM_side_BOTH_A4_SPECIAL_ANI },
 };
 #define NUM_COMBO_ROOT_MOTIONS ((int)(sizeof comboRootMotions / sizeof comboRootMotions[0]))
 
@@ -501,11 +531,12 @@ static const comboRootMotion_t* BG_ComboRootMotionFor(const animation_t* anims, 
 	if (legsAnim != BOTH_A1_SPECIAL && legsAnim != BOTH_A2_SPECIAL && legsAnim != BOTH_A3_SPECIAL
 		&& legsAnim != BOTH_A7_SOULCAL)
 	{
+		// (a name can have one entry per frame count: an older master's clip under it)
 		for (int i = 0; i < NUM_COMBO_ROOT_MOTIONS; i++)
 		{
-			if (comboRootMotions[i].anim == legsAnim)
+			if (comboRootMotions[i].anim == legsAnim && anims[legsAnim].numFrames == comboRootMotions[i].numFrames)
 			{
-				return anims[legsAnim].numFrames == comboRootMotions[i].numFrames ? &comboRootMotions[i] : NULL;
+				return &comboRootMotions[i];
 			}
 		}
 		return NULL;

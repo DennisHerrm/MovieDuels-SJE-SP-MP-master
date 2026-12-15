@@ -1132,6 +1132,7 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps, const int saberNum)
 	return FORCE_LEVEL_3;
 	case BOTH_A2_SPECIAL:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_SMASHDOWN_DUAL:
 	{
 		if (ps->torsoAnimTimer < 300)
@@ -1409,6 +1410,8 @@ int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 {
 	switch (anim)
 	{
+		// Anakin's Desann-style special (2026-12-15, PM_ApplySaberAnimOverride): SP's Desann special
+	case BOTH_A4_SPECIAL_ANI: return BOTH_A3_SPECIAL;
 		// Yoda
 	case BOTH_A5__L__R_YODA: return BOTH_A5__L__R;
 	case BOTH_A5__R__L_YODA: return BOTH_A5__R__L;
@@ -1539,6 +1542,7 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -1762,6 +1766,7 @@ qboolean PM_SaberDoDamageAnim(const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -1933,6 +1938,7 @@ qboolean PM_SaberInSpecialAttack(const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -2099,6 +2105,7 @@ qboolean PM_SaberInnonblockableAttack(const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -2688,6 +2695,7 @@ qboolean PM_SaberCanInterruptMove(const int move, const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -15134,6 +15142,7 @@ qboolean PM_ForceUsingSaberAnim(const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -15745,6 +15754,7 @@ qboolean PM_InKataAnim(const int anim)
 		///////////////////////////////////////
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
