@@ -22133,6 +22133,180 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 	}
 }
 
+// SP's holster places for the guns (code/cgame/cg_holster.cpp CG_HolsteredWeapons; DH 2026-12-15): a gun keeps its place
+// (right hip, left hip, back) as long as he has it, also while it is in his hand - then the place stays empty - so no
+// other gun moves in when he switches weapons (MP gave the places anew every frame: with the E-11 drawn its hip was
+// free and the disruptor came out on his back). A new gun only gets a free place, one the model shows (holster.cfg, or
+// the old special tags). At most two guns have a place; the blaster style's pistol (Kyle Katarn) is on the left hip
+// besides them, as SP. The guns and their order are the blocks' of CG_VisualWeaponsUpdate (SP's table).
+enum
+{
+	CG_HLS_RHIP,
+	CG_HLS_LHIP,
+	CG_HLS_BACK,
+	CG_HLS_PLACES
+};
+
+typedef struct
+{
+	int weapon;
+	qboolean back;
+	int right; // the holster type on the right hip, or on the back
+	int left; // the holster type on the left hip
+} cgHlsGun_t;
+
+static const cgHlsGun_t cg_hls_guns[] =
+{
+	// the rifles
+	{ WP_BLASTER, qfalse, HLR_BLASTER_R, HLR_BLASTER_L },
+	{ WP_BATTLEDROID, qfalse, HLR_BLASTER_R, HLR_BLASTER_L },
+	{ WP_THEFIRSTORDER, qfalse, HLR_BLASTER_R, HLR_BLASTER_L },
+	{ WP_CLONECARBINE, qfalse, HLR_BLASTER_R, HLR_BLASTER_L },
+	{ WP_REBELBLASTER, qfalse, HLR_BLASTER_R, HLR_BLASTER_L },
+	// the pistols (WP_BRYAR_PISTOL is the blaster pistol, WP_BRYAR_OLD the bryar pistol)
+	{ WP_BRYAR_PISTOL, qfalse, HLR_PISTOL_R, HLR_PISTOL_L },
+	{ WP_REY, qfalse, HLR_PISTOL_R, HLR_PISTOL_L },
+	{ WP_JANGO, qfalse, HLR_PISTOL_R, HLR_PISTOL_L },
+	{ WP_BOBA, qfalse, HLR_PISTOL_R, HLR_PISTOL_L },
+	{ WP_CLONEPISTOL, qfalse, HLR_PISTOL_R, HLR_PISTOL_L },
+	{ WP_BRYAR_OLD, qfalse, HLR_BRYARPISTOL_R, HLR_BRYARPISTOL_L },
+	// the back
+	{ WP_ROCKET_LAUNCHER, qtrue, HLR_ROCKET_LAUNCHER, HLR_ROCKET_LAUNCHER },
+	{ WP_CONCUSSION, qtrue, HLR_CONCUSSION, HLR_CONCUSSION },
+	{ WP_REPEATER, qtrue, HLR_REPEATER, HLR_REPEATER },
+	{ WP_FLECHETTE, qtrue, HLR_FLECHETTE, HLR_FLECHETTE },
+	{ WP_DISRUPTOR, qtrue, HLR_DISRUPTOR, HLR_DISRUPTOR },
+	{ WP_BOWCASTER, qtrue, HLR_BOWCASTER, HLR_BOWCASTER },
+	{ WP_DEMP2, qtrue, HLR_DEMP2, HLR_DEMP2 },
+	{ WP_Z6_ROTARY_CANNON, qtrue, HLR_Z6, HLR_Z6 },
+	{ WP_CLONECOMMANDO, qtrue, HLR_REPEATER, HLR_REPEATER },
+	{ WP_CLONERIFLE, qtrue, HLR_DISRUPTOR, HLR_DISRUPTOR },
+	{ WP_REBELRIFLE, qtrue, HLR_DISRUPTOR, HLR_DISRUPTOR },
+};
+
+static int cg_hlsPlaces[MAX_GENTITIES][CG_HLS_PLACES]; // the gun of each place, per entity (WP_NONE = free)
+
+static const cgHlsGun_t* CG_HolsterGun(const int weapon)
+{
+	for (int i = 0; i < (int)ARRAY_LEN(cg_hls_guns); i++)
+	{
+		if (cg_hls_guns[i].weapon == weapon)
+		{
+			return &cg_hls_guns[i];
+		}
+	}
+	return NULL;
+}
+
+// whether this model shows the gun at that place: its holster.cfg (or cg_holsterdebug) gives the holster type a body
+// part, or the model has the old special tag of that place
+static qboolean CG_HolsterPlaceShown(const clientInfo_t* ci, const cgHlsGun_t* gun, const int place)
+{
+	const int type = place == CG_HLS_LHIP ? gun->left : gun->right;
+	const int bone = cg_holsterdebug.integer == type ? cg_holsterdebug_boneindex.integer : ci->holsterData[type].boneIndex;
+
+	if (bone > HOLSTER_NONE && bone <= HOLSTER_RIGHTHIP)
+	{
+		return qtrue;
+	}
+	if (place == CG_HLS_RHIP)
+	{
+		return ci->holster_blaster != -1 ? qtrue : qfalse;
+	}
+	if (place == CG_HLS_LHIP)
+	{
+		return ci->holster_blaster2 != -1 ? qtrue : qfalse;
+	}
+	return (gun->weapon == WP_ROCKET_LAUNCHER ? ci->holster_golan : ci->holster_launcher) != -1 ? qtrue : qfalse;
+}
+
+// the gun shown at each place this frame (WP_NONE: none); blaster_hip = the blaster style's pistol takes the left hip,
+// back_blocked = a jetpack or a saber on the back keeps a gun off it
+static void CG_HolsterGunPlaces(const centity_t* cent, const clientInfo_t* ci, const int weap_inv, const int weap_inv2,
+	const qboolean blaster_hip, const qboolean back_blocked, int out[CG_HLS_PLACES])
+{
+	int* places = cg_hlsPlaces[cent->currentState.number];
+	const int in_hand = cent->currentState.weapon;
+	int used = 0;
+#define CG_HLS_HAS(w) ((w) > WP_NONE && (w) < WP_NUM_WEAPONS \
+	&& ((w) < 32 ? (weap_inv & 1 << (w)) != 0 : (weap_inv2 & 1 << ((w) & 31)) != 0))
+
+	// he no longer has it, or his model has no such place: the place is free
+	for (int p = 0; p < CG_HLS_PLACES; p++)
+	{
+		const cgHlsGun_t* gun = places[p] ? CG_HolsterGun(places[p]) : NULL;
+		if (places[p] && (!CG_HLS_HAS(places[p]) || !gun || !CG_HolsterPlaceShown(ci, gun, p)))
+		{
+			places[p] = WP_NONE;
+		}
+		if (places[p])
+		{
+			used++;
+		}
+	}
+	// the blaster style: its pistol is the one on the left hip, before any other gun, and gets no second place
+	for (int p = 0; blaster_hip && p < CG_HLS_PLACES; p++)
+	{
+		if (places[p] && (p == CG_HLS_LHIP || places[p] == WP_BRYAR_PISTOL))
+		{
+			places[p] = WP_NONE;
+			used--;
+		}
+	}
+	// a gun he carries (not in his hand) that has no place gets a free one, at most two guns
+	for (int i = 0; i < (int)ARRAY_LEN(cg_hls_guns) && used < 2; i++)
+	{
+		const cgHlsGun_t* gun = &cg_hls_guns[i];
+		qboolean placed = qfalse;
+
+		if (gun->weapon == in_hand || !CG_HLS_HAS(gun->weapon) || blaster_hip && gun->weapon == WP_BRYAR_PISTOL)
+		{
+			continue;
+		}
+		for (int p = 0; p < CG_HLS_PLACES; p++)
+		{
+			if (places[p] == gun->weapon)
+			{
+				placed = qtrue;
+			}
+		}
+		if (placed)
+		{
+			continue;
+		}
+		if (gun->back)
+		{
+			if (!places[CG_HLS_BACK] && !back_blocked && CG_HolsterPlaceShown(ci, gun, CG_HLS_BACK))
+			{
+				places[CG_HLS_BACK] = gun->weapon;
+				used++;
+			}
+		}
+		else if (!places[CG_HLS_RHIP] && CG_HolsterPlaceShown(ci, gun, CG_HLS_RHIP))
+		{
+			places[CG_HLS_RHIP] = gun->weapon;
+			used++;
+		}
+		else if (!places[CG_HLS_LHIP] && !blaster_hip && CG_HolsterPlaceShown(ci, gun, CG_HLS_LHIP))
+		{
+			places[CG_HLS_LHIP] = gun->weapon;
+			used++;
+		}
+	}
+#undef CG_HLS_HAS
+	for (int p = 0; p < CG_HLS_PLACES; p++)
+	{
+		out[p] = places[p] != in_hand && !(p == CG_HLS_BACK && back_blocked) ? places[p] : WP_NONE;
+	}
+}
+
+// the inventory one group of holster blocks sees: only the gun of its place
+static void CG_HolsterOnlyGun(const int weapon, int* weap_inv, int* weap_inv2)
+{
+	*weap_inv = weapon > WP_NONE && weapon < 32 ? 1 << weapon : 0;
+	*weap_inv2 = weapon >= 32 && weapon < WP_NUM_WEAPONS ? 1 << (weapon & 31) : 0;
+}
+
 static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 {
 	//renders holstered weapons on players.
@@ -22367,6 +22541,13 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 				}
 			}
 		}
+
+		// SP's holster places (CG_HolsterGunPlaces): each group of blocks below (right hip, left hip, back) sees only the
+		// gun of its place, so a gun keeps its place while it is in his hand and no other gun moves in; the blocks still
+		// take away what is not shown
+		int hls_place[CG_HLS_PLACES];
+		CG_HolsterGunPlaces(cent, ci, weap_inv, weap_inv2, saber_blaster_carrier, back_in_use, hls_place);
+		CG_HolsterOnlyGun(hls_place[CG_HLS_RHIP], &weap_inv, &weap_inv2);
 
 		//Handle Blaster Holster on right hip
 		if (right_hip_in_use //hip in use already
@@ -22965,6 +23146,8 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 			ci->blaster2_holstered = 0;
 		}
 
+		CG_HolsterOnlyGun(hls_place[CG_HLS_LHIP], &weap_inv, &weap_inv2); // the left hip's gun (CG_HolsterGunPlaces)
+
 		//Handle Blaster Holster on left hip
 		if (left_hip_in_use //hip in use already
 			|| !(CG_HOLSTER_HAS(WP_BLASTER)) //don't have blaster
@@ -23535,11 +23718,9 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 		cg_saberHolsterGunHips[cent->currentState.number] = (right_hip_in_use ? 1 : 0)
 			| (left_hip_in_use && (left_hip_in_use != SABERBLASTER_HIP_HOLSTERED || blaster_hip_drawn) ? 2 : 0);
 
-		//at most 2 holstered guns: a gun on the back only while a hip is free
-		if (right_hip_in_use && left_hip_in_use)
-		{
-			back_in_use = qtrue;
-		}
+		// the back's gun (CG_HolsterGunPlaces: at most two guns have a place, as SP; this used to keep the back free
+		// whenever both hips showed something - with the blaster style's pistol on the left hip, too)
+		CG_HolsterOnlyGun(hls_place[CG_HLS_BACK], &weap_inv, &weap_inv2);
 
 		/*============================
 		* Start Back Gun Holster code
