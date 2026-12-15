@@ -12477,8 +12477,8 @@ static void PM_CrashLandEffect(void)
 		case MATERIAL_GRAVEL:
 			effectID = EFFECT_LANDING_GRAVEL;
 			break;
-		case MATERIAL_LAVA:
-			effectID = EFFECT_LANDING_SAND;
+		case MATERIAL_LAVA: // (2026-12-15) as SP: its lava landing effect is "materials/dirt_large" (was the sand dust)
+			effectID = EFFECT_LANDING_DIRT;
 			break;
 		default:;
 		}
