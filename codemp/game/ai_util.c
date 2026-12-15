@@ -946,6 +946,11 @@ void BotUtilizePersonality(bot_state_t* bs)
 		{
 			bs->botWeaponWeights[WP_TUSKEN_STAFF] = atoi(readbuf);
 		}
+
+		if (GetPairedValue(group, "WP_WRIST_BLASTER", readbuf))
+		{
+			bs->botWeaponWeights[WP_WRIST_BLASTER] = atoi(readbuf);
+		}
 	}
 	if (!bs->saberSpecialist)
 	{

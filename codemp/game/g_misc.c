@@ -2487,6 +2487,7 @@ static qboolean HasValidWeaponThatUsesAmmo(const gentity_t* ent, const int ammot
 			BG_HasWeapon(ent->client->ps.stats, WP_CLONECARBINE) ||
 			BG_HasWeapon(ent->client->ps.stats, WP_CLONERIFLE) ||
 			BG_HasWeapon(ent->client->ps.stats, WP_CLONECOMMANDO) ||
+			BG_HasWeapon(ent->client->ps.stats, WP_WRIST_BLASTER) ||
 			BG_HasWeapon(ent->client->ps.stats, WP_Z6_ROTARY_CANNON) ||
 			BG_HasWeapon(ent->client->ps.stats, WP_CLONEPISTOL))
 			return qtrue;

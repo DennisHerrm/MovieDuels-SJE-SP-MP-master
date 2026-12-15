@@ -862,6 +862,7 @@ static qboolean G_IsGunShotWeapon(const int weapon)
 	case WP_BOBA:
 	case WP_DROIDEKA:
 	case WP_Z6_ROTARY_CANNON:
+	case WP_WRIST_BLASTER: // (SP's list, 2026-12-15)
 		return qtrue;
 	default:
 		return qfalse;

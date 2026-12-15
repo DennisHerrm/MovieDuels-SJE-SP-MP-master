@@ -323,6 +323,7 @@ int MinimumAttackDistance[WP_NUM_WEAPONS] =
 	0, //WP_NOGHRI_STICK,
 	0, //WP_TUSKEN_RIFLE,
 	0, //WP_TUSKEN_STAFF,
+	0, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	0, //WP_BRYAR_OLD,
 	0, //WP_EMPLACED_GUN,
@@ -367,6 +368,7 @@ int MaximumAttackDistance[WP_NUM_WEAPONS] =
 	1200, //WP_NOGHRI_STICK, (the darts are slow)
 	9999, //WP_TUSKEN_RIFLE,
 	110, //WP_TUSKEN_STAFF, (a swing reaches 78, the lunge 96)
+	9999, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	9999, //WP_BRYAR_OLD,
 	9999, //WP_EMPLACED_GUN,
@@ -411,6 +413,7 @@ int IdealAttackDistance[WP_NUM_WEAPONS] =
 	350, //WP_NOGHRI_STICK, (close enough to finish them with the stick)
 	1000, //WP_TUSKEN_RIFLE,
 	50, //WP_TUSKEN_STAFF,
+	1000, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	1000, //WP_BRYAR_OLD,
 	1000, //WP_EMPLACED_GUN,
@@ -3811,6 +3814,7 @@ int bot_ai_setup_client(const int client, const struct bot_settings_s* settings)
 	bs->botWeaponWeights[WP_NOGHRI_STICK] = 0; // the noghri's weapon: only bots whose personality asks for it
 	bs->botWeaponWeights[WP_TUSKEN_RIFLE] = 0; // the tuskens' weapons: only bots whose personality asks for them
 	bs->botWeaponWeights[WP_TUSKEN_STAFF] = 0;
+	bs->botWeaponWeights[WP_WRIST_BLASTER] = 0; // SP's wrist blaster: only bots whose personality asks for it (no SP AI picks it)
 
 	BotUtilizePersonality(bs);
 

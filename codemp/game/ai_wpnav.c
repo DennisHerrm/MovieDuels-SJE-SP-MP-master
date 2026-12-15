@@ -1817,6 +1817,7 @@ float botGlobalNavWeaponWeights[WP_NUM_WEAPONS] =
 	3, //WP_NOGHRI_STICK,
 	3, //WP_TUSKEN_RIFLE,
 	1, //WP_TUSKEN_STAFF,
+	3, //WP_WRIST_BLASTER, (SP: as the blaster)
 
 	0, //WP_BRYAR_OLD,
 	0 ,//WP_EMPLACED_GUN,
