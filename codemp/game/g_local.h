@@ -1677,6 +1677,7 @@ void G_FreeEntity(gentity_t* ed);
 qboolean G_EntitiesFree(void);
 
 qboolean G_ActivateBehavior(gentity_t* self, int bset);
+const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ file of a script name, as SP (2026-12-15)
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)
 qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker); // g_ICARUScb.c: no hurt (2026-12-12)

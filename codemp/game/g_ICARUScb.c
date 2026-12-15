@@ -11445,19 +11445,30 @@ static gentity_t* G_MissionCutscenePlayer(void)
 static int mission_skip_ent = -1, mission_skip_level = -1, mission_skip_start;
 static qboolean mission_skip_starting, mission_skip_updating;
 
+// the file ICARUS_RunScript is to load for a script name as maps and scripts give it. SP takes a name with or without
+// its script folder in front ("md_dotf/epilogue_jedi" or "scripts/md_dotf/epilogue_jedi", SP Q3_Interface.cpp
+// MakeValidScriptName); MP's folder is scriptsmp/, read from scripts/ when the script has no MP version
+// (GameInterface.cpp), so SP's folder in front is taken off as well before MP's is put there - with it, the name became
+// "scriptsmp/scripts/..." and the script did not run (md_dotf_epilogue's start, md_fas's ending death scripts)
+const char* G_ScriptFileName(const char* name)
+{
+	if (!Q_stricmpn(name, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
+	{
+		return name; // (already has MP's script folder)
+	}
+	if (!Q_stricmpn(name, "scripts/", 8) || !Q_stricmpn(name, "scripts\\", 8))
+	{
+		name += 8;
+	}
+	return va("%s/%s", Q3_SCRIPT_DIR, name);
+}
+
 // run a skip script on ent: its name as scripts give it ("t3_stamp/intro_skip"), with the script folder in front as
 // target_scriptrunner does (ICARUS_RunScript takes the file's path as it is)
 static void G_MissionRunScript(gentity_t* ent, const char* name)
 {
 	mission_skip_starting = qtrue;
-	if (!Q_stricmpn(name, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
-	{
-		trap->ICARUS_RunScript((sharedEntity_t*)ent, name);
-	}
-	else
-	{
-		trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, name));
-	}
+	trap->ICARUS_RunScript((sharedEntity_t*)ent, G_ScriptFileName(name));
 	mission_skip_starting = qfalse;
 	mission_skip_ent = ent->s.number;
 	mission_skip_level = level.startTime;
@@ -11817,6 +11828,10 @@ static void G_MissionScriptKey(const char* script, char* key, const int keySize)
 	if (!Q_stricmpn(script, Q3_SCRIPT_DIR "/", strlen(Q3_SCRIPT_DIR) + 1))
 	{
 		script += strlen(Q3_SCRIPT_DIR) + 1;
+	}
+	else if (!Q_stricmpn(script, "scripts/", 8) || !Q_stricmpn(script, "scripts\\", 8))
+	{
+		script += 8; // (SP's folder in front, G_ScriptFileName)
 	}
 	Q_strncpyz(key, script, keySize);
 	for (char* c = key; *c; c++)
