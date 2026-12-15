@@ -52,6 +52,8 @@ typedef struct joltRag_s
 	qboolean set; // the server's model's bones carry the parts' turns (taken off when it ends)
 	qboolean led; // held up by a grip: its origin is the grip's, the head is held at it
 	float leadHead[3]; // ... the head from the entity's origin when the grip took it
+	int leadPart; // ... the part it is held by: the head, or the highest part of the trunk that is left (JoltRag_LeadPart)
+	float holdAt[MDR_PARTS][3]; // the middle of each part, as made (the point a grip holds it by)
 	float velSet[3]; // the entity's speed as the physics gave it last (what is more now, a blow added)
 	int deadSeen; // (not one yet) when he was first seen dead
 	int frozen[3]; // the frame the animation of model_root, lower_lumbar, Motion stands at (-1: none)
@@ -594,6 +596,21 @@ qboolean G_JoltRagLed(const gentity_t* ent)
 	return G_JoltRagged(ent) && s_jrag[ent->s.number].led ? qtrue : qfalse;
 }
 
+// DH 2026-12-15 (as single player G_JoltRagLeadPoint): a held body's place for the grip (w_force.c DoGripCorpse moves the
+// entity by the way from this to the hold point) - where its head (or the part it is held by) is led: the entity's origin
+// and the place the head had from it when the grip took it. From the origin, the head of a body that lay stayed where it
+// lay: the hold point is a little over the origin, the head was held at the origin + the way to the head as it lay.
+// qfalse: not led.
+qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point)
+{
+	if (!ent->client || !G_JoltRagLed(ent))
+	{
+		return qfalse;
+	}
+	VectorAdd(ent->client->ps.origin, s_jrag[ent->s.number].leadHead, point);
+	return qtrue;
+}
+
 // A body held up by a grip (led) is moved by pmove as the place its head is led to - not with its own box (as single
 // player G_JoltRagLeadBox): that takes in its limbs as they lie and reached into the floor; pmove found it stuck there and
 // never moved it - a body that had lain a while could not be lifted (DH 2026-12-12). The limbs meet the world themselves;
@@ -774,6 +791,7 @@ static qboolean JoltRag_Make(gentity_t* ent)
 	for (i = 0; i < MDR_PARTS; i++)
 	{
 		JoltRag_Centre(&parts[i], r->at[i]);
+		VectorCopy(r->at[i], r->holdAt[i]);
 		r->turn[i][0] = r->turn[i][1] = r->turn[i][2] = 0.0f;
 		r->turn[i][3] = 1.0f;
 	}
@@ -1083,7 +1101,7 @@ static void JoltRag_HeadFree(const gentity_t* ent, const joltRag_t* r, vec3_t ta
 	const vec3_t maxs = { JRAG_HEAD_FREE, JRAG_HEAD_FREE, JRAG_HEAD_FREE };
 	const float* from[2];
 	int i;
-	from[0] = r->haveBox ? r->at[MDR_HEAD] : NULL; // (made this frame: its parts not read yet)
+	from[0] = r->haveBox ? r->at[r->leadPart] : NULL; // (made this frame: its parts not read yet)
 	from[1] = ent->client->ps.origin;
 	for (i = 0; i < 2; i++)
 	{
@@ -1099,6 +1117,22 @@ static void JoltRag_HeadFree(const gentity_t* ent, const joltRag_t* r, vec3_t ta
 			return;
 		}
 	}
+}
+
+// DH 2026-12-15: the part a grip holds a body up by - its head; without one (cut off) the highest part of the trunk that
+// is left: the chest, the belly, the pelvis (as single player)
+static int JoltRag_LeadPart(const joltRag_t* r)
+{
+	static const int order[] = { MDR_HEAD, MDR_CHEST, MDR_BELLY, MDR_PELVIS };
+	int i;
+	for (i = 0; i < (int)(sizeof order / sizeof order[0]); i++)
+	{
+		if (!(r->gone & 1 << order[i]))
+		{
+			return order[i];
+		}
+	}
+	return MDR_PELVIS;
 }
 
 // before the world's step: the dead become ones, held ones are led, the holds fade, blows and steps reach the limbs
@@ -1174,22 +1208,27 @@ void G_JoltRagBeforeStep(const float frame)
 		}
 		MDP_RagStiffness(n, JoltRag_Hold(r, ent));
 		JoltRag_TakeCuts(n, r, JoltRag_GoneParts(ent)); // (limbs cut off the body as it lies)
-		// held up by a grip (w_force.c DoGripCorpse moves the entity's origin to the grip's point): by its head (cut off:
-		// not led - the piece is what the grip holds then, g_combat.c G_HeldBodyGripToPieceMP)
-		holder_held = ent->client->ps.userInt3 & 1 << FLAG_RAGHELD && !(r->gone & 1 << MDR_HEAD);
+		// held up by a grip (w_force.c DoGripCorpse moves the entity's origin to the grip's point): by its head. (A held body
+		// cut through the trunk is let go - g_combat.c G_HeldBodyGripToPieceMP: the piece is what the grip holds then.)
+		// DH 2026-12-15: a body without its head - the legs of one cut through the trunk, taken up by a grip later; one whose
+		// neck was cut in the grip - is held by the highest part of its trunk that is left (JoltRag_LeadPart). It was not
+		// led at all: the grip held it, and it lay where it lay.
+		holder_held = ent->client->ps.userInt3 & 1 << FLAG_RAGHELD ? qtrue : qfalse;
 		if (holder_held)
 		{
 			float head[3], turn[4];
 			vec3_t target;
-			if (!r->led)
+			const int part = JoltRag_LeadPart(r);
+			if (!r->led || r->leadPart != part)
 			{
-				MDP_RagPart(n, MDR_HEAD, head, turn);
+				MDP_RagPart(n, part, head, turn);
 				VectorSubtract(head, ent->client->ps.origin, r->leadHead);
+				r->leadPart = part;
 				r->led = qtrue;
 			}
 			VectorAdd(ent->client->ps.origin, r->leadHead, target);
 			JoltRag_HeadFree(ent, r, target);
-			MDP_RagHold(n, MDR_HEAD, r->headAt, target, JRAG_GRIP_LAG, JRAG_GRIP_SPEED, JRAG_GRIP_RISE, frame);
+			MDP_RagHold(n, part, part == MDR_HEAD ? r->headAt : r->holdAt[part], target, JRAG_GRIP_LAG, JRAG_GRIP_SPEED, JRAG_GRIP_RISE, frame);
 			VectorCopy(ent->client->ps.velocity, r->velSet); // (the grip's speed is no blow)
 			continue;
 		}
@@ -1254,6 +1293,33 @@ qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t f
 	VectorScale(left, -1.0f, right);
 	CrossProduct(spine, right, front);
 	return qtrue;
+}
+
+// DH 2026-12-15 (as single player WP_GripFindLimb, g_gripCutBodies): where a body of the physics lies, for Force Grip's and
+// Force Grasp's search near the aim (w_force.c WP_GripFindNearMP). Single player looks for a dead body at its pelvis,
+// legs, chest and head as they are drawn; here the server knows them as the parts lie: the pelvis, each leg's thigh,
+// shin and foot, the chest and the head - not a part that is cut off. 0: not a body of the physics (the clients' own
+// ragdoll: the server does not know where its limbs are).
+int G_JoltRagPoints(const gentity_t* ent, vec3_t* out, const int most)
+{
+	static const int parts[] = { MDR_PELVIS, MDR_THIGH_R, MDR_SHIN_R, MDR_FOOT_R, MDR_THIGH_L, MDR_SHIN_L, MDR_FOOT_L, MDR_CHEST, MDR_HEAD };
+	const joltRag_t* r = NULL;
+	int n = 0, i = 0;
+	if (!G_JoltRagged(ent) || !MDP_RagHas(ent->s.number))
+	{
+		return 0;
+	}
+	r = &s_jrag[ent->s.number];
+	for (i = 0; i < (int)(sizeof parts / sizeof parts[0]) && n < most; i++)
+	{
+		if (r->gone & 1 << parts[i])
+		{
+			continue; // (cut off: it is no longer the body - G_JoltRagFrame)
+		}
+		VectorCopy(r->at[parts[i]], out[n]);
+		n++;
+	}
+	return n;
 }
 
 // where one who lay there stands up (as single player JoltRag_StandPlace)

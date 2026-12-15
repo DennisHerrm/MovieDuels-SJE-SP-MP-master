@@ -57,6 +57,8 @@ struct joltRag_t
 	qboolean drawn; // its bones carry the parts' turns (taken off when it ends)
 	qboolean led; // held up by a grip: its origin is the grip's (pmove moves it there), the head is held at it
 	float leadHead[3]; // ... the head from the entity's origin when the grip took it
+	int leadPart; // ... the part it is held by: the head, or the highest part of the trunk that is left (JoltRag_LeadPart)
+	float holdAt[MDR_PARTS][3]; // the middle of each part, as made (the point a grip holds it by)
 	int gone; // the parts cut off (bits)
 	float velSet[3]; // the entity's speed as the physics gave it last (what is more now, a blow added: G_JoltRagBeforeStep)
 	int deadSeen; // (not one yet) when he was first seen dead
@@ -320,17 +322,34 @@ qboolean G_JoltRagLed(const gentity_t* ent)
 // led - the entity's origin and the place the head had from it -, not the head as drawn. That follows the lead at most
 // JRAG_GRIP_SPEED; measured from it, the way grew while the head lagged, the grip sent the origin on and on (its speed goes
 // with the way's square) and the body flew off from the hand - 1600 over the floor at 10000 units / s, then back (DH
-// 2026-12-12: "die Leichen driften ab", seen in the grip log). qfalse: not held so (its head is the place, as for the living).
-// The speed it gets is kept to JRAG_LED_FASTEST: its box is a small one or none (G_JoltRagLeadBox), the world does not stop it.
+// 2026-12-12: "die Leichen driften ab", seen in the grip log). qfalse: not a body of the physics (its head is the place, as
+// for the living). The speed it gets is kept to JRAG_LED_FASTEST: its box is a small one or none (G_JoltRagLeadBox), the
+// world does not stop it.
+// DH 2026-12-15: a body of the physics the grip has just taken, not led yet (it is from the next step on): the middle of the
+// part it will be held by, as the physics has it - not the head as drawn. The grip lets go when its hand cannot see that
+// place; the drawn head of a body without one could lie a little under the floor, and such a body was let go in the very
+// frame it was taken (4 of 9 tries in a test run).
 constexpr float JRAG_LED_FASTEST = 600.0f;
+
+static int JoltRag_LeadPart(const joltRag_t& r);
 
 qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point)
 {
-	if (!ent->client || !G_JoltRagLed(ent))
+	if (!ent->client || !G_JoltRagged(ent))
 	{
 		return qfalse;
 	}
-	VectorAdd(ent->client->ps.origin, s_jrag[ent->s.number].leadHead, point);
+	const joltRag_t& r = s_jrag[ent->s.number];
+	if (!r.led)
+	{
+		if (!MDP_RagHas(ent->s.number))
+		{
+			return qfalse;
+		}
+		VectorCopy(r.at[1][JoltRag_LeadPart(r)], point);
+		return qtrue;
+	}
+	VectorAdd(ent->client->ps.origin, r.leadHead, point);
 	return qtrue;
 }
 
@@ -593,6 +612,7 @@ qboolean G_JoltRag(gentity_t* ent, const vec3_t angles, const vec3_t origin)
 	for (int i = 0; i < MDR_PARTS; i++)
 	{
 		JoltRag_Centre(parts[i], r.at[1][i]);
+		VectorCopy(r.at[1][i], r.holdAt[i]);
 		r.turn[1][i][0] = r.turn[1][i][1] = r.turn[1][i][2] = 0.0f;
 		r.turn[1][i][3] = 1.0f;
 	}
@@ -909,10 +929,10 @@ static void JoltRag_HeadFree(const gentity_t* ent, const joltRag_t& r, vec3_t ta
 {
 	const vec3_t mins = { -JRAG_HEAD_FREE, -JRAG_HEAD_FREE, -JRAG_HEAD_FREE };
 	const vec3_t maxs = { JRAG_HEAD_FREE, JRAG_HEAD_FREE, JRAG_HEAD_FREE };
-	const float* from[2] = { r.at[1][MDR_HEAD], ent->client->ps.origin };
+	const float* from[2] = { r.at[1][r.leadPart], ent->client->ps.origin };
 	for (const float* start : from)
 	{
-		if (start == r.at[1][MDR_HEAD] && !r.time[1])
+		if (start == r.at[1][r.leadPart] && !r.time[1])
 		{
 			continue; // (made this frame: its parts not read yet)
 		}
@@ -924,6 +944,20 @@ static void JoltRag_HeadFree(const gentity_t* ent, const joltRag_t& r, vec3_t ta
 			return;
 		}
 	}
+}
+
+// DH 2026-12-15: the part a grip holds a body up by - its head; without one (cut off) the highest part of the trunk that
+// is left: the chest, the belly, the pelvis
+static int JoltRag_LeadPart(const joltRag_t& r)
+{
+	for (const int part : { MDR_HEAD, MDR_CHEST, MDR_BELLY, MDR_PELVIS })
+	{
+		if (!(r.gone & 1 << part))
+		{
+			return part;
+		}
+	}
+	return MDR_PELVIS;
 }
 
 // before the world's step: held ones are led, cut limbs taken out, a dying body's hold fades
@@ -990,19 +1024,25 @@ void G_JoltRagBeforeStep(const float frame)
 		const int holder = ent->client->ps.heldByClient;
 		const gentity_t* dragger = holder >= 0 && holder < ENTITYNUM_WORLD && g_entities[holder].inuse && g_entities[holder].client
 			? &g_entities[holder] : nullptr;
-		if (G_RagHeldUp(ent) && !(r.gone & 1 << MDR_HEAD))
+		// DH 2026-12-15: a body without its head - the legs of one cut through the trunk, taken up by a grip later; one whose
+		// neck was cut in the grip - is held by the highest part of its trunk that is left (JoltRag_LeadPart). It was not
+		// led at all: the grip held it, and it lay where it lay. (A held body cut through the trunk is let go -
+		// g_combat.cpp G_HeldBodyGripToPiece: the piece is what the grip holds then.)
+		if (G_RagHeldUp(ent))
 		{
 			float head[3], turn[4];
-			if (!r.led)
+			const int part = JoltRag_LeadPart(r);
+			if (!r.led || r.leadPart != part)
 			{
-				MDP_RagPart(n, MDR_HEAD, head, turn);
+				MDP_RagPart(n, part, head, turn);
 				VectorSubtract(head, ent->client->ps.origin, r.leadHead);
+				r.leadPart = part;
 				r.led = qtrue;
 			}
 			vec3_t target = {};
 			VectorAdd(ent->client->ps.origin, r.leadHead, target);
 			JoltRag_HeadFree(ent, r, target);
-			MDP_RagHold(n, MDR_HEAD, r.headAt, target, JRAG_GRIP_LAG, JRAG_GRIP_SPEED, JRAG_GRIP_RISE, frame);
+			MDP_RagHold(n, part, part == MDR_HEAD ? r.headAt : r.holdAt[part], target, JRAG_GRIP_LAG, JRAG_GRIP_SPEED, JRAG_GRIP_RISE, frame);
 			VectorCopy(ent->client->ps.velocity, r.velSet); // (the grip's speed is no blow)
 			continue;
 		}

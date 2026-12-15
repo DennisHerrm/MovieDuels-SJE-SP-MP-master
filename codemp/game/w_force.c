@@ -2765,11 +2765,20 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 	const int lvl = self->client->ps.fd.forcePowerLevel[forcePower]; // (Grip or Grasp: DH 2026-12-03)
 	const float reach = lvl >= FORCE_LEVEL_3 ? 160.0f : lvl == FORCE_LEVEL_2 ? 128.0f : 96.0f;
 	float len = 0;
+	vec3_t box_mins = { 0 }, box_maxs = { 0 };
 
 	if (!G_CorpsePushable(body) || Distance(body->client->ps.origin, self->client->ps.origin) > MAX_GRIP_DISTANCE)
 	{
 		WP_ForcePowerStop(self, forcePower);
 		return;
+	}
+	// DH 2026-12-15: a body of the physics that the grip leads (g_ragphys.c) is moved with the small box round its
+	// origin, as single player's pmove moves it (G_JoltRagLeadBox) - its own box takes in its limbs as they lie and
+	// reaches into the floor: from there no trace below moved it, a gripped body lay where it lay
+	if (!G_JoltRagLeadBox(body, box_mins, box_maxs))
+	{
+		VectorCopy(body->r.mins, box_mins);
+		VectorCopy(body->r.maxs, box_maxs);
 	}
 	VectorCopy(self->client->ps.origin, eye);
 	eye[2] += self->client->ps.viewheight;
@@ -2803,14 +2812,14 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 		// origin): pmove cannot move it from there, the grip held it and nothing moved - from where it is free (DH 2026-12-03)
 		trace_t tr = { 0 };
 		int lift = 0;
-		trap->Trace(&tr, body->client->ps.origin, body->r.mins, body->r.maxs, body->client->ps.origin, body->s.number,
+		trap->Trace(&tr, body->client->ps.origin, box_mins, box_maxs, body->client->ps.origin, body->s.number,
 			MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 		for (lift = 4; lift <= 24 && (tr.startsolid || tr.allsolid); lift += 4)
 		{
 			vec3_t up = { 0 };
 			VectorCopy(body->client->ps.origin, up);
 			up[2] += (float)lift;
-			trap->Trace(&tr, up, body->r.mins, body->r.maxs, up, body->s.number, MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
+			trap->Trace(&tr, up, box_mins, box_maxs, up, body->s.number, MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 			if (!tr.startsolid && !tr.allsolid)
 			{
 				VectorCopy(up, body->client->ps.origin);
@@ -2819,7 +2828,21 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			}
 		}
 	}
-	VectorSubtract(goal, body->client->ps.origin, vel);
+	{
+		// DH 2026-12-15 (as single player's grip, G_JoltRagLeadPoint): a body of the physics hangs by its head (or by what is
+		// left of its trunk) - the way to the hold point is measured from where that is led, not from the origin: the
+		// origin of a body that lay is a way off its head, and the head stayed where it lay
+		vec3_t place = { 0 };
+		if (G_JoltRagLeadPoint(body, place))
+		{
+			goal[2] += 8.0f; // (the hold point itself: the origin was to hang a little under it)
+			VectorSubtract(goal, place, vel);
+		}
+		else
+		{
+			VectorSubtract(goal, body->client->ps.origin, vel);
+		}
+	}
 	len = VectorLength(vel);
 	VectorScale(vel, 8.0f, vel); // reach it in about 1/8 s
 	if (len * 8.0f > 500.0f)
@@ -2846,7 +2869,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			}
 			s_corpseGripTime[body->s.number] = level.time;
 			VectorMA(body->client->ps.origin, ms * 0.001f, vel, next);
-			trap->Trace(&tr, body->client->ps.origin, body->r.mins, body->r.maxs, next, body->s.number,
+			trap->Trace(&tr, body->client->ps.origin, box_mins, box_maxs, next, body->s.number,
 				MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
 			if (!tr.startsolid && !tr.allsolid)
 			{
@@ -2868,6 +2891,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 extern qboolean G_LimbIsPartMP(const gentity_t* ent); // g_combat.c
 extern void G_LimbHoldMP(gentity_t* limb, const vec3_t to);
 extern void G_LimbDropMP(gentity_t* limb);
+extern int G_LimbBodyPointsMP(const gentity_t* ent, vec3_t* out, int most); // g_limbbody.c
 
 // is this part or body held by someone else's Grip or Grasp?
 static qboolean WP_GripHeldByOtherMP(const gentity_t* self, const int num)
@@ -2892,6 +2916,10 @@ static qboolean WP_GripHeldByOtherMP(const gentity_t* self, const int num)
 // the part or dead body nearest to his crosshair, within about 20 degrees and the grip's reach, in sight; of two that lie
 // as good as on it together, one well behind the other, the one in front. A part by its origin; a body by its middle and
 // four points round it at the floor (where it lies is the client's ragdoll: the server does not know its limbs).
+// DH 2026-12-15 (as single player 9ef728a, g_gripCutBodies 1): a part by its origin AND every point of its body
+// (g_limbbody.c) - it is found wherever on it he aims, not only at its cut end; a dead body that is a ragdoll of the
+// physics (g_ragphys.c, the default) by its pelvis, thighs, shins, feet, chest and head as they lie - the legs of a body
+// cut through the trunk lie well away from its middle. The clients' own ragdoll: round its middle, as before.
 static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, const vec3_t fwd)
 {
 	static int near_list[MAX_GENTITIES];
@@ -2915,7 +2943,7 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 	for (e = 0; e < num && found_count < 48; e++)
 	{
 		gentity_t* ent = &g_entities[near_list[e]];
-		vec3_t points[6] = { { 0 } };
+		vec3_t points[20] = { { 0 } };
 		int count = 0, p = 0;
 		float own_dot = 0.94f, own_dist = 0.0f;
 		qboolean own = qfalse;
@@ -2931,15 +2959,23 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 			}
 			VectorCopy(ent->r.currentOrigin, points[0]);
 			count = 1;
+			if (g_gripCutBodies.integer)
+			{
+				count += G_LimbBodyPointsMP(ent, points + 1, 16);
+			}
 		}
 		else
 		{
-			const float floor_z = ent->r.currentOrigin[2] + ent->r.mins[2] + 6.0f;
 			if (ent->health > 0 || !G_CorpsePushable(ent) || !G_GripCorpseClassOk(ent) || ent->client->ps.m_iVehicleNum
 				|| (ent->NPC && ent->NPC->scriptFlags & SCF_NO_FORCE))
 			{
 				continue;
 			}
+			count = g_gripCutBodies.integer ? G_JoltRagPoints(ent, points, 20) : 0;
+		}
+		if (!count)
+		{
+			const float floor_z = ent->r.currentOrigin[2] + ent->r.mins[2] + 6.0f;
 			VectorCopy(ent->r.currentOrigin, points[0]);
 			for (p = 1; p < 6; p++)
 			{
@@ -2957,6 +2993,10 @@ static gentity_t* WP_GripFindNearMP(const gentity_t* self, const vec3_t eye, con
 			trace_t tr = { 0 };
 			vec3_t dir = { 0 }, see = { 0 };
 			float dist = 0.0f;
+			if (VectorCompare(points[p], vec3_origin))
+			{
+				continue; // (a part of the physics' body that has not been placed yet)
+			}
 			VectorSubtract(points[p], eye, dir);
 			dist = VectorNormalize(dir);
 			if (dist > MAX_GRIP_DISTANCE || dist < 1.0f || DotProduct(dir, fwd) <= own_dot)

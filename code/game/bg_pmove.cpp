@@ -5470,6 +5470,7 @@ static int PM_GetLandingAnim()
 	case BOTH_A1_SPECIAL_YODA:
 	case BOTH_A2_SPECIAL_ANI:
 	case BOTH_A4_SPECIAL_ANI:
+	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -23955,6 +23956,14 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		return BOTH_A4_SPECIAL_ANI;
 	}
 
+	// OBI-WAN EP3 (2026-12-15): his Tavion-style special is RotS' "Slashing Spin Kick" (SP's Tavion special is LS_A1_SPECIAL,
+	// as his fast one; MP's LS_A4_SPECIAL plays it by his style's own set)
+	if (flags.isObiWanEP3 && new_move == LS_A1_SPECIAL && pm->ps->saberAnimLevel == SS_TAVION
+		&& PM_HasAnimation(pm->gent, BOTH_A4_SPECIAL_OBI3))
+	{
+		return BOTH_A4_SPECIAL_OBI3;
+	}
+
 	// YODA OVERRIDES
 	if (flags.isYoda)
 	{
@@ -36541,6 +36550,7 @@ static qboolean PM_SaberInFullDamageMove(const playerState_t* ps)
 
 		case BOTH_A2_SPECIAL_ANI:
 		case BOTH_A4_SPECIAL_ANI:
+		case BOTH_A4_SPECIAL_OBI3:
 			if (torso_anim_point >= 0.10f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 
