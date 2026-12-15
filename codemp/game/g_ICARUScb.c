@@ -2927,6 +2927,18 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 		// (Missions: the campaign's light side objective, as SP: 0 pending, 1 succeeded, 2 failed = the dark side)
 		*value = (float)G_MissionLightSide();
 		break;
+	case SET_SABERACTIVE:
+		// Is a blade lit, as SP's ps.SaberActive(). MP had no get for it, and a get that fails makes ICARUS take the
+		// condition as false: MD's endings that wait for the player to put his saber away (md_fas_jedi's choice,
+		// md_dd_sith's) never went on, md_twj_jedi's cutscenes skipped giving their NPCs sabers. MP has no blade
+		// state of its own: the saber in hand and not all blades off (ps.saberHolstered, BG_SabersOff).
+		if (ent->client == NULL)
+		{
+			G_DebugPrint(WL_WARNING, "GetFloat: SET_SABERACTIVE, %s not a client\n", ent->targetname);
+			return 0;
+		}
+		*value = ent->client->ps.weapon == WP_SABER && !BG_SabersOff(&ent->client->ps) ? 1.0f : 0.0f;
+		break;
 
 	default:
 		/*if (trap->ICARUS_VariableDeclared(name) != VTYPE_FLOAT)
