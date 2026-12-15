@@ -118,6 +118,7 @@ extern qboolean BG_SaberInPartialDamageMove(const playerState_t* ps, const int A
 #define TURN_OFF			0x00000100
 
 extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
+extern int cg_allyMarkTime[MAX_GENTITIES]; // cg_servercmds.c (2026-12-15)
 
 char* cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
 	"*death1",
@@ -1489,6 +1490,32 @@ void CG_LoadCISounds(clientInfo_t* ci, const qboolean modelloaded)
 					ci->duelSounds[i] = trap->S_RegisterSound(va("sound/%s/%s", DEFAULT_MALE_sound_path, sound_name));
 				}
 			}
+		}
+	}
+
+	// (2026-12-15) the callouts of a use button attack order (game g_active.c G_AllyCallout, SP CommandNPCtoAttack): a
+	// player calls *chase / *anger / *look in his own voice as in SP. Only these combat sounds; the others stay NPC
+	// only. A missing file stays silent.
+	for (i = 0; i < MAX_CUSTOM_COMBAT_SOUNDS; i++)
+	{
+		s = cg_customCombatSoundNames[i];
+		if (!s)
+		{
+			break;
+		}
+		if (ci->combatSounds[i] || Q_stricmpn(s, "*chase", 6) && Q_stricmpn(s, "*anger", 6) && Q_stricmpn(s, "*look", 5))
+		{
+			continue;
+		}
+		Com_sprintf(sound_name, sizeof sound_name, "%s", s + 1);
+		COM_StripExtension(sound_name, sound_name, sizeof sound_name);
+		if (sound_path[0])
+		{
+			ci->combatSounds[i] = trap->S_RegisterSound(va("sound/chars/%s/misc/%s", sound_path, sound_name));
+		}
+		else if (modelloaded)
+		{
+			ci->combatSounds[i] = trap->S_RegisterSound(va("sound/chars/%s/misc/%s", dir, sound_name));
 		}
 	}
 
@@ -28302,6 +28329,25 @@ stillDoSaber:
 		}
 
 		trap->R_AddRefEntityToScene(&legs);
+	}
+
+	// (2026-12-15) SP cg_players.cpp: the enemy an attack order of mine marked (cg_servercmds.c allymark), while
+	// g_allowattackordermarker is 1 (default 0, as SP): SP's tinted shield shell and a red light, 5 s
+	if (g_allowattackordermarker.integer && cg_allyMarkTime[cent->currentState.number] > cg.time
+		&& cg_allyMarkTime[cent->currentState.number] - cg.time <= 10000
+		&& (cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum || cg_trueguns.integer))
+	{
+		refEntity_t shell = legs;
+
+		shell.renderfx &= ~(RF_FORCE_ENT_ALPHA | RF_MINLIGHT | RF_ALPHA_FADE);
+		shell.renderfx |= RF_RGB_TINT;
+		shell.customShader = cgs.media.playerShieldDamage;
+		shell.shaderRGBA[0] = 255;
+		shell.shaderRGBA[1] = 20;
+		shell.shaderRGBA[2] = 255;
+		shell.shaderRGBA[3] = 0;
+		trap->R_AddRefEntityToScene(&shell);
+		trap->R_AddLightToScene(cent->lerpOrigin, 60 + (rand() & 20), 1, 0.2f, 0.2f);
 	}
 
 	// frozen (Force Stasis, mind trick 3, the cryoban grenade: FLAG_FROZEN, sent in userInt3): MD SP's stasis look, a tinted

@@ -5104,6 +5104,107 @@ static qboolean G_SprintCharacter(const gentity_t* ent, const int npcClass, cons
 	return botClass != BCLASS_NONE && ent->client->pers.botclass == botClass ? qtrue : qfalse;
 }
 
+// (2026-12-15) SP CommandNPCtoAttack (g_active.cpp): the use button orders an ally NPC to attack the enemy under the
+// crosshair (server cvar g_allowattackorder, default 1 as SP). The caller plays BOTH_ATTACK_COMMAND (Galen Marek's style:
+// _GALEN) and calls out - *chase when the enemy is 512 or more away from the ally, else *anger when it is in front of
+// the ally, *look when it is behind - the ally answers with BOTH_ORDER_RECIVED and takes the enemy, the enemy is marked
+// for 5 s (the caller's cgame draws it with g_allowattackordermarker 1, cg_players.c) and the next order can follow
+// after 5 s. SP takes the ally of the player's team within 1024 that thought last in the frame (nearAllies); MP takes
+// the nearest one within 1024 (no vehicle), for every human player - bots give no orders.
+#define ALLY_CALLOUT_RANGE	1024.0f
+#define ALLY_CALLOUT_TIME	5000
+static int allyCalloutTime[MAX_CLIENTS];
+
+static gentity_t* G_AllyCalloutFriend(const gentity_t* caller)
+{
+	gentity_t* nearest = NULL;
+	float nearestDist = ALLY_CALLOUT_RANGE * ALLY_CALLOUT_RANGE;
+
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		gentity_t* ally = &g_entities[i];
+
+		if (!ally->inuse || !ally->NPC || !ally->client || ally->health <= 0 || ally->client->NPC_class == CLASS_VEHICLE
+			|| ally->client->playerTeam != caller->client->playerTeam)
+		{
+			continue;
+		}
+		const float dist = DistanceSquared(ally->r.currentOrigin, caller->r.currentOrigin);
+
+		if (dist <= nearestDist)
+		{
+			nearest = ally;
+			nearestDist = dist;
+		}
+	}
+	return nearest;
+}
+
+static void G_AllyCallout(gentity_t* caller)
+{
+	trace_t tr;
+	vec3_t eyes, forward, end;
+	const int callerNum = caller->s.number;
+
+	if (!g_allowattackorder.integer
+		|| allyCalloutTime[callerNum] > level.time && allyCalloutTime[callerNum] - level.time <= ALLY_CALLOUT_TIME)
+	{
+		// (the second test survives a level.time reset on a new map)
+		return;
+	}
+	gentity_t* ourFriend = G_AllyCalloutFriend(caller);
+
+	if (!ourFriend)
+	{
+		return;
+	}
+	VectorCopy(caller->r.currentOrigin, eyes);
+	eyes[2] += 20.0f;
+	AngleVectors(caller->client->ps.viewangles, forward, NULL, NULL);
+	VectorMA(eyes, 16384, forward, end);
+	trap->Trace(&tr, eyes, vec3_origin, vec3_origin, end, callerNum, MASK_SHOT, qfalse, 0, 0);
+
+	if (tr.fraction >= 1.0f || tr.entityNum >= ENTITYNUM_WORLD)
+	{
+		// nothing or the world: no order
+		return;
+	}
+	gentity_t* tracedEnemy = &g_entities[tr.entityNum];
+
+	if (!tracedEnemy->client || tracedEnemy->s.eType != ET_PLAYER && tracedEnemy->s.eType != ET_NPC
+		|| tracedEnemy->health <= 0 || tracedEnemy->client->playerTeam == ourFriend->client->playerTeam)
+	{
+		return;
+	}
+	G_SetEnemy(ourFriend, tracedEnemy);
+	G_SetAnim(caller, NULL, SETANIM_TORSO, BG_AnimStyleFlags(caller->client->ps.animStyle).isGalenMarek
+		? BOTH_ATTACK_COMMAND_GALEN : BOTH_ATTACK_COMMAND, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+
+	int callout;
+
+	if (Distance(ourFriend->r.currentOrigin, tracedEnemy->r.currentOrigin) >= 512)
+	{
+		callout = Q_irand(EV_CHASE1, EV_CHASE3);
+	}
+	else
+	{
+		// ally -> enemy against the ally's facing (1 = straight ahead, -1 = behind)
+		vec3_t dir, friendFwd;
+		const vec3_t friendYaw = { 0.0f, ourFriend->client->ps.viewangles[YAW], 0.0f };
+
+		VectorSubtract(tracedEnemy->r.currentOrigin, ourFriend->r.currentOrigin, dir);
+		dir[2] = 0.0f;
+		VectorNormalize(dir);
+		AngleVectors(friendYaw, friendFwd, NULL, NULL);
+		callout = DotProduct(friendFwd, dir) >= 0.2f ? Q_irand(EV_ANGER1, EV_ANGER3) : Q_irand(EV_LOOK1, EV_LOOK2);
+	}
+	G_AddEvent(caller, callout, 0);
+	G_SetAnim(ourFriend, NULL, SETANIM_TORSO, BG_AnimStyleFlags(ourFriend->client->ps.animStyle).isGalenMarek
+		? BOTH_ORDER_RECIVED_GALEN : BOTH_ORDER_RECIVED, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	trap->SendServerCommand(callerNum, va("allymark %d %d", tracedEnemy->s.number, ALLY_CALLOUT_TIME));
+	allyCalloutTime[callerNum] = level.time + ALLY_CALLOUT_TIME;
+}
+
 static void ClientThink_real(gentity_t* ent)
 {
 	if (!ent || !ent->client)
@@ -8264,6 +8365,14 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		//TODO: Use
 		//		TryUse( ent );
+	}
+	if (ent->s.number < MAX_CLIENTS && !(ent->r.svFlags & SVF_BOT) && ent->client->pers.cmd.buttons & BUTTON_USE
+		&& !in_camera && ent->health > 0 && ent->client->sess.sessionTeam != TEAM_SPECTATOR
+		&& !PM_SaberInTransitionAny(ent->client->ps.saberMove) && !PM_SaberInAttack(ent->client->ps.saberMove)
+		&& ent->client->ps.weaponTime <= 0 && ent->client->ps.saberLockTime < level.time)
+	{
+		// (2026-12-15) SP: the use button also orders an ally to attack the enemy under the crosshair (G_AllyCallout)
+		G_AllyCallout(ent);
 	}
 	if (ent->client->pers.cmd.buttons & BUTTON_USE && ent->client->ps.useDelay < level.time)
 	{

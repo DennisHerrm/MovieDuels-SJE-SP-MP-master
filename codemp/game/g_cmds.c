@@ -5735,6 +5735,167 @@ extern void Save_Autosaves(void);
 extern void Delete_Autosaves(const gentity_t* ent);
 extern void G_SetsaberdownorAnim(gentity_t* ent);
 
+// (2026-12-15) SP's ally orders (g_cmds.cpp Cmd_AllyOrder_f, MD 2026-11-09): the console commands ally_follow, ally_hold
+// and ally_attack (SP binds them on the controls page) give every ally NPC within 1024 that follows the player or got
+// one of these orders from him (leader = him and BS_FOLLOW_LEADER / BS_STAND_GUARD / BS_STAND_AND_SHOOT /
+// BS_HUNT_AND_KILL) a new behaviour: follow him again, stand guard where it is (it still shoots at enemies it sees),
+// hunt (the enemy under his crosshair becomes the target if there is one). Scripted, mission and cinematic NPCs are
+// left alone. The player plays an order gesture (attack: BOTH_ATTACK_COMMAND, else hand signals), the allies answer
+// (BOTH_ORDER_RECIVED). MP: every player orders his own allies, one order every half second each. SP's use toggle on an
+// ally (follow <-> hunt) is not ported: in MP the use key on a friendly NPC opens the shop / pazaak talk.
+typedef enum
+{
+	ALLY_ORDER_FOLLOW,
+	ALLY_ORDER_HOLD,
+	ALLY_ORDER_ATTACK
+} allyOrder_t;
+
+#define ALLY_ORDER_RANGE		1024.0f
+#define ALLY_ORDER_CINEMATIC	32 // SFB_CINEMATIC (b_local.h)
+static int allyOrderTime[MAX_CLIENTS];
+
+static qboolean Ally_TakesOrders(const gentity_t* player, const gentity_t* ally)
+{
+	if (!ally->inuse || ally == player || !ally->NPC || !ally->client || ally->health <= 0
+		|| ally->client->playerTeam != player->client->playerTeam
+		|| ally->client->NPC_class == CLASS_VEHICLE || ally->client->NPC_class == CLASS_PLAYER
+		|| ally->spawnflags & ALLY_ORDER_CINEMATIC || ally->client->leader != player)
+	{
+		return qfalse;
+	}
+	switch (ally->NPC->behaviorState)
+	{
+	case BS_FOLLOW_LEADER:
+	case BS_STAND_GUARD:
+	case BS_STAND_AND_SHOOT: // a holding ally that saw an enemy (NPC_BSStandGuard switches to it)
+	case BS_HUNT_AND_KILL:
+		break;
+	default:
+		return qfalse; // scripted / mission behaviour
+	}
+	return DistanceSquared(ally->r.currentOrigin, player->r.currentOrigin) <= ALLY_ORDER_RANGE * ALLY_ORDER_RANGE
+		? qtrue : qfalse;
+}
+
+// The living enemy NPC or player under the crosshair, or NULL
+static gentity_t* Ally_CrosshairEnemy(const gentity_t* player)
+{
+	trace_t tr;
+	vec3_t eyes, forward, end;
+
+	VectorCopy(player->client->ps.origin, eyes);
+	eyes[2] += player->client->ps.viewheight;
+	AngleVectors(player->client->ps.viewangles, forward, NULL, NULL);
+	VectorMA(eyes, 8192, forward, end);
+	trap->Trace(&tr, eyes, vec3_origin, vec3_origin, end, player->s.number, MASK_SHOT, qfalse, 0, 0);
+
+	if (tr.fraction >= 1.0f || tr.entityNum < 0 || tr.entityNum >= ENTITYNUM_WORLD)
+	{
+		return NULL;
+	}
+	gentity_t* hit = &g_entities[tr.entityNum];
+
+	if (!hit->client || hit->health <= 0 || hit->client->playerTeam == player->client->playerTeam
+		|| hit->client->playerTeam == NPCTEAM_NEUTRAL)
+	{
+		return NULL;
+	}
+	return hit;
+}
+
+static void Ally_PlayTorsoAnim(gentity_t* ent, const int anim)
+{
+	if (anim < 0 || !ent->client || ent->client->ps.groundEntityNum == ENTITYNUM_NONE
+		|| ent->client->ps.weaponTime > 0 || ent->client->ps.torsoTimer > 0)
+	{
+		return;
+	}
+	G_SetAnim(ent, NULL, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+}
+
+// the player's order gesture (attack: BOTH_ATTACK_COMMAND as the use button order) and the ally's answer
+// (BOTH_ORDER_RECIVED); models without them use the hand signals
+static int Ally_OrderAnim(const gentity_t* player, const allyOrder_t order)
+{
+	if (order == ALLY_ORDER_ATTACK && BG_HasAnimation(player->localAnimIndex, BOTH_ATTACK_COMMAND))
+	{
+		return BOTH_ATTACK_COMMAND;
+	}
+	const int anim = order == ALLY_ORDER_ATTACK ? TORSO_HANDSIGNAL3 : order == ALLY_ORDER_HOLD ? TORSO_HANDSIGNAL2 : TORSO_HANDSIGNAL1;
+
+	return BG_HasAnimation(player->localAnimIndex, anim) ? anim : -1;
+}
+
+static int Ally_AckAnim(const gentity_t* ally)
+{
+	if (BG_HasAnimation(ally->localAnimIndex, BOTH_ORDER_RECIVED))
+	{
+		return BOTH_ORDER_RECIVED;
+	}
+	return BG_HasAnimation(ally->localAnimIndex, TORSO_HANDSIGNAL1) ? TORSO_HANDSIGNAL1 : -1;
+}
+
+static void Cmd_AllyOrder_f(gentity_t* player, const allyOrder_t order)
+{
+	const int playerNum = player->s.number;
+
+	if (!player->client || player->health <= 0 || player->client->sess.sessionTeam == TEAM_SPECTATOR
+		|| playerNum < 0 || playerNum >= MAX_CLIENTS)
+	{
+		return;
+	}
+	if (level.time < allyOrderTime[playerNum] && allyOrderTime[playerNum] - level.time < 1000)
+	{
+		return; // one order every half second (the second test survives a level.time reset on a new map)
+	}
+	allyOrderTime[playerNum] = level.time + 500;
+
+	gentity_t* target = order == ALLY_ORDER_ATTACK ? Ally_CrosshairEnemy(player) : NULL;
+	int count = 0;
+
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		gentity_t* ally = &g_entities[i];
+
+		if (!Ally_TakesOrders(player, ally))
+		{
+			continue;
+		}
+		const bState_t newState = order == ALLY_ORDER_HOLD ? BS_STAND_GUARD
+			: order == ALLY_ORDER_ATTACK ? BS_HUNT_AND_KILL : BS_FOLLOW_LEADER;
+
+		ally->NPC->behaviorState = newState;
+		ally->NPC->tempBehavior = newState;
+		ally->client->leader = player;
+		if (order == ALLY_ORDER_HOLD)
+		{
+			ally->NPC->goalEntity = NULL; // stop where they are
+		}
+		else if (order == ALLY_ORDER_ATTACK && target)
+		{
+			G_SetEnemy(ally, target);
+		}
+		Ally_PlayTorsoAnim(ally, Ally_AckAnim(ally));
+		count++;
+	}
+
+	Ally_PlayTorsoAnim(player, Ally_OrderAnim(player, order));
+	if (order == ALLY_ORDER_ATTACK)
+	{
+		G_AddEvent(player, Q_irand(EV_CHASE1, EV_CHASE3), 0);
+	}
+	const char* what = order == ALLY_ORDER_HOLD ? "hold position" : order == ALLY_ORDER_ATTACK ? "attack" : "follow me";
+
+	if (count > 0)
+	{
+		trap->SendServerCommand(playerNum, va("cp \"Allies (%d): %s\"", count, what));
+	}
+	else
+	{
+		trap->SendServerCommand(playerNum, "cp \"No allies nearby to command\"");
+	}
+}
+
 void ClientCommand(const int clientNum)
 {
 	char cmd[MAX_TOKEN_CHARS] = { 0 };
@@ -5875,6 +6036,23 @@ void ClientCommand(const int clientNum)
 	{
 		return;
 	}
+	// (2026-12-15) SP's ally orders (Cmd_AllyOrder_f above)
+	if (Q_stricmp(cmd, "ally_follow") == 0)
+	{
+		Cmd_AllyOrder_f(ent, ALLY_ORDER_FOLLOW);
+		return;
+	}
+	if (Q_stricmp(cmd, "ally_hold") == 0)
+	{
+		Cmd_AllyOrder_f(ent, ALLY_ORDER_HOLD);
+		return;
+	}
+	if (Q_stricmp(cmd, "ally_attack") == 0)
+	{
+		Cmd_AllyOrder_f(ent, ALLY_ORDER_ATTACK);
+		return;
+	}
+
 	if (Q_stricmp(cmd, "saberdown") == 0)
 	{
 		G_SetsaberdownorAnim(ent);
