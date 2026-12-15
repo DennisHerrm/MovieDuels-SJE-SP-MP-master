@@ -3787,6 +3787,19 @@ static qboolean G_ComboRootMotion(gentity_t* ent, usercmd_t* ucmd)
 	return qtrue;
 }
 
+// (2026-12-15) the legs play a clip that moves the body by its own table (G_ComboRootMotion): the move is the clip's
+// own, so the drawing must not turn the legs toward it as for a run (cg_players.cpp CG_G2PlayerAngles). MP needs no
+// such test: there BG_G2PlayerAngles leaves the velocity out for every saber special (PM_SaberInSpecial).
+qboolean G_InComboRootMotion(const gentity_t* ent)
+{
+	if (!ent || !ent->client || !ValidAnimFileIndex(ent->client->clientInfo.animFileIndex))
+	{
+		return qfalse;
+	}
+	return BG_ComboRootMotionFor(level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations,
+		ent->client->ps.legsAnim) ? qtrue : qfalse;
+}
+
 qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 {
 	qboolean overridAngles = qfalse;
