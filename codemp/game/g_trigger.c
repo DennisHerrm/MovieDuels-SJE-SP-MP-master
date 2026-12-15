@@ -2015,11 +2015,12 @@ void space_touch(gentity_t* self, const gentity_t* other, trace_t* trace)
 		return;
 	}
 
-	if (other->s.number < MAX_CLIENTS //player
+	if ((other->s.number < MAX_CLIENTS || other->client->NPC_class != CLASS_VEHICLE) //a player, or an NPC that is no vehicle
 		&& other->client->ps.m_iVehicleNum //in a vehicle
 		&& other->client->ps.m_iVehicleNum >= MAX_CLIENTS)
 	{
-		//a player client inside a vehicle
+		//a client inside a vehicle (2026-12-14: an NPC pilot or the ship's droid too, as SP - NPCs suffocate in space now;
+		//a ship itself keeps its space state, its gravity in space needs it)
 		const gentity_t* veh = &g_entities[other->client->ps.m_iVehicleNum];
 
 		if (veh->inuse && veh->client && veh->m_pVehicle &&

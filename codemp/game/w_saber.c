@@ -11428,6 +11428,14 @@ qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 		return qtrue;
 	}
 
+	// (2026-12-14) SP's sweep kick (Vader's multi kick)
+	if (pusher->client->ps.legsAnim == BOTH_SWEEP_KICK || pusher->client->ps.legsAnim == BOTH_SWEEP_KICK_GALEN)
+	{
+		WP_KnockdownAndDrain(hit_ent, pusher, BOTH_KNOCKDOWN3, BOTH_KNOCKDOWN3, qtrue, qfalse);
+		G_Knockdown(hit_ent, pusher, push_dir, 2, qtrue);
+		return qtrue;
+	}
+
 	// Side kicks
 	if (pusher->client->ps.legsAnim == BOTH_A7_KICK_R ||
 		pusher->client->ps.legsAnim == BOTH_A7_KICK_L)
@@ -12784,6 +12792,29 @@ static void G_KickSomeMofos(gentity_t* ent)
 				{
 					//back
 					do_kick = qtrue;
+					AngleVectors(fwd_angs, kick_dir, NULL, NULL);
+					VectorScale(kick_dir, -1, kick_dir);
+				}
+			}
+			break;
+		case BOTH_SWEEP_KICK: // (2026-12-14) SP's sweep kick (Vader's multi kick); the Galen one counts as it
+			kick_sound_on_walls = qtrue;
+			if (elapsed_time >= 250 && remaining_time >= 250)
+			{
+				//back
+				do_kick = qtrue;
+				if (ri->footRBolt != -1)
+				{
+					//actually trace to a bolt
+					G_GetBoltPosition(ent, ri->footRBolt, kick_end, 0);
+					VectorSubtract(kick_end, ent->r.currentOrigin, kick_dir);
+					kick_dir[2] = 0; //ah, flatten it, I guess...
+					VectorNormalize(kick_dir);
+					VectorMA(kick_end, 16.0f, kick_dir, kick_end);
+				}
+				else
+				{
+					//guess
 					AngleVectors(fwd_angs, kick_dir, NULL, NULL);
 					VectorScale(kick_dir, -1, kick_dir);
 				}
@@ -19304,7 +19335,9 @@ qboolean HasSetSaberOnly(void)
 extern float G_GroundDistance(const gentity_t* self);
 extern qboolean G_CheckEnemyPresence(int dir, float radius);
 
-saberMoveName_t G_PickAutoKick(gentity_t* self, const gentity_t* enemy)
+// (2026-12-14) the choosing part of G_PickAutoKick (SP G_PickAutoKick without store_move); inAir: turn it into the
+// in-air kick when off the ground (the multi kick takes the ground one, pmove turns a player's into the air one)
+static saberMoveName_t G_ChooseAutoKick(const gentity_t* self, const gentity_t* enemy, const qboolean inAir)
 {
 	vec3_t v_fwd = { 0 };
 	vec3_t v_rt = { 0 };
@@ -19390,7 +19423,7 @@ saberMoveName_t G_PickAutoKick(gentity_t* self, const gentity_t* enemy)
 	{
 		//diagonal to us, kick would miss
 	}
-	if (kick_move != LS_NONE)
+	if (kick_move != LS_NONE && inAir)
 	{
 		//have a valid one to do
 		if (self->client->ps.groundEntityNum == ENTITYNUM_NONE)
@@ -19456,18 +19489,240 @@ saberMoveName_t G_PickAutoKick(gentity_t* self, const gentity_t* enemy)
 			}
 		}
 	}
+	return kick_move;
+}
+
+// (2026-12-14) start the kick G_ChooseAutoKick / G_PickAutoMultiKick picked (the NPC AI's kicks)
+static void G_StartAutoKick(gentity_t* self, const saberMoveName_t kick_move)
+{
+	const int kick_anim = saberMoveData[kick_move].animToUse;
+	if (kick_anim != -1)
+	{
+		G_SetAnim(self, NULL, SETANIM_BOTH, kick_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+		self->client->ps.weaponTime = self->client->ps.legsTimer;
+		self->client->ps.saberMove = kick_move;
+	}
+}
+
+saberMoveName_t G_PickAutoKick(gentity_t* self, const gentity_t* enemy)
+{
+	const saberMoveName_t kick_move = G_ChooseAutoKick(self, enemy, qtrue);
 	if (kick_move != LS_NONE)
 	{
 		//we have a kick_move, do it!
-		const int kick_anim = saberMoveData[kick_move].animToUse;
-		if (kick_anim != -1)
-		{
-			G_SetAnim(self, NULL, SETANIM_BOTH, kick_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-			self->client->ps.weaponTime = self->client->ps.legsTimer;
-			self->client->ps.saberMove = kick_move;
-		}
+		G_StartAutoKick(self, kick_move);
 	}
 	return kick_move;
+}
+
+// (2026-12-14) may self kick ent (the multi kick, the back-and-front kick's aim): between two players MP's teams
+// (SP has no second player), else SP's playerTeam
+static qboolean G_KickFoe(const gentity_t* self, const gentity_t* ent)
+{
+	if (ent->s.number < MAX_CLIENTS && self->s.number < MAX_CLIENTS)
+	{
+		return ent->client->sess.sessionTeam == TEAM_SPECTATOR || level.gametype >= GT_TEAM && OnSameTeam(self, ent)
+			? qfalse
+			: qtrue;
+	}
+	return ent->client->playerTeam == self->client->playerTeam ? qfalse : qtrue;
+}
+
+// (2026-12-14) SP g_pick_auto_multi_kick (bg_pmove.cpp): with enemies around, one kick for several of them - back and
+// front (LS_KICK_BF), left and right (LS_KICK_RL) or a spin (LS_KICK_S); Vader has his own (a front kick, a right
+// kick, the sweep kick). allowSingles: else the kick at the nearest one. storeMove: start it at once (the NPC AI).
+// MP had a stub here that never kicked: the NPC AI's multi kicks did nothing, a player's kick without a direction too
+saberMoveName_t G_PickAutoMultiKick(gentity_t* self, const qboolean allowSingles, const qboolean storeMove)
+{
+	static int entity_list[MAX_GENTITIES]; // static: no 16 KB on the stack (as SP)
+
+	if (!self || !self->client)
+	{
+		return LS_NONE;
+	}
+	if (PM_SaberInMassiveBounce(self->client->ps.torsoAnim) || PM_SaberInBashedAnim(self->client->ps.torsoAnim))
+	{
+		return LS_NONE;
+	}
+
+	const float half_width = self->r.maxs[0] * 1.5f;
+	const float radius = half_width + half_width + STAFF_KICK_RANGE + 24.0f;
+	vec3_t mins, maxs;
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = self->r.currentOrigin[i] - radius;
+		maxs[i] = self->r.currentOrigin[i] + radius;
+	}
+	const int num_listed_entities = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
+
+	saberMoveName_t best_kick = LS_NONE;
+	float best_dist_to_ent = Q3_INFINITE;
+	int enemies_front = 0, enemies_back = 0, enemies_right = 0, enemies_left = 0, enemies_spin = 0;
+
+	for (int e = 0; e < num_listed_entities; e++)
+	{
+		const gentity_t* ent = &g_entities[entity_list[e]];
+
+		if (ent == self || !ent->inuse || !ent->client || ent->health <= 0 || ent->r.ownerNum == self->s.number)
+		{
+			continue;
+		}
+		if (!G_KickFoe(self, ent))
+		{
+			continue;
+		}
+		const float dist_to_ent = DistanceSquared(ent->r.currentOrigin, self->r.currentOrigin);
+		if (dist_to_ent > radius * radius)
+		{
+			continue;
+		}
+
+		const saberMoveName_t kick_move = G_ChooseAutoKick(self, ent, qfalse);
+		switch (kick_move)
+		{
+		case LS_KICK_F:
+		case LS_KICK_F2: // MP's saber front kick (SP LS_KICK_F_MD)
+			enemies_front++;
+			break;
+		case LS_KICK_B:
+		case LS_KICK_B3: // MP's crouched back kick (SP LS_KICK_SWEEP)
+			enemies_back++;
+			break;
+		case LS_KICK_R:
+			enemies_right++;
+			break;
+		case LS_KICK_L:
+			enemies_left++;
+			break;
+		default:
+			if (kick_move != LS_NONE)
+			{
+				enemies_spin++;
+			}
+			break;
+		}
+		if (allowSingles && kick_move != LS_NONE && dist_to_ent < best_dist_to_ent)
+		{	// the nearest one for a single kick
+			best_dist_to_ent = dist_to_ent;
+			best_kick = kick_move;
+		}
+	}
+
+	const qboolean vader = self->s.eType == ET_NPC || self->NPC ? self->client->NPC_class == CLASS_VADER
+		: self->client->pers.botclass == BCLASS_VADER;
+	saberMoveName_t kick_move = LS_NONE;
+
+	if (self->client->ps.groundEntityNum != ENTITYNUM_NONE)
+	{
+		if (enemies_front && enemies_back && enemies_front + enemies_back - (enemies_right + enemies_left) > 1)
+		{
+			kick_move = vader ? LS_KICK_F : LS_KICK_BF;
+		}
+		else if (enemies_right && enemies_left && enemies_right + enemies_left - (enemies_front + enemies_back) > 1)
+		{
+			kick_move = vader ? LS_KICK_R : LS_KICK_RL;
+		}
+		else if ((enemies_front || enemies_back) && (enemies_right || enemies_left))
+		{
+			kick_move = vader ? LS_KICK_SWEEP : LS_KICK_S;
+		}
+		else if (enemies_spin > 1)
+		{
+			kick_move = vader ? LS_KICK_SWEEP : LS_KICK_S;
+		}
+	}
+	if (kick_move == LS_NONE)
+	{
+		kick_move = best_kick;
+	}
+	if (kick_move != LS_NONE && storeMove)
+	{
+		G_StartAutoKick(self, kick_move);
+	}
+	return kick_move;
+}
+
+// (2026-12-14) SP PM_AdjustAnglesForBFKick (bg_pangles.cpp, from G_CheckClampUcmd): in the back-and-front kick turn
+// him at the enemy in front, after 850 ms with his back at the one behind, 3 degrees a frame, and hold his view
+// meanwhile. MP had this call commented out in G_KickSomeMofos (it never did that kick before G_PickAutoMultiKick).
+// Called before pmove (ClientThink_real, as the saber lock's turn): SetClientViewAngle's delta takes this frame
+void G_AdjustAnglesForBFKick(gentity_t* self)
+{
+	static int entity_list[MAX_GENTITIES]; // static: no 16 KB on the stack (as SP)
+
+	if (!self || !self->client || self->health <= 0
+		|| BG_StyleSaberAnimToBase(self->client->ps.legsAnim, self->client->ps.fd.saberAnimLevel) != BOTH_A7_KICK_BF)
+	{
+		return;
+	}
+	const float elapsed_time = BG_AnimLength(self->localAnimIndex, self->client->ps.legsAnim) - self->client->ps.legsTimer;
+	if (elapsed_time >= 1500)
+	{
+		return;
+	}
+	const qboolean aim_front = elapsed_time < 850 ? qtrue : qfalse;
+	const float radius = self->r.maxs[0] * 3.0f + STAFF_KICK_RANGE + 24.0f;
+	vec3_t mins, maxs, fwd_angs, v_fwd;
+	float best_dist = Q3_INFINITE, best_dot = -1.1f, best_yaw = Q3_INFINITE;
+
+	VectorSet(fwd_angs, 0.0f, self->client->ps.viewangles[YAW], 0.0f);
+	AngleVectors(fwd_angs, v_fwd, NULL, NULL);
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = self->r.currentOrigin[i] - radius;
+		maxs[i] = self->r.currentOrigin[i] + radius;
+	}
+	const int num_listed = trap->EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
+	for (int e = 0; e < num_listed; e++)
+	{
+		const gentity_t* ent = &g_entities[entity_list[e]];
+		vec3_t to_ent;
+
+		// (SP also aims at one dead for less than 2 s; MP has no time of death on the entity)
+		if (ent == self || !ent->inuse || !ent->client || ent->health <= 0 || ent->r.ownerNum == self->s.number
+			|| !G_KickFoe(self, ent) || PM_InKnockDown(&ent->client->ps))
+		{
+			continue;
+		}
+		VectorSubtract(ent->r.currentOrigin, self->r.currentOrigin, to_ent);
+		const float dist = VectorNormalize(to_ent);
+		if (dist > radius)
+		{
+			continue;
+		}
+		if (!aim_front)
+		{	// his back at the one behind
+			VectorScale(to_ent, -1.0f, to_ent);
+		}
+		const float dot = DotProduct(to_ent, v_fwd);
+		if (dot < 0.0f)
+		{
+			continue;
+		}
+		if (dot > best_dot || best_dot - dot < 0.25f && dist < best_dist - 8.0f)
+		{
+			best_dot = dot;
+			best_dist = dist;
+			best_yaw = vectoyaw(to_ent);
+		}
+	}
+
+	vec3_t angles;
+	VectorCopy(self->client->ps.viewangles, angles);
+	if (best_yaw != Q3_INFINITE && best_yaw != fwd_angs[YAW])
+	{
+		const float ang_diff = AngleNormalize180(AngleSubtract(best_yaw, fwd_angs[YAW]));
+		if (fabs(ang_diff) <= 3.0f)
+		{
+			angles[YAW] = best_yaw;
+		}
+		else
+		{
+			angles[YAW] += ang_diff > 0.0f ? 3.0f : -3.0f;
+		}
+	}
+	// nobody there: his view is held (as SP)
+	SetClientViewAngle(self, angles);
 }
 
 static qboolean G_EnemyInKickRange(const gentity_t* self, const gentity_t* enemy)

@@ -1844,6 +1844,8 @@ typedef enum {
 
 	LS_JUMPDASH_ATTACK, // the force jump dash's attack (BOTH_FORCEJUMPDASH_ATTACK)
 
+	LS_KICK_SWEEP, // (2026-12-14) SP's sweep kick (BOTH_SWEEP_KICK): Vader's multi kick (G_PickAutoMultiKick)
+
 	LS_MOVE_MAX
 } saberMoveName_t;
 

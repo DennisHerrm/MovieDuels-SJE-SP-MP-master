@@ -549,6 +549,9 @@ saberMoveData_t saberMoveData[LS_MOVE_MAX] = {
 
 	{ "JumpDashAtk", BOTH_FORCEJUMPDASH_ATTACK, Q_R, Q_L, AFLAG_ACTIVE, 100, BLK_TIGHT, LS_READY, LS_READY, 200 },
 	// LS_JUMPDASH_ATTACK (the force jump dash's attack, as LS_LEAP_ATTACK)
+
+	{ "Sweepkick", BOTH_SWEEP_KICK, Q_R, Q_R, AFLAG_ACTIVE, 100, BLK_TIGHT, LS_READY, LS_S_R2L, 200 },
+	// LS_KICK_SWEEP (2026-12-14, SP's sweep kick: Vader's multi kick)
 };
 
 saberMoveName_t transitionMove[Q_NUM_QUADS][Q_NUM_QUADS] =
@@ -4070,6 +4073,17 @@ int PM_CheckKick(void)
 		}
 		else
 		{
+#ifdef _GAME
+			// (2026-12-14) SP PM_CheckKick: a kick without a direction picks its own - a multi kick when enemies
+			// stand around (Vader his own ones), else a kick at the nearest enemy in reach (G_PickAutoMultiKick). The
+			// server picks it, it knows who stands where; the client takes it from the next snapshot
+			extern saberMoveName_t G_PickAutoMultiKick(gentity_t* self, qboolean allowSingles, qboolean storeMove);
+			const saberMoveName_t auto_kick = G_PickAutoMultiKick(&g_entities[pm->ps->clientNum], qtrue, qfalse);
+			if (auto_kick != LS_NONE)
+			{
+				kick_move = auto_kick;
+			}
+#endif
 		}
 	}
 
@@ -4197,6 +4211,17 @@ int PM_MeleeMoveForConditions(void)
 		}
 		else
 		{
+#ifdef _GAME
+			// (2026-12-14) SP PM_CheckKick: a kick without a direction picks its own - a multi kick when enemies
+			// stand around (Vader his own ones), else a kick at the nearest enemy in reach (G_PickAutoMultiKick). The
+			// server picks it, it knows who stands where; the client takes it from the next snapshot, as the bots' shoves above
+			extern saberMoveName_t G_PickAutoMultiKick(gentity_t* self, qboolean allowSingles, qboolean storeMove);
+			const saberMoveName_t auto_kick = G_PickAutoMultiKick(&g_entities[pm->ps->clientNum], qtrue, qfalse);
+			if (auto_kick != LS_NONE)
+			{
+				kick_move = auto_kick;
+			}
+#endif
 		}
 	}
 

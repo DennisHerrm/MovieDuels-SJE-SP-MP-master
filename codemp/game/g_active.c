@@ -594,16 +594,15 @@ static void P_WorldEffects(gentity_t* ent)
 		}
 	}
 
-	if (ent->s.eType == ET_NPC)
-	{	// (2026-12-14) an NPC gets the water part above only (G_NPCWorldEffects); its weather damage is done in
-		// G_RunFrame, and poison, stun and space stay as they were for NPCs
-		return;
-	}
-
 	//
 	// acid rain / lava weather while standing outside (g_weather.c; as SP's WE_IsOutsideCausingPain check)
+	// (2026-12-14) an NPC's is done in G_RunFrame. The rest - poison, stun, the amputation bleed, space - counts for
+	// NPCs too, as in SP (G_NPCWorldEffects)
 	//
-	G_WeatherDamageCheck(ent);
+	if (ent->s.eType != ET_NPC)
+	{
+		G_WeatherDamageCheck(ent);
+	}
 
 	// Poisoned?
 	if (ent->client->poisonDamage && ent->client->tempSpectate < level.time && ent->client->poisonTime < level.time)
@@ -716,7 +715,8 @@ static void P_WorldEffects(gentity_t* ent)
 
 // (2026-12-14) NPCs never come to ClientEndFrame, so in MP an NPC never ran out of air: one pushed into deep water
 // stayed alive down there (DH). As SP (its ClientThink runs P_WorldEffects for every NPC), once a frame from
-// G_RunFrame: drowning, and lava / slime they are in. Not vehicles (no breath, their own damage rules).
+// G_RunFrame: drowning, and lava / slime they are in; poison, stun and space as well (DH). Not vehicles (no breath,
+// their own damage rules).
 void G_NPCWorldEffects(gentity_t* ent)
 {
 	if (ent->client && ent->client->NPC_class != CLASS_VEHICLE)
@@ -7444,6 +7444,12 @@ static void ClientThink_real(gentity_t* ent)
 	pmove.baseEnt = (bgEntity_t*)g_entities;
 	pmove.entSize = sizeof(gentity_t);
 
+	// (2026-12-14) SP G_CheckClampUcmd: in the back-and-front kick (the multi kick) he turns at his enemies (w_saber.c)
+	{
+		extern void G_AdjustAnglesForBFKick(gentity_t* self);
+		G_AdjustAnglesForBFKick(ent);
+	}
+
 	if (ent->client->ps.saberLockTime > level.time)
 	{
 		gentity_t* blockOpp = &g_entities[ent->client->ps.saberLockEnemy];
@@ -7495,7 +7501,8 @@ static void ClientThink_real(gentity_t* ent)
 					}
 					else
 					{
-						if (ent->client->pers.botclass == BCLASS_DESANN || ent->client->pers.botclass == BCLASS_LUKE)
+						if (ent->client->pers.botclass == BCLASS_DESANN || ent->client->pers.botclass == BCLASS_VADER
+							|| ent->client->pers.botclass == BCLASS_LUKE) // (2026-12-14) Vader as in SP's list
 						{
 							strength = Q_irand(2, 3);
 						}
@@ -7528,6 +7535,12 @@ static void ClientThink_real(gentity_t* ent)
 						ent->client->ps.saberLockHitIncrementTime = level.time + 50;//so we don't register an attack key press more than once per server frame
 
 						strength += ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] + Q_irand(1, g_attackskill.integer) + Q_irand(0, ent->client->buttons & BUTTON_ATTACK);
+
+						if (ent->NPC && (ent->client->NPC_class == CLASS_DESANN || ent->client->NPC_class == CLASS_VADER
+							|| ent->client->NPC_class == CLASS_LUKE))
+						{	// (2026-12-14) SP PM_SaberLocked (an AI push): Desann, Vader and Luke push one stronger
+							strength += 1;
+						}
 
 						ent->client->ps.saberLockHits += strength > 0 ? strength + G_SaberLockBaseStrength(ent) : strength; // + SP's base (batch 4)
 					}

@@ -600,6 +600,7 @@ qboolean PM_SaberInAttack(const int move)
 	case LS_KICK_S:
 	case LS_KICK_BF:
 	case LS_KICK_RL:
+	case LS_KICK_SWEEP: // (2026-12-14) as SP
 	case LS_KICK_F_AIR:
 	case LS_KICK_F_AIR2:
 	case LS_KICK_B_AIR:
@@ -851,6 +852,7 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 	case BOTH_A7_KICK_S:
 	case BOTH_A7_KICK_BF:
 	case BOTH_A7_KICK_RL:
+	case BOTH_SWEEP_KICK: // (2026-12-14) as SP
 	case BOTH_A7_KICK_F_AIR:
 	case BOTH_A7_KICK_F_AIR2:
 	case BOTH_A7_KICK_B_AIR:
@@ -1428,6 +1430,7 @@ qboolean PM_SaberInSpecial(const int move)
 	case LS_KICK_S:
 	case LS_KICK_BF:
 	case LS_KICK_RL:
+	case LS_KICK_SWEEP: // (2026-12-14) as SP
 	case LS_KICK_F_AIR:
 	case LS_KICK_F_AIR2:
 	case LS_KICK_B_AIR:
@@ -1482,6 +1485,7 @@ qboolean PM_KickMove(const int move)
 	case LS_KICK_S:
 	case LS_KICK_BF:
 	case LS_KICK_RL:
+	case LS_KICK_SWEEP: // (2026-12-14) as SP
 	case LS_KICK_F_AIR:
 	case LS_KICK_F_AIR2:
 	case LS_KICK_B_AIR:
@@ -1744,6 +1748,7 @@ qboolean PM_SaberInSpecialAttack(const int anim_in)
 	case BOTH_A7_KICK_S:
 	case BOTH_A7_KICK_BF:
 	case BOTH_A7_KICK_RL:
+	case BOTH_SWEEP_KICK: // (2026-12-14) as SP
 	case BOTH_A7_KICK_F_AIR:
 	case BOTH_A7_KICK_F_AIR2:
 	case BOTH_A7_KICK_B_AIR:
@@ -1892,6 +1897,7 @@ qboolean PM_KickingAnim(const int anim_in)
 	case BOTH_A7_KICK_S:
 	case BOTH_A7_KICK_BF:
 	case BOTH_A7_KICK_RL:
+	case BOTH_SWEEP_KICK: // (2026-12-14) as SP
 	case BOTH_A7_HILT:
 	case BOTH_SMACK_R:
 	case BOTH_SMACK_L:

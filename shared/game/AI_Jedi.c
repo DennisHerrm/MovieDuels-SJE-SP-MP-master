@@ -29747,10 +29747,13 @@ void Sphereshield_Off(gentity_t* self)
 	}
 }
 
+// (2026-12-14) MP: G_PickAutoMultiKick is in w_saber.c (this stub never kicked); the SP game keeps the stub
+#ifdef SP_GAME
 saberMoveName_t G_PickAutoMultiKick(gentity_t* self, qboolean allowSingles, qboolean storeMove)
 {
 	return LS_NONE;
 }
+#endif
 
 qboolean Jedi_QuickReactions(gentity_t* self)
 {
