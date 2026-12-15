@@ -48,6 +48,9 @@ void CM_BoxTrace(trace_t* results, const vec3_t start, const vec3_t end, const v
 void CM_TransformedBoxTrace(trace_t* trace, const vec3_t start, const vec3_t end, const vec3_t mins,
 	const vec3_t maxs, clipHandle_t model, int brushmask, const vec3_t origin,
 	const vec3_t angles, int capsule);
+// a box touches the model where it stands, curves included, as SP tests it (Missions' trigger touches, 2026-12-15)
+void CM_TransformedBoxContact(trace_t* trace, const vec3_t mins, const vec3_t maxs, clipHandle_t model,
+	const vec3_t origin, const vec3_t angles, int capsule);
 
 byte* CM_ClusterPVS(int cluster);
 
