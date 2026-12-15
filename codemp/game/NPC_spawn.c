@@ -1661,6 +1661,7 @@ void NPC_Begin(gentity_t* ent)
 	ent->nextthink = level.time + FRAMETIME + Q_irand(0, 100);
 
 	NPC_SetMiscDefaultData(ent);
+	G_ScepterNPCSetup(ent); // SP's WP_SCEPTER in her NPC file: Ragnos' scepter in her left hand (ai_main.c, 2026-12-15)
 	if (ent->health <= 0)
 	{
 		//ORIGINAL ID: health will count down towards max_health

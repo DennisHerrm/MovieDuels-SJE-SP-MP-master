@@ -5523,6 +5523,22 @@ static void ClientThink_real(gentity_t* ent)
 		client->ps.fd.saberDrawAnimLevel = SS_DUAL;
 	}
 
+	if (client && ent->s.eType == ET_NPC && client->ps.eFlags2 & EF2_SCEPTER)
+	{
+		// an NPC's scepter beam loop (2026-12-15; players and bots: G_SetClientSound, which NPCs don't run). An NPC's
+		// s.loopSound is its ps.loopSound each frame
+		const int scepterLoop = G_SoundIndex("sound/weapons/scepter/loop.wav");
+
+		if (client->ps.torsoAnim == BOTH_SCEPTER_HOLD && ent->health > 0)
+		{
+			client->ps.loopSound = scepterLoop;
+		}
+		else if (client->ps.loopSound == scepterLoop)
+		{
+			client->ps.loopSound = 0;
+		}
+	}
+
 	// SS_BLASTER is Kyle Katarn's style only: anyone else is moved off it every frame, however he got it
 	// (bot style pick, NPC file, give all, setforceall); G_ValidSaberStyle refuses it too
 	if (client && (client->ps.fd.saberAnimLevel == SS_BLASTER || client->ps.fd.saber_anim_levelBase == SS_BLASTER)

@@ -4617,6 +4617,11 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	self->client->ps.zoomMode = 0; // Turn off zooming when we die
 
 	self->s.loopSound = 0;
+	if (self->client->ps.eFlags2 & EF2_SCEPTER)
+	{
+		// her scepter beam's loop (2026-12-15; a client's s.loopSound is its ps.loopSound; SP's player_die stopped it)
+		self->client->ps.loopSound = 0;
+	}
 	self->s.loopIsSoundset = qfalse;
 
 	if (self->s.eType != ET_NPC)
