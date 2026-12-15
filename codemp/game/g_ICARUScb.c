@@ -5201,15 +5201,33 @@ static qboolean G_MissionStoryGearMap(void)
 
 qboolean G_MissionStoryGear(void)
 {
+	const qboolean automatic = !g_missionStoryGear.integer
+		&& ((level.is_outcast_map && g_missionStoryGearAuto.integer) || G_MissionStoryGearMap());
 	return level.gametype == GT_SINGLE_PLAYER
-		&& (g_missionStoryGear.integer > 0 || !g_missionStoryGear.integer && (level.is_outcast_map || G_MissionStoryGearMap()))
-		? qtrue : qfalse;
+		&& (g_missionStoryGear.integer > 0 || automatic) ? qtrue : qfalse;
+}
+
+static qboolean G_MissionPlayerWeaponsSelected(void)
+{
+	return level.gametype == GT_SINGLE_PLAYER && (g_missionPlayerWeapons.integer
+		|| !g_missionStoryGear.integer && level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
+}
+
+qboolean G_MissionPlayerForceSelected(void)
+{
+	return level.gametype == GT_SINGLE_PLAYER && (g_missionPlayerForce.integer
+		|| !g_missionStoryGear.integer && level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
+}
+
+static qboolean G_MissionStoryWeapons(void)
+{
+	return G_MissionStoryGear() && !G_MissionPlayerWeaponsSelected() ? qtrue : qfalse;
 }
 
 // the story's force powers too: the scripts set the players' force powers and their levels as SP's story does (see above)
 qboolean G_MissionStoryForce(void)
 {
-	return G_MissionStoryGear() && !g_missionCharForce.integer ? qtrue : qfalse;
+	return G_MissionStoryGear() && !G_MissionPlayerForceSelected() && !g_missionCharForce.integer ? qtrue : qfalse;
 }
 
 // a player's weapons are his own: no script changes them (not with the story's gear)
@@ -5229,7 +5247,7 @@ static qboolean G_MissionKeepsForce(const int entID)
 // offense and defense with it (offense at least 1), so the saber works in his hand; a character with his own keeps his.
 static void G_MissionStorySaberSkill(gentity_t* ent)
 {
-	if (!G_MissionStoryGear() || G_MissionStoryForce() || !ent || !ent->inuse || !ent->client || ent->NPC
+	if (!G_MissionStoryGear() || G_MissionStoryForce() || G_MissionPlayerForceSelected() || !ent || !ent->inuse || !ent->client || ent->NPC
 		|| ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->client->sess.sessionTeam == TEAM_SPECTATOR
 		|| !BG_HasWeapon(ent->client->ps.stats, WP_SABER) || ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE])
 	{
@@ -5469,6 +5487,11 @@ static void Q3_SetWeapon(const int entID, const char* wp_name)
 	{
 		G_DebugPrint(WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", ent->targetname);
 		return;
+	}
+
+	if (G_MissionPlayerWeaponsSelected() && G_MissionKeepsPlayer(entID))
+	{
+		return; // Keep the loadout chosen by the player or supplied by the selected class.
 	}
 
 	if (G_MissionKeepsGear(entID) && (wp == WP_NONE || !Q_stricmp("drop", wp_name)))
@@ -6096,7 +6119,7 @@ static void Q3_SetForcePowerLevel(const int entID, const int forcePower, const i
 		return;
 	}
 
-	if (G_MissionKeepsPlayer(entID) && G_MissionStoryGear())
+	if (G_MissionKeepsPlayer(entID) && G_MissionStoryGear() && !G_MissionPlayerForceSelected())
 	{
 		// the story's gear: what this map's scripts have set so far. With the story's force powers it goes as SP (below)
 		// and who spawns later gets it too (G_MissionStoryGearSpawn); else only G_MissionStorySaberSkill reads it
@@ -12655,8 +12678,11 @@ static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 {
 	gclient_t* client = ent->client;
 	playerState_t* ps = &client->ps;
-	ps->stats[STAT_WEAPONS] = gear->weapons;
-	ps->stats[STAT_WEAPONS2] = gear->weapons2;
+	if (!G_MissionPlayerWeaponsSelected())
+	{
+		ps->stats[STAT_WEAPONS] = gear->weapons;
+		ps->stats[STAT_WEAPONS2] = gear->weapons2;
+	}
 	ps->stats[STAT_HOLDABLE_ITEMS] = gear->items;
 	ps->stats[STAT_HOLDABLE_ITEM] = gear->item;
 	// (the force powers and the saber style only with the story's force powers: else they are his character's and his
@@ -12667,15 +12693,21 @@ static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 		ps->fd.forcePowersKnown = gear->known;
 		memcpy(ps->fd.forcePowerLevel, gear->levels, sizeof gear->levels);
 	}
-	memcpy(ps->ammo, gear->ammo, sizeof gear->ammo);
+	if (!G_MissionPlayerWeaponsSelected())
+	{
+		memcpy(ps->ammo, gear->ammo, sizeof gear->ammo);
+	}
 	if (storyForce && gear->saberAnimLevel > SS_NONE)
 	{
 		ps->fd.saberAnimLevel = ps->fd.saber_anim_levelBase = ps->fd.saberDrawAnimLevel = client->saberCycleQueue =
 			gear->saberAnimLevel;
 	}
-	ps->weapon = gear->weapon > WP_NONE && gear->weapon < WP_NUM_WEAPONS && BG_HasWeapon(ps->stats, gear->weapon)
-		? gear->weapon : WP_NONE;
-	if (ps->weapon == WP_NONE)
+	if (!G_MissionPlayerWeaponsSelected())
+	{
+		ps->weapon = gear->weapon > WP_NONE && gear->weapon < WP_NUM_WEAPONS && BG_HasWeapon(ps->stats, gear->weapon)
+			? gear->weapon : WP_NONE;
+	}
+	if (!G_MissionPlayerWeaponsSelected() && ps->weapon == WP_NONE)
 	{
 		// (dead, he held none: the saber, a pistol, a rifle, the stun baton, his fists - else any he has)
 		static const int pick[] = { WP_SABER, WP_BRYAR_PISTOL, WP_BLASTER, WP_STUN_BATON, WP_MELEE };
@@ -12694,12 +12726,15 @@ static void G_MissionGearGive(gentity_t* ent, const missionStoryGear_t* gear)
 			}
 		}
 	}
-	if (gear->handsEmpty && BG_HasWeapon(ps->stats, WP_MELEE))
+	if (!G_MissionPlayerWeaponsSelected() && gear->handsEmpty && BG_HasWeapon(ps->stats, WP_MELEE))
 	{
 		ps->weapon = WP_MELEE; // (a script left his hands empty - ns_streets: so he comes back, not with the saber above)
 	}
 	ps->weaponstate = WEAPON_READY;
-	client->missionHandsEmpty = gear->handsEmpty && ps->weapon == WP_MELEE ? qtrue : qfalse;
+	if (!G_MissionPlayerWeaponsSelected())
+	{
+		client->missionHandsEmpty = gear->handsEmpty && ps->weapon == WP_MELEE ? qtrue : qfalse;
+	}
 	G_MissionStoryLock(ent);
 	G_MissionStorySaberSkill(ent);
 }
@@ -12728,8 +12763,9 @@ static qboolean G_MissionStoryStartSpot(const gentity_t* spot)
 void G_MissionStoryGearStart(gentity_t* ent, const gentity_t* spot)
 {
 	const int n = ent->s.number;
-	if (!G_MissionStoryGear() || n < 0 || n >= MAX_CLIENTS || !ent->client || ent->r.svFlags & SVF_BOT
-		|| ent->client->sess.sessionTeam == TEAM_SPECTATOR || level.missionStoryGear[n].saved
+	if (!G_MissionStoryGear() || G_MissionPlayerWeaponsSelected() || n < 0 || n >= MAX_CLIENTS
+		|| !ent->client || ent->r.svFlags & SVF_BOT || ent->client->sess.sessionTeam == TEAM_SPECTATOR
+		|| level.missionStoryGear[n].saved
 		|| level.time - level.startTime >= MISSION_SPAWN_OPENING || !G_MissionStoryStartSpot(spot) || !(spot->spawnflags & 32))
 	{
 		return;
@@ -12821,7 +12857,7 @@ void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
 			}
 		}
 	}
-	if (G_MissionStoryStartSpot(spot) && spot->spawnflags & 64)
+	if (!G_MissionPlayerWeaponsSelected() && G_MissionStoryStartSpot(spot) && spot->spawnflags & 64)
 	{
 		// NOWEAPON: nothing at all, also not what he brought from the last map (SP: after Player_RestoreFromPrevLevel)
 		BG_ClearWeapons(ps->stats);

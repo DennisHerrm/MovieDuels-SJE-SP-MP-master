@@ -5549,6 +5549,7 @@ static const charMD_t* G_MenuCharacterForModel(const char* model, const char* sa
 	return first ? first : folderRow;
 }
 
+extern qboolean G_MissionPlayerForceSelected(void);
 // levels[]: the force power levels (0..3) of the character a player plays in a mission; qfalse: his own setup stays
 qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_POWERS])
 {
@@ -5557,7 +5558,7 @@ qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_P
 	char saber1[MAX_QPATH] = { 0 };
 
 	if (level.gametype != GT_SINGLE_PLAYER || !g_missionCharForce.integer || !ent
-		|| !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
+		|| G_MissionPlayerForceSelected() || !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
 	{
 		return qfalse;
 	}
