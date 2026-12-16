@@ -551,6 +551,13 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP; // These jokers can jump
 	}
+	// Reborn, Calo Nord and Boc are sub-bosses, as SP (b558763: they were full bosses by accident). 2026-12-16
+	if (ent->client->NPC_class == CLASS_REBORN
+		|| ent->client->NPC_class == CLASS_CALONORD
+		|| ent->client->NPC_class == CLASS_BOC)
+	{
+		ent->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
+	}
 	if (ent->client->NPC_class == CLASS_DESANN
 		|| ent->client->NPC_class == CLASS_VADER
 		|| ent->client->NPC_class == CLASS_SITHLORD
@@ -558,7 +565,6 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		|| ent->client->NPC_class == CLASS_TAVION
 		|| ent->client->NPC_class == CLASS_LUKE
 		|| ent->client->NPC_class == CLASS_KYLE
-		|| ent->client->NPC_class == CLASS_REBORN
 		|| Q_stricmp("tavion_scepter", ent->NPC_type) == 0
 		|| Q_stricmp("alora_dual", ent->NPC_type) == 0)
 	{
