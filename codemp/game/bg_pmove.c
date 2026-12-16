@@ -18882,6 +18882,15 @@ void PM_BeginWeaponChange(const int weapon)
 		PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
 	}
 
+	// SP PM_BeginWeaponChange: switching away from the saber plays the put-away twirl when the twirls are on
+	// (g_noIgniteTwirl 0) - not riding, not over a ledge clip, not running (SP: the characters with their own
+	// put-away skip it then, and the others' run keeps the torso). Holding block never gets here. 2026-12-16
+	if (pm->ps->weapon == WP_SABER && weapon != WP_SABER && !g_noIgniteTwirl.integer && !pm->ps->m_iVehicleNum
+		&& !PM_InLedgeMove(pm->ps->legsAnim) && !PM_InLedgeMove(pm->ps->torsoAnim) && !PM_RunningAnim(pm->ps->legsAnim))
+	{
+		PM_SetSaberMove(LS_PUTAWAY);
+	}
+
 	BG_ClearRocketLock(pm->ps);
 }
 
@@ -19078,6 +19087,10 @@ void PM_FinishWeaponChange(void)
 	else
 	{
 		PM_SetAnim(SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_OVERRIDE);
+		if (pm->ps->saberMove == LS_PUTAWAY)
+		{// the put-away twirl ends with the switch: back to the ready move, as before it (2026-12-16)
+			pm->ps->saberMove = LS_READY;
+		}
 	}
 	pm->ps->weapon = weapon;
 	pm->ps->weaponstate = WEAPON_RAISING;
@@ -21080,8 +21093,10 @@ static void PM_Weapon(void)
 		}
 	}
 
-	if (pm->ps->weapon == WP_SABER && pm->ps->saberMove != LS_READY && pm->ps->saberMove != LS_NONE)
-	{
+	if (pm->ps->weapon == WP_SABER && pm->ps->saberMove != LS_READY && pm->ps->saberMove != LS_NONE
+		&& pm->ps->saberMove != LS_PUTAWAY)
+	{// (the put-away twirl of a weapon switch, PM_BeginWeaponChange, is no attack: it let the switch finish on the
+		// saber, which drew it again - a loop. 2026-12-16)
 		pm->cmd.weapon = WP_SABER; //don't allow switching out mid-attack
 	}
 
@@ -21587,6 +21602,11 @@ static void PM_Weapon(void)
 					PM_StartTorsoAnim(PM_IdlePoseForsaber_anim_level());
 				}
 			}
+			else if (pm->ps->weapon == WP_MELEE && PM_SaberDrawPutawayAnim(pm->ps->legsAnim))
+			{// SP (PM_TorsoAnimation, fists): the legs still in the saber's put-away - the torso takes the fists stand
+				// (it took the put-away again when the fists were up). 2026-12-16
+				PM_StartTorsoAnim(PM_FistsStandAnim());
+			}
 			else if (pm->ps->weapon == WP_MELEE || PM_IsRocketTrooper())
 			{
 				PM_StartTorsoAnim(pm->ps->legsAnim);
@@ -21699,7 +21719,8 @@ static void PM_Weapon(void)
 
 			if (BG_UnstyleAnim(desTAnim) == BOTH_STAND1 ||
 				desTAnim == BOTH_STAND2 || desTAnim == BOTH_STAND6 // BOTH_STAND6: the fists stand of a model without SP's
-				|| desTAnim == BOTH_MD_CIN_1 || desTAnim == BOTH_STANDYODA_STICK)
+				|| desTAnim == BOTH_MD_CIN_1 || desTAnim == BOTH_STANDYODA_STICK
+				|| PM_SaberDrawPutawayAnim(desTAnim)) // (the legs still in the saber's put-away: SP's stand too, 2026-12-16)
 			{
 				//remap the standard standing anims for melee stance: SP's (PM_TorsoAnimation, a player with fists) is
 				// BOTH_MD_CIN_1 standing (was BOTH_STAND6, 2026-11-03 parity batch 7), Yoda's his stand with the stick

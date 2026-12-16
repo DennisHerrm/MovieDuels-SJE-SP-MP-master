@@ -4278,6 +4278,7 @@ int PM_MeleeMoveForConditions(void)
 
 qboolean PM_InSlopeAnim(int anim);
 qboolean PM_RunningAnim(int anim);
+qboolean PM_SaberStanceAnim(int anim);
 
 static qboolean PM_saber_moveOkayForKata(void)
 {
@@ -5858,12 +5859,6 @@ static int PM_StyleDualPutawayAnim(void)
 		}
 	}
 	return BOTH_S6_S1;
-}
-
-// SP PM_SetSaberMove (g_SerenityJediEngineMode 2): every staff draw is BOTH_S1_S7_AMD
-static int PM_StyleStaffDrawAnim(void)
-{
-	return PM_SaberStyleHasAnim(BOTH_S1_S7_AMD) ? BOTH_S1_S7_AMD : BOTH_S1_S7;
 }
 
 static int PM_StyleStaffPutawayAnim(void)
@@ -8095,6 +8090,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			anim = BOTH_STAND1TO2; // SS_BLASTER: draw anim placeholder
 		}
+		else if (saber1 && !saber2 && BG_SaberHolsterOnLeftHip(saber1) && saber1->drawAnim == -1)
+		{
+			// SP: one saber on the left hip keeps the plain draw (the character's own). 2026-12-16
+		}
 		else if (saber1 && saber2 && BG_SaberHolsterOnLeftHip(saber1) && BG_SaberHolsterOnHip(saber2)
 			&& !(saber1->stylesForbidden & 1 << SS_DUAL) && !(saber2->stylesForbidden & 1 << SS_DUAL))
 		{
@@ -8114,6 +8113,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			anim = PM_StyleBackDrawAnim(); // SP: holstered on the back, drawn over the shoulder (2026-12-15)
 		}
+		else if (PM_SaberStyleActive() && PM_SaberStyleFlags().isMaul)
+		{
+			anim = PM_StyleBackDrawAnim(); // SP DarthMaulHolster: Maul draws over the shoulder whatever he carries, 2026-12-16
+		}
 		else if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
 			if (saber1 && (saber1->type == SABER_SINGLE_BACKHAND
@@ -8123,7 +8126,9 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			}
 			else // 2026-11-10 (audit): the "else if (saber1 && saber1->type == SABER_STAFF_MAUL)" branch here was the same code; merged
 			{
-				anim = PM_StyleStaffDrawAnim();
+				// SP (g_SerenityJediEngineMode 0, its default): over the shoulder, BOTH_S1_S7 or the character's own
+				// (was mode 2's BOTH_S1_S7_AMD). 2026-12-16
+				anim = PM_StyleBackDrawAnim();
 			}
 		}
 		else if (pm->ps->fd.saberAnimLevel == SS_DUAL)
@@ -8148,6 +8153,16 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			anim = BOTH_STAND2TO1; // SS_BLASTER: put-away anim placeholder
 		}
+		else if (saber1 && !saber2 && BG_SaberHolsterOnLeftHip(saber1) && saber1->putawayAnim == -1)
+		{
+			// SP: one saber on the left hip keeps the plain put-away (the character's own). 2026-12-16
+		}
+		else if (saber1 && saber2 && BG_SaberHolsterOnLeftHip(saber1) && BG_SaberHolsterOnHip(saber2)
+			&& !(saber1->stylesForbidden & 1 << SS_DUAL) && !(saber2->stylesForbidden & 1 << SS_DUAL)
+			&& pm->ps->saberHolstered == 0)
+		{
+			anim = PM_StyleDualPutawayAnim(); // SP: two lit sabers go back to the hips together (BOTH_S6_S1), 2026-12-16
+		}
 		else if (saber1
 			&& saber1->putawayAnim != -1)
 		{
@@ -8157,6 +8172,12 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			&& saber2->putawayAnim != -1)
 		{
 			anim = saber2->putawayAnim;
+		}
+		else if (saber1 && BG_SaberHolsterOnBack(saber1)
+			|| PM_SaberStyleActive() && PM_SaberStyleFlags().isMaul)
+		{
+			// SP: back over the shoulder to the back, and Maul's (DarthMaulHolster) whatever he carries. 2026-12-16
+			anim = PM_StyleStaffPutawayAnim();
 		}
 		else if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
@@ -8172,6 +8193,17 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			{
 				anim = PM_StyleDualPutawayAnim();
 			}
+		}
+		// SP: with the legs in a saber stance the put-away plays on the whole body (the legs step too); with the torso
+		// in a run only the move is set, the run stays on it. 2026-12-16
+		if (PM_SaberStanceAnim(pm->ps->legsAnim) && BG_UnstyleAnim(pm->ps->legsAnim) != BOTH_STAND1)
+		{
+			parts = SETANIM_BOTH;
+		}
+		else if (PM_RunningAnim(pm->ps->torsoAnim))
+		{
+			pm->ps->saberMove = new_move;
+			return;
 		}
 	}
 	//different styles use different animations for the DFA move.
