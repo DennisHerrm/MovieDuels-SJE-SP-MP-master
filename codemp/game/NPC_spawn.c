@@ -318,6 +318,18 @@ static void G_ClassSetDontFlee(const gentity_t* self)
 	case CLASS_MANDO:
 	case CLASS_SBD:
 	case CLASS_WOOKIE:
+	case CLASS_AHSOKA: // SP's classes that never flee (2026-12-16)
+	case CLASS_BOC:
+	case CLASS_CALONORD:
+	case CLASS_GALEN:
+	case CLASS_GROGU:
+	case CLASS_JANGO:
+	case CLASS_JANGODUAL:
+	case CLASS_JEDIMASTER:
+	case CLASS_PROJECTION:
+	case CLASS_SITHLORD:
+	case CLASS_VADER:
+	case CLASS_YODA:
 		self->NPC->scriptFlags |= SCF_DONT_FLEE;
 		break;
 	default:
@@ -470,7 +482,9 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_SHIELDED | FL_NO_KNOCKBACK; //low-level shots bounce off, no knockback
 	}
 	if (!Q_stricmp("Yoda", ent->NPC_type) || !Q_stricmp("Ep1_Yoda", ent->NPC_type) ||
-		!Q_stricmp("Ep2_Yoda", ent->NPC_type) || !Q_stricmp("Ep3_Yoda", ent->NPC_type))
+		!Q_stricmp("Ep2_Yoda", ent->NPC_type) || !Q_stricmp("Ep3_Yoda", ent->NPC_type) ||
+		!Q_stricmp("md_yoda", ent->NPC_type) || !Q_stricmp("md_yoda_ep2", ent->NPC_type) ||
+		!Q_stricmp("md_yoda_ot", ent->NPC_type) || !Q_stricmp("md_yoda_hr", ent->NPC_type)) // (the md_ ones as SP, 2026-12-16)
 	{
 		//FIXME: extern this into NPC.cfg?
 		ent->NPC->scriptFlags |= SCF_NO_FORCE; //force powers don't work on him
@@ -558,10 +572,10 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	{
 		ent->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
 	}
+	// the bosses as SP: not Vader, the Sith lord or every Alora (only alora_dual; "alora" is a sub-boss), but Yoda
+	// (2026-12-16)
 	if (ent->client->NPC_class == CLASS_DESANN
-		|| ent->client->NPC_class == CLASS_VADER
-		|| ent->client->NPC_class == CLASS_SITHLORD
-		|| ent->client->NPC_class == CLASS_ALORA
+		|| ent->client->NPC_class == CLASS_YODA
 		|| ent->client->NPC_class == CLASS_TAVION
 		|| ent->client->NPC_class == CLASS_LUKE
 		|| ent->client->NPC_class == CLASS_KYLE
