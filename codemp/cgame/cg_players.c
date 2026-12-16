@@ -27606,8 +27606,31 @@ SkipTrueView:
 		}
 		else if (!(cent->currentState.forcePowersActive & 1 << FP_GRIP))
 		{
-			//use refractive effect
-			CG_ForcePushBlur(ef_org, cent);
+			if (cg_outcastpusheffect.integer == 1)
+			{
+				// SP's Push Effect "JKO" (cg_outcastpusheffect 1, its default): the blue blur at the left hand, and
+				// at the right one with empty hands (no weapon, fists, saber off); not the refraction (2026-12-16)
+				CG_ForceBlurSP(ef_org, qfalse);
+				if ((cent->currentState.weapon == WP_NONE || cent->currentState.weapon == WP_MELEE
+					|| cent->currentState.weapon == WP_SABER && cent->currentState.saberHolstered == 2)
+					&& ci->bolt_rhand >= 0)
+				{
+					mdxaBone_t r_hand_matrix = { 0 };
+					vec3_t r_org = { 0 };
+
+					trap->G2API_GetBoltMatrix(cent->ghoul2, 0, ci->bolt_rhand, &r_hand_matrix, cent->turAngles,
+						cent->lerpOrigin, cg.time, cgs.game_models, cent->modelScale);
+					r_org[0] = r_hand_matrix.matrix[0][3];
+					r_org[1] = r_hand_matrix.matrix[1][3];
+					r_org[2] = r_hand_matrix.matrix[2][3];
+					CG_ForceBlurSP(r_org, qfalse);
+				}
+			}
+			else
+			{
+				//use refractive effect (SP's Push Effect "JKA", cg_outcastpusheffect 0)
+				CG_ForcePushBlur(ef_org, cent);
+			}
 		}
 	}
 	else if (cent->bodyFadeTime)
