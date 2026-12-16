@@ -16312,72 +16312,9 @@ static void PM_Footsteps()
 				}
 				else
 				{
-					if (pm->gent->client->NPC_class == CLASS_VADER)
-					{
-						if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-						{
-							if (flags.isVader == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_VADER, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isGalenMarek == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_GALEN, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isObiWanEP3 == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_OBI3, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isKyloRen == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_REN, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isRey == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_REY, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isJango == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_JANGO, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isBattleDroid == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_BDROID, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isCalKestis == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_CAL, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isGrievous == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_GRIEV, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isPalpatine == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_PAL, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isCountDooku == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_DOOKU, SETANIM_FLAG_NORMAL);
-							}
-							else if (flags.isMaul == qtrue)
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2_MAUL, SETANIM_FLAG_NORMAL);
-							}
-							else
-							{
-								PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2, SETANIM_FLAG_NORMAL);
-							}
-						}
-						else
-						{
-							PM_SetAnim(pm, SETANIM_BOTH, BOTH_WALK2, SETANIM_FLAG_NORMAL);
-						}
-					}
-					else
-					{
-						PM_SetAnim(pm, SETANIM_LEGS, BOTH_CROUCH1WALK, set_anim_flags);
-					}
+					// (2026-12-16) Vader too: forward and sideways he walks crouched, as he does backwards. His standing walk
+					// here (BOTH_WALK2 / BOTH_WALK2_VADER ...) made him stand up while he was crouched.
+					PM_SetAnim(pm, SETANIM_LEGS, BOTH_CROUCH1WALK, set_anim_flags);
 				}
 				if (!Q_irand(0, 19))
 				{

@@ -5261,3 +5261,6 @@ ANIM_VARIANT(BOTH_A1_SPECIAL_OBI)
 // _humanoid_ani (2026-12-15): Anakin's own spin transition (fast style) plays between two left-to-right swings now;
 // between two right-to-left swings BOTH_T1__L__R_ANI is the original transition again (the Master's recipe)
 ANIM_VARIANT(BOTH_T1__R__L_ANI)
+// _humanoid_ani (2026-12-16): Anakin's Battlefront II force pull, shortened to 30 frames - his style plays it for
+// BOTH_FORCEPULL
+ANIM_VARIANT(BOTH_FORCEPULL_ANI)

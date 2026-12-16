@@ -18336,12 +18336,9 @@ static void PM_Footsteps(void)
 						PM_ContinueLegsAnim(BOTH_CROUCH1WALKBACK);
 					}
 				}
-				else if (PM_MoveClass(CLASS_VADER, BCLASS_VADER))
-				{// as SP
-					PM_SetAnim(SETANIM_BOTH, BOTH_WALK2, SETANIM_FLAG_NORMAL);
-				}
 				else
 				{
+					// (2026-12-16) Vader too, as SP now: his standing walk here (BOTH_WALK2) made him stand up while crouched
 					if (pm->ps->legsAnim != BOTH_CROUCH1WALK)
 					{
 						PM_SetAnim(SETANIM_LEGS, BOTH_CROUCH1WALK, setAnimFlags);
