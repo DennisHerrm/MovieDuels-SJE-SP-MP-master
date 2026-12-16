@@ -3498,11 +3498,28 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				continue;
 			}
 
-			// Keys of systems only SP has (factions, gun bash, KOTOR weapons, beskar ...): SP's .npc files, which a
+			// (2026-12-16) beskar armour, a pistol in each hand, force powers only: as SP (NPC_spawn.c
+			// NPC_SetMiscDefaultData uses them). SP sets them for any value after the key.
+			if (!Q_stricmp(token, "beskar") || !Q_stricmp(token, "dualPistols") || !Q_stricmp(token, "forceUser"))
+			{
+				const int flag = !Q_stricmp(token, "beskar") ? NPCAI2_BESKAR
+					: !Q_stricmp(token, "dualPistols") ? NPCAI2_DUAL_PISTOLS : NPCAI2_FORCE_USER;
+				if (COM_ParseInt(&p, &n))
+				{
+					SkipRestOfLine(&p);
+					continue;
+				}
+				if (npc->NPC)
+				{
+					npc->NPC->aiFlags2 |= flag;
+				}
+				continue;
+			}
+
+			// Keys of systems only SP has (factions, gun bash, KOTOR weapons ...): SP's .npc files, which a
 			// mission reads, carry them on most types. MP has nothing to set for them.
 			if (!Q_stricmp(token, "friendlyfaction") || !Q_stricmp(token, "enemyfaction")
-				|| !Q_stricmp(token, "gunBash") || !Q_stricmp(token, "kotorWeapons") || !Q_stricmp(token, "beskar")
-				|| !Q_stricmp(token, "dualPistols") || !Q_stricmp(token, "forceUser") || !Q_stricmp(token, "noKnockback")
+				|| !Q_stricmp(token, "gunBash") || !Q_stricmp(token, "kotorWeapons") || !Q_stricmp(token, "noKnockback")
 				|| !Q_stricmp(token, "blockPointsMax") || !Q_stricmp(token, "blockPointRegenAmount"))
 			{
 				SkipRestOfLine(&p);

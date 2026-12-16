@@ -490,6 +490,12 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->NPC->scriptFlags |= SCF_NO_FORCE; //force powers don't work on him
 		ent->NPC->aiFlags |= NPCAI_BOSS_CHARACTER; //added boss flag
 	}
+	if (ent->NPC->aiFlags2 & NPCAI2_FORCE_USER)
+	{
+		// its .npc file's "forceUser" (as SP, 2026-12-16)
+		ent->NPC->scriptFlags |= SCF_NO_FORCE; //force powers don't work on him
+		ent->NPC->scriptFlags |= SCF_DONT_FIRE; //so he uses only force powers
+	}
 	if (!Q_stricmp("emperor", ent->NPC_type)
 		|| !Q_stricmp("cultist_grip", ent->NPC_type)
 		|| !Q_stricmp("cultist_drain", ent->NPC_type)
@@ -546,6 +552,17 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	if (ent->client->ps.weapon == WP_BRYAR_PISTOL || ent->client->ps.weapon == WP_BRYAR_OLD)
 	{
 		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
+	}
+	if (ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	{
+		// its .npc file's "dualPistols" (as SP, 2026-12-16): its pistol in both hands - MP's dual pistols (bg_pmove.c
+		// keeps them over a weapon change with the pistol skill at 3)
+		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
+		if (ent->client->ps.weapon == WP_BRYAR_PISTOL || ent->client->ps.weapon == WP_REY
+			|| ent->client->ps.weapon == WP_JANGO || ent->client->ps.weapon == WP_CLONEPISTOL)
+		{
+			ent->client->ps.eFlags |= EF3_DUAL_WEAPONS;
+		}
 	}
 	if (ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] > 0)
 	{
@@ -954,6 +971,12 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		|| ent->client->NPC_class == CLASS_MANDO)
 	{
 		ent->behaviorSet[BSET_FLEE] = NULL;
+		ent->flags |= FL_SABERDAMAGE_RESIST; //Partially resistant to sabers
+	}
+	if (ent->NPC->aiFlags2 & NPCAI2_BESKAR)
+	{
+		// its .npc file's "beskar" (as SP, 2026-12-16)
+		ent->flags |= FL_DINDJARIN; //low-level shots bounce off, no knockback
 		ent->flags |= FL_SABERDAMAGE_RESIST; //Partially resistant to sabers
 	}
 	if (!Q_stricmp("Ep7_Snoke", ent->NPC_type) || !Q_stricmp("Ep8_Snoke", ent->NPC_type)
