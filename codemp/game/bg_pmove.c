@@ -19055,6 +19055,13 @@ void PM_FinishWeaponChange(void)
 						break;
 					}
 				}
+				else if (!pm->ps->m_iVehicleNum
+					&& !PM_InLedgeMove(pm->ps->legsAnim)
+					&& !PM_InLedgeMove(pm->ps->torsoAnim))
+				{
+					// no twirl: the draw, as SP (it plays it on every switch to the saber, but riding). 2026-12-16
+					PM_SetSaberMove(LS_DRAW);
+				}
 			}
 		}
 	}
