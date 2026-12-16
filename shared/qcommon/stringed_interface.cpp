@@ -49,6 +49,86 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "generic.h"
 #endif
 
+// (2026-12-16) Umlauts written in UTF-8. A .str saved as UTF-8 holds an a-umlaut as two bytes (C3 A4), which the fonts
+// draw as two letters - so MD's German texts wrote "ae", "ue", "ss" instead. The fonts carry umlauts, sharp s and accents as one byte
+// each (Latin-1, as JKA's own German files are written), so for the Latin-1 languages the text is turned into that
+// here, typographic quotes, dashes and the ellipsis into plain ones. Latin-1 files come through unchanged (their
+// umlauts are single bytes, never these two-byte pairs). Returns the new length.
+static int SE_Utf8ToLatin1(const char* psFileName, unsigned char* psText, const int iLen)
+{
+	static const char* const psLatin1Languages[] = { "/english/", "/german/", "/french/", "/spanish/", "/italian/" };
+	char sName[MAX_OSPATH];
+	Q_strncpyz(sName, psFileName, sizeof sName);
+	Q_strlwr(sName);
+	for (char* p = sName; *p; p++)
+	{
+		if (*p == '\\')
+		{
+			*p = '/';
+		}
+	}
+	bool bLatin1 = false;
+	for (const char* psLanguage : psLatin1Languages)
+	{
+		if (strstr(sName, psLanguage))
+		{
+			bLatin1 = true;
+		}
+	}
+	if (!bLatin1)
+	{
+		return iLen;
+	}
+
+	const unsigned char* r = psText;
+	const unsigned char* const pEnd = psText + iLen;
+	unsigned char* w = psText;
+	if (iLen >= 3 && r[0] == 0xEF && r[1] == 0xBB && r[2] == 0xBF)
+	{
+		r += 3; // UTF-8 byte order mark
+	}
+	while (r < pEnd)
+	{
+		if (r + 1 < pEnd && (r[0] == 0xC2 || r[0] == 0xC3) && (r[1] & 0xC0) == 0x80)
+		{
+			*w++ = static_cast<unsigned char>((r[0] & 0x03) << 6 | (r[1] & 0x3F)); // U+0080..U+00FF
+			r += 2;
+		}
+		else if (r + 2 < pEnd && r[0] == 0xE2 && r[1] == 0x80)
+		{
+			switch (r[2])
+			{
+			case 0x93: case 0x94: // en and em dash
+				*w++ = '-';
+				break;
+			case 0x98: case 0x99: case 0x9A: // single quotes
+				*w++ = '\'';
+				break;
+			case 0x9C: case 0x9D: case 0x9E: // double quotes, the German low one too
+				*w++ = '"';
+				break;
+			case 0xA6: // ellipsis
+				*w++ = '.';
+				*w++ = '.';
+				*w++ = '.';
+				break;
+			default:
+				*w++ = r[0];
+				*w++ = r[1];
+				*w++ = r[2];
+				break;
+			}
+			r += 3;
+		}
+		else
+		{
+			*w++ = *r++;
+		}
+	}
+	*w = '\0';
+	return static_cast<int>(w - psText);
+}
+
 // this just gets the binary of the file into memory, so I can parse it. Called by main SGE loader
 //
 //  returns either char * of loaded file, else NULL for failed-to-open...
@@ -108,9 +188,10 @@ unsigned char* SE_LoadFileData(const char* psFileName, int* piLoadedLength /* = 
 		if (iLen > 0)
 		{
 			psReturn = pvLoadedData;
+			const int iTextLen = SE_Utf8ToLatin1(psFileName, psReturn, iLen);	// (2026-12-16) umlauts in UTF-8
 			if (piLoadedLength)
 			{
-				*piLoadedLength = iLen;
+				*piLoadedLength = iTextLen;
 			}
 		}
 	}
