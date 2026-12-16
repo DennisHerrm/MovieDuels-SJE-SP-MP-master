@@ -2089,8 +2089,10 @@ long FS_ReadFile(const char* qpath, void** buffer) {
 		}
 	}
 
-	// stop sounds from repeating
-	S_ClearSoundBuffer();
+	// (2026-12-16) no S_ClearSoundBuffer here any more: it ran before every file read and cut the sound already mixed
+	// ahead - a gap in all sound for each model, texture, sound or menu file loaded during play or in the menus (Jace:
+	// "no sound for half a second"). Old sound no longer repeats in a long stall anyway: the sound device plays each
+	// mixed sample once (sdl_sound.cpp SNDDMA_AudioCallback). MP's FS_ReadFile never cleared.
 
 	// look for it in the filesystem or pack files
 	const long len = FS_FOpenFileRead(qpath, &h, qfalse);
