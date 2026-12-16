@@ -21976,16 +21976,15 @@ static int CG_SaberHolsterSPPick(const centity_t* cent, const clientInfo_t* ci, 
 	return hanging;
 }
 
-// SP Svcmd_SaberAttackCycle_f: two sabers, the second one turned off with the saber style key (saberHolstered 1) -
-// only where it can hang (else it stays in the hand, as before)
+// SP Svcmd_SaberAttackCycle_f: two sabers, the second one turned off with the saber style key (saberHolstered 1)
+// leaves the hand - also where it cannot hang: SP adds no holster model without a tag (G_CreateG2HolsteredWeaponModel),
+// the hilt is gone then (2026-12-16; it stayed in the hand here before)
 static qboolean CG_SecondSaberWantsHolster(const centity_t* cent, const clientInfo_t* ci)
 {
-	cgSaberHolster_t h;
-
 	return cent->currentState.weapon == WP_SABER && ci->saber[1].model[0] && ci->ghoul2Weapons[1]
 		&& cent->currentState.saberHolstered == 1 && !cent->currentState.saberInFlight
 		&& !cent->currentState.m_iVehicleNum && !(cent->currentState.eFlags & EF_DEAD) && !cent->torsoBolt
-		&& CG_SaberHolsterSPModel(ci) && CG_SaberHolsterSPPlace(cent, ci, 1, &h) ? qtrue : qfalse;
+		? qtrue : qfalse;
 }
 
 // Its hilt out of the left hand (ghoul2 slot 2, as CG_RiderSecondSaber does) while it hangs at its holster; its
