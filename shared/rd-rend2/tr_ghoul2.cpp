@@ -5661,7 +5661,7 @@ static void MC_BreezeInside(const trRefEntity_t* ent, mcParams_t& prm)
 // with or without wind. The radii are scaled with the model where it is drawn more than MC_SHAPE_SCALE_OFF off its
 // size; the main characters (Vader 113 %, Dooku 107 %, Kylo 105 %, Sidious 96 %) keep their shapes as tuned.
 static const float MC_SHAPE_SCALE_OFF = 0.2f;
-static cvar_t* s_mcShapeScaleCv = nullptr;	// r_meshClothShapeScale (made by MC_ShapeScale, read by the nearby-characters list)
+static cvar_t* s_mcShapeScaleCv = nullptr;	// r_meshClothShapeScale (made by MC_ShapeScaleCvar, read by MC_ShapeScale and the nearby-characters list)
 // the factor itself: the size the entity is drawn at where it is more than MC_SHAPE_SCALE_OFF off, else 1
 static float MC_ShapeScaleOf(const trRefEntity_t* ent)
 {
@@ -5670,13 +5670,20 @@ static float MC_ShapeScaleOf(const trRefEntity_t* ent)
 	if (ent->e.modelScale[2] > s) s = ent->e.modelScale[2];
 	return s <= 0.0f || fabsf(s - 1.0f) <= MC_SHAPE_SCALE_OFF ? 1.0f : s;
 }
+// made on the main thread (RB_MeshClothPrepare): MC_ShapeScale runs on the job workers (RB_MeshClothBuild), and two
+// of them making the cvar at once took the same free cvar slot twice - the cvar list then ran in a circle and the next
+// config write crashed in Cvar_Sort. The vanilla renderer had this fixed on 2026-12-10; rend2 (SP and MP) on 2026-12-16
+static void MC_ShapeScaleCvar()
+{
+	if (!s_mcShapeScaleCv)
+	{
+		s_mcShapeScaleCv = MC_ClothCvar("r_meshClothShapeScale", "1", "1 = the mesh cloth's body shapes follow a character drawn far off its size (Yoda); 0 = as before");
+	}
+}
+
 static void MC_ShapeScale(const trRefEntity_t* ent, mcCapsule_t* c, const int n)
 {
-	cvar_t*& ss = s_mcShapeScaleCv;
-	if (!ss)
-	{
-		ss = MC_ClothCvar("r_meshClothShapeScale", "1", "1 = the mesh cloth's body shapes follow a character drawn far off its size (Yoda); 0 = as before");
-	}
+	const cvar_t* ss = s_mcShapeScaleCv;	// (made by MC_ShapeScaleCvar: this runs on the job workers)
 	if (!ss || ss->value <= 0.0f || n <= 0)
 	{
 		return;
@@ -6810,6 +6817,7 @@ static bool MC_DrawnSurfaces(const trRefEntity_t* ent, const CBoneCache* bones, 
 static void RB_MeshClothPrepare(CBoneCache* bones, const mdxmSurface_t* surface, const trRefEntity_t* ent, const int timeMs, g2ClothPrep_t& cp,
 	const g2ClothPrep_t* same = nullptr)
 {
+	MC_ShapeScaleCvar();	// here, on the main thread: RB_MeshClothBuild's MC_ShapeScale only reads it
 	cp.ok = MC_Prepare(surface, bones, timeMs, &cp.run);
 	// SJE: a character's cloth surfaces share one simulation (the first one drawn runs it, the others copy its
 	// result), so what was prepared for an earlier surface of the same character in this view serves this one too
