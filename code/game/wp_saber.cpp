@@ -38786,15 +38786,17 @@ void ForceLightning(gentity_t* self)
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
 
+	// (2026-12-16) CHAN_AUTO, not CHAN_BODY: footsteps play on CHAN_BODY of the same entity and replaced the lightning
+	// sound at the next step while walking. MP plays it on a temp entity, where nothing replaces it.
 	if (self->client->ps.forcePowerLevel[FP_LIGHTNING] < FORCE_LEVEL_2)
 	{
 		//short burst
-		G_SoundOnEnt(self, CHAN_BODY, "sound/weapons/force/lightning2.wav");
+		G_SoundOnEnt(self, CHAN_AUTO, "sound/weapons/force/lightning2.wav");
 	}
 	else
 	{
 		//holding it
-		G_SoundOnEnt(self, CHAN_BODY, "sound/weapons/force/lightning3.mp3");
+		G_SoundOnEnt(self, CHAN_AUTO, "sound/weapons/force/lightning3.mp3");
 	}
 
 	self->client->ps.weaponTime = self->client->ps.torsoAnimTimer;
