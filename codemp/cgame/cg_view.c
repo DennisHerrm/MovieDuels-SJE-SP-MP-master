@@ -4357,22 +4357,14 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 			//force third person for e-web and emplaced use
 			cg.renderingThirdPerson = 1;
 		}
-		else if (cg_trueinvertsaber.integer == 2 && (cg.predictedPlayerState.weapon == WP_SABER || cg.
-			predictedPlayerState.weapon == WP_MELEE))
-		{
-			//force thirdperson for sabers/melee if in cg_trueinvertsaber.integer == 2
-			cg.renderingThirdPerson = 1;
-		}
+		// (2026-12-16) as SP (cg_view.cpp): a saber or the fists are seen from outside. SP turns that round only with
+		// its first person saber (cg_fpls, then cg_trueinvertsaber), which MP doesn't have (cg_xcvar.h). MP applied
+		// cg_trueinvertsaber anyway: with cg_thirdPerson 1 - which cg_gunAutoFirst sets on drawing the saber - the saber
+		// was seen in first person.
 		else if (cg.predictedPlayerState.fallingToDeath || cg.predictedPlayerState.m_iVehicleNum
-			|| cg_trueinvertsaber.integer == 1 && !cg_thirdPerson.integer && (cg.predictedPlayerState.weapon == WP_SABER
-				|| cg.predictedPlayerState.weapon == WP_MELEE))
+			|| cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE)
 		{
 			cg.renderingThirdPerson = 1;
-		}
-		else if (cg_trueinvertsaber.integer == 1 && cg_thirdPerson.integer && (cg.predictedPlayerState.weapon ==
-			WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE))
-		{
-			cg.renderingThirdPerson = 0;
 		}
 		else if (cg.snap->ps.zoomMode)
 		{
