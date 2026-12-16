@@ -307,6 +307,15 @@ static void RE_KillDissolve(void)
 {
 	Dissolve.iStartTime = 0;
 }
+
+// The renderer is shutting down (map load, disconnect, vid_restart). rend2 frees all its images then, the dissolve's
+// three with them, so a dissolve still running went on drawing the next frames with freed images. 2026-12-16: skipping
+// md_boh_sith's end video and leaving straight from the credits menu crashed in the GL driver right after the renderer
+// restart (on another PC the same frames only drew from the freed memory: 0 of its images were still live).
+void R_ShutdownDissolve(void)
+{
+	memset(&Dissolve, 0, sizeof(Dissolve));
+}
 // Draw the dissolve pic to the screen, over the top of what's already been rendered.
 //
 // return = qtrue while still processing, for those interested...

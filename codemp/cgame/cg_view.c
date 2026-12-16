@@ -659,6 +659,28 @@ static const centity_t* CG_HeldBySandCreature(void)
 	return NULL;
 }
 
+// (2026-12-15) The wampa (NPC or player) that has the local player in its hand, or NULL. SP has camera rules of its own
+// for this victim (cg_view.cpp, EF_HELD_BY_WAMPA): it looks at a point below his eyes, from 120 x the wampa's size.
+static const centity_t* CG_HeldByWampa(void)
+{
+	if (cg.snap
+		&& cg.snap->ps.eFlags2 & EF2_HELD_BY_MONSTER
+		&& cg.snap->ps.hasLookTarget
+		&& cg.snap->ps.lookTarget >= 0 && cg.snap->ps.lookTarget < ENTITYNUM_WORLD)
+	{
+		const int num = cg.snap->ps.lookTarget;
+		const centity_t* monster = &cg_entities[num];
+
+		if (monster->currentState.eType == ET_NPC
+			? monster->currentState.NPC_class == CLASS_WAMPA
+			: num < MAX_CLIENTS && !Q_stricmpn(cgs.clientinfo[num].modelName, "wampa", 5))
+		{
+			return monster;
+		}
+	}
+	return NULL;
+}
+
 // (2026-12-14) The vehicle camera, the same in SP (cg_view.cpp). The vehicle's own camera (.veh cameraRange,
 // cameraVertOffset, cameraPitchOffset, cameraHorzOffset) stays the base, and on top of it:
 //  - cg_vehCamPreset 1: the player's camera preset - its range against the normal one (80 .. 90 = the vehicle's range),
@@ -986,6 +1008,12 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 		cameraIdealTarget[2] += 192;
 		return;
 	}
+	if (CG_HeldByWampa())
+	{
+		// as SP: look at a point below his eyes (he hangs in its hand)
+		cameraIdealTarget[2] -= 48;
+		return;
+	}
 
 	// ----------------------------------------------------------------------
 	// Local aiming offsets (MP does NOT have cg.overrides)
@@ -1130,6 +1158,13 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 	{
 		// as SP: the camera stands in front of the creature, measured from the creature itself
 		VectorMA(CG_HeldBySandCreature()->lerpOrigin, -180.0f, camerafwd, cameraIdealLoc);
+		return;
+	}
+	else if (CG_HeldByWampa())
+	{
+		// as SP: 120 x the wampa's size back from that point
+		const float scale = CG_HeldByWampa()->modelScale[0] > 0.0f ? CG_HeldByWampa()->modelScale[0] : 1.0f;
+		VectorMA(cameraIdealTarget, -120.0f * scale, camerafwd, cameraIdealLoc);
 		return;
 	}
 
