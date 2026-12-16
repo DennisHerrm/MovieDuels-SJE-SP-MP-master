@@ -365,8 +365,8 @@ void G_KnockOffVehicle(gentity_t* pRider, const gentity_t* self, const qboolean 
 	}
 	else
 	{
-		//to the side of them
-		const float rDot = DotProduct(fDir, dir2Me);
+		//to the side of them (his right vector - 2026-12-16: the forward one threw him towards the pusher from the left)
+		const float rDot = DotProduct(rDir, dir2Me);
 		if (rDot >= 0.0f)
 		{
 			//to the right

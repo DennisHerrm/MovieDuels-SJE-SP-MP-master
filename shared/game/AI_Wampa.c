@@ -583,6 +583,35 @@ static void Wampa_Slash(const int bolt_index, const qboolean backhand)
 	}
 }
 #else // MP keeps its own version of this function
+// (2026-12-16) SP's Wampa_ClawHitEffect: effects/md/wampa_claw_hit 16 units outside the victim's chest on the wampa's
+// side, pointing in (its ghoul2 decals trace onto the body), with g_Bloodmist 1 as SP
+static void Wampa_ClawHitEffectMP(gentity_t* victim)
+{
+	if (!victim || !victim->client || !NPCS.NPC || trap->Cvar_VariableIntegerValue("g_Bloodmist") != 1)
+	{
+		return;
+	}
+	vec3_t center = { 0 }, dir = { 0 }, org = { 0 };
+	const int chest = victim->ghoul2 ? trap->G2API_AddBolt(victim->ghoul2, 0, "*chestg") : -1;
+	if (chest >= 0)
+	{
+		G_GetBoltPosition(victim, chest, center, 0);
+	}
+	else
+	{
+		VectorCopy(victim->r.currentOrigin, center);
+		center[2] = (victim->r.absmin[2] + victim->r.absmax[2]) * 0.5f + 8.0f;
+	}
+	VectorSubtract(center, NPCS.NPC->r.currentOrigin, dir);
+	dir[2] = 0.0f;
+	if (VectorNormalize(dir) < 1.0f)
+	{
+		AngleVectors(NPCS.NPC->r.currentAngles, dir, NULL, NULL);
+	}
+	VectorMA(center, -16.0f, dir, org);
+	G_PlayEffectID(G_EffectIndex("md/wampa_claw_hit"), org, dir);
+}
+
 static void Wampa_Slash(const int boltIndex, const qboolean backhand)
 {
 	int radius_ent_nums[128] = { 0 };
@@ -616,8 +645,25 @@ static void Wampa_Slash(const int boltIndex, const qboolean backhand)
 		if (DistanceSquared(radius_ent->r.currentOrigin, bolt_org) <= radiusSquared)
 		{
 			//smack
+			// (2026-12-16) as SP: the armour soaks it up (a hit it takes is still a hit), the blood effect where it hit,
+			// and every swing that does damage knocks the victim down (strength 300)
+			const int health_before = radius_ent->health + radius_ent->client->ps.stats[STAT_ARMOR];
 			G_Damage(radius_ent, NPCS.NPC, NPCS.NPC, vec3_origin, radius_ent->r.currentOrigin, damage,
-				backhand ? DAMAGE_NO_ARMOR : DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_MELEE);
+				backhand ? 0 : DAMAGE_NO_KNOCKBACK, MOD_MELEE);
+			const int health_after = radius_ent->health + radius_ent->client->ps.stats[STAT_ARMOR];
+			if (health_after < health_before)
+			{
+				Wampa_ClawHitEffectMP(radius_ent);
+			}
+			const qboolean wampa_knockdown = radius_ent->health > 0
+				&& health_after < health_before
+				&& radius_ent != NPCS.NPC->activator
+				&& !(radius_ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
+				&& radius_ent->client->NPC_class != CLASS_WAMPA
+				&& radius_ent->client->NPC_class != CLASS_RANCOR
+				&& radius_ent->client->NPC_class != CLASS_ATST
+				&& !(radius_ent->flags & FL_NO_KNOCKBACK)
+				&& BG_KnockDownable(&radius_ent->client->ps) ? qtrue : qfalse;
 			if (backhand)
 			{
 				//actually push the enemy
@@ -633,8 +679,7 @@ static void Wampa_Slash(const int boltIndex, const qboolean backhand)
 					&& !(radius_ent->flags & FL_NO_KNOCKBACK))
 				{
 					G_Throw(radius_ent, push_dir, 65);
-					if (BG_KnockDownable(&radius_ent->client->ps) &&
-						radius_ent->health > 0 && Q_irand(0, 1))
+					if (wampa_knockdown)
 					{
 						//do pain on enemy (SP knockdown and getup, the same as SP)
 						G_Knockdown(radius_ent, NPCS.NPC, push_dir, 300, qtrue);
@@ -660,16 +705,16 @@ static void Wampa_Slash(const int boltIndex, const qboolean backhand)
 					G_Dismember(radius_ent, NPCS.NPC, radius_ent->r.currentOrigin, hit_loc);
 				}
 			}
-			else if (!Q_irand(0, 3) && radius_ent->health > 0)
+			else if (wampa_knockdown)
 			{
-				//one out of every 4 normal hits does a knockdown, too
+				//a normal hit that did damage knocks down too (as SP, 2026-12-16; MP: one in 4, strength 35)
 				vec3_t push_dir = { 0 };
 				vec3_t angs = { 0 };
 				VectorCopy(NPCS.NPC->client->ps.viewangles, angs);
 				angs[YAW] += flrand(25, 50);
 				angs[PITCH] = flrand(-25, -15);
 				AngleVectors(angs, push_dir, NULL, NULL);
-				G_Knockdown(radius_ent, NPCS.NPC, push_dir, 35, qtrue);
+				G_Knockdown(radius_ent, NPCS.NPC, push_dir, 300, qtrue);
 			}
 			G_Sound(radius_ent, CHAN_WEAPON, G_SoundIndex("sound/chars/rancor/swipehit.wav"));
 		}
@@ -2707,13 +2752,18 @@ qboolean G_HeldByMonsterPlayer(gentity_t* ent, gentity_t* monster, usercmd_t* uc
 		}
 		if (cl->heldAttackTime && level.time >= cl->heldAttackTime)
 		{
-			// the slash lands: any hit makes a wampa drop him, 40 damage a rancor (G_RancorThink)
+			// the slash lands: any hit makes a wampa drop him, 40 damage a rancor (G_RancorThink). The wampa NPC: SP's
+			// blade hits the wampa that holds him with uncapped saber damage (wp_saber.cpp: no cap when
+			// victim->activator == ent; 1731 measured on its 450 health), so the slash kills it and takes its right arm
+			// off (G_WampaHeldDeath). Until 2026-12-16 15-25 here: it only let go. A wampa player or bot keeps 15-25
+			// (SP has none).
+			const int slashDamage = npcWampa ? 1731 : Q_irand(15, 25);
 			vec3_t dir = { 0 };
 			cl->heldAttackTime = 0;
 			VectorSubtract(monster->r.currentOrigin, cl->ps.origin, dir);
 			VectorNormalize(dir);
 			G_Sound(monster, CHAN_AUTO, G_SoundIndex(va("sound/weapons/saber/saberhit%d.wav", Q_irand(1, 3))));
-			G_Damage(monster, ent, ent, dir, cl->ps.origin, Q_irand(15, 25), DAMAGE_NO_KNOCKBACK, MOD_SABER);
+			G_Damage(monster, ent, ent, dir, cl->ps.origin, slashDamage, DAMAGE_NO_KNOCKBACK, MOD_SABER);
 			cl->heldAttackDebounce = level.time + (monsterClass == BCLASS_WAMPA ? 0 : 300);
 		}
 		else if (cl->ps.weapon == WP_SABER && ucmd->buttons & BUTTON_ATTACK && !cl->heldAttackTime
@@ -2762,6 +2812,34 @@ qboolean G_HeldByMonsterPlayer(gentity_t* ent, gentity_t* monster, usercmd_t* uc
 		}
 	}
 	ucmd->buttons = 0;	// nothing else while held
+	return qtrue;
+}
+
+// G_Damage / player_die (g_combat.c), as SP g_combat.cpp: a wampa (NPC or player) that holds someone and takes a
+// lethal hit dies only once it has let him go (Wampa_CheckDropVictim: not into a wall); killed by the saber of the
+// one it holds, its right arm comes off with him - the classic limb cut. dying: it dies anyway (player_die), let go.
+// qfalse = it can't let go of him here: it lives on this hit (SP targ_undying). Not a wampa holding someone: qtrue.
+// MP had none of this until 2026-12-16 (Jace: "the saber attack should cut the wampa's arm off").
+qboolean G_WampaHeldDeath(gentity_t* self, const gentity_t* attacker, const int mod, const qboolean dying)
+{
+	if (!self->client || !self->client->monsterHold || G_MonsterClassOf(self) != BCLASS_WAMPA)
+	{
+		return qtrue;
+	}
+	gentity_t* vic = G_MonsterVictim(self);
+	const qboolean armCut = vic && attacker == vic && mod == MOD_SABER ? qtrue : qfalse;
+	if (dying)
+	{
+		Wampa_DropVictim(self);
+	}
+	else if (!Wampa_CheckDropVictim(self))
+	{
+		return qfalse;
+	}
+	if (armCut)
+	{
+		G_Dismember(self, vic, self->r.currentOrigin, G2_MODELPART_RARM);
+	}
 	return qtrue;
 }
 #endif

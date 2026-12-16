@@ -1724,6 +1724,7 @@ static void ClientTimerActions(gentity_t* ent, const int msec)
 		// PASSIVE HEALING + ARMOR REGEN (PLAYERS ONLY)
 		// -----------------------------------------------------
 		if (!isBot &&
+			ent->health > 0 && !(ps->eFlags & EF_DEAD) && ps->pm_type != PM_DEAD && // (2026-12-16) not a dead body
 			!PM_SaberInAttack(ps->saberMove) &&
 			!((ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) &&
 			!client->poisonTime &&

@@ -3082,6 +3082,7 @@ extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
 extern void Rancor_DropVictim(gentity_t* self);
+extern qboolean G_WampaHeldDeath(gentity_t* self, const gentity_t* attacker, int mod, qboolean dying);
 
 extern qboolean g_dontFrickinCheck;
 extern qboolean g_endPDuel;
@@ -3717,6 +3718,321 @@ extern void G_Shop_Died(gentity_t* victim, gentity_t* attacker);
 extern void G_DynDiffDeath(const gentity_t* self, const gentity_t* attacker); // w_saberblocking.c
 qboolean G_SaberSliceHitPending(const gentity_t* victim);
 
+// ------------------------------------------------------------------------------------------------------------------
+// (2026-12-16) SP's slow motion (g_combat.cpp G_StartMatrixEffect, G_StartStasisEffect_FORCE_LEVEL_1 / _2; cgame
+// cg_ents.cpp CG_MatrixEffect / CG_StasisEffect / CG_StasisEffectLong). Time slows down - at a fixed rate, or from almost
+// still back up to normal over the effect's time - and with the matrix effect the third person camera circles the player.
+// SP's cgame sets the timescale every frame; in MP only the game module may set it (as g_slowmoDuelEnd's slow motion
+// does), so the server keeps it here and the cgame turns the camera (EV_MATRIX_EFFECT, cg_view.c). The timescale is the
+// whole server's: only while one player is in the game, and his own game runs the server (no dedicated server).
+// ------------------------------------------------------------------------------------------------------------------
+extern qboolean in_camera;
+
+typedef struct
+{
+	qboolean active;
+	int kind; // MATRIX_KIND_*
+	int focus; // whose effect it is (the ground stop, the enemy to look at)
+	int start;
+	int length;
+	int flags; // MEF_*
+	float scale; // a fixed timescale, 0: the ramp
+	float effectTime; // one ramp (and one spin) in game ms
+	float setScale; // the timescale last set
+	int setReal; // when (real ms)
+} gMatrixEffect_t;
+
+static gMatrixEffect_t g_matrixEffect;
+
+// the one human player (SP's "s.number == 0 || G_ControlledByPlayer")
+qboolean G_SlowMoPlayer(const gentity_t* ent)
+{
+	return ent && ent->client && ent->s.number >= 0 && ent->s.number < MAX_CLIENTS && !(ent->r.svFlags & SVF_BOT)
+		? qtrue : qfalse;
+}
+
+static qboolean G_MatrixEffectAllowed(void)
+{
+	char buf[32];
+	int humans = 0;
+
+	trap->Cvar_VariableStringBuffer("timescale", buf, sizeof buf);
+	if (g_matrixEffect.active || atof(buf) != 1.0f || in_camera || gDoSlowMoDuel || level.intermissiontime)
+	{
+		return qfalse; // already in some slow motion (as SP), or a camera runs
+	}
+	if (trap->Cvar_VariableIntegerValue("dedicated"))
+	{
+		return qfalse; // the player's own game must run the server: a remote player's game would only stutter
+	}
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		if (level.clients[i].pers.connected != CON_DISCONNECTED && !(g_entities[i].r.svFlags & SVF_BOT))
+		{
+			humans++;
+		}
+	}
+	return humans == 1 ? qtrue : qfalse;
+}
+
+// SP sets timescale = elapsed / effect time (at least 0.01) every client frame. The server sets it once a frame: the rate
+// that lets this frame (frame ms of game time from total) take as long in real time as SP's ramp takes over it.
+static float G_MatrixRampScale(const int total, const int frame, const float effect_time, const qboolean multi_spin)
+{
+	const float step = frame / 8.0f;
+	float real = 0.0f;
+
+	for (int i = 0; i < 8; i++)
+	{
+		const float t = total + (i + 0.5f) * step;
+		const float e = multi_spin ? fmodf(t, effect_time) : t; // (as SP: only a multi spin starts over)
+		float s = e / effect_time;
+		if (s < 0.01f)
+		{
+			s = 0.01f;
+		}
+		real += step / s;
+	}
+	const float scale = real > 0.0f ? frame / real : 1.0f;
+	return scale < 0.01f ? 0.01f : scale > 1.0f ? 1.0f : scale;
+}
+
+// the server shuts down or changes map: never leave it in slow motion
+void G_ResetMatrixEffect(void)
+{
+	if (g_matrixEffect.active)
+	{
+		trap->Cvar_Set("timescale", "1");
+	}
+	memset(&g_matrixEffect, 0, sizeof g_matrixEffect);
+}
+
+void G_StopMatrixEffect(void)
+{
+	if (!g_matrixEffect.active)
+	{
+		return;
+	}
+	g_matrixEffect.active = qfalse;
+	trap->Cvar_Set("timescale", "1");
+	gentity_t* te = G_TempEntity(vec3_origin, EV_MATRIX_EFFECT); // length 0: the cgame's camera stops too
+	te->r.svFlags |= SVF_BROADCAST;
+	te->s.otherEntityNum = ENTITYNUM_NONE;
+	te->s.time2 = 0;
+}
+
+// once a server frame (g_main.c G_RunFrame)
+void G_RunMatrixEffect(void)
+{
+	if (!g_matrixEffect.active)
+	{
+		return;
+	}
+	const gentity_t* focus = &g_entities[g_matrixEffect.focus];
+	const int total = level.time - g_matrixEffect.start;
+	qboolean stop = total > g_matrixEffect.length || in_camera || level.intermissiontime || !focus->inuse ? qtrue : qfalse;
+
+	if (!stop && g_matrixEffect.flags & MEF_HIT_GROUND_STOP && focus->client)
+	{
+		if (focus->client->ps.groundEntityNum != ENTITYNUM_NONE)
+		{
+			stop = qtrue;
+		}
+		else if (focus->client->NPC_class == CLASS_VEHICLE && focus->m_pVehicle
+			&& !(focus->m_pVehicle->m_ulFlags & VEH_FLYING))
+		{
+			stop = qtrue;
+		}
+	}
+	if (!stop && g_matrixEffect.flags & MEF_LOOK_AT_ENEMY && (!focus->lastEnemy || !focus->lastEnemy->inuse))
+	{
+		stop = qtrue;
+	}
+	if (stop)
+	{
+		G_StopMatrixEffect();
+		return;
+	}
+
+	float scale;
+	if (g_matrixEffect.scale)
+	{
+		scale = g_matrixEffect.scale;
+	}
+	else if (!(g_matrixEffect.flags & MEF_NO_TIMESCALE))
+	{
+		// timescale is a system info cvar in MP: each change sends every client the whole system info string. A few
+		// steps, at most one every 150 ms - SP's ramp changed it every frame, which here overflows a client's messages
+		// as soon as his game stalls for a moment (a screenshot)
+		static const float steps[] = { 0.01f, 0.02f, 0.03f, 0.05f, 0.07f, 0.1f, 0.15f, 0.2f, 0.25f, 0.3f, 0.4f, 0.5f,
+			0.6f, 0.7f, 0.8f, 0.9f, 1.0f };
+		int frame = level.time - level.previousTime;
+		if (frame <= 0)
+		{
+			frame = 50;
+		}
+		const float ramp = G_MatrixRampScale(total, frame, g_matrixEffect.effectTime,
+			g_matrixEffect.flags & MEF_MULTI_SPIN ? qtrue : qfalse);
+		scale = steps[0];
+		for (int i = 1; i < (int)ARRAY_LEN(steps); i++)
+		{
+			if (fabsf(logf(steps[i] / ramp)) < fabsf(logf(scale / ramp)))
+			{
+				scale = steps[i];
+			}
+		}
+	}
+	else
+	{
+		return;
+	}
+	const int now = trap->Milliseconds();
+	if (scale != g_matrixEffect.setScale && (!g_matrixEffect.setReal || now - g_matrixEffect.setReal >= 150))
+	{
+		g_matrixEffect.setScale = scale;
+		g_matrixEffect.setReal = now;
+		trap->Cvar_Set("timescale", va("%4.2f", scale));
+	}
+}
+
+static void G_StartSlowMotion(const gentity_t* ent, const int kind, const int me_flags, const int length,
+	const float time_scale, const int spin_time)
+{
+	if (!ent || !ent->inuse || !G_MatrixEffectAllowed())
+	{
+		return;
+	}
+	// SP: one spin a second (a stasis effect: 25 or 100 ms), or a multi spin's own time, else the whole length
+	float effect_time = kind == MATRIX_KIND_MATRIX ? 1000.0f : kind == MATRIX_KIND_STASIS ? 25.0f : 100.0f;
+	if (me_flags & MEF_MULTI_SPIN)
+	{
+		if (spin_time > 0)
+		{
+			effect_time = spin_time;
+		}
+	}
+	else if (length && length != effect_time)
+	{
+		effect_time = length;
+	}
+
+	g_matrixEffect.active = qtrue;
+	g_matrixEffect.kind = kind;
+	g_matrixEffect.focus = ent->s.number;
+	g_matrixEffect.start = level.time;
+	g_matrixEffect.length = length;
+	g_matrixEffect.flags = me_flags;
+	g_matrixEffect.scale = time_scale;
+	g_matrixEffect.effectTime = effect_time;
+	g_matrixEffect.setScale = 1.0f; // (G_MatrixEffectAllowed: it is 1 now)
+	g_matrixEffect.setReal = 0;
+
+	gentity_t* te = G_TempEntity(ent->r.currentOrigin, EV_MATRIX_EFFECT);
+	te->r.svFlags |= SVF_BROADCAST;
+	te->s.otherEntityNum = ent->s.number;
+	te->s.otherentityNum2 = ent->lastEnemy && ent->lastEnemy->inuse ? ent->lastEnemy->s.number : ENTITYNUM_NONE;
+	te->s.time = level.time;
+	te->s.time2 = length;
+	te->s.generic1 = kind;
+	te->s.angles2[0] = time_scale;
+	te->s.angles2[1] = effect_time;
+	te->s.angles2[2] = (float)me_flags;
+
+	G_RunMatrixEffect(); // the timescale at once
+}
+
+// SP's defaults: me_flags 0, length 1000, time_scale 0, spin_time 0
+void G_StartMatrixEffect(const gentity_t* ent, const int me_flags, const int length, const float time_scale,
+	const int spin_time)
+{
+	G_StartSlowMotion(ent, MATRIX_KIND_MATRIX, me_flags, length, time_scale, spin_time);
+}
+
+void G_StartStasisEffect_FORCE_LEVEL_1(const gentity_t* ent, const int me_flags, const int length,
+	const float time_scale, const int spin_time)
+{
+	G_StartSlowMotion(ent, MATRIX_KIND_STASIS, me_flags, length, time_scale, spin_time);
+}
+
+void G_StartStasisEffect_FORCE_LEVEL_2(const gentity_t* ent, const int me_flags, const int length,
+	const float time_scale, const int spin_time)
+{
+	G_StartSlowMotion(ent, MATRIX_KIND_STASIS_LONG, me_flags, length, time_scale, spin_time);
+}
+
+// SP g_combat.cpp G_JediInRoom: a living saber holding NPC the spot can see
+static qboolean G_JediInRoom(vec3_t from)
+{
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+
+		if (!ent->inuse || !ent->NPC || !ent->client || ent->health <= 0 || ent->s.eFlags & EF_NODRAW
+			|| ent->s.weapon != WP_SABER)
+		{
+			continue;
+		}
+		if (!trap->InPVS(ent->r.currentOrigin, from))
+		{
+			continue;
+		}
+		return qtrue;
+	}
+	return qfalse;
+}
+
+// SP's player_die (d_slowmodeath): the player's death, or his saber kill of a saber holder (or a wampa)
+static void G_DeathSlowMotion(const gentity_t* self, gentity_t* attacker, const int means_of_death,
+	const qboolean holding_saber)
+{
+	if (!d_slowmodeath.integer || !self->client)
+	{
+		return;
+	}
+	if (G_SlowMoPlayer(self))
+	{
+		if (means_of_death == MOD_FALLING && self->client->ps.groundEntityNum == ENTITYNUM_NONE)
+		{
+			G_StartMatrixEffect(self, MEF_NO_VERTBOB | MEF_HIT_GROUND_STOP | MEF_MULTI_SPIN, 10000, 0.25f, 0);
+		}
+		else if (means_of_death != MOD_CRUSH)
+		{
+			G_StartMatrixEffect(self, 0, 1000, 0.0f, 0);
+		}
+		return;
+	}
+	if (!G_SlowMoPlayer(attacker) || means_of_death != MOD_SABER || attacker->client->ps.weapon != WP_SABER
+		|| attacker->client->ps.saberInFlight)
+	{
+		return;
+	}
+	const qboolean last_in_group = !G_JediInRoom(attacker->r.currentOrigin);
+	qboolean start;
+
+	if (d_slowmodeath.integer < 4)
+	{
+		start = (holding_saber || self->client->NPC_class == CLASS_WAMPA)
+			&& (d_slowmodeath.integer > 2 || last_in_group) ? qtrue : qfalse;
+	}
+	else
+	{
+		start = d_slowmodeath.integer > 4 || last_in_group || holding_saber || self->client->NPC_class == CLASS_WAMPA
+			? qtrue : qfalse;
+	}
+	if (start)
+	{
+		if (BG_UnstyleAnim(attacker->client->ps.torsoAnim) == BOTH_A6_SABERPROTECT
+			|| attacker->client->ps.torsoAnim == BOTH_A6_SABERPROTECT_GRIEV)
+		{
+			G_StartMatrixEffect(self, MEF_NO_RANGEVAR | MEF_NO_VERTBOB, 1000, 0.0f, 0);
+		}
+		else
+		{
+			G_StartMatrixEffect(self, 0, 1000, 0.0f, 0);
+		}
+	}
+}
+
 void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker, const int damage, const int means_of_death)
 {
 	G_DynDiffDeath(self, attacker); // g_dynamicDifficulty (2026-11-22)
@@ -4052,6 +4368,9 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 			RT_FlyStop(self); // as SP (jet_fly_stop): shot down, he falls instead of hanging in the air
 		}
 
+		// as SP player_die: a wampa still holding someone when it dies, killed by his saber, loses its right arm and
+		// lets him go (AI_Wampa.c G_WampaHeldDeath; G_Damage lets go first in almost every case)
+		G_WampaHeldDeath(self, attacker, means_of_death, qtrue);
 		if (self->s.NPC_class == CLASS_RANCOR ||
 			self->s.NPC_class == CLASS_WAMPA ||
 			self->s.NPC_class == CLASS_SAND_CREATURE)
@@ -4106,6 +4425,8 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 
 	//Use any target we had
 	G_UseTargets(self, self);
+
+	G_DeathSlowMotion(self, attacker, means_of_death, self->s.weapon == WP_SABER || self->client->ps.weapon == WP_SABER);
 
 	if (g_slowmoDuelEnd.integer && (level.gametype == GT_DUEL || level.gametype == GT_POWERDUEL) && attacker && attacker
 		->inuse && attacker->client)
@@ -4942,6 +5263,12 @@ void PlayerPain(gentity_t* self, const int damage)
 		{
 			//first time hit this frame and not in godmode
 			self->client->ps.damageEvent++;
+			if (d_slowmodeath.integer > 5 && self->health > 0 && self->health < 10
+				&& self->client->ps.weapon == WP_SABER && G_SlowMoPlayer(self))
+			{
+				// (2026-12-16) SP PlayerPain: a saber holding player hit down to under 10 health
+				G_StartMatrixEffect(self, 0, 1000, 0.0f, 0);
+			}
 			if (!trap->ICARUS_TaskIDPending((sharedEntity_t*)self, TID_CHAN_VOICE) && self->client)
 			{
 				if (self->client->damage_blood)
@@ -7712,6 +8039,13 @@ static qboolean G_SaberSliceExcluded(const gentity_t* ent)
 	{
 		return qtrue;
 	}
+	// as SP (DH 2026-11-11): no saber slice while a wampa or rancor holds someone - not on the one holding, not on the
+	// one held; they get the classic limb cuts (2026-12-16)
+	if (ent->client->monsterHold || ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER
+		|| ((ent->client->NPC_class == CLASS_RANCOR || ent->client->NPC_class == CLASS_WAMPA) && ent->count && ent->activator))
+	{
+		return qtrue;
+	}
 	switch (ent->client->NPC_class)
 	{
 	case CLASS_VEHICLE: case CLASS_ATST: case CLASS_OBJECT:
@@ -8581,6 +8915,10 @@ qboolean G_SaberLockHandChop(const int winner_num, const int loser_num, const in
 
 	if (!winner->NPC && !(winner->r.svFlags & SVF_BOT))
 	{
+		if (d_slowmoaction.integer)
+		{
+			G_StartStasisEffect_FORCE_LEVEL_1(winner, MEF_NO_SPIN, 200, 0.3f, 0); // (2026-12-16) as SP
+		}
 		CGCam_BlockShakeMP(winner->r.currentOrigin, winner, 0.45f, 100);
 	}
 	if (loser->NPC && loser->health > 1)
@@ -9775,6 +10113,49 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
+	// (2026-12-16) as SP: a saber does a tenth of its damage to a hazard trooper's armour
+	if (targ && targ->client && targ->client->NPC_class == CLASS_HAZARD_TROOPER && mod == MOD_SABER && damage > 0
+		&& !(dflags & DAMAGE_NO_PROTECTION))
+	{
+		damage /= 10;
+	}
+
+	// (2026-12-16) Galak's mech, as SP
+	if (targ && targ->client && targ->client->NPC_class == CLASS_GALAKMECH && !(dflags & DAMAGE_NO_PROTECTION))
+	{
+		if (targ->client->ps.stats[STAT_ARMOR] > 0)
+		{
+			//shields are up
+			dflags &= ~DAMAGE_NO_ARMOR; //always affect armor
+			if (mod == MOD_ELECTROCUTE || mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT)
+			{
+				//shield protects us from this
+				damage = 0;
+			}
+		}
+		else
+		{
+			//shields down
+			if (mod == MOD_MELEE || mod == MOD_CRUSH && attacker && attacker->client)
+			{
+				//Galak takes no impact damage
+				return;
+			}
+			if (dflags & DAMAGE_RADIUS
+				|| mod == MOD_REPEATER_ALT || mod == MOD_REPEATER_ALT_SPLASH
+				|| mod == MOD_FLECHETTE_ALT_SPLASH
+				|| mod == MOD_ROCKET || mod == MOD_ROCKET_SPLASH || mod == MOD_ROCKET_HOMING || mod == MOD_ROCKET_HOMING_SPLASH
+				|| mod == MOD_CONC
+				|| mod == MOD_THERMAL || mod == MOD_THERMAL_SPLASH
+				|| mod == MOD_DET_PACK_SPLASH || mod == MOD_TRIP_MINE_SPLASH || mod == MOD_TIMED_MINE_SPLASH
+				|| mod == MOD_SABER)
+			{
+				//galak without shields takes quarter damage from explosives and lightsaber
+				damage = (int)ceil((float)damage / 4.0f);
+			}
+		}
+	}
+
 	if (targ && targ->client && targ->client->ps.duelInProgress)
 	{
 		if (attacker && attacker->client && attacker->s.number != targ->client->ps.duelIndex)
@@ -10908,6 +11289,20 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		if (take > 0 && mod == MOD_BURNING && inflictor != targ && targ->client && targ->health > 0)
 		{
 			G_SetOnFire(targ, attacker);
+		}
+
+		// as SP G_Damage: a wampa that holds someone dies only once it has let him go, and the one it holds, killing it
+		// with his saber, takes its right arm off (AI_Wampa.c G_WampaHeldDeath). MP had neither (2026-12-16)
+		if (take > 0 && targ->health > 0 && take >= targ->health && targ->client && targ->client->monsterHold)
+		{
+			if (!G_WampaHeldDeath(targ, attacker, mod, qfalse))
+			{
+				take = targ->health - 1; // SP targ_undying: it can't let go of him here (he'd be in a wall)
+			}
+			else if (s_saberSliceHit.victim == targ->s.number)
+			{
+				s_saberSliceHit.victim = ENTITYNUM_NONE; // SP NoSliceDyingGuard: no saber slice on it in this death
+			}
 		}
 
 		const qboolean alive_before = targ->health > 0 ? qtrue : qfalse;	// (the death script below)

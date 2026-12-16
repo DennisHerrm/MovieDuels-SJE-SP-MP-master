@@ -869,6 +869,21 @@ Determines when it's ok to ditch the corpse
 extern float DistancetoClosestPlayer(vec3_t position, int enemy_team);
 extern qboolean InPlayersFOV(vec3_t position, int enemy_team, int h_fov, int v_fov, qboolean check_clear_los);
 
+// (2026-12-16) SP's G_CorpseSeenByPlayer: true while a player could see this body (closer than 128, or in his view with
+// a clear line), so it is only removed out of view - any team's body, as SP
+static qboolean G_CorpseSeenByPlayer(gentity_t* ent)
+{
+	if (!ent)
+	{
+		return qfalse;
+	}
+	if (DistancetoClosestPlayer(ent->r.currentOrigin, -1) <= REMOVE_DISTANCE)
+	{
+		return qtrue;
+	}
+	return InPlayersFOV(ent->r.currentOrigin, -1, 110, 90, qtrue); // generous FOV check
+}
+
 qboolean G_OkayToRemoveCorpse(gentity_t* self)
 {
 	//racc - check to see if it's ok to remove this body.
@@ -992,20 +1007,12 @@ void NPC_RemoveBody(gentity_t* ent)
 		if (ent->NPC && ent->NPC->timeOfDeath <= level.time)
 		{
 			ent->NPC->timeOfDeath = level.time + 1000;
-			if (ent->client->playerTeam == NPCTEAM_ENEMY || ent->client->NPC_class == CLASS_PROTOCOL)
+
+			// only remove bodies no player can see (any team, as SP - 2026-12-16)
+			ent->nextthink = level.time + FRAMETIME; // try back in a second
+			if (G_CorpseSeenByPlayer(ent))
 			{
-				ent->nextthink = level.time + FRAMETIME; // try back in a second
-
-				if (DistancetoClosestPlayer(ent->r.currentOrigin, -1) <= REMOVE_DISTANCE)
-				{
-					return;
-				}
-
-				if (InPlayersFOV(ent->r.currentOrigin, -1, 110, 90, qtrue))
-				{
-					//a player sees the body, delay removal.
-					return;
-				}
+				return;
 			}
 			//if ( self->enemy )
 			{
@@ -1617,6 +1624,13 @@ static void DeadThink(void)
 		}
 		else
 		{
+			if (G_CorpseSeenByPlayer(NPCS.NPC))
+			{
+				// a player can see the body: check again in half a second (as SP's DeadThink, 2026-12-16)
+				NPCS.NPCInfo->timeOfDeath = level.time + 500 - BodyRemovalPadTime(NPCS.NPC);
+				CorpsePhysics(NPCS.NPC);
+				return;
+			}
 			// Start the body effect first, then delay 400ms before ditching the corpse
 			NPC_RemoveBodyEffect();
 			NPCS.NPC->think = NPC_RemoveBody;

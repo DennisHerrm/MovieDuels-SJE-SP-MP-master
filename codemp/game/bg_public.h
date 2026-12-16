@@ -1290,7 +1290,25 @@ typedef enum {
 	EV_CLOTH_BLAST,	// a map explosion blows mesh cloth (cg_clothMapExplosion): origin2[0] damage, origin2[1] radius
 	EV_LIMB_MARK, // a cut-off body part landed hard: a blood mark (origin2 = the surface's normal, parm = its radius)
 	EV_LEDGE_MANTLE, // modern ledge grab: a mantle starts - the pull up, entered parm / 255 through its clip (PM_CheckMantle)
+	EV_MATRIX_EFFECT, // (2026-12-16) SP's slow motion (g_combat.c G_StartMatrixEffect): the cgame's camera; time2 0 = it ends
 } entity_event_t;			// There is a maximum of 256 events (8 bits transmission, 2 high bits for uniqueness)
+
+// (2026-12-16) SP's slow motion (code/game/wp_saber.h MEF_*, g_combat.c G_StartMatrixEffect)
+#define MEF_NO_TIMESCALE	0x000001 // no timescale
+#define MEF_NO_VERTBOB		0x000002 // no vert bob
+#define MEF_NO_SPIN			0x000004 // no spin
+#define MEF_NO_RANGEVAR		0x000008 // no camera range variation
+#define MEF_HIT_GROUND_STOP	0x000010 // stop effect when subject hits the ground
+#define MEF_REVERSE_SPIN	0x000020 // spin counter-clockwise instead of clockwise
+#define MEF_MULTI_SPIN		0x000040 // spin once every second, until the effect stops
+#define MEF_LOOK_AT_ENEMY	0x000200
+
+typedef enum
+{
+	MATRIX_KIND_MATRIX, // G_StartMatrixEffect: the camera circles, dips and pulls back
+	MATRIX_KIND_STASIS, // G_StartStasisEffect_FORCE_LEVEL_1: time only
+	MATRIX_KIND_STASIS_LONG // G_StartStasisEffect_FORCE_LEVEL_2: time only
+} matrixKind_t;
 
 // EV_SABER_BLOCK eventParm for a saber-vs-saber block (0 = projectile deflect). Old cgames only test
 // eventParm != 0, so the extra bits are compatible. otherEntityNum carries the blocker (WP_SaberDoClash).

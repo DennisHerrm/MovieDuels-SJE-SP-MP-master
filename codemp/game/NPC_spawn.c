@@ -318,6 +318,18 @@ static void G_ClassSetDontFlee(const gentity_t* self)
 	case CLASS_MANDO:
 	case CLASS_SBD:
 	case CLASS_WOOKIE:
+	case CLASS_AHSOKA: // SP's classes that never flee (2026-12-16)
+	case CLASS_BOC:
+	case CLASS_CALONORD:
+	case CLASS_GALEN:
+	case CLASS_GROGU:
+	case CLASS_JANGO:
+	case CLASS_JANGODUAL:
+	case CLASS_JEDIMASTER:
+	case CLASS_PROJECTION:
+	case CLASS_SITHLORD:
+	case CLASS_VADER:
+	case CLASS_YODA:
 		self->NPC->scriptFlags |= SCF_DONT_FLEE;
 		break;
 	default:
@@ -470,11 +482,19 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_SHIELDED | FL_NO_KNOCKBACK; //low-level shots bounce off, no knockback
 	}
 	if (!Q_stricmp("Yoda", ent->NPC_type) || !Q_stricmp("Ep1_Yoda", ent->NPC_type) ||
-		!Q_stricmp("Ep2_Yoda", ent->NPC_type) || !Q_stricmp("Ep3_Yoda", ent->NPC_type))
+		!Q_stricmp("Ep2_Yoda", ent->NPC_type) || !Q_stricmp("Ep3_Yoda", ent->NPC_type) ||
+		!Q_stricmp("md_yoda", ent->NPC_type) || !Q_stricmp("md_yoda_ep2", ent->NPC_type) ||
+		!Q_stricmp("md_yoda_ot", ent->NPC_type) || !Q_stricmp("md_yoda_hr", ent->NPC_type)) // (the md_ ones as SP, 2026-12-16)
 	{
 		//FIXME: extern this into NPC.cfg?
 		ent->NPC->scriptFlags |= SCF_NO_FORCE; //force powers don't work on him
 		ent->NPC->aiFlags |= NPCAI_BOSS_CHARACTER; //added boss flag
+	}
+	if (ent->NPC->aiFlags2 & NPCAI2_FORCE_USER)
+	{
+		// its .npc file's "forceUser" (as SP, 2026-12-16)
+		ent->NPC->scriptFlags |= SCF_NO_FORCE; //force powers don't work on him
+		ent->NPC->scriptFlags |= SCF_DONT_FIRE; //so he uses only force powers
 	}
 	if (!Q_stricmp("emperor", ent->NPC_type)
 		|| !Q_stricmp("cultist_grip", ent->NPC_type)
@@ -533,6 +553,17 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	{
 		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
 	}
+	if (ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	{
+		// its .npc file's "dualPistols" (as SP, 2026-12-16): its pistol in both hands - MP's dual pistols (bg_pmove.c
+		// keeps them over a weapon change with the pistol skill at 3)
+		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
+		if (ent->client->ps.weapon == WP_BRYAR_PISTOL || ent->client->ps.weapon == WP_REY
+			|| ent->client->ps.weapon == WP_JANGO || ent->client->ps.weapon == WP_CLONEPISTOL)
+		{
+			ent->client->ps.eFlags |= EF3_DUAL_WEAPONS;
+		}
+	}
 	if (ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] > 0)
 	{
 		//just bump all the NPC's other saber styles to their saber offense skill level
@@ -551,14 +582,20 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP; // These jokers can jump
 	}
+	// Reborn, Calo Nord and Boc are sub-bosses, as SP (b558763: they were full bosses by accident). 2026-12-16
+	if (ent->client->NPC_class == CLASS_REBORN
+		|| ent->client->NPC_class == CLASS_CALONORD
+		|| ent->client->NPC_class == CLASS_BOC)
+	{
+		ent->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
+	}
+	// the bosses as SP: not Vader, the Sith lord or every Alora (only alora_dual; "alora" is a sub-boss), but Yoda
+	// (2026-12-16)
 	if (ent->client->NPC_class == CLASS_DESANN
-		|| ent->client->NPC_class == CLASS_VADER
-		|| ent->client->NPC_class == CLASS_SITHLORD
-		|| ent->client->NPC_class == CLASS_ALORA
+		|| ent->client->NPC_class == CLASS_YODA
 		|| ent->client->NPC_class == CLASS_TAVION
 		|| ent->client->NPC_class == CLASS_LUKE
 		|| ent->client->NPC_class == CLASS_KYLE
-		|| ent->client->NPC_class == CLASS_REBORN
 		|| Q_stricmp("tavion_scepter", ent->NPC_type) == 0
 		|| Q_stricmp("alora_dual", ent->NPC_type) == 0)
 	{
@@ -934,6 +971,12 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		|| ent->client->NPC_class == CLASS_MANDO)
 	{
 		ent->behaviorSet[BSET_FLEE] = NULL;
+		ent->flags |= FL_SABERDAMAGE_RESIST; //Partially resistant to sabers
+	}
+	if (ent->NPC->aiFlags2 & NPCAI2_BESKAR)
+	{
+		// its .npc file's "beskar" (as SP, 2026-12-16)
+		ent->flags |= FL_DINDJARIN; //low-level shots bounce off, no knockback
 		ent->flags |= FL_SABERDAMAGE_RESIST; //Partially resistant to sabers
 	}
 	if (!Q_stricmp("Ep7_Snoke", ent->NPC_type) || !Q_stricmp("Ep8_Snoke", ent->NPC_type)

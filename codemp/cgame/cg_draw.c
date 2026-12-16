@@ -11159,6 +11159,13 @@ static void CG_DrawDisconnect(void)
 		return;
 	}
 
+	if (timescale.value < 1.0f)
+	{
+		// (2026-12-16) the server's slow motion (g_combat.c G_RunMatrixEffect, g_slowmoDuelEnd): it sends its snapshots
+		// in game time, so slowed down none comes for a second or more - that is no lost connection
+		return;
+	}
+
 	// draw the phone jack if we are completely past our buffers
 	const int cmd_num = trap->GetCurrentCmdNumber() - CMD_BACKUP + 1;
 	trap->GetUserCmd(cmd_num, &cmd);
