@@ -417,6 +417,78 @@ static qboolean BG_ParseLiteralSilent(const char** data, const char* string)
 	return qfalse;
 }
 
+// (2026-12-16) SP's colour code reader (code/qcommon/q_shared.cpp Q_parseSaberColor): a letter a..t is a hue on the
+// colour wheel, u..z followed by six hex digits an RGB colour ("xff3f00"). Fills color[3] (0..1); returns 0 when the
+// text is neither (color then white, as SP).
+static int BG_ParseSaberColorCode(const char* p, float* color)
+{
+	char c = *p++;
+	if (c >= 'a' && c < 'u' || c >= 'A' && c < 'U')
+	{
+		const int deg = ((c | 32) - 'a') * 360 / 24;
+		const float angle = DEG2RAD(deg % 120);
+		const float v = (cos(angle) / cos(M_PI / 3 - angle) + 1) / 3;
+		if (deg <= 120)
+		{
+			color[0] = v;
+			color[1] = 1 - v;
+			color[2] = 0;
+		}
+		else if (deg <= 240)
+		{
+			color[0] = 0;
+			color[1] = v;
+			color[2] = 1 - v;
+		}
+		else
+		{
+			color[0] = 1 - v;
+			color[1] = 0;
+			color[2] = v;
+		}
+		return 1;
+	}
+	if (c == 'u' || c == 'U' || c == 'v' || c == 'V' || c == 'w' || c == 'W' || c == 'x' || c == 'X'
+		|| c == 'y' || c == 'Y' || c == 'z' || c == 'Z')
+	{
+		int val = 0;
+		for (int i = 0; i < 6; i++)
+		{
+			int readHex;
+			c = p[i];
+			if (c >= '0' && c <= '9')
+			{
+				readHex = c - '0';
+			}
+			else if (c >= 'a' && c <= 'f')
+			{
+				readHex = 0xa + c - 'a';
+			}
+			else if (c >= 'A' && c <= 'F')
+			{
+				readHex = 0xa + c - 'A';
+			}
+			else
+			{
+				color[0] = color[1] = color[2] = 1.0f;
+				return 1;
+			}
+			if (i & 1)
+			{
+				val |= readHex;
+				color[i >> 1] = val * (1 / 255.0f);
+			}
+			else
+			{
+				val = readHex << 4;
+			}
+		}
+		return 7;
+	}
+	color[0] = color[1] = color[2] = 1.0f;
+	return 0;
+}
+
 saber_colors_t TranslateSaberColor(const char* name)
 {
 	if (!Q_stricmp(name, "red"))
@@ -475,7 +547,27 @@ saber_colors_t TranslateSaberColor(const char* name)
 	{
 		return Q_irand(SABER_ORANGE, SABER_PURPLE);
 	}
-	return SABER_BLUE;
+	// (2026-12-16) as SP (code/game/NPC_stats.cpp TranslateSaberColor): "custom", "prequel_random" and colour codes
+	// ("xff3f00": Maw, Baylan, Shin; "x517FCC": Sinube) - packed as SABER_RGB | 0xBBGGRR, which the cgame draws.
+	// Before, MP gave all of them a blue blade.
+	if (!Q_stricmp(name, "custom"))
+	{
+		return SABER_CUSTOM;
+	}
+	if (!Q_stricmp(name, "prequel_random"))
+	{
+		return Q_irand(SABER_GREEN, SABER_BLUE);
+	}
+	{
+		float colors[3] = { 0 };
+		int packed[3];
+		BG_ParseSaberColorCode(name, colors);
+		for (int i = 0; i < 3; i++)
+		{
+			packed[i] = (int)(colors[i] * 255);
+		}
+		return (saber_colors_t)(packed[0] + (packed[1] << 8) + (packed[2] << 16) + (1 << 24));
+	}
 }
 
 const char* SaberColorToString(const saber_colors_t color)
