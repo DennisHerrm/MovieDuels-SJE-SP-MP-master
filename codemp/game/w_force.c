@@ -6739,6 +6739,54 @@ static npcThrowReaction_t WP_NPCForceThrowReaction(gentity_t* target, gentity_t*
 }
 
 extern void ChangeWeapon(const gentity_t* ent, int new_weapon);
+extern Vehicle_t* G_IsRidingVehicle(const gentity_t* pEnt);
+
+// (2026-12-16) SP's G_KnockOffVehicle: a push or pull throws a rider off any vehicle, out the side the push goes to -
+// pushed from the front he goes out the back, pulled from the front out the front, from the side to the other side
+static void G_KnockOffVehicle(gentity_t* rider, const gentity_t* self, const qboolean pull)
+{
+	vec3_t rider_angles = { 0 }, f_dir = { 0 }, r_dir = { 0 }, dir_to_me = { 0 };
+
+	if (!rider || !rider->client)
+	{
+		return;
+	}
+	Vehicle_t* p_veh = G_IsRidingVehicle(rider);
+	if (!p_veh || !p_veh->m_pVehicleInfo)
+	{
+		return;
+	}
+
+	VectorCopy(rider->r.currentAngles, rider_angles);
+	rider_angles[PITCH] = 0;
+	AngleVectors(rider_angles, f_dir, r_dir, NULL);
+	VectorSubtract(self->r.currentOrigin, rider->r.currentOrigin, dir_to_me);
+	dir_to_me[2] = 0;
+	VectorNormalize(dir_to_me);
+	const float f_dot = DotProduct(f_dir, dir_to_me);
+	if (f_dot >= 0.5f)
+	{
+		//I'm in front of them: pull them forward, push them back
+		p_veh->m_EjectDir = pull ? VEH_EJECT_FRONT : VEH_EJECT_REAR;
+	}
+	else if (f_dot <= -0.5f)
+	{
+		//I'm behind them: pull them back, push them forward
+		p_veh->m_EjectDir = pull ? VEH_EJECT_REAR : VEH_EJECT_FRONT;
+	}
+	else if (DotProduct(r_dir, dir_to_me) >= 0.0f)
+	{
+		//to the right of them: pull them right, push them left
+		p_veh->m_EjectDir = pull ? VEH_EJECT_RIGHT : VEH_EJECT_LEFT;
+	}
+	else
+	{
+		//to the left of them: pull them left, push them right
+		p_veh->m_EjectDir = pull ? VEH_EJECT_LEFT : VEH_EJECT_RIGHT;
+	}
+	//now forcibly eject them
+	p_veh->m_pVehicleInfo->Eject(p_veh, (bgEntity_t*)rider, qtrue);
+}
 
 // SP's WP_DropWeapon for an NPC whose gun a force pull yanks away (wp_saber.cpp, 2026-11-19): it flies towards the
 // puller, he's left with nothing (a thermal thrower with his fists); MP's TossClientWeapon is a player's (his ammo pool)
@@ -8203,6 +8251,9 @@ void ForceThrow(gentity_t* self, qboolean pull)
 					WP_ResistForcePush(push_target[x], self, qfalse);
 					continue;
 				}
+
+				// as SP: whoever didn't resist is thrown off his vehicle first, the way the push goes (2026-12-16)
+				G_KnockOffVehicle(push_target[x], self, pull);
 
 				if (npc_reaction == NPC_THROW_KNOCKDOWN)
 				{
