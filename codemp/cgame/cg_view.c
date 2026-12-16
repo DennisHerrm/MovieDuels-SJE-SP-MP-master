@@ -2079,6 +2079,61 @@ static float CG_SprintFovAdd(void)
 	return cg_sprintFov.value * cgSprintBlend * cgSprintBlend * (3.0f - 2.0f * cgSprintBlend);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// (2026-12-16) SP's CG_ForceSpeedFOV: force speed widens the view by 20 / 30 / 40 degrees (its level), eased in over
+// its first second and out over its last half second. The cgame times its length (w_force.c FORCE_SPEED_DURATION_*)
+// from when it starts; stopped sooner, it eases out over half a second from where it was.
+// ---------------------------------------------------------------------------------------------------------------
+static const float cgSpeedFovMod[NUM_FORCE_POWER_LEVELS] = { 0.0f, 20.0f, 30.0f, 40.0f };
+static const float cgSpeedFovLength[NUM_FORCE_POWER_LEVELS] = { 0.0f, 1500.0f, 2000.0f, 10000.0f };
+static int cgSpeedFovStart = 0;
+static int cgSpeedFovStop = 0;
+static float cgSpeedFovLast = 0.0f;
+
+static float CG_ForceSpeedFovAdd(void)
+{
+	const playerState_t* ps = &cg.predictedPlayerState;
+	const int lvl = ps->fd.forcePowerLevel[FP_SPEED];
+
+	if (ps->fd.forcePowersActive & 1 << FP_SPEED && lvl > FORCE_LEVEL_0 && lvl < NUM_FORCE_POWER_LEVELS
+		&& !ps->zoomMode && ps->stats[STAT_HEALTH] > 0 && ps->pm_type != PM_SPECTATOR && ps->pm_type != PM_INTERMISSION)
+	{
+		if (!cgSpeedFovStart || cgSpeedFovStart > cg.time)
+		{
+			cgSpeedFovStart = cg.time;
+		}
+		const float since = (float)(cg.time - cgSpeedFovStart);
+		const float left = cgSpeedFovLength[lvl] - since;
+		const float amt = cgSpeedFovMod[lvl];
+		float add;
+		if (left < 500.0f)
+		{
+			//start going back
+			add = (left > 0.0f ? left : 0.0f) / 500.0f * amt;
+		}
+		else if (since < 1000.0f)
+		{
+			//start zooming in
+			add = since / 1000.0f * amt;
+		}
+		else
+		{
+			//stay at this FOV
+			add = amt;
+		}
+		cgSpeedFovLast = add;
+		cgSpeedFovStop = cg.time;
+		return add;
+	}
+	cgSpeedFovStart = 0;
+	if (cgSpeedFovLast > 0.0f && cg.time >= cgSpeedFovStop && cg.time - cgSpeedFovStop < 500)
+	{
+		return cgSpeedFovLast * (1.0f - (float)(cg.time - cgSpeedFovStop) / 500.0f);
+	}
+	cgSpeedFovLast = 0.0f;
+	return 0.0f;
+}
+
 /*
 ====================
 CG_CalcFov
@@ -2246,8 +2301,12 @@ static int CG_CalcFov(void)
 				fov_x = cg.predictedPlayerState.zoomFov + f * (fov_x - cg.predictedPlayerState.zoomFov);
 			}
 
-			// sprint camera (2026-11-01, ported from SJE)
-			fov_x += CG_SprintFovAdd();
+			// sprint camera (2026-11-01, ported from SJE); force speed's (as SP, 2026-12-16) - the wider of the two
+			{
+				const float sprint_add = CG_SprintFovAdd();
+				const float speed_add = CG_ForceSpeedFovAdd();
+				fov_x += speed_add > sprint_add ? speed_add : sprint_add;
+			}
 			if (fov_x > 160)
 			{
 				fov_x = 160;
