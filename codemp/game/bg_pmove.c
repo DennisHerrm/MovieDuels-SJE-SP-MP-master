@@ -8351,6 +8351,11 @@ static qboolean pm_check_jump(void)
 		{
 			allowFlips = qfalse;
 		}
+		// Vader never flips, as SP, whichever hilt he picked (SP's Vaders all carry a noFlips saber). 2026-12-16
+		if (PM_MoveClass(CLASS_VADER, BCLASS_VADER))
+		{
+			allowFlips = qfalse;
+		}
 	}
 
 	if (pm->ps->groundEntityNum != ENTITYNUM_NONE || pm->ps->origin[2] < pm->ps->fd.forceJumpZStart)
@@ -12352,6 +12357,11 @@ static int pm_try_roll(void)
 		saber = BG_MySaber(pm->ps->clientNum, 1);
 		if (saber
 			&& saber->saberFlags & SFL_NO_ROLLS)
+		{
+			return 0;
+		}
+		// Vader never rolls, as SP, whichever hilt he picked (SP's Vaders all carry a noRolls saber). 2026-12-16
+		if (PM_MoveClass(CLASS_VADER, BCLASS_VADER))
 		{
 			return 0;
 		}
