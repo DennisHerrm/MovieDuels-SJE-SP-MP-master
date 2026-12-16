@@ -1794,8 +1794,42 @@ static void CG_InitG2SaberData(const int saberNum, clientInfo_t* ci)
 	}
 }
 
-// breakable saber staffs: an NPC's staff breaks into its pieces on the server (s.npcSaber1/2 change), so load them here
 void WP_SetSaber(int entNum, saberInfo_t* sabers, int saberNum, const char* saber_name);
+
+// (2026-12-16) An NPC's saber from its configstring (without the '@'): "name" or "name|c0,c1,..." - its blade colours
+// (hex, one per blade) as the server has them (NPC_stats.c NPC_SaberConfigIndex), drawn as SP draws them.
+// Returns qtrue when the colours came with it.
+static qboolean CG_NPCSetSaber(const int entNum, saberInfo_t* sabers, const int saberNum, const char* cs)
+{
+	char name[128];
+	const char* bar = strchr(cs, '|');
+	const int len = bar ? (int)(bar - cs) : (int)strlen(cs);
+
+	Q_strncpyz(name, cs, len + 1 < (int)sizeof name ? len + 1 : (int)sizeof name);
+	WP_SetSaber(entNum, sabers, saberNum, name);
+	if (!bar)
+	{
+		return qfalse;
+	}
+	const char* p = bar + 1;
+	for (int n = 0; n < MAX_BLADES && *p; n++)
+	{
+		unsigned int value = 0;
+		while (*p && *p != ',')
+		{
+			const char c = *p++;
+			value = value << 4 | (unsigned int)(c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 0);
+		}
+		if (*p == ',')
+		{
+			p++;
+		}
+		sabers[saberNum].blade[n].color = (saber_colors_t)value;
+	}
+	return qtrue;
+}
+
+// breakable saber staffs: an NPC's staff breaks into its pieces on the server (s.npcSaber1/2 change), so load them here
 static int cg_npcSaberLast[MAX_GENTITIES][2];
 static qboolean cg_npcSaberKnown[MAX_GENTITIES];
 
@@ -1822,6 +1856,7 @@ static void CG_NPCSaberRefresh(centity_t* cent)
 	}
 	const saber_colors_t color1 = ci->saber[0].blade[0].color;
 	const saber_colors_t color2 = ci->saber[0].numBlades > 1 ? ci->saber[0].blade[1].color : color1;
+	qboolean colorsSent = qfalse;
 	CG_NPCSaberRecord(cent);
 
 	for (int j = 0; j < MAX_SABERS; j++)
@@ -1831,14 +1866,15 @@ static void CG_NPCSaberRefresh(centity_t* cent)
 
 		if (saber && saber[0] == '@')
 		{
-			WP_SetSaber(num, ci->saber, j, saber + 1);
+			colorsSent |= CG_NPCSetSaber(num, ci->saber, j, saber + 1); // (2026-12-16) with its colours
 		}
 		else if (j)
 		{
 			WP_SetSaber(num, ci->saber, j, "none");
 		}
 	}
-	for (int j = 0; j < MAX_BLADES; j++)
+	// a broken staff's pieces keep the staff's colours (the server's colours came with them since 2026-12-16)
+	for (int j = 0; j < MAX_BLADES && !colorsSent; j++)
 	{
 		ci->saber[0].blade[j].color = color1;
 		ci->saber[1].blade[j].color = color2;
@@ -18586,7 +18622,7 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 				saber = CG_ConfigString(CS_MODELS + cent->currentState.npcSaber1);
 				if (saber && saber[0] == '@')
 				{
-					WP_SetSaber(cent->currentState.number, cent->npcClient->saber, 0, saber + 1);
+					CG_NPCSetSaber(cent->currentState.number, cent->npcClient->saber, 0, saber + 1); // (2026-12-16) + colours
 				}
 			}
 			if (cent->currentState.npcSaber2)
@@ -18594,7 +18630,7 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 				saber = CG_ConfigString(CS_MODELS + cent->currentState.npcSaber2);
 				if (saber && saber[0] == '@')
 				{
-					WP_SetSaber(cent->currentState.number, cent->npcClient->saber, 1, saber + 1);
+					CG_NPCSetSaber(cent->currentState.number, cent->npcClient->saber, 1, saber + 1); // (2026-12-16) + colours
 				}
 			}
 
