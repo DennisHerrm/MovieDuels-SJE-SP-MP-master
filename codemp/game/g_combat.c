@@ -9793,6 +9793,42 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		damage /= 10;
 	}
 
+	// (2026-12-16) Galak's mech, as SP
+	if (targ && targ->client && targ->client->NPC_class == CLASS_GALAKMECH && !(dflags & DAMAGE_NO_PROTECTION))
+	{
+		if (targ->client->ps.stats[STAT_ARMOR] > 0)
+		{
+			//shields are up
+			dflags &= ~DAMAGE_NO_ARMOR; //always affect armor
+			if (mod == MOD_ELECTROCUTE || mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT)
+			{
+				//shield protects us from this
+				damage = 0;
+			}
+		}
+		else
+		{
+			//shields down
+			if (mod == MOD_MELEE || mod == MOD_CRUSH && attacker && attacker->client)
+			{
+				//Galak takes no impact damage
+				return;
+			}
+			if (dflags & DAMAGE_RADIUS
+				|| mod == MOD_REPEATER_ALT || mod == MOD_REPEATER_ALT_SPLASH
+				|| mod == MOD_FLECHETTE_ALT_SPLASH
+				|| mod == MOD_ROCKET || mod == MOD_ROCKET_SPLASH || mod == MOD_ROCKET_HOMING || mod == MOD_ROCKET_HOMING_SPLASH
+				|| mod == MOD_CONC
+				|| mod == MOD_THERMAL || mod == MOD_THERMAL_SPLASH
+				|| mod == MOD_DET_PACK_SPLASH || mod == MOD_TRIP_MINE_SPLASH || mod == MOD_TIMED_MINE_SPLASH
+				|| mod == MOD_SABER)
+			{
+				//galak without shields takes quarter damage from explosives and lightsaber
+				damage = (int)ceil((float)damage / 4.0f);
+			}
+		}
+	}
+
 	if (targ && targ->client && targ->client->ps.duelInProgress)
 	{
 		if (attacker && attacker->client && attacker->s.number != targ->client->ps.duelIndex)

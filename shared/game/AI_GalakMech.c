@@ -530,12 +530,33 @@ void NPC_GM_Pain(gentity_t* self, gentity_t* attacker, const int damage)
 	const gentity_t* inflictor = attacker;
 
 	const int mod = gPainMOD;
+	const int hit_loc = gPainHitLoc;
 
 	VectorCopy(gPainPoint, point);
 
 	if (self->client->ps.powerups[PW_GALAK_SHIELD] == 0)
 	{
 		//shield is currently down
+		// (2026-12-16) as SP: more than 25 damage on his antenna blows it up - the shield is gone for good
+		if (hit_loc == HL_GENERIC1 && self->locationDamage[HL_GENERIC1] > GENERATOR_HEALTH)
+		{
+			const int new_bolt = SHR_AddBolt(self, "*antenna_base");
+			if (new_bolt != -1)
+			{
+				GM_CreateExplosion(self, new_bolt, qfalse);
+			}
+
+			SHR_SetSurfaceOnOff(self, "torso_shield_off", TURN_OFF);
+			SHR_SetSurfaceOnOff(self, "torso_antenna", TURN_OFF);
+			SHR_SetSurfaceOnOff(self, "torso_antenna_base_cap_off", TURN_ON);
+			self->client->ps.powerups[PW_GALAK_SHIELD] = 0; //temp, for effect
+			self->client->ps.stats[STAT_ARMOR] = 0; //no more armor
+			self->NPC->investigateDebounceTime = 0; //stop recharging
+
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_ALERT1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			TIMER_Set(self, "attackDelay", self->client->ps.torsoTimer);
+			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3), self->health);
+		}
 	}
 	else
 	{
@@ -550,7 +571,7 @@ void NPC_GM_Pain(gentity_t* self, gentity_t* attacker, const int damage)
 	if (!self->lockCount && self->client->ps.torsoTimer <= 0)
 	{
 		//don't interrupt laser sweep attack or other special attacks/moves
-		if (self->count < 4 && self->health > 100)
+		if (self->count < 4 && self->health > 100 && hit_loc != HL_GENERIC1)
 		{
 			if (self->delay < level.time)
 			{
@@ -582,7 +603,14 @@ void NPC_GM_Pain(gentity_t* self, gentity_t* attacker, const int damage)
 			NPC_Pain(self, attacker, damage);
 		}
 	}
-	else if (inflictor && inflictor->lastEnemy == self)
+	else if (hit_loc == HL_GENERIC1)
+	{
+		// a hit on his antenna shocks him (as SP)
+		NPC_SetPainEvent(self);
+		SHR_SetShocked(self, level.time + Q_irand(500, 2500));
+	}
+
+	if (inflictor && inflictor->lastEnemy == self)
 	{
 		//He force-pushed my own lobfires back at me
 		if (mod == MOD_REPEATER_ALT && !Q_irand(0, 2))
@@ -1881,7 +1909,7 @@ static void NPC_BSGM_Attack(void)
 					//always knock-away
 					swing_anim = BOTH_ATTACK5; //uppercut
 				}
-				//FIXME: swing sound
+				G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/punch1.mp3")); // (as SP)
 				NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 				TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(1000, 3000));
 				//delay the hurt until the proper point in the anim
@@ -2258,7 +2286,7 @@ static void NPC_BSGM_Attack(void)
 			smack_dir[2] += 30;
 			VectorNormalize(smack_dir);
 			G_Damage(NPCS.NPC->enemy, NPCS.NPC, NPCS.NPC, smack_dir, NPCS.NPC->r.currentOrigin,
-				(g_npcspskill.integer + 1) * Q_irand(5, 10), DAMAGE_NO_KNOCKBACK, MOD_UNKNOWN);
+				(g_npcspskill.integer + 1) * Q_irand(5, 10), DAMAGE_NO_KNOCKBACK, MOD_ELECTROCUTE); // (as SP)
 			//throw them
 			G_Throw(NPCS.NPC->enemy, smack_dir, 100);
 			if (NPCS.NPC->enemy->client)
