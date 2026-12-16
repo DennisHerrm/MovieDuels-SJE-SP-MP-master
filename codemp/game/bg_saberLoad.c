@@ -3584,7 +3584,8 @@ static void WP_SaberSetColor(saberInfo_t* sabers, const int saberNum, const int 
 
 static char bgSaberParseTBuffer[MAX_SABER_DATA_SIZE];
 
-void WP_SaberLoadParms()
+// (2026-12-16) the .sab files of one folder, appended to saberParms (the first definition of a name is the one used)
+static void WP_SaberLoadFolder(const char* folder, int* totallen_out)
 {
 	int saberExtFNLen = 0;
 	char saberExtensionListBuf[2048] = { 0 }; //	The list of file names read in
@@ -3593,20 +3594,17 @@ void WP_SaberLoadParms()
 	int len = 0;
 
 	//remember where to store the next one
-	int totallen = len;
+	int totallen = *totallen_out;
 	char* marker = saberParms + totallen;
-	*marker = 0;
 
-	//now load in the extra .sab extensions
-	const int fileCnt = trap->FS_GetFileList("ext_data/MD_MP_SABERS", ".sab", saberExtensionListBuf,
-		sizeof saberExtensionListBuf);
+	const int fileCnt = trap->FS_GetFileList(folder, ".sab", saberExtensionListBuf, sizeof saberExtensionListBuf);
 
 	char* holdChar = saberExtensionListBuf;
 	for (int i = 0; i < fileCnt; i++, holdChar += saberExtFNLen + 1)
 	{
 		saberExtFNLen = strlen(holdChar);
 
-		len = trap->FS_Open(va("ext_data/MD_MP_SABERS/%s", holdChar), &f, FS_READ);
+		len = trap->FS_Open(va("%s/%s", folder, holdChar), &f, FS_READ);
 
 		if (!f)
 		{
@@ -3644,6 +3642,22 @@ void WP_SaberLoadParms()
 		totallen += len;
 		marker = saberParms + totallen;
 	}
+	*totallen_out = totallen;
+}
+
+void WP_SaberLoadParms()
+{
+	int totallen = 0;
+	saberParms[0] = 0;
+
+	//now load in the extra .sab extensions
+	WP_SaberLoadFolder("ext_data/MD_MP_SABERS", &totallen);
+#ifndef UI_BUILD
+	// (2026-12-16) then SP's saber files, behind MP's: a mission's NPCs are SP's (g_missionSPNPCs) and name SP's sabers
+	// ("Maw", "vader_m" ...) - unknown to MP before, server and cgame gave them Kyle's saber with a random colour. A
+	// name in both folders keeps MP's definition; the UI (the player's saber menus) reads MP's folder only.
+	WP_SaberLoadFolder("ext_data/sabers", &totallen);
+#endif
 }
 
 #ifdef UI_BUILD
