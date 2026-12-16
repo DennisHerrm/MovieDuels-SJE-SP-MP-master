@@ -3082,6 +3082,7 @@ extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
 extern void Rancor_DropVictim(gentity_t* self);
+extern qboolean G_WampaHeldDeath(gentity_t* self, const gentity_t* attacker, int mod, qboolean dying);
 
 extern qboolean g_dontFrickinCheck;
 extern qboolean g_endPDuel;
@@ -4052,6 +4053,9 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 			RT_FlyStop(self); // as SP (jet_fly_stop): shot down, he falls instead of hanging in the air
 		}
 
+		// as SP player_die: a wampa still holding someone when it dies, killed by his saber, loses its right arm and
+		// lets him go (AI_Wampa.c G_WampaHeldDeath; G_Damage lets go first in almost every case)
+		G_WampaHeldDeath(self, attacker, means_of_death, qtrue);
 		if (self->s.NPC_class == CLASS_RANCOR ||
 			self->s.NPC_class == CLASS_WAMPA ||
 			self->s.NPC_class == CLASS_SAND_CREATURE)
@@ -7712,6 +7716,13 @@ static qboolean G_SaberSliceExcluded(const gentity_t* ent)
 	{
 		return qtrue;
 	}
+	// as SP (DH 2026-11-11): no saber slice while a wampa or rancor holds someone - not on the one holding, not on the
+	// one held; they get the classic limb cuts (2026-12-16)
+	if (ent->client->monsterHold || ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER
+		|| ((ent->client->NPC_class == CLASS_RANCOR || ent->client->NPC_class == CLASS_WAMPA) && ent->count && ent->activator))
+	{
+		return qtrue;
+	}
 	switch (ent->client->NPC_class)
 	{
 	case CLASS_VEHICLE: case CLASS_ATST: case CLASS_OBJECT:
@@ -10908,6 +10919,20 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		if (take > 0 && mod == MOD_BURNING && inflictor != targ && targ->client && targ->health > 0)
 		{
 			G_SetOnFire(targ, attacker);
+		}
+
+		// as SP G_Damage: a wampa that holds someone dies only once it has let him go, and the one it holds, killing it
+		// with his saber, takes its right arm off (AI_Wampa.c G_WampaHeldDeath). MP had neither (2026-12-16)
+		if (take > 0 && targ->health > 0 && take >= targ->health && targ->client && targ->client->monsterHold)
+		{
+			if (!G_WampaHeldDeath(targ, attacker, mod, qfalse))
+			{
+				take = targ->health - 1; // SP targ_undying: it can't let go of him here (he'd be in a wall)
+			}
+			else if (s_saberSliceHit.victim == targ->s.number)
+			{
+				s_saberSliceHit.victim = ENTITYNUM_NONE; // SP NoSliceDyingGuard: no saber slice on it in this death
+			}
 		}
 
 		const qboolean alive_before = targ->health > 0 ? qtrue : qfalse;	// (the death script below)

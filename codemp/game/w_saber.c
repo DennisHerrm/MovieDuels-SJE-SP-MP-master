@@ -6981,6 +6981,13 @@ static int G_SPSpecialAttackDamage(const gentity_t* self)
 static qboolean WP_SPThrownSaberKnockawayTarget(const gentity_t* ent);
 static void WP_SPThrownSaberKnockaway(gentity_t* saberent, gentity_t* saber_owner, const gentity_t* boss, vec3_t pos, vec3_t normal);
 
+// is victim the monster (wampa, rancor) that holds self in its hand
+static qboolean WP_HeldByVictim(const gentity_t* self, const gentity_t* victim)
+{
+	return self->client && victim && self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER && self->client->ps.hasLookTarget
+		&& self->client->ps.lookTarget == victim->s.number ? qtrue : qfalse;
+}
+
 static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, const int rBladeNum, vec3_t saber_start, vec3_t saber_end, const int trMask)
 {
 	trace_t tr = { 0 };
@@ -7676,7 +7683,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		// --------------------------------------------------------
 		// Checked first (bug fix 2026-11-10, as SP): the dodge, beskar bounce, hit-confirm and interrupt rules below must
 		// happen once per victim per swing. They ran before this check, i.e. on every frame of contact.
-		if (WP_SwingAlreadyHit(self, victim))
+		// not the monster that holds him (as SP): his hang attack never starts a new swing, so after the first touch
+		// every later slash from its hand skipped it
+		if (WP_SwingAlreadyHit(self, victim) && !WP_HeldByVictim(self, victim))
 		{
 			if (!PM_SaberInKata(self->client->ps.saberMove) &&
 				!PM_SaberInKillMove(self->client->ps.saberMove) &&
@@ -7844,6 +7853,14 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 				VectorSubtract(self->client->lastSaberBase_Always, self->client->olderSaberBase, swing);
 			}
 			G_SaberSliceSetHit(victim, tr.endpos, swing, dir);
+		}
+		// SP WP_SaberDamageTrace (no cap when victim->activator == ent): the wampa NPC that holds him takes his blade's
+		// damage uncapped - the first slash from its hand kills it (1731 measured in SP on its 450 health) and takes
+		// its right arm off (G_Damage, AI_Wampa.c G_WampaHeldDeath). MP capped it at 50: it only let go (2026-12-16)
+		if (WP_HeldByVictim(self, victim) && victim->s.number >= MAX_CLIENTS && victim->client
+			&& victim->client->NPC_class == CLASS_WAMPA && !(dflags & DAMAGE_NO_DAMAGE))
+		{
+			dmg = 1731;
 		}
 		G_Damage(victim, self, self, dir, tr.endpos, dmg, dflags, MOD_SABER);
 

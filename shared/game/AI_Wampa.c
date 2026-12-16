@@ -2707,13 +2707,18 @@ qboolean G_HeldByMonsterPlayer(gentity_t* ent, gentity_t* monster, usercmd_t* uc
 		}
 		if (cl->heldAttackTime && level.time >= cl->heldAttackTime)
 		{
-			// the slash lands: any hit makes a wampa drop him, 40 damage a rancor (G_RancorThink)
+			// the slash lands: any hit makes a wampa drop him, 40 damage a rancor (G_RancorThink). The wampa NPC: SP's
+			// blade hits the wampa that holds him with uncapped saber damage (wp_saber.cpp: no cap when
+			// victim->activator == ent; 1731 measured on its 450 health), so the slash kills it and takes its right arm
+			// off (G_WampaHeldDeath). Until 2026-12-16 15-25 here: it only let go. A wampa player or bot keeps 15-25
+			// (SP has none).
+			const int slashDamage = npcWampa ? 1731 : Q_irand(15, 25);
 			vec3_t dir = { 0 };
 			cl->heldAttackTime = 0;
 			VectorSubtract(monster->r.currentOrigin, cl->ps.origin, dir);
 			VectorNormalize(dir);
 			G_Sound(monster, CHAN_AUTO, G_SoundIndex(va("sound/weapons/saber/saberhit%d.wav", Q_irand(1, 3))));
-			G_Damage(monster, ent, ent, dir, cl->ps.origin, Q_irand(15, 25), DAMAGE_NO_KNOCKBACK, MOD_SABER);
+			G_Damage(monster, ent, ent, dir, cl->ps.origin, slashDamage, DAMAGE_NO_KNOCKBACK, MOD_SABER);
 			cl->heldAttackDebounce = level.time + (monsterClass == BCLASS_WAMPA ? 0 : 300);
 		}
 		else if (cl->ps.weapon == WP_SABER && ucmd->buttons & BUTTON_ATTACK && !cl->heldAttackTime
@@ -2762,6 +2767,34 @@ qboolean G_HeldByMonsterPlayer(gentity_t* ent, gentity_t* monster, usercmd_t* uc
 		}
 	}
 	ucmd->buttons = 0;	// nothing else while held
+	return qtrue;
+}
+
+// G_Damage / player_die (g_combat.c), as SP g_combat.cpp: a wampa (NPC or player) that holds someone and takes a
+// lethal hit dies only once it has let him go (Wampa_CheckDropVictim: not into a wall); killed by the saber of the
+// one it holds, its right arm comes off with him - the classic limb cut. dying: it dies anyway (player_die), let go.
+// qfalse = it can't let go of him here: it lives on this hit (SP targ_undying). Not a wampa holding someone: qtrue.
+// MP had none of this until 2026-12-16 (Jace: "the saber attack should cut the wampa's arm off").
+qboolean G_WampaHeldDeath(gentity_t* self, const gentity_t* attacker, const int mod, const qboolean dying)
+{
+	if (!self->client || !self->client->monsterHold || G_MonsterClassOf(self) != BCLASS_WAMPA)
+	{
+		return qtrue;
+	}
+	gentity_t* vic = G_MonsterVictim(self);
+	const qboolean armCut = vic && attacker == vic && mod == MOD_SABER ? qtrue : qfalse;
+	if (dying)
+	{
+		Wampa_DropVictim(self);
+	}
+	else if (!Wampa_CheckDropVictim(self))
+	{
+		return qfalse;
+	}
+	if (armCut)
+	{
+		G_Dismember(self, vic, self->r.currentOrigin, G2_MODELPART_RARM);
+	}
 	return qtrue;
 }
 #endif
