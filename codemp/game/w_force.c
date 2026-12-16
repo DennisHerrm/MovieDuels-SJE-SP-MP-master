@@ -1050,10 +1050,42 @@ static qboolean is_merc(const gentity_t* ent)
 
 extern qboolean BG_InKnockDown(int anim); //bg_pmove.c
 
+// (2026-12-16) as SP: an NPC his .npc file or a script made immune to the Force (scriptFlags SCF_NO_FORCE: Yoda, Snoke,
+// the Emperor, a "forceUser", a script's SET_NO_FORCE). SP's powers each skip him (wp_saber.cpp ForceGrip, ForceDrain2,
+// ForceFear, ForceDarkStasis, ForceGrasp, ForceTelepathy), push / pull, lightning and stasis while no camera runs. MP
+// only kept it for the mind trick.
+qboolean WP_NPCNoForce(const gentity_t* ent, const forcePowers_t forcePower)
+{
+	if (!ent || !ent->NPC || ent->s.number < MAX_CLIENTS || !(ent->NPC->scriptFlags & SCF_NO_FORCE))
+	{
+		return qfalse;
+	}
+	switch (forcePower)
+	{
+	case FP_PUSH:
+	case FP_PULL:
+	case FP_LIGHTNING:
+	case FP_STASIS:
+		return in_camera ? qfalse : qtrue;
+	case FP_GRIP:
+	case FP_DRAIN:
+	case FP_TELEPATHY:
+	case FP_FEAR:
+	case FP_DARK_STASIS:
+	case FP_GRASP:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 int ForcePowerUsableOn(const gentity_t* attacker, const gentity_t* other, const forcePowers_t forcePower)
 {
 	if (!other)                     // FIX 1: prevent NULL dereference
 		return 0;
+
+	if (WP_NPCNoForce(other, forcePower))
+		return 0; // (2026-12-16) immune to the Force, as SP
 
 	if (other->client && (other->client->repulseChargeStart || other->client->ps.fd.forcePowersActive & (1 << FP_DARK_STASIS | 1 << FP_PROJECTION)))
 		return 0; // charging Force Repulse (2026-10-12), Dark Stasis (2026-10-27) or Force Projection (2026-11-09) active: no power works on him, DH
@@ -4227,6 +4259,97 @@ static qboolean saber_block_lightning(const gentity_t* attacker, const gentity_t
 	return qtrue;
 }
 
+// (2026-12-16) SP's Yoda list and the "forceUser" key: who catches lightning on his blade or in his hands
+static qboolean WP_NoForceMaster(const gentity_t* ent)
+{
+	static const char* const masters[] = { "Yoda", "Ep1_Yoda", "Ep2_Yoda", "Ep3_Yoda", "md_yoda", "md_yoda_ep2",
+		"md_yoda_ot", "md_yoda_hr" };
+
+	if (ent->NPC && ent->NPC->aiFlags2 & NPCAI2_FORCE_USER)
+	{
+		return qtrue;
+	}
+	for (int i = 0; i < (int)ARRAY_LEN(masters); i++)
+	{
+		if (!Q_stricmp(masters[i], ent->NPC_type))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// (2026-12-16) as SP (wp_saber.cpp ForceLightning / ForceLightningDamage): lightning on an NPC immune to the Force
+// doesn't hurt him. A master facing it parries it on his blade or catches it in his hands; anyone else braces.
+static void WP_NoForceLightningReact(const gentity_t* self, gentity_t* traceEnt, const vec3_t dir)
+{
+	playerState_t* ps = &traceEnt->client->ps;
+
+	if (traceEnt->health <= 0 || ps->eFlags & EF_DEAD || ps->pm_type == PM_DEAD)
+	{
+		return; // (a body: MP's NPC corpses keep a few points of health)
+	}
+	const qboolean master = WP_NoForceMaster(traceEnt);
+	vec3_t from, at;
+	VectorCopy(self->r.currentOrigin, from);
+	VectorCopy(traceEnt->r.currentOrigin, at);
+	const qboolean facing = InFOV3(from, at, ps->viewangles, 20, 35);
+
+	if (master && ps->weapon == WP_SABER && !BG_SabersOff(ps) && !ps->saberInFlight
+		&& (ps->saberMove == LS_READY || PM_SaberInParry(ps->saberMove) || PM_SaberInReturn(ps->saberMove))
+		&& facing && !PM_InKnockDown(ps) && !PM_SuperBreakLoseAnim(ps->torsoAnim)
+		&& !PM_SuperBreakWinAnim(ps->torsoAnim) && !PM_SaberInSpecialAttack(ps->torsoAnim)
+		&& !PM_InSpecialJump(ps->torsoAnim))
+	{
+		// the blade parries it: a fizz somewhere along it, a parry by saber style
+		vec3_t fwd, right, up, end;
+		const bladeInfo_t* blade = &traceEnt->client->saber[0].blade[0];
+		int anim;
+
+		VectorScale(dir, -1.0f, fwd);
+		MakeNormalVectors(fwd, right, up);
+		VectorMA(fwd, Q_irand(0, 360), right, fwd);
+		VectorMA(fwd, Q_irand(0, 360), up, fwd);
+		VectorNormalize(fwd);
+		VectorMA(blade->muzzlePoint, blade->length * Q_flrand(0.0f, 1.0f), blade->muzzleDir, end);
+		G_PlayEffectID(G_EffectIndex("saber/fizz.efx"), end, fwd);
+		switch (ps->fd.saberAnimLevel)
+		{
+		case SS_DUAL:
+			anim = BOTH_P6_S6_T_;
+			break;
+		case SS_STAFF:
+			anim = BOTH_P7_S7_T_;
+			break;
+		default:
+			anim = BOTH_P1_S1_T_;
+			break;
+		}
+		NPC_SetAnim(traceEnt, SETANIM_TORSO, anim, SETANIM_AFLAG_PACE);
+		ps->weaponTime = Q_irand(300, 600);
+	}
+	else if (master && (ps->weapon == WP_MELEE || ps->weapon == WP_NONE || ps->weapon == WP_SABER && BG_SabersOff(ps))
+		&& !PM_InKnockDown(ps) && !PM_InRoll(ps) && ps->groundEntityNum != ENTITYNUM_NONE
+		&& !PM_RunningAnim(ps->legsAnim) && facing)
+	{
+		// the hands catch it
+		NPC_SetAnim(traceEnt, SETANIM_TORSO, BOTH_FORCE_2HANDEDLIGHTNING_HOLD, SETANIM_AFLAG_PACE);
+		ps->weaponTime = Q_irand(300, 600);
+		if (traceEnt->enemy && traceEnt->ghoul2)
+		{
+			G_PlayBoltedEffect(G_EffectIndex("force/HBlockLightning.efx"), traceEnt, "*r_hand");
+			G_PlayBoltedEffect(G_EffectIndex("force/HBlockLightning.efx"), traceEnt, "*l_hand");
+			ps->powerups[PW_MEDITATE] = level.time + ps->torsoTimer + 5000;
+		}
+	}
+	else
+	{
+		NPC_SetAnim(traceEnt, SETANIM_TORSO, BOTH_WIND, SETANIM_AFLAG_PACE);
+		ps->weaponTime = Q_irand(300, 600);
+		ps->powerups[PW_MEDITATE] = level.time + ps->torsoTimer + 5000;
+	}
+}
+
 static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, const float dist, const float dot, vec3_t impact_point)
 {
 	self->client->dangerTime = level.time;
@@ -4313,6 +4436,11 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 				{
 					traceEnt->client->ps.fd.forcePower = traceEnt->client->ps.fd.forcePowerMax;
 				}
+				return;
+			}
+			if (WP_NPCNoForce(traceEnt, FP_LIGHTNING))
+			{
+				WP_NoForceLightningReact(self, traceEnt, dir); // (2026-12-16) immune to the Force, as SP
 				return;
 			}
 			if (ForcePowerUsableOn(self, traceEnt, FP_LIGHTNING))
@@ -7040,6 +7168,32 @@ static qboolean ForceThrow_SPObject(const gentity_t* ent, const gentity_t* self)
 	return ent->think == G_RunObject || G_ThingPushable(ent, self) || ent->r.svFlags & SVF_GLASS_BRUSH ? qtrue : qfalse;
 }
 
+// (2026-12-16) SP's push / pull check: an NPC immune to the Force stands his ground - a saber user resists as a Jedi
+// does, anyone else braces against it; not a guard, nor a Jedi master low on force (SP jedi_jedi_master_low)
+extern qboolean PM_DeathCinAnim(int anim);
+static void WP_NoForcePushResist(gentity_t* self, gentity_t* ent)
+{
+	if (!WP_NPCNoForce(ent, FP_PUSH) || !ent->client || ent->health <= 0 || ent->client->ps.eFlags & EF_DEAD
+		|| ent->client->ps.pm_type == PM_DEAD || PM_DeathCinAnim(ent->client->ps.legsAnim))
+	{
+		return;
+	}
+	if (ent->client->NPC_class == CLASS_GUARD
+		|| ent->client->NPC_class == CLASS_JEDIMASTER && ent->client->ps.fd.forcePower < 30)
+	{
+		return;
+	}
+	if (ent->s.weapon == WP_SABER)
+	{
+		WP_ResistForcePush(ent, self, qtrue);
+	}
+	else
+	{
+		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_WIND, SETANIM_AFLAG_PACE);
+	}
+	ent->client->ps.powerups[PW_MEDITATE] = level.time + ent->client->ps.torsoTimer + 5000;
+}
+
 void ForceThrow(gentity_t* self, qboolean pull)
 {
 	//shove things in front of you away
@@ -7369,6 +7523,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 			{
 				if (!ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_PULL))
 				{
+					WP_NoForcePushResist(self, &g_entities[tr.entityNum]);
 					return;
 				}
 			}
@@ -7376,6 +7531,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 			{
 				if (!ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_PUSH))
 				{
+					WP_NoForcePushResist(self, &g_entities[tr.entityNum]);
 					return;
 				}
 			}
@@ -7516,6 +7672,10 @@ void ForceThrow(gentity_t* self, qboolean pull)
 					{
 						if (!ForcePowerUsableOn(self, ent, FP_PULL))
 						{
+							if (in_field_of_vision(self->client->ps.viewangles, vision_arc, a))
+							{
+								WP_NoForcePushResist(self, ent);
+							}
 							entity_list[e] = ENTITYNUM_NONE;
 						}
 					}
@@ -7523,6 +7683,10 @@ void ForceThrow(gentity_t* self, qboolean pull)
 					{
 						if (!ForcePowerUsableOn(self, ent, FP_PUSH))
 						{
+							if (in_field_of_vision(self->client->ps.viewangles, vision_arc, a))
+							{
+								WP_NoForcePushResist(self, ent);
+							}
 							entity_list[e] = ENTITYNUM_NONE;
 						}
 					}
