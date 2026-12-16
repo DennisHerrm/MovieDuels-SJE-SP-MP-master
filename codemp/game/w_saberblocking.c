@@ -1384,6 +1384,7 @@ static void WP_SaberGuardBreakMoment(gentity_t* breaker, gentity_t* victim)
 {
 	if (WP_SaberIsPlayer(breaker))
 	{
+		G_StartStasisEffect_FORCE_LEVEL_1(breaker, MEF_NO_SPIN, 200, 0.3f, 0); // the climax of the duel, as SP (2026-12-16)
 		CGCam_BlockShakeMP(breaker->s.origin, breaker, 0.6f, 250);
 	}
 	else if (WP_SaberIsPlayer(victim))
@@ -2073,6 +2074,10 @@ qboolean sab_beh_block_vs_attack(
 
 					if (!(blocker->r.svFlags & SVF_BOT))
 					{
+						if (d_slowmoaction.integer && WP_SaberIsPlayer(blocker))
+						{
+							G_StartStasisEffect_FORCE_LEVEL_1(blocker, MEF_NO_SPIN, 200, 0.3f, 0); // the perfect block, as SP (2026-12-16)
+						}
 						CGCam_BlockShakeMP(blocker->s.origin, blocker, 0.45f, 100);
 					}
 
@@ -2348,6 +2353,10 @@ qboolean sab_beh_block_vs_attack(
 		{
 			if (!(blocker->r.svFlags & SVF_BOT))
 			{
+				if (d_slowmoaction.integer && WP_SaberIsPlayer(blocker))
+				{
+					G_StartStasisEffect_FORCE_LEVEL_1(blocker, MEF_NO_SPIN, 200, 0.3f, 0); // the perfect block, as SP (2026-12-16)
+				}
 				CGCam_BlockShakeMP(blocker->s.origin, blocker, 0.45f, 100);
 			}
 

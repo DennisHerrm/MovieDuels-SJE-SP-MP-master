@@ -9834,6 +9834,10 @@ static void SJE_DarkStasisOne(gentity_t* self, gentity_t* ent, const int lvl)
 	}
 	SJE_Freeze(ent, sjeDarkStasisTime[lvl]);
 	ent->client->ps.userInt3 |= 1 << FLAG_DARKSTASIS; // g_active.c clears it with the freeze
+	if (d_slowmoaction.integer && G_SlowMoPlayer(self))
+	{
+		G_StartStasisEffect_FORCE_LEVEL_2(self, 0, 1000, 0.0f, 0); // (2026-12-16) SP ForceDarkStasis: he caught someone
+	}
 	G_PlayBoltedEffect(G_EffectIndex("force/rage2"), ent, "thoracic");
 	if (ent->s.eType == ET_NPC)
 	{

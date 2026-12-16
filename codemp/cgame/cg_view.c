@@ -1113,6 +1113,133 @@ static qboolean CG_FighterCamTight(const centity_t* veh)
 		&& !cg.predictedPlayerState.generic1); //the pilot, not a passenger
 }
 
+// ------------------------------------------------------------------------------------------------------------------
+// (2026-12-16) SP's slow motion camera (cg_ents.cpp CG_MatrixEffect / CG_StasisEffect): while the server's slow motion
+// runs (g_combat.c G_StartMatrixEffect, EV_MATRIX_EFFECT) the matrix effect circles the third person camera around the
+// player once a spin, dips it and pulls it back; with MEF_LOOK_AT_ENEMY it turns towards the enemy. The timescale is
+// the server's.
+// ------------------------------------------------------------------------------------------------------------------
+static struct
+{
+	qboolean active;
+	int kind;
+	int focus;
+	int enemy;
+	int start;
+	int length;
+	int flags;
+	float effectTime;
+} cg_matrixEffect;
+
+typedef struct
+{
+	qboolean ang, pof, rng;
+	float angle, pitch, range;
+} cgMatrixCam_t;
+
+void CG_MatrixEffectEvent(const entityState_t* es)
+{
+	if (es->time2 <= 0)
+	{
+		cg_matrixEffect.active = qfalse; // the server ended it
+		return;
+	}
+	cg_matrixEffect.active = qtrue;
+	cg_matrixEffect.kind = es->generic1;
+	cg_matrixEffect.focus = es->otherEntityNum;
+	cg_matrixEffect.enemy = es->otherentityNum2;
+	cg_matrixEffect.start = es->time;
+	cg_matrixEffect.length = es->time2;
+	cg_matrixEffect.flags = (int)es->angles2[2];
+	cg_matrixEffect.effectTime = es->angles2[1] > 0.0f ? es->angles2[1] : 1000.0f;
+}
+
+// this frame's camera changes (SP's cg.overrides): none while no slow motion runs
+static qboolean CG_MatrixCamera(cgMatrixCam_t* cam)
+{
+	memset(cam, 0, sizeof * cam);
+	if (!cg_matrixEffect.active)
+	{
+		return qfalse;
+	}
+	const float total = (float)(cg.time - cg_matrixEffect.start);
+	if (total > cg_matrixEffect.length || cg.intermissionStarted || total < 0.0f)
+	{
+		cg_matrixEffect.active = qfalse;
+		return qfalse;
+	}
+	const float effect_time = cg_matrixEffect.effectTime;
+	const int flags = cg_matrixEffect.flags;
+	const float elapsed = flags & MEF_MULTI_SPIN ? fmodf(total, effect_time) : total; // (as SP: only a multi spin starts over)
+
+	if (flags & MEF_LOOK_AT_ENEMY && cg_matrixEffect.enemy >= 0 && cg_matrixEffect.enemy < ENTITYNUM_WORLD
+		&& cg_matrixEffect.focus >= 0 && cg_matrixEffect.focus < ENTITYNUM_WORLD)
+	{
+		vec3_t to_enemy, to_enemy_angles;
+		const float half = effect_time / 2.0f;
+		float x = 1.0f;
+
+		VectorSubtract(cg_entities[cg_matrixEffect.focus].lerpOrigin, cg_entities[cg_matrixEffect.enemy].lerpOrigin,
+			to_enemy);
+		vectoangles(to_enemy, to_enemy_angles);
+		cam->ang = qtrue;
+		cam->angle = AngleNormalize180(to_enemy_angles[YAW] - cg_entities[cg_matrixEffect.focus].lerpAngles[YAW] + 145.0f);
+		if (elapsed > half)
+		{
+			x -= (elapsed - half) / half;
+		}
+		cam->angle *= x;
+	}
+	if (cg_matrixEffect.kind != MATRIX_KIND_MATRIX)
+	{
+		return qtrue; // a stasis effect: no spin, dip or pull back
+	}
+	if (!(flags & MEF_NO_SPIN))
+	{
+		cam->ang = qtrue;
+		cam->angle = 360.0f * elapsed / effect_time;
+		if (flags & MEF_REVERSE_SPIN)
+		{
+			cam->angle *= -1.0f;
+		}
+	}
+	if (!(flags & MEF_NO_VERTBOB))
+	{
+		cam->pof = qtrue;
+		cam->pitch = cg_thirdPersonPitchOffset.value;
+		if (elapsed < effect_time * 0.33f)
+		{
+			cam->pitch -= 30.0f * elapsed / (effect_time * 0.33f);
+		}
+		else if (elapsed > effect_time * 0.66f)
+		{
+			cam->pitch -= 30.0f * (effect_time - elapsed) / (effect_time * 0.33f);
+		}
+		else
+		{
+			cam->pitch -= 30.0f;
+		}
+	}
+	if (!(flags & MEF_NO_RANGEVAR))
+	{
+		cam->rng = qtrue;
+		cam->range = cg_thirdPersonRange.value;
+		if (elapsed < effect_time * 0.33f)
+		{
+			cam->range += 80.0f * elapsed / (effect_time * 0.33f);
+		}
+		else if (elapsed > effect_time * 0.66f)
+		{
+			cam->range += 80.0f * (effect_time - elapsed) / (effect_time * 0.33f);
+		}
+		else
+		{
+			cam->range += 80.0f;
+		}
+	}
+	return qtrue;
+}
+
 /*
 ===============
 CG_CalcTargetThirdPersonViewLocation
@@ -1175,6 +1302,14 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 	{
 		thirdPersonRange = CG_GraspBlendValue(CG_SaberLockBlendValue(CG_AimBlendValue(thirdPersonRange, AIM_CAMERA_RANGE),
 			SABERLOCK_CAMERA_RANGE), GRASP_CAMERA_RANGE);
+	}
+
+	{
+		cgMatrixCam_t matrix_cam;
+		if (CG_MatrixCamera(&matrix_cam) && matrix_cam.rng)
+		{
+			thirdPersonRange = matrix_cam.range; // (2026-12-16) SP's slow motion pulls the camera back
+		}
 	}
 
 	VectorMA(cameraIdealTarget, -thirdPersonRange, camerafwd, cameraIdealLoc);
@@ -1513,7 +1648,13 @@ static void CG_OffsetThirdPersonView(void)
 	}
 	else if (cg.predictedPlayerState.stats[STAT_HEALTH] <= 0)
 	{
+		cgMatrixCam_t matrix_cam;
 		cameraFocusAngles[YAW] = cg.snap->ps.stats[STAT_DEAD_YAW];
+		if (CG_MatrixCamera(&matrix_cam))
+		{
+			// (2026-12-16) SP: in slow motion the camera circles the dead player
+			cameraFocusAngles[YAW] += matrix_cam.ang ? matrix_cam.angle : cg_thirdPersonAngle.value;
+		}
 	}
 	// Saber lock / aiming cinematic camera (also while it blends in or out)
 	else if (CG_CameraBlending())
@@ -1529,10 +1670,12 @@ static void CG_OffsetThirdPersonView(void)
 	else
 	{
 		// Add in the third Person Angle.
-		cameraFocusAngles[YAW] += cg_thirdPersonAngle.value;
+		cgMatrixCam_t matrix_cam; // (2026-12-16) SP's slow motion turns and dips the camera
+		CG_MatrixCamera(&matrix_cam);
+		cameraFocusAngles[YAW] += matrix_cam.ang ? matrix_cam.angle : cg_thirdPersonAngle.value;
 		CG_MeditateCameraOrbit(&cameraFocusAngles[YAW], &cameraFocusAngles[PITCH]);
 		{
-			float pitchOffset = cg_thirdPersonPitchOffset.value;
+			float pitchOffset = matrix_cam.pof ? matrix_cam.pitch : cg_thirdPersonPitchOffset.value;
 			if (cg.snap && cg.snap->ps.m_iVehicleNum)
 			{
 				const centity_t* veh = &cg_entities[cg.snap->ps.m_iVehicleNum];

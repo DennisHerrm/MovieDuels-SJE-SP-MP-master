@@ -543,6 +543,13 @@ void CL_SystemInfoChanged(void)
 
 			gameSet = qtrue;
 		}
+		// (2026-12-16) this game runs the server itself: the timescale is the server's own already. A late copy of the
+		// system info (the server's slow motion changes it every few frames: g_combat.c G_RunMatrixEffect) would set an
+		// old value back - and the server would send that on again
+		if (com_sv_running && com_sv_running->integer && !Q_stricmp(key, "timescale"))
+		{
+			continue;
+		}
 		Cvar_Server_Set(key, value);
 	}
 	// (2026-12-11) a server without sv_outcast (an older program): its maps are taken for Jedi Academy's (FS_OutcastData)

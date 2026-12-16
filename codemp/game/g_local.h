@@ -1954,6 +1954,15 @@ extern vmCvar_t g_ff_objectives;
 extern qboolean gDoSlowMoDuel;
 extern int gSlowMoDuelTime;
 
+// (2026-12-16) SP's slow motion (g_combat.c); SP's default arguments: me_flags 0, length 1000, time_scale 0, spin_time 0
+void G_StartMatrixEffect(const gentity_t* ent, int me_flags, int length, float time_scale, int spin_time);
+void G_StartStasisEffect_FORCE_LEVEL_1(const gentity_t* ent, int me_flags, int length, float time_scale, int spin_time);
+void G_StartStasisEffect_FORCE_LEVEL_2(const gentity_t* ent, int me_flags, int length, float time_scale, int spin_time);
+void G_RunMatrixEffect(void);
+void G_StopMatrixEffect(void);
+void G_ResetMatrixEffect(void);
+qboolean G_SlowMoPlayer(const gentity_t* ent);
+
 void G_PowerDuelCount(int* loners, int* doubles, qboolean countSpec);
 
 void FindIntermissionPoint(void);
