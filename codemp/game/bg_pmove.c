@@ -25948,6 +25948,19 @@ static void PM_CheckInVehicleSaberAttackAnim(void)
 			pm->ps->weaponTime = pm->ps->torsoTimer;
 		}
 	}
+	else if (pm->ps->saberMove == LS_SWOOP_ATTACK_RIGHT || pm->ps->saberMove == LS_SWOOP_ATTACK_LEFT
+		|| pm->ps->saberMove == LS_TAUNTAUN_ATTACK_RIGHT || pm->ps->saberMove == LS_TAUNTAUN_ATTACK_LEFT)
+	{
+		// (2026-12-16) the torso has left the vehicle attack anim (the animal's rider anims put it back to its riding
+		// idle when the attack ended, before the torsoTimer check above saw it run out): the attack is over. It stayed
+		// the saber move until he got off, and PM_Weapon's "don't allow switching out mid-attack" kept the saber in his
+		// hand. (No anim here: the riding idle stays.)
+		pm->ps->saberMove = LS_READY;
+		if (pm->ps->weaponstate == WEAPON_FIRING)
+		{
+			pm->ps->weaponstate = WEAPON_IDLE;
+		}
+	}
 	pm->ps->saberBlocking = saberMoveData[pm->ps->saberMove].blocking;
 }
 
