@@ -3203,6 +3203,14 @@ void NPC_Use(gentity_t* self, gentity_t* other, gentity_t* activator)
 		return;
 	}
 
+	if (level.gametype == GT_SINGLE_PLAYER && self->client->NPC_class == CLASS_JAN
+		&& !Q_stricmp(level.mapname, "kejim_post") && level.time - level.startTime < 30000
+		&& activator && activator->client && activator->s.number < MAX_CLIENTS)
+	{// we dont want to be able to touch jan here at the start if skipping the cut scene
+		// because jan needs to walk to her spot and not be interrupted by the player
+		return;
+	}
+
 	SaveNPCGlobals();
 	SetNPCGlobals(self);
 
