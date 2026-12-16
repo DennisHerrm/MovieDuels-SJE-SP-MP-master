@@ -340,6 +340,7 @@ cvar_t* com_outcast;
 static qboolean gbAllowScreenDissolve = qtrue;
 extern qboolean RE_InitDissolve(const qboolean bForceCircularExtroWipe);
 extern qboolean RE_ProcessDissolve(void);
+extern void R_ShutdownDissolve(void);
 #endif // REND2_SP
 
 // STUBS, REPLACEME
@@ -2431,6 +2432,9 @@ void RE_Shutdown(qboolean destroyWindow, qboolean restarting)
 	{
 		R_ShutDownQueries();
 		FBO_Shutdown();
+#ifdef REND2_SP
+		R_ShutdownDissolve(); // its images go with the ones below (2026-12-16, see tr_draw.cpp)
+#endif
 		R_DeleteTextures();
 		R_DestroyGPUBuffers();
 
