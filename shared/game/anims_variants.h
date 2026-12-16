@@ -5256,3 +5256,6 @@ ANIM_VARIANT(BOTH_A4_SPECIAL_ANI)
 // Kick" (his Tavion-style one: MP's LS_A4_SPECIAL; single player plays it by PM_ApplySaberAnimOverride)
 ANIM_VARIANT(BOTH_A1_SPECIAL_OBI3)
 ANIM_VARIANT(BOTH_A4_SPECIAL_OBI3)
+// _humanoid_ani (2026-12-15): Anakin's own spin transition (fast style) plays between two left-to-right swings now;
+// between two right-to-left swings BOTH_T1__L__R_ANI is the original transition again (the Master's recipe)
+ANIM_VARIANT(BOTH_T1__R__L_ANI)
