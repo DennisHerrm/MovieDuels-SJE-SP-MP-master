@@ -9786,6 +9786,13 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		}
 	}
 
+	// (2026-12-16) as SP: a saber does a tenth of its damage to a hazard trooper's armour
+	if (targ && targ->client && targ->client->NPC_class == CLASS_HAZARD_TROOPER && mod == MOD_SABER && damage > 0
+		&& !(dflags & DAMAGE_NO_PROTECTION))
+	{
+		damage /= 10;
+	}
+
 	if (targ && targ->client && targ->client->ps.duelInProgress)
 	{
 		if (attacker && attacker->client && attacker->s.number != targ->client->ps.duelIndex)

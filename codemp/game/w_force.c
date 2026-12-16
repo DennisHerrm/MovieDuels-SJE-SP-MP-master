@@ -6612,6 +6612,70 @@ typedef enum
 	NPC_THROW_KNOCKDOWN //knock it down
 } npcThrowReaction_t;
 
+// (2026-12-16) SP's WP_ForceThrowHazardTrooper: a living hazard trooper isn't thrown by push or pull. Level 1: he
+// notices you; level 2: he stops for 1.5-2.5 s and says so; level 3: he staggers too (a few steps back, or forward).
+static void WP_ForceThrowHazardTrooper(gentity_t* self, gentity_t* trooper, const qboolean pull)
+{
+	if (!self || !self->client || !trooper || !trooper->client)
+	{
+		return;
+	}
+	const int level_used = self->client->ps.fd.forcePowerLevel[pull ? FP_PULL : FP_PUSH];
+
+	//all levels: see effect on them, they notice us
+	trooper->client->pushEffectTime = level.time + 600;
+
+	if (level_used > FORCE_LEVEL_1)
+	{
+		//level 2: they stop for a couple seconds and make a sound
+		trooper->painDebounceTime = level.time + Q_irand(1500, 2500);
+		G_AddVoiceEvent(trooper, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(1000, 3000));
+		if (trooper->NPC)
+		{
+			NPC_Pain(trooper, self, 0);
+		}
+
+		if (level_used > FORCE_LEVEL_2)
+		{
+			//level 3: they actually play a pushed anim and stumble a bit
+			vec3_t haz_angles = { 0, trooper->r.currentAngles[YAW], 0 };
+			int anim;
+			if (InFront(self->r.currentOrigin, trooper->r.currentOrigin, haz_angles, 0.0f))
+			{
+				//I'm in front of him
+				anim = pull ? BOTH_PAIN4 : BOTH_PAIN1;
+			}
+			else
+			{
+				//I'm behind him
+				anim = pull ? BOTH_PAIN1 : BOTH_PAIN4;
+			}
+			//BOTH_PAIN1: a couple of steps back; BOTH_PAIN4: a stumble forward
+			AngleVectors(haz_angles, trooper->client->ps.velocity, NULL, NULL);
+			VectorScale(trooper->client->ps.velocity, anim == BOTH_PAIN1 ? -40.0f : 80.0f, trooper->client->ps.velocity);
+			trooper->client->ps.pm_flags |= PMF_TIME_NOFRICTION;
+			NPC_SetAnim(trooper, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			trooper->painDebounceTime += trooper->client->ps.torsoTimer;
+			trooper->client->ps.pm_time = trooper->client->ps.torsoTimer;
+		}
+		if (trooper->NPC && trooper->NPC->shotTime < trooper->painDebounceTime)
+		{
+			trooper->NPC->shotTime = trooper->painDebounceTime;
+		}
+		trooper->client->ps.weaponTime = trooper->painDebounceTime - level.time;
+	}
+	else if (trooper->NPC
+		&& !trooper->enemy //not mad at anyone
+		&& trooper->client->playerTeam != self->client->playerTeam //not on our team
+		&& !(trooper->NPC->aiFlags2 & NPCAI2_LOCKEDENEMY) //not locked on an enemy
+		&& !(trooper->NPC->scriptFlags & SCF_IGNORE_ENEMIES) //not ignoring enemies
+		&& !(self->flags & FL_NOTARGET)) //I'm not in notarget
+	{
+		//level 1: no pain reaction, but they should still notice
+		G_SetEnemy(trooper, self);
+	}
+}
+
 static npcThrowReaction_t WP_NPCForceThrowReaction(gentity_t* target, gentity_t* self, const qboolean pull)
 {
 	if (target->s.number < MAX_CLIENTS || !target->NPC || !target->client)
@@ -6847,8 +6911,13 @@ static void WP_NPCForceThrowShove(gentity_t* self, gentity_t* target, const qboo
 	}
 
 	// his absorb takes some of it
-	const int mod_power_level = wp_absorb_conversion(target, target->client->ps.fd.forcePowerLevel[FP_ABSORB],
+	int mod_power_level = wp_absorb_conversion(target, target->client->ps.fd.forcePowerLevel[FP_ABSORB],
 		power_use, power_level, forcePowerNeeded[power_level][power_use]);
+	if (target->client->NPC_class == CLASS_ASSASSIN_DROID || target->client->NPC_class == CLASS_HAZARD_TROOPER
+		|| target->client->NPC_class == CLASS_DROIDEKA)
+	{
+		mod_power_level = 0; // divides throw by 10 (as SP, 2026-12-16)
+	}
 	if (mod_power_level != -1)
 	{
 		if (!mod_power_level)
@@ -8015,6 +8084,13 @@ void ForceThrow(gentity_t* self, qboolean pull)
 				qboolean was_wall_grabbing = qfalse;
 				qboolean can_pull_weapon = qtrue;
 				float dir_len = 0;
+
+				if (push_target[x]->client->NPC_class == CLASS_HAZARD_TROOPER && push_target[x]->health > 0)
+				{
+					//living hazard troopers resist push/pull (as SP, 2026-12-16)
+					WP_ForceThrowHazardTrooper(self, push_target[x], pull);
+					continue;
+				}
 
 				if (push_target[x]->client->ps.pm_flags & PMF_STUCK_TO_WALL)
 				{
