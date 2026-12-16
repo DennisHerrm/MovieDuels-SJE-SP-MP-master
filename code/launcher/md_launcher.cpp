@@ -265,6 +265,7 @@ namespace
 		int score_limit = -1;
 		int friendly_fire = -1;      // -1 preset, 0 off, 1 on
 		bool allow_npc = true;       // Missions: g_allowNPC 1 every NPC of the level, 0 only the NPCs the mission needs
+		bool story_gear_auto = false; // Missions: automatically use story gear on Jedi Outcast maps
 	};
 
 	// the optional add-ons SETTINGS lists under ADDONS: installed when all their files are there
@@ -6924,6 +6925,7 @@ namespace
 		o.score_limit = static_cast<int>(GetPrivateProfileIntW(L"Server", L"ScoreLimit", -1, ini.c_str()));
 		o.friendly_fire = (std::max)(-1, (std::min)(1, static_cast<int>(GetPrivateProfileIntW(L"Server", L"FriendlyFire", -1, ini.c_str()))));
 		o.allow_npc = GetPrivateProfileIntW(L"Server", L"AllowNPC", 1, ini.c_str()) != 0;
+		o.story_gear_auto = GetPrivateProfileIntW(L"Server", L"StoryGearAuto", 0, ini.c_str()) != 0;
 		for (int field = 0; field < kFieldCount; field++)
 		{
 			std::wstring& s = ServerText(field);
@@ -6952,6 +6954,7 @@ namespace
 		WritePrivateProfileStringW(L"Server", L"ScoreLimit", std::to_wstring(o.score_limit).c_str(), ini.c_str());
 		WritePrivateProfileStringW(L"Server", L"FriendlyFire", std::to_wstring(o.friendly_fire).c_str(), ini.c_str());
 		WritePrivateProfileStringW(L"Server", L"AllowNPC", o.allow_npc ? L"1" : L"0", ini.c_str());
+		WritePrivateProfileStringW(L"Server", L"StoryGearAuto", o.story_gear_auto ? L"1" : L"0", ini.c_str());
 	}
 
 	// a cfg value: UTF-8, between quotes (the characters that would break it never get in: ServerTextChar)
@@ -7019,6 +7022,7 @@ namespace
 			cfg += "seta g_missionBots 0\n";  // (nor bots filling the squad)
 			cfg += "seta g_missionMaxPlayers " + std::to_string(ServerMaxPlayers()) + "\n"; // the squad: the players
 			cfg += "seta g_allowNPC " + std::string(o.allow_npc ? "1" : "0") + "\n";
+			cfg += "seta g_missionStoryGearAuto " + std::string(o.story_gear_auto ? "1" : "0") + "\n";
 			cfg += "seta g_missionCutscenes 0\n"; // an online / dedicated mission: no cutscenes,
 			cfg += "seta g_missionSkipIntro 1\n"; // and the map intros skipped
 		}
@@ -7294,6 +7298,13 @@ namespace
 			[]() { int& v = g_launcher.server.time_limit; v = StepIn(kServerTimes, sizeof(kServerTimes) / sizeof(int), v, 1); },
 			L"Preset: what the game type's preset sets");
 		y += row;
+		if (ServerIsMissions())
+		{
+			SettingRow(g, rx, y, cw, row, L"Story gear", L"Automatically use story gear on Jedi Outcast missions", true);
+			Switch(g, rx + cw, y + row / 2.0f, L"Off", L"On", o.story_gear_auto, L"srvstorygear",
+				[](const bool b) { g_launcher.server.story_gear_auto = b; });
+		}
+		else
 		{
 			const std::wstring score = type.score;
 			const wchar_t* title = score == L"capturelimit" ? L"Capture limit" : score == L"duel_fraglimit" ? L"Duel rounds" : L"Score limit";
