@@ -1384,6 +1384,7 @@ static void WP_SaberGuardBreakMoment(gentity_t* breaker, gentity_t* victim)
 {
 	if (WP_SaberIsPlayer(breaker))
 	{
+		G_StartStasisEffect_FORCE_LEVEL_1(breaker, MEF_NO_SPIN, 200, 0.3f, 0); // the climax of the duel, as SP (2026-12-16)
 		CGCam_BlockShakeMP(breaker->s.origin, breaker, 0.6f, 250);
 	}
 	else if (WP_SaberIsPlayer(victim))
@@ -2073,6 +2074,10 @@ qboolean sab_beh_block_vs_attack(
 
 					if (!(blocker->r.svFlags & SVF_BOT))
 					{
+						if (d_slowmoaction.integer && WP_SaberIsPlayer(blocker))
+						{
+							G_StartStasisEffect_FORCE_LEVEL_1(blocker, MEF_NO_SPIN, 200, 0.3f, 0); // the perfect block, as SP (2026-12-16)
+						}
 						CGCam_BlockShakeMP(blocker->s.origin, blocker, 0.45f, 100);
 					}
 
@@ -2348,6 +2353,10 @@ qboolean sab_beh_block_vs_attack(
 		{
 			if (!(blocker->r.svFlags & SVF_BOT))
 			{
+				if (d_slowmoaction.integer && WP_SaberIsPlayer(blocker))
+				{
+					G_StartStasisEffect_FORCE_LEVEL_1(blocker, MEF_NO_SPIN, 200, 0.3f, 0); // the perfect block, as SP (2026-12-16)
+				}
 				CGCam_BlockShakeMP(blocker->s.origin, blocker, 0.45f, 100);
 			}
 
@@ -2607,6 +2616,8 @@ void WP_SaberWearHiltTrace(gentity_t* victim, const gentity_t* attacker)
 	WP_SaberWearAdd(victim, attacker, attacker->client->saber[0].type == SABER_SITH_SWORD ? 40.0f : 20.0f, qtrue);
 }
 
+extern int NPC_SaberConfigIndex(const gentity_t* npc, int saberNum); // (2026-12-16) NPC_stats.c: name + colours
+
 // swap the staff for its broken pieces: brokenSaber1 in the right hand, brokenSaber2 in the left, dual style
 static qboolean WP_SaberWearSwap(gentity_t* ent)
 {
@@ -2634,13 +2645,17 @@ static qboolean WP_SaberWearSwap(gentity_t* ent)
 	{
 		WP_SetSaber(ent->s.number, client->saber, 0, piece1);
 		WP_SetSaber(ent->s.number, client->saber, 1, piece2);
-		ent->s.npcSaber1 = G_model_index(va("@%s", piece1));
-		ent->s.npcSaber2 = client->saber[1].model[0] ? G_model_index(va("@%s", piece2)) : 0;
 	}
 	for (int i = 0; i < MAX_BLADES; i++)
 	{
 		client->saber[0].blade[i].color = color1;
 		client->saber[1].blade[i].color = color2;
+	}
+	if (ent->s.number >= MAX_CLIENTS)
+	{
+		// (2026-12-16) the pieces with the staff's colours for the cgame (NPC_stats.c NPC_SaberConfigIndex)
+		ent->s.npcSaber1 = NPC_SaberConfigIndex(ent, 0);
+		ent->s.npcSaber2 = client->saber[1].model[0] ? NPC_SaberConfigIndex(ent, 1) : 0;
 	}
 	G_SaberModelSetupAll(ent);
 

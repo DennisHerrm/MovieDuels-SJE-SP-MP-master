@@ -1965,6 +1965,7 @@ void G_ShutdownGame(const int restart)
 
 	G_CleanAllFakeClients(); //get rid of dynamically allocated fake client structs.
 	G_ThingsShutdown(); // (the brushes of the map's crates that were taken out come back: g_things.c)
+	G_ResetMatrixEffect(); // (2026-12-16) never leave the server in SP's slow motion
 	MDP_Stop(); // (the things' physics world: shared/game/md_physics.cpp)
 
 	G_Pazaak_Shutdown();
@@ -4782,6 +4783,8 @@ void G_RunFrame(const int levelTime)
 		}
 		g_ffaRespawnTimerCheck = level.time + Q_irand(5000, 15000);
 	}
+
+	G_RunMatrixEffect(); // (2026-12-16) SP's slow motion (g_combat.c)
 
 	if (gDoSlowMoDuel)
 	{

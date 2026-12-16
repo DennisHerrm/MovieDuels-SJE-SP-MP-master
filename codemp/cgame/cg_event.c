@@ -2378,6 +2378,14 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				qfalse);
 		}
 		break;
+	case EV_MATRIX_EFFECT:
+		DEBUGNAME("EV_MATRIX_EFFECT");
+		{
+			extern void CG_MatrixEffectEvent(const entityState_t* es); // cg_view.c (2026-12-16)
+			CG_MatrixEffectEvent(es);
+		}
+		break;
+
 	case EV_STASIS:
 		DEBUGNAME("EV_STASIS");
 		{

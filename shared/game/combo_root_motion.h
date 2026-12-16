@@ -3,12 +3,13 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
-// Also the user's own in-place katas (BOTH_A1_SPECIAL_OBI3, BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A4_SPECIAL_OBI3, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
+// Also the user's own in-place katas (BOTH_A1_SPECIAL_OBI, BOTH_A1_SPECIAL_OBI3, BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A4_SPECIAL_OBI3, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
 // made in place, so their travel is made: Anakin's old yellow kata (A4_ANI) forward during its two turns
 // (kata_vorwaerts_eigen.py), Starkiller's staff kata as far as its planted feet slide back, with its strikes
 // (kata_vorwaerts_galen.py), and his dual kata (A6_SABERPROTECT_GALEN) as far as its planted feet slide back.
 // Anakin's new yellow special (A2_ANI, RotS) has the RotS source's root travel, and so have Obi-Wan EP3's RotS
-// specials A1_OBI3 (his fast one) and A4_OBI3 (his Tavion-style one, 2026-12-15).
+// specials A1_OBI3 (his fast one) and A4_OBI3 (his Tavion-style one, 2026-12-15), and young Obi-Wan's RotS
+// special A1_OBI (his fast one, "Rapid Slash Combo", 2026-12-16).
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -411,6 +412,24 @@ static const float comboRM_side_BOTH_A3_SPECIAL_REY[172] = {
 	-3.72f, -3.84f, -3.98f, -4.14f, -4.31f, -4.47f, -4.62f, -4.77f, -4.87f, -4.95f, -5.03f, -5.12f,
 	-5.21f, -5.28f, -5.33f, -5.34f,
 };
+static const float comboRM_fwd_BOTH_A1_SPECIAL_OBI[81] = {
+	0.00f, 0.21f, 0.73f, 1.41f, 2.09f, 2.62f, 2.83f, 6.79f, 13.23f, 21.99f, 30.68f, 38.14f,
+	44.96f, 51.14f, 57.47f, 64.07f, 71.29f, 76.19f, 77.64f, 82.96f, 88.85f, 96.97f, 105.89f, 114.32f,
+	122.74f, 130.77f, 137.91f, 143.56f, 148.55f, 153.60f, 164.39f, 169.52f, 173.92f, 179.17f, 185.64f, 194.95f,
+	204.05f, 211.14f, 216.98f, 221.66f, 225.66f, 229.73f, 234.10f, 240.42f, 249.04f, 256.58f, 261.67f, 266.51f,
+	271.13f, 275.30f, 278.99f, 283.23f, 288.82f, 295.58f, 302.80f, 309.96f, 317.24f, 324.51f, 331.69f, 336.70f,
+	338.76f, 341.17f, 344.77f, 348.21f, 350.27f, 351.05f, 351.46f, 351.73f, 351.95f, 352.04f, 351.97f, 351.79f,
+	351.51f, 351.18f, 350.80f, 350.42f, 350.04f, 349.70f, 349.43f, 349.25f, 349.18f,
+};
+static const float comboRM_side_BOTH_A1_SPECIAL_OBI[81] = {
+	0.00f, -0.01f, -0.04f, -0.09f, -0.13f, -0.16f, -0.17f, -0.17f, -0.27f, -0.45f, -0.25f, 0.61f,
+	1.64f, 2.72f, 3.65f, 4.27f, 3.97f, 3.14f, 2.50f, 1.58f, 0.74f, 0.17f, 0.12f, 0.23f,
+	0.68f, 1.36f, 1.79f, 1.37f, 0.48f, -0.51f, -1.33f, -1.42f, -1.35f, -1.34f, -1.51f, -1.79f,
+	-1.92f, -1.89f, -1.68f, -1.37f, -1.01f, -0.67f, -0.32f, 0.11f, 0.57f, 0.83f, 0.90f, 0.96f,
+	1.01f, 1.04f, 1.04f, 1.04f, 1.01f, 0.98f, 0.94f, 0.90f, 0.87f, 0.84f, 0.82f, 0.82f,
+	0.82f, 0.82f, 0.82f, 0.82f, 0.81f, 0.79f, 0.77f, 0.74f, 0.72f, 0.70f, 0.70f, 0.71f,
+	0.73f, 0.75f, 0.77f, 0.79f, 0.81f, 0.83f, 0.85f, 0.86f, 0.86f,
+};
 static const float comboRM_fwd_BOTH_A1_SPECIAL_OBI3[94] = {
 	0.00f, 0.04f, 0.14f, 0.28f, 0.41f, 0.52f, 0.56f, 3.58f, 7.66f, 12.03f, 17.25f, 21.99f,
 	24.80f, 27.48f, 30.04f, 33.04f, 36.62f, 40.01f, 43.38f, 45.71f, 51.83f, 58.57f, 65.58f, 72.15f,
@@ -575,6 +594,7 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_OBI3, 271, comboRM_fwd_BOTH_A3_SPECIAL_OBI3, comboRM_side_BOTH_A3_SPECIAL_OBI3 },
 	{ BOTH_A3_SPECIAL_REN, 219, comboRM_fwd_BOTH_A3_SPECIAL_REN, comboRM_side_BOTH_A3_SPECIAL_REN },
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
+	{ BOTH_A1_SPECIAL_OBI, 81, comboRM_fwd_BOTH_A1_SPECIAL_OBI, comboRM_side_BOTH_A1_SPECIAL_OBI },
 	{ BOTH_A1_SPECIAL_OBI3, 94, comboRM_fwd_BOTH_A1_SPECIAL_OBI3, comboRM_side_BOTH_A1_SPECIAL_OBI3 },
 	{ BOTH_A2_SPECIAL_ANI, 131, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
 	{ BOTH_A4_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A4_SPECIAL_ANI, comboRM_side_BOTH_A4_SPECIAL_ANI },

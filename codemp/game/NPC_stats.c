@@ -844,6 +844,47 @@ static void NPC_BuildRandom()
 #define TURN_OFF			0x00000100
 extern void SetupGameGhoul2Model(gentity_t* ent, char* modelname, char* skinName);
 
+// (2026-12-16) An NPC saber's configstring for the cgame: "@name|c0,c1,..." - its blade colours (hex, one per blade),
+// as SP draws them: from its NPC file's saberColor lines, a script or its saber file, a random one chosen once (here).
+// MP's cgame loaded the saber by name only and drew the file's colour, or a random one of its own. The model
+// configstrings are shared with the models (MAX_MODELS): with fewer than 32 of them free, "@name" as before.
+int NPC_SaberConfigIndex(const gentity_t* npc, const int saberNum)
+{
+	char cs[MAX_STRING_CHARS];
+	int used = 0;
+
+	if (!npc || !npc->client || saberNum < 0 || saberNum >= MAX_SABERS)
+	{
+		return 0;
+	}
+	const saberInfo_t* saber = &npc->client->saber[saberNum];
+	if (!saber->model[0] || !saber->name[0])
+	{
+		return 0;
+	}
+	const int blades = saber->numBlades > 0 && saber->numBlades <= MAX_BLADES ? saber->numBlades : 1;
+	Com_sprintf(cs, sizeof cs, "@%s|", saber->name);
+	for (int n = 0; n < blades; n++)
+	{
+		Q_strcat(cs, sizeof cs, va(n ? ",%x" : "%x", (unsigned int)saber->blade[n].color));
+	}
+	for (int i = 1; i < MAX_MODELS; i++)
+	{
+		char s[MAX_STRING_CHARS];
+		trap->GetConfigstring(CS_MODELS + i, s, sizeof s);
+		if (!s[0])
+		{
+			break;
+		}
+		if (!strcmp(s, cs))
+		{
+			return i;
+		}
+		used = i;
+	}
+	return used < MAX_MODELS - 32 ? G_model_index(cs) : G_model_index(va("@%s", saber->name));
+}
+
 qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 {
 	const char* value = NULL;
@@ -3457,11 +3498,28 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				continue;
 			}
 
-			// Keys of systems only SP has (factions, gun bash, KOTOR weapons, beskar ...): SP's .npc files, which a
+			// (2026-12-16) beskar armour, a pistol in each hand, force powers only: as SP (NPC_spawn.c
+			// NPC_SetMiscDefaultData uses them). SP sets them for any value after the key.
+			if (!Q_stricmp(token, "beskar") || !Q_stricmp(token, "dualPistols") || !Q_stricmp(token, "forceUser"))
+			{
+				const int flag = !Q_stricmp(token, "beskar") ? NPCAI2_BESKAR
+					: !Q_stricmp(token, "dualPistols") ? NPCAI2_DUAL_PISTOLS : NPCAI2_FORCE_USER;
+				if (COM_ParseInt(&p, &n))
+				{
+					SkipRestOfLine(&p);
+					continue;
+				}
+				if (npc->NPC)
+				{
+					npc->NPC->aiFlags2 |= flag;
+				}
+				continue;
+			}
+
+			// Keys of systems only SP has (factions, gun bash, KOTOR weapons ...): SP's .npc files, which a
 			// mission reads, carry them on most types. MP has nothing to set for them.
 			if (!Q_stricmp(token, "friendlyfaction") || !Q_stricmp(token, "enemyfaction")
-				|| !Q_stricmp(token, "gunBash") || !Q_stricmp(token, "kotorWeapons") || !Q_stricmp(token, "beskar")
-				|| !Q_stricmp(token, "dualPistols") || !Q_stricmp(token, "forceUser") || !Q_stricmp(token, "noKnockback")
+				|| !Q_stricmp(token, "gunBash") || !Q_stricmp(token, "kotorWeapons") || !Q_stricmp(token, "noKnockback")
 				|| !Q_stricmp(token, "blockPointsMax") || !Q_stricmp(token, "blockPointRegenAmount"))
 			{
 				SkipRestOfLine(&p);
@@ -3542,6 +3600,15 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 			WP_SaberParseParms(DEFAULT_SABER, &npc->client->saber[0]);
 		}
 
+		// (2026-12-16) with the colours its NPC file (or its saber file) gave the blades, as SP draws them
+		if (npc->client->saber[0].model[0])
+		{
+			npcSaber1 = NPC_SaberConfigIndex(npc, 0);
+		}
+		if (npcSaber2 && npc->client->saber[1].model[0])
+		{
+			npcSaber2 = NPC_SaberConfigIndex(npc, 1);
+		}
 		npc->s.npcSaber1 = npcSaber1;
 		npc->s.npcSaber2 = npcSaber2;
 

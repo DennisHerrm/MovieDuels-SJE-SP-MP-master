@@ -9317,6 +9317,8 @@ extern qboolean INV_SecurityKeyGive(const gentity_t* target, const char* keyname
 extern void INV_SecurityKeyTake(const char* keyname);
 extern void Precashe_Key(void);
 
+extern int NPC_SaberConfigIndex(const gentity_t* npc, int saberNum); // (2026-12-16) NPC_stats.c: name + colours
+
 // an NPC's saber from a script (SET_SABER1 / SET_SABER2, as SP's WP_SetSaber): the cgame reads it from npcSaber1 / 2
 static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saberName)
 {
@@ -9329,9 +9331,9 @@ static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saber
 	WP_SetSaber(ent->s.number, client->saber, saberNum, saberName);
 	if (client->saber[0].model[0])
 	{
-		ent->s.npcSaber1 = G_model_index(va("@%s", client->saber[0].name));
+		ent->s.npcSaber1 = NPC_SaberConfigIndex(ent, 0);
 	}
-	ent->s.npcSaber2 = client->saber[1].model[0] ? G_model_index(va("@%s", client->saber[1].name)) : 0;
+	ent->s.npcSaber2 = client->saber[1].model[0] ? NPC_SaberConfigIndex(ent, 1) : 0;
 	G_SaberModelSetupAll(ent);
 
 	// the style goes with the sabers (two: dual, a staff: staff, back to a single one: no dual / staff), as SP
@@ -9343,7 +9345,7 @@ static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saber
 }
 
 // SET_SABERn_COLORm on an NPC: colour 1 is the whole saber's, colour 2 its second blade's (as the NPC files' saberColor /
-// saberColor2). (The cgame keeps the colours it read from the NPC's file: this is the server's side.)
+// saberColor2). The saber's configstring carries the colours to the cgame (NPC_SaberConfigIndex, 2026-12-16).
 static void Q3_SetNPCSaberColor(gentity_t* ent, const int saberNum, const int second, const char* colorName)
 {
 	if (!ent->client || ent->s.number < MAX_CLIENTS || !colorName || !colorName[0])
@@ -9354,6 +9356,17 @@ static void Q3_SetNPCSaberColor(gentity_t* ent, const int saberNum, const int se
 	for (int i = second ? 1 : 0; i < (second ? 2 : MAX_BLADES); i++)
 	{
 		ent->client->saber[saberNum].blade[i].color = color;
+	}
+	if (ent->client->saber[saberNum].model[0])
+	{
+		if (saberNum)
+		{
+			ent->s.npcSaber2 = NPC_SaberConfigIndex(ent, 1);
+		}
+		else
+		{
+			ent->s.npcSaber1 = NPC_SaberConfigIndex(ent, 0);
+		}
 	}
 }
 
