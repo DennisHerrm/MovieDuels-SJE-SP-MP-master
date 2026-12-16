@@ -600,6 +600,31 @@ void S_MP3_CalcVols_f()
 	}
 }
 
+// (2026-12-16) a language pack's file of the same path goes first, for every sound (see S_LanguageFolder in snd_dma.cpp):
+// the name as given, then as .mp3, like the loads below; a .mp3 found sets the name's extension to match
+extern qboolean S_LanguageFileName(const char* file_name, char* language_name, int language_name_size);
+static qboolean S_LoadSound_LanguageFile(char* file_name, byte** data, int* size, const int name_length)
+{
+	char language_name[MAX_OSPATH];
+	if (name_length < 4 || !S_LanguageFileName(file_name, language_name, sizeof language_name))
+	{
+		return qfalse;
+	}
+	*size = FS_ReadFile(language_name, reinterpret_cast<void**>(data));
+	if (*data)
+	{
+		return qtrue;
+	}
+	strcpy(&language_name[strlen(language_name) - 3], "mp3");
+	*size = FS_ReadFile(language_name, reinterpret_cast<void**>(data));
+	if (*data)
+	{
+		strcpy(&file_name[name_length - 3], "mp3");
+		return qtrue;
+	}
+	return qfalse;
+}
+
 // adjust filename for foreign languages and WAV/MP3 issues.
 //
 // returns qfalse if failed to load, else fills in *p_data
@@ -607,6 +632,11 @@ void S_MP3_CalcVols_f()
 extern	cvar_t* com_buildScript;
 static qboolean S_LoadSound_FileLoadAndNameAdjuster(char* ps_filename, byte** p_data, int* piSize, const int i_name_strlen)
 {
+	if (S_LoadSound_LanguageFile(ps_filename, p_data, piSize, i_name_strlen))
+	{
+		return qtrue;
+	}
+
 	char* psVoice = strstr(ps_filename, "chars");
 	if (psVoice)
 	{

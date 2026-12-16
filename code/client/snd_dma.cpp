@@ -4276,6 +4276,49 @@ qboolean S_FileExists(const char* ps_filename)
 	return qtrue;
 }
 
+// (2026-12-16) Language packs. With the voice language (s_language) set to another language, a file at the same path
+// under that language's folder - "deutsch/sound/md_acc/line01.mp3", "deutsch/music/md_acc/ACC_ENDING.mp3" - is played
+// instead of the English one. That reaches MD's own voices, mission dialogue, music and interface sounds, which have no
+// "chars" in their paths (sound/chars voices still go on to sound/chr_d etc. after it, as before). Whatever has no such
+// file stays English. Only the menu's languages are known, so the cvar never names a folder of its own.
+const char* S_LanguageFolder()
+{
+	if (!s_language)
+	{
+		return nullptr;
+	}
+	if (!Q_stricmp(s_language->string, "deutsch"))
+	{
+		return "deutsch";
+	}
+	if (!Q_stricmp(s_language->string, "francais"))
+	{
+		return "francais";
+	}
+	if (!Q_stricmp(s_language->string, "espanyol") || !Q_stricmp(s_language->string, "espanol"))
+	{
+		return "espanyol";
+	}
+	if (!Q_stricmp(s_language->string, "czech"))
+	{
+		return "czech";
+	}
+	return nullptr;
+}
+
+// writes the language pack's name for a file into the buffer; qfalse for English, or if it does not fit
+qboolean S_LanguageFileName(const char* file_name, char* language_name, const int language_name_size)
+{
+	const char* folder = S_LanguageFolder();
+	if (!folder || !file_name || !file_name[0]
+		|| strlen(folder) + 1 + strlen(file_name) >= static_cast<size_t>(language_name_size))
+	{
+		return qfalse;
+	}
+	Com_sprintf(language_name, language_name_size, "%s/%s", folder, file_name);
+	return qtrue;
+}
+
 // some stuff for streaming MP3 files from disk (not pleasant, but nothing about MP3 is, other than compression ratios...)
 //
 static void MP3MusicStream_Reset(MusicInfo_t* pMusicInfo)
@@ -4388,6 +4431,15 @@ static qboolean S_StartBackgroundTrack_Actual(MusicInfo_t* pMusicInfo, const qbo
 	if (!intro[0])
 	{
 		return qfalse;
+	}
+
+	// (2026-12-16) the language pack's version of this music, if it has one (see S_LanguageFolder)
+	{
+		char language_name[MAX_QPATH];
+		if (S_LanguageFileName(name, language_name, sizeof language_name) && S_FileExists(language_name))
+		{
+			Q_strncpyz(name, language_name, sizeof name);
+		}
 	}
 
 	// new bit, if file requested is not same any loaded one (if prev was in-mem), ditch it...
