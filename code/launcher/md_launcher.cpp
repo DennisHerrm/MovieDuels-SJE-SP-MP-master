@@ -6764,6 +6764,7 @@ namespace
 		{ L"taspir2", L"JA - Taspir Part 2" },
 		{ L"kor1", L"JA - Korriban 1" },
 		{ L"kor2", L"JA - Korriban 2" },
+		{ L"demo", L"JO - Alzoc III" },
 		{ L"kejim_post", L"JO - Kejim Post" },
 		{ L"kejim_base", L"JO - Kejim Base" },
 		{ L"artus_mine", L"JO - Artus Mine" },

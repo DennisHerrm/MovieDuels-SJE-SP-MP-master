@@ -1809,7 +1809,7 @@ in MP (md_eitd's ring around the arena, "maularrives"; 11 md_ maps). For the Mis
 (SV_EntityContact), 2026-12-15.
 ==================
 */
-void CM_TransformedBoxContact(trace_t* trace, const vec3_t mins, const vec3_t maxs, const clipHandle_t model,
+void CM_TransformedBoxContact(trace_t * trace, const vec3_t mins, const vec3_t maxs, const clipHandle_t model,
 	const vec3_t origin, const vec3_t angles, const int capsule)
 {
 	cm_boxPositionTest = qtrue;

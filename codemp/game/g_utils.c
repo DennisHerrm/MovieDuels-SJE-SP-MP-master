@@ -1543,7 +1543,7 @@ The origin will be snapped to save net bandwidth, so care
 must be taken if the origin is right on a surface (snap towards start vector first)
 =================
 */
-gentity_t* G_TempEntity(vec3_t origin, const int event)
+gentity_t* G_TempEntity(const vec3_t origin, const int event)
 {
 	vec3_t snapped = { 0 };
 

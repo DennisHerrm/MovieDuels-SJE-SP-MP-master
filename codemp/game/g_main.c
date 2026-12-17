@@ -474,7 +474,7 @@ qboolean G_IsOutcastSPMap(const char* mapname)
 		"yavin_trial", "ns_streets", "ns_hideout", "ns_starpad", "bespin_undercity", "bespin_streets", "bespin_platform",
 		"cairn_bay", "cairn_assembly", "cairn_reactor", "cairn_dock1", "doom_comm", "doom_detention", "doom_shields",
 		"yavin_swamp", "yavin_canyon", "yavin_courtyard", "yavin_final", "dtention", "fuelstat", "gromas", "jabship",
-		"narshada", "robotics", "secbase", "sewers", "talay", "testbase"
+		"narshada", "robotics", "secbase", "sewers", "talay", "testbase", "demo"
 	};
 	int i = 0;
 
@@ -758,6 +758,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		Q_stricmp(sje_mapname, "narshada") == 0 || Q_stricmp(sje_mapname, "robotics") == 0 ||
 		Q_stricmp(sje_mapname, "secbase") == 0 || Q_stricmp(sje_mapname, "sewers") == 0 ||
 		Q_stricmp(sje_mapname, "talay") == 0 || Q_stricmp(sje_mapname, "testbase") == 0 ||
+		Q_stricmp(sje_mapname, "demo") == 0 ||
 		// MD's own missions (2026-12-07): every md_ map is one (MD_Missions_*.pk3, 127 maps, all with only an
 		// info_player_start), their scripts come from scripts/ when there is no MP version (ICARUS_RegisterScript)
 		Q_stricmpn(sje_mapname, "md_", 3) == 0)

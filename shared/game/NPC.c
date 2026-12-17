@@ -1000,10 +1000,6 @@ void NPC_RemoveBody(gentity_t* ent)
 			return;
 		}
 
-		//if (self->client->pers.botclass == BCLASS_GALAKMECH)
-		//{//never disappears
-		//	return;
-		//}
 		if (ent->NPC && ent->NPC->timeOfDeath <= level.time)
 		{
 			ent->NPC->timeOfDeath = level.time + 1000;
@@ -1014,7 +1010,7 @@ void NPC_RemoveBody(gentity_t* ent)
 			{
 				return;
 			}
-			//if ( self->enemy )
+
 			{
 				if (ent->client && ent->client->ps.saberEntityNum > 0 && ent->client->ps.saberEntityNum <
 					ENTITYNUM_WORLD)
@@ -1424,7 +1420,7 @@ static qboolean G_DroidCorpseDisintegrate(gentity_t* ent)
 DeadThink
 ----------------------------------------
 */
-static void DeadThink()
+static void DeadThink(void)
 {
 	if (G_DroidCorpseDisintegrate(NPC))
 	{
@@ -2228,7 +2224,7 @@ static void NPC_CheckAttackHold(void)
 }
 #ifndef SP_GAME // MP only
 
-qboolean NPC_CanUseAdvancedFighting()
+static qboolean NPC_CanUseAdvancedFighting()
 {
 	// Evasion/Weapon Switching/etc...
 	switch (NPCS.NPC->client->NPC_class)

@@ -1818,7 +1818,7 @@ static qboolean NPC_GetMoveDirectionAltRoute(vec3_t out, float* distance, const 
 				}
 				else if (breaker < 0 || NAVNEW_MoveToGoal(NPCS.NPC, &frameNavInfo) == WAYPOINT_NONE
 					&& !NPC_WPRoute_Direction(NPCS.NPC, NPCS.NPCInfo->goalEntity->r.currentOrigin, frameNavInfo.direction)
-			&& !NPC_EdgeEntry_Direction(NPCS.NPC, frameNavInfo.direction))
+					&& !NPC_EdgeEntry_Direction(NPCS.NPC, frameNavInfo.direction))
 				{
 					//Can't reach goal, just face
 					vectoangles(frameNavInfo.direction, angles);

@@ -988,6 +988,10 @@ NPC_Wampa_Pain
 void NPC_Wampa_Pain(SHR_PAIN_PARAMS)
 {
 	qboolean hit_by_wampa = qfalse;
+	if (!self || !self->client)
+	{
+		return;
+	}
 #ifdef SP_GAME
 	if (self->count)
 #else

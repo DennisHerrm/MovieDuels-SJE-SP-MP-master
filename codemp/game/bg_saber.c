@@ -4125,7 +4125,7 @@ int PM_CheckKick(void)
 			// (2026-12-14) SP PM_CheckKick: a kick without a direction picks its own - a multi kick when enemies
 			// stand around (Vader his own ones), else a kick at the nearest enemy in reach (G_PickAutoMultiKick). The
 			// server picks it, it knows who stands where; the client takes it from the next snapshot
-			extern saberMoveName_t G_PickAutoMultiKick(gentity_t* self, qboolean allowSingles, qboolean storeMove);
+			extern saberMoveName_t G_PickAutoMultiKick(gentity_t * self, qboolean allowSingles, qboolean storeMove);
 			const saberMoveName_t auto_kick = G_PickAutoMultiKick(&g_entities[pm->ps->clientNum], qtrue, qfalse);
 			if (auto_kick != LS_NONE)
 			{
@@ -4263,7 +4263,7 @@ int PM_MeleeMoveForConditions(void)
 			// (2026-12-14) SP PM_CheckKick: a kick without a direction picks its own - a multi kick when enemies
 			// stand around (Vader his own ones), else a kick at the nearest enemy in reach (G_PickAutoMultiKick). The
 			// server picks it, it knows who stands where; the client takes it from the next snapshot, as the bots' shoves above
-			extern saberMoveName_t G_PickAutoMultiKick(gentity_t* self, qboolean allowSingles, qboolean storeMove);
+			extern saberMoveName_t G_PickAutoMultiKick(gentity_t * self, qboolean allowSingles, qboolean storeMove);
 			const saberMoveName_t auto_kick = G_PickAutoMultiKick(&g_entities[pm->ps->clientNum], qtrue, qfalse);
 			if (auto_kick != LS_NONE)
 			{

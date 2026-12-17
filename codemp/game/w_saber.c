@@ -8427,6 +8427,11 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 	gentity_t* look_t = NULL;
 	qboolean do_full_routine = qtrue;
 
+	if (!self || !self->client)
+	{
+		return;
+	}
+
 	//keep this updated even if we don't get below
 	if (!(self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER))
 	{

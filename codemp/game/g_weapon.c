@@ -5835,7 +5835,7 @@ static void WP_FireConcussionAlt(gentity_t* ent)
 				//force him into a projective block move.
 				hit_dodged = WP_SaberBlockBolt_MD(traceEnt, tr.endpos, qtrue);
 			}
-			else if (wp_player_must_dodge(traceEnt, ent) && !
+			else if (traceEnt->client && wp_player_must_dodge(traceEnt, ent) && !
 				WP_DoingForcedAnimationForForcePowers(traceEnt))
 			{
 				//players can block or dodge disruptor shots.

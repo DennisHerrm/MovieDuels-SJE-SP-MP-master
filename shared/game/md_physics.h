@@ -101,7 +101,7 @@ extern "C" {
 
 	// the contacts that began in the last step (hits), at most 'most' - those a thing can be in: not a ragdoll's part on the
 	// world or on another ragdoll. MDP_CONTACTS_MOST: the most one step keeps
-	#define MDP_CONTACTS_MOST 256
+#define MDP_CONTACTS_MOST 256
 	int MDP_Contacts(mdPhysContact_t* out, int most);
 
 	/*

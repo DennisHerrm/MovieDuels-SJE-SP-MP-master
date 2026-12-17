@@ -1171,7 +1171,7 @@ const char* G_MissionCampaign(const char* map)
 	static const char* joMaps[] = { "kejim_post", "kejim_base", "artus_mine", "artus_detention", "artus_topside", "valley",
 		"yavin_temple", "yavin_trial", "ns_streets", "ns_hideout", "ns_starpad", "bespin_undercity", "bespin_streets",
 		"bespin_platform", "cairn_bay", "cairn_assembly", "cairn_reactor", "cairn_dock1", "doom_comm", "doom_detention",
-		"doom_shields", "yavin_swamp", "yavin_canyon", "yavin_courtyard", "yavin_final", NULL };
+		"doom_shields", "yavin_swamp", "yavin_canyon", "yavin_courtyard", "yavin_final", "demo", NULL };
 
 	for (int i = 0; joMaps[i]; i++)
 	{

@@ -7459,8 +7459,8 @@ static void ClientThink_real(gentity_t* ent)
 	G_NoJumpTaunt(ent, ucmd);
 
 	{
-		extern int WP_ThermalCookTime(const gentity_t* ent); // g_weapon.c (g_thermalCook)
-		extern void WP_ThermalCookWarn(gentity_t* ent);
+		extern int WP_ThermalCookTime(const gentity_t * ent); // g_weapon.c (g_thermalCook)
+		extern void WP_ThermalCookWarn(gentity_t * ent);
 
 		pmove.thermalCookTime = WP_ThermalCookTime(ent);
 		WP_ThermalCookWarn(ent);
@@ -7564,7 +7564,7 @@ static void ClientThink_real(gentity_t* ent)
 
 	// (2026-12-14) SP G_CheckClampUcmd: in the back-and-front kick (the multi kick) he turns at his enemies (w_saber.c)
 	{
-		extern void G_AdjustAnglesForBFKick(gentity_t* self);
+		extern void G_AdjustAnglesForBFKick(gentity_t * self);
 		G_AdjustAnglesForBFKick(ent);
 	}
 
