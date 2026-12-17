@@ -1211,14 +1211,22 @@ const char* SE_LoadLanguage(const char* psLanguage, SE_BOOL bLoadDebug /* = SE_T
 			, strResults
 		);
 
-		const char* p = nullptr;
-		while ((p = SE_GetFoundFile(strResults)) != nullptr && !psErrorMessage)
+		// (2026-12-16) Any other language loads the English text first and its own over it, so whatever it has no
+		// translation for shows in English instead of as an empty line (MD's newer menus, Outcast's mission texts)
+		const SE_BOOL bEnglishFirst = Q_stricmp(psLanguage, "english") ? SE_TRUE : SE_FALSE;
+		for (int iPass = bEnglishFirst ? 0 : 1; iPass < 2 && !psErrorMessage; iPass++)
 		{
-			const char* psThisLang = TheStringPackage.ExtractLanguageFromPath(p);
-
-			if (!Q_stricmp(psLanguage, psThisLang))
+			const char* psPassLanguage = iPass == 0 ? "english" : psLanguage;
+			std::string strFiles = strResults;
+			const char* p = nullptr;
+			while ((p = SE_GetFoundFile(strFiles)) != nullptr && !psErrorMessage)
 			{
-				psErrorMessage = SE_Load(p, bLoadDebug);
+				const char* psThisLang = TheStringPackage.ExtractLanguageFromPath(p);
+
+				if (!Q_stricmp(psPassLanguage, psThisLang))
+				{
+					psErrorMessage = SE_Load(p, bLoadDebug);
+				}
 			}
 		}
 	}

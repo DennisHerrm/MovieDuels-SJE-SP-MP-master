@@ -226,6 +226,7 @@ typedef struct pack_s {
 	fileInPack_t** hashTable;					// hash table
 	fileInPack_t* buildBuffer;				// buffer with the filenames etc.
 	int				gameData;					// FS_DATA_JKA / FS_DATA_JKO: one game's own data (fs_jkaPaks / fs_jkoPaks), 0 = neither
+	char			language[16];				// (2026-12-16) language pack: "deutsch" etc. by its name (FS_SetPakLanguage), "" = none
 } pack_t;
 
 // (2026-12-11) the original data of the two games (FS_OtherGameSound)
@@ -1487,12 +1488,58 @@ static qboolean FS_OtherGameSound(const searchpath_t* hit, const char* filename)
 	}
 	for (const searchpath_t* later = hit->next; later; later = later->next)
 	{
-		if (later->pack && later->pack->gameData != hitData && FS_PakHasFile(later->pack, filename))
+		if (later->pack && later->pack->gameData != hitData && !later->pack->language[0]
+			&& FS_PakHasFile(later->pack, filename))
 		{
 			return qtrue;
 		}
 	}
 	return qfalse;
+}
+
+// (2026-12-16) Language packs. A pk3 whose name ends in a language - "MD_German.pk3", "z_German.pk3" - holds that
+// language's sounds and music at their normal paths. Those are used only when the sound system asks for the language's
+// version ("deutsch/sound/...", S_LanguageFolder in snd_dma.cpp: voice language Deutsch) - then before every other pk3.
+// For the plain names the pk3 is skipped, so English stays English. Its other files (strings/German/...) as always.
+static void FS_SetPakLanguage(pack_t* pack)
+{
+	static const struct
+	{
+		const char* ending;
+		const char* language;   // the folder names of S_LanguageFolder
+	} languages[] = {
+		{ "_german", "deutsch" }, { "_deutsch", "deutsch" },
+		{ "_french", "francais" }, { "_francais", "francais" },
+		{ "_spanish", "espanyol" }, { "_espanol", "espanyol" }, { "_espanyol", "espanyol" },
+		{ "_czech", "czech" },
+	};
+	pack->language[0] = '\0';
+	const size_t name_length = strlen(pack->pakBasename);
+	for (const auto& entry : languages)
+	{
+		const size_t ending_length = strlen(entry.ending);
+		if (name_length > ending_length && !Q_stricmp(pack->pakBasename + name_length - ending_length, entry.ending))
+		{
+			Q_strncpyz(pack->language, entry.language, sizeof pack->language);
+			return;
+		}
+	}
+}
+
+// the name to look for in this pk3, or nullptr to skip it (see FS_SetPakLanguage)
+static const char* FS_LanguagePakName(const pack_t* pak, const char* filename)
+{
+	if (!pak->language[0])
+	{
+		return filename;
+	}
+	const size_t length = strlen(pak->language);
+	if (!Q_stricmpn(filename, pak->language, static_cast<int>(length)) && (filename[length] == '/' || filename[length] == '\\')
+		&& FS_IsSoundPath(filename + length + 1))
+	{
+		return filename + length + 1;
+	}
+	return FS_IsSoundPath(filename) ? nullptr : filename;
 }
 
 /*
@@ -1562,8 +1609,13 @@ long FS_FOpenFileRead(const char* filename, fileHandle_t* file, const qboolean u
 
 		for (const searchpath_t* search = fs_searchpaths; search; search = search->next) {
 			//
+			const char* pak_name = filename;	// (2026-12-16) the name to look for in this pk3 (FS_LanguagePakName)
 			if (search->pack) {
-				hash = FS_HashFileName(filename, search->pack->hashSize);
+				pak_name = FS_LanguagePakName(search->pack, filename);
+				if (!pak_name) {
+					continue;
+				}
+				hash = FS_HashFileName(pak_name, search->pack->hashSize);
 			}
 			// is the element a pak file?
 			if (search->pack && search->pack->hashTable[hash]) {
@@ -1577,7 +1629,7 @@ long FS_FOpenFileRead(const char* filename, fileHandle_t* file, const qboolean u
 				fileInPack_t* pakFile = pak->hashTable[hash];
 				do {
 					// case and separator insensitive comparisons
-					if (!FS_FilenameCompare(pakFile->name, filename)) {
+					if (!FS_FilenameCompare(pakFile->name, pak_name)) {
 						// the other game's copy of a sound: a pk3 further down has the running game's (or MD's)
 						if (FS_OtherGameSound(search, filename)) {
 							break;
@@ -2037,8 +2089,10 @@ long FS_ReadFile(const char* qpath, void** buffer) {
 		}
 	}
 
-	// stop sounds from repeating
-	S_ClearSoundBuffer();
+	// (2026-12-16) no S_ClearSoundBuffer here any more: it ran before every file read and cut the sound already mixed
+	// ahead - a gap in all sound for each model, texture, sound or menu file loaded during play or in the menus (Jace:
+	// "no sound for half a second"). Old sound no longer repeats in a long stall anyway: the sound device plays each
+	// mixed sample once (sdl_sound.cpp SNDDMA_AudioCallback). MP's FS_ReadFile never cleared.
 
 	// look for it in the filesystem or pack files
 	const long len = FS_FOpenFileRead(qpath, &h, qfalse);
@@ -2188,6 +2242,7 @@ static pack_t* FS_LoadZipFile(const char* zipfile, const char* basename)
 	if (strlen(pack->pakBasename) > 4 && !Q_stricmp(pack->pakBasename + strlen(pack->pakBasename) - 4, ".pk3")) {
 		pack->pakBasename[strlen(pack->pakBasename) - 4] = 0;
 	}
+	FS_SetPakLanguage(pack);	// (2026-12-16) language packs
 
 	pack->handle = uf;
 	pack->numfiles = gi.number_entry;
@@ -2903,7 +2958,11 @@ static void FS_Which_f() {
 	// just wants to see if file is there
 	for (const searchpath_t* search = fs_searchpaths; search; search = search->next) {
 		if (search->pack) {
-			const long hash = FS_HashFileName(filename, search->pack->hashSize);
+			const char* pak_name = FS_LanguagePakName(search->pack, filename);	// (2026-12-16) as FS_FOpenFileRead
+			if (!pak_name) {
+				continue;
+			}
+			const long hash = FS_HashFileName(pak_name, search->pack->hashSize);
 
 			// is the element a pak file?
 			if (search->pack->hashTable[hash]) {
@@ -2913,7 +2972,7 @@ static void FS_Which_f() {
 
 				do {
 					// case and separator insensitive comparisons
-					if (!FS_FilenameCompare(pakFile->name, filename)) {
+					if (!FS_FilenameCompare(pakFile->name, pak_name)) {
 						// same rule as FS_FOpenFileRead
 						if (FS_OtherGameSound(search, filename)) {
 							Com_Printf("File \"%s\": the copy in \"%s\" is the other game's, skipped\n", filename, pak->pakFilename);
