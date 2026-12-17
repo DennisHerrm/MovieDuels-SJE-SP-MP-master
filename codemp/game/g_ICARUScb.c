@@ -3942,6 +3942,12 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		|| ps->eFlags2 & EF2_HELD_BY_MONSTER
 		|| ent->NPC->behaviorState != h->bState)
 	{
+		if (h->anim[1] && ps->torsoTimer == -1)
+		{// (2026-12-17) the torso's hold time ends with it: pmove leaves a held torso (timer -1) alone (bg_pmove.c
+			// PM_StartGunTorsoPose, bg_saber.c), so an NPC that got an enemy kept the script anim and never took aim
+			extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
+			BG_SetTorsoAnimTimer(ps, 0);
+		}
 		h->anim[0] = h->anim[1] = 0; // (the NPC reacts now, as in SP)
 		return;
 	}
@@ -3960,6 +3966,19 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		const int timer = part ? ps->torsoTimer : ps->legsTimer;
 		if (cur == held && timer == -1)
 		{
+			continue;
+		}
+		if (cur != held && timer > 0)
+		{// (2026-12-17) an anim with a hold time of its own (an action, set with SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD)
+			// ends the script's hold, as in SP, where only such sets get past a -1 hold: it plays out and the NPC goes on
+			// from there. Put back, it never showed (t2_dpred's intro saboteurs: the decloak, BOTH_FORCE_DRAIN_RELEASE)
+			if (developer.integer)
+			{
+				Com_Printf("Script-held anim: %s (%d, %s) %s %s ended by %s (timer %d), as SP\n",
+					ent->NPC_type ? ent->NPC_type : "NPC", ent->s.number, ent->targetname ? ent->targetname : "-",
+					part ? "torso" : "legs", GetStringForID(animTable, held), GetStringForID(animTable, cur), timer);
+			}
+			h->anim[part] = 0;
 			continue;
 		}
 		if (developer.integer && !h->told)

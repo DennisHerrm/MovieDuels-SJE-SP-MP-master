@@ -6569,13 +6569,18 @@ void PM_WeaponLightsaber(void)
 		// pose and back every frame (PM_Footsteps sets it back after this) and the torso restarted its anim, out of
 		// step with the legs
 		const qboolean torso_follows_run = is_holding_block_button && PM_RunningAnim(pm->ps->legsAnim) ? qtrue : qfalse;
+		// (2026-12-17) not over a script's held torso anim (timer -1, SET_ANIM_HOLDTIME -1): it plays on, as in SP,
+		// whose PM_TorsoAnimation sets these poses with SETANIM_FLAG_NORMAL. This OVERRIDE took it in every move and
+		// the hold's watchdog put it back, restarted - demo's hiding_kyle, crouched, never got past the start of his
+		// comlink talk.
+		const qboolean torso_free = pm->ps->torsoTimer == 0 ? qtrue : qfalse;
 
 		if ((pm->ps->legsAnim) != (pm->ps->torsoAnim) && !PM_InSlopeAnim(pm->ps->legsAnim) &&
-			pm->ps->torsoTimer <= 0 && (!is_holding_block_button || torso_follows_run))
+			torso_free && (!is_holding_block_button || torso_follows_run))
 		{
 			PM_SetAnim(SETANIM_TORSO, (pm->ps->legsAnim), SETANIM_FLAG_OVERRIDE);
 		}
-		else if ((PM_InSlopeAnim(pm->ps->legsAnim) || is_holding_block_button) && !torso_follows_run && pm->ps->torsoTimer <= 0 &&
+		else if ((PM_InSlopeAnim(pm->ps->legsAnim) || is_holding_block_button) && !torso_follows_run && torso_free &&
 			!PM_SaberInParry(pm->ps->saberMove) && !PM_SaberInKnockaway(pm->ps->saberMove) &&
 			!PM_SaberInBrokenParry(pm->ps->saberMove) && !PM_SaberInReflect(pm->ps->saberMove))
 		{
