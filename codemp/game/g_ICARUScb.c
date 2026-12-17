@@ -3984,6 +3984,22 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 	}
 }
 
+// (2026-12-17) A script's anim is set on a dead body too, as in SP (NPC_SetAnim goes to PM_SetAnimFinal, past the
+// PM_DEAD check of PM_SetAnim): the intro scenes kill an actor and lay him in a dead pose (kill("self"); SET_ANIM_BOTH
+// BOTH_DEADn). BG_SetAnim refuses every anim at PM_DEAD, so the corpse played its death anim in the scene instead (t1_fatal,
+// kejim_base, artus_mine). As player_die sets the death anim, the script's anim is set as PM_NORMAL.
+static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int animID)
+{
+	const int pmType = ent->client->ps.pm_type;
+
+	if (pmType == PM_DEAD)
+	{
+		ent->client->ps.pm_type = PM_NORMAL;
+	}
+	G_SetAnim(ent, NULL, setAnimParts, animID, SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	ent->client->ps.pm_type = pmType;
+}
+
 static void SetLowerAnim(const int entID, const int animID)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -4000,7 +4016,7 @@ static void SetLowerAnim(const int entID, const int animID)
 		return;
 	}
 
-	G_SetAnim(ent, NULL, SETANIM_LEGS, animID, SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	G_ScriptSetAnim(ent, SETANIM_LEGS, animID);
 	G_ScriptHeldAnimSet(ent, 0, qfalse); // (a new script anim: held again only by a hold time of -1)
 }
 
@@ -4225,7 +4241,7 @@ static void SetUpperAnim(const int entID, const int animID)
 		return;
 	}
 
-	G_SetAnim(ent, NULL, SETANIM_TORSO, animID, SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	G_ScriptSetAnim(ent, SETANIM_TORSO, animID);
 	G_ScriptHeldAnimSet(ent, 1, qfalse);
 }
 

@@ -12826,7 +12826,15 @@ static void PM_CrashLand(void)
 		(jetLand == -1 || pm->ps->weaponTime > 0) && // a jetpack landing on the whole body plays out on the torso too
 		!PM_SPGunTorsoOwned()) // SP: the upper body lands with the legs' clip, or keeps its pose (PM_Weapon)
 	{
-		if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
+		if (pm->ps->weapon == WP_NONE)
+		{// (2026-12-17) no weapon, no weapon pose: WeaponReadyAnim[WP_NONE] is TORSO_DROPWEAP1, the put-away clip, and it was
+			// set past any hold. Every NPC lands once when it spawns, so an actor of an intro scene who came down after
+			// his script anim began lost it on the torso and stood bent over his holstered hilt (fake Kyle, t1_rail's
+			// fixer, bespin_undercity's ugnaught). As SP (PM_TorsoAnimation): the torso goes with the legs, and a held
+			// torso anim - a script's - plays on.
+			PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		}
+		else if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
 		{
 			PM_StartTorsoAnim(TORSO_WEAPONREADY4);
 		}
