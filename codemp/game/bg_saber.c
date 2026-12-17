@@ -6346,10 +6346,13 @@ void PM_WeaponLightsaber(void)
 	// MovieDuels (test phase 2026-10-13): a press of the block button with the saber off ignites it, as attack does;
 	// not while charging Repulse (the charge puts the saber out) or under water, and not when the block press is a sprint
 	// (running + block: sprinting with the saber off keeps it off, DH 2026-10-13)
+	// Not on a vehicle (2026-12-16): a tauntaun rider's block press lit it, and the lit blade stuck out through the
+	// animal; the attack press below leaves a rider's saber off too, and SP's rider never lights it by block (SP's
+	// block needs the ground).
 	const qboolean blockSprinting = pm->ps->PlayerEffectFlags & 1 << PEF_SPRINTING ||
 		pm->cmd.forwardmove > 0 && !(pm->cmd.buttons & BUTTON_WALKING) && pm->ps->sprintFuel > 15 ? qtrue : qfalse;
 	if (pm->cmd.buttons & BUTTON_BLOCK && !(pm->ps->pm_flags & PMF_BLOCK_HELD) && !blockSprinting
-		&& pm->ps->weapon == WP_SABER && pm->ps->saberHolstered == 2 && !pm->ps->saberInFlight
+		&& pm->ps->weapon == WP_SABER && pm->ps->saberHolstered == 2 && !pm->ps->saberInFlight && !pm->ps->m_iVehicleNum
 		&& pm->watertype != CONTENTS_WATER && !(pm->ps->fd.forcePowersActive & 1 << FP_REPULSE)
 		&& pm->ps->stats[STAT_HEALTH] > 0)
 	{
