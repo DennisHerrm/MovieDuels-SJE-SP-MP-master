@@ -2672,8 +2672,8 @@ static void G_CheckClientIdleSabers(gentity_t* ent, usercmd_t* ucmd)
 		|| !PM_StandingAnim(ent->client->ps.legsAnim)
 		|| ent->health + ent->client->ps.stats[STAT_ARMOR] != ent->client->idleHealth
 		|| VectorLength(viewChange) > 10
-		|| ent->client->ps.legsTimer > 0
-		|| ent->client->ps.torsoTimer > 0
+		|| ent->client->ps.legsTimer != 0 // (2026-12-17) as SP: -1 too - no idle anim over a script's held anim
+		|| ent->client->ps.torsoTimer != 0
 		|| ent->client->ps.weaponTime > 0
 		|| ent->client->ps.weaponstate == WEAPON_CHARGING
 		|| ent->client->ps.weaponstate == WEAPON_CHARGING_ALT
@@ -2953,8 +2953,8 @@ static void G_CheckClientIdleGuns(gentity_t* ent, usercmd_t* ucmd)
 		|| !PM_StandingAnim(ent->client->ps.legsAnim)
 		|| ent->health + ent->client->ps.stats[STAT_ARMOR] != ent->client->idleHealth
 		|| VectorLength(viewChange) > 10
-		|| ent->client->ps.legsTimer > 0
-		|| ent->client->ps.torsoTimer > 0
+		|| ent->client->ps.legsTimer != 0 // (2026-12-17) as SP: -1 too - no idle anim over a script's held anim
+		|| ent->client->ps.torsoTimer != 0
 		|| ent->client->ps.weaponTime > 0
 		|| ent->client->ps.weaponstate == WEAPON_CHARGING
 		|| ent->client->ps.weaponstate == WEAPON_CHARGING_ALT

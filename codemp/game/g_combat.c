@@ -4513,6 +4513,11 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 
 	self->client->ps.pm_type = PM_DEAD;
 	self->client->ps.pm_flags &= ~PMF_STUCK_TO_WALL;
+	// (2026-12-17) as SP's player_die: the health the pmove goes by follows. An NPC's is synced nowhere else (ClientEndFrame
+	// runs for the players only), so an actor a script killed (kill, Q3_Kill: health 0 only) kept his old value and went
+	// on as alive in the next pmove (pm_type back to PM_NORMAL): in the intro scenes a corpse stood up again (artus_mine)
+	// or took the weapon pose on the torso (kejim_base).
+	self->client->ps.stats[STAT_HEALTH] = self->health;
 
 	if (attacker)
 	{

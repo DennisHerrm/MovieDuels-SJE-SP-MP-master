@@ -827,6 +827,13 @@ static int PM_PlainLandingAnim(void)
 // the legs play already is passed on as it is: PM_GetWeaponReadyAnim gives the torso's own anim back while aiming.)
 static void PM_StartGunTorsoPose(const int anim)
 {
+	if (pm->ps->torsoTimer == -1)
+	{// (2026-12-17) a script's held torso anim (SET_ANIM_HOLDTIME -1) plays on, as in SP: its PM_TorsoAnimation sets
+		// the weapon's ready / aim / rest poses with SETANIM_FLAG_NORMAL, which a hold blocks. Here they went past it in
+		// every move, and the hold's watchdog (G_ScriptHeldAnimThink) put the script anim back after each NPC think -
+		// restarted: an armed actor of an intro scene (demo's imperial at his console) stayed in its first frames.
+		return;
+	}
 	if (anim == pm->ps->torsoAnim || anim == pm->ps->legsAnim)
 	{
 		PM_StartTorsoAnim(anim);
@@ -12824,9 +12831,18 @@ static void PM_CrashLand(void)
 		pm->ps->weapon != WP_MELEE &&
 		PM_IsRocketTrooper() == qfalse &&
 		(jetLand == -1 || pm->ps->weaponTime > 0) && // a jetpack landing on the whole body plays out on the torso too
+		pm->ps->torsoTimer != -1 && // (2026-12-17) a script's held torso anim plays on (SP sets no pose on landing)
 		!PM_SPGunTorsoOwned()) // SP: the upper body lands with the legs' clip, or keeps its pose (PM_Weapon)
 	{
-		if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
+		if (pm->ps->weapon == WP_NONE)
+		{// (2026-12-17) no weapon, no weapon pose: WeaponReadyAnim[WP_NONE] is TORSO_DROPWEAP1, the put-away clip, and it was
+			// set past any hold. Every NPC lands once when it spawns, so an actor of an intro scene who came down after
+			// his script anim began lost it on the torso and stood bent over his holstered hilt (fake Kyle, t1_rail's
+			// fixer, bespin_undercity's ugnaught). As SP (PM_TorsoAnimation): the torso goes with the legs, and a held
+			// torso anim - a script's - plays on.
+			PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+		}
+		else if (pm->ps->weapon == WP_DISRUPTOR && pm->ps->zoomMode == 1)
 		{
 			PM_StartTorsoAnim(TORSO_WEAPONREADY4);
 		}
@@ -21710,7 +21726,7 @@ static void PM_Weapon(void)
 	{
 		if (pm->ps->weaponTime <= 0 &&
 			pm->ps->forceHandExtend == HANDEXTEND_NONE
-			&& pm->ps->torsoTimer <= 0) // a taunt (or other held torso anim) plays out first
+			&& pm->ps->torsoTimer == 0) // a taunt (or other held torso anim, a script's too: timer -1) plays out first
 		{
 			int desTAnim = pm->ps->legsAnim;
 
