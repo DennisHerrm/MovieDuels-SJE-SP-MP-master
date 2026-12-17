@@ -12324,6 +12324,37 @@ static void CG_TargetLockCenter(const centity_t* cent, vec3_t center)
 	center[2] += 8.0f;
 }
 
+// The one rule for an NPC in every target lock (saber, vehicle, gun; 2026-12-17), as the crosshair's red: only an
+// enemy of mine - never an ally (my side, or my NPC: a seeker, a Force Projection copy), never a neutral. In a mission
+// played on the dark side everyone but the neutrals is after the players (the radar's and crosshair's red).
+static qboolean CG_TargetLockNPCEnemy(const centity_t* cent)
+{
+	const int me = cg.snap->ps.clientNum;
+	const int team = cent->currentState.teamowner;
+	const int pl_team = cgs.gametype == GT_SIEGE ? cg.predictedPlayerState.persistant[PERS_TEAM] : NPCTEAM_PLAYER;
+
+	if (cent->currentState.eType != ET_NPC || cent->currentState.owner == me)
+	{
+		return qfalse;
+	}
+	if (cgs.gametype != GT_SIEGE && team == NPCTEAM_NEUTRAL)
+	{
+		//neutral
+		return qfalse;
+	}
+	if (cg_missionDarkSide && cgs.gametype == GT_SINGLE_PLAYER)
+	{
+		//evil players: everyone else is after them
+		return qtrue;
+	}
+	if (team == pl_team)
+	{
+		//ally
+		return qfalse;
+	}
+	return qtrue;
+}
+
 static qboolean CG_TargetLockValid(const int num)
 {
 	const int me = cg.snap->ps.clientNum;
@@ -12372,18 +12403,11 @@ static qboolean CG_TargetLockValid(const int num)
 
 	if (cent->currentState.eType == ET_NPC)
 	{
-		const int pl_team = cgs.gametype == GT_SIEGE ? cg.predictedPlayerState.persistant[PERS_TEAM] : NPCTEAM_PLAYER;
-
-		if (cent->currentState.NPC_class == CLASS_VEHICLE || cent->currentState.owner == me)
+		if (cent->currentState.NPC_class == CLASS_VEHICLE)
 		{
 			return qfalse;
 		}
-		if (cent->currentState.teamowner == pl_team || cent->currentState.teamowner == NPCTEAM_NEUTRAL)
-		{
-			//ally or neutral
-			return qfalse;
-		}
-		return qtrue;
+		return CG_TargetLockNPCEnemy(cent);
 	}
 	return qfalse;
 }
@@ -12715,15 +12739,7 @@ static qboolean CG_VehicleLockEnemy(const int num, const centity_t* fallback)
 	}
 	if (cent && cent->currentState.eType == ET_NPC)
 	{
-		const int pl_team = cgs.gametype == GT_SIEGE ? cg.predictedPlayerState.persistant[PERS_TEAM] : NPCTEAM_PLAYER;
-
-		if (cent->currentState.teamowner == pl_team || cent->currentState.teamowner == NPCTEAM_NEUTRAL
-			|| cent->currentState.owner == me)
-		{
-			//ally or neutral
-			return qfalse;
-		}
-		return qtrue;
+		return CG_TargetLockNPCEnemy(cent); // the one enemy rule of all the target locks
 	}
 	return qfalse;
 }
@@ -13052,6 +13068,313 @@ static void CG_DrawVehicleTargetLock(const float cx, const float cy, const float
 
 	const float line_length = cw * 0.2f > 2.0f ? cw * 0.2f : 2.0f;
 	const vec4_t grey = { 0.8f, 0.8f, 0.8f, 0.6f }; // as the saber lock's brackets, a little stronger for the speed
+
+	trap->R_SetColor(grey);
+	CG_DrawPic(cx, cy, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - line_length, cy, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - 1, cy, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy + ch - 1, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy + ch - line_length, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - line_length, cy + ch - 1, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - 1, cy + ch - line_length, 1, line_length, cgs.media.whiteShader);
+	trap->R_SetColor(NULL);
+}
+
+/*
+=====================
+Gun target lock (g_gunTargetLock, 2026-12-17, off by default) - as SP g_active.cpp G_GunTargetLock
+1: while the player aims a gun (walk + block, CF_AIMINGGUN); 2: whenever a gun is in his hand. The enemy nearest the
+crosshair inside a small cone (6 degrees) and 4096 units, in sight, alive, not a team mate, ally or neutral, is
+locked: the view (yaw and pitch) is pulled onto its chest quickly, so the shot goes spot on. Turning against the pull
+stops it at once and lets go of that target after 1 s; a fast turn (40 degrees in 250 ms) switches targets. The lock
+breaks on the target's death, 750 ms out of sight, past 4500 units or outside 12 degrees. The crosshair turns red with a
+small box around it. Client side through the engine's forced view angles, as the other locks; it only aims.
+=====================
+*/
+int cg_gunTargetLockEnt = ENTITYNUM_NONE;
+
+#define GUNLOCK_RANGE		4096.0f
+#define GUNLOCK_BREAK_RANGE	4500.0f
+#define GUNLOCK_CONE		6.0f	// degrees off the crosshair: a small arc
+#define GUNLOCK_BREAK_CONE	12.0f
+#define GUNLOCK_TURN_RATE	14.0f	// per second: quick, the aim is corrected
+#define GUNLOCK_MAX_TURN	240.0f	// degrees per second
+#define GUNLOCK_DEADZONE	0.3f	// degrees
+
+static qboolean CG_GunLockWeapon(const int weapon)
+{
+	switch (weapon)
+	{
+	case WP_NONE:
+	case WP_SABER:
+	case WP_MELEE:
+	case WP_STUN_BATON:
+	case WP_THERMAL:
+	case WP_TRIP_MINE:
+	case WP_DET_PACK:
+		return qfalse;
+	default:
+		return weapon > WP_NONE && weapon < WP_NUM_WEAPONS ? qtrue : qfalse;
+	}
+}
+
+// its chest (the origin is the middle of the box: a little above it)
+static void CG_GunLockSpot(const centity_t* cent, vec3_t spot)
+{
+	VectorCopy(cent->lerpOrigin, spot);
+	spot[2] += 14.0f;
+}
+
+static int CG_GunLockAcquire(const vec3_t eye, const int skip)
+{
+	vec3_t forward = { 0 };
+	float best_dot = cos(DEG2RAD(GUNLOCK_CONE));
+	int best = ENTITYNUM_NONE;
+
+	AngleVectors(cg.predictedPlayerState.viewangles, forward, NULL, NULL);
+	for (int i = 0; i < cg.snap->numEntities; i++)
+	{
+		const int num = cg.snap->entities[i].number;
+		vec3_t spot = { 0 }, dir = { 0 };
+
+		if (!CG_TargetLockValid(num) || num == skip || cg_entities[num].currentState.m_iVehicleNum)
+		{
+			continue;
+		}
+		CG_GunLockSpot(&cg_entities[num], spot);
+		VectorSubtract(spot, eye, dir);
+		const float dist = VectorNormalize(dir);
+		if (dist < 1.0f || dist > GUNLOCK_RANGE)
+		{
+			continue;
+		}
+		const float dot = DotProduct(dir, forward);
+		if (dot < best_dot || !CG_TargetLockLOS(eye, num, spot))
+		{
+			continue;
+		}
+		best = num;
+		best_dot = dot;
+	}
+	return best;
+}
+
+static float CG_GunLockStep(const float diff, const float secs)
+{
+	float step = diff * (1.0f - exp(-GUNLOCK_TURN_RATE * secs));
+	const float max_step = GUNLOCK_MAX_TURN * secs;
+	float weight = fabs(diff) / GUNLOCK_DEADZONE;
+
+	if (step > max_step)
+	{
+		step = max_step;
+	}
+	else if (step < -max_step)
+	{
+		step = -max_step;
+	}
+	weight = weight > 1.0f ? 1.0f : weight;
+	return step * weight * weight * (3.0f - 2.0f * weight);
+}
+
+void CG_GunTargetLock(void)
+{
+	static float last_yaw = 0.0f;
+	static float last_pitch = 0.0f;
+	static float last_step = 0.0f;
+	static float last_pitch_step = 0.0f;
+	static int flick_start = 0;
+	static float flick_sum = 0.0f;
+	static int lost_los_time = 0;
+	static int retry_time = 0;
+	static int turn_away_ms = 0;
+	static int turn_away_last = 0;
+	static int turn_away_skip = ENTITYNUM_NONE;
+	static float smooth_yaw = 0.0f;
+	static float smooth_pitch = 0.0f;
+	static int smooth_ent = ENTITYNUM_NONE;
+
+	const playerState_t* ps = &cg.predictedPlayerState;
+
+	// the player's own turn since last frame: the change less the lock's own step
+	const float own_turn = AngleSubtract(ps->viewangles[YAW], last_yaw) - last_step;
+	const float own_pitch = AngleSubtract(ps->viewangles[PITCH], last_pitch) - last_pitch_step;
+	last_yaw = ps->viewangles[YAW];
+	last_pitch = ps->viewangles[PITCH];
+	last_step = last_pitch_step = 0.0f;
+
+	const qboolean want = g_gunTargetLock.integer
+		&& !cg.demoPlayback
+		&& !(cg.snap->ps.pm_flags & PMF_FOLLOW)
+		&& ps->persistant[PERS_TEAM] != TEAM_SPECTATOR
+		&& ps->stats[STAT_HEALTH] > 0
+		&& !ps->m_iVehicleNum && !ps->emplacedIndex
+		&& CG_GunLockWeapon(ps->weapon)
+		&& (g_gunTargetLock.integer > 1 || ps->communicatingflags & 1u << CF_AIMINGGUN)
+		&& !in_camera ? qtrue : qfalse;
+
+	if (!want)
+	{
+		cg_gunTargetLockEnt = ENTITYNUM_NONE;
+		retry_time = 0;
+		flick_sum = 0.0f;
+		turn_away_ms = 0;
+		turn_away_skip = ENTITYNUM_NONE;
+		smooth_ent = ENTITYNUM_NONE;
+		return;
+	}
+
+	vec3_t eye = { 0 }, spot = { 0 }, forward = { 0 };
+	VectorCopy(ps->origin, eye);
+	eye[2] += ps->viewheight;
+	AngleVectors(ps->viewangles, forward, NULL, NULL);
+
+	if (cg_gunTargetLockEnt != ENTITYNUM_NONE)
+	{
+		if (cg.time - flick_start > TARGETLOCK_FLICK_MS || cg.time < flick_start)
+		{
+			flick_start = cg.time;
+			flick_sum = 0.0f;
+		}
+		flick_sum += fabs(own_turn) + fabs(own_pitch);
+
+		qboolean keep = CG_TargetLockValid(cg_gunTargetLockEnt) && !cg_entities[cg_gunTargetLockEnt].currentState.m_iVehicleNum
+			? qtrue : qfalse;
+		if (keep)
+		{
+			vec3_t dir = { 0 };
+			CG_GunLockSpot(&cg_entities[cg_gunTargetLockEnt], spot);
+			VectorSubtract(spot, eye, dir);
+			if (VectorNormalize(dir) > GUNLOCK_BREAK_RANGE || DotProduct(dir, forward) < cos(DEG2RAD(GUNLOCK_BREAK_CONE)))
+			{
+				keep = qfalse;
+			}
+			else if (!CG_TargetLockLOS(eye, cg_gunTargetLockEnt, spot))
+			{
+				if (!lost_los_time)
+				{
+					lost_los_time = cg.time;
+				}
+				else if (cg.time - lost_los_time > TARGETLOCK_LOS_MS)
+				{
+					keep = qfalse;
+				}
+			}
+			else
+			{
+				lost_los_time = 0;
+			}
+		}
+		if (flick_sum > TARGETLOCK_FLICK)
+		{
+			keep = qfalse;
+			retry_time = cg.time + TARGETLOCK_RETRY_MS;
+		}
+		if (!keep)
+		{
+			cg_gunTargetLockEnt = ENTITYNUM_NONE;
+		}
+	}
+
+	if (cg_gunTargetLockEnt == ENTITYNUM_NONE && (cg.time >= retry_time || cg.time < retry_time - TARGETLOCK_RETRY_MS * 2))
+	{
+		cg_gunTargetLockEnt = CG_GunLockAcquire(eye, turn_away_skip);
+		if (cg_gunTargetLockEnt != ENTITYNUM_NONE)
+		{
+			lost_los_time = 0;
+			flick_start = cg.time;
+			flick_sum = 0.0f;
+		}
+	}
+
+	if (cg_gunTargetLockEnt == ENTITYNUM_NONE || cg.frametime <= 0)
+	{
+		return;
+	}
+
+	// onto its chest: a smoothed aim point (no shaking on a moving target)
+	vec3_t dir = { 0 }, aim = { 0 }, angles = { 0 };
+	const float secs = (cg.frametime > 100 ? 100 : cg.frametime) * 0.001f;
+	CG_GunLockSpot(&cg_entities[cg_gunTargetLockEnt], spot);
+	{
+		// from the muzzle (2026-12-17, DH: the lock was off aim): the crosshair (CG_ScanForCrosshairEntity) and the
+		// shots go from the muzzle along the view angles, which sits beside the eyes
+		vec3_t from = { 0 };
+		if (!CG_CalcmuzzlePoint(cg.snap->ps.clientNum, from) || DistanceSquared(from, eye) > 64.0f * 64.0f)
+		{
+			VectorCopy(eye, from);
+		}
+		VectorSubtract(spot, from, dir);
+	}
+	vectoangles(dir, aim);
+	if (smooth_ent != cg_gunTargetLockEnt)
+	{
+		smooth_ent = cg_gunTargetLockEnt;
+		smooth_yaw = aim[YAW];
+		smooth_pitch = aim[PITCH];
+	}
+	else
+	{
+		const float k = 1.0f - exp(-TARGETLOCK_AIM_SMOOTH * 2.0f * secs);
+		smooth_yaw = AngleNormalize360(smooth_yaw + AngleSubtract(aim[YAW], smooth_yaw) * k);
+		smooth_pitch = AngleNormalize360(smooth_pitch + AngleSubtract(aim[PITCH], smooth_pitch) * k);
+	}
+	const float diff = AngleSubtract(smooth_yaw, ps->viewangles[YAW]);
+	const float diff_pitch = AngleSubtract(smooth_pitch, ps->viewangles[PITCH]);
+
+	// aiming away from the target: no pull while he does, after TARGETLOCK_TURNAWAY_MS this target is let go
+	const float own_rate = fabs(own_turn) * 1000.0f / cg.frametime;
+	const float own_pitch_rate = fabs(own_pitch) * 1000.0f / cg.frametime;
+	const qboolean away = fabs(diff) > GUNLOCK_DEADZONE && own_turn * diff < 0.0f && own_rate > TARGETLOCK_TURNAWAY_RATE
+		|| fabs(diff_pitch) > GUNLOCK_DEADZONE && own_pitch * diff_pitch < 0.0f && own_pitch_rate > TARGETLOCK_TURNAWAY_RATE
+		? qtrue : qfalse;
+	if (away)
+	{
+		if (!turn_away_ms)
+		{
+			turn_away_ms = cg.time;
+		}
+		turn_away_last = cg.time;
+	}
+	else if (cg.time - turn_away_last > TARGETLOCK_TURNAWAY_GRACE)
+	{
+		turn_away_ms = 0;
+	}
+	if (turn_away_ms > 0)
+	{
+		if (cg.time - turn_away_ms > TARGETLOCK_TURNAWAY_MS)
+		{
+			turn_away_skip = cg_gunTargetLockEnt;
+			cg_gunTargetLockEnt = ENTITYNUM_NONE;
+			turn_away_ms = 0;
+		}
+		return;
+	}
+
+	{
+		const float step = CG_GunLockStep(diff, secs);
+		const float pitch_step = CG_GunLockStep(diff_pitch, secs);
+
+		VectorCopy(ps->viewangles, angles);
+		angles[YAW] = AngleNormalize360(angles[YAW] + step);
+		angles[PITCH] = AngleNormalize180(angles[PITCH] + pitch_step);
+		trap->SetClientForceAngle(cg.time + 1000, angles);
+		last_step = step;
+		last_pitch_step = pitch_step;
+	}
+}
+
+// a small box of corner brackets around the crosshair while the gun target lock holds an enemy
+static void CG_DrawGunTargetLock(const float cx, const float cy, const float cw, const float ch)
+{
+	if (cg_gunTargetLockEnt == ENTITYNUM_NONE || in_camera)
+	{
+		return;
+	}
+
+	const float line_length = cw * 0.2f > 2.0f ? cw * 0.2f : 2.0f;
+	const vec4_t grey = { 0.8f, 0.8f, 0.8f, 0.6f };
 
 	trap->R_SetColor(grey);
 	CG_DrawPic(cx, cy, line_length, 1, cgs.media.whiteShader);
@@ -13512,7 +13835,8 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 		}
 	}
 
-	if (cg_saberTargetLockEnt != ENTITYNUM_NONE || cg_vehicleTargetLockEnt != ENTITYNUM_NONE)
+	if (cg_saberTargetLockEnt != ENTITYNUM_NONE || cg_vehicleTargetLockEnt != ENTITYNUM_NONE
+		|| cg_gunTargetLockEnt != ENTITYNUM_NONE)
 	{
 		//the saber block or vehicle target lock holds an enemy (g_saberTargetLock, g_vehicleTargetLock)
 		trap->R_SetColor(g_color_table[ColorIndex(COLOR_RED)]);
@@ -13647,6 +13971,7 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 	trap->R_DrawStretchPic(chX, chY, w, h, 0, 0, 1, 1, hShader);
 	CG_DrawSaberTargetLock(chX, chY, w, h); // saber block target lock brackets
 	CG_DrawVehicleTargetLock(chX, chY, w, h); // vehicle target lock brackets
+	CG_DrawGunTargetLock(chX, chY, w, h); // gun target lock brackets
 
 	//draw a health bar directly under the crosshair if we're looking at something
 	//that takes damage

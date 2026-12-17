@@ -2352,6 +2352,7 @@ void CG_G2Trace(trace_t* result, const vec3_t start, const vec3_t mins, const ve
 void CG_PredictPlayerState(void);
 void CG_SaberTargetLock(void); // cg_draw.c, saber block target lock (g_saberTargetLock)
 void CG_VehicleTargetLock(void); // cg_draw.c, vehicle target lock (g_vehicleTargetLock)
+void CG_GunTargetLock(void); // cg_draw.c, gun target lock (g_gunTargetLock)
 void CG_LoadDeferredPlayers(void);
 
 //

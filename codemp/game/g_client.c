@@ -3972,6 +3972,10 @@ qboolean client_userinfo_changed(const int clientNum)
 	if (strcmp(s, "localhost") == 0 && !(ent->r.svFlags & SVF_BOT))
 		client->pers.localClient = qtrue;
 
+	// his own saber throw spin (2026-12-17): his g_overpoweredsaberthrow overrides the server's for his saber
+	s = Info_ValueForKey(userinfo, "g_overpoweredsaberthrow");
+	client->pers.saberThrowStyle = s[0] ? atoi(s) : -1;
+
 	// check the item prediction
 	s = Info_ValueForKey(userinfo, "cg_predictItems");
 	if (!atoi(s)) client->pers.predictItemPickup = qfalse;
@@ -4055,7 +4059,9 @@ qboolean client_userinfo_changed(const int clientNum)
 
 				Q_strncpyz(s_mdCharSel[clientNum], char_sel, sizeof s_mdCharSel[clientNum]);
 				// (not in a mission where his force powers are his character's: the menu would change nothing)
-				if (selected && Bot_Is_Saber_ClassNum(client->pers.nextbotclass) && !G_MissionCharacterForceFor(ent, charLevels))
+				extern qboolean G_MissionStoryForce(void);
+				if (selected && Bot_Is_Saber_ClassNum(client->pers.nextbotclass) && !G_MissionCharacterForceFor(ent, charLevels)
+					&& !G_MissionStoryForce())
 				{
 					trap->SendServerCommand(clientNum, "md_charforce");
 				}
@@ -4127,7 +4133,9 @@ qboolean client_userinfo_changed(const int clientNum)
 		int charLevels[NUM_FORCE_POWERS];
 		const qboolean charForce = G_MissionCharacterForceFor(ent, charLevels);
 
-		if (((forceChanged && !charForce) || saberChanged) &&
+		extern qboolean G_MissionStoryForce(void);
+		// (nor with the story's force powers: the story sets them, 2026-12-17)
+		if (((forceChanged && !charForce && !G_MissionStoryForce()) || saberChanged) &&
 			!(ent->r.svFlags & SVF_BOT) &&
 			level.gametype != GT_DUEL && level.gametype != GT_POWERDUEL && level.gametype != GT_SIEGE &&
 			!level.intermissiontime &&
@@ -5557,8 +5565,12 @@ qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_P
 	char model[MAX_QPATH] = { 0 };
 	char saber1[MAX_QPATH] = { 0 };
 
-	if (level.gametype != GT_SINGLE_PLAYER || !g_missionCharForce.integer || !ent
-		|| G_MissionPlayerForceSelected() || !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
+	extern qboolean G_MissionStoryForce(void);
+	// (2026-12-17: not on a map that goes as SP's story with its force powers - g_ICARUScb.c G_MissionStoryForce)
+	// (Jace 2026-12-17: no g_missionCharForce any more - the menus' g_missionPlayerForce decides: 1 his own setup, 0 the
+	// story's force powers on the maps that go as SP's story, his character's on every other mission map)
+	if (level.gametype != GT_SINGLE_PLAYER || !ent
+		|| G_MissionPlayerForceSelected() || G_MissionStoryForce() || !ent->client || ent->NPC || ent->s.number < 0 || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
 	{
 		return qfalse;
 	}

@@ -3709,6 +3709,28 @@ static int Pickup_Weapon(const gentity_t* ent, gentity_t* other)
 
 	G_LogWeaponPickup(other->s.number, ent->item->giTag);
 
+	// Missions, the story's gear (Jace 2026-12-17): a saber picked up is every player's - SP's story was made for one
+	// (t2_dpred: he wakes without it and finds it again), the others would go on without theirs. Who is dead has it
+	// when he comes back (G_MissionStoryGearSave keeps his gear), who comes later gets a mate's
+	if (ent->item->giTag == WP_SABER && level.gametype == GT_SINGLE_PLAYER && other->s.number < MAX_CLIENTS)
+	{
+		extern qboolean G_MissionStoryGear(void);
+		if (G_MissionStoryGear())
+		{
+			for (int i = 0; i < level.maxclients; i++)
+			{
+				gentity_t* mate = &g_entities[i];
+				if (mate == other || !mate->inuse || !mate->client || mate->client->pers.connected != CON_CONNECTED
+					|| mate->client->sess.sessionTeam == TEAM_SPECTATOR || BG_HasWeapon(mate->client->ps.stats, WP_SABER))
+				{
+					continue;
+				}
+				BG_GiveWeapon(mate->client->ps.stats, WP_SABER);
+				G_AddEvent(mate, EV_WEAPINVCHANGE, mate->client->ps.stats[STAT_WEAPONS]);
+			}
+		}
+	}
+
 	// team deathmatch has slow weapon respawns
 	if (level.gametype == GT_TEAM)
 	{

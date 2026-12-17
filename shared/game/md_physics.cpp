@@ -1791,6 +1791,12 @@ extern "C" {
 		settings.mFriction = 0.7f;
 		settings.mRestitution = 0.1f;
 		settings.mUserData = static_cast<JPH::uint64>(ent + 16);
+		// a kinematic body is moved, never pushed, so its mass is not used - but Jolt still works it out from the shape,
+		// and an inline model with curved surfaces has a mesh part, which has none: "Invalid mass" (a debug assert,
+		// a broken inverse mass in release; DH 2026-12-17, kejim_post). A mass given here is the end of it.
+		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
+		settings.mMassPropertiesOverride.mMass = 1.0f;
+		settings.mMassPropertiesOverride.mInertia = JPH::Mat44::sIdentity();
 		body.id = Bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
 		body.dynamic = false;
 		return body.id.IsInvalid() ? 0 : 1;

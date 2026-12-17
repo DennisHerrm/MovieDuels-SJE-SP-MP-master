@@ -9752,7 +9752,13 @@ void WP_saberReactivate(gentity_t* saberent, gentity_t* saber_owner)
 	}
 	else
 	{
-		if (g_overpoweredsaberthrow.integer == 1)// this is normal saberthrow jka style, where the saber spins on the Y axis as it flies.
+		// the thrower's own g_overpoweredsaberthrow (his userinfo) overrides the server's (2026-12-17)
+		// (players only: an NPC has no userinfo, it keeps the server's)
+		const int throw_style = saber_owner->s.number < MAX_CLIENTS && saber_owner->client->pers.saberThrowStyle >= 0
+			                        ? saber_owner->client->pers.saberThrowStyle
+			                        : g_overpoweredsaberthrow.integer;
+
+		if (throw_style == 1)// this is normal saberthrow jka style, where the saber spins on the Y axis as it flies.
 		{
 			switch (saber_owner->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
 			{// this is the old style, where the saber spins on the X axis as it flies.

@@ -306,6 +306,7 @@ cvar_t* g_allowgunnerbash;
 cvar_t* g_squadTactics;
 cvar_t* g_saberTargetLock; // g_active.cpp G_SaberTargetLock
 cvar_t* g_vehicleTargetLock; // g_active.cpp G_VehicleTargetLock
+cvar_t* g_gunTargetLock; // g_active.cpp G_GunTargetLock
 cvar_t* g_squadAdvancers;
 cvar_t* g_squadDebug;
 cvar_t* g_squadCommandCooldown;
@@ -991,6 +992,7 @@ static void G_InitCvars()
 	g_squadTactics = gi.cvar("g_squadTactics", "1", CVAR_ARCHIVE);
 	g_saberTargetLock = gi.cvar("g_saberTargetLock", "0", CVAR_ARCHIVE); // hold block with a saber: the view turns to the enemy nearest the crosshair
 	g_vehicleTargetLock = gi.cvar("g_vehicleTargetLock", "0", CVAR_ARCHIVE); // hold block piloting an armed vehicle: it steers gently to the enemy nearest the crosshair
+	g_gunTargetLock = gi.cvar("g_gunTargetLock", "0", CVAR_ARCHIVE); // 1: aiming a gun (walk + block), 2: any gun in the hand - the aim is pulled onto the enemy nearest the crosshair (a small arc)
 	// NPCs stuck against something on the way climb / jump onto it or go round it (NPC_ObstacleClimb) (DH 2026-11-12)
 	g_obstacleClimb = gi.cvar("g_obstacleClimb", "1", CVAR_ARCHIVE);
 	g_squadAdvancers = gi.cvar("g_squadAdvancers", "2", CVAR_ARCHIVE);

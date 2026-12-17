@@ -5289,22 +5289,22 @@ static qboolean G_MissionStoryGearMap(void)
 
 qboolean G_MissionStoryGear(void)
 {
-	const qboolean automatic = !g_missionStoryGear.integer
-		&& ((level.is_outcast_map && g_missionStoryGearAuto.integer) || G_MissionStoryGearMap());
-	return level.gametype == GT_SINGLE_PLAYER
-		&& (g_missionStoryGear.integer > 0 || automatic) ? qtrue : qfalse;
+	// (Jace 2026-12-17: no g_missionStoryGear any more - the menus' "Story Gear" (g_missionStoryGearAuto) is the one switch:
+	// on = Jedi Outcast's maps and t2_dpred go as SP's story for every player, off = no map does)
+	return level.gametype == GT_SINGLE_PLAYER && g_missionStoryGearAuto.integer
+		&& (level.is_outcast_map || G_MissionStoryGearMap()) ? qtrue : qfalse;
 }
 
 static qboolean G_MissionPlayerWeaponsSelected(void)
 {
 	return level.gametype == GT_SINGLE_PLAYER && (g_missionPlayerWeapons.integer
-		|| !g_missionStoryGear.integer && level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
+		|| level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
 }
 
 qboolean G_MissionPlayerForceSelected(void)
 {
 	return level.gametype == GT_SINGLE_PLAYER && (g_missionPlayerForce.integer
-		|| !g_missionStoryGear.integer && level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
+		|| level.is_outcast_map && !g_missionStoryGearAuto.integer) ? qtrue : qfalse;
 }
 
 static qboolean G_MissionStoryWeapons(void)
@@ -5313,9 +5313,12 @@ static qboolean G_MissionStoryWeapons(void)
 }
 
 // the story's force powers too: the scripts set the players' force powers and their levels as SP's story does (see above)
+// (Jace 2026-12-17: g_missionPlayerForce 0 follows the map's story force, as its description says - also with
+// g_missionCharForce 1, which now gives the character's force powers on the other mission maps only. On kejim_post a
+// solo game started with the character's force powers; SP's Kyle has none there)
 qboolean G_MissionStoryForce(void)
 {
-	return G_MissionStoryGear() && !G_MissionPlayerForceSelected() && !g_missionCharForce.integer ? qtrue : qfalse;
+	return G_MissionStoryGear() && !G_MissionPlayerForceSelected() ? qtrue : qfalse;
 }
 
 // a player's weapons are his own: no script changes them (not with the story's gear)
@@ -5614,8 +5617,61 @@ Q3_SetItem
   Argument		: const char *wp_name
 ============
 */
+// SP's inventory items (INVTable: SET_ITEM "INV_SEEKER" ...) as MP's holdables
+static holdable_t G_HoldableForInvName(const char* name)
+{
+	static const struct
+	{
+		const char* inv;
+		holdable_t hi;
+	} map[] = {
+		{ "INV_ELECTROBINOCULARS", HI_BINOCULARS }, { "INV_LIGHTAMP_GOGGLES", HI_BINOCULARS },
+		{ "INV_BACTA_CANISTER", HI_MEDPAC }, { "INV_SEEKER", HI_SEEKER }, { "INV_SENTRY", HI_SENTRY_GUN },
+		{ "INV_CLOAK", HI_CLOAK }, { "INV_BARRIER", HI_SHIELD },
+	};
+	for (int i = 0; i < (int)ARRAY_LEN(map); i++)
+	{
+		if (!Q_stricmp(name, map[i].inv) || !Q_stricmp(name, map[i].inv + 4))
+		{
+			return map[i].hi;
+		}
+	}
+	return HI_NONE;
+}
+// a holdable item into a player's inventory (it is selected when he holds none)
+static void G_GiveHoldable(gentity_t* ent, const holdable_t hi)
+{
+	if (!ent || !ent->client || hi <= HI_NONE || hi >= HI_NUM_HOLDABLE)
+	{
+		return;
+	}
+	const gitem_t* item = BG_FindItemForHoldable(hi);
+	if (item)
+	{
+		RegisterItem(item); // (cached, in case this runs at the map start)
+	}
+	ent->client->ps.stats[STAT_HOLDABLE_ITEMS] |= 1 << hi;
+	if (!ent->client->ps.stats[STAT_HOLDABLE_ITEM] && item)
+	{
+		ent->client->ps.stats[STAT_HOLDABLE_ITEM] = item - bg_itemlist;
+	}
+}
 static void Q3_SetItem(int entID, const char* item_name)
 {
+	// (2026-12-17) as SP: a script gives the player an item (cloak, seeker, sentry, shield, bacta, binoculars) - in a
+	// mission with the story's gear (g_missionStoryGear / g_missionStoryGearAuto; Q3_Set gives it to every player)
+	gentity_t* self = &g_entities[entID];
+	if (entID < 0 || entID >= MAX_CLIENTS || !self->inuse || !self->client || self->NPC || !G_MissionStoryGear())
+	{
+		return;
+	}
+	const holdable_t hi = G_HoldableForInvName(item_name);
+	if (hi == HI_NONE)
+	{
+		G_DebugPrint(WL_WARNING, "Q3_SetItem: unknown item '%s'\n", item_name);
+		return;
+	}
+	G_GiveHoldable(self, hi);
 	//gentity_t	*self = &g_entities[entID];
 	//int		inv;
 
@@ -12879,6 +12935,24 @@ static qboolean G_MissionStoryStartSpot(const gentity_t* spot)
 void G_MissionStoryGearStart(gentity_t* ent, const gentity_t* spot)
 {
 	const int n = ent->s.number;
+	// the story's force powers (2026-12-17): he starts here with none of his own setup (WP_InitForcePowers gave him his
+	// "forcepowers") - what he brought from the last map comes back with the loadout, the scripts give the rest
+	// (G_MissionStoryGearSpawn). The saber skills stay to G_MissionStorySaberSkill. Not when he comes back after a death
+	// or late: the saved gear / a mate's gear has the story's force powers (G_MissionGearGive)
+	if (G_MissionStoryForce() && n >= 0 && n < MAX_CLIENTS && ent->client && !(ent->r.svFlags & SVF_BOT)
+		&& ent->client->sess.sessionTeam != TEAM_SPECTATOR && !level.missionStoryGear[n].saved)
+	{
+		playerState_t* fps = &ent->client->ps;
+		for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+		{
+			if (fp == FP_SABER_OFFENSE || fp == FP_SABER_DEFENSE)
+			{
+				continue;
+			}
+			fps->fd.forcePowerLevel[fp] = FORCE_LEVEL_0;
+			fps->fd.forcePowersKnown &= ~(1 << fp);
+		}
+	}
 	if (!G_MissionStoryGear() || G_MissionPlayerWeaponsSelected() || n < 0 || n >= MAX_CLIENTS
 		|| !ent->client || ent->r.svFlags & SVF_BOT || ent->client->sess.sessionTeam == TEAM_SPECTATOR
 		|| level.missionStoryGear[n].saved
@@ -12958,6 +13032,21 @@ void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
 
 	playerState_t* ps = &ent->client->ps;
 	G_MissionStoryLock(ent);
+	// (2026-12-17) the items SP's player starts with (g_client.cpp ClientSpawn): Jedi Academy - binoculars, bacta, cloak;
+	// Jedi Outcast - sentry, shield, cloak, seeker; the scripts give more (SET_ITEM, Q3_SetItem)
+	if (com_outcast.integer == 1 || com_outcast.integer == 4)
+	{
+		G_GiveHoldable(ent, HI_SENTRY_GUN);
+		G_GiveHoldable(ent, HI_SHIELD);
+		G_GiveHoldable(ent, HI_CLOAK);
+		G_GiveHoldable(ent, HI_SEEKER);
+	}
+	else
+	{
+		G_GiveHoldable(ent, HI_BINOCULARS);
+		G_GiveHoldable(ent, HI_MEDPAC);
+		G_GiveHoldable(ent, HI_CLOAK);
+	}
 	if (level.is_outcast_map)
 	{
 		// (Jedi Outcast's story has none of SP's newer powers: every MD SP JKO script that names them sets them to 0 -

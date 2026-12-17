@@ -6846,6 +6846,7 @@ static qboolean CG_SaberBlasterAiming()
 
 static void CG_DrawSaberTargetLock(float cx, float cy, float cw, float ch);
 static void CG_DrawVehicleTargetLock(float cx, float cy, float cw, float ch);
+static void CG_DrawGunTargetLock(float cx, float cy, float cw, float ch);
 static void CG_DrawCrosshair(vec3_t world_point)
 {
 	float w = 0.0f, h = 0.0f;
@@ -7021,7 +7022,8 @@ static void CG_DrawCrosshair(vec3_t world_point)
 	}
 
 	if (g_saberTargetLockEnt >= 0 && g_saberTargetLockEnt < ENTITYNUM_WORLD
-		|| g_vehicleTargetLockEnt >= 0 && g_vehicleTargetLockEnt < ENTITYNUM_WORLD)
+		|| g_vehicleTargetLockEnt >= 0 && g_vehicleTargetLockEnt < ENTITYNUM_WORLD
+		|| g_gunTargetLockEnt >= 0 && g_gunTargetLockEnt < ENTITYNUM_WORLD)
 	{
 		//the saber block or vehicle target lock holds an enemy (g_saberTargetLock)
 		ecolor[0] = 1.0f;
@@ -7294,6 +7296,7 @@ static void CG_DrawCrosshair(vec3_t world_point)
 	chY = y + cg.refdef.y + 0.5 * (480 - h);
 	CG_DrawSaberTargetLock(chX, chY, w, h); // saber block target lock brackets
 	CG_DrawVehicleTargetLock(chX, chY, w, h); // vehicle target lock brackets
+	CG_DrawGunTargetLock(chX, chY, w, h); // gun target lock brackets
 
 	if (cg.predictedPlayerState.hackingTime)
 	{ //hacking something
@@ -9890,6 +9893,39 @@ static void CG_DrawVehicleTargetLock(const float cx, const float cy, const float
 
 	const float line_length = Q_max(2.0f, cw * 0.2f);
 	const vec4_t grey = { 0.8f, 0.8f, 0.8f, 0.6f }; // as the saber lock's brackets, a little stronger for the speed
+
+	cgi_R_SetColor(grey);
+	CG_DrawPic(cx, cy, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - line_length, cy, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - 1, cy, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy + ch - 1, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx, cy + ch - line_length, 1, line_length, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - line_length, cy + ch - 1, line_length, 1, cgs.media.whiteShader);
+	CG_DrawPic(cx + cw - 1, cy + ch - line_length, 1, line_length, cgs.media.whiteShader);
+	cgi_R_SetColor(nullptr);
+}
+
+/*
+=====================
+Gun target lock marker (g_gunTargetLock, g_active.cpp G_GunTargetLock)
+
+A small box of corner brackets around the crosshair while the gun target lock holds an enemy (as the vehicle lock's).
+=====================
+*/
+static void CG_DrawGunTargetLock(const float cx, const float cy, const float cw, const float ch)
+{
+	if (g_gunTargetLockEnt < 0 || g_gunTargetLockEnt >= ENTITYNUM_WORLD || in_camera)
+	{
+		return;
+	}
+	const gentity_t* target = &g_entities[g_gunTargetLockEnt];
+	if (!target->inuse || !target->client || target->health <= 0)
+	{
+		return;
+	}
+	const float line_length = Q_max(2.0f, cw * 0.2f);
+	const vec4_t grey = { 0.8f, 0.8f, 0.8f, 0.6f };
 
 	cgi_R_SetColor(grey);
 	CG_DrawPic(cx, cy, line_length, 1, cgs.media.whiteShader);

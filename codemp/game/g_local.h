@@ -690,6 +690,7 @@ typedef struct clientPersistant_s
 	char netname_nocolor[MAX_NETNAME];
 	int netnameTime; // Last time the name was changed
 	int maxHealth; // for handicapping
+	int saberThrowStyle; // (2026-12-17) his g_overpoweredsaberthrow (userinfo): 0 vertical, 1 horizontal spin; -1 none sent (a bot, an old client): the server's
 	int enterTime; // level.time the client entered the game
 	playerTeamState_t teamState; // status in teamplay games
 	qboolean teamInfo; // send team overlay updates?
