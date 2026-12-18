@@ -7238,6 +7238,9 @@ static qboolean PM_ForcedMarchTorso(void)
 }
 
 extern qboolean pm_gunStanceLock;
+
+extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
+
 void PM_StartTorsoAnim(int anim)
 {
 	if (pm_gunStanceLock || PM_ForcedMarchTorso())
@@ -7267,7 +7270,6 @@ void PM_StartTorsoAnim(int anim)
 	{// (2026-12-17) an action's anim (a shot...) ends a script's torso hold (timer -1), as in SP, where these anims are
 		// set with SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD and get a timer of their own. Left at -1, the weapon poses
 		// after it would wait for ever (PM_StartGunTorsoPose leaves a held torso alone).
-		extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
 		BG_SetTorsoAnimTimer(pm->ps, 0);
 	}
 	BG_StartTorsoAnim(pm->ps, anim);

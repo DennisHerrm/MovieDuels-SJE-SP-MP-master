@@ -3134,13 +3134,14 @@ static void G_RemoveWeaponsWithLimbs(gentity_t* ent, gentity_t* limb, const int 
 	}
 }
 
+extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place); // g_main.cpp
+
 // DH 2026-12-02: a held body that swings is drawn where its ragdoll was put, not where its entity is (g_main.cpp,
 // G_RagGripSwing) - in a swing up to a trunk's length or two from it -, and the game hits and cuts it where the entity
 // is. What is cut off it begins as far from there as the body is drawn from its entity (it was drawn beside the body
 // it came from).
 static void G_HeldBodyToDrawn(const gentity_t* ent, vec3_t point)
 {
-	extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place); // g_main.cpp
 	vec3_t place = {};
 	VectorCopy(ent->currentOrigin, place);
 	if (ent->client && G_RagGripSwingPlace(ent, place))
@@ -11871,6 +11872,11 @@ extern void CG_ClothMapBlast(const vec3_t origin, float damage, float radius, in
 // SJE cg_clothMapExplosion: set by G_MissileImpacted for a missile whose own blast the cgame sends from its impact event
 // (CG_ClothBlast); the next G_RadiusDamage takes it back and leaves the cloth to the cgame (not blown twice)
 qboolean g_clothBlastByCgame = qfalse;
+
+extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
+extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
+extern qboolean G_ThingBlastable(const gentity_t * ent);
+
 /*
 ============
 G_RadiusDamage
@@ -11928,9 +11934,6 @@ void G_RadiusDamage(const vec3_t origin, gentity_t* attacker, const float damage
 	// The team 2026-12-13, "explosive knockback" for the crates: an explosion throws what the thing physics can move
 	// (g_thingPhysics 2), whether it takes damage or not - and the map's own crates it reaches become things first.
 	// (g_things.cpp. Not what has no knockback: gas.)
-	extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
-	extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
-	extern qboolean G_ThingBlastable(const gentity_t * ent);
 	const qboolean blast_things = dflags & DAMAGE_NO_KNOCKBACK ? qfalse : qtrue;
 	if (blast_things)
 	{

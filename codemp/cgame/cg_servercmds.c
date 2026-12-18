@@ -1554,6 +1554,8 @@ static void CG_SoundStop_f(void) {
 	trap->SendConsoleCommand("soundstop\n");
 }
 
+extern void CG_JoltRagUndraw(centity_t * cent);
+
 static void CG_RestoreClientGhoul_f(void) {
 	const int			argNum = trap->Cmd_Argc();
 	qboolean	IRCG = qfalse;
@@ -1605,7 +1607,6 @@ static void CG_RestoreClientGhoul_f(void) {
 		CG_SaberSliceClear(clent);
 	}
 	{
-		extern void CG_JoltRagUndraw(centity_t * cent);
 		CG_JoltRagUndraw(clent); // (his bones the animation's again: the server's ragdoll is his body's now, or gone - cg_joltrag.c)
 	}
 

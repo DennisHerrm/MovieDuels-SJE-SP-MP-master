@@ -5454,7 +5454,13 @@ static qboolean WP_SaberStrikes(const gentity_t* attacker)
 		return qfalse;
 	}
 	const playerState_t& ps = attacker->client->ps;
-	return ps.saberInFlight || PM_SaberInAttack(ps.saberMove) || PM_SaberInTransition(ps.saberMove)
+	if (ps.saberInFlight)
+	{
+		// (Jace 2026-12-18) a thrown saber knocks no physics thing: it bounces off a crate, sticks in it or breaks it as
+		// before the physics (and a map's crate it meets stays the map's, so its stick-in-wall effects play)
+		return qfalse;
+	}
+	return PM_SaberInAttack(ps.saberMove) || PM_SaberInTransition(ps.saberMove)
 		|| PM_SaberInSpecialAttack(ps.torsoAnim) || PM_SpinningSaberAnim(ps.torsoAnim) ? qtrue : qfalse;
 }
 
@@ -13468,6 +13474,8 @@ static qboolean WP_SaberThrowerIsYoda(const gentity_t* owner)
 	return owner->client->NPC_class == CLASS_YODA || W_Animationstyletable(owner).isYoda == qtrue ? qtrue : qfalse;
 }
 
+extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
+
 static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t axis_out[3])
 {
 	vec3_t org = {}, axis[3]{};
@@ -13489,7 +13497,6 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 		VectorCopy(victim->client->ps.origin, model_org);
 		// DH 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
 		// not at the entity's origin
-		extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
 		G_RagGripSwingPlace(victim, model_org);
 	}
 	else

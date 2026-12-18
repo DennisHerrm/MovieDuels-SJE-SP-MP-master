@@ -3920,6 +3920,8 @@ static void G_ScriptHeldAnimSet(const gentity_t* ent, const int part, const qboo
 	}
 }
 
+extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
+
 // after the NPC's think: the held anims put back, or the hold ended
 void G_ScriptHeldAnimThink(gentity_t* ent)
 {
@@ -3947,7 +3949,6 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		if (h->anim[1] && ps->torsoTimer == -1)
 		{// (2026-12-17) the torso's hold time ends with it: pmove leaves a held torso (timer -1) alone (bg_pmove.c
 			// PM_StartGunTorsoPose, bg_saber.c), so an NPC that got an enemy kept the script anim and never took aim
-			extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
 			BG_SetTorsoAnimTimer(ps, 0);
 		}
 		h->anim[0] = h->anim[1] = 0; // (the NPC reacts now, as in SP)
@@ -6876,6 +6877,8 @@ void Q3_SetBroadcast(const int entID, const qboolean broadcast)
 	}
 }
 
+extern void trigger_push_net(gentity_t * self);
+
 /*
 ============
 Q3_SetInactive
@@ -6903,7 +6906,6 @@ static void Q3_SetInactive(const int entID, const qboolean add)
 	}
 	if (ent->s.eType == ET_PUSH_TRIGGER)
 	{
-		extern void trigger_push_net(gentity_t * self);
 		trigger_push_net(ent); // (the client predicts only a push trigger that is on, g_trigger.c)
 	}
 }
@@ -9753,12 +9755,13 @@ static void Q3_SetAnimSpeedForced(gentity_t* ent, const float speed, const qbool
 	}
 }
 
+extern qboolean G_WeatherSetWord(const char* arg);
+
 // SET_CONSOLE_COMMAND (SP runs the text on the player's console). MP runs nothing a script names on anybody's console;
 // the two things the mission scripts use it for are done for everybody instead: the weather ("set r_weather 2; r_weather"
 // - the server weather of that number, g_weather.c) and "soundstop" (every client stops its sounds and the music)
 static void Q3_ConsoleCommandMP(const char* text)
 {
-	extern qboolean G_WeatherSetWord(const char* arg);
 	static const char weatherCvar[] = "r_weather ";
 	const char* weather = Q_stristr(text, weatherCvar);
 	qboolean known = qfalse;
@@ -9794,12 +9797,13 @@ static void Q3_ConsoleCommandMP(const char* text)
 	}
 }
 
+extern void G_SoundOnEnt(gentity_t * ent, soundChannel_t channel, const char* sound_path);
+
 // SET_BOBA_JET_PACK (SP's Q3_SetBobaJetPack): light or put out the jets of a Boba Fett, Mandalorian or Jango NPC - the
 // flames and their sounds only, he does not start to fly by it (a cutscene moves him itself). The clients draw them as
 // the flames of his flight by EF2_GENERIC_NPC_FLAG, which nothing else uses on these classes (cg_players.c)
 static void Q3_SetBobaJetPack(const int entID, const qboolean add)
 {
-	extern void G_SoundOnEnt(gentity_t * ent, soundChannel_t channel, const char* sound_path);
 	gentity_t* ent = &g_entities[entID];
 
 	if (!ent->NPC || !ent->client)
@@ -9884,6 +9888,10 @@ static void Q3_SetSkinMP(gentity_t* ent, const char* skinPath)
 }
 
 qboolean G_MissionSolo(void);
+
+extern void WP_SetSaberOriginNPC(gentity_t * self, vec3_t new_org);
+extern void G_MissionCampaignEnd(void);
+
 //returns qtrue if it got to the end, otherwise qfalse.
 qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const char* data)
 {
@@ -9993,7 +10001,6 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// players keep their own sabers. An NPC's saber drops there, as in SP (a cutscene's saber on the floor)
 		if (!Q_stricmp(type_name, "SET_SABER_ORIGIN"))
 		{
-			extern void WP_SetSaberOriginNPC(gentity_t * self, vec3_t new_org);
 
 			if (ent->s.eType == ET_NPC)
 			{
@@ -11145,7 +11152,6 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// (Missions: the last command of a campaign's last script - as SP the credits roll, then the main menu: g_target.c)
 		if (G_IsMission())
 		{
-			extern void G_MissionCampaignEnd(void);
 			G_MissionCampaignEnd();
 		}
 		break;

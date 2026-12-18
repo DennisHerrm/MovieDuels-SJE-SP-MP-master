@@ -3374,13 +3374,14 @@ qboolean G_RagFallStart(gentity_t* ent)
 	return g_thingRagFall.integer ? G_RagFallBegin(ent, RAGFALL_LEAST_MS) : qfalse;
 }
 
+extern int G_MinGetUpTime(playerState_t * ps);
+extern qboolean PM_KnockDownAnim(int anim);
+
 // any knockdown that begins (the legs' animation one now, not as the frame before - G_RagFallGetUp's own, put in its last
 // frame, has nothing left): he falls as a ragdoll of the server's physics, and lies at least as long as the knockdown would
 // have kept him down (pmove gets one up when G_MinGetUpTime is left). Not one a script puts down. (As single player.)
 static void G_RagFallKnocked(gentity_t* ent, const int anim_was)
 {
-	extern int G_MinGetUpTime(playerState_t * ps);
-	extern qboolean PM_KnockDownAnim(int anim);
 	playerState_t* ps = &ent->client->ps;
 	int least = 0;
 	if (!g_ragKnockdown.integer || ent->health <= 0 || !ent->NPC || ent->s.number < MAX_CLIENTS || !PM_KnockDownAnim(ps->legsAnim)
@@ -11725,6 +11726,10 @@ static void Do_DustFallNear(const vec3_t origin, const int dustcount)
 // g_weapon.c thermalDetonatorExplode)
 gentity_t* g_radiusNoDodge = NULL;
 
+extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
+extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
+extern qboolean G_ThingBlastable(const gentity_t * ent);
+
 qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage, float radius, const gentity_t* ignore,
 	gentity_t* missile, const int mod)
 {
@@ -11772,9 +11777,6 @@ qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage,
 	// The team 2026-12-13, "explosive knockback" for the crates (as single player): an explosion throws what the thing
 	// physics can move (g_thingPhysics 2), whether it takes damage or not - and the map's own crates it reaches become
 	// things first. (g_things.c. Not what has no knockback: gas.)
-	extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
-	extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
-	extern qboolean G_ThingBlastable(const gentity_t * ent);
 	const qboolean blast_things = mod != MOD_GAS ? qtrue : qfalse;
 	if (blast_things)
 	{

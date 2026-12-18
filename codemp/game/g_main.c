@@ -490,6 +490,9 @@ qboolean G_IsOutcastSPMap(const char* mapname)
 
 extern void G_FighterRoute_Load(void);
 extern void Pilot_Reset(void);
+
+extern qboolean G_MissionCheckpointLevelStart(void);
+
 void G_InitGame(int levelTime, int randomSeed, int restart)
 {
 	int i = 0;
@@ -932,7 +935,6 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// Missions: a map start that goes back to a checkpoint gets its reached checkpoints done (g_target.c)
-		extern qboolean G_MissionCheckpointLevelStart(void);
 		G_MissionCheckpointLevelStart();
 	}
 
@@ -4710,6 +4712,9 @@ static qboolean G_SprintReallyMoves(const gentity_t* ent)
 extern void WP_RagHeldExpire(void);
 extern void G_FighterRoute_Frame(void);
 extern void Pilot_Update(void);
+
+extern void G_MissionStateThink(void);
+
 void G_RunFrame(const int levelTime)
 {
 	int i = 0;
@@ -5442,7 +5447,6 @@ void G_RunFrame(const int levelTime)
 	G_MissionSquadThink(); // Missions: the squad's queue (g_cmds.c)
 	G_MissionSpawnTargetsThink(); // Missions: start spot targets that waited for the map's NPCs (g_target.c)
 	{
-		extern void G_MissionStateThink(void);
 		G_MissionStateThink(); // Missions: a checkpoint's state written / put back once more (g_missionstate.c)
 	}
 

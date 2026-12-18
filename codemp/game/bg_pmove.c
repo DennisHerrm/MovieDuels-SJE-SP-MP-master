@@ -10165,6 +10165,8 @@ static void PM_WaterJumpMove(void)
 	}
 }
 
+extern float BG_WaterDeathFrame(const playerState_t * ps, const animation_t * anims);
+
 /*
 ===================
 PM_WaterMove
@@ -10203,7 +10205,6 @@ static void PM_WaterMove(void)
 
 	// a dead body in water floats up to the surface and drifts about slowly once the death anim is done; it
 	// ragdolls there (DH 2026-10-25)
-	extern float BG_WaterDeathFrame(const playerState_t * ps, const animation_t * anims);
 	if (pm->ps->pm_type == PM_DEAD
 		&& (pm->ps->legsAnim == BOTH_DEATH19 ? BG_WaterDeathFrame(pm->ps, pm->animations) >= 20.0f : pm->ps->legsTimer <= 0))	// BOTH_DEATH19: from its frame 20
 	{

@@ -3655,6 +3655,8 @@ static int Pickup_Ammo(const gentity_t* ent, const gentity_t* other)
 
 //======================================================================
 
+extern qboolean G_MissionStoryGear(void);
+
 static int Pickup_Weapon(const gentity_t* ent, gentity_t* other)
 {
 	int quantity = 0;
@@ -3714,7 +3716,6 @@ static int Pickup_Weapon(const gentity_t* ent, gentity_t* other)
 	// when he comes back (G_MissionStoryGearSave keeps his gear), who comes later gets a mate's
 	if (ent->item->giTag == WP_SABER && level.gametype == GT_SINGLE_PLAYER && other->s.number < MAX_CLIENTS)
 	{
-		extern qboolean G_MissionStoryGear(void);
 		if (G_MissionStoryGear())
 		{
 			for (int i = 0; i < level.maxclients; i++)

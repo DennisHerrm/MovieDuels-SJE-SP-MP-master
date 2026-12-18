@@ -1106,6 +1106,8 @@ static void G_SpawnNoghriGasCloud(const gentity_t* missile, vec3_t origin)
 	cloud->fx_time = level.time + 250;
 }
 
+extern void G_LimbBlast(const vec3_t origin, float radius, float strength); // g_combat.c (g_limbPhysics)
+
 qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 {
 	vec3_t   fwd = { 0 };
@@ -1531,7 +1533,6 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 	// here every frame - it blew the parts within 40 units every frame (300) for as long as it lay there.
 	if (ent->damage > 0 && !ent->splashDamage && ent->s.weapon != WP_SABER)
 	{
-		extern void G_LimbBlast(const vec3_t origin, float radius, float strength); // g_combat.c (g_limbPhysics)
 		G_LimbBlast(trace->endpos, 40.0f, ent->damage * 10.0f > 350.0f ? 350.0f : ent->damage * 10.0f);
 	}
 	// The same for the things of the physics world (the team 2026-12-13: they did not react to a hit): a shot knocks

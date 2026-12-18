@@ -6964,6 +6964,8 @@ Missions (co-op SP campaigns): SP-only entities the JA / JO maps use (Claude 202
 ============================================================================
 */
 
+extern qboolean G_MissionStoryGear(void);
+
 /*QUAKED holocron_force_push (0 0 1) (-8 -8 -8) (8 8 8)
 JO force training (yavin_trial). Picked up by any player: every player in the game gets that force power at
 "count" (default 1) if he has less, then the holocron fires its target(s) (yavin_trial opens the next area with
@@ -6994,7 +6996,6 @@ static void holocron_force_touch(gentity_t* self, gentity_t* other, trace_t* tra
 		}
 	}
 	// (the story's gear, 2026-12-12: who comes into the map later has it too, g_ICARUScb.c G_MissionStoryGearSpawn)
-	extern qboolean G_MissionStoryGear(void);
 	if (G_MissionStoryGear() && (!(level.missionStoryForceSet & 1 << power) || level.missionStoryForce[power] < rank))
 	{
 		level.missionStoryForce[power] = rank;

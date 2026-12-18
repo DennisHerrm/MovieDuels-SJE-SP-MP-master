@@ -1357,13 +1357,14 @@ void G_MissionCheckpointWrite(const vec3_t spot, const float yaw, const int stat
 	G_MissionWriteSave(mapname, qtrue, spot, yaw, "", stateId);
 }
 
+extern qboolean G_MissionIsReplay(void);
+
 // G_InitGame, after the map's entities: a map start that goes back to a checkpoint of this map (G_MissionLoadSave,
 // also after G_MissionLateStart's restart) gets the save's reached checkpoints done again; qtrue if it is one
 qboolean G_MissionCheckpointLevelStart(void)
 {
 	static char buf[MISSION_SAVE_MAXSIZE];
 	char mapname[MAX_QPATH] = { 0 }, cpMap[MAX_QPATH] = { 0 };
-	extern qboolean G_MissionIsReplay(void);
 	int done = 0;
 
 	G_MissionReachedClear();
@@ -2609,6 +2610,8 @@ qboolean CheckforGoodSpawnPoint(vec3_t location, const qboolean playersolidcheck
 extern qboolean SPSpawnpointCheck(vec3_t spawnloc);
 static qboolean G_MissionPlayerUp(const gentity_t* ent);
 
+extern void G_MissionCheckpointReached(const gentity_t * autosave, const vec3_t spot, float yaw);
+
 void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 {
 	// (no activator - a script or a relay fired it: the checkpoint is where the target_autosave stands; in Missions where
@@ -2764,7 +2767,6 @@ void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// Missions: the checkpoint is saved (a restart / continue starts here)
-		extern void G_MissionCheckpointReached(const gentity_t * autosave, const vec3_t spot, float yaw);
 		G_MissionCheckpointReached(ent, spawnloc, spawnang[YAW]);
 	}
 
@@ -3156,7 +3158,7 @@ void G_MissionForgetDown(const int entNum)
 static void G_MissionDownedList(void)
 {
 	static int lastLevel = -1, nextSend;
-	static char lastList[MAX_STRING_CHARS];
+	static char lastList[MAX_STRING_CHARS] = { 0 };
 	char list[MAX_STRING_CHARS] = { 0 };
 
 	if (lastLevel != level.startTime)
@@ -3174,7 +3176,7 @@ static void G_MissionDownedList(void)
 			Q_strcat(list, sizeof list, va(" %i", i));
 		}
 	}
-	if (strcmp(list, lastList) || list[0] && level.time >= nextSend)
+	if (strncmp(list, lastList, sizeof lastList) || list[0] && level.time >= nextSend)
 	{
 		Q_strncpyz(lastList, list, sizeof lastList);
 		nextSend = level.time + 2000;

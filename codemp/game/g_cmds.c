@@ -5922,6 +5922,8 @@ static void Cmd_AllyOrder_f(gentity_t* player, const allyOrder_t order)
 	}
 }
 
+extern qboolean G_FighterRoute_ClientCommand(gentity_t * ent, const char* cmd);
+
 void ClientCommand(const int clientNum)
 {
 	char cmd[MAX_TOKEN_CHARS] = { 0 };
@@ -5941,7 +5943,6 @@ void ClientCommand(const int clientNum)
 		return;
 	}
 
-	extern qboolean G_FighterRoute_ClientCommand(gentity_t * ent, const char* cmd);
 	if (G_FighterRoute_ClientCommand(ent, cmd))
 	{
 		// ship_wp_add, ship_wp_save... (ai_fighter.c)

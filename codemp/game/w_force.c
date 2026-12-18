@@ -1281,6 +1281,8 @@ static qboolean class_is_gunner(const gentity_t* self)
 	return qfalse;
 }
 
+extern qboolean G_MissionStoryGear(void);
+
 qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t forcePower)
 {
 	if (BG_HasYsalamiri(level.gametype, &self->client->ps))
@@ -1323,7 +1325,6 @@ qboolean WP_ForcePowerUsable(const gentity_t* self, const forcePowers_t forcePow
 	{
 		// Missions, g_missionStoryGear 1: his weapons locked by a script lock his force powers too, as SP
 		// (WP_ForcePowerUsable there: "this locked weapons check also includes force powers")
-		extern qboolean G_MissionStoryGear(void);
 		if (G_MissionStoryGear())
 		{
 			return qfalse;

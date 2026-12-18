@@ -3480,6 +3480,8 @@ static void Jolt_LiftOut(const gentity_t* ent)
 	}
 }
 
+extern const bgWeatherState_t* G_ServerWeather(void); // g_weather.c
+
 // one server frame of a thing that is a body. qtrue: done here
 static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 {
@@ -3549,7 +3551,6 @@ static qboolean Jolt_Run(gentity_t* ent, thing_t* t)
 	// the wind (outside) takes along what flies or is held, the lighter the more
 	if (holder || t->awake)
 	{
-		extern const bgWeatherState_t* G_ServerWeather(void); // g_weather.c
 		const float speed = BG_WeatherWindAt(G_ServerWeather(), level.time, ent->r.currentOrigin, wind);
 		if (speed > 1.0f && BG_WeatherPointOutside(ent->r.currentOrigin, ent->s.number))
 		{

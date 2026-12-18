@@ -8826,6 +8826,8 @@ int CQuake3GameInterface::GetTag(const int entID, const char* name, const int lo
 	return false;
 }
 
+extern void Saboteur_Cloak(gentity_t * self);
+
 void CQuake3GameInterface::Set(int taskID, int entID, const char* type_name, const char* data)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -10193,7 +10195,6 @@ void CQuake3GameInterface::Set(int taskID, int entID, const char* type_name, con
 		break;
 		// Set a Saboteur to cloak (true) or un-cloak (false).
 	case SET_CLOAK: // Created: 01/08/03 by AReis.
-		extern void Saboteur_Cloak(gentity_t * self);
 		if (Q_stricmp("true", data) == 0)
 		{
 			Saboteur_Cloak(&g_entities[entID]);

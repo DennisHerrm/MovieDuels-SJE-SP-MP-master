@@ -4057,6 +4057,8 @@ extern int CinematicNum;
 
 void CG_ClearHeadBarEnts(void);
 
+extern float BG_VehicleModernTurnRate(const Vehicle_t * p_veh, float speed);
+
 void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, const qboolean demoPlayback)
 {
 	const char* cstr = NULL;
@@ -4286,7 +4288,6 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 	// its speed, and what it is ("<deg/s> <1: has a boost, 2: a fighter>", "0": none) - the turn keys and a controller's
 	// sticks steer at it (cl_input.cpp), so it keeps up with the view whatever turns it
 	{
-		extern float BG_VehicleModernTurnRate(const Vehicle_t * p_veh, float speed);
 		static char lastVehiclePilot[32] = "-";
 		char vehiclePilot[32] = "0";
 		const centity_t* pilotVeh = cg.predictedPlayerState.m_iVehicleNum

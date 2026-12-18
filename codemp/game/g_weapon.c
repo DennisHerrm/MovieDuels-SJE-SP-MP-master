@@ -7910,6 +7910,8 @@ static int G_AIClipSize(const gentity_t* ent)
 	return clip < 1 ? 1 : clip;
 }
 
+extern void G_GunStancePlay(gentity_t * ent, int clip); // bg_pmove.c
+
 static void G_AIStartReload(gentity_t* ent)
 {
 	gclient_t* client = ent->client;
@@ -7932,7 +7934,6 @@ static void G_AIStartReload(gentity_t* ent)
 		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_RELOAD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	}
 	{
-		extern void G_GunStancePlay(gentity_t * ent, int clip); // bg_pmove.c
 		G_GunStancePlay(ent, 4); // GUNCLIP_RELOAD: standing in a gun stance, the weapon set's whole-body reload (bg_gunStance)
 	}
 	G_SoundOnEnt(ent, CHAN_WEAPON, "sound/weapons/reload.mp3");

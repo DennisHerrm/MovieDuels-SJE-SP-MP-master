@@ -2643,6 +2643,8 @@ static qboolean Script_Transition3(itemDef_t* item, const char** args)
 }
 #endif
 
+extern void Item_RunScript(itemDef_t * item_item, const char* s); //from ui_shared;
+
 //only works on some feeders
 static int GetCurrentFeederIndex(itemDef_t* item)
 {
@@ -2704,7 +2706,6 @@ static int GetCurrentFeederIndex(itemDef_t* item)
 	}
 	if (feederID == FEEDER_COLORCHOICES)
 	{
-		extern void Item_RunScript(itemDef_t * item_item, const char* s); //from ui_shared;
 		const int currR = Cvar_VariableIntegerValue("ui_char_color_red");
 		const int currG = Cvar_VariableIntegerValue("ui_char_color_green");
 		const int currB = Cvar_VariableIntegerValue("ui_char_color_blue");

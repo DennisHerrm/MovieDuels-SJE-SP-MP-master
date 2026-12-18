@@ -274,7 +274,7 @@ void G_ViewEntityGhostEnd(gentity_t* self)
 		return;
 	}
 	{
-		int touch[MAX_GENTITIES];
+		static int touch[MAX_GENTITIES]; // static: 16 KB off the stack (game code runs on one thread)
 		const int num = trap->EntitiesInBox(self->r.absmin, self->r.absmax, touch, MAX_GENTITIES);
 
 		for (int i = 0; i < num; i++)
@@ -2161,6 +2161,8 @@ but any server game effects are handled here
 ================
 */
 
+extern void G_LimbFeet(const gentity_t * ent); // g_combat.c
+
 static void ClientEvents(gentity_t* ent, int old_event_sequence)
 {
 	if (ent == NULL || ent->client == NULL)
@@ -2171,7 +2173,6 @@ static void ClientEvents(gentity_t* ent, int old_event_sequence)
 	gclient_t* Client = ent->client; // now guaranteed non-null
 	{
 		// DH 2026-12-03 (as single player): someone who runs kicks the cut-off body parts at his feet along (g_limbPhysics)
-		extern void G_LimbFeet(const gentity_t * ent); // g_combat.c
 		G_LimbFeet(ent);
 	}
 	int damage = 0;
@@ -5311,6 +5312,12 @@ static void G_AllyCallout(gentity_t* caller)
 	allyCalloutTime[callerNum] = level.time + ALLY_CALLOUT_TIME;
 }
 
+extern qboolean G_MissionStoryGear(void);
+extern int WP_ThermalCookTime(const gentity_t * ent); // g_weapon.c (g_thermalCook)
+extern void WP_ThermalCookWarn(gentity_t * ent);
+extern void G_AdjustAnglesForBFKick(gentity_t * self);
+extern void G_UseHint(gentity_t * ent);
+
 static void ClientThink_real(gentity_t* ent)
 {
 	if (!ent || !ent->client)
@@ -5359,7 +5366,6 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		// Missions, g_missionStoryGear 1: a script locked his weapons (SET_LOCK_PLAYER_WEAPONS, g_ICARUScb.c) - as SP's
 		// cgame (CG_NextWeapon_f ...), no weapon change: he keeps the one in hand
-		extern qboolean G_MissionStoryGear(void);
 		if (G_MissionStoryGear())
 		{
 			ucmd->weapon = client->ps.weapon;
@@ -7568,8 +7574,6 @@ static void ClientThink_real(gentity_t* ent)
 	G_NoJumpTaunt(ent, ucmd);
 
 	{
-		extern int WP_ThermalCookTime(const gentity_t * ent); // g_weapon.c (g_thermalCook)
-		extern void WP_ThermalCookWarn(gentity_t * ent);
 
 		pmove.thermalCookTime = WP_ThermalCookTime(ent);
 		WP_ThermalCookWarn(ent);
@@ -7673,7 +7677,6 @@ static void ClientThink_real(gentity_t* ent)
 
 	// (2026-12-14) SP G_CheckClampUcmd: in the back-and-front kick (the multi kick) he turns at his enemies (w_saber.c)
 	{
-		extern void G_AdjustAnglesForBFKick(gentity_t * self);
 		G_AdjustAnglesForBFKick(ent);
 	}
 
@@ -8519,7 +8522,6 @@ static void ClientThink_real(gentity_t* ent)
 	}
 	if (ent->s.number < MAX_CLIENTS)
 	{
-		extern void G_UseHint(gentity_t * ent);
 		G_UseHint(ent); // the use icon, as SP (g_utils.c)
 	}
 

@@ -3534,6 +3534,8 @@ void CG_CreateMiscEnts()
 	}
 }
 
+extern void CG_DrawCrates();
+
 void CG_DrawMiscEnts()
 {
 	cgMiscEntData_t* MiscEnt = MiscEnts;
@@ -3577,7 +3579,6 @@ void CG_DrawMiscEnts()
 		}
 		MiscEnt++;
 	}
-	extern void CG_DrawCrates();
 	CG_DrawCrates();
 }
 
@@ -3729,11 +3730,12 @@ void CG_CrateHideFor(const int crate, const int entnum)
 	}
 }
 
+extern qboolean G_ThingCratesOn(); // g_things.cpp
+
 // CG_RegisterGraphics, before the renderer reads the world: its surfaces of crates are to be kept apart (rend2 joins
 // surfaces of one leaf into one - a crate's could be hidden no more)
 static void CG_CratesBeforeWorld()
 {
-	extern qboolean G_ThingCratesOn(); // g_things.cpp
 	s_cratesWorld = qfalse;
 	if (!G_ThingCratesOn() || !cgi_R_HideWorldSurface(-1, qfalse))
 	{
@@ -3760,7 +3762,6 @@ static void CG_CratesBeforeWorld()
 // (a loaded game's) hidden
 static void CG_CratesAfterWorld()
 {
-	extern qboolean G_ThingCratesOn();
 	const char* map = Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "mapname");
 	if (!G_ThingCratesOn() || !cgi_R_HideWorldSurface(-1, qfalse) || Q_stricmp(MDC_Map(), map) != 0)
 	{

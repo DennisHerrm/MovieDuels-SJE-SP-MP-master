@@ -1536,6 +1536,8 @@ static void BodyRag(gentity_t* body)
 	}
 }
 
+extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
+
 /*
 =============
 CopyToBodyQue
@@ -1742,7 +1744,6 @@ static qboolean CopyToBodyQue(gentity_t* ent)
 	VectorCopy(body->s.pos.trBase, body->r.currentOrigin);
 	trap->LinkEntity((sharedEntity_t*)body);
 	{
-		extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
 		G_JoltRagToBody(ent, body); // (DH 2026-12-12: his ragdoll of the physics lies on as the body's - g_ragphys.c)
 	}
 
@@ -1807,7 +1808,6 @@ void MaintainBodyQueue(gentity_t* ent)
 		trap->SendServerCommand(-1, va("rcg %i", ent->s.clientNum));
 	}
 	{
-		extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
 		G_JoltRagToBody(ent, NULL); // (no body took his ragdoll of the physics: it ends before he spawns - g_ragphys.c)
 	}
 }
@@ -3903,6 +3903,8 @@ static char s_lastSabers[MAX_CLIENTS][MAX_QPATH * 2 + 2];
 static char adminUserinfoTried[MAX_CLIENTS][64];
 extern void Admin_PrintHelp(const gentity_t* ent); // g_cmds.c
 
+extern qboolean G_MissionStoryForce(void);
+
 qboolean client_userinfo_changed(const int clientNum)
 {
 	gentity_t* ent = g_entities + clientNum;
@@ -4059,7 +4061,6 @@ qboolean client_userinfo_changed(const int clientNum)
 
 				Q_strncpyz(s_mdCharSel[clientNum], char_sel, sizeof s_mdCharSel[clientNum]);
 				// (not in a mission where his force powers are his character's: the menu would change nothing)
-				extern qboolean G_MissionStoryForce(void);
 				if (selected && Bot_Is_Saber_ClassNum(client->pers.nextbotclass) && !G_MissionCharacterForceFor(ent, charLevels)
 					&& !G_MissionStoryForce())
 				{
@@ -4133,7 +4134,6 @@ qboolean client_userinfo_changed(const int clientNum)
 		int charLevels[NUM_FORCE_POWERS];
 		const qboolean charForce = G_MissionCharacterForceFor(ent, charLevels);
 
-		extern qboolean G_MissionStoryForce(void);
 		// (nor with the story's force powers: the story sets them, 2026-12-17)
 		if (((forceChanged && !charForce && !G_MissionStoryForce()) || saberChanged) &&
 			!(ent->r.svFlags & SVF_BOT) &&
@@ -5565,7 +5565,6 @@ qboolean G_MissionCharacterForceFor(const gentity_t* ent, int levels[NUM_FORCE_P
 	char model[MAX_QPATH] = { 0 };
 	char saber1[MAX_QPATH] = { 0 };
 
-	extern qboolean G_MissionStoryForce(void);
 	// (2026-12-17: not on a map that goes as SP's story with its force powers - g_ICARUScb.c G_MissionStoryForce)
 	// (Jace 2026-12-17: no g_missionCharForce any more - the menus' g_missionPlayerForce decides: 1 his own setup, 0 the
 	// story's force powers on the maps that go as SP's story, his character's on every other mission map)
@@ -5630,6 +5629,18 @@ qboolean G_MissionCharacterForce(gentity_t* ent)
 	return qtrue;
 }
 
+extern void G_MissionStoryGearSave(const gentity_t * ent);
+extern gentity_t* G_MissionSpawnPoint(const gentity_t * ent, vec3_t origin, vec3_t angles);
+extern void G_MissionSpreadSpawn(const gentity_t * ent, const gentity_t * spot, vec3_t origin);
+extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
+extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
+extern void G_MissionDarkSidePlayer(gentity_t * ent);
+extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
+extern void G_MissionApplyLoadout(gentity_t * ent);
+extern qboolean G_MissionLateStart(const gentity_t * ent);
+extern void G_MissionStoryGearSpawn(gentity_t * ent, const gentity_t * spot);
+extern void G_MissionGiveMindTrick(gentity_t * ent);
+
 void ClientSpawn(gentity_t* ent)
 {
 	int i = 0, index = 0, savesaber_num = ENTITYNUM_NONE, wDisable = 0, savedSiegeIndex = 0, maxHealth = 100;
@@ -5651,7 +5662,6 @@ void ClientSpawn(gentity_t* ent)
 	G_MissionClearDown(index); // (Missions: a (re)spawned player is up, g_target.c)
 	{
 		// (Missions, g_missionStoryGear 1: his gear as it is, given back below - before anything here changes it)
-		extern void G_MissionStoryGearSave(const gentity_t * ent);
 		G_MissionStoryGearSave(ent);
 	}
 	client = ent->client;
@@ -5934,7 +5944,6 @@ void ClientSpawn(gentity_t* ent)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// a player who came along from the last map starts at its spawn target (g_target.c G_MissionSpawnPoint)
-		extern gentity_t* G_MissionSpawnPoint(const gentity_t * ent, vec3_t origin, vec3_t angles);
 		spawnPoint = G_MissionSpawnPoint(ent, spawn_origin, spawn_angles);
 		if (!spawnPoint && ent->r.svFlags & SVF_BOT)
 		{
@@ -5950,18 +5959,15 @@ void ClientSpawn(gentity_t* ent)
 		if (!spawnPoint)
 		{
 			// (several players at the one SP start: a free spot around it, g_target.c G_MissionSpreadSpawn)
-			extern void G_MissionSpreadSpawn(const gentity_t * ent, const gentity_t * spot, vec3_t origin);
 			spawnPoint = SelectSPSpawnPoint(spawn_origin, spawn_angles);
 			G_MissionSpreadSpawn(ent, spawnPoint, spawn_origin);
 		}
 		{
 			// (who comes into a mission under way starts with the others, not at the map's start: g_ICARUScb.c)
-			extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
 			G_MissionSpawnBesideTeam(ent, spawn_origin, spawn_angles);
 		}
 		{
 			// (a map that starts the player on a vehicle: each player gets his own under him, g_target.c)
-			extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
 			G_MissionPlayerVehicle(ent, spawn_origin, spawn_angles);
 		}
 		goto spawn_done;
@@ -8597,19 +8603,15 @@ spawn_done:
 	}
 	{
 		// (Missions: on the dark side he is nobody's friend, as SP G_CheckPlayerDarkSide: g_ICARUScb.c)
-		extern void G_MissionDarkSidePlayer(gentity_t * ent);
 		G_MissionDarkSidePlayer(ent);
 	}
 
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// g_missionStoryGear 1: SP's start weapons in place of his own, before what he brought is added (g_ICARUScb.c)
-		extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
 		G_MissionStoryGearStart(ent, spawnPoint);
 		// Missions: the loadout he brought from the last map, on his first spawn here (g_target.c G_MissionApplyLoadout).
 		// Not if the map starts again for him (its first player came late): it waits for his spawn in that start.
-		extern void G_MissionApplyLoadout(gentity_t * ent);
-		extern qboolean G_MissionLateStart(const gentity_t * ent);
 		if (!G_MissionLateStart(ent))
 		{
 			G_MissionApplyLoadout(ent);
@@ -8621,10 +8623,8 @@ spawn_done:
 			ent->takedamage = qfalse;
 		}
 		// g_missionStoryGear 1: the story's gear (g_ICARUScb.c)
-		extern void G_MissionStoryGearSpawn(gentity_t * ent, const gentity_t * spot);
 		G_MissionStoryGearSpawn(ent, spawnPoint);
 		// and the mind trick this map's scripts gave (g_ICARUScb.c), also after a death
-		extern void G_MissionGiveMindTrick(gentity_t * ent);
 		G_MissionGiveMindTrick(ent);
 	}
 

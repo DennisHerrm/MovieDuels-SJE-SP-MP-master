@@ -2397,6 +2397,8 @@ extern qboolean PM_WeponRestAnim(int anim);
 void cancel_firing(gentity_t* ent);
 extern qboolean PM_PainAnim(const int anim);
 
+extern void G_LimbFeet(const gentity_t * ent); // g_combat.cpp
+
 static void ClientEvents(gentity_t* ent, const int old_event_sequence)
 {
 	int event = 0;
@@ -2483,7 +2485,6 @@ static void ClientEvents(gentity_t* ent, const int old_event_sequence)
 	}
 	{
 		// DH 2026-11-30: someone who runs kicks the cut-off body parts at his feet along (g_limbPhysics)
-		extern void G_LimbFeet(const gentity_t * ent); // g_combat.cpp
 		G_LimbFeet(ent);
 	}
 	//by the way, if you have your saber in hand and it's on, do the damage trace
@@ -11005,6 +11006,12 @@ static void G_NoCrouchTaunt(gentity_t* ent, const usercmd_t* ucmd)
 	next_time = level.time + NOCROUCH_TAUNT_COOLDOWN;
 }
 
+extern qboolean G_JoltRagLeadBox(const gentity_t * ent, vec3_t mins, vec3_t maxs);
+extern qboolean G_JoltRagged(const gentity_t * ent);
+extern qboolean G_JoltRagLed(const gentity_t * ent);
+extern void G_JoltRagBox(gentity_t * ent, qboolean fresh);
+extern void CG_ChangeWeapon(int num);
+
 static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 {
 	gclient_t* client = nullptr;
@@ -12529,7 +12536,6 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 	VectorCopy(client->ps.velocity, jolt_rag_vel);
 	// a Jolt ragdoll held up by a grip: pmove moves it with a small box, its own (its limbs) is put back after
 	// (G_JoltRagLeadBox, g_ragphys.cpp: a body that had lain a while stuck in the floor and could not be lifted)
-	extern qboolean G_JoltRagLeadBox(const gentity_t * ent, vec3_t mins, vec3_t maxs);
 	vec3_t jolt_lead_mins = {}, jolt_lead_maxs = {};
 	VectorCopy(ent->mins, jolt_lead_mins);
 	VectorCopy(ent->maxs, jolt_lead_maxs);
@@ -12542,8 +12548,6 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 		// a body the physics moves (a Jolt ragdoll, g_ragphys.cpp) stays where its hips lie: pmove does not let it fall or
 		// slide on as a box, nor brakes its speed (what a blow, a push adds to it goes to its limbs: G_JoltRagBeforeStep).
 		// One held up by a grip is moved by pmove, as before.
-		extern qboolean G_JoltRagged(const gentity_t * ent);
-		extern qboolean G_JoltRagLed(const gentity_t * ent);
 		if (G_JoltRagged(ent) && !G_JoltRagLed(ent))
 		{
 			VectorCopy(old_origin, client->ps.origin);
@@ -12588,7 +12592,6 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 		VectorCopy(jolt_lead_mins, ent->mins); // (its own box again: G_JoltRagBox takes it on from there)
 		VectorCopy(jolt_lead_maxs, ent->maxs);
 	}
-	extern void G_JoltRagBox(gentity_t * ent, qboolean fresh);
 	G_JoltRagBox(ent, qtrue); // (a Jolt ragdoll: its box takes in its parts - g_ragphys.cpp)
 
 	ent->waterlevel = pm.waterlevel;
@@ -12814,7 +12817,6 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 		}
 		else
 		{
-			extern void CG_ChangeWeapon(int num);
 
 			const int actual_time = cg.time ? cg.time : level.time;
 			qboolean clear_to_activate_grapple = qtrue;

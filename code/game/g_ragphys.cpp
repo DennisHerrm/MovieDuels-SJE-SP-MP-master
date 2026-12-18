@@ -960,6 +960,8 @@ static int JoltRag_LeadPart(const joltRag_t& r)
 	return MDR_PELVIS;
 }
 
+extern qboolean G_ReleaseEntity(const gentity_t * grabber);
+
 // before the world's step: held ones are led, cut limbs taken out, a dying body's hold fades
 void G_JoltRagBeforeStep(const float frame)
 {
@@ -1051,7 +1053,6 @@ void G_JoltRagBeforeStep(const float frame)
 		{
 			// (G_BodyDragUpdate's own rule - his hand more than 64 from the body's middle - is the old ragdoll's, which
 			// it pulled to his hand whole: this one hangs on its hand, arm up, the trunk dragged behind)
-			extern qboolean G_ReleaseEntity(const gentity_t * grabber);
 			G_ReleaseEntity(dragger);
 			dragger = nullptr;
 		}

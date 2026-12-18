@@ -3020,6 +3020,8 @@ static vmCvar_t cg_turnInPlaceMax;
 static vmCvar_t cg_turnInPlaceDebug;
 static vmCvar_t cg_turnInPlaceBlend; // 1: into and out of a step the pose is blended; 0: switched in one frame (as it first was)
 
+extern int PM_GunStanceOfClip(int anim); // bg_pmove.cpp
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
 {
@@ -3042,7 +3044,6 @@ static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
 	// DH 2026-12-02 (his video 23:18, "beim schiessen im stand bewegen sich die beine nicht mit wenn ich mich drehe"): a
 	// gun stance's shot, reload and recharge clips begin and end in the stance and stand as it stands - they take the
 	// stance's turn clips. (They were no stances here: while he fired, his legs slid round with the view.)
-	extern int PM_GunStanceOfClip(int anim); // bg_pmove.cpp
 	const int gun_stance = PM_GunStanceOfClip(anim);
 	const int stands_as = gun_stance >= 0 && gun_stance < MAX_ANIMATIONS && mine[gun_stance].numFrames > 0 ? gun_stance : anim;
 
@@ -3530,6 +3531,9 @@ static void CG_JetpackLegsYaw(const centity_t* cent, float* yaw)
 	*yaw = AngleNormalize360(target + off);
 }
 
+extern qboolean G_JoltRagged(const gentity_t * ent);
+extern qboolean G_InComboRootMotion(const gentity_t * ent);
+
 static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 {
 	vec3_t thoracic_angles = { 0, 0, 0 };
@@ -3600,7 +3604,6 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 		return;
 	}
 	// Dead entity
-	extern qboolean G_JoltRagged(const gentity_t * ent);
 	if (cent->gent && G_JoltRagged(cent->gent))
 	{
 		// a ragdoll of the physics world (dead, or knocked down alive - g_main.cpp G_RagFall): its spine is turned as its
@@ -3678,7 +3681,6 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 				{
 					//don't turn legs if in a spinning saber transition
 					//FIXME: use actual swing/clamp tolerances?
-					extern qboolean G_InComboRootMotion(const gentity_t * ent);
 					if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && G_InComboRootMotion(cent->gent))
 					{
 						// (2026-12-15) a kata that moves the body by its own table (combo_root_motion.h): the move is the clip's,
@@ -7216,6 +7218,9 @@ static void CG_SaberSliceDrawCap(gentity_t* gent, const refEntity_t* ent, const 
 	cgi_R_AddPolyToScene(cgs.media.saberSliceCapShader ? cgs.media.saberSliceCapShader : cgs.media.whiteShader, CAP_VERTS, verts);
 }
 
+extern qboolean G_SaberSliceGoneOn(); // g_combat.cpp
+extern int G_SaberSliceFaces(gentity_t * ent);
+
 qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 {
 	if (!gent || gent->saberSliceCount <= 0 || !ent || !ent->ghoul2 || gent->playerModel < 0)
@@ -7227,8 +7232,6 @@ qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 	const int cool_time = cg_saberSliceCoolTime.integer > 100 ? cg_saberSliceCoolTime.integer : 100;
 	float hottest = 0.0f;
 	// which cuts have their face on this entity, and where the newest cut's face is for its embers (DH 2026-12-03)
-	extern qboolean G_SaberSliceGoneOn(); // g_combat.cpp
-	extern int G_SaberSliceFaces(gentity_t * ent);
 	const qboolean gone_on = G_SaberSliceGoneOn();
 	const int faces = gone_on ? G_SaberSliceFaces(gent) : -1;
 	qboolean ember_at_face = qfalse;
@@ -19014,14 +19017,15 @@ static void CG_FootIK(const centity_t* cent, const float legs_yaw)
 	}
 }
 
+extern qboolean BG_LedgePullAnim(int anim);
+extern void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
+
 // modern ledge grab (g_ledgeGrabModern, bg_pmove.cpp PM_LedgeMoveModern): in a pull up the box goes up, then over the
 // edge, while the clip moves the body itself - draw the model off the box by the difference, so the hands and feet stay
 // on the ledge and the last frame is drawn where the stand pose after it is
 static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t origin)
 {
 	extern cvar_t* g_ledgeGrabModern;
-	extern qboolean BG_LedgePullAnim(int anim);
-	extern void BG_LedgeClimbDrawOffset(int anim, float q, float scale, float* up, float* fwd);
 	const gentity_t* gent = cent->gent;
 	float frame = 0.0f, up = 0.0f, fwd = 0.0f;
 	int first = 0, last = 0;
@@ -19045,6 +19049,10 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 	VectorMA(origin, fwd, dir, origin);
 	origin[2] += up;
 }
+
+extern void G_JoltRagDraw(gentity_t * ent, float* origin, const float* angles);
+extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
+extern qboolean PM_KickingAnim(int anim);
 
 void CG_Player(centity_t* cent)
 {
@@ -19449,14 +19457,12 @@ void CG_Player(centity_t* cent)
 			{
 				// a ragdoll of the physics world (g_ragphys.cpp, DH 2026-12-11): its bones are turned as its parts lie now,
 				// and the model is drawn where its pelvis is on the hips part
-				extern void G_JoltRagDraw(gentity_t * ent, float* origin, const float* angles);
 				G_JoltRagDraw(cent->gent, cent->lerpOrigin, tempAngles);
 			}
 			{
 				VectorCopy(cent->lerpOrigin, ent.origin);
 				// DH 2026-12-02: a held body that swings is drawn where its ragdoll was put (g_main.cpp G_RagGripSwing) -
 				// the ragdoll's bones are kept against that place, not against the entity's origin
-				extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
 				G_RagGripSwingPlace(cent->gent, ent.origin);
 				CG_LedgeClimbOffset(cent, tempAngles[YAW], ent.origin);
 			}
@@ -20771,7 +20777,6 @@ void CG_Player(centity_t* cent)
 		//setup old system for gun to look at
 		if (cent->gent && cent->gent->client && cent->gent->client->ps.weapon == WP_SABER)
 		{
-			extern qboolean PM_KickingAnim(int anim);
 			if (!PM_KickingAnim(cent->gent->client->ps.torsoAnim)
 				|| cent->gent->client->ps.torsoAnim == BOTH_A7_KICK_S)
 			{

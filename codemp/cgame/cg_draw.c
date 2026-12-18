@@ -14882,13 +14882,14 @@ static void CG_DrawRocketLocking(const int lock_ent_num)
 
 extern void CG_CalcVehMuzzle(Vehicle_t* p_veh, centity_t* ent, int muzzle_num);
 
+extern float CG_WalkerHeadYaw(const centity_t * veh);
+
 static qboolean CG_CalcVehiclemuzzlePoint(const int entityNum, vec3_t start, vec3_t d_f, vec3_t d_rt, vec3_t d_up)
 {
 	centity_t* veh_cent = &cg_entities[entityNum];
 	if (veh_cent->m_pVehicle && veh_cent->m_pVehicle->m_pVehicleInfo->type == VH_WALKER)
 	{
 		//draw from barrels
-		extern float CG_WalkerHeadYaw(const centity_t * veh);
 		vec3_t aim = { 0 };
 		VectorCopy(veh_cent->lerpOrigin, start);
 		start[2] += veh_cent->m_pVehicle->m_pVehicleInfo->height - DEFAULT_MINS_2 - 48;

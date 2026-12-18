@@ -1384,6 +1384,8 @@ static qboolean NPC_SpotWouldTelefrag(const gentity_t* npc)
 	return qfalse;
 }
 
+extern qboolean G_MissionSkipsCutscenes(void);
+
 /*
 Missions, co-op (2026-12-14): a script's stand-in for the player (NPC_type "player") does not wait for a player to
 leave its spot, and it kills nobody there. In SP the player is not solid while a cutscene runs (cg_camera.cpp
@@ -1396,7 +1398,6 @@ nothing changes there.
 */
 static qboolean NPC_MissionStandInUnseen(const gentity_t* ent)
 {
-	extern qboolean G_MissionSkipsCutscenes(void);
 	return ent->NPC_type && !Q_stricmp(ent->NPC_type, "player") && G_MissionSkipsCutscenes() ? qtrue : qfalse;
 }
 
@@ -2012,6 +2013,9 @@ static qboolean NPC_SafeSpawn(const gentity_t* ent, const float safeRadius)
 	return qtrue;
 }
 
+extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
+extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
+
 gentity_t* NPC_Spawn_Do(gentity_t* ent)
 {
 	vec3_t saveOrg = { 0 };
@@ -2019,7 +2023,6 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
 	{
 		// Missions: a map start that went back to a checkpoint - what the map's start spawned then is there already
-		extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
 		if (G_MissionStateSpawnBlocked(ent))
 		{
 			return NULL;
@@ -2419,7 +2422,6 @@ gentity_t* NPC_Spawn_Do(gentity_t* ent)
 	if (level.gametype == GT_SINGLE_PLAYER && ent->missionSpawnIndex > 0)
 	{
 		// Missions: whose NPC this is (a checkpoint's state brings it back from its spawner, g_missionstate.c)
-		extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
 		G_MissionStateNPCSpawned(ent, newent);
 	}
 
@@ -2655,6 +2657,9 @@ fires something is kept all the same.
 #define MISSION_ACTORS_FILE		"ext_data/mission_cutscene_actors.dat"
 #define MISSION_ACTORS_MAXSIZE	16384
 
+extern qboolean G_MissionShowsCutscenes(void);
+extern qboolean G_MissionSolo(void);
+
 static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 {
 	static char buf[MISSION_ACTORS_MAXSIZE];
@@ -2666,8 +2671,6 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 	{
 		return qfalse;
 	}
-	extern qboolean G_MissionShowsCutscenes(void);
-	extern qboolean G_MissionSolo(void);
 	// (Jace 2026-12-17: a SOLO game only - G_MissionSolo, not md_soloGame: a server made in the menu or the launcher with
 	// only the host in it was taken as solo, its cutscenes and their actors were on)
 	if (G_MissionShowsCutscenes() || G_MissionSolo())

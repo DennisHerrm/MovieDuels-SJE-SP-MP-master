@@ -7008,6 +7008,11 @@ static qboolean PM_JetpackTurnAround(const int old_anim, const int new_anim)
 // to 0..1 around the PM_SetAnim call, the anim starts that far through; -1 (always, but for that call): from its start.
 float pm_setAnimStartQ = -1.0f;
 
+extern qboolean BG_InDeathAnim(int anim);
+extern qboolean BG_LedgePullAnim(int anim);
+extern qboolean BG_LedgeSetClimbAnim(int anim);
+extern int BG_LedgeSetBlend(int old_anim, int new_anim);
+
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
@@ -7092,7 +7097,6 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	PM_SaberStartTransAnim(gent->client->ps.saberAnimLevel, anim, &time_scale_mod, gent, gent->userInt3);
 
 	// dying in water: the death anim plays 25% slower, then the body ragdolls and floats (DH 2026-10-25)
-	extern qboolean BG_InDeathAnim(int anim);
 	if (gent->health <= 0 && gent->waterlevel >= 2 && BG_InDeathAnim(anim))
 	{
 		time_scale_mod *= 0.75f;
@@ -7122,9 +7126,6 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	// modern ledge grab: the pull up's last frame is drawn where the next stand pose is (cg_players.cpp
 	// CG_LedgeClimbOffset), a blend from it would slide the body back over the ledge
 	extern cvar_t* g_ledgeGrabModern;
-	extern qboolean BG_LedgePullAnim(int anim);
-	extern qboolean BG_LedgeSetClimbAnim(int anim);
-	extern int BG_LedgeSetBlend(int old_anim, int new_anim);
 	// (a climb of the two ledge sets ends on its origin, crouched or standing: that one blends)
 	if (g_ledgeGrabModern && g_ledgeGrabModern->integer && set_anim_parts & SETANIM_LEGS && BG_LedgePullAnim(*legs_anim)
 		&& !BG_LedgeSetClimbAnim(*legs_anim) && !BG_LedgePullAnim(anim))

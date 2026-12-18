@@ -2007,6 +2007,8 @@ static void CG_SaberBlasterEvent(const int owner_num, const int parm)
 	}
 }
 
+extern void CG_MatrixEffectEvent(const entityState_t * es); // cg_view.c (2026-12-16)
+
 void CG_EntityEvent(centity_t* cent, vec3_t position)
 {
 	entityState_t* es = NULL;
@@ -2381,7 +2383,6 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 	case EV_MATRIX_EFFECT:
 		DEBUGNAME("EV_MATRIX_EFFECT");
 		{
-			extern void CG_MatrixEffectEvent(const entityState_t * es); // cg_view.c (2026-12-16)
 			CG_MatrixEffectEvent(es);
 		}
 		break;

@@ -7456,8 +7456,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 	// A thing of the physics world (g_thingPhysics 2; the team 2026-12-13: "physics objects also lack saber interaction"):
 	// a blade that strikes knocks what it reaches into the way the blade goes - one of the map's own crates becomes a
 	// thing first. Not an idle blade that touches it. (By the blade's line: this trace starts in solid at a crate he
-	// stands at.)
-	if (dmg > SABER_NONATTACK_DAMAGE)
+	// stands at.) Not a thrown saber (Jace 2026-12-18: it bounces off a crate, sticks in it or breaks it as before the
+	// physics)
+	if (dmg > SABER_NONATTACK_DAMAGE && !self->client->ps.saberInFlight)
 	{
 		const bladeInfo_t* swung = &self->client->saber[rSaberNum].blade[rBladeNum];
 		vec3_t tip_now = { 0 }, tip_before = { 0 }, swing = { 0 };
@@ -13101,6 +13102,8 @@ static void G_GrabSomeMofos(gentity_t* self)
 	}
 }
 
+extern void G_LimbSaberSweep(const gentity_t * owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
+
 void WP_SaberPositionUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	//rww - keep the saber position as updated as possible on the server so that we can try to do realistic-looking contact stuff
@@ -14063,7 +14066,6 @@ nextStep:
 				if (self->client->ps.saberHolstered != 2)
 				{
 					// DH 2026-12-03 (as single player): a swung blade throws the cut-off body parts it goes through (g_limbPhysics)
-					extern void G_LimbSaberSweep(const gentity_t * owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
 					const bladeInfo_t* sweep_blade = &self->client->saber[rSaberNum].blade[rBladeNum];
 					const int sweep_ms = level.time - sweep_blade->storageTime;
 					if (sweep_ms > 0 && sweep_ms <= 100 && sweep_blade->lengthMax > 0.0f)

@@ -1081,6 +1081,8 @@ static void G_ParseField(const char* key, const char* value, gentity_t* ent)
 		trap->AdjustAreaPortalState((sharedEntity_t *)ent, qtrue); \
 	}
 
+extern void G_MissionStateSpawned(gentity_t * ent);
+
 /*
 ===================
 G_SpawnGEntityFromSpawnVars
@@ -1119,7 +1121,6 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
 		// Missions: its place in the map, for a checkpoint's state (also when it is left out right below)
-		extern void G_MissionStateSpawned(gentity_t * ent);
 		G_MissionStateSpawned(ent);
 	}
 

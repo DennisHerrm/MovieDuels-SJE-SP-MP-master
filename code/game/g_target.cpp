@@ -536,6 +536,8 @@ Kills the activator.
 */
 extern qboolean PM_InForceFall();
 
+extern void CGCam_Fade(vec4_t source, vec4_t dest, float duration);
+
 void target_kill_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
 	G_ActivateBehavior(self, BSET_USE);
@@ -555,7 +557,6 @@ void target_kill_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 
 		if (!activator->s.number && activator->health <= 0)
 		{
-			extern void CGCam_Fade(vec4_t source, vec4_t dest, float duration);
 			float src[4] = { 0, 0, 0, 0 }, dst[4] = { 0, 0, 0, 1 };
 			CGCam_Fade(src, dst, 10000);
 		}
