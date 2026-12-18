@@ -6184,6 +6184,52 @@ CG_DrawPickupItem
 constexpr auto PICKUP_ICON_SIZE = 44;
 constexpr auto PICKUP_ICON_SMALL = 22;
 
+/*
+================
+The downed symbol (2026-12-17, Jace): over every mission NPC that is down, waiting for the player's revive
+(g_combat.cpp G_NPCDownInstead), a pulsing symbol on the screen - seen through walls, smaller the farther it is.
+================
+*/
+extern int G_NPCDownedTime(int entNum);
+
+static void CG_DrawDownedNPCs()
+{
+	static qhandle_t icon = 0;
+	const float pulse = 0.7f + 0.3f * sinf(cg.time * 0.008f);
+
+	for (int n = 1; n < MAX_GENTITIES; n++)
+	{
+		const centity_t* cent = &cg_entities[n];
+		vec3_t pos = { 0 };
+		float x = 0.0f, y = 0.0f;
+
+		if (!cent->currentValid || !G_NPCDownedTime(n))
+		{
+			continue;
+		}
+		if (!icon)
+		{
+			icon = cgi_R_RegisterShaderNoMip("gfx/mp/md_downed");
+		}
+		VectorCopy(cent->lerpOrigin, pos);
+		pos[2] += 40.0f;
+		if (!CG_WorldCoordToScreenCoordFloat(pos, &x, &y))
+		{
+			continue;
+		}
+		const float dist = Distance(cg.refdef.vieworg, pos);
+		float size = dist > 1.0f ? 26.0f * 300.0f / dist : 26.0f;
+		vec4_t colour = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+		size = size < 14.0f ? 14.0f : size > 34.0f ? 34.0f : size;
+		size *= pulse;
+		colour[3] = 0.6f + 0.4f * pulse;
+		cgi_R_SetColor(colour);
+		CG_DrawPic(x - size * 0.5f, y - size, size, size, icon);
+	}
+	cgi_R_SetColor(nullptr);
+}
+
 static void CG_DrawPickupItem()
 {
 	const int value = cg.itemPickup;
@@ -10663,6 +10709,8 @@ static void CG_Draw2D()
 		CG_DrawVehicleTargets();
 
 		CG_RunRocketLocking();
+
+		CG_DrawDownedNPCs(); // (2026-12-17: the symbol over every mission NPC that is down)
 
 		CG_DrawPickupItem();
 

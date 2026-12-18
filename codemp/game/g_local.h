@@ -1215,6 +1215,8 @@ struct gclient_s
 	usercmd_t viewEntityCmd;	// his keys and mouse of this move: they are the entity's, he himself stands still
 	vec3_t viewEntityAngles;	// where he looked when it began: his body keeps that, and he looks there again afterwards
 	int viewEntityKeysHeld;		// the key he left it with is still down (1 jump, 2 block, 4 use): it does nothing until he lets go
+	qboolean viewEntityGhost; // (2026-12-17) his body stands there walk-through and cloaked while he steers an NPC (g_active.c G_ViewEntityGhostStart)
+	qboolean viewEntityGhostCloak; // ... and the cloak is ours (he was not cloaked himself)
 
 	// g_missionSPFall: a fall hurts as in SP (bg_pmove.c PM_SPFallDamage)
 	int spFallDamage;			// what the landing of this move costs by SP's rule; ClientEvents deals it in place of MP's own
@@ -1882,6 +1884,8 @@ qboolean G_MissionIsDowned(int clientNum);
 qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)
 void G_MissionClearDown(int clientNum);
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd);
+void G_MissionForgetDown(int entNum); // (G_FreeEntity: a mission NPC that goes, 2026-12-17)
+qboolean G_MissionDownNPCThink(gentity_t* self); // (NPC_Think: a downed mission NPC lies there)
 void G_DroidVanishThink(gentity_t* ent);
 // wampa / rancor players and bots grab, hold and eat like the SP AI (NPC_AI_Wampa.c)
 int G_MonsterPlayerClass(const gentity_t* ent);

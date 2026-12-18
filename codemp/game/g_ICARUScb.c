@@ -64,6 +64,7 @@ extern qboolean WinterGear;
 qboolean inGameCinematic = qfalse;
 qboolean G_MissionSkipsCutscenes(void); // a mission skips cutscenes and videos (below)
 qboolean G_IsMission(void);
+static gentity_t* G_MissionSteeredTarget(const gentity_t* from, gentity_t* named); // (below, Q3_SetViewEntity)
 void G_MissionPlayerMoved(const gentity_t* ent, const vec3_t from, const vec3_t to); // a script moved a player: the others may have to come along
 qboolean G_MissionCutsceneKeepsSpot(const gentity_t* ent, const vec3_t origin, const vec3_t angles); // (co-op, below)
 qboolean G_MissionCutsceneMutesVoice(const gentity_t* ent, const char* sound); // (co-op, below)
@@ -3659,6 +3660,7 @@ static void Q3_SetEnemy(const int entID, const char* name)
 	else
 	{
 		gentity_t* enemy = G_Find(NULL, FOFS(targetname), (char*)name);
+		enemy = G_MissionSteeredTarget(ent, enemy); // (2026-12-17: the closest steered NPC of that name)
 
 		if (!Q_stricmp(name, "player") || !Q_stricmp(name, "kyle")) //old school JKO script target for "the player"
 		{
@@ -3834,7 +3836,7 @@ static qboolean Q3_SetNavGoal(const int entID, const char* name)
 	//Get the position of the goal
 	if (TAG_GetOrigin2(NULL, name, goalPos) == qfalse)
 	{
-		gentity_t* targ = G_Find(NULL, FOFS(targetname), (char*)name);
+		gentity_t* targ = G_MissionSteeredTarget(ent, G_Find(NULL, FOFS(targetname), (char*)name)); // (2026-12-17)
 		if (!targ)
 		{
 			G_DebugPrint(WL_ERROR, "Q3_SetNavGoal: can't find NAVGOAL \"%s\"\n", name);
@@ -5160,6 +5162,130 @@ static void Q3_SetICARUSFreeze(int entID, const char* name, const qboolean freez
 }
 
 /*
+-------------------------
+Missions: the NPC a player steers (Jace 2026-12-17, doom_comm's droid button)
+
+SP's scripts give "player" the view (SET_VIEWENTITY) - here the lead, so only the host ever got the droid. A script a
+player starts with a button (a target_scriptrunner he used) gives it to him: the one who pressed it. The droid it names
+may be someone else's already (doom_comm picks one of bob1..bob5 at random): he gets the closest free one of the same
+name (the name without its number), so every player can have his own. NPCs a script sends after such a named NPC
+(SET_ENEMY, SET_NAVGOAL - doom_comm's chaser and investigator after the droid) go after the closest of those steered.
+-------------------------
+*/
+extern gentity_t* G_ViewEntityController(const gentity_t* self);
+static int mission_script_user = -1, mission_script_user_time;
+
+void G_MissionNoteScriptUser(const gentity_t* activator)
+{
+	if (activator && activator->inuse && activator->client && activator->s.number >= 0 && activator->s.number < MAX_CLIENTS)
+	{
+		mission_script_user = activator->s.number;
+		mission_script_user_time = level.time;
+	}
+}
+
+// the player whose button press started the script now giving the view, if it was just now
+static gentity_t* G_MissionTakeScriptUser(void)
+{
+	gentity_t* user = mission_script_user >= 0 && level.time - mission_script_user_time <= 2000
+		? &g_entities[mission_script_user] : NULL;
+
+	mission_script_user = -1;
+	if (!user || !user->inuse || !user->client || user->client->pers.connected != CON_CONNECTED
+		|| user->client->sess.sessionTeam == TEAM_SPECTATOR || user->health <= 0)
+	{
+		return NULL;
+	}
+	return user;
+}
+
+// the length of a name without its number at the end ("bob3" -> 3); 0 = it has none
+static int G_MissionNameStem(const char* name)
+{
+	int len = name ? (int)strlen(name) : 0;
+	const int full = len;
+
+	while (len > 0 && name[len - 1] >= '0' && name[len - 1] <= '9')
+	{
+		len--;
+	}
+	return len > 0 && len < full ? len : 0;
+}
+
+static qboolean G_MissionSameStem(const gentity_t* ent, const char* name, const int stem)
+{
+	if (!ent->targetname || Q_stricmpn(ent->targetname, name, stem) || G_MissionNameStem(ent->targetname) != stem)
+	{
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// a free NPC of the same name as the taken one, the closest to who wants one
+static gentity_t* G_MissionFreeViewNPC(const gentity_t* taken, const gentity_t* near)
+{
+	const int stem = G_MissionNameStem(taken->targetname);
+	gentity_t* best = NULL;
+	float bestDist = 0;
+
+	if (!stem)
+	{
+		return NULL;
+	}
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		if (ent == taken || !ent->inuse || !ent->client || !ent->NPC || ent->health <= 0
+			|| !G_MissionSameStem(ent, taken->targetname, stem) || G_ViewEntityController(ent))
+		{
+			continue;
+		}
+		const float dist = DistanceSquared(ent->r.currentOrigin, near->r.currentOrigin);
+		if (!best || dist < bestDist)
+		{
+			best = ent;
+			bestDist = dist;
+		}
+	}
+	return best;
+}
+
+// an NPC a script names as a target: if it is one of those players steer (or of their name), the closest of the steered
+static gentity_t* G_MissionSteeredTarget(const gentity_t* from, gentity_t* named)
+{
+	gentity_t* best = NULL;
+	float bestDist = 0;
+
+	if (!G_IsMission() || !from || !named || !named->client || !named->NPC || !named->targetname)
+	{
+		return named;
+	}
+	const int stem = G_MissionNameStem(named->targetname);
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		const gentity_t* player = &g_entities[i];
+		if (!player->inuse || !player->client || !player->client->ps.viewEntity
+			|| player->client->ps.viewEntity >= ENTITYNUM_WORLD)
+		{
+			continue;
+		}
+		gentity_t* steered = &g_entities[player->client->ps.viewEntity];
+		if (!steered->inuse || !steered->client || !steered->NPC || steered->health <= 0
+			|| steered != named && (!stem || !G_MissionSameStem(steered, named->targetname, stem)))
+		{
+			continue;
+		}
+		const float dist = DistanceSquared(steered->r.currentOrigin, from->r.currentOrigin);
+		if (!best || dist < bestDist)
+		{
+			best = steered;
+			bestDist = dist;
+		}
+	}
+	return best ? best : named;
+}
+
+/*
 ============
 Q3_SetViewEntity
   Description	:
@@ -5193,6 +5319,29 @@ static void Q3_SetViewEntity(int entID, const char* name)
 	{
 		G_DebugPrint(WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name);
 		return;
+	}
+
+	if (G_IsMission())
+	{
+		// (2026-12-17) the one who pressed the button, not the lead; and a free one of the NPCs if this one is taken
+		gentity_t* user = G_MissionTakeScriptUser();
+		if (user && user != self)
+		{
+			if (user->client->ps.viewEntity)
+			{
+				return; // (he steers one already)
+			}
+			self = user;
+		}
+		if (viewtarget->client && G_ViewEntityController(viewtarget) && G_ViewEntityController(viewtarget) != self)
+		{
+			gentity_t* other = G_MissionFreeViewNPC(viewtarget, self);
+			if (!other)
+			{
+				return; // (all taken)
+			}
+			viewtarget = other;
+		}
 	}
 
 	G_SetViewEntity(self, viewtarget);
@@ -11504,6 +11653,12 @@ static qboolean G_MissionCreditsOn(void)
 // (in co-op too), as with g_missionCutscenes 1 (NPC_spawn.c NPC_MissionCutsceneActor, G_MissionSoloThink)
 qboolean G_MissionShowsCutscenes(void)
 {
+	// (Jace 2026-12-17, as SJE: only in a SOLO game - a server, made in the menu or the launcher, or online, never shows a
+	// cutscene or an intro, whatever g_missionCutscenes / g_mdMapCutscenes / g_missionSkipIntro say)
+	if (!G_MissionSolo())
+	{
+		return qfalse;
+	}
 	if (g_missionCutscenes.integer)
 	{
 		return qtrue;
@@ -11542,7 +11697,9 @@ qboolean G_MissionSolo(void)
 
 qboolean G_MissionSkipsCutscenes(void)
 {
-	return G_IsMission() && !G_MissionShowsCutscenes() && !mission_solo && !G_MissionCreditsOn() ? qtrue : qfalse;
+	// (not a SOLO game: always skipped - mission_solo is md_soloGame, which a server with only its host in it is too)
+	return G_IsMission() && !G_MissionCreditsOn()
+		&& (!G_MissionSolo() || (!G_MissionShowsCutscenes() && !mission_solo)) ? qtrue : qfalse;
 }
 
 // a mission's cutscene is running (unseen)
@@ -12187,7 +12344,8 @@ static int mission_intro_ran = -1, mission_intro_ranTime; // the watched intro t
 
 static qboolean G_MissionSkipIntro(void)
 {
-	return G_MissionSkipsCutscenes() && g_missionSkipIntro.integer ? qtrue : qfalse;
+	// (as SJE: not a SOLO game - every intro skipped, whatever g_missionSkipIntro says)
+	return G_MissionSkipsCutscenes() && (!G_MissionSolo() || g_missionSkipIntro.integer) ? qtrue : qfalse;
 }
 
 // the watched intro a camera that comes on now belongs to (G_MissionCutsceneNoteFirst): its script and its skip from

@@ -5747,7 +5747,6 @@ static qboolean PM_CanDoSmashdown(const pmove_t* pm)
 	const qboolean Chance = (roll < chanceThreshold) ? qtrue : qfalse;
 
 	// Force requirements
-	const int MustHaveForcePush = pm->ps->fd.forcePowerLevel[FP_PUSH];
 	const int NPCMustHaveForceSaberOffense = pm->ps->fd.forcePowerLevel[FP_SABER_OFFENSE];
 	const int forceCurrent = pm->ps->fd.forcePower;
 	const int forceMax = pm->ps->fd.forcePowerMax;
@@ -5773,12 +5772,14 @@ static qboolean PM_CanDoSmashdown(const pmove_t* pm)
 		{
 			return qtrue;
 		}
+		return qfalse;
 	}
-	else
+#endif
 	{
-		// Final combined rule
+		// players (Jace 2026-12-17): a full Force pool (99%), the Use key held with the special attack, not on cooldown -
+		// no Force Push level any more. Outside #ifdef _GAME so the client predicts the same (it always said no, so the
+		// player saw his special first and the smashdown only when the server's state came in)
 		if (smashReady == qtrue &&                 // Not on cooldown
-			MustHaveForcePush == FORCE_LEVEL_3 &&  // Must have Force Push level 3
 			hasEnoughForce == qtrue &&             // Must have enough Force power
 			AllowSmashDown == qtrue &&             // Server must allow Smashdown
 			ButtonUse == qtrue)
@@ -5786,7 +5787,6 @@ static qboolean PM_CanDoSmashdown(const pmove_t* pm)
 			return qtrue;
 		}
 	}
-#endif
 
 	return qfalse;
 }

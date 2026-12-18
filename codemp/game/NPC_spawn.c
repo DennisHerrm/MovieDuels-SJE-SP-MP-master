@@ -2667,7 +2667,10 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 		return qfalse;
 	}
 	extern qboolean G_MissionShowsCutscenes(void);
-	if (G_MissionShowsCutscenes() || md_soloGame.integer)
+	extern qboolean G_MissionSolo(void);
+	// (Jace 2026-12-17: a SOLO game only - G_MissionSolo, not md_soloGame: a server made in the menu or the launcher with
+	// only the host in it was taken as solo, its cutscenes and their actors were on)
+	if (G_MissionShowsCutscenes() || G_MissionSolo())
 	{
 		return qfalse; // (2026-12-12: the cutscenes are watched - g_missionCutscenes 1, g_mdMapCutscenes on an md_ map, a solo game: G_MissionSoloThink -
 		// so they have their actors; without them the start cutscene's camera never went off)
@@ -5130,7 +5133,7 @@ gentity_t* NPC_SpawnType(const gentity_t* ent, const char* npc_type, const char*
 	{
 		Com_Printf(
 			S_COLOR_RED"Error, expected one of:\n"S_COLOR_WHITE
-			" NPC spawn [NPC type (from ext_data/mpnpcs)]\n NPC spawn vehicle [VEH type (from ext_data/vehicles)]\n");
+			" NPC spawn [NPC type (from ext_data/MD_MP_NPC)]\n NPC spawn vehicle [VEH type (from ext_data/vehicles)]\n");
 		return NULL;
 	}
 

@@ -1167,6 +1167,8 @@ Marks the entity as free
 */
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
+extern void G_NPCForgetDown(int entNum); // g_combat.cpp (2026-12-17)
+
 void G_FreeEntity(gentity_t* ent)
 {
 	gi.unlinkentity(ent); // unlink from world
@@ -1175,6 +1177,7 @@ void G_FreeEntity(gentity_t* ent)
 	Quake3Game()->FreeEntity(ent);
 
 	G_ForgetAlertOwner(ent); // JA:R fix: no NPC reacts to a stale alert from this slot's next owner
+	G_NPCForgetDown(ent->s.number); // (2026-12-17: a downed mission NPC that goes, g_combat.cpp)
 
 	if (ent->wayedge != 0)
 	{

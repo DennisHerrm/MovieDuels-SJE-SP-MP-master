@@ -5278,7 +5278,7 @@ void G_RunFrame(const int levelTime)
 				}
 			}
 
-			if (ent->client->ps.powerups[PW_CLOAKED])
+			if (ent->client->ps.powerups[PW_CLOAKED] && !ent->client->viewEntityGhostCloak) // (not the cloak of a body left standing while he steers an NPC, 2026-12-17)
 			{
 				//using cloak, drain battery
 				if (ent->client->cloakDebReduce < level.time)

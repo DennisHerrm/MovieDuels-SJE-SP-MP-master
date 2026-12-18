@@ -157,6 +157,8 @@ gentity_t* G_ViewEntityController(const gentity_t* self)
 	return NULL;
 }
 
+void G_ViewEntityGhostEnd(gentity_t* self);
+
 qboolean G_ClearViewEntity(gentity_t* ent)
 {
 	if (!ent || !ent->client || !ent->client->ps.viewEntity)
@@ -191,7 +193,105 @@ qboolean G_ClearViewEntity(gentity_t* ent)
 		VectorCopy(ent->client->viewEntityAngles, ent->client->ps.viewangles);
 	}
 	ent->client->ps.viewEntity = 0;
+	G_ViewEntityGhostEnd(ent); // (2026-12-17: solid again when nobody stands in him)
 	return qtrue;
+}
+
+
+/*
+-------------------------
+The body of a player who steers an NPC (Jace 2026-12-17, doom_comm: the one who pressed the droid button stood frozen in
+front of it, the others could not reach the button). While he steers it his body stands a step back from where he
+stood (if the floor behind him is free), other players and NPCs walk through it and the use key reaches past it
+(CONTENTS_CORPSE: shots still hit it, g_utils.c TryUse), and it is cloaked so they see it is not there for them. When
+he leaves the NPC it is solid again as soon as nobody stands in it; the cloak goes if it was ours.
+-------------------------
+*/
+extern void Jedi_Decloak(gentity_t* self);
+
+static void G_ViewEntityGhostKeep(gentity_t* self)
+{
+	gclient_t* cl = self->client;
+
+	if (!cl->viewEntityGhost || self->health <= 0)
+	{
+		return;
+	}
+	self->r.contents = CONTENTS_CORPSE;
+	if (cl->viewEntityGhostCloak)
+	{
+		cl->ps.powerups[PW_CLOAKED] = level.time + 1000; // (kept up every frame)
+	}
+}
+
+static void G_ViewEntityGhostStart(gentity_t* self)
+{
+	gclient_t* cl = self->client;
+	vec3_t yaw = { 0 }, fwd = { 0 }, dest = { 0 };
+	trace_t tr;
+
+	if (self->health <= 0)
+	{
+		return;
+	}
+	// a step back from where he stood (the button, the console)
+	yaw[YAW] = cl->ps.viewangles[YAW];
+	AngleVectors(yaw, fwd, NULL, NULL);
+	VectorMA(cl->ps.origin, -48.0f, fwd, dest);
+	trap->Trace(&tr, cl->ps.origin, self->r.mins, self->r.maxs, dest, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+	if (!tr.startsolid && !tr.allsolid && tr.fraction > 0.25f)
+	{
+		VectorCopy(tr.endpos, cl->ps.origin);
+		G_SetOrigin(self, tr.endpos);
+		trap->LinkEntity((sharedEntity_t*)self);
+	}
+	if (!cl->viewEntityGhost)
+	{
+		cl->viewEntityGhostCloak = cl->ps.powerups[PW_CLOAKED] ? qfalse : qtrue;
+	}
+	cl->viewEntityGhost = qtrue;
+	G_ViewEntityGhostKeep(self);
+}
+
+// he has left the NPC: solid again once nobody stands in him (every frame until then, ClientThink_real)
+void G_ViewEntityGhostEnd(gentity_t* self)
+{
+	gclient_t* cl = self->client;
+
+	if (!cl || !cl->viewEntityGhost || cl->ps.viewEntity)
+	{
+		return;
+	}
+	if (cl->viewEntityGhostCloak)
+	{
+		cl->viewEntityGhostCloak = qfalse;
+		cl->ps.powerups[PW_CLOAKED] = 0;
+		Jedi_Decloak(self);
+	}
+	if (self->health <= 0)
+	{
+		cl->viewEntityGhost = qfalse;
+		return;
+	}
+	{
+		int touch[MAX_GENTITIES];
+		const int num = trap->EntitiesInBox(self->r.absmin, self->r.absmax, touch, MAX_GENTITIES);
+
+		for (int i = 0; i < num; i++)
+		{
+			const gentity_t* other = &g_entities[touch[i]];
+
+			if (other != self && other->inuse && other->client && other->health > 0 && other->r.contents & CONTENTS_BODY)
+			{
+				return; // somebody stands in him: not yet
+			}
+		}
+	}
+	cl->viewEntityGhost = qfalse;
+	if (!cl->solidHack)
+	{
+		self->r.contents = CONTENTS_BODY;
+	}
 }
 
 void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity)
@@ -234,6 +334,10 @@ void G_SetViewEntity(gentity_t* self, gentity_t* viewEntity)
 			self->client->ps.delta_angles[i] = viewEntity->client->ps.delta_angles[i];
 		}
 	}
+	if (viewEntity->client)
+	{
+		G_ViewEntityGhostStart(self); // (2026-12-17: his body a step back, walk-through and cloaked)
+	}
 	trap->SendServerCommand(self - g_entities, "cps \"@SP_INGAME_EXIT_VIEW\""); // (SP's hint: Press 'JUMP' to exit.)
 }
 
@@ -269,6 +373,7 @@ static void G_ViewEntityThink(gentity_t* ent, usercmd_t* ucmd)
 	qboolean leave = qfalse;
 
 	client->viewEntityCmd = *ucmd;
+	G_ViewEntityGhostKeep(ent);
 
 	if (!controlled || !controlled->inuse || ent->health <= 0 || client->ps.pm_type == PM_SPECTATOR
 		|| client->sess.sessionTeam == TEAM_SPECTATOR || controlled->client && controlled->health <= 0)
@@ -5311,6 +5416,10 @@ static void ClientThink_real(gentity_t* ent)
 	else if (client->ps.viewEntity)
 	{
 		G_ViewEntityThink(ent, ucmd);
+	}
+	if (!isNPC && client->viewEntityGhost && !client->ps.viewEntity)
+	{
+		G_ViewEntityGhostEnd(ent); // (left the NPC: solid again once nobody stands in him)
 	}
 	else if (client->viewEntityKeysHeld)
 	{

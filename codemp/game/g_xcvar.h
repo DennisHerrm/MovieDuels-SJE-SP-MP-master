@@ -225,7 +225,7 @@ XCVAR_DEF(g_joltRag, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2: an NP
 XCVAR_DEF(g_joltRagDying, "0.4", NULL, CVAR_ARCHIVE, qfalse) // how much a dying body of the physics holds itself as it goes down (0 - 1, fading)
 XCVAR_DEF(g_joltRagKnock, "0.35", NULL, CVAR_ARCHIVE, qfalse) // ... one knocked down, alive, as he falls
 XCVAR_DEF(g_joltRagKnockRest, "0.12", NULL, CVAR_ARCHIVE, qfalse) // ... and as he lies
-XCVAR_DEF(g_ragKnockdown, "1", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2 + g_joltRag: every knockdown of an NPC (a Force push, a kick, a blast, a blow) falls as a ragdoll of the server's physics and gets up again (g_combat.c); 0 = only a heavy thing's knockdown
+XCVAR_DEF(g_ragKnockdown, "0", NULL, CVAR_ARCHIVE, qfalse) // g_thingPhysics 2 + g_joltRag: every knockdown of an NPC (a Force push, a kick, a blast, a blow) falls as a ragdoll of the server's physics and gets up again (g_combat.c); 0 = only a heavy thing's knockdown
 XCVAR_DEF(g_timeouttospec, "70", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_userinfoValidate, "25165823", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_useWhileThrowing, "1", NULL, CVAR_NONE, qtrue)
@@ -310,7 +310,7 @@ XCVAR_DEF(g_pushitems, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_forcekickflip, "1", NULL, CVAR_ARCHIVE, qtrue)
 
 XCVAR_DEF(g_AllowBotBuyItem, "1", NULL, CVAR_NONE, qtrue)
-XCVAR_DEF(g_AllowSmashDown, "0", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
+XCVAR_DEF(g_AllowSmashDown, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue)
 XCVAR_DEF(g_allowturret, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(d_combatinfo, "0", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(d_blockinfo, "0", NULL, CVAR_ARCHIVE, qtrue)

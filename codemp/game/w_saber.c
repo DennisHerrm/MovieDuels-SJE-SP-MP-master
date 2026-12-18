@@ -10425,6 +10425,38 @@ qboolean WP_saberCheckKnockdown_Thrown(gentity_t* saberent, gentity_t* saberOwne
 	return qfalse;
 }
 
+// The speed a returning thrown saber flies at, by how far it still is from its owner's hand (Jace 2026-12-17; the same
+// in SJE + MD9, SP + MP, for players, bots and NPCs): 700, then it slows down step by step as it comes in - 600, 500,
+// 400, 300, 200 - to 100 for the last metre before the catch
+static float WP_SaberReturnSpeed(const float dist)
+{
+	if (dist > 320.0f)
+	{
+		return 600.0f;
+	}
+	if (dist > 272.0f)
+	{
+		return 550.0f;
+	}
+	if (dist > 224.0f)
+	{
+		return 500.0f;
+	}
+	if (dist > 176.0f)
+	{
+		return 450.0f;
+	}
+	if (dist > 128.0f)
+	{
+		return 400.0f;
+	}
+	if (dist > 80.0f)
+	{
+		return 350.0f;
+	}
+	return 300.0f; // the last metre
+}
+
 void WP_saberBackToOwner(gentity_t* saberent)
 {
 	gentity_t* saber_owner = &g_entities[saberent->r.ownerNum];
@@ -10502,30 +10534,10 @@ void WP_saberBackToOwner(gentity_t* saberent)
 		WP_saberMoveBack(saberent);
 		VectorCopy(saberent->r.currentOrigin, saberent->s.pos.trBase);
 
-		if (saber_owner->client->ps.fd.forcePowerLevel[FP_SABERTHROW] >= FORCE_LEVEL_3)
-		{
-			base_speed = 900;
-			saberent->speed = level.time;
-		}
-		else
-		{
-			base_speed = 700;
-			saberent->speed = level.time + 50;
-		}
-
-		if (owner_len < 64)
-			VectorScale(dir, base_speed - 200, saberent->s.pos.trDelta);
-		else if (owner_len < 128)
-			VectorScale(dir, base_speed - 150, saberent->s.pos.trDelta);
-		else if (owner_len < 256)
-			VectorScale(dir, base_speed - 100, saberent->s.pos.trDelta);
-		else
-			VectorScale(dir, base_speed, saberent->s.pos.trDelta);
-		if (!(saber_owner->r.svFlags & SVF_BOT))
-		{
-			// a player's saber comes home at SP's 500 (WP_SaberThrow steers a returning saber at 500), 2026-12-16
-			VectorScale(dir, 500.0f, saberent->s.pos.trDelta);
-		}
+		// (Jace 2026-12-17) 700, slowing down to 100 for the last metre (WP_SaberReturnSpeed) - everyone the same, each frame
+		base_speed = WP_SaberReturnSpeed(owner_len);
+		saberent->speed = level.time;
+		VectorScale(dir, base_speed, saberent->s.pos.trDelta);
 
 		saberent->s.pos.trTime = level.time;
 	}
@@ -10721,8 +10733,27 @@ static int s_saberThrowTime[MAX_GENTITIES]; // when (SP saberThrowTime)
 static int s_saberThrowDrain[MAX_GENTITIES]; // level 3: the last Force taken while held
 
 // Send the thrown saber back to its owner's hand (as the bots' release below, without their retrieve delay).
+// (Jace 2026-12-17, as MD9 SP WP_SaberReturn in its modes 1 and 2) with g_sabermustreturn 0 a player can't call his
+// thrown saber back while his Force is under 5, his block points under 12, or he holds block: it flies on (and ends
+// on the floor) until he can
+static qboolean WP_SaberThrowCantComeBack(const gentity_t* saber_own)
+{
+	const playerState_t* ps = &saber_own->client->ps;
+
+	if (g_sabermustreturn.integer || saber_own->r.svFlags & SVF_BOT)
+	{
+		return qfalse;
+	}
+	return ps->fd.forcePower < 5 || ps->fd.blockPoints < 12
+		|| ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK | 1 << MBF_HOLDINGBLOCKANDATTACK) ? qtrue : qfalse;
+}
+
 static void WP_SaberThrowComeBack(gentity_t* saberent, gentity_t* saber_own)
 {
+	if (WP_SaberThrowCantComeBack(saber_own))
+	{
+		return; // (it flies on)
+	}
 	saberent->s.eFlags &= ~EF_MISSILE_STICK;
 	WP_saberReactivate(saberent, saber_own);
 	saberent->touch = WP_SaberGotHit;
@@ -10769,84 +10800,39 @@ static qboolean WP_SaberThrowGripAim(const gentity_t* self, const vec3_t from, v
 	return qtrue;
 }
 
-// SP WP_SaberThrow for a player's thrown saber still flying out (g_SerenityJediEngineMode 0, 2026-12-16). Returns
-// qtrue when it should come back now. Steers it at saber throw 2 and 3: to the point SP's 400 in front of the eyes
-// (grip / grasp: into the held enemy), SP's speeds.
-static qboolean WP_SaberThrowSPFlight(gentity_t* saberent, gentity_t* saber_own)
+// WP_SaberThrowShouldDrop (Jace 2026-12-17): a player's thrown saber flies by MP's own rules again (SP's flight,
+// WP_SaberThrowSPFlight, is gone). Where it ends - let go, level 3 out of Force, as far as its level throws - with
+// g_sabermustreturn 0 at saber throw 2 and 3 it falls to the ground, but only once it is past where saber throw 1
+// turns back (256 from the eyes): closer, it comes back. Level 1 and g_sabermustreturn 1: it comes back. Players
+// only - bots keep their own rules. The same in SJE + MD9, SP + MP.
+static qboolean WP_SaberThrowShouldDrop(const gentity_t* saberent, const gentity_t* saber_own)
 {
-	gclient_t* cl = saber_own->client;
-	const int num = saber_own->s.number;
-	const int level_ = cl->ps.fd.forcePowerLevel[FP_SABERTHROW];
-	const int out = level.time - s_saberThrowTime[num];
-	const qboolean held = cl->pers.cmd.buttons & BUTTON_ALT_ATTACK ? qtrue : qfalse;
-	vec3_t owner_eye = { 0 };
+	vec3_t eye = { 0 };
 
-	// (MP does not keep renderInfo.handRPoint up to date for a player here: the distance goes from his eyes, as
-	// SP's saber_home past 100)
-	VectorCopy(cl->ps.origin, owner_eye);
-	owner_eye[2] += cl->ps.viewheight;
-
-	if (!held && out >= SABER_THROW_SP_MIN_OUT)
+	if (g_sabermustreturn.integer || !saber_own->client
+		|| saber_own->client->ps.fd.forcePowerLevel[FP_SABERTHROW] < FORCE_LEVEL_2)
 	{
-		return qtrue; // let go, out at least 1 s: back
+		return qfalse;
 	}
-	if (level_ >= FORCE_LEVEL_3)
-	{
-		// (held, or in its first second: SP takes the Force then too)
-		if (level.time - s_saberThrowDrain[num] >= 100)
-		{
-			if (cl->ps.fd.forcePower < 10)
-			{
-				return qtrue; // out of Force: back
-			}
-			WP_ForcePowerDrain(&cl->ps, FP_SABERTHROW, 1);
-			s_saberThrowDrain[num] = level.time;
-		}
-	}
-	else if (out > SABER_THROW_SP_MAX_OUT
-		|| level_ <= FORCE_LEVEL_1 && Distance(owner_eye, saberent->r.currentOrigin) >= SABER_THROW_SP_DIST1)
-	{
-		return qtrue; // out too long, or saber throw 1 flew too far: back
-	}
-
-	if (level_ >= FORCE_LEVEL_2 && saberent->s.pos.trType == TR_LINEAR && !(saberent->s.eFlags & EF_MISSILE_STICK))
-	{
-		vec3_t eye = { 0 }, fwd = { 0 }, dest = { 0 }, dir = { 0 };
-		float speed = 500.0f;
-		qboolean at_enemy = qfalse;
-
-		VectorCopy(cl->ps.origin, eye);
-		eye[2] += cl->ps.viewheight;
-		AngleVectors(cl->ps.viewangles, fwd, NULL, NULL);
-		VectorMA(eye, SABER_THROW_SP_DIST, fwd, dest);
-		if (WP_SaberThrowGripAim(saber_own, saberent->r.currentOrigin, dir))
-		{
-			VectorMA(saberent->r.currentOrigin, SABER_THROW_SP_DIST, dir, dest); // (into him, as before)
-			at_enemy = qtrue;
-		}
-		VectorSubtract(dest, saberent->r.currentOrigin, dir);
-		const float dist = VectorNormalize(dir);
-		if (level_ >= FORCE_LEVEL_3 && !at_enemy)
-		{
-			if (dist < 200.0f)
-			{
-				speed = 400.0f - dist * 2.0f;
-			}
-		}
-		else if (dist < 50.0f)
-		{
-			speed = dist * 2.0f + 30.0f;
-			if (speed < 120.0f && (at_enemy || dist > 24.0f))
-			{
-				speed = 120.0f;
-			}
-		}
-		VectorCopy(saberent->r.currentOrigin, saberent->s.pos.trBase);
-		VectorScale(dir, speed, saberent->s.pos.trDelta);
-		saberent->s.pos.trTime = level.time;
-	}
-	return qfalse;
+	VectorCopy(saber_own->client->ps.origin, eye);
+	eye[2] += saber_own->client->ps.viewheight;
+	return Distance(eye, saberent->r.currentOrigin) >= SABER_THROW_SP_DIST1 ? qtrue : qfalse;
 }
+
+// the end of a player's throw: it falls, or comes back to his hand (WP_SaberThrowShouldDrop)
+static void WP_SaberThrowPlayerEnd(gentity_t* saberent, gentity_t* saber_own)
+{
+	if (WP_SaberThrowShouldDrop(saberent, saber_own))
+	{
+		G_RunObject(saberent);
+		thrownSaberBallistics(saberent, saber_own, qfalse);
+	}
+	else
+	{
+		WP_SaberThrowComeBack(saberent, saber_own);
+	}
+}
+
 
 static void WP_saberFirstThrown(gentity_t* saberent)
 {
@@ -10916,31 +10902,38 @@ static void WP_saberFirstThrown(gentity_t* saberent)
 		goto runMin;
 	}
 
-	if (!(saber_own->r.svFlags & SVF_BOT))
-	{
-		// a player's: SP's flight (WP_SaberThrowSPFlight), 2026-12-16
-		if (WP_SaberThrowSPFlight(saberent, saber_own))
-		{
-			WP_SaberThrowComeBack(saberent, saber_own);
-		}
-		goto runMin;
-	}
-
 	VectorSubtract(saber_own->client->ps.origin, saberent->r.currentOrigin, v_sub);
 	const float v_len = VectorLength(v_sub);
 
 	if (v_len >= 300 && saber_own->client->ps.fd.forcePowerLevel[FP_SABERTHROW] == FORCE_LEVEL_1)
 	{
+		if (!(saber_own->r.svFlags & SVF_BOT))
+		{
+			// saber throw level 1 at its full distance: a player's comes back (as SP)
+			WP_SaberThrowComeBack(saberent, saber_own);
+			goto runMin;
+		}
 		thrownSaberBallistics(saberent, saber_own, qfalse);
 		goto runMin;
 	}
 
 	if (v_len >= SABER_MAX_THROW_DISTANCE * saber_own->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
 	{
+		if (!(saber_own->r.svFlags & SVF_BOT))
+		{
+			WP_SaberThrowPlayerEnd(saberent, saber_own); // as far as its level throws: falls or comes back (2026-12-17)
+			goto runMin;
+		}
 		thrownSaberBallistics(saberent, saber_own, qfalse);
 		goto runMin;
 	}
 
+	if (!(saber_own->client->pers.cmd.buttons & BUTTON_ALT_ATTACK) && !(saber_own->r.svFlags & SVF_BOT))
+	{
+		// a player let go: falls or comes back (WP_SaberThrowShouldDrop, 2026-12-17)
+		WP_SaberThrowPlayerEnd(saberent, saber_own);
+		goto runMin;
+	}
 	if (!(saber_own->client->pers.cmd.buttons & BUTTON_ALT_ATTACK))
 	{
 		//we want to pull the saber back.
@@ -10976,6 +10969,13 @@ static void WP_saberFirstThrown(gentity_t* saberent)
 		if (saber_own->client->ps.fd.forcePower < 1)
 		{
 			WP_ForcePowerStop(saber_own, FP_SABERTHROW);
+			if (!(saber_own->r.svFlags & SVF_BOT))
+			{
+				// a player's level 3 throw out of Force: falls or comes back (WP_SaberThrowShouldDrop, 2026-12-17)
+				saber_own->client->ps.fd.forcePowerDebounce[FP_SABERTHROW] = level.time + 1000;
+				WP_SaberThrowPlayerEnd(saberent, saber_own);
+				goto runMin;
+			}
 		}
 
 		saber_own->client->ps.fd.forcePowerDebounce[FP_SABERTHROW] = level.time + 1000;
@@ -20205,11 +20205,28 @@ static void WP_SaberBallisticsThink(gentity_t* saberEnt)
 	else
 	{
 		//flying thru the air
+		gentity_t* saberOwn = &g_entities[saberEnt->r.ownerNum];
 		if (saberEnt->bounceCount != BALLISTICSABER_BOUNCECOUNT)
 		{
 			//we've hit an object and bounced off it, go to dead saber mode
-			gentity_t* saberOwn = &g_entities[saberEnt->r.ownerNum];
 			WP_saberKnockDown(saberEnt, saberOwn, saberOwn);
+		}
+		else if (!(saberOwn->r.svFlags & SVF_BOT) && saberOwn->health > 0 && saberOwn->client->ps.saberInFlight
+			&& saberOwn->client->ps.fd.forcePowerLevel[FP_SABERTHROW] >= FORCE_LEVEL_2
+			&& saberOwn->client->pers.cmd.buttons & BUTTON_ATTACK && !(saberOwn->client->pers.cmd.buttons & BUTTON_BLOCK)
+			&& !BG_HasYsalamiri(level.gametype, &saberOwn->client->ps)
+			&& BG_CanUseFPNow(level.gametype, &saberOwn->client->ps, level.time, FP_SABERTHROW)
+			&& !WP_SaberThrowCantComeBack(saberOwn))
+		{
+			// (Jace 2026-12-18) a player's saber throw 2 / 3 that fell past the point of return: attack before it reaches
+			// the floor calls it back to his hand
+			WP_saberReactivate(saberEnt, saberOwn);
+			saberEnt->touch = WP_SaberGotHit;
+			saberEnt->think = WP_saberBackToOwner;
+			saberEnt->speed = 0;
+			saberEnt->genericValue5 = 0;
+			saberEnt->nextthink = level.time;
+			saberEnt->r.contents = CONTENTS_LIGHTSABER;
 		}
 		else
 		{

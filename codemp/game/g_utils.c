@@ -1420,6 +1420,11 @@ void G_FreeEntity(gentity_t* ed)
 		EjectAll(ed->m_pVehicle);
 	}
 
+	if (ed->s.number >= MAX_CLIENTS && ed->s.number < MAX_GENTITIES)
+	{
+		G_MissionForgetDown(ed->s.number); // (a downed mission NPC that goes: its slot's next one is not down, g_target.c)
+	}
+
 	// Missions: a dead key carrier whose body goes before a player took the key from it (disintegrated, cleared away)
 	// leaves the key where he was - without it the Mission could not go on.
 	if (ed->message && ed->client && ed->s.eType == ET_NPC && ed->health <= 0 && level.gametype == GT_SINGLE_PLAYER)
@@ -2462,6 +2467,16 @@ void TryUse(gentity_t* ent)
 	//Trace ahead to find a valid target
 	trap->Trace(&trace, src, vec3_origin, vec3_origin, dest, ent->s.number,
 		MASK_OPAQUE | CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM | CONTENTS_CORPSE, qfalse, 0, 0);
+	// (2026-12-17) the body of a player who steers an NPC (g_active.c G_ViewEntityGhostStart) is not in the way
+	for (int ghosts = 0; ghosts < 4 && trace.entityNum < MAX_CLIENTS && trace.fraction < 1.0f
+		&& g_entities[trace.entityNum].client && g_entities[trace.entityNum].client->viewEntityGhost; ghosts++)
+	{
+		vec3_t from = { 0 };
+		const int ghost = trace.entityNum;
+		VectorCopy(trace.endpos, from);
+		trap->Trace(&trace, from, vec3_origin, vec3_origin, dest, ghost,
+			MASK_OPAQUE | CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_ITEM | CONTENTS_CORPSE, qfalse, 0, 0);
+	}
 
 	// (Missions: a usable NPC that is not solid, above)
 	gentity_t* notSolidNPC = NULL;

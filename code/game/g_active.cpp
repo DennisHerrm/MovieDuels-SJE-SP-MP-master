@@ -13031,6 +13031,8 @@ namespace
 	};
 }
 
+extern void G_NPCReviveThink(gentity_t* player, usercmd_t* ucmd); // g_combat.cpp (2026-12-17)
+
 void ClientThink(const int clientNum, usercmd_t* ucmd)
 {
 	gentity_t* ent = g_entities + clientNum;
@@ -13046,6 +13048,11 @@ void ClientThink(const int clientNum, usercmd_t* ucmd)
 	if (clientNum == 0 && CG_MDWheel_BlocksButtons())
 	{
 		ucmd->buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	}
+
+	if (clientNum == 0)
+	{
+		G_NPCReviveThink(ent, ucmd); // (2026-12-17: USE held next to a downed mission NPC revives it, g_combat.cpp)
 	}
 
 	qboolean restore_ucmd = qfalse;

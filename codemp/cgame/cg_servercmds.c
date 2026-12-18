@@ -1676,6 +1676,7 @@ static qboolean CG_CenterPrintKey(const char* str, char* out, const int outSize)
 }
 
 extern void CG_MissionRevive_f(void); // cg_draw.c
+extern void CG_MissionDowned_f(void); // cg_draw.c (the downed symbols, 2026-12-17)
 static void CG_CenterPrint_f(void) {
 	char strEd[MAX_STRINGED_SV_STRING] = { 0 };
 
@@ -2018,6 +2019,7 @@ static serverCommand_t	commands[] = {
 	{ "allymark",			CG_AllyMark_f }, // the enemy my attack order marked (2026-12-15)
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
+	{ "mddowned",        CG_MissionDowned_f }, // Missions: who is down, for the symbols over them (cg_draw.c, 2026-12-17)
 	{ "cp",					CG_CenterPrint_f },
 	{ "cps",				CG_CenterPrintSE_f },
 	{ "cs",					CG_ConfigStringModified },

@@ -363,7 +363,7 @@ XCVAR_DEF(g_noIgniteTwirl, "1", NULL, CVAR_SYSTEMINFO) // the server's value (sy
 XCVAR_DEF(in_joystick, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_scaleJoystickSensitivity, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(g_DrawCoolDown, "0", NULL, CVAR_ARCHIVE)
-XCVAR_DEF(g_AllowSmashDown, "0", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules
+XCVAR_DEF(g_AllowSmashDown, "1", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules
 XCVAR_DEF(g_drawmeditateeffect, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(g_SaberAttackSpeedMD, "0", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules
 XCVAR_DEF(g_allowSuperSaberLockBreaks, "1", NULL, CVAR_SYSTEMINFO) // the server's value (systeminfo): the prediction must run the same rules

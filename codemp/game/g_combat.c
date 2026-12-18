@@ -10278,10 +10278,12 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 	else if (mod == MOD_SABER && targ->client
 		&& (targ->client->NPC_class == CLASS_ATST || targ->client->NPC_class == CLASS_MARK1))
 	{
-		// as SP: a saber does at most 5 points of damage to an AT-ST or a Mark I droid
-		if (damage > 5)
+		// as SP: a saber does at most 5 points of damage to an AT-ST or a Mark I droid. (Jace 2026-12-17) the Mark I up
+		// to 25: at 5 a hit, with MP's one saber hit per victim every few frames, it was near unkillable with sabers
+		const int saber_cap = targ->client->NPC_class == CLASS_MARK1 ? 25 : 5;
+		if (damage > saber_cap)
 		{
-			damage = 5;
+			damage = saber_cap;
 		}
 	}
 

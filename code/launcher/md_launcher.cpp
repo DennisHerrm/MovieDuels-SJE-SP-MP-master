@@ -7170,6 +7170,9 @@ namespace
 		PlaySfx(IDR_SND_CLICK);
 		if (StartServer(l.hwnd, kHostConfig, l.server.internet)) // the launcher stays open, to start the game and join
 		{
+			// back to the start game page, as Back does - to join the server from there (Jace 2026-12-17, as the SJE launcher)
+			l.server_map_open = false;
+			SetPage(Page::Multiplayer, true);
 			ShowToast(L"The server opens in its own window. You can join it now.");
 		}
 	}

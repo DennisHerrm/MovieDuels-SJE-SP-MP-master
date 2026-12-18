@@ -9370,6 +9370,80 @@ void CG_MissionRevive_f(void)
 	}
 }
 
+/*
+================
+Missions: the downed symbol (2026-12-17, Jace: "in all the chaos of battle it's hard to find a downed team mate")
+
+Over every player and mission NPC who is down, waiting for a revive, a pulsing symbol on the screen - seen through walls,
+smaller the farther he is, so he can be found in a fight. The server sends "mddowned <entity numbers>" when the list
+changes and every 2 s while anyone is down (g_target.c G_MissionDownedList); a list older than 5 s is gone.
+================
+*/
+static int cg_downedEnts[64];
+static int cg_downedCount;
+static int cg_downedTime;
+
+void CG_MissionDowned_f(void)
+{
+	const int argc = trap->Cmd_Argc();
+
+	cg_downedCount = 0;
+	for (int i = 1; i < argc && cg_downedCount < (int)ARRAY_LEN(cg_downedEnts); i++)
+	{
+		const int n = atoi(CG_Argv(i));
+		if (n >= 0 && n < MAX_GENTITIES)
+		{
+			cg_downedEnts[cg_downedCount++] = n;
+		}
+	}
+	cg_downedTime = cg.time;
+}
+
+static void CG_DrawMissionDowned(void)
+{
+	static qhandle_t icon;
+	const float pulse = 0.7f + 0.3f * sinf(cg.time * 0.008f);
+
+	if (!cg_downedCount || cg.time - cg_downedTime > 5000 || cg.time < cg_downedTime - 1000 || !cg.snap)
+	{
+		return;
+	}
+	if (!icon)
+	{
+		icon = trap->R_RegisterShaderNoMip("gfx/mp/md_downed");
+	}
+	for (int i = 0; i < cg_downedCount; i++)
+	{
+		const int n = cg_downedEnts[i];
+		const centity_t* cent = &cg_entities[n];
+		vec3_t pos = { 0 };
+		float x = 0.0f, y = 0.0f;
+
+		if (n == cg.snap->ps.clientNum || !cent->currentValid)
+		{
+			continue; // (not over his own head: he knows he is down)
+		}
+		VectorCopy(cent->lerpOrigin, pos);
+		pos[2] += 40.0f;
+		if (!CG_WorldCoordToScreenCoordFloat(pos, &x, &y))
+		{
+			continue;
+		}
+		{
+			const float dist = Distance(cg.refdef.vieworg, pos);
+			float size = dist > 1.0f ? 26.0f * 300.0f / dist : 26.0f;
+			vec4_t colour = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+			size = size < 14.0f ? 14.0f : size > 34.0f ? 34.0f : size;
+			size *= pulse;
+			colour[3] = 0.6f + 0.4f * pulse;
+			trap->R_SetColor(colour);
+			CG_DrawPic(x - size * 0.5f, y - size, size, size, icon);
+		}
+	}
+	trap->R_SetColor(NULL);
+}
+
 static void CG_DrawMissionReviveBar(void)
 {
 	if (!cg_reviveStart || cg_reviveLength <= 0 || cg.time < cg_reviveStart - 1000
@@ -18333,6 +18407,7 @@ static void CG_Draw2D(void)
 			}
 
 			CG_DrawMissionReviveBar(); // (Missions: reviving a teammate, or being revived - 2026-12-12)
+			CG_DrawMissionDowned(); // (Missions: the symbol over everyone down, 2026-12-17)
 			CG_DrawThermalCookBar(); // (g_thermalCook: the fuse of the detonator in the hand)
 			CG_DrawPickupItem();
 			//Do we want to use this system again at some point?

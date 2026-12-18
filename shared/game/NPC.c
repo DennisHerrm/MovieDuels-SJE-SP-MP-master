@@ -4890,6 +4890,8 @@ static int NPC_ThinkLodDelay(const gentity_t* npc)
 #if	AI_TIMERS
 extern int AITime;
 #endif//	AI_TIMERS
+extern qboolean G_NPCDownThink(gentity_t* npc); // g_combat.cpp (2026-12-17)
+
 void NPC_Think(gentity_t* ent) //, int msec )
 {
 	PROFILE_ZONE("NPC_Think");
@@ -4908,6 +4910,14 @@ void NPC_Think(gentity_t* ent) //, int msec )
 		Distance(ent->currentOrigin, g_entities[0].currentOrigin) <= 1024.0f)
 	{
 		g_entities[0].nearAllies = ent->s.number;
+	}
+
+	// (2026-12-17) a mission NPC that is down lies there until the player revives it (g_combat.cpp G_NPCDownThink)
+	if (G_NPCDownThink(ent))
+	{
+		ClientThink(ent->s.number, &ucmd);
+		VectorCopy(ent->s.origin, ent->s.origin2);
+		return;
 	}
 
 	// see if NPC ai is frozen
@@ -5590,7 +5600,8 @@ void NPC_Think(gentity_t* self)
 		VectorClear(self->client->ps.moveDir);
 	}
 
-	if (d_npcfreeze.value || NPCS.NPC->r.svFlags & SVF_ICARUS_FREEZE)
+	// (2026-12-17) a mission NPC that is down lies there until revived (g_target.c G_MissionDownNPCThink)
+	if (d_npcfreeze.value || NPCS.NPC->r.svFlags & SVF_ICARUS_FREEZE || G_MissionDownNPCThink(self))
 	{
 		//our AI is frozen.
 		NPC_UpdateAngles(qtrue, qtrue);

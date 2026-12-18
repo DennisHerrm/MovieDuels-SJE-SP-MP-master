@@ -30284,7 +30284,7 @@ static qboolean PM_CanDoSmashdown(const pmove_t* pm)
 	const qboolean Chance = (roll < chanceThreshold) ? qtrue : qfalse;
 
 	// Force requirements
-	const int MustHaveForcePush = pm->ps->forcePowerLevel[FP_PUSH];
+	// (Jace 2026-12-17: players need no Force Push level any more - a full Force pool, the Use key with the special attack)
 	const int NPCMustHaveForceSaberOffense = pm->ps->forcePowerLevel[FP_SABER_OFFENSE];
 	const int forceCurrent = pm->ps->forcePower;
 	const int forceMax = pm->ps->forcePowerMax;
@@ -30318,7 +30318,6 @@ static qboolean PM_CanDoSmashdown(const pmove_t* pm)
 	{
 		// Final combined rule
 		if (smashReady == qtrue &&                 // Not on cooldown
-			MustHaveForcePush == FORCE_LEVEL_3 &&  // Must have Force Push level 3
 			hasEnoughForce == qtrue &&             // Must have enough Force power
 			serenityMode == qtrue &&               // Must be in Serenity mode
 			AllowSmashDown == qtrue &&             // Server must allow Smashdown

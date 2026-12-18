@@ -14862,6 +14862,38 @@ static gentity_t* WP_SaberFindEnemy(gentity_t* self, const gentity_t* saber)
 	return best;
 }
 
+// The speed a returning thrown saber flies at, by how far it still is from its owner's hand (Jace 2026-12-17; the same
+// in SJE + MD9, SP + MP, for players, bots and NPCs): 700, then it slows down step by step as it comes in - 600, 500,
+// 400, 300, 200 - to 100 for the last metre before the catch
+static float WP_SaberReturnSpeed(const float dist)
+{
+	if (dist > 320.0f)
+	{
+		return 600.0f;
+	}
+	if (dist > 272.0f)
+	{
+		return 550.0f;
+	}
+	if (dist > 224.0f)
+	{
+		return 500.0f;
+	}
+	if (dist > 176.0f)
+	{
+		return 450.0f;
+	}
+	if (dist > 128.0f)
+	{
+		return 400.0f;
+	}
+	if (dist > 80.0f)
+	{
+		return 350.0f;
+	}
+	return 300.0f; // the last metre
+}
+
 static void WP_RunSaber(gentity_t* self, gentity_t* saber)
 {
 	vec3_t origin = {}, old_org = {};
@@ -15021,6 +15053,11 @@ static void WP_RunSaber(gentity_t* self, gentity_t* saber)
 				}
 			}
 
+			if (self->client->ps.saberEntityState == SES_RETURNING)
+			{
+				// (Jace 2026-12-17) 700, slowing down to 100 for the last metre - as MP, everyone the same
+				saber_speed = WP_SaberReturnSpeed(Distance(saber->currentOrigin, self->client->renderInfo.handRPoint));
+			}
 			VectorScale(saber->s.pos.trDelta, saber_speed, saber->s.pos.trDelta);
 			//SnapVector( saber->s.pos.trDelta );	// save net bandwidth
 			VectorCopy(saber->currentOrigin, saber->s.pos.trBase);
@@ -15928,6 +15965,60 @@ const char* saberColorStringForColor[SABER_PURPLE + 1] =
 };
 
 // Check if we are throwing it, launch it if needed, update position if needed.
+// WP_SaberThrowShouldDrop (Jace 2026-12-17): where a player's thrown saber would come back on its own (let go, out too
+// long, out of Force), with g_sabermustreturn 0 it falls to the ground instead at saber throw 2 and 3 (level 3, held,
+// goes farther first); at level 1 it comes back as normal; g_sabermustreturn 1 always brings it back. The same in
+// SJE + MD9, SP + MP. -1: not a player's saber - NPCs keep their own rules.
+static int WP_SaberThrowShouldDrop(const gentity_t* self)
+{
+	static cvar_t* must_return = nullptr;
+	if (!must_return)
+	{
+		must_return = gi.cvar("g_sabermustreturn", "0", CVAR_ARCHIVE);
+	}
+	if (!self || !self->client || self->s.number >= MAX_CLIENTS && !G_ControlledByPlayer(self))
+	{
+		return -1;
+	}
+	return (!must_return || must_return->integer < 1)
+		&& self->client->ps.forcePowerLevel[FP_SABERTHROW] >= FORCE_LEVEL_2 ? 1 : 0;
+}
+
+// (Jace 2026-12-17) a player's saber at throw 2 / 3 still closer than saber throw 1 goes (256 from the eyes) is not
+// free to fall yet: let go, out of Force or out too long, it comes back as at level 1
+static qboolean WP_SaberThrowReleasedClose(const gentity_t* self, const gentity_t* saberent)
+{
+	return WP_SaberThrowShouldDrop(self) >= 0
+		&& Distance(saberent->currentOrigin, self->client->renderInfo.eyePoint) < 256.0f ? qtrue : qfalse;
+}
+
+// a player's saber at the end of its throw: falls or comes back by the rule above; anyone else's comes back
+static void WP_SaberThrowEnd(const gentity_t* self, gentity_t* saberent)
+{
+	// (only past where saber throw 1 turns back is it free to fall: closer, back - Jace 2026-12-17)
+	if (WP_SaberThrowShouldDrop(self) == 1 && !WP_SaberThrowReleasedClose(self, saberent))
+	{
+		WP_SaberDrop(self, saberent);
+	}
+	else
+	{
+		WP_SaberReturn(self, saberent);
+	}
+}
+
+// a drop at the end of a throw: a player's saber still closer than saber throw 1 goes comes back instead
+static void WP_SaberThrowDropOrClose(const gentity_t* self, gentity_t* saberent)
+{
+	if (WP_SaberThrowShouldDrop(self) >= 0)
+	{
+		WP_SaberThrowEnd(self, saberent); // a player's: level 1 back, 2 / 3 by g_sabermustreturn and the 256 (2026-12-17)
+	}
+	else
+	{
+		WP_SaberDrop(self, saberent);
+	}
+}
+
 static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 {
 	vec3_t saber_diff = {};
@@ -16259,6 +16350,15 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 		if (self->client->ps.saberInFlight)
 		{
 			//we dropped it
+			if (ucmd->buttons & BUTTON_ATTACK && (self->s.number < MAX_CLIENTS || G_ControlledByPlayer(self))
+				&& self->client->ps.forcePowerLevel[FP_SABERTHROW] >= FORCE_LEVEL_2
+				&& saberent->s.pos.trType == TR_GRAVITY && self->health > 0)
+			{
+				// (Jace 2026-12-18) a player's saber throw 2 / 3 that fell past the point of return: attack before it
+				// reaches the floor calls it back (WP_SaberPull: not while low on Force / block points or holding block)
+				WP_SaberPull(self, saberent);
+				return;
+			}
 			if (ucmd->buttons & BUTTON_ATTACK)
 			{
 				//we actively want to pick it up or we just switched to it, so pull it back
@@ -16359,13 +16459,17 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 				//done throwing, return to me
 				if (self->client->ps.saber[0].Active())
 				{
-					if (g_SerenityJediEngineMode->integer == 2 && g_SaberMustReturn->integer < 1)
+					if (WP_SaberThrowReleasedClose(self, saberent))
 					{
-						WP_SaberDrop(self, saberent);
+						WP_SaberReturn(self, saberent); // (a player's, still close: back as at level 1, 2026-12-17)
+					}
+					else if (g_SerenityJediEngineMode->integer == 2 && g_SaberMustReturn->integer < 1)
+					{
+						WP_SaberThrowDropOrClose(self, saberent);
 					}
 					else
 					{
-						WP_SaberReturn(self, saberent);
+						WP_SaberThrowEnd(self, saberent);
 					}
 				}
 			}
@@ -16383,16 +16487,16 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 					{
 						if (g_SerenityJediEngineMode->integer == 2)
 						{
-							WP_SaberDrop(self, saberent);
+							WP_SaberThrowDropOrClose(self, saberent);
 						}
 						else
 						{
-							WP_SaberReturn(self, saberent);
+							WP_SaberThrowEnd(self, saberent);
 						}
 					}
 					else
 					{
-						WP_SaberReturn(self, saberent);
+						WP_SaberThrowEnd(self, saberent);
 					}
 				}
 			}
@@ -16405,20 +16509,24 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 				if (self->client->ps.saber[0].Active())
 				{
 					//still on
-					if (g_SerenityJediEngineMode->integer && g_SaberMustReturn->integer < 1 && (self->s.number < MAX_CLIENTS || G_ControlledByPlayer(self)))
+					if (WP_SaberThrowReleasedClose(self, saberent))
+					{
+						WP_SaberReturn(self, saberent); // (a player's, still close: back as at level 1, 2026-12-17)
+					}
+					else if (g_SerenityJediEngineMode->integer && g_SaberMustReturn->integer < 1 && (self->s.number < MAX_CLIENTS || G_ControlledByPlayer(self)))
 					{
 						if (g_SerenityJediEngineMode->integer == 2)
 						{
-							WP_SaberDrop(self, saberent);
+							WP_SaberThrowDropOrClose(self, saberent);
 						}
 						else
 						{
-							WP_SaberReturn(self, saberent);
+							WP_SaberThrowEnd(self, saberent);
 						}
 					}
 					else
 					{
-						WP_SaberReturn(self, saberent);
+						WP_SaberThrowEnd(self, saberent);
 					}
 				}
 			}
@@ -16434,16 +16542,16 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 					{
 						if (g_SerenityJediEngineMode->integer == 2)
 						{
-							WP_SaberDrop(self, saberent);
+							WP_SaberThrowDropOrClose(self, saberent);
 						}
 						else
 						{
-							WP_SaberReturn(self, saberent);
+							WP_SaberThrowEnd(self, saberent);
 						}
 					}
 					else
 					{
-						WP_SaberReturn(self, saberent);
+						WP_SaberThrowEnd(self, saberent);
 					}
 				}
 			}

@@ -928,8 +928,11 @@ void scriptrunner_run(gentity_t* ent)
 	}
 }
 
+extern void G_MissionNoteScriptUser(const gentity_t* activator); // g_ICARUScb.c
+
 static void target_scriptrunner_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
+	G_MissionNoteScriptUser(activator); // (2026-12-17: whose press the script's "player" is, Q3_SetViewEntity)
 	if (self->nextthink > level.time)
 	{
 		return;
@@ -2857,13 +2860,14 @@ typedef struct
 	int safeTime;		// 0 = none yet
 } missionDown_t;
 
-static missionDown_t missionDown[MAX_CLIENTS];
+static missionDown_t missionDown[MAX_GENTITIES]; // players, and mission NPCs (2026-12-17: G_MissionCriticalNPC)
 extern void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int setAnimFlags, int blendTime);
 static int missionDownLevel = -1;
 static vmCvar_t g_missionRevive;
 static vmCvar_t g_missionReviveMax;
 static vmCvar_t g_missionTeamRevive;
 static vmCvar_t g_missionPitRescue;
+static vmCvar_t g_missionNPCRevive;
 
 static void G_MissionDownInit(void)
 {
@@ -2874,12 +2878,14 @@ static void G_MissionDownInit(void)
 		trap->Cvar_Register(&g_missionReviveMax, "g_missionReviveMax", "3", CVAR_ARCHIVE);
 		trap->Cvar_Register(&g_missionTeamRevive, "g_missionTeamRevive", "1", CVAR_ARCHIVE);
 		trap->Cvar_Register(&g_missionPitRescue, "g_missionPitRescue", "1", CVAR_ARCHIVE);
+		trap->Cvar_Register(&g_missionNPCRevive, "g_missionNPCRevive", "1", CVAR_ARCHIVE);
 		registered = qtrue;
 	}
 	trap->Cvar_Update(&g_missionRevive);
 	trap->Cvar_Update(&g_missionReviveMax);
 	trap->Cvar_Update(&g_missionTeamRevive);
 	trap->Cvar_Update(&g_missionPitRescue);
+	trap->Cvar_Update(&g_missionNPCRevive);
 	if (missionDownLevel != level.startTime)
 	{
 		missionDownLevel = level.startTime;
@@ -2889,7 +2895,7 @@ static void G_MissionDownInit(void)
 
 qboolean G_MissionIsDowned(const int clientNum)
 {
-	if (level.gametype != GT_SINGLE_PLAYER || clientNum < 0 || clientNum >= MAX_CLIENTS)
+	if (level.gametype != GT_SINGLE_PLAYER || clientNum < 0 || clientNum >= MAX_GENTITIES) // (a player or a mission NPC)
 	{
 		return qfalse;
 	}
@@ -2964,9 +2970,11 @@ static int G_MissionReviveMark(const missionDown_t* d)
 // took the place of the "... 3, 2, 1" centre prints. Sent again when the number of revivers changes: start and
 // length are made up so that the bar stands where the work stands now and is empty when it will be done at this
 // number of revivers. A reviver who is no longer at it loses his bar; with nobody left, the downed player's goes too.
+static const char* G_MissionDownName(const gentity_t* ent);
+
 static void G_MissionReviveBars(const int downed)
 {
-	if (downed < 0 || downed >= MAX_CLIENTS)
+	if (downed < 0 || downed >= MAX_GENTITIES)
 	{
 		return;
 	}
@@ -2981,12 +2989,12 @@ static void G_MissionReviveBars(const int downed)
 	char label[128] = { 0 };
 
 	Com_sprintf(label, sizeof label, n > 1 ? "Reviving %s" S_COLOR_WHITE " (x%i)" : "Reviving %s" S_COLOR_WHITE,
-		g_entities[downed].client ? g_entities[downed].client->pers.netname : "", n);
+		G_MissionDownName(&g_entities[downed]), n);
 	if (speed > (float)n + 0.01f)
 	{
 		// a team force power among them: Team Revive, and how fast it goes
 		Com_sprintf(label, sizeof label, "Team Revive: %s" S_COLOR_WHITE " (x%.1f)",
-			g_entities[downed].client ? g_entities[downed].client->pers.netname : "", speed);
+			G_MissionDownName(&g_entities[downed]), speed);
 	}
 	for (int i = 0; i < MAX_CLIENTS; i++)
 	{
@@ -3005,6 +3013,10 @@ static void G_MissionReviveBars(const int downed)
 		}
 	}
 	d->reviveBar = G_MissionReviveMark(d);
+	if (downed >= MAX_CLIENTS)
+	{
+		return; // a mission NPC: no screen of its own
+	}
 	if (n <= 0)
 	{
 		trap->SendServerCommand(downed, "mdrevive 0");
@@ -3036,7 +3048,7 @@ static void G_MissionReviveBarsOff(const int downed)
 			any = qtrue;
 		}
 	}
-	if (any)
+	if (any && downed < MAX_CLIENTS)
 	{
 		trap->SendServerCommand(downed, "mdrevive 0");
 	}
@@ -3046,7 +3058,7 @@ static void G_MissionReviveBarsOff(const int downed)
 
 void G_MissionClearDown(const int clientNum)
 {
-	if (clientNum < 0 || clientNum >= MAX_CLIENTS)
+	if (clientNum < 0 || clientNum >= MAX_GENTITIES)
 	{
 		return;
 	}
@@ -3076,6 +3088,98 @@ static qboolean G_MissionSomeoneElseUp(const int clientNum)
 		}
 	}
 	return qfalse;
+}
+
+/*
+Mission NPCs (2026-12-17, Jace): the NPCs a mission fails without (escorts, those you defend - SP's FL_GODMODE list in
+NPC_stats.cpp) are put down by a lethal hit as a player is, instead of dying: they lie there, enemies leave them, and
+a player who holds USE next to one revives it (with the same bar, Team Revive and 40 % of its health). Unhelped for
+MISSION_DOWN_BLEED it dies; revived g_missionReviveMax times in its life, the next lethal hit kills it - and the
+mission fails as before. g_missionNPCRevive 0: they die as before. Anyone down (player or NPC) has the downed symbol
+over him on every screen (cgame "mddowned", cg_draw.c).
+*/
+static qboolean G_MissionCriticalNPC(const gentity_t* ent)
+{
+	static const char* const critical[] = {
+		"rosh_penin_noforce", "chewie", "chewie2", "jan", "jan2", "lando",
+		"prisoner", "prisoner2", "prisoner3", "prisoner4", "prisoner5", "prisoner6", "prisoner7", "prisoner8",
+		"elder", "elder2", "elder3", "elder4", "elder5", "elder6", "elder7", "elder8"
+	};
+
+	if (!g_missionNPCRevive.integer || !ent || !ent->inuse || !ent->NPC || !ent->client || !ent->NPC_type
+		|| ent->client->playerTeam != NPCTEAM_PLAYER)
+	{
+		return qfalse;
+	}
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_LANDO:
+	case CLASS_JAN:
+	case CLASS_PRISONER:
+		return qtrue;
+	default:
+		break;
+	}
+	for (int i = 0; i < (int)ARRAY_LEN(critical); i++)
+	{
+		if (!Q_stricmp(ent->NPC_type, critical[i]))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// who is down, for the prints and the bars
+static const char* G_MissionDownName(const gentity_t* ent)
+{
+	if (ent->s.number < MAX_CLIENTS)
+	{
+		return ent->client ? ent->client->pers.netname : "";
+	}
+	return ent->fullName && ent->fullName[0] ? ent->fullName : ent->NPC_type ? ent->NPC_type : "";
+}
+
+// G_FreeEntity: a mission NPC that goes - the next one in its slot is not down
+void G_MissionForgetDown(const int entNum)
+{
+	if (entNum < MAX_CLIENTS || entNum >= MAX_GENTITIES || missionDownLevel != level.startTime
+		|| !missionDown[entNum].downTime && !missionDown[entNum].revives)
+	{
+		return;
+	}
+	G_MissionClearDown(entNum);
+}
+
+// everyone down, for the symbols over them (cgame "mddowned <entity numbers>"): sent when it changes, and again every
+// 2 s while anyone is down (for a player who joins)
+static void G_MissionDownedList(void)
+{
+	static int lastLevel = -1, nextSend;
+	static char lastList[MAX_STRING_CHARS];
+	char list[MAX_STRING_CHARS] = { 0 };
+
+	if (lastLevel != level.startTime)
+	{
+		lastLevel = level.startTime;
+		lastList[0] = '\0';
+		nextSend = 0;
+	}
+	for (int i = 0; i < level.num_entities && i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		if (missionDown[i].downTime && ent->inuse && ent->client && ent->health > 0
+			&& strlen(list) + 8 < sizeof list)
+		{
+			Q_strcat(list, sizeof list, va(" %i", i));
+		}
+	}
+	if (strcmp(list, lastList) || list[0] && level.time >= nextSend)
+	{
+		Q_strncpyz(lastList, list, sizeof lastList);
+		nextSend = level.time + 2000;
+		trap->SendServerCommand(-1, va("mddowned%s", list));
+	}
 }
 
 /*
@@ -3152,6 +3256,72 @@ qboolean G_MissionDownPlayer(gentity_t* targ, const int mod)
 		// a hit that disintegrates him: no body is left to revive, as in a rancor's mouth - he dies and respawns (DH
 		// 2026-12-12). Put down, he kept his health of 1, and the disintegration (only at 0) never came
 		return qfalse;
+	}
+	if (level.gametype == GT_SINGLE_PLAYER && targ && targ->NPC && targ->client && targ->s.number >= MAX_CLIENTS)
+	{
+		// a mission NPC (2026-12-17): down instead of dead, as a player
+		G_MissionDownInit();
+		if (!G_MissionCriticalNPC(targ) || targ->client->ps.pm_type == PM_DEAD)
+		{
+			return qfalse;
+		}
+		missionDown_t* nd = &missionDown[targ->s.number];
+		if (targ->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
+		{
+			return qfalse; // eaten
+		}
+		if (nd->downTime)
+		{
+			return qtrue; // already down
+		}
+		if (g_missionReviveMax.integer > 0 && nd->revives >= g_missionReviveMax.integer)
+		{
+			return qfalse; // revived as often as one life allows
+		}
+		switch (mod)
+		{
+		case MOD_WATER:
+		case MOD_SLIME:
+		case MOD_LAVA:
+		case MOD_CRUSH:
+		case MOD_TELEFRAG:
+		case MOD_SUICIDE:
+		case MOD_TRIGGER_HURT:
+		case MOD_FALLING:
+			return qfalse; // drowned, burnt, crushed, fallen: straight to death
+		default:
+			break;
+		}
+		nd->downTime = level.time;
+		memset(nd->reviverTime, 0, sizeof nd->reviverTime);
+		nd->reviveWork = 0.0f;
+		nd->reviveWorkTime = 0;
+		nd->reviveBar = 0;
+		nd->giveUpStart = 0;
+		nd->nextNote = level.time + 10000;
+		for (int fp = 0; fp < NUM_FORCE_POWERS; fp++)
+		{
+			if (targ->client->ps.fd.forcePowerDuration[fp] || targ->client->ps.fd.forcePowersActive & 1 << fp)
+			{
+				WP_ForcePowerStop(targ, (forcePowers_t)fp);
+				targ->client->ps.fd.forcePowerDuration[fp] = 0;
+			}
+		}
+		targ->client->ps.fd.forcePowersActive = 0;
+		targ->flags |= FL_NOTARGET;
+		targ->enemy = NULL;
+		for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+		{
+			gentity_t* other = &g_entities[i];
+			if (other->inuse && other->NPC && other->enemy == targ)
+			{
+				other->enemy = NULL; // its attackers leave it
+			}
+		}
+		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_RED " is down!\n" S_COLOR_WHITE
+			"Stand next to %s and hold USE to revive.\n\"", G_MissionDownName(targ),
+			targ->client->NPC_class == CLASS_JAN || !Q_stricmpn(targ->NPC_type, "jan", 3) ? "her" : "him"));
+		return qtrue;
 	}
 	if (level.gametype != GT_SINGLE_PLAYER || !targ || !targ->client || targ->NPC || targ->s.number >= MAX_CLIENTS
 		|| !G_MissionInGame(targ) || targ->client->ps.pm_type == PM_DEAD)
@@ -3238,7 +3408,60 @@ static void G_MissionReallyDie(gentity_t* ent)
 	ent->flags &= ~FL_NOTARGET;
 	ent->health = 0;
 	ent->client->ps.stats[STAT_HEALTH] = 0;
-	player_die(ent, ent, ent, 100000, MOD_SUICIDE);
+	player_die(ent, ent, ent, 100000, ent->s.number < MAX_CLIENTS ? MOD_SUICIDE : MOD_UNKNOWN);
+}
+
+/*
+NPC_Think, every think of a mission NPC (2026-12-17): qtrue = it is down - it lies there (its AI and scripts rest,
+NPC_Think runs only its pmove) until revived or bled out.
+*/
+qboolean G_MissionDownNPCThink(gentity_t* self)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !self || !self->NPC || !self->client || self->s.number < MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+	G_MissionDownInit();
+	missionDown_t* d = &missionDown[self->s.number];
+	if (!d->downTime)
+	{
+		return qfalse;
+	}
+	if (self->health <= 0 || self->client->ps.pm_type == PM_DEAD)
+	{
+		G_MissionClearDown(self->s.number);
+		return qfalse;
+	}
+	if (level.time - d->downTime > MISSION_DOWN_BLEED)
+	{
+		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_RED " was not revived in time.\n\"", G_MissionDownName(self)));
+		G_MissionReallyDie(self);
+		return qtrue;
+	}
+	self->health = 1;
+	self->client->ps.stats[STAT_HEALTH] = 1;
+	self->client->ps.velocity[0] = self->client->ps.velocity[1] = 0;
+	self->client->ps.forceHandExtend = HANDEXTEND_KNOCKDOWN;
+	self->client->ps.forceHandExtendTime = level.time + 500;
+	self->client->ps.forceDodgeAnim = 0;
+	self->client->ps.eFlags &= ~EF_FIRING;
+	self->enemy = NULL;
+	if (d->reviveBar > 0 && G_MissionReviveMark(d) != d->reviveBar)
+	{
+		if (G_MissionRevivers(d, NULL) <= 0)
+		{
+			d->reviveWork = 0.0f;
+		}
+		G_MissionReviveBars(self->s.number);
+	}
+	if (level.time >= d->nextNote && d->reviveBar <= 0)
+	{
+		d->nextNote = level.time + 10000;
+		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_RED " is down (%i s).\n" S_COLOR_WHITE "Hold USE next to %s to revive.\n\"",
+			G_MissionDownName(self), (MISSION_DOWN_BLEED - (level.time - d->downTime) + 999) / 1000,
+			self->client->NPC_class == CLASS_JAN || !Q_stricmpn(self->NPC_type, "jan", 3) ? "her" : "him"));
+	}
+	return qtrue;
 }
 
 /*
@@ -3252,6 +3475,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		return;
 	}
 	G_MissionDownInit();
+	G_MissionDownedList(); // (the downed symbols, 2026-12-17)
 	missionDown_t* d = &missionDown[ent->s.number];
 	ent->client->ps.userInt3 &= ~(1 << FLAG_DOWNED); // (set again below while he lies there)
 
@@ -3340,10 +3564,11 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	if (ucmd->buttons & BUTTON_USE)
 	{
 		float best = MISSION_DOWN_RANGE;
-		for (int i = 0; i < level.maxclients; i++)
+		for (int i = 0; i < level.num_entities && i < MAX_GENTITIES; i++) // (players, and mission NPCs: 2026-12-17)
 		{
 			const gentity_t* other = &g_entities[i];
-			if (i == ent->s.number || !missionDown[i].downTime || !G_MissionInGame(other))
+			if (i == ent->s.number || !missionDown[i].downTime
+				|| (i < MAX_CLIENTS ? !G_MissionInGame(other) : !other->inuse || !other->client || other->health <= 0))
 			{
 				continue;
 			}
@@ -3357,7 +3582,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	}
 
 	// let go of anyone else this player was reviving
-	for (int i = 0; i < level.maxclients; i++)
+	for (int i = 0; i < level.num_entities && i < MAX_GENTITIES; i++)
 	{
 		missionDown_t* od = &missionDown[i];
 		if (od->reviverTime[ent->s.number] && i != target)
@@ -3424,8 +3649,12 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 				? S_COLOR_WHITE "Revive %i of %i: his last one.\n" : S_COLOR_WHITE "Revive %i of %i.\n",
 				revives, g_missionReviveMax.integer);
 		}
+		if (downed->NPC)
+		{
+			downed->flags &= ~FL_NOTARGET; // (G_MissionClearDown cleared it already; to be sure)
+		}
 		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_GREEN " revived %s" S_COLOR_GREEN ".\n%s\"",
-			ent->client->pers.netname, downed->client->pers.netname, count));
+			ent->client->pers.netname, G_MissionDownName(downed), count));
 		return;
 	}
 	// (the bar runs down on both screens: G_MissionReviveBar.) Kneeling at him and working on him (2026-12-12, Jace):

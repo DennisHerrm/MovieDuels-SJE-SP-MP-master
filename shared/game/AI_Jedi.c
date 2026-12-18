@@ -3134,7 +3134,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 					(ps->saberAnimLevel != SS_DESANN && ps->saberAnimLevel != SS_BLASTER) && // SS_BLASTER
 					NPC->saberPower)
 				{
-					Jedi_AdjustSaberAnimLevel(NPC, Q_irand(SS_DESANN, SS_STRONG));
+					Jedi_AdjustSaberAnimLevel(NPC, Q_irand(SS_STRONG, SS_DESANN));
 				}
 			}
 			else if (enemy->client->ps.blockPoints > BLOCKPOINTS_FOURTY &&
@@ -3150,7 +3150,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 				if (ps->saberAnimLevel != SS_FAST &&
 					ps->saberAnimLevel != SS_TAVION)
 				{
-					Jedi_AdjustSaberAnimLevel(NPC, Q_irand(SS_DESANN, SS_FAST));
+					Jedi_AdjustSaberAnimLevel(NPC, Q_irand(SS_FAST, SS_DESANN));
 				}
 			}
 		}
@@ -18174,7 +18174,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 					(ps->fd.saberAnimLevel != SS_DESANN && ps->fd.saberAnimLevel != SS_BLASTER) && // SS_BLASTER
 					NPCS.NPC->saberPower)
 				{
-					Jedi_AdjustSaberAnimLevel(NPCS.NPC, Q_irand(SS_DESANN, SS_STRONG));
+					Jedi_AdjustSaberAnimLevel(NPCS.NPC, Q_irand(SS_STRONG, SS_DESANN));
 				}
 			}
 			else if (enemy->client->ps.fd.blockPoints > BLOCKPOINTS_FOURTY &&
@@ -18190,7 +18190,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 				if (ps->fd.saberAnimLevel != SS_FAST &&
 					ps->fd.saberAnimLevel != SS_TAVION)
 				{
-					Jedi_AdjustSaberAnimLevel(NPCS.NPC, Q_irand(SS_DESANN, SS_FAST));
+					Jedi_AdjustSaberAnimLevel(NPCS.NPC, Q_irand(SS_FAST, SS_DESANN));
 				}
 			}
 		}
