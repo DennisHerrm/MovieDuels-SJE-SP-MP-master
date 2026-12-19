@@ -1966,9 +1966,13 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 G_ShutdownGame
 =================
 */
+extern void G_CameraSkipShutdown(void); // (g_ICARUScb.c: a solo cutscene skip's timescale)
+
 void G_ShutdownGame(const int restart)
 {
 	int i = 0;
+
+	G_CameraSkipShutdown();
 
 	G_CleanAllFakeClients(); //get rid of dynamically allocated fake client structs.
 	G_ThingsShutdown(); // (the brushes of the map's crates that were taken out come back: g_things.c)

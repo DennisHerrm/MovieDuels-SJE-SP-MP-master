@@ -1678,6 +1678,42 @@ static qboolean CG_CenterPrintKey(const char* str, char* out, const int outSize)
 
 extern void CG_MissionRevive_f(void); // cg_draw.c
 extern void CG_MissionDowned_f(void); // cg_draw.c (the downed symbols, 2026-12-17)
+
+// (2026-12-19) a cutscene was skipped (game g_ICARUScb.c G_CameraSkip): the actors' lines still playing stop - on the
+// voice channels of every body still talking (its lip sync's voice volume) and of every player and NPC in the snapshot.
+// The lines its script goes on to start are not sent any more (G_MissionCutsceneMutesVoice)
+static void CG_CutsceneSkipMute_f(void)
+{
+	static char mute[MAX_GENTITIES];
+	int i;
+	memset(mute, 0, sizeof mute);
+	for (i = 0; i < MAX_GENTITIES; i++)
+	{
+		if (trap->S_GetVoiceVolume(i) > 0)
+		{
+			mute[i] = 1;
+		}
+	}
+	if (cg.snap)
+	{
+		for (i = 0; i < cg.snap->numEntities; i++)
+		{
+			const entityState_t* es = &cg.snap->entities[i];
+			if ((es->eType == ET_PLAYER || es->eType == ET_NPC) && es->number >= 0 && es->number < MAX_GENTITIES)
+			{
+				mute[es->number] = 1;
+			}
+		}
+	}
+	for (i = 0; i < MAX_GENTITIES; i++)
+	{
+		if (mute[i])
+		{
+			trap->S_MuteSound(i, CHAN_VOICE);
+			trap->S_MuteSound(i, CHAN_VOICE_GLOBAL);
+		}
+	}
+}
 static void CG_CenterPrint_f(void) {
 	char strEd[MAX_STRINGED_SV_STRING] = { 0 };
 
@@ -2021,6 +2057,7 @@ static serverCommand_t	commands[] = {
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "mddowned",        CG_MissionDowned_f }, // Missions: who is down, for the symbols over them (cg_draw.c, 2026-12-17)
+	{ "cutsceneskip",    CG_CutsceneSkipMute_f }, // a skipped cutscene: its lines still playing stop (2026-12-19)
 	{ "cp",					CG_CenterPrint_f },
 	{ "cps",				CG_CenterPrintSE_f },
 	{ "cs",					CG_ConfigStringModified },

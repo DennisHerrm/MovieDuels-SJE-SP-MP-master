@@ -9738,62 +9738,49 @@ static void DrownedSaberTouch(gentity_t* self, gentity_t* other, trace_t* trace)
 	}
 }
 
+// (2026-12-19) the thrown saber's spin, by g_overpoweredsaberthrow - the thrower's own (his userinfo) overrides the
+// server's, players only (an NPC has no userinfo): 1 spins it flat (on its Y axis, JKA style), 0 end over end (its X axis).
+// A staff always spins flat. Set at the throw, at a reactivation and when it falls - the throw and the fall had kept their
+// own end over end spin, and the reactivation zeroed the flat spin it had just set: the setting did nothing
+static void WP_SaberThrowSpin(gentity_t* saberent, const gentity_t* saber_owner)
+{
+	int speed;
+
+	saberent->s.apos.trType = TR_LINEAR;
+	VectorClear(saberent->s.apos.trDelta);
+	if (!saber_owner || !saber_owner->client)
+	{
+		return;
+	}
+	if (saber_owner->client->ps.fd.saberAnimLevel == SS_STAFF)
+	{
+		saberent->s.apos.trDelta[1] = 800;
+		return;
+	}
+	switch (saber_owner->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
+	{
+	default:
+	case FORCE_LEVEL_1:
+		speed = 600;
+		break;
+	case FORCE_LEVEL_2:
+		speed = 800;
+		break;
+	case FORCE_LEVEL_3:
+		speed = 1000;
+		break;
+	}
+	const int throw_style = saber_owner->s.number < MAX_CLIENTS && saber_owner->client->pers.saberThrowStyle >= 0
+		? saber_owner->client->pers.saberThrowStyle
+		: g_overpoweredsaberthrow.integer;
+	saberent->s.apos.trDelta[throw_style == 1 ? 1 : 0] = (float)speed;
+}
+
 void WP_saberReactivate(gentity_t* saberent, gentity_t* saber_owner)
 {
 	saberent->s.saberInFlight = qtrue;
 
-	saberent->s.apos.trType = TR_LINEAR;
-
-	if (saber_owner->client->ps.fd.saberAnimLevel == SS_STAFF)
-	{
-		saberent->s.apos.trType = TR_LINEAR;
-		saberent->s.apos.trDelta[0] = 0;
-		saberent->s.apos.trDelta[1] = 800;
-		saberent->s.apos.trDelta[2] = 0;
-	}
-	else
-	{
-		// the thrower's own g_overpoweredsaberthrow (his userinfo) overrides the server's (2026-12-17)
-		// (players only: an NPC has no userinfo, it keeps the server's)
-		const int throw_style = saber_owner->s.number < MAX_CLIENTS && saber_owner->client->pers.saberThrowStyle >= 0
-			                        ? saber_owner->client->pers.saberThrowStyle
-			                        : g_overpoweredsaberthrow.integer;
-
-		if (throw_style == 1)// this is normal saberthrow jka style, where the saber spins on the Y axis as it flies.
-		{
-			switch (saber_owner->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
-			{// this is the old style, where the saber spins on the X axis as it flies.
-			default:
-			case FORCE_LEVEL_1:
-				saberent->s.apos.trDelta[1] = 600;
-				break;
-			case FORCE_LEVEL_2:
-				saberent->s.apos.trDelta[1] = 800;
-				break;
-			case FORCE_LEVEL_3:
-				saberent->s.apos.trDelta[1] = 1000;
-				break;
-			}
-		}
-		else
-		{// this is the new style, where the saber spins on the Z axis as it flies.
-			switch (saber_owner->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
-			{
-			default:
-			case FORCE_LEVEL_1:
-				saberent->s.apos.trDelta[0] = 600;
-				break;
-			case FORCE_LEVEL_2:
-				saberent->s.apos.trDelta[0] = 800;
-				break;
-			case FORCE_LEVEL_3:
-				saberent->s.apos.trDelta[0] = 1000;
-				break;
-			}
-		}
-		saberent->s.apos.trDelta[1] = 0;
-		saberent->s.apos.trDelta[2] = 0;
-	}
+	WP_SaberThrowSpin(saberent, saber_owner);
 
 	saberent->s.pos.trType = TR_LINEAR;
 	saberent->s.eType = ET_GENERAL;
@@ -13774,32 +13761,7 @@ nextStep:
 
 				saberent->s.saberInFlight = qtrue;
 
-				saberent->s.apos.trType = TR_LINEAR;
-
-				if (self->client->ps.fd.saberAnimLevel == SS_STAFF)
-				{
-					saberent->s.apos.trDelta[0] = 0;
-					saberent->s.apos.trDelta[1] = 800;
-					saberent->s.apos.trDelta[2] = 0;
-				}
-				else
-				{
-					switch (self->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
-					{
-					default:
-					case FORCE_LEVEL_1:
-						saberent->s.apos.trDelta[0] = 600;
-						break;
-					case FORCE_LEVEL_2:
-						saberent->s.apos.trDelta[0] = 800;
-						break;
-					case FORCE_LEVEL_3:
-						saberent->s.apos.trDelta[0] = 1000;
-						break;
-					}
-					saberent->s.apos.trDelta[1] = 0;
-					saberent->s.apos.trDelta[2] = 0;
-				}
+				WP_SaberThrowSpin(saberent, self); // (g_overpoweredsaberthrow)
 
 				saberent->s.pos.trType = TR_LINEAR;
 				saberent->s.eType = ET_GENERAL;
@@ -20283,33 +20245,7 @@ void thrownSaberBallistics(gentity_t* saberEnt, const gentity_t* saber_own, cons
 		//spin just like we were in our saber throw.
 
 		// Ballistic movement (gravity + spin)
-		saberEnt->s.apos.trType = TR_LINEAR;
-
-		if (saber_own->client->ps.fd.saberAnimLevel == SS_STAFF)
-		{
-			saberEnt->s.apos.trType = TR_LINEAR;
-			saberEnt->s.apos.trDelta[0] = 0;
-			saberEnt->s.apos.trDelta[1] = 800;
-			saberEnt->s.apos.trDelta[2] = 0;
-		}
-		else
-		{
-			switch (saber_own->client->ps.fd.forcePowerLevel[FP_SABERTHROW])
-			{
-			default:
-			case FORCE_LEVEL_1:
-				saberEnt->s.apos.trDelta[0] = 600;
-				break;
-			case FORCE_LEVEL_2:
-				saberEnt->s.apos.trDelta[0] = 800;
-				break;
-			case FORCE_LEVEL_3:
-				saberEnt->s.apos.trDelta[0] = 1000;
-				break;
-			}
-			saberEnt->s.apos.trDelta[1] = 0;
-			saberEnt->s.apos.trDelta[2] = 0;
-		}
+		WP_SaberThrowSpin(saberEnt, saber_own); // (g_overpoweredsaberthrow)
 
 		//but now gravity has an effect.
 		saberEnt->s.pos.trType = TR_GRAVITY;

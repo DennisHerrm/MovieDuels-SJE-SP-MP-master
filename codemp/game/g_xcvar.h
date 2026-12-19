@@ -46,8 +46,8 @@ XCVAR_DEF(d_break, "0", NULL, CVAR_CHEAT, qfalse)
 XCVAR_DEF(d_JediAI, "0", NULL, CVAR_CHEAT, qfalse)
 XCVAR_DEF(d_noGroupAI, "0", NULL, CVAR_CHEAT, qfalse)
 XCVAR_DEF(d_noroam, "0", NULL, CVAR_CHEAT, qfalse)
-XCVAR_DEF(d_slowmodeath, "2", NULL, CVAR_ARCHIVE, qfalse) // SP's slow motion at deaths (g_combat.c G_DeathSlowMotion) (2026-12-16)
-XCVAR_DEF(d_slowmoaction, "1", NULL, CVAR_ARCHIVE, qfalse) // SP's slow motion at saber and force moves (2026-12-16)
+XCVAR_DEF(d_slowmodeath, "0", NULL, CVAR_ARCHIVE, qfalse) // SP's slow motion at deaths (g_combat.c G_DeathSlowMotion) (2026-12-16)
+XCVAR_DEF(d_slowmoaction, "0", NULL, CVAR_ARCHIVE, qfalse) // SP's slow motion at saber and force moves (2026-12-16)
 XCVAR_DEF(d_npcai, "0", NULL, CVAR_CHEAT, qfalse)
 XCVAR_DEF(d_npcaiming, "0", NULL, CVAR_CHEAT, qfalse)
 XCVAR_DEF(d_npcfreeze, "0", NULL, CVAR_CHEAT, qfalse)
@@ -348,8 +348,8 @@ XCVAR_DEF(g_missionCheckpointState, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions
 XCVAR_DEF(g_missionSPFall, "2", NULL, CVAR_ARCHIVE, qfalse) // a player's fall hurts as in SP (a quarter of what SP counts, nothing under 50): 2 in any game (DH 2026-12-12: "ganz"), 1 in missions only, 0 never - MP's own, much harder rule (bg_pmove.c PM_SPFallDamage)
 XCVAR_DEF(g_missionSPShield, "1", NULL, CVAR_ARCHIVE, qfalse) // shields stop damage as in SP (at half shield or less 40 % of a hit, MP's own rule half of it; above half both stop all of it): 1 in missions, 2 in any game, 0 never (g_combat.c CheckArmor)
 XCVAR_DEF(g_missionStoryGearAuto, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions, the menus' "Story Gear" (Jace 2026-12-17: the one switch, g_missionStoryGear is gone): 1 = Jedi Outcast's maps and t2_dpred go as SP's story for every player (the scripts give and take weapons and items; the force powers too with g_missionPlayerForce 0; a saber picked up is every player's), 0 = no map does - each keeps his own picks (g_ICARUScb.c G_MissionStoryGear)
-XCVAR_DEF(g_missionPlayerWeapons, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions: 1 = keep the player's/class's weapon loadout and ignore script weapon changes; 0 = follow the map's story gear setting
-XCVAR_DEF(g_missionPlayerForce, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions: 1 = keep the player's menu-selected force powers and ignore script/character force overrides; 0 = the map's story force powers on the maps that go as SP's story (g_missionStoryGear / g_missionStoryGearAuto), the force powers of the character he plays (its NPC file, g_client.c G_MissionCharacterForce) on every other mission map (Jace 2026-12-17: this replaces g_missionCharForce)
+XCVAR_DEF(g_missionPlayerWeapons, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: 1 = keep the player's/class's weapon loadout and ignore script weapon changes; 0 = follow the map's story gear setting
+XCVAR_DEF(g_missionPlayerForce, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: 1 = keep the player's menu-selected force powers and ignore script/character force overrides; 0 = the map's story force powers on the maps that go as SP's story (g_missionStoryGear / g_missionStoryGearAuto), the force powers of the character he plays (its NPC file, g_client.c G_MissionCharacterForce) on every other mission map (Jace 2026-12-17: this replaces g_missionCharForce)
 XCVAR_DEF(g_thermalCook, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // (the team 2026-12-13) 1 = a thermal detonator cooks: its fuse runs from the moment a player holds it ready, held to the end it goes off in his hand (g_weapon.c WP_ThermalCookTime). 0 = the fuse starts with the throw
 XCVAR_DEF(g_missionSPWeapons, "1", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_LATCH, qfalse) // Missions (DH 2026-12-13): 1 = a player's weapons deal SP's damage and splash, fly at SP's speed and fire at SP's pace and ammo cost, and no missile has MP's close range bonus (g_weapon.c WP_MissionPlayerShot, bg_weapons.c BG_MissionWeaponData, g_missile.c); 0 = MP's own numbers. Latched: the players' games read it from the server info, both sides change with the next map
 XCVAR_DEF(g_emplacedChair, "1", NULL, CVAR_ARCHIVE, qfalse) // emplaced_gun is SP's chair: 1 on SP maps (no "mp/" in the name) and missions, 2 everywhere, 0 never (2026-11-18)
