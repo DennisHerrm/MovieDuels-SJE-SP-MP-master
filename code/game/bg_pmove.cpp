@@ -37326,6 +37326,11 @@ static qboolean PM_LedgeGrabsOn()
 	return PM_LedgeSetsOn() && PM_LedgeHasClips(BOTH_LEDGE_WALL_GRAB, BOTH_LEDGE_FREE_BIG_GRAB) ? qtrue : qfalse;
 }
 
+// What is a wall under a ledge: all he cannot go through but a body standing there - and the box of a crate (a solid
+// thing that is no figure counts as a body to a trace: CONTENTS_THINGBOX meets it). 2026-12-19, DH: on a crate the game
+// had made a thing (duel_hangar) he hung with the FREE set, his legs inside the crate.
+#define LEDGE_WALL_MASK ((pm->tracemask & ~CONTENTS_BODY) | CONTENTS_THINGBOX)
+
 // a wall under the ledge for the WALL set's feet: from the hang spot into the wall, at the balls of its feet and at its
 // knees, as far as the FREE set swings in behind the wall's face (a body standing there is no wall)
 static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
@@ -37340,7 +37345,7 @@ static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
 		VectorCopy(hang, from);
 		from[2] += PM_LedgeScaledHeight(i ? LEDGE_SET_KNEES : LEDGE_SET_FEET);
 		VectorMA(from, -reach, normal, to);
-		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY,
+		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, LEDGE_WALL_MASK,
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.startsolid || tr.fraction < 1.0f)
 		{
@@ -37364,7 +37369,7 @@ static qboolean PM_LedgeSwingBlocked(const vec3_t hang, const vec3_t normal)
 		VectorCopy(hang, from);
 		from[2] += PM_LedgeScaledHeight(heights[i]);
 		VectorMA(from, -reach, normal, to);
-		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY,
+		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, LEDGE_WALL_MASK,
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.startsolid || tr.fraction < 1.0f)
 		{
