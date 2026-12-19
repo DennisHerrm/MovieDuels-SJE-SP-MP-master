@@ -6545,14 +6545,14 @@ namespace
 	};
 	constexpr int kServerGametypeCount = static_cast<int>(sizeof(kServerGametypes) / sizeof(kServerGametypes[0]));
 
-	// the maps of each game type (the .arena files of scriptsmp, generated 2026-12-10): map, the name the menu shows
+	// the maps of each game type (the .arena files of scriptsmp, generated 2026-12-10; the JKO maps in FFA / TEAM with ext_data/mp_ents 2026-12-19): map, the name the menu shows
 	struct ServerMap
 	{
 		const wchar_t* map;
 		const wchar_t* name;
 	};
 	const ServerMap kMapsFFA[] = {
-		{ L"pit", L"Training pit" },
+		{ L"pit", L"Saber Training Pit" },
 		{ L"duel_dotf", L"Theed Generator Complex" },
 		{ L"duel_theed", L"Naboo Theed" },
 		{ L"duel_tradefed", L"Trade Federation Ship" },
@@ -6636,9 +6636,17 @@ namespace
 		{ L"ctf_bespin", L"Bespin Exhaust Shafts" },
 		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
 		{ L"mp/siege_destroyer2", L"Star Destroyer Assault" },
+		{ L"artus_topside", L"Artus Topside" },
+		{ L"yavin_temple", L"Yavin Temple" },
+		{ L"bespin_streets", L"Bespin Streets" },
+		{ L"Bespin_Platform", L"Bespin Platform" },
+		{ L"doom_shields", L"Doomgiver Shields" },
+		{ L"yavin_courtyard", L"Yavin Courtyard" },
+		{ L"yavin_final", L"Yavin Final" },
+		{ L"valley", L"Valley of the Jedi" },
 	};
 	const ServerMap kMapsTFFA[] = {
-		{ L"pit", L"Training pit" },
+		{ L"pit", L"Saber Training Pit" },
 		{ L"duel_dotf", L"Theed Generator Complex" },
 		{ L"duel_theed", L"Naboo Theed" },
 		{ L"duel_tradefed", L"Trade Federation Ship" },
@@ -6721,6 +6729,14 @@ namespace
 		{ L"ctf_bespin", L"Bespin Exhaust Shafts" },
 		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
 		{ L"mp/siege_destroyer2", L"Star Destroyer Assault" },
+		{ L"artus_topside", L"Artus Topside" },
+		{ L"yavin_temple", L"Yavin Temple" },
+		{ L"bespin_streets", L"Bespin Streets" },
+		{ L"Bespin_Platform", L"Bespin Platform" },
+		{ L"doom_shields", L"Doomgiver Shields" },
+		{ L"yavin_courtyard", L"Yavin Courtyard" },
+		{ L"yavin_final", L"Yavin Final" },
+		{ L"valley", L"Valley of the Jedi" },
 		{ L"mp/siege_hoth", L"Hoth Attack" },
 		{ L"mp/siege_desert", L"Desert Rescue" },
 		{ L"mp/siege_korriban", L"Korriban Valley" },
@@ -6739,7 +6755,7 @@ namespace
 		{ L"deathstar_trench_v1", L"Deathstar Trench 1" },
 	};
 	const ServerMap kMapsMissions[] = {
-		{ L"pit", L"Training pit" },
+		{ L"pit", L"Saber Training Pit" },
 		{ L"t1_danger", L"JA - Danger" },
 		{ L"t1_fatal", L"JA - Fatal" },
 		{ L"t1_rail", L"JA - Rail" },
@@ -6749,8 +6765,8 @@ namespace
 		{ L"hoth3", L"JA - Hoth Part 2" },
 		{ L"t2_dpred", L"JA - Dpredicament" },
 		{ L"t2_rancor", L"JA - Rancor" },
-		{ L"t2_rogue", L"Capture Crime Lord - Coruscant" },
-		{ L"t2_trip", L"Investigation" },
+		{ L"t2_rogue", L"JA - Coruscant" },
+		{ L"t2_trip", L"JA - Zonju V" },
 		{ L"t2_wedge", L"JA - Wedge" },
 		{ L"vjun1", L"JA - Vjun 1" },
 		{ L"vjun2", L"JA - Vjun 2" },
@@ -6777,17 +6793,17 @@ namespace
 		{ L"ns_starpad", L"JO - Nar Shaddaa Starpad" },
 		{ L"bespin_undercity", L"JO - Bespin Undercity" },
 		{ L"bespin_streets", L"JO - Bespin Streets" },
-		{ L"Bespin_Platform", L"Bespin Infiltration 3" },
+		{ L"Bespin_Platform", L"JO - Bespin Platform" },
 		{ L"cairn_bay", L"JO - Cairn Bay" },
 		{ L"cairn_assembly", L"JO - Cairn Assembly" },
-		{ L"cairn_reactor", L"JO -Cairn Infiltration 4" },
+		{ L"cairn_reactor", L"JO - Cairn Reactor" },
 		{ L"cairn_dock1", L"JO - Cairn Dock" },
 		{ L"doom_comm", L"JO - Doomgiver Comms" },
-		{ L"doom_detention", L"Doomgiver Infiltration 2" },
+		{ L"doom_detention", L"JO - Doomgiver Detention" },
 		{ L"doom_shields", L"JO - Doomgiver Shields" },
 		{ L"yavin_swamp", L"JO - Yavin Swamp" },
 		{ L"yavin_canyon", L"JO - Yavin Canyon" },
-		{ L"yavin_courtyard", L"Yavin Infiltration 3" },
+		{ L"yavin_courtyard", L"JO - Yavin Courtyard" },
 		{ L"yavin_final", L"JO - Yavin Final" },
 		{ L"valley", L"JO - Valley of the Jedi" },
 	};

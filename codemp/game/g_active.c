@@ -2025,14 +2025,6 @@ void G_CheapWeaponFire(const int entNum, const int ev)
 	{
 	case EV_FIRE_WEAPON:
 	{
-#ifndef FINAL_BUILD
-		if (fired)
-		{
-			gi.Printf("DOUBLE EV_FIRE_WEAPON AND-OR EV_ALT_FIRE!!\n");
-		}
-		fired = qtrue;
-#endif
-
 		gentity_t* shooter = ent; // ent is the shooter in MP ClientEvents
 
 		// Shooter cannot fire while in reload anim

@@ -645,7 +645,7 @@ static QINLINE int g_saber_attack_power(gentity_t* ent, const qboolean attacking
 #ifndef FINAL_BUILD
 		if (g_saberDebugPrint.integer > 1)
 		{
-			Com_Printf("Client %i: ATT STR: %i\n", ent->s.number, baseLevel);
+			Com_Printf("Client %i: ATT STR: %i\n", ent->s.number, base_level);
 		}
 #endif
 	}

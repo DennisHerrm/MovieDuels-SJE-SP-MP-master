@@ -493,6 +493,8 @@ extern void Pilot_Reset(void);
 
 extern qboolean G_MissionCheckpointLevelStart(void);
 
+extern qboolean G_MPEntsExist(const char* mapname); // g_spawn.c: ext_data/mp_ents/<map>.ent for FFA / TEAM
+
 void G_InitGame(int levelTime, int randomSeed, int restart)
 {
 	int i = 0;
@@ -778,7 +780,9 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		char tried[MAX_QPATH] = { 0 };
 
 		trap->Cvar_VariableStringBuffer("g_missionGametypeFix", tried, sizeof tried);
-		if (level.gametype != GT_SINGLE_PLAYER && (level.sp_map || G_IsOutcastSPMap(sje_mapname) || academy))
+		// (not one with ext_data/mp_ents/<map>.ent in FFA / TEAM: its entities are made for them, g_spawn.c)
+		if (level.gametype != GT_SINGLE_PLAYER && (level.sp_map || G_IsOutcastSPMap(sje_mapname) || academy)
+			&& !G_MPEntsExist(sje_mapname))
 		{
 			if (Q_stricmp(tried, sje_mapname))
 			{
