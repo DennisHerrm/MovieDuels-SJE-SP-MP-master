@@ -4837,7 +4837,16 @@ void G2_GetBoltMatrixLow(CGhoul2Info& ghoul2, const int boltNum, const vec3_t sc
 		return;
 	}
 
-	assert(boltNum >= 0 && boltNum < static_cast<int>(boltList.size()));
+	// A model bolted to this one can point at a bolt index this model does not have. The assert does nothing in a
+	// release build: the bolt was read past the list and the client crashed in the matrix multiply below. Seen with
+	// the droids (Mark 1, Mark 2): they have no bolts, and the two pistol models the client hangs on them point at
+	// bolts 0 and 1. Harmless while the list is empty (above); the first bolt added to the body made bolt 1 a read
+	// past the end (crash log of 2026-12-19, a Mark 2 killed). Checked as code/rd-vanilla and rd-rend2 do. (2026-12-20)
+	if (boltNum < 0 || boltNum >= static_cast<int>(boltList.size()))
+	{
+		retMatrix = identityMatrix;
+		return;
+	}
 #if 0 //rwwFIXMEFIXME: Disable this before release!!!!!! I am just trying to find a crash bug.
 	if (boltNum < 0 || boltNum >= boltList.size())
 	{
@@ -4868,6 +4877,12 @@ void G2_GetBoltMatrixLow(CGhoul2Info& ghoul2, const int boltNum, const vec3_t sc
 #endif
 	if (boltList[boltNum].boneNumber >= 0)
 	{
+		// the bone must exist in the skeleton this model uses right now (as code/rd-vanilla)
+		if (boltList[boltNum].boneNumber >= boneCache.header->numBones)
+		{
+			retMatrix = identityMatrix;
+			return;
+		}
 		const auto offsets = (mdxaSkelOffsets_t*)((byte*)boneCache.header + sizeof(mdxaHeader_t));
 		const auto skel = (mdxaSkel_t*)((byte*)boneCache.header + sizeof(mdxaHeader_t) + offsets->offsets[boltList[
 			boltNum]

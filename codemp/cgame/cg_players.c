@@ -24858,6 +24858,14 @@ static void CG_FootIKBodyList(void)
 		{
 			continue;
 		}
+		// Only bodies on a humanoid skeleton (as the ragdoll, CG_RagDoll): the pieces are a man's bones. A droid's
+		// body got bolts it never had (CG_FootIKBodyBuild: "pelvis" on a Mark 2), and the pistol models hung on its
+		// missing hand bolts then read past its bolt list in rd-vanilla: a client that drew a living figure within
+		// reach of the wreck crashed (crash log of 2026-12-19; G2_GetBoltMatrixLow has the check now too). (2026-12-20)
+		if (!BG_AnimSetIsHumanoid(body->localAnimIndex))
+		{
+			continue;
+		}
 		cg_footIkBody[cg_footIkBodies].num = n;
 		cg_footIkBody[cg_footIkBodies].built = qfalse;
 		cg_footIkBodies++;
