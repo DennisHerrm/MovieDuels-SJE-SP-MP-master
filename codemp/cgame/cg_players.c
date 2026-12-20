@@ -6401,11 +6401,27 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 				const int blendTime = 500;
 				animation_t* cur_anim =
 					&CG_EntAnims(cent)[cent->currentState.legsAnim];
+				// (2026-12-20, Jace: "FP_BLAST at an NPC: T pose when being killed") The bones may still play the animation
+				// from before the death: a thrown body has EF_RAG in the very snapshot it dies in, and this runs before
+				// the death animation is put on the bones. That frame was measured against the death animation's - any
+				// frame number above it (stand, walk, run: nearly all) counted as "past its end", and the body was locked
+				// in the death animation's last pose: lying, stiff and spread, in the air where it had stood. Only the
+				// animation the bones really play is the measure (single player locks the current frame as it is).
+				const qboolean plays_legs = startFrame >= cur_anim->firstFrame
+					&& startFrame < cur_anim->firstFrame + cur_anim->numFrames ? qtrue : qfalse;
 
-				if (currentFrame >= cur_anim->firstFrame + cur_anim->numFrames - 1)
+				if (plays_legs)
 				{
-					// Clamp to last valid frame
-					currentFrame = (float)(cur_anim->firstFrame + cur_anim->numFrames - 2);
+					if (currentFrame >= cur_anim->firstFrame + cur_anim->numFrames - 1)
+					{
+						// Clamp to last valid frame
+						currentFrame = (float)(cur_anim->firstFrame + cur_anim->numFrames - 2);
+					}
+				}
+				else if (endFrame > startFrame && currentFrame >= endFrame - 1)
+				{
+					// (another animation: the last frame of its own that has one after it)
+					currentFrame = (float)(endFrame - 2 >= startFrame ? endFrame - 2 : startFrame);
 				}
 
 				trap->G2API_SetBoneAnim(cent->ghoul2, 0, "lower_lumbar",
