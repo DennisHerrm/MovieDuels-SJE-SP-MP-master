@@ -15018,6 +15018,7 @@ static saberCombo_t JediChooseCombo(gentity_t* self);
 static void JediExecuteCombo(gentity_t* self, const saberCombo_t* combo);
 static qboolean JediShouldAttack(gentity_t* self);
 static void Jedi_Attack(void);
+extern qboolean G_IsForceProjection(const gentity_t* ent); // w_force.c (2026-12-20)
 qboolean Rosh_BeingHealed(const gentity_t* self);
 static qboolean Rosh_TwinPresent(void);
 static qboolean rosh_twin_near_by(const gentity_t* self);
@@ -26757,8 +26758,11 @@ static void Jedi_Attack(void)
 	if (NPCS.NPC->enemy)
 	{
 		// Enemy is dead, and we killed them
+		// (2026-12-20) not a Force Projection copy (w_force.c): it lives 5 to 10 seconds and spent them standing over its
+		// first kill with the saber off. SP's copy is on the player's team and never comes here.
 		if (NPCS.NPC->enemy->health <= 0 &&
 			NPCS.NPC->enemy->enemy == NPCS.NPC &&
+			!G_IsForceProjection(NPCS.NPC) &&
 			(NPCS.NPC->client->playerTeam != NPCTEAM_PLAYER ||
 				(NPCS.NPC->client->NPC_class == CLASS_KYLE && (NPCS.NPC->spawnflags & 1) && (NPCS.NPC->enemy && NPCS.NPC->enemy->s.number < MAX_CLIENTS))))
 		{

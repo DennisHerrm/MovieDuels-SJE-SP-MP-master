@@ -3789,7 +3789,11 @@ static const char* NPC_ParmsFor(const char* npc_name)
 {
 	const char* p = NULL;
 
-	if (npcSPParmsLen > 0)
+	// (2026-12-20) Not the Force Projection copies: MP's own code makes them (w_force.c SJE_SpawnProjection) from MP's
+	// own definition, a Jedi with a saber. SP's file has the same three names (ext_data/npcs/projection.npc) for SP's
+	// code, which arms its copy itself and gives no weapon line. Taken in a mission since the SP definitions came first
+	// (2026-12-09), the copy stood there with no weapon and never fought.
+	if (npcSPParmsLen > 0 && Q_stricmpn(npc_name, "projection_", 11))
 	{
 		p = NPC_FindParms(npcSPParms, npc_name);
 	}
