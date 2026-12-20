@@ -7184,6 +7184,15 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 
 	VectorMA(vel, 80.0f, dir, limb->epVelocity);
 
+	// (2026-12-20, Jace: "FP_BLAST at an NPC") the part of a body that is under way - knocked back or thrown by the blow
+	// that killed him (G_DeathImpulse), falling - moves from its first frame on, as single player's part does (TR_GRAVITY
+	// from the cut). With its first think FRAMETIME away it stood in the air for 100 ms where it was cut, and the rest
+	// of the body flew on without it. The part of a body that stands keeps the old start.
+	if (VectorLengthSquared(vel) > 150.0f * 150.0f)
+	{
+		limb->nextthink = level.time;
+	}
+
 	// Add some vertical velocity for head/waist
 	if (limb_type == G2_MODELPART_HEAD ||
 		limb_type == G2_MODELPART_WAIST)

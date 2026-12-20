@@ -62,7 +62,7 @@ static bool SV_Map_(const ForceReload_e e_force_reload)
 		"cairn_bay", "cairn_assembly", "cairn_reactor", "cairn_dock1",
 		"doom_comm", "doom_detention", "doom_shields",
 		"yavin_swamp", "yavin_canyon", "yavin_courtyard", "yavin_final",
-		"demo", "jodemo", "pit"
+		"demo", "pit"
 	};
 
 	// -------------------------------------------------

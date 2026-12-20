@@ -6401,11 +6401,27 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 				const int blendTime = 500;
 				animation_t* cur_anim =
 					&CG_EntAnims(cent)[cent->currentState.legsAnim];
+				// (2026-12-20, Jace: "FP_BLAST at an NPC: T pose when being killed") The bones may still play the animation
+				// from before the death: a thrown body has EF_RAG in the very snapshot it dies in, and this runs before
+				// the death animation is put on the bones. That frame was measured against the death animation's - any
+				// frame number above it (stand, walk, run: nearly all) counted as "past its end", and the body was locked
+				// in the death animation's last pose: lying, stiff and spread, in the air where it had stood. Only the
+				// animation the bones really play is the measure (single player locks the current frame as it is).
+				const qboolean plays_legs = startFrame >= cur_anim->firstFrame
+					&& startFrame < cur_anim->firstFrame + cur_anim->numFrames ? qtrue : qfalse;
 
-				if (currentFrame >= cur_anim->firstFrame + cur_anim->numFrames - 1)
+				if (plays_legs)
 				{
-					// Clamp to last valid frame
-					currentFrame = (float)(cur_anim->firstFrame + cur_anim->numFrames - 2);
+					if (currentFrame >= cur_anim->firstFrame + cur_anim->numFrames - 1)
+					{
+						// Clamp to last valid frame
+						currentFrame = (float)(cur_anim->firstFrame + cur_anim->numFrames - 2);
+					}
+				}
+				else if (endFrame > startFrame && currentFrame >= endFrame - 1)
+				{
+					// (another animation: the last frame of its own that has one after it)
+					currentFrame = (float)(endFrame - 2 >= startFrame ? endFrame - 2 : startFrame);
 				}
 
 				trap->G2API_SetBoneAnim(cent->ghoul2, 0, "lower_lumbar",
@@ -24839,6 +24855,14 @@ static void CG_FootIKBodyList(void)
 		const centity_t* body = &cg_entities[n];
 		if (cg_footIkBodyDrawn[n] <= 0 || cg.time < cg_footIkBodyDrawn[n] || cg.time - cg_footIkBodyDrawn[n] > 200 || !body->ghoul2
 			|| !(body->currentState.eFlags & EF_DEAD || body->currentState.eType == ET_BODY))
+		{
+			continue;
+		}
+		// Only bodies on a humanoid skeleton (as the ragdoll, CG_RagDoll): the pieces are a man's bones. A droid's
+		// body got bolts it never had (CG_FootIKBodyBuild: "pelvis" on a Mark 2), and the pistol models hung on its
+		// missing hand bolts then read past its bolt list in rd-vanilla: a client that drew a living figure within
+		// reach of the wreck crashed (crash log of 2026-12-19; G2_GetBoltMatrixLow has the check now too). (2026-12-20)
+		if (!BG_AnimSetIsHumanoid(body->localAnimIndex))
 		{
 			continue;
 		}

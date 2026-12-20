@@ -3449,7 +3449,7 @@ static qboolean UI_RunMenuScript(const char** args)
 		else if (Q_stricmp(name, "startdemo") == 0)
 		{
 			Menus_CloseAll();
-			ui.Cmd_ExecuteText(EXEC_APPEND, "map jodemo\n");
+			ui.Cmd_ExecuteText(EXEC_APPEND, "map demo\n"); // (2026-12-20) the map is maps/demo.bsp, there is no jodemo
 		}
 		else if (Q_stricmp(name, "startdarkforces") == 0)
 		{

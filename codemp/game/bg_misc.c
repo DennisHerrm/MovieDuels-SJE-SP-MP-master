@@ -71,7 +71,8 @@ const char* bgToggleableSurfaces[BG_NUM_TOGGLEABLE_SURFACES] =
 	"torso_tube6",
 	"r_arm", //10
 	"l_arm",
-	"torso_shield",
+	"torso_shield_off", // (2026-12-20) Galak's shield bubble under the galak_mech model's own name (was "torso_shield",
+	// a surface the model does not have: the bubble never switched in MP)
 	"torso_galaktorso",
 	"torso_collar",
 	"r_wing1", //15
@@ -81,7 +82,7 @@ const char* bgToggleableSurfaces[BG_NUM_TOGGLEABLE_SURFACES] =
 	"r_gear",
 	"l_gear", //20
 	"nose",
-	"blah4",
+	"torso_antenna", // (2026-12-20, was the spare "blah4") Galak's shield generator, gone once it is shot off as in SP
 	"blah5",
 	"l_hand",
 	"r_hand", //25

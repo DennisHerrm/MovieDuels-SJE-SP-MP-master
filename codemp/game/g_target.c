@@ -3100,7 +3100,7 @@ MISSION_DOWN_BLEED it dies; revived g_missionReviveMax times in its life, the ne
 mission fails as before. g_missionNPCRevive 0: they die as before. Anyone down (player or NPC) has the downed symbol
 over him on every screen (cgame "mddowned", cg_draw.c).
 */
-static qboolean G_MissionCriticalNPC(const gentity_t* ent)
+qboolean G_MissionCriticalNPC(const gentity_t* ent)
 {
 	static const char* const critical[] = {
 		"rosh_penin_noforce", "chewie", "chewie2", "jan", "jan2", "lando",

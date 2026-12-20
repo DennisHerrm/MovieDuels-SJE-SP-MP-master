@@ -7421,6 +7421,12 @@ static void CG_MPPowerupVisuals(centity_t* cent)
 	}
 
 	static qhandle_t holocronModels[MP_NUM_HOLOCRONS];
+	static int holocronEpoch = 0;
+	if (holocronEpoch != cg_mediaEpoch)
+	{	// (2026-12-20) after a vid_restart the old handles are other models' (cg_mediaEpoch)
+		holocronEpoch = cg_mediaEpoch;
+		memset(holocronModels, 0, sizeof holocronModels);
+	}
 	int n = 0;
 	for (int i = 0; i < MP_NUM_HOLOCRONS; i++)
 	{
@@ -15664,12 +15670,15 @@ static void CG_GrassCut(const centity_t* cent, const int saberNum, const int bla
 	static int lastStrike = -1;
 	static int registerTime = 0;
 	static qboolean registered = qfalse;
+	static int mediaEpoch = 0;
 	static float last[MAX_GENTITIES][MAX_SABERS][MAX_BLADES][6];
 	static int lastTime[MAX_GENTITIES][MAX_SABERS][MAX_BLADES];
 	const int num = cent->currentState.number;
 
-	if (!registered || cg.time < registerTime - 1000)
-	{	// once, and again on a new map (SP: the clock starts again)
+	if (!registered || cg.time < registerTime - 1000 || mediaEpoch != cg_mediaEpoch)
+	{	// once, and again on a new map (SP: the clock starts again) and after a vid_restart (2026-12-20: the smoke
+		// shader's old handle is another shader's then, cg_mediaEpoch)
+		mediaEpoch = cg_mediaEpoch;
 		for (int i = 0; i < 8; i++)
 		{
 			strikeSounds[i] = cgi_S_RegisterSound(va("sound/weapons/saber/saber_strike_grass%d.mp3", i + 1));
@@ -17776,11 +17785,17 @@ static void CG_DroidWreckFx(const centity_t* cent, const vec3_t origin)
 	{
 		return;
 	}
+	static int mediaEpoch = 0;
 	if (!registered)
 	{
 		cgi_Cvar_Register(&cg_droidWreckFx, "cg_droidWreckFx", "1", CVAR_ARCHIVE);
-		smokeShader = cgi_R_RegisterShader("gfx/effects/jk_smoke5");
 		registered = qtrue;
+	}
+	if (mediaEpoch != cg_mediaEpoch)
+	{	// (2026-12-20) at the first use and again after a vid_restart: the old handle is another shader's then - the
+		// smoke of every wreck was drawn with a lamp texture of the map, opaque squares, till the map was loaded anew
+		mediaEpoch = cg_mediaEpoch;
+		smokeShader = cgi_R_RegisterShader("gfx/effects/jk_smoke5");
 	}
 	static int cvarCheck = 0;
 	if (cg.time - cvarCheck >= 500 || cg.time < cvarCheck)

@@ -3631,6 +3631,26 @@ static void Q3_SetOriginOffset(const int entID, const int axis, const float offs
 
 /*
 =============
+G_ScriptPlayerName
+
+(2026-12-20) Jedi Outcast's scripts call the player "kyle" (affect, SET_ENEMY, SET_LOOK_TARGET, SET_LEADER,
+SET_VIEWTARGET). MD's SP copies were recompiled with "player", the MP set (scriptsmp) still holds about 80 of the
+originals. On an Outcast map (com_outcast 1) a "kyle" that no entity carries is the player, as in ICARUS' own lookup
+for affect (icarus/Q3_Interface.cpp Q3_GetEntityByName). Jedi Academy's maps keep the name for the NPC.
+=============
+*/
+static const char* G_ScriptPlayerName(const char* name)
+{
+	if (name && com_outcast.integer == 1 && !Q_stricmp(name, "kyle")
+		&& !G_Find(NULL, FOFS(targetname), "kyle") && !G_Find(NULL, FOFS(script_targetname), "kyle"))
+	{
+		return "player";
+	}
+	return name;
+}
+
+/*
+=============
 Q3_SetEnemy
 
 Sets the enemy of an entity
@@ -3777,7 +3797,7 @@ static void Q3_SetLeader(const int entID, const char* name)
 	}
 	else
 	{
-		gentity_t* leader = G_Find(NULL, FOFS(targetname), (char*)name);
+		gentity_t* leader = G_Find(NULL, FOFS(targetname), (char*)G_ScriptPlayerName(name));
 
 		if (leader == NULL)
 		{
@@ -4166,7 +4186,11 @@ static int G_ScriptAnimForActor(const int entID, const int anim)
 {
 	const gentity_t* ent = &g_entities[entID];
 
-	if (anim < 0 || anim >= MAX_ANIMATIONS || !ent->client || ent->localAnimIndex != 0 || !G_ModelOnJK2Anims(ent))
+	// (2026-12-20: or JKO's Kyle wearing the lead player's model - NPC_stats.c G_OutcastKyleType. "kylejk2" only: the
+	// "kyle" ones were on Jedi Academy's model before and played the scripts' names as they are.)
+	if (anim < 0 || anim >= MAX_ANIMATIONS || !ent->client || ent->localAnimIndex != 0
+		|| !G_ModelOnJK2Anims(ent)
+		&& !(ent->NPC && ent->NPC_type && !Q_stricmp(ent->NPC_type, "kylejk2") && G_OutcastKyleType(ent->NPC_type)))
 	{
 		return anim;
 	}
@@ -5017,7 +5041,7 @@ Q3_SetViewTarget
 static void Q3_SetViewTarget(const int entID, const char* name)
 {
 	const gentity_t* self = &g_entities[entID];
-	const gentity_t* viewtarget = G_Find(NULL, FOFS(targetname), (char*)name);
+	const gentity_t* viewtarget = G_Find(NULL, FOFS(targetname), (char*)G_ScriptPlayerName(name));
 	vec3_t viewspot = { 0 }, selfspot = { 0 }, viewvec = { 0 }, viewangles = { 0 };
 
 	if (!self)
@@ -8164,6 +8188,7 @@ static void Q3_LookTarget(const int entID, char* targetName)
 		return;
 	}
 
+	targetName = (char*)G_ScriptPlayerName(targetName); // (2026-12-20: Outcast's "kyle" is the player)
 	const gentity_t* targ = G_Find(NULL, FOFS(targetname), targetName);
 	if (!targ)
 	{

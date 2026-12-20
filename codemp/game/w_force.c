@@ -9559,6 +9559,25 @@ qboolean G_IsForceProjection(const gentity_t* ent)
 		? qtrue : qfalse;
 }
 
+// (2026-12-20) Whose side a copy is on. In a mission (GT_SINGLE_PLAYER) it is on the players' side, as SP's copy is on
+// the player's team (code/game NPC_utils.c G_ValidEnemy): it fights the map's enemies and rampaging creatures and
+// leaves the other players, their allies (Jan, Chewbacca ...) and the neutrals alone. As a team of its own it went
+// for the allies too, and it stood over every kill with its saber off (the Jedi AI's gloat, not for the players'
+// team). Everywhere else it is a team of its own that fights anyone but its caster and (team games) his team mates.
+static void SJE_ProjectionSide(gentity_t* copy)
+{
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		copy->client->playerTeam = copy->s.teamowner = NPCTEAM_PLAYER;
+		copy->client->enemyTeam = NPCTEAM_ENEMY;
+	}
+	else
+	{
+		copy->client->playerTeam = copy->s.teamowner = NPCTEAM_SOLO;
+		copy->client->enemyTeam = NPCTEAM_FREE;
+	}
+}
+
 // the copy is gone: killed and disintegrated (as the charged disruptor shot), no corpse left standing
 static void SJE_ProjectionVanish(gentity_t* copy)
 {
@@ -9602,12 +9621,14 @@ static qboolean SJE_ProjectionThink(gentity_t* copy)
 	copy->s.NPC_class = CLASS_PROJECTION; // the cgame draws its caster's blade colours (SJE_SpawnProjection)
 	copy->s.otherentityNum2 = caster->s.number;
 	copy->client->leader = caster;
-	copy->client->playerTeam = copy->s.teamowner = NPCTEAM_SOLO;
-	copy->client->enemyTeam = NPCTEAM_FREE;
+	SJE_ProjectionSide(copy);
 
 	// never goes for its caster or (team games) his team mates, whatever made it angry (a hit, a sound)
+	// (2026-12-20) nor, in a mission, for anyone on the players' side (a stray shot of an ally made him its enemy)
 	if (copy->enemy && copy->enemy->client && (copy->enemy == caster
-		|| level.gametype >= GT_TEAM && copy->enemy->s.number < MAX_CLIENTS && OnSameTeam(caster, copy->enemy)))
+		|| level.gametype >= GT_TEAM && copy->enemy->s.number < MAX_CLIENTS && OnSameTeam(caster, copy->enemy)
+		|| level.gametype == GT_SINGLE_PLAYER && (copy->enemy->s.number < MAX_CLIENTS
+			|| copy->enemy->client->playerTeam == NPCTEAM_PLAYER)))
 	{
 		G_ClearEnemy(copy);
 	}
@@ -9736,8 +9757,7 @@ static void SJE_SpawnProjection(gentity_t* self)
 
 	copy->parent = self;
 	copy->client->leader = self;
-	copy->client->playerTeam = copy->s.teamowner = NPCTEAM_SOLO;
-	copy->client->enemyTeam = NPCTEAM_FREE;
+	SJE_ProjectionSide(copy);
 
 	// his sabers and saber skill
 	for (int s = 0; s < MAX_SABERS; s++)

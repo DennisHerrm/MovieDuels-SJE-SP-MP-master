@@ -885,6 +885,12 @@ int NPC_SaberConfigIndex(const gentity_t* npc, const int saberNum)
 	return used < MAX_MODELS - 32 ? G_model_index(cs) : G_model_index(va("@%s", saber->name));
 }
 
+// Jedi Outcast's stand-in for the player in its scenes: Kyle, by the NPC's type, on one of its maps (2026-12-20)
+qboolean G_OutcastKyleType(const char* type)
+{
+	return level.is_outcast_map && type && (!Q_stricmp(type, "kyle") || !Q_stricmp(type, "kylejk2")) ? qtrue : qfalse;
+}
+
 qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 {
 	const char* value = NULL;
@@ -3541,6 +3547,16 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 	{
 		qboolean setTypeBack = qfalse;
 
+		// (2026-12-20, Jace) Jedi Outcast's maps: Kyle in a scripted scene is the player's stand-in (NPC_Kyle and the
+		// spawners of "kyle" / "kylejk2": fake_kyle, cinematic12_kyle, cockpit_kyle ... 45 on its maps). He takes the look
+		// of the player who leads the game - in a SOLO game, the only one that shows the scenes, the one who started it -
+		// as Jedi Academy's stand-in does (NPC_type "player", just below). With no player there yet he stays Kyle.
+		if (G_OutcastKyleType(npc_name) && G_Find(NULL, FOFS(script_targetname), "player"))
+		{
+			Q_strncpyz(playerModel, "player", sizeof playerModel);
+			customSkin[0] = 0;
+		}
+
 		if (Q_stricmp("player", playerModel) == 0)
 		{
 			//set up the playerModel to be the playerModel of the entity with the player script_targetname
@@ -3789,7 +3805,11 @@ static const char* NPC_ParmsFor(const char* npc_name)
 {
 	const char* p = NULL;
 
-	if (npcSPParmsLen > 0)
+	// (2026-12-20) Not the Force Projection copies: MP's own code makes them (w_force.c SJE_SpawnProjection) from MP's
+	// own definition, a Jedi with a saber. SP's file has the same three names (ext_data/npcs/projection.npc) for SP's
+	// code, which arms its copy itself and gives no weapon line. Taken in a mission since the SP definitions came first
+	// (2026-12-09), the copy stood there with no weapon and never fought.
+	if (npcSPParmsLen > 0 && Q_stricmpn(npc_name, "projection_", 11))
 	{
 		p = NPC_FindParms(npcSPParms, npc_name);
 	}

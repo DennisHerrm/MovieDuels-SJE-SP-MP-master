@@ -4054,6 +4054,96 @@ extern void CG_AutoLoadDeferredPlayers(void);
 static int cg_siegeClassIndex = -2;
 extern qboolean InCinematic;
 extern int CinematicNum;
+extern qhandle_t CinematicCrawlShader;
+extern float CinematicCrawlTime;
+extern int CinematicCrawlLast;
+extern sfxHandle_t CinematicCrawlTheme;
+
+/*
+The opening text crawl (2026-12-20, Jace). In SP the video "video/jk0101_sw.roq" (kejim_post, yavin1) holds its last
+picture, the stars, while the client draws the crawl over it and plays the theme (code/client/cl_cin.cpp: PlayCinematic,
+CIN_AddTextCrawl). MP played the video only: the logo, then stars, over after 17 seconds. Here it is SP's crawl with
+SP's numbers: it starts TC_DELAY after the video and all of it ends at TC_STOPTIME, fading over its last 2.5 seconds.
+Its clock is real time at the game's time scale, as the video's own (cl_cin.cpp). USE or ATTACK skips it as any video.
+*/
+#define TC_PLANE_WIDTH	250
+#define TC_PLANE_NEAR	90
+#define TC_PLANE_FAR	715
+#define TC_PLANE_TOP	0
+#define TC_PLANE_BOTTOM	1100
+#define TC_DELAY		9000
+#define TC_STOPTIME		81000
+
+static void CG_CinematicTextCrawl(const float ms)
+{
+	refdef_t refdef;
+	polyVert_t verts[4];
+	const float st_offset = (ms - TC_DELAY) * 0.000015f - 1.0f;
+	float fade_down = 1.0f;
+
+	memset(&refdef, 0, sizeof refdef);
+	memset(verts, 0, sizeof verts);
+
+	refdef.rdflags = RDF_NOWORLDMODEL;
+	AxisClear(refdef.viewaxis);
+	refdef.fov_x = 130;
+	refdef.fov_y = 130;
+	refdef.x = 0;
+	refdef.y = -50;
+	refdef.width = cgs.glconfig.vidWidth;
+	refdef.height = cgs.glconfig.vidHeight * 2; // deliberately extend off the bottom of the screen
+	refdef.time = 0;
+
+	if (ms >= TC_STOPTIME - 2500)
+	{
+		fade_down = Com_Clamp(0.0f, 1.0f, (TC_STOPTIME - ms) / 2480.0f);
+	}
+	for (int i = 0; i < 4; i++)
+	{
+		const float colour = i >= 2 ? fade_down * 0.1f : fade_down; // (the far edge is dark: the text fades into the distance)
+
+		verts[i].modulate[0] = (byte)(255 * colour); // gold
+		verts[i].modulate[1] = (byte)(235 * colour);
+		verts[i].modulate[2] = (byte)(127 * colour);
+		verts[i].modulate[3] = (byte)(255 * fade_down);
+	}
+
+	VectorSet(verts[0].xyz, TC_PLANE_NEAR, -TC_PLANE_WIDTH, TC_PLANE_TOP);
+	verts[0].st[0] = 1;
+	verts[0].st[1] = 1 + st_offset;
+
+	VectorSet(verts[1].xyz, TC_PLANE_NEAR, TC_PLANE_WIDTH, TC_PLANE_TOP);
+	verts[1].st[0] = 0;
+	verts[1].st[1] = 1 + st_offset;
+
+	VectorSet(verts[2].xyz, TC_PLANE_FAR, TC_PLANE_WIDTH, TC_PLANE_BOTTOM);
+	verts[2].st[0] = 0;
+	verts[2].st[1] = 0 + st_offset;
+
+	VectorSet(verts[3].xyz, TC_PLANE_FAR, -TC_PLANE_WIDTH, TC_PLANE_BOTTOM);
+	verts[3].st[0] = 1;
+	verts[3].st[1] = 0 + st_offset;
+
+	trap->R_ClearScene();
+	trap->R_AddPolysToScene(CinematicCrawlShader, 4, verts, 1);
+	trap->R_RenderScene(&refdef);
+}
+
+// the video with the crawl is over or was skipped: the theme stops and the map's own music starts again
+void CG_CinematicCrawlEnd(void)
+{
+	if (!CinematicCrawlShader)
+	{
+		return;
+	}
+	CinematicCrawlShader = 0;
+	if (!CinematicCrawlTheme)
+	{
+		trap->S_MuteSound(cg.clientNum, CHAN_MUSIC); // (the theme is playing)
+	}
+	CinematicCrawlTheme = 0;
+	CG_StartMusic(qtrue);
+}
 
 void CG_ClearHeadBarEnts(void);
 
@@ -4326,6 +4416,30 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 		{
 			//do nothing so we will skip the cutscene later
 		}
+		else if (CinematicCrawlShader)
+		{
+			// (2026-12-20) the video with the text crawl: it holds its last picture, so it ends by the crawl's clock
+			const int now = trap->Milliseconds();
+
+			CinematicCrawlTime += (float)(now - CinematicCrawlLast) * timescale.value;
+			CinematicCrawlLast = now;
+			if (CinematicCrawlTime < TC_STOPTIME)
+			{
+				if (CinematicCrawlTheme && !(trap->Key_GetCatcher() & KEYCATCH_UI))
+				{
+					// (on a channel of its own, so that CG_CinematicCrawlEnd can stop it)
+					trap->S_StartSound(NULL, cg.clientNum, CHAN_MUSIC, CinematicCrawlTheme);
+					CinematicCrawlTheme = 0;
+				}
+				trap->CIN_RunCinematic(CinematicNum);
+				trap->CIN_DrawCinematic(CinematicNum);
+				if (CinematicCrawlTime >= TC_DELAY)
+				{
+					CG_CinematicTextCrawl(CinematicCrawlTime);
+				}
+				return;
+			}
+		}
 		else if (trap->CIN_RunCinematic(CinematicNum))
 		{
 			//roq file running
@@ -4334,9 +4448,12 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 		}
 
 		//roq completed
+		// (2026-12-20: stopped before its number is cleared. It stopped video 0 whatever was playing, so a skipped video
+		// stayed open - and one that holds its last picture would never close)
+		trap->CIN_StopCinematic(CinematicNum);
 		CinematicNum = 0;
 		InCinematic = qfalse;
-		trap->CIN_StopCinematic(CinematicNum);
+		CG_CinematicCrawlEnd();
 		trap->SendClientCommand("EndCinematic");
 	}
 

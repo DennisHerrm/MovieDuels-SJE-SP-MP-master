@@ -5935,6 +5935,12 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 	{
 		styled = BOTH_A4_SPECIAL_ANI; // (2026-12-15) his old yellow kata is his Desann-style special, as SP
 	}
+	else if (new_move == LS_A5_SPECIAL && flags.isVader && PM_SaberStyleHasAnim(BOTH_A4_SPECIAL_VADER))
+	{
+		// (2026-12-20) Darth Vader's fourth kata is his Desann-style special, as SP: his styles are fast, medium, strong
+		// and Desann, and his fast / medium / strong katas are his style's own BOTH_A1 / A2 / A3_SPECIAL already
+		styled = BOTH_A4_SPECIAL_VADER;
+	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{
 		styled = BOTH_A6_SABERPROTECT_GRIEV;

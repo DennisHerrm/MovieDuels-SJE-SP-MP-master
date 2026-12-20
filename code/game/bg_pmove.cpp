@@ -5472,6 +5472,7 @@ static int PM_GetLandingAnim()
 	case BOTH_A2_SPECIAL_ANI:
 	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A4_SPECIAL_OBI3:
+	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -23894,6 +23895,14 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		return BOTH_A4_SPECIAL_ANI;
 	}
 
+	// DARTH VADER (2026-12-20): his fourth kata is his Desann-style special, as Anakin's (his styles are fast,
+	// medium, strong and Desann; the first three katas are his style's own BOTH_A1 / A2 / A3_SPECIAL already)
+	if (flags.isVader && new_move == LS_A3_SPECIAL && pm->ps->saberAnimLevel == SS_DESANN
+		&& PM_HasAnimation(pm->gent, BOTH_A4_SPECIAL_VADER))
+	{
+		return BOTH_A4_SPECIAL_VADER;
+	}
+
 	// OBI-WAN EP3 (2026-12-15): his Tavion-style special is RotS' "Slashing Spin Kick" (SP's Tavion special is LS_A1_SPECIAL,
 	// as his fast one; MP's LS_A4_SPECIAL plays it by his style's own set)
 	if (flags.isObiWanEP3 && new_move == LS_A1_SPECIAL && pm->ps->saberAnimLevel == SS_TAVION
@@ -36488,6 +36497,7 @@ static qboolean PM_SaberInFullDamageMove(const playerState_t* ps)
 		case BOTH_A2_SPECIAL_ANI:
 		case BOTH_A4_SPECIAL_ANI:
 		case BOTH_A4_SPECIAL_OBI3:
+		case BOTH_A4_SPECIAL_VADER:
 			if (torso_anim_point >= 0.10f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 
@@ -37326,6 +37336,11 @@ static qboolean PM_LedgeGrabsOn()
 	return PM_LedgeSetsOn() && PM_LedgeHasClips(BOTH_LEDGE_WALL_GRAB, BOTH_LEDGE_FREE_BIG_GRAB) ? qtrue : qfalse;
 }
 
+// What is a wall under a ledge: all he cannot go through but a body standing there - and the box of a crate (a solid
+// thing that is no figure counts as a body to a trace: CONTENTS_THINGBOX meets it). 2026-12-19, DH: on a crate the game
+// had made a thing (duel_hangar) he hung with the FREE set, his legs inside the crate.
+#define LEDGE_WALL_MASK ((pm->tracemask & ~CONTENTS_BODY) | CONTENTS_THINGBOX)
+
 // a wall under the ledge for the WALL set's feet: from the hang spot into the wall, at the balls of its feet and at its
 // knees, as far as the FREE set swings in behind the wall's face (a body standing there is no wall)
 static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
@@ -37340,7 +37355,7 @@ static qboolean PM_LedgeWallUnder(const vec3_t hang, const vec3_t normal)
 		VectorCopy(hang, from);
 		from[2] += PM_LedgeScaledHeight(i ? LEDGE_SET_KNEES : LEDGE_SET_FEET);
 		VectorMA(from, -reach, normal, to);
-		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY,
+		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, LEDGE_WALL_MASK,
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.startsolid || tr.fraction < 1.0f)
 		{
@@ -37364,7 +37379,7 @@ static qboolean PM_LedgeSwingBlocked(const vec3_t hang, const vec3_t normal)
 		VectorCopy(hang, from);
 		from[2] += PM_LedgeScaledHeight(heights[i]);
 		VectorMA(from, -reach, normal, to);
-		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, pm->tracemask & ~CONTENTS_BODY,
+		pm->trace(&tr, from, nullptr, nullptr, to, pm->ps->clientNum, LEDGE_WALL_MASK,
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.startsolid || tr.fraction < 1.0f)
 		{
