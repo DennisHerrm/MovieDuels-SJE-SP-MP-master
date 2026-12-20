@@ -317,6 +317,58 @@ If qfalse is returned, *obstacle will be the blocking entity
 */
 void NPC_RemoveBody(gentity_t* ent);
 
+/*
+(2026-12-20, Jace) A lift that comes down on an NPC disintegrates him and goes on. He blocked it: a lift made of a door
+went back up, waited, came down again and took its 2 damage off him each time (measured on kejim_post: a stormtrooper
+had lost 16 of his 44 health after 16 s and 8 tries), a mover with no blocked function stood still for good. The lift
+never arrived and the level hung.
+A lift is: a mover that comes straight down, with him standing under its underside and not riding it, and
+- a func_door that travels clearly further than it is high (more than 1.25 times and 16 units; a door travels its
+  own height less its lip), or
+- any other mover with room to stand on (48 units each way).
+So a door that closes on someone in its doorway opens again as ever. Not the NPCs that can not die (undying, god mode),
+not the ones a mission fails without (they are put down, not killed - G_MissionCriticalNPC) and not a vehicle with
+somebody in it: those block it as before.
+*/
+static qboolean G_LiftDisintegratesNPC(gentity_t* pusher, gentity_t* check, const vec3_t move)
+{
+	if (move[2] >= 0.0f || move[0] || move[1] || check->s.eType != ET_NPC || !check->client || !check->NPC
+		|| check->health <= 0 || check->s.groundEntityNum == pusher->s.number
+		|| check->r.currentOrigin[2] >= pusher->r.absmin[2])
+	{
+		return qfalse;
+	}
+	if (pusher->classname && !Q_stricmp(pusher->classname, "func_door"))
+	{
+		if (fabs(pusher->pos2[2] - pusher->pos1[2]) <= (pusher->r.maxs[2] - pusher->r.mins[2]) * 1.25f + 16.0f)
+		{
+			return qfalse; // a door
+		}
+	}
+	else if (pusher->r.maxs[0] - pusher->r.mins[0] < 48.0f || pusher->r.maxs[1] - pusher->r.mins[1] < 48.0f)
+	{
+		return qfalse;
+	}
+	if (check->flags & (FL_GODMODE | FL_UNDYING) || G_MissionCriticalNPC(check)
+		|| check->m_pVehicle && check->m_pVehicle->m_pPilot)
+	{
+		return qfalse;
+	}
+
+	g_disintegratingHit = check->s.number;
+	G_Damage(check, pusher, pusher, NULL, NULL, 99999, DAMAGE_NO_PROTECTION | DAMAGE_NO_KNOCKBACK, MOD_CRUSH);
+	g_disintegratingHit = ENTITYNUM_NONE;
+	if (check->health > 0)
+	{
+		return qfalse;
+	}
+	check->client->ps.eFlags |= EF_DISINTEGRATION;
+	VectorCopy(check->client->ps.origin, check->client->ps.lastHitLoc);
+	VectorClear(check->client->ps.velocity);
+	check->r.contents = 0;
+	return qtrue;
+}
+
 static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentity_t** obstacle)
 {
 	int i = 0;
@@ -446,6 +498,11 @@ static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentit
 			pusher->s.apos.trType == TR_SINE)
 		{
 			G_Damage(check, pusher, pusher, NULL, NULL, 99999, 0, MOD_CRUSH);
+			continue;
+		}
+
+		if (G_LiftDisintegratesNPC(pusher, check, move))
+		{
 			continue;
 		}
 

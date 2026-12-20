@@ -1879,6 +1879,7 @@ void ClientSpawn(gentity_t* ent);
 void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker, const int damage, const int means_of_death);
 // Missions downed / revive (g_target.c)
 qboolean G_MissionDownPlayer(gentity_t* targ, int mod);
+qboolean G_MissionCriticalNPC(const gentity_t* ent); // an NPC a mission fails without: put down, not killed
 extern int g_disintegratingHit;	// set around a G_Damage that disintegrates this entity if it kills him
 qboolean G_MissionIsDowned(int clientNum);
 qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)

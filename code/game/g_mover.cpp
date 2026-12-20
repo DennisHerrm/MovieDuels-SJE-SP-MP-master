@@ -273,6 +273,65 @@ static qboolean G_TryPushingEntity(gentity_t* check, gentity_t* pusher, vec3_t m
 }
 
 /*
+(2026-12-20, Jace) A lift that comes down on an NPC disintegrates him and goes on, as in MP (codemp/game/g_mover.c). He
+blocked it: a lift made of a door went back up, waited, came down again and took its 2 damage off him each time, a
+mover with no blocked function stood still for good. The lift never arrived and the level hung.
+A lift is: a brush mover that comes straight down, with him standing under its underside and not riding it, and
+- a func_door that travels clearly further than it is high (more than 1.25 times and 16 units; a door travels its
+  own height less its lip), or
+- any other mover with room to stand on (48 units each way).
+So a door that closes on someone in its doorway opens again as ever. Not the NPCs that can not die (undying, god mode)
+and not a vehicle with somebody in it: those block it as before.
+*/
+static qboolean G_LiftDisintegratesNPC(gentity_t* pusher, gentity_t* check, const vec3_t move)
+{
+	if (move[2] >= 0.0f || move[0] || move[1] || !pusher->bmodel || !check->s.number || !check->client || !check->NPC
+		|| check->health <= 0 || check->s.groundEntityNum == pusher->s.number
+		|| check->currentOrigin[2] >= pusher->absmin[2])
+	{
+		return qfalse;
+	}
+	if (pusher->classname && !Q_stricmp(pusher->classname, "func_door"))
+	{
+		if (fabs(pusher->pos2[2] - pusher->pos1[2]) <= (pusher->maxs[2] - pusher->mins[2]) * 1.25f + 16.0f)
+		{
+			return qfalse; // a door
+		}
+	}
+	else if (pusher->maxs[0] - pusher->mins[0] < 48.0f || pusher->maxs[1] - pusher->mins[1] < 48.0f)
+	{
+		return qfalse;
+	}
+	if (check->flags & (FL_GODMODE | FL_UNDYING) || check->m_pVehicle && check->m_pVehicle->m_pPilot)
+	{
+		return qfalse;
+	}
+
+	G_Damage(check, pusher, pusher, nullptr, nullptr, 99999, DAMAGE_NO_PROTECTION | DAMAGE_NO_KNOCKBACK, MOD_CRUSH);
+	if (check->health > 0)
+	{
+		return qfalse;
+	}
+	// gone as by a full sniper shot (player_die, MOD_SNIPER)
+	check->flags |= FL_DISINTEGRATED;
+	check->svFlags |= SVF_BROADCAST;
+	gentity_t* tent = G_TempEntity(check->currentOrigin, EV_DISINTEGRATION);
+	tent->s.eventParm = PW_DISRUPTION;
+	tent->svFlags |= SVF_BROADCAST;
+	tent->owner = check;
+	if (check->playerModel >= 0)
+	{
+		gi.G2API_PauseBoneAnimIndex(&check->ghoul2[check->playerModel], check->rootBone, cg.time);
+		gi.G2API_PauseBoneAnimIndex(&check->ghoul2[check->playerModel], check->motionBone, cg.time);
+		gi.G2API_PauseBoneAnimIndex(&check->ghoul2[check->playerModel], check->lowerLumbarBone, cg.time);
+	}
+	check->contents = 0;
+	check->maxs[2] = -8;
+	check->NPC->timeOfDeath = level.time + 2000; // the cgame's disruptor effect length
+	return qtrue;
+}
+
+/*
 ============
 G_MoverPush
 
@@ -475,6 +534,12 @@ qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentity_t** o
 		{
 			// so nuke 'em so they don't block us anymore
 			G_Damage(check, pusher, pusher, nullptr, nullptr, 99999, 0, MOD_CRUSH);
+			continue;
+		}
+
+		// (2026-12-20) a lift takes the NPC under it away and goes on; the body that is going blocks nothing
+		if (check->flags & FL_DISINTEGRATED || G_LiftDisintegratesNPC(pusher, check, move))
+		{
 			continue;
 		}
 
