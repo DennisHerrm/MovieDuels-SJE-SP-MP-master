@@ -966,7 +966,6 @@ void CG_DrawInformation()
 	if (g_eSavedGameJustLoaded != eFULL
 		&& (strcmp(s, "yavin1") == 0
 			|| strcmp(s, "demo") == 0
-			|| strcmp(s, "jodemo") == 0
 			|| strcmp(s, "01nar") == 0
 			|| strcmp(s, "md2_bd_ch") == 0
 			|| strcmp(s, "md_sn_intro_jedi") == 0
