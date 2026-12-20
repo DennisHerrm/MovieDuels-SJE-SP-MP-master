@@ -531,10 +531,12 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 	G_RegisterCvars();
 
 	// Realistic blocking (SP's g_RealisticBlockingMode) changes saber anim speeds, so the server and every client must
-	// use the same value: on a live (dedicated) server it is always on, in a local game it is the host's menu choice.
+	// use the same value: the server's own g_RealisticBlockingMode - in a local game the host's menu choice, on a
+	// dedicated server what its config says (the launcher's server presets set 1).
+	// Until 2026-12-20 a dedicated server was always on, whatever it was set to: with realistic blocking everybody
+	// stands in the plain block stance, so the characters' own saber stances could never be had on a server.
 	// bg_realisticBlocking is a systeminfo cvar, so the clients get it before their animations load.
-	trap->Cvar_Set("bg_realisticBlocking",
-		trap->Cvar_VariableIntegerValue("dedicated") || g_RealisticBlockingMode.integer ? "1" : "0");
+	trap->Cvar_Set("bg_realisticBlocking", g_RealisticBlockingMode.integer ? "1" : "0");
 
 	// the animation style of this map, before any model or animation.cfg is loaded
 	G_LatchAnimationStyle();
