@@ -96,6 +96,18 @@ void NPC_GalakMech_Precache(void)
 	G_EffectIndex("blaster/smoke_bolton");
 }
 
+// (2026-12-20) Galak's own body inside the mech (face, head, eyes, collar, torso). SP asks for these five surfaces by
+// their Jedi Outcast names ("..._off"); MD's galak_mech model has them without "_off" and switched on, so SP's calls find
+// nothing and he is always shown. MP's NPC_SetSurfaceOnOff takes only the names of its toggle list (bgToggleableSurfaces)
+// and warned on the server for each of the five every time he spawned ("Tried to toggle NPC surface that isn't in
+// toggleable surface list"): MP leaves them alone, as SP does in effect. The shield bubble ("torso_shield_off") and the
+// generator ("torso_antenna") are in MP's list under these names and switch as in SP.
+#ifdef SP_GAME
+#define GM_SetBodySurface(ent, name, flags)	SHR_SetSurfaceOnOff((ent), (name), (flags))
+#else
+#define GM_SetBodySurface(ent, name, flags)	((void)0)
+#endif
+
 void NPC_GalakMech_Init(gentity_t* ent)
 {
 	if (ent->NPC->behaviorState != BS_CINEMATIC)
@@ -116,20 +128,20 @@ void NPC_GalakMech_Init(gentity_t* ent)
 		TIMER_Set(ent, "noRapid", 0);
 		TIMER_Set(ent, "talkDebounce", 0);
 		SHR_SetSurfaceOnOff(ent, "torso_shield_off", TURN_ON);
-		SHR_SetSurfaceOnOff(ent, "torso_galakface_off", TURN_OFF);
-		SHR_SetSurfaceOnOff(ent, "torso_galakhead_off", TURN_OFF);
-		SHR_SetSurfaceOnOff(ent, "torso_eyes_mouth_off", TURN_OFF);
-		SHR_SetSurfaceOnOff(ent, "torso_collar_off", TURN_OFF);
-		SHR_SetSurfaceOnOff(ent, "torso_galaktorso_off", TURN_OFF);
+		GM_SetBodySurface(ent, "torso_galakface_off", TURN_OFF);
+		GM_SetBodySurface(ent, "torso_galakhead_off", TURN_OFF);
+		GM_SetBodySurface(ent, "torso_eyes_mouth_off", TURN_OFF);
+		GM_SetBodySurface(ent, "torso_collar_off", TURN_OFF);
+		GM_SetBodySurface(ent, "torso_galaktorso_off", TURN_OFF);
 	}
 	else
 	{
 		SHR_SetSurfaceOnOff(ent, "torso_shield_off", TURN_OFF);
-		SHR_SetSurfaceOnOff(ent, "torso_galakface_off", TURN_ON);
-		SHR_SetSurfaceOnOff(ent, "torso_galakhead_off", TURN_ON);
-		SHR_SetSurfaceOnOff(ent, "torso_eyes_mouth_off", TURN_ON);
-		SHR_SetSurfaceOnOff(ent, "torso_collar_off", TURN_ON);
-		SHR_SetSurfaceOnOff(ent, "torso_galaktorso_off", TURN_ON);
+		GM_SetBodySurface(ent, "torso_galakface_off", TURN_ON);
+		GM_SetBodySurface(ent, "torso_galakhead_off", TURN_ON);
+		GM_SetBodySurface(ent, "torso_eyes_mouth_off", TURN_ON);
+		GM_SetBodySurface(ent, "torso_collar_off", TURN_ON);
+		GM_SetBodySurface(ent, "torso_galaktorso_off", TURN_ON);
 	}
 }
 
@@ -548,7 +560,8 @@ void NPC_GM_Pain(gentity_t* self, gentity_t* attacker, const int damage)
 
 			SHR_SetSurfaceOnOff(self, "torso_shield_off", TURN_OFF);
 			SHR_SetSurfaceOnOff(self, "torso_antenna", TURN_OFF);
-			SHR_SetSurfaceOnOff(self, "torso_antenna_base_cap_off", TURN_ON);
+			// (2026-12-20: SP's third call, "torso_antenna_base_cap_off", names a surface the model does not have - its
+			// cap is "torso_antenna_cap_off" - and does nothing there; MP's toggle list would only warn about it)
 			self->client->ps.powerups[PW_GALAK_SHIELD] = 0; //temp, for effect
 			self->client->ps.stats[STAT_ARMOR] = 0; //no more armor
 			self->NPC->investigateDebounceTime = 0; //stop recharging
@@ -973,11 +986,11 @@ static void NPC_GM_StartLaser(void)
 static void GM_StartGloat(void)
 {
 	NPCS.NPC->wait = 0;
-	SHR_SetSurfaceOnOff(NPCS.NPC, "torso_galakface_off", TURN_ON);
-	SHR_SetSurfaceOnOff(NPCS.NPC, "torso_galakhead_off", TURN_ON);
-	SHR_SetSurfaceOnOff(NPCS.NPC, "torso_eyes_mouth_off", TURN_ON);
-	SHR_SetSurfaceOnOff(NPCS.NPC, "torso_collar_off", TURN_ON);
-	SHR_SetSurfaceOnOff(NPCS.NPC, "torso_galaktorso_off", TURN_ON);
+	GM_SetBodySurface(NPCS.NPC, "torso_galakface_off", TURN_ON);
+	GM_SetBodySurface(NPCS.NPC, "torso_galakhead_off", TURN_ON);
+	GM_SetBodySurface(NPCS.NPC, "torso_eyes_mouth_off", TURN_ON);
+	GM_SetBodySurface(NPCS.NPC, "torso_collar_off", TURN_ON);
+	GM_SetBodySurface(NPCS.NPC, "torso_galaktorso_off", TURN_ON);
 	NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 	NPCS.NPC->client->ps.SHR_legsAnimTimer += 500;
 	NPCS.NPC->client->ps.SHR_torsoAnimTimer += 500;
@@ -2409,7 +2422,7 @@ void NPC_BSGM_Default(void)
 		if (!NPCS.NPCInfo->investigateDebounceTime)
 		{
 			//start regenerating the armor
-			NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield", TURN_OFF);
+			NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield_off", TURN_OFF);
 			NPCS.NPC->flags &= ~FL_SHIELDED; //no more reflections
 			VectorSet(NPCS.NPC->r.mins, -20, -20, -24);
 			VectorSet(NPCS.NPC->r.maxs, 20, 20, 64);
@@ -2440,7 +2453,7 @@ void NPC_BSGM_Default(void)
 				NPCS.NPCInfo->investigateDebounceTime = 0;
 				NPCS.NPC->flags |= FL_SHIELDED; //reflect normal shots
 				NPCS.NPC->fx_time = level.time;
-				NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield", TURN_ON);
+				NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield_off", TURN_ON);
 			}
 		}
 	}
@@ -2448,11 +2461,11 @@ void NPC_BSGM_Default(void)
 	{
 		//armor present
 		NPCS.NPC->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE; //temp, for effect
-		NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield", TURN_ON);
+		NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield_off", TURN_ON);
 	}
 	else
 	{
-		NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield", TURN_OFF);
+		NPC_SetSurfaceOnOff(NPCS.NPC, "torso_shield_off", TURN_OFF);
 	}
 
 	if (!NPCS.NPC->enemy)
