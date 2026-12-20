@@ -5264,3 +5264,8 @@ ANIM_VARIANT(BOTH_T1__R__L_ANI)
 // _humanoid_ani (2026-12-16): Anakin's Battlefront II force pull, shortened to 30 frames - his style plays it for
 // BOTH_FORCEPULL
 ANIM_VARIANT(BOTH_FORCEPULL_ANI)
+// _humanoid_ani (2026-12-20): Anakin's Battlefront II swing top left -> bottom right (saber style 1), like his other
+// three directions: the attack, its bounce at top left and its deflection at bottom right
+ANIM_VARIANT(BOTH_A1_TL_BR_ANI)
+ANIM_VARIANT(BOTH_B1_TL____ANI)
+ANIM_VARIANT(BOTH_D1_BR____ANI)
