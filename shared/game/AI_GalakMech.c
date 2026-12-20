@@ -2238,7 +2238,9 @@ static void NPC_BSGM_Attack(void)
 
 	if (NPCS.NPC->enemy && NPCS.NPC->enemy->enemy)
 	{
+		// (2026-12-20) as NPC_BSEmplaced: the enemy's enemy need not be a figure (server crash of 2026-12-20)
 		if (NPCS.NPC->enemy->s.weapon == WP_SABER && NPCS.NPC->enemy->enemy->s.weapon == WP_SABER &&
+			NPCS.NPC->enemy->enemy->client &&
 			NPCS.NPC->enemy->enemy->client->playerTeam == NPCS.NPC->client->playerTeam)
 		{
 			//don't shoot at an enemy jedi who is fighting another jedi, for fear of injuring one or causing rogue blaster deflections (a la Obi Wan/Vader duel at end of ANH)
