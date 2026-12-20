@@ -5941,6 +5941,19 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 		// and Desann, and his fast / medium / strong katas are his style's own BOTH_A1 / A2 / A3_SPECIAL already
 		styled = BOTH_A4_SPECIAL_VADER;
 	}
+	else if (new_move == LS_A5_SPECIAL && BG_StyledAnimIsOwn(pm->animations, BOTH_A3_SPECIAL))
+	{
+		// (2026-12-20, DH: "Dookus Katas gehen in SP aber in MP nicht die neuen") SP plays the Desann-style kata as
+		// LS_A3_SPECIAL (SP PM_KataAnimationStyle), so a style with its own strong kata plays that one there (Count
+		// Dooku's BOTH_A3_SPECIAL_DOOKU...); MP's own Desann special (BOTH_A5_SPECIAL) stays for the others
+		styled = BOTH_A3_SPECIAL;
+	}
+	else if (new_move == LS_A4_SPECIAL && !flags.isObiWanEP3 && BG_StyledAnimIsOwn(pm->animations, BOTH_A1_SPECIAL))
+	{
+		// (2026-12-20) the same for the Tavion-style kata: SP's LS_A1_SPECIAL, a style's own fast kata (Dooku's
+		// BOTH_A1_SPECIAL_DOOKU...). Obi-Wan EP3 keeps his own Tavion special (his style's BOTH_A4_SPECIAL, as SP)
+		styled = BOTH_A1_SPECIAL;
+	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{
 		styled = BOTH_A6_SABERPROTECT_GRIEV;
