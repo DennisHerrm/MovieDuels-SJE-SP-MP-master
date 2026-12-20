@@ -885,6 +885,12 @@ int NPC_SaberConfigIndex(const gentity_t* npc, const int saberNum)
 	return used < MAX_MODELS - 32 ? G_model_index(cs) : G_model_index(va("@%s", saber->name));
 }
 
+// Jedi Outcast's stand-in for the player in its scenes: Kyle, by the NPC's type, on one of its maps (2026-12-20)
+qboolean G_OutcastKyleType(const char* type)
+{
+	return level.is_outcast_map && type && (!Q_stricmp(type, "kyle") || !Q_stricmp(type, "kylejk2")) ? qtrue : qfalse;
+}
+
 qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 {
 	const char* value = NULL;
@@ -3540,6 +3546,16 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 	if (!md3Model)
 	{
 		qboolean setTypeBack = qfalse;
+
+		// (2026-12-20, Jace) Jedi Outcast's maps: Kyle in a scripted scene is the player's stand-in (NPC_Kyle and the
+		// spawners of "kyle" / "kylejk2": fake_kyle, cinematic12_kyle, cockpit_kyle ... 45 on its maps). He takes the look
+		// of the player who leads the game - in a SOLO game, the only one that shows the scenes, the one who started it -
+		// as Jedi Academy's stand-in does (NPC_type "player", just below). With no player there yet he stays Kyle.
+		if (G_OutcastKyleType(npc_name) && G_Find(NULL, FOFS(script_targetname), "player"))
+		{
+			Q_strncpyz(playerModel, "player", sizeof playerModel);
+			customSkin[0] = 0;
+		}
 
 		if (Q_stricmp("player", playerModel) == 0)
 		{

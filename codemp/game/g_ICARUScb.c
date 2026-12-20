@@ -4186,7 +4186,11 @@ static int G_ScriptAnimForActor(const int entID, const int anim)
 {
 	const gentity_t* ent = &g_entities[entID];
 
-	if (anim < 0 || anim >= MAX_ANIMATIONS || !ent->client || ent->localAnimIndex != 0 || !G_ModelOnJK2Anims(ent))
+	// (2026-12-20: or JKO's Kyle wearing the lead player's model - NPC_stats.c G_OutcastKyleType. "kylejk2" only: the
+	// "kyle" ones were on Jedi Academy's model before and played the scripts' names as they are.)
+	if (anim < 0 || anim >= MAX_ANIMATIONS || !ent->client || ent->localAnimIndex != 0
+		|| !G_ModelOnJK2Anims(ent)
+		&& !(ent->NPC && ent->NPC_type && !Q_stricmp(ent->NPC_type, "kylejk2") && G_OutcastKyleType(ent->NPC_type)))
 	{
 		return anim;
 	}
