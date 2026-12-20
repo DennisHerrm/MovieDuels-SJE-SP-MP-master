@@ -7842,6 +7842,8 @@ static void UI_ViewWeaponWheel(void)
 	}
 }
 
+void UI_SetArenasSolo(qboolean solo); // ui_gameinfo.c: the SOLO menu's map list (Jace 2026-12-20)
+
 static void UI_RunMenuScript(char** args)
 {
 	const char* name = NULL, * name2 = NULL;
@@ -8000,6 +8002,23 @@ static void UI_RunMenuScript(char** args)
 			UI_MapCountByGameType(qfalse);
 			Menu_SetFeederSelection(NULL, FEEDER_ALLMAPS, gUISelectedMap, "createserver");
 			uiForceRank = trap->Cvar_VariableValue("g_maxForceRank");
+		}
+		else if (Q_stricmp(name, "loadArenasSolo") == 0)
+		{
+			// (Jace 2026-12-20) the SOLO menu: as loadArenas, a <name>.arenasolo in place of its <name>.arena (ui_gameinfo.c)
+			UI_SetArenasSolo(qtrue);
+			if (trap->Cvar_VariableValue("g_gametype") != GT_SINGLE_PLAYER)
+			{
+				UI_LoadArenas();
+			}
+			else
+			{
+				UI_LoadSPArenas();
+			}
+			UI_MapCountByGameType(qfalse);
+			Menu_SetFeederSelection(NULL, FEEDER_ALLMAPS, gUISelectedMap, "createserver");
+			uiForceRank = trap->Cvar_VariableValue("g_maxForceRank");
+			UI_SetArenasSolo(qfalse);
 		}
 		else if (Q_stricmp(name, "saveControls") == 0)
 		{

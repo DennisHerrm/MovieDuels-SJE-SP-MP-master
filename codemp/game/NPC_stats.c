@@ -3551,7 +3551,10 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 		// spawners of "kyle" / "kylejk2": fake_kyle, cinematic12_kyle, cockpit_kyle ... 45 on its maps). He takes the look
 		// of the player who leads the game - in a SOLO game, the only one that shows the scenes, the one who started it -
 		// as Jedi Academy's stand-in does (NPC_type "player", just below). With no player there yet he stays Kyle.
-		if (G_OutcastKyleType(npc_name) && G_Find(NULL, FOFS(script_targetname), "player"))
+		// (Jace 2026-12-20) Only with the menus' "Story Gear" off (g_missionStoryGearAuto 0). With it on, the maps go as
+		// SP's story, and so does Kyle: the model of his NPC file ("kyle" / "kylejk2").
+		if (G_OutcastKyleType(npc_name) && !g_missionStoryGearAuto.integer
+			&& G_Find(NULL, FOFS(script_targetname), "player"))
 		{
 			Q_strncpyz(playerModel, "player", sizeof playerModel);
 			customSkin[0] = 0;
