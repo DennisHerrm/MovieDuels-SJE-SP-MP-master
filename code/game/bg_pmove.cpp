@@ -5472,6 +5472,7 @@ static int PM_GetLandingAnim()
 	case BOTH_A2_SPECIAL_ANI:
 	case BOTH_A4_SPECIAL_ANI:
 	case BOTH_A4_SPECIAL_OBI3:
+	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
@@ -23894,6 +23895,14 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		return BOTH_A4_SPECIAL_ANI;
 	}
 
+	// DARTH VADER (2026-12-20): his fourth kata is his Desann-style special, as Anakin's (his styles are fast,
+	// medium, strong and Desann; the first three katas are his style's own BOTH_A1 / A2 / A3_SPECIAL already)
+	if (flags.isVader && new_move == LS_A3_SPECIAL && pm->ps->saberAnimLevel == SS_DESANN
+		&& PM_HasAnimation(pm->gent, BOTH_A4_SPECIAL_VADER))
+	{
+		return BOTH_A4_SPECIAL_VADER;
+	}
+
 	// OBI-WAN EP3 (2026-12-15): his Tavion-style special is RotS' "Slashing Spin Kick" (SP's Tavion special is LS_A1_SPECIAL,
 	// as his fast one; MP's LS_A4_SPECIAL plays it by his style's own set)
 	if (flags.isObiWanEP3 && new_move == LS_A1_SPECIAL && pm->ps->saberAnimLevel == SS_TAVION
@@ -36488,6 +36497,7 @@ static qboolean PM_SaberInFullDamageMove(const playerState_t* ps)
 		case BOTH_A2_SPECIAL_ANI:
 		case BOTH_A4_SPECIAL_ANI:
 		case BOTH_A4_SPECIAL_OBI3:
+		case BOTH_A4_SPECIAL_VADER:
 			if (torso_anim_point >= 0.10f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 

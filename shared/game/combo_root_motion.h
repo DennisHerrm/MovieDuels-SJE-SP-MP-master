@@ -3,13 +3,15 @@
 // place against frame 0 in game units - forward along the facing at the start, side + = to the right. The clips
 // hold the pelvis in place (BF2's root travel taken out when they were made); moving the player by these tables
 // puts it back, so pelvis and standing feet go as in the original. Per frame: a new framespeed keeps them valid.
-// Also the user's own in-place katas (BOTH_A1_SPECIAL_OBI, BOTH_A1_SPECIAL_OBI3, BOTH_A2_SPECIAL_ANI, BOTH_A4_SPECIAL_ANI, BOTH_A4_SPECIAL_OBI3, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
+// Also the user's own in-place katas (BOTH_A1_SPECIAL_OBI, BOTH_A1_SPECIAL_OBI3, BOTH_A1_SPECIAL_VADER, BOTH_A2_SPECIAL_ANI, BOTH_A2_SPECIAL_VADER, BOTH_A3_SPECIAL_VADER, BOTH_A4_SPECIAL_ANI, BOTH_A4_SPECIAL_OBI3, BOTH_A4_SPECIAL_VADER, BOTH_A6_SABERPROTECT_GALEN, BOTH_A7_SOULCAL_GALEN, cin\vorwaerts_eigen):
 // made in place, so their travel is made: Anakin's old yellow kata (A4_ANI) forward during its two turns
 // (kata_vorwaerts_eigen.py), Starkiller's staff kata as far as its planted feet slide back, with its strikes
 // (kata_vorwaerts_galen.py), and his dual kata (A6_SABERPROTECT_GALEN) as far as its planted feet slide back.
 // Anakin's new yellow special (A2_ANI, RotS) has the RotS source's root travel, and so have Obi-Wan EP3's RotS
 // specials A1_OBI3 (his fast one) and A4_OBI3 (his Tavion-style one, 2026-12-15), and young Obi-Wan's RotS
 // special A1_OBI (his fast one, "Rapid Slash Combo", 2026-12-16).
+// Darth Vader's four katas (A1 - A4_VADER, 2026-12-20: fast, medium, strong and his Desann-style one) have
+// the root travel of their Jedi Survivor source; they go straight ahead, 419 to 775 units.
 #pragma once
 
 typedef struct comboRootMotion_s
@@ -450,6 +452,28 @@ static const float comboRM_side_BOTH_A1_SPECIAL_OBI3[94] = {
 	-10.66f, -10.15f, -9.05f, -7.32f, -5.52f, -4.14f, -3.33f, -3.26f, -3.19f, -3.15f, -3.24f, -3.33f,
 	-3.42f, -3.50f, -3.58f, -3.66f, -3.74f, -3.81f, -3.87f, -3.91f, -3.94f, -3.95f,
 };
+static const float comboRM_fwd_BOTH_A1_SPECIAL_VADER[103] = {
+	-0.00f, 0.00f, 0.02f, 0.07f, 0.18f, 0.70f, 1.76f, 3.57f, 6.37f, 11.49f, 21.81f, 31.61f,
+	42.26f, 53.29f, 64.28f, 74.67f, 83.97f, 91.68f, 100.01f, 104.60f, 109.10f, 111.57f, 113.67f, 115.66f,
+	118.19f, 122.99f, 130.91f, 140.91f, 152.06f, 163.51f, 174.91f, 185.72f, 194.96f, 206.94f, 216.09f, 219.90f,
+	223.10f, 225.58f, 227.15f, 227.69f, 228.18f, 229.59f, 231.80f, 234.74f, 238.32f, 242.47f, 245.36f, 248.25f,
+	251.14f, 254.57f, 258.98f, 264.21f, 270.12f, 276.55f, 281.80f, 287.64f, 293.84f, 301.27f, 315.69f, 329.79f,
+	343.30f, 355.97f, 367.69f, 378.41f, 381.51f, 384.54f, 387.49f, 390.34f, 393.06f, 393.36f, 393.72f, 394.33f,
+	395.28f, 396.46f, 397.79f, 399.19f, 400.57f, 401.84f, 402.91f, 403.84f, 404.71f, 405.54f, 406.34f, 407.12f,
+	407.88f, 408.64f, 409.39f, 410.16f, 410.94f, 411.75f, 412.82f, 413.89f, 414.93f, 415.92f, 416.81f, 417.59f,
+	418.22f, 418.67f, 418.91f, 418.91f, 418.91f, 418.91f, 418.91f,
+};
+static const float comboRM_side_BOTH_A1_SPECIAL_VADER[103] = {
+	0.00f, -0.00f, 0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, -0.00f, 0.00f, 0.00f,
+};
 static const float comboRM_fwd_BOTH_A2_SPECIAL_ANI[131] = {
 	0.00f, 0.17f, 0.60f, 1.15f, 1.70f, 2.13f, 2.30f, 8.46f, 14.61f, 20.97f, 27.96f, 36.10f,
 	45.31f, 52.58f, 56.65f, 61.09f, 67.56f, 74.04f, 80.53f, 84.99f, 86.27f, 87.16f, 85.63f, 84.23f,
@@ -475,6 +499,68 @@ static const float comboRM_side_BOTH_A2_SPECIAL_ANI[131] = {
 	2.89f, 3.34f, 3.84f, 4.25f, 4.57f, 4.75f, 4.93f, 5.12f, 5.32f, 5.55f, 5.81f, 6.92f,
 	7.66f, 7.78f, 7.34f, 6.30f, 5.22f, 4.33f, 3.34f, 2.12f, 1.16f, 0.25f, -1.01f, -1.34f,
 	-1.68f, -2.06f, -2.42f, -2.70f, -2.93f, -3.15f, -3.37f, -3.57f, -3.72f, -3.82f, -3.85f,
+};
+static const float comboRM_fwd_BOTH_A2_SPECIAL_VADER[156] = {
+	-0.00f, 0.07f, 0.32f, 0.72f, 1.22f, 1.80f, 2.47f, 4.51f, 6.49f, 8.33f, 9.14f, 11.51f,
+	14.12f, 18.10f, 23.24f, 29.33f, 36.17f, 43.57f, 63.45f, 71.49f, 79.21f, 90.53f, 95.73f, 99.76f,
+	103.11f, 106.37f, 108.02f, 109.26f, 110.61f, 112.04f, 113.49f, 116.73f, 122.91f, 131.04f, 143.55f, 155.84f,
+	167.97f, 184.65f, 196.17f, 204.54f, 210.08f, 213.91f, 216.88f, 216.49f, 217.39f, 219.27f, 221.06f, 222.81f,
+	224.89f, 230.63f, 240.04f, 251.65f, 263.97f, 275.49f, 285.96f, 294.69f, 300.37f, 303.74f, 305.62f, 306.68f,
+	307.63f, 307.43f, 307.70f, 307.99f, 308.30f, 308.69f, 309.17f, 309.78f, 310.52f, 311.42f, 316.93f, 326.71f,
+	339.53f, 353.63f, 370.60f, 382.37f, 390.80f, 396.16f, 400.02f, 402.76f, 404.94f, 407.18f, 409.90f, 412.90f,
+	415.60f, 415.97f, 416.31f, 416.83f, 417.52f, 418.41f, 419.22f, 420.14f, 421.20f, 422.40f, 423.74f, 425.43f,
+	426.48f, 426.86f, 427.13f, 427.35f, 427.55f, 427.79f, 428.12f, 428.57f, 430.21f, 432.70f, 435.25f, 438.02f,
+	441.02f, 444.11f, 448.61f, 455.47f, 475.35f, 496.94f, 522.05f, 547.20f, 576.45f, 609.57f, 638.83f, 658.67f,
+	672.01f, 673.82f, 674.79f, 675.07f, 674.80f, 674.12f, 673.19f, 672.14f, 671.11f, 670.25f, 669.70f, 669.61f,
+	669.76f, 669.84f, 669.87f, 669.86f, 669.82f, 669.76f, 669.69f, 669.63f, 669.59f, 669.57f, 669.66f, 669.75f,
+	669.84f, 669.93f, 670.01f, 670.09f, 670.16f, 670.23f, 670.28f, 670.33f, 670.37f, 670.40f, 670.42f, 670.43f,
+};
+static const float comboRM_side_BOTH_A2_SPECIAL_VADER[156] = {
+	0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, 0.00f, 0.00f,
+};
+static const float comboRM_fwd_BOTH_A3_SPECIAL_VADER[163] = {
+	-0.00f, -1.31f, -2.71f, -3.08f, -2.81f, -2.02f, -1.02f, -0.05f, 0.57f, 1.61f, 3.07f, 4.90f,
+	8.81f, 14.46f, 18.22f, 24.33f, 31.15f, 38.15f, 45.02f, 51.61f, 57.76f, 63.19f, 69.06f, 74.91f,
+	80.09f, 83.08f, 85.27f, 87.17f, 89.14f, 90.85f, 92.71f, 95.29f, 99.48f, 104.37f, 110.59f, 118.24f,
+	126.66f, 135.36f, 144.00f, 152.29f, 160.06f, 167.14f, 173.16f, 177.72f, 180.56f, 185.33f, 190.86f, 192.59f,
+	194.21f, 195.80f, 197.06f, 196.81f, 196.82f, 197.37f, 198.54f, 199.97f, 201.19f, 202.21f, 203.12f, 203.93f,
+	204.74f, 205.65f, 206.71f, 207.72f, 208.52f, 209.07f, 209.43f, 209.64f, 209.72f, 209.71f, 209.60f, 209.47f,
+	208.96f, 207.41f, 205.58f, 208.65f, 220.17f, 238.82f, 261.46f, 287.71f, 313.99f, 336.46f, 355.80f, 370.04f,
+	377.43f, 379.64f, 380.10f, 380.14f, 380.17f, 380.16f, 379.96f, 379.47f, 378.69f, 377.72f, 376.67f, 375.62f,
+	374.66f, 373.89f, 373.51f, 373.76f, 374.81f, 376.67f, 379.62f, 383.79f, 389.15f, 395.07f, 404.84f, 416.66f,
+	428.18f, 436.06f, 443.35f, 452.60f, 464.90f, 471.83f, 480.90f, 490.44f, 496.80f, 499.23f, 500.71f, 501.99f,
+	503.03f, 504.04f, 505.11f, 506.20f, 507.20f, 508.04f, 508.75f, 509.33f, 509.76f, 510.06f, 510.27f, 510.45f,
+	510.61f, 510.73f, 510.82f, 510.90f, 511.01f, 511.15f, 511.35f, 511.61f, 512.12f, 512.86f, 513.79f, 514.89f,
+	516.08f, 517.22f, 518.23f, 519.14f, 520.00f, 520.86f, 521.68f, 522.50f, 523.31f, 525.06f, 527.04f, 529.17f,
+	531.39f, 533.62f, 535.79f, 537.82f, 539.65f, 541.20f, 542.39f,
+};
+static const float comboRM_side_BOTH_A3_SPECIAL_VADER[163] = {
+	0.00f, 0.00f, -0.00f, -0.00f, -0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, 0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f, -0.00f,
+	0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f, -0.00f,
+	-0.00f, -0.00f, 0.00f, -0.00f, 0.00f, -0.00f, -0.00f, -0.00f, 0.00f, 0.00f, -0.00f, 0.00f,
+	0.00f, 0.00f, -0.00f, 0.00f, 0.00f, 0.00f, -0.00f, 0.00f, 0.00f, -0.00f, -0.00f, 0.00f,
+	0.00f, -0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f, 0.00f, -0.00f, 0.00f,
+	0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, 0.00f, -0.00f, -0.00f, -0.00f, 0.00f, -0.00f,
 };
 static const float comboRM_fwd_BOTH_A4_SPECIAL_ANI[152] = {
 	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
@@ -521,6 +607,40 @@ static const float comboRM_side_BOTH_A4_SPECIAL_OBI3[72] = {
 	-1.94f, -1.76f, -1.65f, -1.70f, -1.81f, -1.91f, -1.59f, -1.59f, -2.42f, -3.98f, -5.48f, -6.96f,
 	-7.78f, -7.93f, -7.82f, -7.88f, -8.34f, -9.00f, -9.98f, -11.35f, -13.29f, -14.66f, -14.44f, -13.73f,
 	-12.68f, -11.75f, -10.39f, -10.47f, -10.51f, -10.36f, -10.22f, -10.09f, -10.00f, -9.94f, -9.90f, -9.89f,
+};
+static const float comboRM_fwd_BOTH_A4_SPECIAL_VADER[175] = {
+	-0.00f, -0.04f, -0.13f, -0.19f, -0.26f, -0.35f, -0.43f, -0.39f, -0.28f, -0.09f, 1.67f, 6.28f,
+	13.44f, 22.27f, 32.39f, 45.50f, 59.25f, 72.70f, 85.06f, 95.46f, 102.20f, 105.54f, 107.29f, 108.14f,
+	108.82f, 109.42f, 110.06f, 110.83f, 111.42f, 112.17f, 113.23f, 114.45f, 115.69f, 116.80f, 117.63f, 118.05f,
+	118.93f, 121.12f, 124.62f, 129.49f, 135.66f, 142.89f, 150.95f, 159.63f, 168.81f, 178.36f, 188.13f, 197.85f,
+	207.10f, 215.97f, 224.98f, 236.93f, 249.12f, 261.03f, 272.11f, 281.82f, 289.63f, 294.67f, 300.38f, 305.41f,
+	308.90f, 311.73f, 314.10f, 316.23f, 318.12f, 319.71f, 320.91f, 320.90f, 320.06f, 320.08f, 321.20f, 322.56f,
+	324.22f, 326.23f, 328.65f, 331.43f, 335.37f, 344.09f, 354.36f, 365.45f, 376.33f, 386.49f, 395.77f, 403.83f,
+	410.00f, 414.15f, 417.23f, 419.60f, 421.41f, 424.27f, 426.46f, 428.76f, 431.36f, 434.96f, 444.52f, 457.61f,
+	472.31f, 486.72f, 500.32f, 512.95f, 523.38f, 530.39f, 534.79f, 538.05f, 541.60f, 546.67f, 549.59f, 552.76f,
+	559.57f, 566.62f, 573.26f, 579.03f, 583.47f, 587.06f, 590.75f, 595.65f, 602.27f, 609.91f, 617.74f, 625.11f,
+	631.74f, 638.10f, 644.62f, 649.15f, 654.04f, 660.34f, 667.72f, 675.59f, 683.53f, 691.47f, 698.91f, 706.52f,
+	716.84f, 725.81f, 732.94f, 738.17f, 741.40f, 742.59f, 742.75f, 742.82f, 743.15f, 743.69f, 744.10f, 744.42f,
+	744.65f, 744.78f, 744.85f, 744.89f, 744.90f, 744.84f, 744.73f, 744.58f, 744.41f, 744.26f, 744.16f, 744.18f,
+	744.33f, 744.70f, 745.45f, 746.48f, 747.87f, 749.48f, 751.04f, 752.49f, 753.91f, 755.34f, 756.77f, 758.48f,
+	760.75f, 763.23f, 765.81f, 768.47f, 771.36f, 773.68f, 774.63f,
+};
+static const float comboRM_side_BOTH_A4_SPECIAL_VADER[175] = {
+	0.00f, -0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+	0.00f, 0.00f, 0.00f, 0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f,
+	-0.00f, -0.00f, -0.00f, -0.00f, -0.00f, -0.00f, 0.00f,
 };
 static const float comboRM_fwd_BOTH_A6_SABERPROTECT_GALEN[124] = {
 	0.00f, 0.14f, 0.22f, 0.54f, 0.54f, 0.54f, 1.58f, 3.33f, 5.73f, 8.66f, 11.59f, 13.49f,
@@ -596,9 +716,13 @@ static const comboRootMotion_t comboRootMotions[] =
 	{ BOTH_A3_SPECIAL_REY, 172, comboRM_fwd_BOTH_A3_SPECIAL_REY, comboRM_side_BOTH_A3_SPECIAL_REY },
 	{ BOTH_A1_SPECIAL_OBI, 81, comboRM_fwd_BOTH_A1_SPECIAL_OBI, comboRM_side_BOTH_A1_SPECIAL_OBI },
 	{ BOTH_A1_SPECIAL_OBI3, 94, comboRM_fwd_BOTH_A1_SPECIAL_OBI3, comboRM_side_BOTH_A1_SPECIAL_OBI3 },
+	{ BOTH_A1_SPECIAL_VADER, 103, comboRM_fwd_BOTH_A1_SPECIAL_VADER, comboRM_side_BOTH_A1_SPECIAL_VADER },
 	{ BOTH_A2_SPECIAL_ANI, 131, comboRM_fwd_BOTH_A2_SPECIAL_ANI, comboRM_side_BOTH_A2_SPECIAL_ANI },
+	{ BOTH_A2_SPECIAL_VADER, 156, comboRM_fwd_BOTH_A2_SPECIAL_VADER, comboRM_side_BOTH_A2_SPECIAL_VADER },
+	{ BOTH_A3_SPECIAL_VADER, 163, comboRM_fwd_BOTH_A3_SPECIAL_VADER, comboRM_side_BOTH_A3_SPECIAL_VADER },
 	{ BOTH_A4_SPECIAL_ANI, 152, comboRM_fwd_BOTH_A4_SPECIAL_ANI, comboRM_side_BOTH_A4_SPECIAL_ANI },
 	{ BOTH_A4_SPECIAL_OBI3, 72, comboRM_fwd_BOTH_A4_SPECIAL_OBI3, comboRM_side_BOTH_A4_SPECIAL_OBI3 },
+	{ BOTH_A4_SPECIAL_VADER, 175, comboRM_fwd_BOTH_A4_SPECIAL_VADER, comboRM_side_BOTH_A4_SPECIAL_VADER },
 	{ BOTH_A6_SABERPROTECT_GALEN, 124, comboRM_fwd_BOTH_A6_SABERPROTECT_GALEN, comboRM_side_BOTH_A6_SABERPROTECT_GALEN },
 	{ BOTH_A7_SOULCAL_GALEN, 168, comboRM_fwd_BOTH_A7_SOULCAL_GALEN, comboRM_side_BOTH_A7_SOULCAL_GALEN },
 	// masters before 2026-12-15: BOTH_A2_SPECIAL_ANI is still the old yellow kata, now A4_ANI
