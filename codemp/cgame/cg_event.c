@@ -5235,7 +5235,15 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 			else if (cg_entities[es->clientNum].currentState.eType == ET_NPC)
 			{
 				//NPC
-				gender = cg_entities[es->clientNum].npcClient->gender;
+				// (2026-12-20) An NPC need not have its client data yet: they are made when it comes into view anew, when
+				// it is drawn or when it sends an event of its own, and a voice sound can come before all three. A client
+				// crashed here (access violation, crash log of 2026-12-20). The gender is then read the way those data
+				// get it.
+				const centity_t* speaker = &cg_entities[es->clientNum];
+
+				gender = speaker->npcClient
+					? speaker->npcClient->gender
+					: FindGender(CG_ConfigString(CS_MODELS + speaker->currentState.modelIndex), speaker);
 			}
 			else
 			{
