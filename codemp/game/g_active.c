@@ -4884,11 +4884,22 @@ static qboolean Is_Undersized_Jedi(gentity_t* ent)
 	return qfalse;
 }
 
+// (2026-12-20) a client who only watches does not breathe: a spectator (free or following someone) or a duel / siege
+// player waiting his turn. His class stays Vader's after he left the game, and the breath went on at his place for ever.
+static qboolean G_VaderBreathWatching(const gentity_t* ent)
+{
+	const gclient_t* client = ent->client;
+
+	return ent->s.number < MAX_CLIENTS && (client->sess.sessionTeam == TEAM_SPECTATOR
+		|| client->sess.spectatorState != SPECTATOR_NOT || client->tempSpectate >= level.time
+		|| client->ps.pm_type == PM_SPECTATOR) ? qtrue : qfalse;
+}
+
 static void CG_BreathPuffsVader(gentity_t* ent)
 {
 	gclient_t* client = ent->client;
 
-	if (ent->health < 1 || client->VaderBreathTime > level.time)
+	if (ent->health < 1 || client->VaderBreathTime > level.time || G_VaderBreathWatching(ent))
 	{
 		return;
 	}
@@ -4977,7 +4988,8 @@ static void G_ScriptVaderBreath(gentity_t* ent, const qboolean damaged)
 	const qboolean isBattleWorn = !Q_stricmp(type, "md_vader_bw") || !Q_stricmp(type, "md_vad2_tfu") ? qtrue : qfalse;
 	const char* sound = NULL;
 
-	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera)
+	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera
+		|| G_VaderBreathWatching(ent))
 	{
 		return;
 	}
