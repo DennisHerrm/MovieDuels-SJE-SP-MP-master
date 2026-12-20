@@ -1443,6 +1443,17 @@ void G_FreeEntity(gentity_t* ed)
 		return;
 	}
 
+	// (2026-12-20) A player keeps the NPC he fights as his enemy (G_Damage, as SP), and nothing took that back when
+	// the NPC's slot was freed: the pointer then named whatever got the slot next. NPCs read it (enemy->enemy). With
+	// a dropped saber in the slot the server crashed in NPC_BSEmplaced (crash log of 2026-12-20).
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		if (g_entities[i].enemy == ed)
+		{
+			g_entities[i].enemy = NULL;
+		}
+	}
+
 	//rww - this may seem a bit hackish, but unfortunately we have no access
 	//to anything ghoul2-related on the server and thus must send a message
 	//to let the client know he needs to clean up all the g2 stuff for this

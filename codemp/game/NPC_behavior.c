@@ -2084,7 +2084,12 @@ void NPC_BSEmplaced(void)
 
 	if (NPCS.NPC->enemy && NPCS.NPC->enemy->enemy)
 	{
+		// (2026-12-20) The enemy's enemy need not be a figure. The server crashed here (access violation, crash log of
+		// 2026-12-20, map vjun1): a player's enemy pointer still named the slot of an NPC that was gone, and a dropped
+		// saber had taken that slot (a saber as its weapon, no client). G_FreeEntity takes such a pointer back now; this
+		// check stays for whatever else may get there. SP does not look at the team here at all.
 		if (NPCS.NPC->enemy->s.weapon == WP_SABER && NPCS.NPC->enemy->enemy->s.weapon == WP_SABER &&
+			NPCS.NPC->enemy->enemy->client &&
 			NPCS.NPC->enemy->enemy->client->playerTeam == NPCS.NPC->client->playerTeam)
 		{
 			//don't shoot at an enemy jedi who is fighting another jedi, for fear of injuring one or causing rogue blaster deflections (a la Obi Wan/Vader duel at end of ANH)
