@@ -1418,6 +1418,14 @@ static void CG_SiegeClassSelect_f(void) {
 qboolean InBriefing = qfalse;
 qboolean InCinematic = qfalse;
 int CinematicNum = 0;
+// (2026-12-20) the opening video "video/jk0101_sw.roq" has the text crawl over it, as in SP (CG_CinematicTextCrawl,
+// cg_view.c): the crawl's picture (0: this video has none), its clock in ms, the real time of its last frame, and
+// the theme while it has still to start
+qhandle_t CinematicCrawlShader = 0;
+float CinematicCrawlTime = 0.0f;
+int CinematicCrawlLast = 0;
+sfxHandle_t CinematicCrawlTheme = 0;
+extern void CG_CinematicCrawlEnd(void);
 
 static void CG_menubrief_f(void)
 {
@@ -1435,6 +1443,8 @@ static void CG_inGameCinematic_f(void)
 {
 	fileHandle_t file = 0;
 	char name[MAX_STRING_CHARS] = { 0 };
+	int bits = 0;
+	qhandle_t crawl = 0;
 	strcpy(name, va("video/%s.roq", CG_Argv(1)));
 
 	//precashe the file?
@@ -1444,11 +1454,62 @@ static void CG_inGameCinematic_f(void)
 		trap->FS_Close(file);
 	}
 
-	CinematicNum = trap->CIN_PlayCinematic(name, 0, 0, 0, 0, 0);
+	if (InCinematic)
+	{
+		// (2026-12-20) the next video comes while one is still up (the map started again): that one is closed first
+		trap->CIN_StopCinematic(CinematicNum);
+		CG_CinematicCrawlEnd();
+	}
+	if (!Q_stricmp(name, "video/jk0101_sw.roq"))
+	{
+		// (2026-12-20) the video with the text crawl over it, as SP's PlayCinematic (code/client/cl_cin.cpp)
+		char language[MAX_QPATH] = { 0 };
+
+		if (com_outcast.integer == 1)
+		{
+			crawl = trap->R_RegisterShaderNoMip("menu/video/tc_engl"); //outcast version of text crawl
+		}
+		else
+		{
+			trap->Cvar_VariableStringBuffer("se_language", language, sizeof language);
+			if (language[0])
+			{
+				crawl = trap->R_RegisterShaderNoMip(va("menu/video/tc_%s", language)); //academy version of text crawl
+			}
+		}
+		if (!crawl)
+		{
+			crawl = trap->R_RegisterShaderNoMip("menu/video/tc_english"); //failed, so go back to english
+		}
+		if (crawl)
+		{
+			bits |= CIN_hold; // (its last picture, the stars, stays under the crawl)
+		}
+	}
+
+	CinematicNum = trap->CIN_PlayCinematic(name, 0, 0, 0, 0, bits);
+	if (CinematicNum < 0)
+	{
+		// (2026-12-20) no such video: the game goes on at once. Before, the screen stood still until a key was pressed.
+		CinematicNum = 0;
+		InCinematic = qfalse;
+		trap->SendClientCommand("EndCinematic");
+		return;
+	}
 	trap->CIN_RunCinematic(CinematicNum);
 	trap->CIN_SetExtents(CinematicNum, 0, 0, 640, 480);
 	trap->CIN_DrawCinematic(CinematicNum);
 	InCinematic = qtrue;
+	if (crawl)
+	{
+		CinematicCrawlShader = crawl;
+		CinematicCrawlTime = 0.0f;
+		CinematicCrawlLast = trap->Milliseconds();
+		// the theme in place of the map's music: a sound as in SP (the file is mono, the music player takes stereo
+		// only). CG_DrawActiveFrame starts it - a sound that starts while the in-game menu is open is dropped
+		trap->S_StopBackgroundTrack();
+		CinematicCrawlTheme = trap->S_RegisterSound("music/cinematic_1");
+	}
 }
 
 static void CG_LMSWin_f(void)
