@@ -3507,7 +3507,13 @@ static void CG_PlayerAnimEvents(const int animFileIndex, const int eventFileInde
 			old_anim = cg_entities[entNum].currentState.legsAnim;
 			anim = cg_entities[entNum].nextState.legsAnim;
 		}
-		if (anim != old_anim)
+		// the frames too, as SP: at a change of anims both snapshots may name the new one already while old_frame is still one
+		// of the old anim's - a step of each was played at once (2026-12-21)
+		const animation_t* table = CG_EntAnims(&cg_entities[entNum]);
+		const animation_t* range = table && anim >= 0 && anim < MAX_ANIMATIONS ? &table[anim] : &bgAllAnims[animFileIndex].anims[anim];
+		const qboolean old_in = old_frame >= range->firstFrame && old_frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		const qboolean new_in = frame >= range->firstFrame && frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		if (anim != old_anim || old_in != new_in)
 		{
 			//not in same anim
 			in_same_anim = qfalse;
@@ -3517,7 +3523,7 @@ static void CG_PlayerAnimEvents(const int animFileIndex, const int eventFileInde
 		{
 			//still in same anim, check for looping anim
 			in_same_anim = qtrue;
-			const animation_t* animation = &bgAllAnims[animFileIndex].anims[anim];
+			const animation_t* animation = range; // (the style's frames, not the base anim's)
 			anim_backward = animation->frameLerp < 0;
 			if (animation->loopFrames != -1)
 			{
