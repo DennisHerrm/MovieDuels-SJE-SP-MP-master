@@ -10370,7 +10370,22 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		knockback *= 3.5;
 	}
 
-	if (knockback && targ->client)
+	// (2026-12-21) a shot marked DAMAGE_DEATH_KNOCKBACK (every bolt) does not push somebody who is in a kata, as in SP, where
+	// it never pushes the living. The push lifted him off the ground: his legs went into the jump and then stood still while
+	// the arms went on with the kata, and he could not move until it was over. G_Missile_Impact does not hand the flags of
+	// the missile on, so ask the missile too; its blast (DAMAGE_RADIUS) still pushes, as in SP.
+	qboolean kata_stands = qfalse;
+
+	if (targ->client && targ->health > 0
+		&& (dflags & DAMAGE_DEATH_KNOCKBACK
+			|| !(dflags & DAMAGE_RADIUS) && inflictor && !inflictor->client && inflictor->dflags & DAMAGE_DEATH_KNOCKBACK))
+	{
+		kata_stands = PM_SaberInKata(targ->client->ps.saberMove)
+			|| PM_InKataAnim(targ->client->ps.torsoAnim)
+			|| PM_InKataAnim(targ->client->ps.legsAnim) ? qtrue : qfalse;
+	}
+
+	if (knockback && targ->client && !kata_stands)
 	{
 		vec3_t kvel = { 0 };
 		float mass = 0.0f;
