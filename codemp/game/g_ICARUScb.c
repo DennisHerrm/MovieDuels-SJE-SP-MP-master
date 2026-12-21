@@ -13434,18 +13434,90 @@ void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot)
 	}
 }
 
+/*
+-------------------------
+Missions: who comes back after his death comes back where the story is (2026-12-21)
+
+A script takes the players to its next stage and shuts the way back: md_dotf's first cutscene closes the hangar door, each
+later one puts them on the next catwalk. A checkpoint (target_autosave) is not always there, so who died alone after that
+started in the hangar again, behind the shut door, and could not get back to the fight. SP goes on from its last save, MP's
+world goes on: so where a script has put the lead (MISSION_GATHER_MOVE or more) is the place to come back to, until the
+next checkpoint or the next such move. Not from a vehicle, a gun or a lift, and only where a player has room.
+-------------------------
+*/
+extern qboolean CheckforGoodSpawnPoint(vec3_t location, qboolean playersolidcheck);
+static int mission_respawn_until; // looked for until then (he may still fall the last bit to the floor)
+
+static void G_MissionRespawnThink(void)
+{
+	static int spotNum = ENTITYNUM_NONE, spotLevel = -1;
+	const gentity_t* lead = G_MissionLead();
+	gentity_t* spot = NULL;
+	vec3_t loc = { 0 };
+
+	if (!mission_respawn_until || !lead || lead->client->ps.groundEntityNum == ENTITYNUM_NONE)
+	{
+		if (level.time > mission_respawn_until)
+		{
+			mission_respawn_until = 0;
+		}
+		return;
+	}
+	mission_respawn_until = 0;
+	const gentity_t* ground = &g_entities[lead->client->ps.groundEntityNum];
+	if (lead->client->ps.m_iVehicleNum || lead->client->ps.emplacedIndex
+		|| lead->client->ps.groundEntityNum != ENTITYNUM_WORLD && (!ground->classname
+			|| Q_stricmp(ground->classname, "func_static") && Q_stricmp(ground->classname, "func_wall")
+			&& Q_stricmp(ground->classname, "func_usable")))
+	{
+		return;
+	}
+	VectorCopy(lead->client->ps.origin, loc);
+	if (!CheckforGoodSpawnPoint(loc, qfalse))
+	{
+		return;
+	}
+	if (spotLevel == level.startTime && spotNum < ENTITYNUM_WORLD && g_entities[spotNum].inuse
+		&& g_entities[spotNum].classname && !Q_stricmp(g_entities[spotNum].classname, "info_player_deathmatch")
+		&& !g_entities[spotNum].genericValue1)
+	{
+		spot = &g_entities[spotNum]; // (still the newest: moved along)
+	}
+	else
+	{
+		gentity_t* other = NULL;
+		while ((other = G_Find(other, FOFS(classname), "info_player_deathmatch")) != NULL)
+		{
+			other->genericValue1++; // (as Use_Autosave: the lowest is taken, g_team.c SelectSPSpawnPoint)
+		}
+		spot = G_Spawn();
+		spot->classname = "info_player_deathmatch";
+		spotNum = spot->s.number;
+		spotLevel = level.startTime;
+	}
+	VectorCopy(lead->client->ps.origin, spot->s.origin);
+	VectorSet(spot->s.angles, 0.0f, lead->client->ps.viewangles[YAW], 0.0f);
+	Com_Printf("Missions: who comes back starts from %.0f %.0f %.0f now\n", spot->s.origin[0], spot->s.origin[1],
+		spot->s.origin[2]);
+}
+
 // run from ClientThink: brings the others to the lead when one is due
 void G_MissionGatherThink(void)
 {
 	G_MissionWipeCheck(); // (Missions: the whole team down, a mission failed: back to the last checkpoint)
 	G_MissionRestartThink();
 	G_MissionReplayThink(); // (a replayed map's first cutscene: its skip script, the lead back on his checkpoint)
+	if (mission_respawn_until)
+	{
+		G_MissionRespawnThink();
+	}
 
 	if (!mission_gather_time || level.time < mission_gather_time || mission_cutscene)
 	{
 		return;
 	}
 	mission_gather_time = 0;
+	mission_respawn_until = level.time + 3000;
 	const gentity_t* lead = G_MissionLead();
 	if (!lead || !g_missionGather.integer)
 	{
@@ -13505,6 +13577,90 @@ void ICam_Disable(void)
 	}
 
 	GCam_Disable();
+}
+
+/*
+-------------------------
+Missions: a cutscene's actor who comes too late (2026-12-21)
+
+A cutscene's script opens and shuts doors on its own clock while its actors run to their marks (SET_NAVGOAL). In md_dotf's
+last run through the force fields Maul has a second to spare, no more. MP's frames are shorter than SP's (25 ms, not 50),
+so the script's waits come out shorter, his fight on the way takes now a second more, now one less, and a skipped cutscene
+of a solo game runs on in steps of 200 ms: he stood before the shut field, his script waited for him for good, and the
+next duel never began.
+
+So as long as a cutscene's script has its camera on (shown or not), an actor on his way to a mark who has stood still
+before a brush entity (a door, a force field) for SCENE_LATE_TIME is put on that mark, and his script goes on.
+-------------------------
+*/
+#define SCENE_LATE_TIME		3000
+#define SCENE_LATE_MOVED	16.0f	// less than this in that time: he stands
+#define SCENE_LATE_REACH	64.0f	// what bars his way is that close
+
+typedef struct
+{
+	const gentity_t* goal;
+	vec3_t spot;
+	int since;
+} sceneActor_t;
+
+// every think of an NPC in BS_CINEMATIC (NPC_behavior.c NPC_BSCinematic)
+void G_MissionSceneActorLate(gentity_t* npc)
+{
+	static sceneActor_t actors[MAX_GENTITIES];
+	sceneActor_t* actor = &actors[npc->s.number];
+	const gentity_t* goal = npc->NPC->goalEntity;
+	trace_t tr = { 0 };
+	vec3_t dir = { 0 }, spot = { 0 };
+
+	if (level.gametype != GT_SINGLE_PLAYER || mission_script_camera_level != level.startTime || !goal
+		|| !trap->ICARUS_TaskIDPending((sharedEntity_t*)npc, TID_MOVE_NAV))
+	{
+		actor->goal = NULL;
+		return;
+	}
+	if (actor->goal != goal || actor->since > level.time
+		|| Distance(npc->r.currentOrigin, actor->spot) >= SCENE_LATE_MOVED)
+	{
+		actor->goal = goal;
+		actor->since = level.time;
+		VectorCopy(npc->r.currentOrigin, actor->spot);
+		return;
+	}
+	if (level.time - actor->since < SCENE_LATE_TIME)
+	{
+		return;
+	}
+	actor->since = level.time; // (not barred by a brush entity: looked at again after the same time)
+
+	VectorSubtract(goal->r.currentOrigin, npc->r.currentOrigin, dir);
+	dir[2] = 0.0f;
+	VectorNormalize(dir);
+	VectorMA(npc->r.currentOrigin, SCENE_LATE_REACH, dir, spot);
+	trap->Trace(&tr, npc->r.currentOrigin, npc->r.mins, npc->r.maxs, spot, npc->s.number, npc->clipmask, qfalse, 0, 0);
+	if (tr.fraction >= 1.0f || tr.entityNum >= ENTITYNUM_WORLD || !g_entities[tr.entityNum].r.bmodel)
+	{
+		return;
+	}
+	const int door = tr.entityNum;
+	VectorCopy(goal->r.currentOrigin, spot);
+	for (int up = 0; up <= 24; up += 8) // (a mark may be closer to the floor than his feet)
+	{
+		spot[2] = goal->r.currentOrigin[2] + up;
+		trap->Trace(&tr, spot, npc->r.mins, npc->r.maxs, spot, npc->s.number, npc->clipmask, qfalse, 0, 0);
+		if (!tr.startsolid && !tr.allsolid)
+		{
+			npc->client->ps.eFlags ^= EF_TELEPORT_BIT;
+			VectorClear(npc->client->ps.velocity);
+			G_SetOrigin(npc, spot);
+			VectorCopy(spot, npc->client->ps.origin);
+			trap->LinkEntity((sharedEntity_t*)npc);
+			Com_Printf("Missions: %s comes too late, %s (%s) is shut: put on his mark (%s)\n",
+				npc->targetname ? npc->targetname : npc->NPC_type ? npc->NPC_type : "an actor", g_entities[door].classname,
+				g_entities[door].targetname ? g_entities[door].targetname : "", goal->targetname ? goal->targetname : "");
+			return;
+		}
+	}
 }
 
 //move camera

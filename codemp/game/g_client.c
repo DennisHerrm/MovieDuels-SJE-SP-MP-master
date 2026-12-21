@@ -674,24 +674,10 @@ qboolean SpotWouldTelefrag2(const gentity_t* mover, vec3_t dest)
 		if (hit == mover)
 			continue;
 
-		if (!hit->r.linked)
-			continue;
-
-		if (hit->r.contents == 0)
-			continue;
-
-		if (hit->client)
-		{
-			if (hit->client->ps.stats[STAT_HEALTH] <= 0)
-				continue;
-
-			return qtrue;
-		}
-
-		if (hit->r.contents & CONTENTS_SOLID)
-			return qtrue;
-
-		if (hit->r.contents & CONTENTS_PLAYERCLIP)
+		// as SP (2026-12-21): only what is solid the way he is - another body. A brush whose box he is in does not count:
+		// md_dotf's clip walls (func_wall round a catwalk or a pillar) have a box over the whole walkway, so a script's
+		// SET_SOLID never took hold there and Maul stayed without contents - no blade, no kick hit him, the map stood still
+		if (hit->r.contents & mover->r.contents)
 			return qtrue;
 	}
 

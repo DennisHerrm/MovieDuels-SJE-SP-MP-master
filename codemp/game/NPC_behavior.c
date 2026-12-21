@@ -215,6 +215,59 @@ static void BeamOut(gentity_t* self)
 	self->client->playerTeam = self->s.teamowner = NPCTEAM_FREE;
 }
 
+extern void G_MissionSceneActorLate(gentity_t* npc); // g_ICARUScb.c
+
+extern qboolean NPC_TryJump_Gent(gentity_t* goal, float max_xy_dist, float max_z_diff);
+extern qboolean NPC_Jumping(void);
+
+#define SCENE_BLOCKED_JUMP	2000	// SP (g_navigator.cpp STEER::DeActivate): blocked for that long, he tries a jump
+
+/*
+A cutscene's actor on his way to his mark (2026-12-21). SP lets whoever has a force jump leap to his mark once his way has
+been blocked for two seconds; that is how Qui-Gon comes down from the catwalk in md_dotf (Sith side, stage 4 to 5). Here he
+only stood and faced the mark, his script waited for him for good, and the next duel never began.
+*/
+static void NPC_CinematicMoveToGoal(void)
+{
+	gentity_t* npc = NPCS.NPC;
+	gNPC_t* info = NPCS.NPCInfo;
+
+	if (level.gametype != GT_SINGLE_PLAYER)
+	{
+		NPC_MoveToGoal(qtrue);
+		return;
+	}
+	if (NPC_Jumping())
+	{
+		return;
+	}
+	if (NPC_MoveToGoal(qtrue) || !info->goalEntity)
+	{
+		info->blockedDebounceTime = 0;
+		return;
+	}
+	if (!info->blockedDebounceTime || info->blockedDebounceTime > level.time)
+	{
+		info->blockedDebounceTime = level.time;
+	}
+	else if (level.time - info->blockedDebounceTime > SCENE_BLOCKED_JUMP
+		&& npc->client->ps.fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0)
+	{
+		// (SP gives SCF_NAV_CAN_JUMP to everybody with a force jump, MP to the howlers only: here for this one jump)
+		const int could = info->scriptFlags & SCF_NAV_CAN_JUMP;
+
+		info->scriptFlags |= SCF_NAV_CAN_JUMP;
+		if (NPC_TryJump_Gent(info->goalEntity, 0, 0) && info->jumpTime)
+		{
+			info->blockedDebounceTime = 0;
+		}
+		if (!could)
+		{
+			info->scriptFlags &= ~SCF_NAV_CAN_JUMP;
+		}
+	}
+}
+
 void NPC_BSCinematic(void)
 {
 	if (NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON)
@@ -230,11 +283,12 @@ void NPC_BSCinematic(void)
 		}
 	}
 
+	G_MissionSceneActorLate(NPCS.NPC); // (missions: a shut door bars his way to his mark, 2026-12-21: g_ICARUScb.c)
 	if (UpdateGoal())
 	{
 		//have a goalEntity
 		//move toward goal, should also face that goal
-		NPC_MoveToGoal(qtrue);
+		NPC_CinematicMoveToGoal();
 	}
 
 	if (NPCS.NPCInfo->watchTarget)
