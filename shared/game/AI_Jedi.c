@@ -17107,18 +17107,27 @@ static void Jedi_AdjustSaberAnimLevel(const gentity_t* self, int new_level)
 	{//a Kyle NPC stays in SS_BLASTER (g_saberAIBlaster, item 371): pistol out of saber reach, saber close up
 		return;
 	}
-	//override stance with special saber style if we're using special sabers
-	if (self->client->saber[0].model[0] && self->client->saber[1].model[0]
-		&& !G_ValidSaberStyle(self, SS_DUAL))
+	// (2026-12-21) from here on as SP: the dual and the staff style stay, and he only takes a style he knows (his NPC file and
+	// his sabers). He took any style, and past Tavion came the dual and the staff one, which only a hit got him out of.
+	if (self->NPC && (self->client->ps.fd.saberAnimLevel == SS_DUAL || self->client->ps.fd.saberAnimLevel == SS_STAFF))
 	{
-		self->client->ps.fd.saberAnimLevel = SS_DUAL;
 		return;
 	}
-	if (self->client->saber[0].numBlades > 1
-		&& WP_SaberCanTurnOffSomeBlades(&self->client->saber[0])
-		&& !G_ValidSaberStyle(self, SS_STAFF))
+
+	if (PM_SaberInAttack(self->client->ps.saberMove)
+		|| PM_SaberInStart(self->client->ps.saberMove)
+		|| PM_SaberInTransition(self->client->ps.saberMove)
+		|| BG_InKnockDown(self->client->ps.legsAnim)
+		|| BG_InKnockDown(self->client->ps.torsoAnim)
+		|| PM_InRoll(&self->client->ps)
+		|| PM_SuperBreakLoseAnim(self->client->ps.torsoAnim)
+		|| PM_SuperBreakWinAnim(self->client->ps.torsoAnim)
+		|| PM_SaberInSpecialAttack(self->client->ps.torsoAnim)
+		|| PM_InSpecialJump(self->client->ps.torsoAnim)
+		|| PM_SaberInBounce(self->client->ps.saberMove)
+		|| PM_SaberInKnockaway(self->client->ps.saberMove)
+		|| PM_SaberInBrokenParry(self->client->ps.saberMove))
 	{
-		self->client->ps.fd.saberAnimLevel = SS_STAFF;
 		return;
 	}
 
@@ -17148,144 +17157,31 @@ static void Jedi_AdjustSaberAnimLevel(const gentity_t* self, int new_level)
 		//strong only
 		self->client->ps.fd.saberAnimLevel = SS_STRONG;
 	}
-	else if (!Q_stricmp("md_grievous", self->NPC_type)
-		|| !Q_stricmp("md_grievous4", self->NPC_type)
-		|| !Q_stricmp("md_grievous_robed", self->NPC_type)
-		|| !Q_stricmp("md_clone_assassin", self->NPC_type)
-		|| !Q_stricmp("md_jango", self->NPC_type)
-		|| !Q_stricmp("md_jango_geo", self->NPC_type)
-		|| !Q_stricmp("md_ani_ep2_dual", self->NPC_type)
-		|| !Q_stricmp("md_serra", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka_rebels", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka_s7", self->NPC_type)
-		|| !Q_stricmp("md_ventress", self->NPC_type)
-		|| !Q_stricmp("md_ven_ns", self->NPC_type)
-		|| !Q_stricmp("md_ven_bh", self->NPC_type)
-		|| !Q_stricmp("md_ven_dg", self->NPC_type)
-		|| !Q_stricmp("md_asharad", self->NPC_type)
-		|| !Q_stricmp("md_asharad_tus", self->NPC_type)
-		|| !Q_stricmp("boba_fett", self->NPC_type)
-		|| !Q_stricmp("boba_fett_esb", self->NPC_type)
-		|| !Q_stricmp("md_pguard4", self->NPC_type)
-		|| !Q_stricmp("md_grie_egg", self->NPC_type)
-		|| !Q_stricmp("md_grie3_egg", self->NPC_type)
-		|| !Q_stricmp("md_grie4_egg", self->NPC_type)
-		|| !Q_stricmp("md_fet_ga", self->NPC_type)
-		|| !Q_stricmp("md_fet2_ga", self->NPC_type)
-		|| !Q_stricmp("md_fet3_ga", self->NPC_type)
-		|| !Q_stricmp("md_ven2_ga", self->NPC_type)
-		|| !Q_stricmp("md_ket_jt", self->NPC_type)
-		|| !Q_stricmp("md_fet_ka", self->NPC_type)
-		|| !Q_stricmp("md_fet2_ka", self->NPC_type)
-		|| !Q_stricmp("md_clo2_rt", self->NPC_type)
-		|| !Q_stricmp("md_clo5_rt", self->NPC_type)
-		|| !Q_stricmp("reborn_dual", self->NPC_type)
-		|| !Q_stricmp("reborn_dual2", self->NPC_type)
-		|| !Q_stricmp("alora_dual", self->NPC_type)
-		|| !Q_stricmp("JediTrainer", self->NPC_type)
-		|| !Q_stricmp("jedi_zf2", self->NPC_type)
-		|| !Q_stricmp("RebornMasterDual", self->NPC_type)
-		|| !Q_stricmp("Tavion_scepter", self->NPC_type)
-		|| !Q_stricmp("md_jed6_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed11_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed13_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediknight2_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediveteran2_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediveteran3_jt", self->NPC_type)
-		|| !Q_stricmp("md_serra_jt", self->NPC_type))
+	else if (npc_is_dual_style(self))
 	{
-		//dual only
+		//dual only (and stay)
 		self->client->ps.fd.saberAnimLevel = SS_DUAL;
+		return;
 	}
-	else if (!Q_stricmp("md_magnaguard", self->NPC_type)
-		|| !Q_stricmp("md_inquisitor", self->NPC_type)
-		|| !Q_stricmp("md_5thbrother", self->NPC_type)
-		|| !Q_stricmp("md_7thsister", self->NPC_type)
-		|| !Q_stricmp("md_8thbrother", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels2", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels3", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels4", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels5", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels6", self->NPC_type)
-		|| !Q_stricmp("md_jbrute", self->NPC_type)
-		|| !Q_stricmp("md_templeguard", self->NPC_type)
-		|| !Q_stricmp("md_sidious_tcw", self->NPC_type)
-		|| !Q_stricmp("md_maul_tcw_staff", self->NPC_type)
-		|| !Q_stricmp("md_savage", self->NPC_type)
-		|| !Q_stricmp("md_galen", self->NPC_type)
-		|| !Q_stricmp("md_galen_jt", self->NPC_type)
-		|| !Q_stricmp("md_galencjr", self->NPC_type)
-		|| !Q_stricmp("md_starkiller", self->NPC_type)
-		|| !Q_stricmp("md_sithstalker", self->NPC_type)
-		|| !Q_stricmp("md_stk_lord", self->NPC_type)
-		|| !Q_stricmp("md_stk_tat", self->NPC_type)
-		|| !Q_stricmp("darthdesolous", self->NPC_type)
-		|| !Q_stricmp("purge_trooper", self->NPC_type)
-		|| !Q_stricmp("cal_kestis_staff", self->NPC_type)
-		|| !Q_stricmp("md_2ndsister", self->NPC_type)
-		|| !Q_stricmp("md_shadowguard", self->NPC_type)
-		|| !Q_stricmp("md_ven_dual", self->NPC_type)
-		|| !Q_stricmp("md_pguard5", self->NPC_type)
-		|| !Q_stricmp("md_mau_dof", self->NPC_type)
-		|| !Q_stricmp("md_mau2_dof", self->NPC_type)
-		|| !Q_stricmp("md_mau3_dof", self->NPC_type)
-		|| !Q_stricmp("md_mag_egg", self->NPC_type)
-		|| !Q_stricmp("md_mag_ga", self->NPC_type)
-		|| !Q_stricmp("md_ven_ga", self->NPC_type)
-		|| !Q_stricmp("md_mau_luke", self->NPC_type)
-		|| !Q_stricmp("darthphobos", self->NPC_type)
-		|| !Q_stricmp("md_tus5_tc", self->NPC_type)
-		|| !Q_stricmp("md_sta_tfu", self->NPC_type)
-		|| !Q_stricmp("md_gua1_tfu", self->NPC_type)
-		|| !Q_stricmp("md_sta_cs", self->NPC_type)
-		|| !Q_stricmp("md_gua_am", self->NPC_type)
-		|| !Q_stricmp("md_gua2_am", self->NPC_type)
-		|| !Q_stricmp("md_mag_am", self->NPC_type)
-		|| !Q_stricmp("md_mag2_am", self->NPC_type)
-		|| !Q_stricmp("JediF", self->NPC_type)
-		|| !Q_stricmp("JediMaster", self->NPC_type)
-		|| !Q_stricmp("jedi_kdm1", self->NPC_type)
-		|| !Q_stricmp("jedi_tf1", self->NPC_type)
-		|| !Q_stricmp("reborn_staff", self->NPC_type)
-		|| !Q_stricmp("reborn_staff2", self->NPC_type)
-		|| !Q_stricmp("RebornMasterStaff", self->NPC_type)
-		|| !Q_stricmp("md_jed7_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed12_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed14_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedimaster3_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedimaster5_jt", self->NPC_type)
-		|| !Q_stricmp("md_guard_jt", self->NPC_type)
-		|| !Q_stricmp("md_guardboss_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedibrute_jt", self->NPC_type)
-		|| !Q_stricmp("md_maul", self->NPC_type)
-		|| !Q_stricmp("md_maul_robed", self->NPC_type)
-		|| !Q_stricmp("md_maul_hooded", self->NPC_type)
-		|| !Q_stricmp("md_maul_wots", self->NPC_type))
+	else if (npc_is_staff_style(self))
 	{
-		//staff only
+		//staff only (and stay)
 		self->client->ps.fd.saberAnimLevel = SS_STAFF;
+		return;
 	}
 	else
 	{
 		//use any, regardless of rank, etc.
 	}
-	if (!G_ValidSaberStyle(self, new_level))
+	if (new_level < SS_FAST || new_level > SS_BLASTER)
 	{
-		for (int count = SS_FAST; count < SS_STAFF; count++)
-		{
-			new_level++;
-			if (new_level > SS_STAFF)
-			{
-				new_level = SS_FAST;
-			}
-
-			if (G_ValidSaberStyle(self, new_level))
-			{
-				break;
-			}
-		}
+		new_level = Q_irand(SS_FAST, SS_STAFF);
+	}
+	//use the different attacks, how often they switch and under what circumstances
+	if (!(self->client->saberStylesKnown & 1 << new_level) || new_level == SS_BLASTER && !G_ValidSaberStyle(self, new_level))
+	{
+		//don't know that style, sorry
+		return;
 	}
 
 	//set stance

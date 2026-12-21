@@ -861,8 +861,8 @@ struct gclient_s
 	int saberBlasterLockEnemy; // SS_BLASTER: saberlock enemy before this Pmove (lock shot target)
 	float aimCamBlend; // (2026-12-21) his aiming camera's blend 0..1, as his cgame's cg_aimBlend (g_weapon.c G_AimCamBlendUpdate)
 	int aimCamBlendTime; // the commandTime it was last stepped at
-	int saberStylesKnown; // SS_BLASTER: 1 << SS_ bit per saber style this NPC / bot may use (NPC file saberStyle lines,
-	// bot class); only enforced (G_ValidSaberStyle) when it holds SS_BLASTER, so other NPCs keep MD's behaviour
+	int saberStylesKnown; // 1 << SS_ bit per saber style this NPC / bot may use (NPC file saberStyle lines and its sabers,
+	// bot class). NPCs only switch among these (AI_Jedi.c, as SP, 2026-12-21); G_ValidSaberStyle asks it when it holds SS_BLASTER
 	qboolean saberStylesOwn; // saberStylesKnown holds the styles of the client's character (g_saberstyles.h, as SP's
 	// character menu): enforced too (G_ValidSaberStyle), 2026-12-08
 

@@ -2693,6 +2693,12 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 
 				WP_SaberParseParms(saber_name, &npc->client->saber[0]);
 				npcSaber1 = G_model_index(va("@%s", saber_name));
+				//if it requires a specific style, make sure we know how to use it (as SP, 2026-12-21)
+				npc->client->saberStylesKnown |= npc->client->saber[0].stylesLearned;
+				if (npc->client->saber[0].singleBladeStyle != SS_NONE)
+				{
+					npc->client->saberStylesKnown |= 1 << npc->client->saber[0].singleBladeStyle;
+				}
 
 				BG_TempFree(4096);
 				continue;
@@ -2722,6 +2728,11 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					{
 						//NPC->client->ps.dualSabers = qtrue;
 						npcSaber2 = G_model_index(va("@%s", saber_name));
+						npc->client->saberStylesKnown |= npc->client->saber[1].stylesLearned;
+						if (npc->client->saber[1].singleBladeStyle != SS_NONE)
+						{
+							npc->client->saberStylesKnown |= 1 << npc->client->saber[1].singleBladeStyle;
+						}
 					}
 					BG_TempFree(4096);
 				}
@@ -3485,21 +3496,18 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					SkipRestOfLine(&p);
 					continue;
 				}
-				//cap (SS_BLASTER is allowed too)
-				if (n < 0)
+				//cap, as SP (2026-12-21: 6 and 7, the dual and the staff style, were cut down to 5)
+				if (n < SS_FAST)
 				{
-					n = 0;
+					n = SS_FAST;
 				}
-				else if (n > 5 && n != SS_BLASTER)
+				else if (n > SS_BLASTER)
 				{
-					n = 5;
+					n = SS_BLASTER;
 				}
-				// SS_BLASTER: each line adds a known style, the last one is the starting style (only enforced when
-				// SS_BLASTER is among them, G_ValidSaberStyle / NPC_spawn.c)
-				if (n >= SS_FAST)
-				{
-					npc->client->saberStylesKnown |= 1 << n;
-				}
+				// each line adds a style he knows, the last one is the one he starts in (NPC_spawn.c npc_start_saber_style,
+				// AI_Jedi.c Jedi_AdjustSaberAnimLevel)
+				npc->client->saberStylesKnown |= 1 << n;
 				npc->client->ps.fd.saberAnimLevel = n;
 				continue;
 			}
