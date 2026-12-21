@@ -11924,12 +11924,32 @@ void G_MissionSkipThink(void)
 	}
 }
 
+// (2026-12-21) a map end that co-op skips (G_MissionCoopEndCheck, below): the entity to use at the next player think
+static char mission_coopEndTarget[MAX_QPATH];
+static int mission_coopEndLevel; // (the level.startTime it was set in)
+
 // the skip of the running cutscene: run every player think while it is on (the first one after the camera's start)
 void G_MissionCutsceneSkip(void)
 {
 	if (!mission_cutscene)
 	{
 		return;
+	}
+	if (mission_coopEndTarget[0])
+	{
+		gentity_t* player = G_MissionCutscenePlayer();
+		if (mission_coopEndLevel != level.startTime)
+		{
+			mission_coopEndTarget[0] = 0; // (one of an earlier map)
+		}
+		else if (player)
+		{
+			char target[MAX_QPATH];
+			Q_strncpyz(target, mission_coopEndTarget, sizeof target);
+			mission_coopEndTarget[0] = 0;
+			Com_Printf("Missions: co-op skips the end of the map (%s used)\n", target);
+			G_UseTargets2(player, player, target);
+		}
 	}
 	if (cinematicSkipScript[0])
 	{
@@ -12167,6 +12187,56 @@ static void G_MissionScriptKey(const char* script, char* key, const int keySize)
 	COM_StripExtension(key, key, keySize);
 }
 
+/*
+-------------------------
+Missions in co-op: a map end a group can't play (2026-12-21)
+
+"At the end of Artus_topside when the last script runs where kyle meets desann in coop mode the code should skip this
+script fully and start the next level." After artus_topside's end cutscene (cinematics/cinematic9, "Desann and Tavion
+take Jan prisoner") SP's player fights Desann, who can't die (UNDYING), until the player is beaten: the player's death
+script (cinematics/cinematic9_run_end) plays the end (cinematic9_end) and that ends the map (use end_level). In co-op
+the cutscene plays out unseen and the fight never ends - the server's test of 2026-12-21: 300 s after the cutscene,
+still on the map. So when such a cutscene starts unseen and it is not a SOLO game (the solo player fights as in SP),
+the map's own level change is used at the next player think (G_MissionCutsceneSkip): the next map comes, as after the
+end in SP. A line per map: <map> <script that starts the cutscene> <targetname to use>.
+-------------------------
+*/
+static const struct
+{
+	const char* map;
+	const char* script; // (as G_MissionScriptKey makes it)
+	const char* target;
+} mission_coop_ends[] = {
+	{ "artus_topside", "cinematics/cinematic9", "end_level" },
+};
+
+static void G_MissionCoopEndCheck(char names[][MAX_QPATH], const int numNames)
+{
+	char mapname[MAX_QPATH] = { 0 };
+
+	if (G_MissionSolo())
+	{
+		return;
+	}
+	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+	for (int i = 0; i < (int)ARRAY_LEN(mission_coop_ends); i++)
+	{
+		if (Q_stricmp(mission_coop_ends[i].map, mapname))
+		{
+			continue;
+		}
+		for (int n = 0; n < numNames; n++)
+		{
+			if (!Q_stricmp(mission_coop_ends[i].script, names[n]))
+			{
+				Q_strncpyz(mission_coopEndTarget, mission_coop_ends[i].target, sizeof mission_coopEndTarget);
+				mission_coopEndLevel = level.startTime;
+				return;
+			}
+		}
+	}
+}
+
 void G_MissionCutsceneMessage(const int entID)
 {
 	static char buf[MISSION_CUTSCENES_MAXSIZE];
@@ -12203,6 +12273,7 @@ void G_MissionCutsceneMessage(const int entID)
 	{
 		return;
 	}
+	G_MissionCoopEndCheck(names, numNames); // (co-op: a map end the group can't play is skipped)
 
 	const int len = trap->FS_Open(MISSION_CUTSCENES_FILE, &f, FS_READ);
 	if (!f)
