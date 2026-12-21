@@ -5946,7 +5946,7 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 	}
 	else if (new_move == LS_A5_SPECIAL && BG_StyledAnimIsOwn(pm->animations, BOTH_A3_SPECIAL))
 	{
-		// (2026-12-20, DH: "Dookus Katas gehen in SP aber in MP nicht die neuen") SP plays the Desann-style kata as
+		// (2026-12-20: Dooku's new katas played in SP but not in MP) SP plays the Desann-style kata as
 		// LS_A3_SPECIAL (SP PM_KataAnimationStyle), so a style with its own strong kata plays that one there (Count
 		// Dooku's BOTH_A3_SPECIAL_DOOKU...); MP's own Desann special (BOTH_A5_SPECIAL) stays for the others
 		styled = BOTH_A3_SPECIAL;
