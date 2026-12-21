@@ -27699,7 +27699,7 @@ SkipTrueView:
 		cent->bodyFadeTime = 0;
 	}
 
-	// as SP (cg_players.cpp; not with cg_outcastpusheffect 2): the one held by grip or grasp (the choke anims) and the
+	// as SP (cg_players.cpp; not with cg_outcastpusheffect 2): the one held by grip (the choke anims) and the
 	// user of Deadly Sight get the dark red blur at the head, the hand that holds with Grasp the blue one; with the JKO
 	// setting (cg_outcastpusheffect 1, the default) the one choking also gets SP's force/grip_neck on the neck, every
 	// 300 ms as SP's choke ticks play it (wp_saber.cpp). MP had none of these (2026-12-14, the team: "all effects as
@@ -27708,8 +27708,29 @@ SkipTrueView:
 		&& (cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum))
 	{
 		const int sp_fx_torso = BG_UnstyleAnim(cent->currentState.torsoAnim);
-		const qboolean choking = sp_fx_torso == BOTH_CHOKE1 || sp_fx_torso == BOTH_CHOKE3 || sp_fx_torso == BOTH_CHOKE4
-			? qtrue : qfalse;
+		// (2026-12-20) Force Grasp plays the choke anim on the one it holds too, and he got grip's choke effects. SP draws
+		// those only on the gripped (EF_FORCE_GRIPPED) and grasp's blue blur at the hips of the grasped (EF_FORCE_GRASPED)
+		const qboolean grasped = cent->currentState.powerups & 1 << PW_GRASPED ? qtrue : qfalse;
+		const qboolean choking = !grasped && (sp_fx_torso == BOTH_CHOKE1 || sp_fx_torso == BOTH_CHOKE3
+			|| sp_fx_torso == BOTH_CHOKE4) ? qtrue : qfalse;
+
+		if (grasped)
+		{
+			const int pelvis_bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "pelvis"); // (SP: crotchBolt)
+
+			if (pelvis_bolt >= 0)
+			{
+				mdxaBone_t pelvis_matrix = { 0 };
+				vec3_t pelvis_org = { 0 };
+
+				trap->G2API_GetBoltMatrix(cent->ghoul2, 0, pelvis_bolt, &pelvis_matrix, cent->turAngles, cent->lerpOrigin,
+					cg.time, cgs.game_models, cent->modelScale);
+				pelvis_org[0] = pelvis_matrix.matrix[0][3];
+				pelvis_org[1] = pelvis_matrix.matrix[1][3];
+				pelvis_org[2] = pelvis_matrix.matrix[2][3];
+				CG_ForceBlurSP(pelvis_org, qfalse);
+			}
+		}
 
 		if ((choking || cent->currentState.forcePowersActive & 1 << FP_DEADLYSIGHT) && ci->bolt_head >= 0)
 		{

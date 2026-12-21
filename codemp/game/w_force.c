@@ -2600,6 +2600,10 @@ static void WP_GraspChokeAnim(gentity_t* ent, const int parts)
 	{
 		G_SetAnim(ent, NULL, parts, BOTH_CHOKE4, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART, 0);
 	}
+	// (2026-12-20) the cgame took this anim for grip's and drew grip's choke effects on him; he is grasped until the anim
+	// ends (it plays on a while after he is let go)
+	const int left = torso ? ent->client->ps.torsoTimer : ent->client->ps.legsTimer;
+	ent->client->ps.powerups[PW_GRASPED] = level.time + (left > 300 ? left : 300);
 }
 
 // every frame of the grip / grasp: hold the arc victims up (grasp: choking)

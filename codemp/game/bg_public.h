@@ -939,6 +939,8 @@ typedef enum {
 	PW_FORCE_PROJECTILE,
 	PW_SPHERESHIELDED,
 	PW_VAMPIRE, // SET_VAMPIRE (SP: PW_DISINT_2): the body is drawn only in mirrors / portals
+	PW_GRASPED, // (2026-12-20) held by Force Grasp (SP: EF_FORCE_GRASPED); grasp plays grip's choke anim on him too, this tells
+	// the cgame to draw grasp's blur and not grip's choke effects. No item: never dropped or shown on the HUD
 
 	PW_NUM_POWERUPS
 } powerup_t;
