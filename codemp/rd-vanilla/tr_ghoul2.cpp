@@ -3989,12 +3989,12 @@ static int R_SliceOption(const int which)
 		cv[0] = ri.Cvar_Get("r_saberSliceInsideCull", "1", CVAR_ARCHIVE_ND, "Saber cuts: draw the inside of a cut body only where a cut crosses it (1 on, 0 every surface)");
 		cv[1] = ri.Cvar_Get("r_saberSliceCap", "1", CVAR_ARCHIVE_ND, "Saber cuts: close the cut with an exact flat cap (1 on, 0 off)");
 		cv[2] = ri.Cvar_Get("r_saberSliceSeam", "1", CVAR_ARCHIVE_ND, "Saber cuts: glowing band along the cut edge that cools with the cut (1 on, 0 off)");
-		cv[3] = ri.Cvar_Get("r_saberSliceFast", "31", CVAR_ARCHIVE_ND, "Saber cuts: the same picture with less work (bits) - 1 surfaces a cut took away whole are left out, 2 vertices no drawn triangle uses are left out, 4 the glow pass reuses the main pass, 8 bones decide for whole surfaces, 16 parts that did not move are not cut again; 31 all, 0 as before");
+		cv[3] = ri.Cvar_Get("r_saberSliceFast", "63", CVAR_ARCHIVE_ND, "Saber cuts: the same picture with less work (bits) - 1 surfaces a cut took away whole are left out, 2 vertices no drawn triangle uses are left out, 4 the glow pass reuses the main pass, 8 bones decide for whole surfaces, 16 parts that did not move are not cut again, 32 with 16: a move smaller than float rounding counts as none; 63 all, 0 as before");
 #else
 		cv[0] = ri.Cvar_Get("r_saberSliceInsideCull", "1", CVAR_ARCHIVE_ND);
 		cv[1] = ri.Cvar_Get("r_saberSliceCap", "1", CVAR_ARCHIVE_ND);
 		cv[2] = ri.Cvar_Get("r_saberSliceSeam", "1", CVAR_ARCHIVE_ND);
-		cv[3] = ri.Cvar_Get("r_saberSliceFast", "31", CVAR_ARCHIVE_ND);
+		cv[3] = ri.Cvar_Get("r_saberSliceFast", "63", CVAR_ARCHIVE_ND);
 #endif
 	}
 	return which >= 0 && which < 4 && cv[which] ? cv[which]->integer : 0;
@@ -8722,6 +8722,14 @@ surface), a bolt-on (its modes come from where it sits on the body), r_smp, a pa
 go when not drawn for a while, and all of it at a renderer restart and a new level (surfaces and shaders may then be
 others at the same addresses). A pass is kept anew at most every 16th frame: one whose inputs keep changing (MP's
 ragdolls do not settle) was copied into the memo in every frame and hardly ever taken back.
+(2026-12-21) r_saberSliceFast 32: lying bodies and pieces are never quite still - their bone matrices and cut planes
+change in the last digits from frame to frame (2^-16 seen in the matrices).
+Five cut battle droids lying still: 140 passes a frame were clipped again for that alone (and 274 taken back).
+With bit 32 a pass is taken back when no value differs from the kept one by more than R_SLICE_MEMO_TURN (the
+turning part of a matrix, the plane's direction) or R_SLICE_MEMO_MOVE (a position, the plane's distance, in units):
+what is drawn then lies at most about 0.005 units from where the clipper would put it (a 50 unit body), far below
+a pixel, and it is always measured against the kept pass, so it does not add up. Anything that really moves is
+clipped anew as before.
 */
 struct sliceMemoKey_t
 {
@@ -8819,6 +8827,22 @@ static int RB_SliceMemoOptions()
 	return (R_SliceOption(0) ? 1 : 0) | (R_SliceOption(1) ? 2 : 0) | (R_SliceOption(3) & (2 | 8)) << 2;
 }
 
+// (2026-12-21) r_saberSliceFast 32: rows of 4 floats (3 turning values, then a position / distance), compared within
+// float rounding; a NaN never counts as near
+#define R_SLICE_MEMO_TURN 1.0e-4f
+#define R_SLICE_MEMO_MOVE 1.0e-3f
+static bool RB_SliceMemoNear(const float* a, const float* b, const int n)
+{
+	for (int i = 0; i < n; i++)
+	{
+		if (!(fabsf(a[i] - b[i]) <= ((i & 3) == 3 ? R_SLICE_MEMO_MOVE : R_SLICE_MEMO_TURN)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 static bool RB_SliceMemoSame(const sliceMemo_t& e, CBoneCache* bones, const mdxmSurface_t* surface, const sliceModes_t* m, const int options)
 {
 	if (e.options != options || e.numCuts != m->numCuts || e.numBones != m->numBones)
@@ -8826,7 +8850,9 @@ static bool RB_SliceMemoSame(const sliceMemo_t& e, CBoneCache* bones, const mdxm
 		return false;
 	}
 	const size_t numCuts = static_cast<size_t>(m->numCuts);
-	if (memcmp(e.plane, m->plane, sizeof(float) * 4 * numCuts) || memcmp(e.sign, m->sign, sizeof(float) * numCuts))
+	const bool roundingOnly = (R_SliceOption(3) & 32) != 0; // (2026-12-21) within float rounding
+	if ((roundingOnly ? !RB_SliceMemoNear(&e.plane[0][0], &m->plane[0][0], static_cast<int>(4 * numCuts))
+		: memcmp(e.plane, m->plane, sizeof(float) * 4 * numCuts) != 0) || memcmp(e.sign, m->sign, sizeof(float) * numCuts))
 	{
 		return false;
 	}
@@ -8846,7 +8872,8 @@ static bool RB_SliceMemoSame(const sliceMemo_t& e, CBoneCache* bones, const mdxm
 	}
 	for (size_t i = 0; i < used.size(); i++)
 	{
-		if (memcmp(&e.boneMats[i * 12], bones->EvalRender(refs[used[i]]).matrix, sizeof(float) * 12))
+		const float* now = &bones->EvalRender(refs[used[i]]).matrix[0][0];
+		if (roundingOnly ? !RB_SliceMemoNear(&e.boneMats[i * 12], now, 12) : memcmp(&e.boneMats[i * 12], now, sizeof(float) * 12) != 0)
 		{
 			return false;
 		}
