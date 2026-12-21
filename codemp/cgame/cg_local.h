@@ -1946,7 +1946,7 @@ typedef struct cgEffects_s {
 	fxHandle_t itemCone;
 
 	fxHandle_t	mSparks;
-	fxHandle_t	mSaberCut;			// saber_cut_AMD (cg_SerenityJediEngineMode 2)
+	fxHandle_t	mSaberCut;			// saber_cut_AMD
 	fxHandle_t	mSaberCutMD;		// saber_cut_MD (mode 1)
 	fxHandle_t	mSaberCutPlain;		// saber_cut (mode 0)
 	fxHandle_t	mDroidCut;

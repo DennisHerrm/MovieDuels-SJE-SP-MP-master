@@ -7656,7 +7656,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		VectorCopy(tr.plane.normal, saberClashNorm);
 		saberClashBlocker = blocker->s.number;
 		// MD SP plays the good-parry effect when the blocker's block points (mode 1) or force power (mode 2)
-		// are above half; the cgame picks by its cg_SerenityJediEngineMode
+		// are above half; the cgame takes mode 2's, the mode MP always plays in
 		saberClashEventParm = SABERBLOCK_EVPARM_BLOCK | SABERBLOCK_EVPARM_HAS_BLOCKER;
 		if (blocker->client->ps.fd.blockPoints > BLOCKPOINTS_HALF)
 		{
