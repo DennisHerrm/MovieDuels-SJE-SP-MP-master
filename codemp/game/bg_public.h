@@ -180,6 +180,11 @@ animFlags_t BG_AnimStyleFlags(int animStyle);
 #define CROUCH_MAXS_2		16
 #define	STANDARD_VIEWHEIGHT_OFFSET -4
 
+// an actor's model is drawn even far from his origin (SET_RENDER_CULL_RADIUS; 2026-12-21): the net field for the radius
+// (entityState_t g2radius) holds 255 at the most, so this value stands for SP's largest one
+#define G2RADIUS_FAR	254
+#define G2RADIUS_FAR_UNITS	1000.0f
+
 #define	MINS_Z				-24
 #define	DEFAULT_VIEWHEIGHT	(DEFAULT_MAXS_2+STANDARD_VIEWHEIGHT_OFFSET)//26
 #define CROUCH_VIEWHEIGHT	(CROUCH_MAXS_2+STANDARD_VIEWHEIGHT_OFFSET)//12

@@ -14061,7 +14061,10 @@ static void Q3_SetRenderCullRadius(const int entID, const float float_data)
 		return;
 	}
 
-	self->radius = float_data;
+	// (2026-12-21) SP sends it to the cgame (s.radius). Here it went into a field of the server's own and did nothing: the
+	// Maul of md_dotf's second cutscene leaps 340 units away from his origin in his anim, his body was left out as out of
+	// sight and only the two blades of his saber flew over the walkway
+	self->s.g2radius = float_data >= G2RADIUS_FAR ? G2RADIUS_FAR : (int)float_data;
 }
 
 /*

@@ -20205,6 +20205,11 @@ int BG_EmplacedView(vec3_t base_angles, vec3_t angles, float* new_yaw, float con
 
 float CG_RadiusForCent(const centity_t* cent)
 {
+	if (cent->currentState.eType == ET_NPC && cent->currentState.g2radius == G2RADIUS_FAR
+		&& cent->currentState.NPC_class != CLASS_VEHICLE)
+	{
+		return G2RADIUS_FAR_UNITS; // (a script's SET_RENDER_CULL_RADIUS, g_ICARUScb.c)
+	}
 	if (cent->currentState.eType == ET_NPC)
 	{
 		if (cent->currentState.NPC_class == CLASS_VEHICLE &&
