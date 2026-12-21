@@ -2531,6 +2531,11 @@ gentity_t* NPC_PickEnemy(const gentity_t* closest_to,
 			continue;
 		}
 
+		if (!NPC_FollowerMayFight(newenemy))
+		{
+			continue; // he follows the player: too far off or not to be got at (2026-12-21)
+		}
+
 		if (NPCInfo->behaviorState == BS_INVESTIGATE ||
 			NPCInfo->behaviorState == BS_PATROL)
 		{
@@ -6130,6 +6135,11 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 						if (!trap->InPVS(newenemy->r.currentOrigin, NPCS.NPC->r.currentOrigin))
 						{
 							continue;
+						}
+
+						if (!NPC_FollowerMayFight(newenemy))
+						{
+							continue; // he follows the player: too far off or not to be got at (2026-12-21)
 						}
 
 						if (NPCS.NPCInfo->behaviorState == BS_INVESTIGATE || NPCS.NPCInfo->behaviorState

@@ -14298,6 +14298,21 @@ void NPC_BSJedi_Default()
 	else
 	{
 		//have an enemy
+		if (NPCInfo->tempBehavior == BS_HUNT_AND_KILL)
+		{
+			// a saber ally that follows the player (NPC_senses.c, 2026-12-21)
+			if (NPC_FollowerGivesUp())
+			{
+				G_ClearEnemy(NPC);
+			}
+			if (!NPC->enemy || NPC_FollowerHoldsBack())
+			{
+				NPCInfo->tempBehavior = BS_DEFAULT; // back to NPC_BSFollowLeader
+				NPC_UpdateAngles(qtrue, qtrue);
+				return;
+			}
+		}
+
 		if (jedi_waiting_ambush(NPC))
 		{
 			//we were still waiting to drop down - must have had enemy set on me outside my AI
@@ -28196,6 +28211,21 @@ void NPC_BSJedi_Default(void)
 	else //if ( NPC->enemy )
 	{
 		//have an enemy
+		if (NPCS.NPCInfo->tempBehavior == BS_HUNT_AND_KILL)
+		{
+			// a saber ally that follows the player (NPC_senses.c, 2026-12-21)
+			if (NPC_FollowerGivesUp())
+			{
+				G_ClearEnemy(NPCS.NPC);
+			}
+			if (!NPCS.NPC->enemy || NPC_FollowerHoldsBack())
+			{
+				NPCS.NPCInfo->tempBehavior = BS_DEFAULT; // back to NPC_BSFollowLeader
+				NPC_UpdateAngles(qtrue, qtrue);
+				return;
+			}
+		}
+
 		if (Jedi_WaitingAmbush(NPCS.NPC))
 		{
 			//we were still waiting to drop down - must have had enemy set on me outside my AI

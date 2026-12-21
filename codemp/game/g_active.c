@@ -5258,6 +5258,8 @@ static gentity_t* G_AllyCalloutFriend(const gentity_t* caller)
 	return nearest;
 }
 
+extern void NPC_FollowerOrdered(const gentity_t* ally, const gentity_t* enemy); // NPC_senses.c
+
 static void G_AllyCallout(gentity_t* caller)
 {
 	trace_t tr;
@@ -5294,6 +5296,7 @@ static void G_AllyCallout(gentity_t* caller)
 	{
 		return;
 	}
+	NPC_FollowerOrdered(ourFriend, tracedEnemy);
 	G_SetEnemy(ourFriend, tracedEnemy);
 	G_SetAnim(caller, NULL, SETANIM_TORSO, BG_AnimStyleFlags(caller->client->ps.animStyle).isGalenMarek
 		? BOTH_ATTACK_COMMAND_GALEN : BOTH_ATTACK_COMMAND, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);

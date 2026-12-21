@@ -8180,6 +8180,7 @@ static void CommandNPCtoAttack(gentity_t* caller, gentity_t* ourFriend)
 
 	if (caller->s.number == 0)
 	{// caller is the player, so we want to order our friend to attack the enemy we are looking at
+		NPC_FollowerOrdered(ourFriend, tracedEnemy);
 		G_SetEnemy(ourFriend, tracedEnemy);
 	}
 

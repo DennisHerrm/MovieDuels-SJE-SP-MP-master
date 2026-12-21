@@ -505,7 +505,8 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 					if (!level.alertEvents[eventID].owner ||
 						!level.alertEvents[eventID].owner->client ||
 						level.alertEvents[eventID].owner->health <= 0 ||
-						level.alertEvents[eventID].owner->client->playerTeam != NPCS.NPC->client->enemyTeam)
+						level.alertEvents[eventID].owner->client->playerTeam != NPCS.NPC->client->enemyTeam ||
+						!NPC_FollowerMayFight(level.alertEvents[eventID].owner))
 					{
 						//not an enemy
 					}
@@ -529,7 +530,8 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 				&& NPCS.NPC->client->leader->enemy != NPCS.NPC
 				&& (NPCS.NPC->client->leader->enemy->client && NPCS.NPC->client->leader->enemy->client->playerTeam ==
 					NPCS.NPC->client->enemyTeam)
-				&& NPCS.NPC->client->leader->enemy->health > 0)
+				&& NPCS.NPC->client->leader->enemy->health > 0
+				&& NPC_FollowerMayFight(NPCS.NPC->client->leader->enemy))
 			{
 				//racc - our leader has a valid enemy.  Attack them.
 				G_SetEnemy(NPCS.NPC, NPCS.NPC->client->leader->enemy);
@@ -541,7 +543,7 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 	else
 	{
 		//already have an enemy targeted
-		if (NPCS.NPC->enemy->health <= 0 || NPCS.NPC->enemy->flags & FL_NOTARGET)
+		if (NPCS.NPC->enemy->health <= 0 || NPCS.NPC->enemy->flags & FL_NOTARGET || !NPC_FollowerMayFight(NPCS.NPC->enemy))
 		{
 			//dead enemy or can't target this enemy anymore.
 			G_ClearEnemy(NPCS.NPC);
@@ -782,11 +784,12 @@ void NPC_BSFollowLeader(void)
 
 	// Update The Enemy
 	//------------------
+	NPC_FollowerThink();
 	NPC_BSFollowLeader_UpdateEnemy();
 
 	// Do Any Attacking
 	//------------------
-	if (NPC_BSFollowLeader_CanAttack())
+	if (NPC_BSFollowLeader_CanAttack() && !NPC_FollowerHoldsBack())
 	{
 		if (NPC_BSFollowLeader_AttackEnemy())
 		{
