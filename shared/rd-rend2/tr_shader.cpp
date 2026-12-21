@@ -1902,7 +1902,7 @@ static qboolean ParseStage(shaderStage_t* stage, const char** text)
 			else if (!Q_stricmp(token, "const"))
 			{
 				token = COM_ParseExt(text, qfalse);
-				stage->constantColor[3] = atof(token);
+				stage->constantColor[3] = Com_Clamp(0.0f, 1.0f, atof(token)); // (2026-12-20, SomaZ 40a7b96) saturate alphaGen const
 				stage->alphaGen = AGEN_CONST;
 			}
 			else if (!Q_stricmp(token, "identity"))

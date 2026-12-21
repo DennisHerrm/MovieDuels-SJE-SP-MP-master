@@ -2385,7 +2385,7 @@ void UI_LoadMenus(const char* menuFile, const qboolean reset)
 	Com_Printf("----------------------- MovieDuels-SJE-MP -----------------------\n");
 	Com_Printf("-----------------------------------------------------------------\n");
 	Com_Printf("-------------------------- Update 9.0 ---------------------------\n");
-	Com_Printf("--------------------- Build Date 20/12/2026 ---------------------\n");// build date
+	Com_Printf("--------------------- Build Date 21/12/2026 ---------------------\n");// build date
 	Com_Printf("--------------------------- Build 10 ----------------------------\n");
 	Com_Printf("-----------------------------------------------------------------\n");
 	Com_Printf("-------------------------- Lightsaber ---------------------------\n");
@@ -7842,6 +7842,8 @@ static void UI_ViewWeaponWheel(void)
 	}
 }
 
+void UI_SetArenasSolo(qboolean solo); // ui_gameinfo.c: the SOLO menu's map list (Jace 2026-12-20)
+
 static void UI_RunMenuScript(char** args)
 {
 	const char* name = NULL, * name2 = NULL;
@@ -8000,6 +8002,27 @@ static void UI_RunMenuScript(char** args)
 			UI_MapCountByGameType(qfalse);
 			Menu_SetFeederSelection(NULL, FEEDER_ALLMAPS, gUISelectedMap, "createserver");
 			uiForceRank = trap->Cvar_VariableValue("g_maxForceRank");
+		}
+		else if (Q_stricmp(name, "loadArenasSolo") == 0 || Q_stricmp(name, "loadArenasGame") == 0)
+		{
+			// (Jace 2026-12-20) the SOLO menu: as loadArenas, a <name>.arenasolo in place of its <name>.arena (ui_gameinfo.c)
+			// (2026-12-21) loadArenasGame, the in-game menus (ingame_admin): the list of the game being played, so the SOLO
+			// list only in a SOLO game this client is running (a listen server: sv_running, not dedicated)
+			UI_SetArenasSolo(Q_stricmp(name, "loadArenasSolo") == 0
+				|| (trap->Cvar_VariableValue("ui_singlePlayerActive") && trap->Cvar_VariableValue("sv_running")
+					&& !trap->Cvar_VariableValue("dedicated")) ? qtrue : qfalse);
+			if (trap->Cvar_VariableValue("g_gametype") != GT_SINGLE_PLAYER)
+			{
+				UI_LoadArenas();
+			}
+			else
+			{
+				UI_LoadSPArenas();
+			}
+			UI_MapCountByGameType(qfalse);
+			Menu_SetFeederSelection(NULL, FEEDER_ALLMAPS, gUISelectedMap, "createserver");
+			uiForceRank = trap->Cvar_VariableValue("g_maxForceRank");
+			UI_SetArenasSolo(qfalse);
 		}
 		else if (Q_stricmp(name, "saveControls") == 0)
 		{
