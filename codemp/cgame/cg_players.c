@@ -27485,7 +27485,9 @@ SkipTrueView:
 		CG_LightningScorch(cent, ef_org_l, cent->currentState.activeForcePass); // scorch marks (DH 2026-11-02)
 
 		// as SP (cg_players.cpp): above level 2 the arc from the left hand, and from the right one too in the
-		// two-handed anims; below it the line from the left hand only; the _md effects in combat mode 2.
+		// two-handed anims; below it the line from the left hand only; the _md effects, SP's in the MD Advanced mode
+		// (2026-12-21: MP always plays in that mode. It asked cg_SerenityJediEngineMode, which the MP main menu sets to
+		// 0 on the first start, so everybody saw the plain bolts.)
 		// (2026-12-14, the team: "all effects as in SP" - MP took the _md arc for every two-handed lightning and
 		// the plain arc else, and a line from both hands)
 		{
@@ -27496,12 +27498,11 @@ SkipTrueView:
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_START
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE ? qtrue : qfalse;
-			const qboolean md_fx = cg_SerenityJediEngineMode.integer == 2 ? qtrue : qfalse;
 
 			if (cent->currentState.activeForcePass > FORCE_LEVEL_2)
 			{
 				//arc
-				const fxHandle_t arc_fx = md_fx ? cgs.effects.forceLightningWide_md : cgs.effects.forceLightningWide;
+				const fxHandle_t arc_fx = cgs.effects.forceLightningWide_md;
 
 				trap->FX_PlayEntityEffectID(arc_fx, ef_org_l, axis, -1, -1, -1, -1);
 				if (two_handed)
@@ -27512,7 +27513,7 @@ SkipTrueView:
 			else
 			{
 				//line
-				trap->FX_PlayEntityEffectID(md_fx ? cgs.effects.forceLightning_md : cgs.effects.forceLightning,
+				trap->FX_PlayEntityEffectID(cgs.effects.forceLightning_md,
 					ef_org_l, axis, -1, -1, -1, -1);
 			}
 		}
