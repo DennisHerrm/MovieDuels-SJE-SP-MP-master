@@ -2219,6 +2219,7 @@ void CG_MDWheel_ForceDown_f(void);			// +md_forcewheel / -md_forcewheel and md_w
 void CG_MDWheel_ForceUp_f(void);
 void CG_MDWheel_Open_f(void);
 void CG_MDWheel_Frame(void);				// every frame before SetUserCmdValue (cg_view.c)
+void CG_ForceBind_Frame(void);				// every frame before SetUserCmdValue: the direct force binds (cg_consolecmds.c)
 qboolean CG_MDWheel_SwitchRing(void);		// weapnext / weapprev while it is open
 float CG_MDWheel_SensitivityScale(void);
 int CG_MDWheel_CmdFlags(void);				// its MDWHEEL_CMD_ bits for the usercmd's weapon byte

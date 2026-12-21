@@ -4274,6 +4274,11 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 	// and the moves carry its state (the weapon byte's top bits)
 	CG_MDWheel_Frame();
 
+	// (2026-12-21) the direct force binds' selection (cg_consolecmds.c): every frame, before it goes into the usercmd. It
+	// ran only from CG_DrawForceSelect, which the MD HUDs (g_SerenityJediEngineHudMode 2 / 3, 3 the default) never draw:
+	// the old selection never came back, and the plain Use Force key did the bound power from then on
+	CG_ForceBind_Frame();
+
 	// let the client system know what our weapon and zoom settings are
 	if (cg.snap && cg.snap->ps.saberLockTime > cg.time)
 	{
