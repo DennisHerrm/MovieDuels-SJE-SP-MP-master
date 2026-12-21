@@ -8671,6 +8671,8 @@ static qboolean G_EmplacedChairBolt(gentity_t* gun, const int bolt, vec3_t origi
 	return qtrue;
 }
 
+extern void ChangeWeapon(const gentity_t* ent, int new_weapon);
+
 // he gets off: back where he got on (or a free spot around the chair), his own weapon back
 static void G_EmplacedChairDetach(gentity_t* gun)
 {
@@ -8730,6 +8732,10 @@ static void G_EmplacedChairDetach(gentity_t* gun)
 		user->client->ps.weapon = gun->s.weapon;
 		gun->s.weapon = old_weap;
 	}
+	if (user->NPC && user->inuse && user->health > 0)
+	{
+		ChangeWeapon(user, user->client->ps.weapon); // (an NPC: his AI back on his own weapon)
+	}
 	user->r.ownerNum = ENTITYNUM_NONE;
 	user->client->ps.emplacedTime = level.time + 1000;
 	user->client->ps.emplacedIndex = 0;
@@ -8771,9 +8777,13 @@ void G_EmplacedChairThink(gentity_t* ent)
 static void G_EmplacedChairUse(gentity_t* self, gentity_t* activator)
 {
 	vec3_t v_len = { 0 };
+	// (2026-12-21) an NPC gets in too, as in SP g_emplaced.cpp: a script's "use" puts him in the seat from wherever he
+	// stands (ns_starpad's Reelo: his spawnscript uses the gun next to him, then he fires it at Lando from a cutscene).
+	// Only players had been let in, so he stayed on foot beside it.
+	const qboolean npc = activator && activator->s.number >= MAX_CLIENTS && activator->NPC ? qtrue : qfalse;
 
-	if (self->health <= 0 || self->activator || !activator || !activator->client || activator->s.number >= MAX_CLIENTS
-		|| activator->health <= 0)
+	if (self->health <= 0 || self->activator || !activator || !activator->client
+		|| (activator->s.number >= MAX_CLIENTS && !npc) || activator->health <= 0)
 	{
 		return;
 	}
@@ -8784,7 +8794,7 @@ static void G_EmplacedChairUse(gentity_t* self, gentity_t* activator)
 		return;
 	}
 	VectorSubtract(self->r.currentOrigin, activator->client->ps.origin, v_len);
-	if (VectorLength(v_len) > 96.0f)
+	if (!npc && VectorLength(v_len) > 96.0f)
 	{
 		return;
 	}
@@ -8795,6 +8805,10 @@ static void G_EmplacedChairUse(gentity_t* self, gentity_t* activator)
 		activator->client->ps.weapon = WP_EMPLACED_GUN;
 		activator->client->ps.weaponstate = WEAPON_READY;
 		BG_GiveWeapon(activator->client->ps.stats, WP_EMPLACED_GUN);
+		if (npc)
+		{
+			ChangeWeapon(activator, WP_EMPLACED_GUN); // (his AI's weapon too: burst, ammo, the weapon his moves carry)
+		}
 		self->s.weapon = old_weapon; // the gun keeps the weapon he had
 	}
 	activator->client->ps.emplacedIndex = self->s.number;
