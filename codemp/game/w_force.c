@@ -4477,10 +4477,9 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 
 				if (dmg && !saber_lightning_blocked && !hand_lightning_blocked)
 				{
-					if (traceEnt->s.weapon != WP_EMPLACED_GUN && class_is_gunner(traceEnt))
-					{
-						g_disintegratingHit = traceEnt->s.number; // (a mission doesn't put him down: below he is gone)
-					}
+					// (2026-12-21, as SP: a gunner killed by lightning dies as anyone - he is no longer disintegrated
+					// and freed at once, and no force/Lightningkill.efx is left where he stood: its glowing ashes lived
+					// 48 - 52 s. SP's lightning disintegrates nobody)
 					if (traceEnt->s.weapon == WP_SABER)
 					{
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_LIGHNING_KNOCKBACK,
@@ -4491,7 +4490,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_NO_KNOCKBACK,
 							MOD_FORCE_LIGHTNING);
 					}
-					g_disintegratingHit = ENTITYNUM_NONE;
 
 					if (traceEnt->s.weapon != WP_EMPLACED_GUN)
 					{
@@ -4509,18 +4507,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 								gentity_t* tent = G_TempEntity(traceEnt->r.currentOrigin, EV_STUNNED);
 								tent->s.owner = traceEnt->s.number;
 							}
-						}
-
-						if (traceEnt->client->ps.stats[STAT_HEALTH] <= 0 && class_is_gunner(traceEnt))
-						{
-							VectorClear(traceEnt->client->ps.lastHitLoc);
-							VectorClear(traceEnt->client->ps.velocity);
-
-							traceEnt->client->ps.eFlags |= EF_DISINTEGRATION;
-							traceEnt->r.contents = 0;
-
-							traceEnt->think = G_FreeEntity;
-							traceEnt->nextthink = level.time;
 						}
 
 						if ((PM_RunningAnim(traceEnt->client->ps.legsAnim) ||
@@ -4559,17 +4545,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 								{
 									G_SetAnim(traceEnt, &traceEnt->client->pers.cmd, SETANIM_TORSO,
 										BOTH_FACEPROTECT, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-								}
-							}
-							else
-							{
-								if (traceEnt->client->ps.stats[STAT_HEALTH] < 2 &&
-									class_is_gunner(traceEnt))
-								{
-									vec3_t defaultDir = { 0 };
-									VectorSet(defaultDir, 0, 0, 1);
-									G_PlayEffectID(G_EffectIndex("force/Lightningkill.efx"),
-										traceEnt->r.currentOrigin, defaultDir);
 								}
 							}
 						}
