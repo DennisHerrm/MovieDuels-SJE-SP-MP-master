@@ -1883,6 +1883,7 @@ qboolean G_MissionCriticalNPC(const gentity_t* ent); // an NPC a mission fails w
 qboolean G_OutcastKyleType(const char* type); // NPC_stats.c: Kyle as the player's stand-in on a Jedi Outcast map
 extern int g_disintegratingHit;	// set around a G_Damage that disintegrates this entity if it kills him
 qboolean G_MissionIsDowned(int clientNum);
+qboolean G_MissionUseIsRevive(const gentity_t* player); // g_target.c: his USE is for reviving (someone down near)
 qboolean G_PlayerAimsAt(int entNum); // g_utils.c: a player's crosshair is on it (SP's g_crosshairEntNum)
 void G_MissionClearDown(int clientNum);
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd);

@@ -2863,6 +2863,7 @@ typedef struct
 } missionDown_t;
 
 static missionDown_t missionDown[MAX_GENTITIES]; // players, and mission NPCs (2026-12-17: G_MissionCriticalNPC)
+static qboolean missionReviveUseHeld[MAX_CLIENTS]; // (2026-12-21) he revived someone and still holds USE (G_MissionUseIsRevive)
 extern void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int setAnimFlags, int blendTime);
 static int missionDownLevel = -1;
 static vmCvar_t g_missionRevive;
@@ -2892,6 +2893,7 @@ static void G_MissionDownInit(void)
 	{
 		missionDownLevel = level.startTime;
 		memset(missionDown, 0, sizeof missionDown);
+		memset(missionReviveUseHeld, 0, sizeof missionReviveUseHeld);
 	}
 }
 
@@ -2903,6 +2905,35 @@ qboolean G_MissionIsDowned(const int clientNum)
 	}
 	G_MissionDownInit();
 	return missionDown[clientNum].downTime ? qtrue : qfalse;
+}
+
+// (2026-12-21) this player's USE is for reviving: someone down (a player or a mission NPC) is within his reviving
+// reach, or he has just revived someone and still holds the key. The talk menu (g_pazaak.c Shop_CanTalk) took USE
+// then - "buy / pazaak" came up over and over while he held it next to a downed prisoner.
+qboolean G_MissionUseIsRevive(const gentity_t* player)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !player || !player->client)
+	{
+		return qfalse;
+	}
+	G_MissionDownInit();
+	if (player->s.number < MAX_CLIENTS && missionReviveUseHeld[player->s.number])
+	{
+		return qtrue;
+	}
+	for (int i = 0; i < level.num_entities && i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* other = &g_entities[i];
+		if (i == player->s.number || !missionDown[i].downTime || !other->inuse || !other->client)
+		{
+			continue;
+		}
+		if (Distance(player->client->ps.origin, other->client->ps.origin) < MISSION_DOWN_RANGE)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
 }
 
 // ClientSpawn: a (re)spawned player is up
@@ -3563,6 +3594,10 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	}
 	G_MissionRememberSafeGround(ent);
 	int target = -1;
+	if (!(ucmd->buttons & BUTTON_USE) && ent->s.number < MAX_CLIENTS)
+	{
+		missionReviveUseHeld[ent->s.number] = qfalse; // (he let go after a revive: USE talks again, G_MissionUseIsRevive)
+	}
 	if (ucmd->buttons & BUTTON_USE)
 	{
 		float best = MISSION_DOWN_RANGE;
@@ -3657,6 +3692,10 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		}
 		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_GREEN " revived %s" S_COLOR_GREEN ".\n%s\"",
 			ent->client->pers.netname, G_MissionDownName(downed), count));
+		if (ent->s.number < MAX_CLIENTS)
+		{
+			missionReviveUseHeld[ent->s.number] = qtrue; // (no talk menu until he lets go of USE)
+		}
 		return;
 	}
 	// (the bar runs down on both screens: G_MissionReviveBar.) Kneeling at him and working on him (2026-12-12, Jace):
