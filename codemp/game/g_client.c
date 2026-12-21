@@ -3898,6 +3898,7 @@ extern qboolean Bot_Is_Saber_ClassNum(int botclass);
 // respawns with the new setup (force powers and sabers are applied at spawn), as in SerenityJediEngine MP.
 static char s_lastForcePowers[MAX_CLIENTS][FORCEPOWERS_MAX_LEN + 1];
 static char s_lastSabers[MAX_CLIENTS][MAX_QPATH * 2 + 2];
+extern void WP_PlayerSaberNames(const char* saber1, const char* saber2, char* names, int size);
 
 // the last wrong admin password each client had in his userinfo (counted once, 2026-11-18)
 static char adminUserinfoTried[MAX_CLIENTS][64];
@@ -4128,7 +4129,12 @@ qboolean client_userinfo_changed(const int clientNum)
 	{
 		char sabers[MAX_QPATH * 2 + 2] = { 0 };
 
-		Com_sprintf(sabers, sizeof sabers, "%s|%s", Info_ValueForKey(userinfo, "saber1"), Info_ValueForKey(userinfo, "saber2"));
+		// The sabers he gets, not the names his client sends (2026-12-21). ClientSpawn writes what he got into the server's
+		// copy: after a map_restart his client's own names came in again with the next change of anything in the userinfo
+		// (the camera, cg_camView), counted as another saber and killed him.
+		char saber1[MAX_QPATH] = { 0 };
+		Q_strncpyz(saber1, Info_ValueForKey(userinfo, "saber1"), sizeof saber1);
+		WP_PlayerSaberNames(saber1, Info_ValueForKey(userinfo, "saber2"), sabers, sizeof sabers);
 
 		const qboolean forceChanged = s_lastForcePowers[clientNum][0] && forcePowers[0] &&
 			Q_stricmp(forcePowers, s_lastForcePowers[clientNum]) ? qtrue : qfalse;
