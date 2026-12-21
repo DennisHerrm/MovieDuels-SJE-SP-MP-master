@@ -13076,6 +13076,7 @@ g_missionGather 0: never.
 #define MISSION_GATHER_DIST 768.0f
 #define MISSION_GATHER_MOVE 128.0f
 static int mission_gather_time;
+static int mission_scene_end; // when the last cutscene's camera went off (G_MissionSceneUnsettled)
 
 static gentity_t* G_MissionLead(void)
 {
@@ -13540,6 +13541,7 @@ next checkpoint or the next such move. Not from a vehicle, a gun or a lift, and 
 -------------------------
 */
 extern qboolean CheckforGoodSpawnPoint(vec3_t location, qboolean playersolidcheck);
+extern void G_MissionStateSpotMoved(const vec3_t spot, float yaw); // g_missionstate.c
 static int mission_respawn_until; // looked for until then (he may still fall the last bit to the floor)
 
 static void G_MissionRespawnThink(void)
@@ -13591,8 +13593,36 @@ static void G_MissionRespawnThink(void)
 	}
 	VectorCopy(lead->client->ps.origin, spot->s.origin);
 	VectorSet(spot->s.angles, 0.0f, lead->client->ps.viewangles[YAW], 0.0f);
+	G_MissionStateSpotMoved(spot->s.origin, spot->s.angles[YAW]); // (a checkpoint still waiting: there as well)
 	Com_Printf("Missions: who comes back starts from %.0f %.0f %.0f now\n", spot->s.origin[0], spot->s.origin[1],
 		spot->s.origin[2]);
+}
+
+/*
+-------------------------
+Missions: a checkpoint in a cutscene or at its end waits until the scene is over (2026-12-21)
+
+Many MD scripts use their target_autosave on the last lines of a cutscene: the camera goes off, the checkpoint is
+reached, and only then do they move the players to the next stage and wake the next opponent (md_dotf cin3: Maul half a
+second later; md_fas cutscene5 even saves in the middle of it). SP's save holds the running scripts too, the state of a
+mission's checkpoint does not: going back to it put the players where they had stood before the scene, with an opponent
+who stayed in BS_CINEMATIC. So its state is taken once the scene is over, its script has put the players on their
+places, and SCENE_SETTLE_TIME has passed for what it still does with its actors (g_missionstate.c G_MissionStateThink).
+-------------------------
+*/
+#define SCENE_SETTLE_TIME 1000
+qboolean G_MissionSceneUnsettled(void)
+{
+	if (G_MissionInCutscene() || in_camera || camera_skipped || G_MissionSkipRunning())
+	{
+		return qtrue;
+	}
+	if (mission_gather_time || mission_respawn_until)
+	{
+		return qtrue; // (a script has just moved the lead: his new place is not known yet)
+	}
+	return mission_scene_end && level.time >= mission_scene_end && level.time - mission_scene_end < SCENE_SETTLE_TIME
+		? qtrue : qfalse;
 }
 
 // run from ClientThink: brings the others to the lead when one is due
@@ -13647,6 +13677,7 @@ void G_MissionGatherThink(void)
 //camera disable
 void ICam_Disable(void)
 {
+	mission_scene_end = level.time;
 	mission_script_camera_level = -1;
 	mission_shot_have = 0;
 	camera_skipped = qfalse;
