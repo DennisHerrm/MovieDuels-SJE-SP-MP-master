@@ -5721,7 +5721,8 @@ void G_ApplyKnockback(gentity_t* targ, vec3_t new_dir, float knockback)
 	if (g_gravity.value > 0.0f)
 	{
 		VectorScale(new_dir, g_knockback.value * knockback / mass * 0.8f, kvel);
-		kvel[2] = new_dir[2] * g_knockback.value * knockback / mass * 1.5f;
+		// as SP (2026-12-21), it was mass * 1.5 the other way round and without the little hop
+		kvel[2] = new_dir[2] * (g_knockback.value * knockback) / (mass * 1.5f) + 20.0f;
 	}
 	else
 	{
@@ -10370,22 +10371,27 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		knockback *= 3.5;
 	}
 
-	// (2026-12-21) a shot marked DAMAGE_DEATH_KNOCKBACK (every bolt) does not push somebody who is in a kata, as in SP, where
-	// it never pushes the living. The push lifted him off the ground: his legs went into the jump and then stood still while
-	// the arms went on with the kata, and he could not move until it was over. G_Missile_Impact does not hand the flags of
-	// the missile on, so ask the missile too; its blast (DAMAGE_RADIUS) still pushes, as in SP.
-	qboolean kata_stands = qfalse;
+	// (2026-12-21) a shot marked DAMAGE_DEATH_KNOCKBACK does not push the living, as in SP: it pushes whoever it kills, below.
+	// Every bolt shoved its target about and lifted it off the ground; in a kata the legs went into the jump and then stood
+	// still while the arms went on with it, and he could not move until it was over. G_Missile_Impact does not hand the flags
+	// of the missile on, so ask the missile too. Its blast (DAMAGE_RADIUS) still pushes, as in SP, and so does the hit of a
+	// missile that explodes (rocket, concussion), but not out of a kata.
+	qboolean no_push = qfalse;
 
-	if (targ->client && targ->health > 0
-		&& (dflags & DAMAGE_DEATH_KNOCKBACK
-			|| !(dflags & DAMAGE_RADIUS) && inflictor && !inflictor->client && inflictor->dflags & DAMAGE_DEATH_KNOCKBACK))
+	if (targ->client && targ->health > 0)
 	{
-		kata_stands = PM_SaberInKata(targ->client->ps.saberMove)
-			|| PM_InKataAnim(targ->client->ps.torsoAnim)
-			|| PM_InKataAnim(targ->client->ps.legsAnim) ? qtrue : qfalse;
+		const qboolean missile = !(dflags & DAMAGE_RADIUS) && inflictor && !inflictor->client ? qtrue : qfalse;
+
+		if (dflags & DAMAGE_DEATH_KNOCKBACK || missile && inflictor->dflags & DAMAGE_DEATH_KNOCKBACK)
+		{
+			no_push = !(missile && inflictor->splashDamage > 0)
+				|| PM_SaberInKata(targ->client->ps.saberMove)
+				|| PM_InKataAnim(targ->client->ps.torsoAnim)
+				|| PM_InKataAnim(targ->client->ps.legsAnim) ? qtrue : qfalse;
+		}
 	}
 
-	if (knockback && targ->client && !kata_stands)
+	if (knockback && targ->client && !no_push)
 	{
 		vec3_t kvel = { 0 };
 		float mass = 0.0f;
@@ -10483,6 +10489,13 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		targ->client->ps.otherKiller = attacker->s.number;
 		targ->client->ps.otherKillerTime = level.time + 25000;
 		targ->client->ps.otherKillerDebounceTime = level.time + 25000;
+	}
+	else if (knockback && targ->client && attacker && attacker->client && attacker != targ)
+	{
+		// not pushed, but shot: a fall in the next seconds is still his
+		targ->client->ps.otherKiller = attacker->s.number;
+		targ->client->ps.otherKillerTime = level.time + 5000;
+		targ->client->ps.otherKillerDebounceTime = level.time + 100;
 	}
 
 	if ((g_jediVmerc.integer || level.gametype == GT_SIEGE)
@@ -11466,26 +11479,12 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 
 		if (targ->health <= 0)
 		{
-			if (knockback && dflags & DAMAGE_DEATH_KNOCKBACK)
+			if (knockback && (no_push || !targ->client && dflags & DAMAGE_DEATH_KNOCKBACK))
 			{
-				//only do knockback on death
-				if (mod == MOD_BLASTER)
+				//only do knockback on death (the factor as SP, 2026-12-21)
+				if (mod == MOD_FLECHETTE || mod == MOD_BOWCASTER || mod == MOD_CONC || mod == MOD_CONC_ALT)
 				{
 					//special case because this is shotgun-ish damage, we need to multiply the knockback
-					knockback *= 8;
-				}
-				else if (mod == MOD_FLECHETTE || mod == MOD_BOWCASTER)
-				{
-					//special case because this is shotgun-ish damage, we need to multiply the knockback
-					knockback *= 12;
-				}
-				else if (mod == MOD_CONC || mod == MOD_CONC_ALT)
-				{
-					//special case because this is shotgun-ish damage, we need to multiply the knockback
-					knockback *= 16;
-				}
-				else
-				{
 					knockback *= 4;
 				}
 				G_ApplyKnockback(targ, new_dir, knockback);
