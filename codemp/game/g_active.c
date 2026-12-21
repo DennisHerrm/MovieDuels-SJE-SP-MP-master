@@ -3784,6 +3784,12 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 				{
 				case SS_FAST:
 				case SS_TAVION:
+					if (flags.isCountDooku)
+					{
+						// (2026-12-21) Count Dooku taunts in the fast and the Tavion style as in the strong one (as SP)
+						G_TauntAnim(ent, SETANIM_TORSO, G_TauntEngageAnim(&flags));
+						break;
+					}
 					G_TauntSaberOff(ent);
 					G_TauntAnim(ent, SETANIM_TORSO, BOTH_GESTURE1);
 					break;
