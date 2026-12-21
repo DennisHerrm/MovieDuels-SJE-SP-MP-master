@@ -774,8 +774,8 @@ static qboolean pas_find_enemies(gentity_t* self)
 		if (target->client)
 		{
 			if (target->NPC &&
-				target->client->playerTeam == NPCTEAM_PLAYER &&
-				target->client->enemyTeam == NPCTEAM_ENEMY)
+				(int)target->client->playerTeam == G_MissionSideTeam() && // (NPCTEAM_PLAYER outside the missions)
+				(int)target->client->enemyTeam == G_MissionSideEnemy())
 			{
 				continue;
 			}
@@ -1225,7 +1225,7 @@ static void turret_free(gentity_t* self)
 
 static int MapSentry_NPCTeam(const gentity_t* ent)
 {
-	return ent->NPC ? (int)ent->client->playerTeam : NPCTEAM_PLAYER;
+	return ent->NPC ? (int)ent->client->playerTeam : G_MissionSideTeam();
 }
 
 static void MapSentry_AimPoint(const gentity_t* target, vec3_t org, const float drop)

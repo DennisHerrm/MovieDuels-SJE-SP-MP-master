@@ -404,6 +404,21 @@ static gentity_t* SelectRandomDeathmatchSpawnPoint()
 		count++;
 	}
 
+	// (2026-12-21) starts that set something off go before those that do not: md_ga_sith has a left over one, its target is
+	// nowhere on the map. Who got that one (one time in four) stood on the map without its opening
+	int fires = 0;
+	for (int i = 0; i < count; i++)
+	{
+		if (spots[i]->target && spots[i]->target[0] && G_Find(nullptr, FOFS(targetname), spots[i]->target))
+		{
+			spots[fires++] = spots[i];
+		}
+	}
+	if (fires)
+	{
+		count = fires;
+	}
+
 	if (!count)
 	{
 		// no spots that won't telefrag

@@ -3869,6 +3869,40 @@ int NPC_ForceLevelsOf(const char* npc_name, int levels[NUM_FORCE_POWERS])
 	return count;
 }
 
+// The side of an NPC type: its definition's playerTeam and enemyTeam, each left as it is if there is no such line.
+// Missions: the players are on the side of the character a script makes them (g_ICARUScb.c SET_PLAYERMODEL, 2026-12-21).
+void NPC_TeamsOf(const char* npc_name, int* team, int* enemy)
+{
+	const char* p = npc_name && npc_name[0] ? NPC_ParmsFor(npc_name) : NULL;
+
+	COM_BeginParseSession("NPC_TeamsOf");
+	if (!p || BG_ParseLiteral(&p, "{"))
+	{
+		return;
+	}
+	while (1)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+		const char* value = NULL;
+
+		if (!token[0] || !Q_stricmp(token, "}"))
+		{
+			break;
+		}
+		int* which = !Q_stricmp(token, "playerTeam") ? team : !Q_stricmp(token, "enemyTeam") ? enemy : NULL;
+		if (!which || COM_ParseString(&p, &value))
+		{
+			SkipRestOfLine(&p); // another key and its value(s)
+			continue;
+		}
+		const int named = G_NPCTeamForName(value);
+		if (named >= 0)
+		{
+			*which = named;
+		}
+	}
+}
+
 // an NPC type NPCParms doesn't have, looked for in SP's NPC folders and added to NPCParms; qtrue: it's there now
 qboolean NPC_AddMissingParms(const char* npc_name)
 {

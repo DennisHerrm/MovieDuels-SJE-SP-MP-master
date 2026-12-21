@@ -4413,6 +4413,9 @@ static void Q3_SetAnimHoldTime(const int entID, const int int_data, const qboole
 
 static void Q3_SetRenderCullRadius(int entID, float float_data);
 
+extern void G_MissionSetSide(int team, int enemy); // (below: the side the mission's players are on)
+extern void NPC_TeamsOf(const char* npc_name, int* team, int* enemy); // NPC_stats.c
+
 static void Q3_SetPlayerTeam(const int entID, const char* data)
 {
 	const gentity_t* ent = &g_entities[entID];
@@ -4428,6 +4431,11 @@ static void Q3_SetPlayerTeam(const int entID, const char* data)
 	if (team < 0)
 	{
 		G_DebugPrint(WL_WARNING, "Q3_SetPlayerTeam: unknown team '%s'\n", data);
+		return;
+	}
+	if (level.gametype == GT_SINGLE_PLAYER && entID < MAX_CLIENTS)
+	{
+		G_MissionSetSide(team, -1); // (the story's player: all of them, also after a respawn, 2026-12-21)
 		return;
 	}
 	ent->client->playerTeam = team;
@@ -4449,6 +4457,11 @@ static void Q3_SetEnemyTeam(const int entID, const char* data)
 	if (team < 0)
 	{
 		G_DebugPrint(WL_WARNING, "Q3_SetEnemyTeam: unknown team '%s'\n", data);
+		return;
+	}
+	if (level.gametype == GT_SINGLE_PLAYER && entID < MAX_CLIENTS)
+	{
+		G_MissionSetSide(-1, team);
 		return;
 	}
 	ent->client->enemyTeam = team;
@@ -9379,23 +9392,89 @@ void G_MissionLightSideCarry(const char* nextMap)
 	trap->Cvar_Set(MISSION_LIGHTSIDE_CVAR, nextMap && nextMap[0] ? va("%s %i", nextMap, G_MissionLightSide()) : "");
 }
 
-// a dark side player is nobody's friend (called when he comes into the world, g_client.c ClientSpawn, and at the
-// moment of the choice); he is told, for his crosshair and his radar ("mdark", cgame)
-void G_MissionDarkSidePlayer(gentity_t* ent)
+/*
+-------------------------
+Missions: the side the story's player stands on (2026-12-21)
+
+In SP the player is on TEAM_PLAYER against TEAM_ENEMY until a script of the map makes him somebody else: with the
+character of SET_PLAYERMODEL he gets that character's playerTeam / enemyTeam (NPC_ParseParms; Maul, Anakin in the
+temple, Boba Fett are TEAM_ENEMY), and SET_PLAYER_TEAM / SET_ENEMY_TEAM set them outright. So on the dark side maps the
+clones and droids are his friends and the Jedi his enemies.
+
+In MP the players keep their own model, and the side went with it: on md_dotf_sith the two Jedi stood there, never
+fought and could not be beaten. Where a script set the teams it did so for the one player it found, and only until he
+died: ClientSpawn puts everybody on the player team again, so his own troops went for him, the Jedi took him for a
+friend, and a second player never was on the story's side.
+
+So the side is the map start's, not one player's: what a script sets on a player counts for all of them, for whoever
+comes in later and after every respawn (G_MissionPlayerSide). The checkpoint's save keeps it (g_target.c, a line
+"side <team> <enemy team>"): a start that goes back to it does not run the map's first cutscene again.
+-------------------------
+*/
+static int mission_side_level = -1, mission_side_team, mission_side_enemy;
+
+static void G_MissionSideInit(void)
+{
+	if (mission_side_level != level.startTime)
+	{
+		mission_side_level = level.startTime;
+		mission_side_team = NPCTEAM_PLAYER;
+		mission_side_enemy = NPCTEAM_ENEMY;
+	}
+}
+
+// the NPC team the players of this mission are on, and the one they fight
+int G_MissionSideTeam(void)
+{
+	G_MissionSideInit();
+	return mission_side_team;
+}
+
+int G_MissionSideEnemy(void)
+{
+	G_MissionSideInit();
+	return mission_side_enemy;
+}
+
+// a player gets the story's side; a dark side player (above) is nobody's friend. Called when he comes into the world
+// (g_client.c ClientSpawn) and when either changes; he is told, for his crosshair and his radar ("mdark", cgame)
+void G_MissionPlayerSide(gentity_t* ent)
 {
 	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->s.number >= MAX_CLIENTS)
 	{
 		return;
 	}
 	const qboolean dark = G_MissionDarkSide();
-	if (dark)
-	{
-		ent->client->playerTeam = NPCTEAM_FREE;
-		ent->client->enemyTeam = NPCTEAM_FREE;
-	}
+	ent->client->playerTeam = dark ? NPCTEAM_FREE : (npcteam_t)G_MissionSideTeam();
+	ent->client->enemyTeam = dark ? NPCTEAM_FREE : (npcteam_t)G_MissionSideEnemy();
+	ent->s.teamowner = G_MissionSideTeam();
 	if (ent->client->pers.connected == CON_CONNECTED && !(ent->r.svFlags & SVF_BOT))
 	{
-		trap->SendServerCommand(ent->s.number, va("mdark %i", dark));
+		trap->SendServerCommand(ent->s.number, va("mdark %i %i", dark, G_MissionSideTeam()));
+	}
+}
+
+// the story's side changes, for every player (team / enemy < 0: that one stays)
+void G_MissionSetSide(const int team, const int enemy)
+{
+	G_MissionSideInit();
+	if (level.gametype != GT_SINGLE_PLAYER || (team < 0 || team == mission_side_team)
+		&& (enemy < 0 || enemy == mission_side_enemy))
+	{
+		return;
+	}
+	mission_side_team = team < 0 ? mission_side_team : team;
+	mission_side_enemy = enemy < 0 ? mission_side_enemy : enemy;
+	if (trap->Cvar_VariableIntegerValue("developer"))
+	{
+		Com_Printf("Missions: the players are on team %i against team %i now\n", mission_side_team, mission_side_enemy);
+	}
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		if (g_entities[i].inuse && g_entities[i].client && g_entities[i].client->pers.connected == CON_CONNECTED)
+		{
+			G_MissionPlayerSide(&g_entities[i]);
+		}
 	}
 }
 
@@ -9421,7 +9500,7 @@ static qboolean G_MissionLightSideObjective(const char* name, const int status)
 		{
 			if (g_entities[i].inuse && g_entities[i].client && g_entities[i].client->pers.connected == CON_CONNECTED)
 			{
-				G_MissionDarkSidePlayer(&g_entities[i]);
+				G_MissionPlayerSide(&g_entities[i]);
 			}
 		}
 	}
@@ -10013,10 +10092,17 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 			return qtrue;
 		}
 		// the players' model (the JKO player_setup / start scripts): mission players keep their own model, and MP
-		// can't change an NPC's
+		// can't change an NPC's. The character's side is theirs, as in SP (2026-12-21, G_MissionPlayerSide)
 		if (!Q_stricmp(type_name, "SET_PLAYERMODEL"))
 		{
-			if (ent->s.number >= MAX_CLIENTS)
+			if (ent->s.number < MAX_CLIENTS)
+			{
+				int side = -1, sideEnemy = -1;
+
+				NPC_TeamsOf(data, &side, &sideEnemy);
+				G_MissionSetSide(side, sideEnemy);
+			}
+			else
 			{
 				G_DebugPrint(WL_WARNING, "Q3_Set: SET_PLAYERMODEL can't change an NPC's model in MP (%s)\n",
 					ent->targetname ? ent->targetname : "");

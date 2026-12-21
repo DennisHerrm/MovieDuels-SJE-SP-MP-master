@@ -5629,7 +5629,7 @@ extern gentity_t* G_MissionSpawnPoint(const gentity_t * ent, vec3_t origin, vec3
 extern void G_MissionSpreadSpawn(const gentity_t * ent, const gentity_t * spot, vec3_t origin);
 extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
 extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
-extern void G_MissionDarkSidePlayer(gentity_t * ent);
+extern void G_MissionPlayerSide(gentity_t* ent);
 extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
 extern void G_MissionApplyLoadout(gentity_t * ent);
 extern qboolean G_MissionLateStart(const gentity_t * ent);
@@ -8597,8 +8597,9 @@ spawn_done:
 		client->enemyTeam = NPCTEAM_ENEMY;
 	}
 	{
-		// (Missions: on the dark side he is nobody's friend, as SP G_CheckPlayerDarkSide: g_ICARUScb.c)
-		G_MissionDarkSidePlayer(ent);
+		// (Missions: the side the map's scripts put the players on, 2026-12-21; on the dark side he is nobody's friend, as
+		// SP G_CheckPlayerDarkSide: g_ICARUScb.c)
+		G_MissionPlayerSide(ent);
 	}
 
 	if (level.gametype == GT_SINGLE_PLAYER)

@@ -5695,7 +5695,7 @@ static void WP_AddAsMindtricked(forcedata_t* fd, const int entNum)
 extern qboolean G_IsMission(void);
 
 // the NPC team a mind trick reads its user as (2026-11-19): an NPC's own; in a mission a player is SP's player
-// (NPCTEAM_PLAYER): his session team is free (0), so every NPC, his allies too, counted as an enemy and a charmed one
+// (NPCTEAM_PLAYER, or the side the map's scripts put him on: G_MissionSideTeam): his session team is free (0), so every NPC, his allies too, counted as an enemy and a charmed one
 // turned neutral; in the team modes red stands for the Imperials (NPCTEAM_ENEMY) and blue for the Rebels
 // (NPCTEAM_PLAYER), as the level 3 turn below has them; in the other modes free, as before
 static int WP_MindTrickUserTeam(const gentity_t* self)
@@ -5706,7 +5706,7 @@ static int WP_MindTrickUserTeam(const gentity_t* self)
 	}
 	if (G_IsMission())
 	{
-		return NPCTEAM_PLAYER;
+		return G_MissionSideTeam();
 	}
 	return self->client->sess.sessionTeam;
 }
@@ -5830,8 +5830,8 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 							if (G_IsMission())
 							{
 								//a mission's player: on his side, as SP (2026-11-19)
-								newPlayerTeam = NPCTEAM_PLAYER;
-								newEnemyTeam = NPCTEAM_ENEMY;
+								newPlayerTeam = G_MissionSideTeam();
+								newEnemyTeam = G_MissionSideEnemy();
 							}
 							else if (self->client->sess.sessionTeam == TEAM_BLUE)
 							{
@@ -9547,8 +9547,8 @@ static void SJE_ProjectionSide(gentity_t* copy)
 {
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
-		copy->client->playerTeam = copy->s.teamowner = NPCTEAM_PLAYER;
-		copy->client->enemyTeam = NPCTEAM_ENEMY;
+		copy->client->playerTeam = copy->s.teamowner = G_MissionSideTeam();
+		copy->client->enemyTeam = G_MissionSideEnemy();
 	}
 	else
 	{
@@ -9607,7 +9607,7 @@ static qboolean SJE_ProjectionThink(gentity_t* copy)
 	if (copy->enemy && copy->enemy->client && (copy->enemy == caster
 		|| level.gametype >= GT_TEAM && copy->enemy->s.number < MAX_CLIENTS && OnSameTeam(caster, copy->enemy)
 		|| level.gametype == GT_SINGLE_PLAYER && (copy->enemy->s.number < MAX_CLIENTS
-			|| copy->enemy->client->playerTeam == NPCTEAM_PLAYER)))
+			|| (int)copy->enemy->client->playerTeam == G_MissionSideTeam())))
 	{
 		G_ClearEnemy(copy);
 	}
@@ -10157,15 +10157,15 @@ static void SJE_MindPower(gentity_t* self, const forcePowers_t fp)
 			return;
 		}
 		if (fp == FP_INSANITY && lvl == FORCE_LEVEL_3 && !target->NPC->charmedTime
-			&& target->client->playerTeam != NPCTEAM_PLAYER)
+			&& (int)target->client->playerTeam != G_MissionSideTeam())
 		{
 			// dark charm: fights on the caster's side for a while (as mind trick's charm; G_CheckCharmed reverts it)
 			target->genericValue1 = target->client->playerTeam;
 			target->genericValue2 = target->client->enemyTeam;
 			target->genericValue3 = target->s.teamowner;
-			target->client->playerTeam = NPCTEAM_PLAYER;
-			target->client->enemyTeam = NPCTEAM_ENEMY;
-			target->s.teamowner = NPCTEAM_PLAYER;
+			target->client->playerTeam = G_MissionSideTeam(); // (NPCTEAM_PLAYER outside the missions)
+			target->client->enemyTeam = G_MissionSideEnemy();
+			target->s.teamowner = G_MissionSideTeam();
 			target->NPC->charmedTime = level.time + sjeMindTime[lvl];
 			G_ClearEnemy(target);
 			return;

@@ -10019,6 +10019,12 @@ static qboolean CG_TeamColorForEnt(const centity_t* cent, vec4_t colour)
 		{
 			c = COLOR_RED; // (as SP's crosshair: "evil player: everyone is red")
 		}
+		else if (CG_MissionSide() != NPCTEAM_PLAYER && (cent->currentState.teamowner == NPCTEAM_PLAYER
+			|| cent->currentState.teamowner == NPCTEAM_ENEMY))
+		{
+			// a mission played as a Sith: the other way round (2026-12-21)
+			c = cent->currentState.teamowner == CG_MissionSide() ? COLOR_GREEN : COLOR_RED;
+		}
 		else switch (cent->currentState.teamowner)
 		{
 		case NPCTEAM_PLAYER:
@@ -12403,7 +12409,7 @@ static qboolean CG_TargetLockNPCEnemy(const centity_t* cent)
 {
 	const int me = cg.snap->ps.clientNum;
 	const int team = cent->currentState.teamowner;
-	const int pl_team = cgs.gametype == GT_SIEGE ? cg.predictedPlayerState.persistant[PERS_TEAM] : NPCTEAM_PLAYER;
+	const int pl_team = cgs.gametype == GT_SIEGE ? cg.predictedPlayerState.persistant[PERS_TEAM] : CG_MissionSide();
 
 	if (cent->currentState.eType != ET_NPC || cent->currentState.owner == me)
 	{
@@ -13759,7 +13765,7 @@ static void CG_DrawCrosshair(vec3_t world_point, const int ch_ent_valid)
 					}
 					else
 					{
-						pl_team = NPCTEAM_PLAYER;
+						pl_team = CG_MissionSide();
 					}
 
 					if (crossEnt->currentState.powerups & 1 << PW_CLOAKED)
@@ -17649,7 +17655,8 @@ static qboolean CG_DynamicHudEnemyNear(void)
 					continue;
 				}
 			}
-			else if (es->teamowner != NPCTEAM_ENEMY && es->teamowner != NPCTEAM_SOLO)
+			else if (es->teamowner != (CG_MissionSide() == NPCTEAM_ENEMY ? NPCTEAM_PLAYER : NPCTEAM_ENEMY)
+				&& es->teamowner != NPCTEAM_SOLO)
 			{
 				continue;
 			}

@@ -1698,6 +1698,8 @@ const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ 
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)
 qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker); // g_ICARUScb.c: no hurt (2026-12-12)
+int G_MissionSideTeam(void); // g_ICARUScb.c: the NPC team a mission's players are on (NPCTEAM_PLAYER unless a script changed it, 2026-12-21)
+int G_MissionSideEnemy(void); // ... and the one they fight
 int G_NPCTeamForName(const char* name); // NPC_stats.c: a team name ("enemy", "TEAM_ENEMY", "NPCTEAM_ENEMY") to its NPCTEAM_, -1 if none (2026-11-19)
 
 void GetAnglesForDirection(const vec3_t p1, const vec3_t p2, vec3_t out);
