@@ -13174,6 +13174,36 @@ int cg_gunTargetLockEnt = ENTITYNUM_NONE;
 #define GUNLOCK_MAX_TURN	240.0f	// degrees per second
 #define GUNLOCK_DEADZONE	0.3f	// degrees
 
+// (2026-12-21) g_aimConverge (the server's), as SP (cg_draw.cpp, g_weapon.cpp WP_PlayerAimRay): the ray my gun's shot
+// goes along - from my camera through the middle of the screen, as the server rebuilds it (g_weapon.c G_PlayerAimRay).
+// The crosshair marks where it hits, so it stays in the middle. qfalse: not for this gun or view (the old ray).
+static qboolean CG_PlayerAimRay(vec3_t start, vec3_t dir)
+{
+	const playerState_t* ps = &cg.predictedPlayerState;
+	vec3_t eye = { 0 }, view_dir = { 0 };
+
+	if (!g_aimConverge.integer || !cg.snap || in_camera || cg.snap->ps.pm_flags & PMF_FOLLOW
+		|| ps->persistant[PERS_TEAM] == TEAM_SPECTATOR || ps->pm_type == PM_SPECTATOR || ps->stats[STAT_HEALTH] <= 0
+		|| !BG_PlayerAimsGun(ps->weapon) || ps->m_iVehicleNum || ps->emplacedIndex)
+	{
+		return qfalse;
+	}
+	VectorCopy(ps->origin, eye);
+	eye[2] += ps->viewheight;
+	AngleVectors(ps->viewangles, view_dir, NULL, NULL);
+	if (BG_AimRayFromCamera(eye, view_dir, cg.refdef.vieworg, cg.refdef.viewaxis[0], start, dir) == 2)
+	{
+		// that point can sit in a low ceiling or a wall beside me: then from my eyes (as the server)
+		trace_t tr;
+		CG_Trace(&tr, start, vec3_origin, vec3_origin, start, ps->clientNum, MASK_SOLID);
+		if (tr.startsolid || tr.allsolid)
+		{
+			VectorCopy(eye, start);
+		}
+	}
+	return qtrue;
+}
+
 static qboolean CG_GunLockWeapon(const int weapon)
 {
 	switch (weapon)
@@ -13372,8 +13402,13 @@ void CG_GunTargetLock(void)
 	{
 		// from the muzzle (2026-12-17, DH: the lock was off aim): the crosshair (CG_ScanForCrosshairEntity) and the
 		// shots go from the muzzle along the view angles, which sits beside the eyes
-		vec3_t from = { 0 };
-		if (!CG_CalcmuzzlePoint(cg.snap->ps.clientNum, from) || DistanceSquared(from, eye) > 64.0f * 64.0f)
+		vec3_t from = { 0 }, ray_dir = { 0 };
+		if (CG_PlayerAimRay(from, ray_dir))
+		{
+			// g_aimConverge (2026-12-21): the shot goes at what the middle of the screen is on - the camera's ray is
+			// turned onto it (from its point level with me, last frame's camera)
+		}
+		else if (!CG_CalcmuzzlePoint(cg.snap->ps.clientNum, from) || DistanceSquared(from, eye) > 64.0f * 64.0f)
 		{
 			VectorCopy(eye, from);
 		}
@@ -15033,6 +15068,12 @@ static void CG_ScanForCrosshairEntity(void)
 		{
 			// locked into an e‑web, calc muzzle from it
 			CG_CalcEWebmuzzlePoint(&cg_entities[cg.snap->ps.emplacedIndex], start, d_f, d_rt, d_up);
+		}
+		else if (CG_PlayerAimRay(start, d_f))
+		{
+			// g_aimConverge (2026-12-21): the shot goes at what the middle of the screen is on, so the crosshair marks
+			// that point (before: where a shot from the muzzle along the view angles would land, while the server aimed
+			// along the line from the eyes)
 		}
 		else
 		{

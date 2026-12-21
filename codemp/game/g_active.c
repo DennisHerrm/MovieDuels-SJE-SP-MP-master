@@ -7919,6 +7919,7 @@ static void ClientThink_real(gentity_t* ent)
 	}
 
 	G_SaberRiposteUpdate(ent); // riposte window 500 ms, riposte swing 1.5 s at most (g_saberPerfectParry, 2026-11-09)
+	G_AimCamBlendUpdate(ent); // his aiming camera blends in and out as his cgame's (g_aimConverge, 2026-12-21)
 
 	if (ent->client->solidHack)
 	{

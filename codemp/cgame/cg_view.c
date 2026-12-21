@@ -419,13 +419,8 @@ CAMERA_BLEND_MS (eased in and out) instead of switching in one frame. The camera
 is above 0: the blend already eases it, and damping on top made it trail behind and then snap into place.
 ===============
 */
-#define CAMERA_BLEND_MS			250.0f
-
-#define AIM_CAMERA_ANGLE		0.0f	// yaw inward
-#define AIM_CAMERA_PITCH		0.0f	// no pitch offset
-#define AIM_CAMERA_SHOULDER		24.0f	// right-shoulder shift of a normal-sized model (cg_aimShoulder 1, CG_AimShoulderOffset)
-#define AIM_CAMERA_VERT			4.0f	// slight upward shift
-#define AIM_CAMERA_RANGE		50.0f	// closer to the player
+// CAMERA_BLEND_MS and the aiming camera's angle, pitch, shoulder, vert and range: bg_public.h (the game rebuilds the
+// camera for the aim of a player's guns, g_aimConverge)
 #define AIM_CAMERA_FOV			60.0f	// closer FOV
 #define AIM_CAMERA_ALPHA		1.0f	// fully visible player
 
@@ -562,29 +557,8 @@ float CG_PredictedHalfWidth(void);
 // height against 40, model scale) so a big model gets a bigger shift. cg_aimShoulder 0 = the old centred camera.
 static float CG_AimShoulderOffset(const float normal)
 {
-	float scale = CG_PredictedHalfWidth() / 15.0f;
-
-	if (cg.predictedPlayerState.standheight > 0 && cg.predictedPlayerState.standheight / (float)DEFAULT_MAXS_2 > scale)
-	{
-		scale = cg.predictedPlayerState.standheight / (float)DEFAULT_MAXS_2;
-	}
-	if (cg.predictedPlayerState.iModelScale > 0 && cg.predictedPlayerState.iModelScale / 100.0f > scale)
-	{
-		scale = cg.predictedPlayerState.iModelScale / 100.0f;
-	}
-	if (scale < 0.5f)
-	{
-		scale = 0.5f;
-	}
-	else if (scale > 3.0f)
-	{
-		scale = 3.0f;
-	}
-	if (cg_aimShoulder.value <= 0.0f)
-	{
-		return normal;
-	}
-	return normal - AIM_CAMERA_SHOULDER * cg_aimShoulder.value * scale;
+	return BG_AimShoulderOffset(normal, cg_aimShoulder.value, CG_PredictedHalfWidth(),
+		cg.predictedPlayerState.standheight, cg.predictedPlayerState.iModelScale); // the game's the same (2026-12-21)
 }
 
 // (SP cg_view.cpp, DH 2026-12-02) Third person: a step up moves the box at once and the camera's target with it. In MP
@@ -4149,6 +4123,41 @@ void CG_ClearHeadBarEnts(void);
 
 extern float BG_VehicleModernTurnRate(const Vehicle_t * p_veh, float speed);
 
+// (2026-12-21) g_aimConverge: the server rebuilds my camera to aim my guns at the middle of my screen (g_weapon.c
+// G_PlayerAimRay). It gets my view with a gun in hand (third or first person: with a saber or the fists it is always
+// third, and zoomed always first, which the server knows) and my camera settings through the userinfo (cg_camView),
+// sent only when they change: the view is taken only while a gun is in my hand (the saber in between changes nothing).
+static void CG_UpdateCamView(void)
+{
+	static int gun_view = -1;
+	const playerState_t* ps = &cg.predictedPlayerState;
+	char info[128];
+
+	if (cg.demoPlayback || !cg.snap)
+	{
+		return;
+	}
+	if (BG_PlayerAimsGun(ps->weapon) && !ps->zoomMode && !ps->m_iVehicleNum && !ps->emplacedIndex
+		&& ps->stats[STAT_HEALTH] > 0 && ps->persistant[PERS_TEAM] != TEAM_SPECTATOR && ps->pm_type != PM_SPECTATOR
+		&& !(cg.snap->ps.pm_flags & PMF_FOLLOW) && !in_camera && !CG_ViewEntityNum())
+	{
+		gun_view = cg.renderingThirdPerson ? 1 : 0;
+	}
+	else if (gun_view < 0)
+	{
+		gun_view = cg_thirdPerson.integer ? 1 : 0;
+	}
+	Com_sprintf(info, sizeof info, "%i %g %g %g %g %g %g %g %i", gun_view, cg_thirdPersonRange.value,
+		cg_thirdPersonVertOffset.value, cg_thirdPersonHorzOffset.value, cg_thirdPersonAngle.value,
+		cg_thirdPersonPitchOffset.value, cg_aimCamHorzOffset.value, cg_aimShoulder.value,
+		g_AimingCinematicCamera.integer ? 1 : 0);
+	if (strcmp(info, cg_camView.string))
+	{
+		trap->Cvar_Set("cg_camView", info);
+		trap->Cvar_Update(&cg_camView);
+	}
+}
+
 void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, const qboolean demoPlayback)
 {
 	const char* cstr = NULL;
@@ -4527,6 +4536,8 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 		// through another entity's eyes (a droid he steers): his own body is drawn where it stands, as SP
 		cg.renderingThirdPerson = 1;
 	}
+
+	CG_UpdateCamView(); // the server's aim of my guns (g_aimConverge, 2026-12-21)
 
 	//cutscene camera renderer
 	if (in_camera)

@@ -5466,3 +5466,88 @@ void AngleClamp(vec3_t ang)
 	if (Q_isnan(ang[PITCH])) ang[PITCH] = 0;
 	if (Q_isnan(ang[ROLL]))  ang[ROLL] = 0;
 }
+
+// (2026-12-21) g_aimConverge (as SP g_weapon.cpp WP_PlayerAimsGun): the guns whose shots go from the muzzle at what is in
+// the middle of the player's screen. Not thrown or placed things, not the melee weapons, and not the turrets and
+// vehicle guns, which keep their own aim.
+qboolean BG_PlayerAimsGun(const int weapon)
+{
+	switch (weapon)
+	{
+	case WP_NONE:
+	case WP_STUN_BATON:
+	case WP_MELEE:
+	case WP_SABER:
+	case WP_THERMAL:
+	case WP_TRIP_MINE:
+	case WP_DET_PACK:
+	case WP_TUSKEN_STAFF:
+	case WP_EMPLACED_GUN:
+	case WP_TURRET:
+	case WP_ATST_MAIN:
+	case WP_ATST_SIDE:
+		return qfalse;
+	default:
+		return weapon > WP_NONE && weapon < WP_NUM_WEAPONS ? qtrue : qfalse;
+	}
+}
+
+// The aiming camera's sideways offset (viewaxis[1] points left, so negative = over the right shoulder): shoulder
+// (cg_aimShoulder) x AIM_CAMERA_SHOULDER, scaled by the player's size (bbox half width against a normal 15, stand
+// height against 40, model scale) so a big model gets a bigger shift. shoulder 0 = the old centred camera (normal).
+float BG_AimShoulderOffset(const float normal, const float shoulder, const float half_width, const int standheight,
+	const int model_scale)
+{
+	float scale = (half_width > 0.0f ? half_width : 15.0f) / 15.0f;
+
+	if (standheight > 0 && standheight / (float)DEFAULT_MAXS_2 > scale)
+	{
+		scale = standheight / (float)DEFAULT_MAXS_2;
+	}
+	if (model_scale > 0 && model_scale / 100.0f > scale)
+	{
+		scale = model_scale / 100.0f;
+	}
+	if (scale < 0.5f)
+	{
+		scale = 0.5f;
+	}
+	else if (scale > 3.0f)
+	{
+		scale = 3.0f;
+	}
+	if (shoulder <= 0.0f)
+	{
+		return normal;
+	}
+	return normal - AIM_CAMERA_SHOULDER * shoulder * scale;
+}
+
+// The ray a player's gun aims along (as SP WP_PlayerAimRay): his camera's, when it is his own view - within 15 degrees
+// of where he looks and no further than 400 units from his eyes - starting level with him (a third person camera is
+// behind him, and what stands between it and him is not his target); otherwise from his eyes along his view.
+// Returns 0 (eyes), 1 (from the camera) or 2 (from the point level with him: the caller checks it for solid).
+int BG_AimRayFromCamera(const vec3_t eye, const vec3_t view_dir, const vec3_t cam_org, const vec3_t cam_fwd,
+	vec3_t start, vec3_t dir)
+{
+	vec3_t to_eye = { 0 };
+	float level_with;
+
+	VectorCopy(eye, start);
+	VectorCopy(view_dir, dir);
+	if (VectorLengthSquared(cam_fwd) < 0.5f || DotProduct(cam_fwd, view_dir) <= 0.966f
+		|| DistanceSquared(cam_org, eye) >= 400.0f * 400.0f)
+	{
+		return 0;
+	}
+	VectorCopy(cam_fwd, dir);
+	VectorSubtract(eye, cam_org, to_eye);
+	level_with = DotProduct(to_eye, dir);
+	if (level_with <= 0.0f)
+	{
+		VectorCopy(cam_org, start);
+		return 1;
+	}
+	VectorMA(cam_org, level_with, dir, start);
+	return 2;
+}

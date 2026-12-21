@@ -676,6 +676,17 @@ typedef struct clientSession_s
 #define MAX_NETNAME			72
 #define	MAX_VOTE_COUNT		3
 
+// (2026-12-21) a player's camera as his cgame sends it (userinfo cg_camView, cg_view.c CG_UpdateCamView): the game
+// rebuilds his view from it, so his guns shoot at the middle of his screen (g_weapon.c G_PlayerAimRay, g_aimConverge)
+typedef struct camView_s
+{
+	qboolean known; // sent (a bot or an old client: no - his eyes are taken)
+	qboolean thirdPerson; // his view with a gun in hand
+	float range, vert, horz, angle, pitch; // cg_thirdPersonRange, VertOffset, HorzOffset, Angle, PitchOffset
+	float aimHorz, shoulder; // cg_aimCamHorzOffset, cg_aimShoulder
+	qboolean aimCamera; // g_AimingCinematicCamera: the aiming camera (over the shoulder while he aims a gun)
+} camView_t;
+
 // client data that stays across multiple respawns, but is cleared
 // on each level change or team change at ClientBegin()
 typedef struct clientPersistant_s
@@ -691,6 +702,7 @@ typedef struct clientPersistant_s
 	int netnameTime; // Last time the name was changed
 	int maxHealth; // for handicapping
 	int saberThrowStyle; // (2026-12-17) his g_overpoweredsaberthrow (userinfo): 0 vertical, 1 horizontal spin; -1 none sent (a bot, an old client): the server's
+	camView_t camView; // (2026-12-21) his camera (userinfo cg_camView)
 	int enterTime; // level.time the client entered the game
 	playerTeamState_t teamState; // status in teamplay games
 	qboolean teamInfo; // send team overlay updates?
@@ -847,6 +859,8 @@ struct gclient_s
 
 	int saberCycleQueue;
 	int saberBlasterLockEnemy; // SS_BLASTER: saberlock enemy before this Pmove (lock shot target)
+	float aimCamBlend; // (2026-12-21) his aiming camera's blend 0..1, as his cgame's cg_aimBlend (g_weapon.c G_AimCamBlendUpdate)
+	int aimCamBlendTime; // the commandTime it was last stepped at
 	int saberStylesKnown; // SS_BLASTER: 1 << SS_ bit per saber style this NPC / bot may use (NPC file saberStyle lines,
 	// bot class); only enforced (G_ValidSaberStyle) when it holds SS_BLASTER, so other NPCs keep MD's behaviour
 	qboolean saberStylesOwn; // saberStylesKnown holds the styles of the client's character (g_saberstyles.h, as SP's
@@ -1938,6 +1952,9 @@ void G_AdminLoginGood(const char* ipstr);
 // g_weapon.c
 //
 void FireWeapon(gentity_t* ent, const qboolean alt_fire);
+qboolean G_PlayerAimRay(const gentity_t* ent, vec3_t start, vec3_t dir); // (2026-12-21) g_aimConverge: his screen's middle
+void G_AimCamBlendUpdate(gentity_t* ent); // his aiming camera's blend, after each Pmove
+void G_ParseCamView(const char* info, camView_t* cam); // userinfo cg_camView
 void BlowDetpacks(const gentity_t* ent);
 void RemoveDetpacks(const gentity_t* ent);
 

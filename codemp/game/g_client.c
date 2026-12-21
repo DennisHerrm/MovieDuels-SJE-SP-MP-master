@@ -3978,6 +3978,9 @@ qboolean client_userinfo_changed(const int clientNum)
 	s = Info_ValueForKey(userinfo, "g_overpoweredsaberthrow");
 	client->pers.saberThrowStyle = s[0] ? atoi(s) : -1;
 
+	// his camera (2026-12-21): the game rebuilds his view from it for the aim of his guns (g_weapon.c G_PlayerAimRay)
+	G_ParseCamView(ent->r.svFlags & SVF_BOT ? "" : Info_ValueForKey(userinfo, "cg_camView"), &client->pers.camView);
+
 	// check the item prediction
 	s = Info_ValueForKey(userinfo, "cg_predictItems");
 	if (!atoi(s)) client->pers.predictItemPickup = qfalse;

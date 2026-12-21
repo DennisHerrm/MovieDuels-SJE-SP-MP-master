@@ -285,6 +285,7 @@ XCVAR_DEF(g_deathfx, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_droidBodyVanish, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_droidCutStays, "1", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_muzzleFromWeapon, "1", NULL, CVAR_ARCHIVE, qtrue) // shots come from the gun's "*flash" tag, not the eyes (0 = old)
+XCVAR_DEF(g_aimConverge, "1", NULL, CVAR_ARCHIVE | CVAR_SYSTEMINFO, qtrue) // (2026-12-21) as SP: a player's gun shoots at what is in the middle of his screen, from his camera (third person too), and his crosshair stays there (g_weapon.c G_PlayerAimRay); 0 = along the line from his eyes as before; sent to the clients for the crosshair
 XCVAR_DEF(g_monsterGrab, "1", NULL, CVAR_ARCHIVE, qtrue) // wampa / rancor players and bots grab, hold and eat like SP (0 = off)
 XCVAR_DEF(g_rancorPit, "1", NULL, CVAR_ARCHIVE, qtrue) // a rancor always lives on g_rancorPitMap and respawns after it dies (0 = off)
 XCVAR_DEF(g_rancorPitMap, "mp/duel7", NULL, CVAR_ARCHIVE, qfalse) // only when ext_data/sje_ambient.dat is missing (2026-11-26)
