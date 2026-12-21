@@ -1168,17 +1168,17 @@ static bool RB_FilterBlend(const uint32_t stateBits)
 		|| dst == GLS_DSTBLEND_SRC_COLOR || dst == GLS_DSTBLEND_ONE_MINUS_SRC_COLOR;
 }
 
+static bool glowWriteOff = false; // the last draw item left the glow attachment's colour mask off
+
 static void RB_SetRenderState(const RenderState& renderState)
 {
 	GL_Cull(renderState.cullType);
 	GL_State(renderState.stateBits);
 
 	{
-		static bool glowWriteOff = false;
 		const bool off = glState.currentFBO && glState.currentFBO == tr.renderFbo
-			&& !renderState.glowStage
 			&& !(renderState.stateBits & (GLS_COLORMASK_BITS | GLS_COLORMASK_BUF1))
-			&& RB_FilterBlend(renderState.stateBits);
+			&& (renderState.noGlowWrite || (!renderState.glowStage && RB_FilterBlend(renderState.stateBits)));
 		if (off)
 		{
 			qglColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -1497,6 +1497,14 @@ static void RB_DrawItems(
 
 	// saber slice: never leave clip distances on for draws outside this list
 	GL_SliceClip(0);
+
+	// nor the glow attachment masked (2026-12-21): the next view's clear of it obeys the colour mask, and GL_State only
+	// sets the mask when its own bits change
+	if (glowWriteOff)
+	{
+		qglColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glowWriteOff = false;
+	}
 }
 
 /*
