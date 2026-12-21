@@ -7040,8 +7040,8 @@ namespace
 			cfg += "seta g_missionMaxPlayers " + std::to_string(ServerMaxPlayers()) + "\n"; // the squad: the players
 			cfg += "seta g_allowNPC " + std::string(o.allow_npc ? "1" : "0") + "\n";
 			cfg += "seta g_missionStoryGearAuto " + std::string(o.story_gear_auto ? "1" : "0") + "\n";
-			cfg += "seta g_missionCutscenes 0\n"; // an online / dedicated mission: no cutscenes,
-			cfg += "seta g_missionSkipIntro 1\n"; // and the map intros skipped
+			// (no line for the cutscenes and the intros: a server skips them whatever the settings say, and written here
+			// they went into the host's profile and switched the cutscenes off in his own SOLO games - 2026-12-21)
 		}
 		else if (o.bots >= 0)
 		{

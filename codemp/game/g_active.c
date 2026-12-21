@@ -112,6 +112,7 @@ extern void G_CameraSkipThink(void);
 extern qboolean G_CameraSkipped(void);
 extern qboolean inGameCinematic;
 extern qboolean G_MissionSkipsCutscenes(void);
+extern qboolean G_MissionAutoSkip(void);
 extern void G_MissionCutsceneSkip(void);
 extern qboolean G_IsMission(void);
 extern qboolean G_MissionInCutscene(void);
@@ -5725,7 +5726,9 @@ static void ClientThink_real(gentity_t* ent)
 			// any player's key press skips the cutscene for everyone (g_ICARUScb.c G_CameraSkip; 2026-11-16, DH). The
 			// old automatic skip (g_skipcutscenes 1, the default, and 2) is gone: its skip script never ran, so it only
 			// kept the key from working, and g_missionCutscenes 1 asks for the cutscenes to be watched
-			if (!skippingCutscene && cine_pressed)
+			// (2026-12-21: switched off in a solo game, it is skipped without a key - once its script has had the time
+			// to name its skip script)
+			if (!skippingCutscene && (cine_pressed || G_MissionAutoSkip() && level.time - g_cameraStartTime >= 100))
 			{
 				G_CameraSkip(ent);
 				// (2026-12-12: not if its skip script turned the camera off at once - ICam_Disable has cleared it; set

@@ -2690,7 +2690,7 @@ static qboolean NPC_MissionCutsceneActor(const gentity_t* self)
 	// only the host in it was taken as solo, its cutscenes and their actors were on)
 	if (G_MissionShowsCutscenes() || G_MissionSolo())
 	{
-		return qfalse; // (2026-12-12: the cutscenes are watched - g_missionCutscenes 1, g_mdMapCutscenes on an md_ map, a solo game: G_MissionSoloThink -
+		return qfalse; // (2026-12-12: the cutscenes are watched - a solo game, g_missionCutscenes: G_MissionSoloThink -
 		// so they have their actors; without them the start cutscene's camera never went off)
 	}
 	if (G_SpawnString("deathtarget", "", &s) && s[0] || self->target && self->target[0]

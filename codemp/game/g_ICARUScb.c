@@ -11652,10 +11652,10 @@ qboolean G_IsMission(void)
 	return level.gametype == GT_SINGLE_PLAYER ? qtrue : qfalse;
 }
 
-// Cutscene camera in co-op (2026-11-16, DH; the JKG cinematics idea): g_missionCutscenes 1 shows a mission's cutscenes to every
-// player through the MP camera (CS_CAMERA, as outside Missions: everyone frozen, any player's skip key skips it for all);
-// 0 = they play out unseen as before, but in a solo game (2026-12-12, the team: G_MissionSoloThink) the player watches
-// them as in SP. Videos (ROQ) are always skipped in a mission.
+// Cutscene camera (2026-11-16, the JKG cinematics idea): g_missionCutscenes 1 (the default) shows a mission's cutscenes
+// to the player of a SOLO game through the MP camera (CS_CAMERA, as outside Missions: he is frozen, his skip key skips it);
+// 0 = each one is skipped at once, as if he had pressed that key. In every other mission game they play out unseen,
+// whatever it says. Videos (ROQ) are always skipped in a mission.
 // (Not from a campaign's closing credits on: they roll over its last shot, G_MissionCreditsCamera.)
 static int mission_credits_level = -1; // the map start whose closing credits are on
 
@@ -11679,23 +11679,21 @@ static qboolean G_MissionCreditsOn(void)
 	return mission_credits_level == level.startTime ? qtrue : qfalse;
 }
 
-// md_ maps (DH 2026-12-12: "ja"): MD's own missions show their cutscenes by default (g_mdMapCutscenes 1) - played out
-// unseen there, a cutscene kept the players frozen up to 30 s (in_camera); shown, any player's key skips it for all
-// (G_CameraSkip). g_mdMapCutscenes 0: as g_missionCutscenes says, as on the JKA / JKO maps. Every player watches them
-// (in co-op too), as with g_missionCutscenes 1 (NPC_spawn.c NPC_MissionCutsceneActor, G_MissionSoloThink)
+// (2026-12-17, as SJE: only in a SOLO game - a server, made in the menu or the launcher, or online, never shows a
+// cutscene or an intro, whatever g_missionCutscenes / g_missionSkipIntro say)
 qboolean G_MissionShowsCutscenes(void)
 {
-	// (Jace 2026-12-17, as SJE: only in a SOLO game - a server, made in the menu or the launcher, or online, never shows a
-	// cutscene or an intro, whatever g_missionCutscenes / g_mdMapCutscenes / g_missionSkipIntro say)
-	if (!G_MissionSolo())
-	{
-		return qfalse;
-	}
-	if (g_missionCutscenes.integer)
-	{
-		return qtrue;
-	}
-	return g_mdMapCutscenes.integer && !Q_stricmpn(level.sjemapname, "md_", 3) ? qtrue : qfalse;
+	return G_MissionSolo();
+}
+
+// (2026-12-21) The menu's "Show Cutscenes" did nothing in a SOLO game: it showed them whatever the setting said, and so did
+// the md_ maps (g_mdMapCutscenes, gone now). Switched off, each cutscene is now skipped as soon as its camera comes on, as
+// with the skip key (G_CameraSkip): it runs on fast behind a black screen, its actors do not play it around the player. They
+// are still shown unless he switches them off (default 1; profiles with the old default 0: ui_main.c
+// UI_MissionCutscenesDefault).
+qboolean G_MissionAutoSkip(void)
+{
+	return G_MissionSolo() && !g_missionCutscenes.integer && !G_MissionCreditsOn() ? qtrue : qfalse;
 }
 
 /*
@@ -11729,9 +11727,12 @@ qboolean G_MissionSolo(void)
 
 qboolean G_MissionSkipsCutscenes(void)
 {
-	// (not a SOLO game: always skipped - mission_solo is md_soloGame, which a server with only its host in it is too)
-	return G_IsMission() && !G_MissionCreditsOn()
-		&& (!G_MissionSolo() || (!G_MissionShowsCutscenes() && !mission_solo)) ? qtrue : qfalse;
+	if (!G_IsMission() || G_MissionCreditsOn())
+	{
+		return qfalse;
+	}
+	// (not a SOLO game: always skipped; and one that goes on unseen when the other players have left stays unseen)
+	return !G_MissionSolo() || mission_cutscene ? qtrue : qfalse;
 }
 
 // a mission's cutscene is running (unseen)
@@ -11977,11 +11978,11 @@ and not a SOLO match then the scripts should run in the background but without s
 camera activation. The script actors should not spawn as replacement players also."
 
 Solo is md_soloGame (g_main.c G_CheckAnimationStyle): no human but the host's own player, and not a dedicated server
-(bots do not count). The solo player watches the cutscenes as in SP (the MP camera, any key skips; mission_solo). With
+(bots do not count). The solo player watches the cutscenes as in SP (the MP camera, any key skips), unless he has switched
+them off (g_missionCutscenes 0: skipped at once, G_MissionAutoSkip). With
 more humans they play out unseen (G_MissionSkipsCutscenes): no camera for anyone, the players go on and a script's
 moves of a player wait for the cutscene's end (G_MissionCutsceneKeepsSpot), no actor's line is heard
 (G_MissionCutsceneMutesVoice), and a stand-in for the player is there for its scripts only (G_MissionStandInsThink).
-g_missionCutscenes 1 still shows them to everyone.
 
 When a second human comes (from his connect on) while the solo player watches a cutscene, its camera goes off for
 everyone at once (no letterbox or fade left, the player back on his spot) and the cutscene goes on unseen as in co-op:
@@ -12795,9 +12796,12 @@ voice line above timescale 1). SP skips at timescale 100; a listen server's fram
 2.5 s ("Connection Interrupted", the co-op test of 2026-12-12). So the timescale makes a server frame of 200 ms at the
 most, as SP's frames are at the most (sv_fps / 5: 8 at sv_fps 40). At the most CAMERA_SKIP_FF_REAL real ms (or once
 another human is in the game): then the camera goes off unseen and its script goes on at normal speed, unheard.
+(2026-12-21: 25 s, as long as a scene of 200 s takes. It was 8 s = 64 s of the scene: of the longer ones - the opera of
+md_po's prologue, md_dotf's run through the force fields - the rest went on unseen for a minute and more, the player
+standing where nothing happened. SP's skip has no such end at all.)
 Co-op never shows a cutscene (G_MissionShowsCutscenes), its skip script runs at once (G_MissionCutsceneSkip).
 */
-#define CAMERA_SKIP_FF_REAL 8000
+#define CAMERA_SKIP_FF_REAL 25000
 static qboolean camera_skip_ff; // a solo skip runs the cutscene on fast
 static int camera_skip_ff_real; // ... since this real time (trap->Milliseconds)
 
@@ -12943,6 +12947,10 @@ void ICam_Enable(void)
 	{
 		camera_skipped = qfalse; // (a new camera: shown again)
 		trap->SetConfigstring(CS_CAMERA, "enable");
+		if (G_MissionAutoSkip())
+		{
+			trap->SetConfigstring(CS_CAMERA, "fade 0 0 0 1 0 0 0 1 1"); // (black at once: g_active.c skips it in a moment)
+		}
 	}
 
 	if (!in_camera)
