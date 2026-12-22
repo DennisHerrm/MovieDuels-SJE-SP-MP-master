@@ -4120,11 +4120,15 @@ static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	G_ActivateBehavior(ent, BSET_USE);
 
 	// Not there so make it there
-	if (!(ent->r.contents & CONTENTS_SOLID))
+	// (count is the on/off switch, as SP, 2026-12-22: the test was for CONTENTS_SOLID, which a wall of clip brushes only
+	// does not have, so the use that takes such a wall away left it standing: t3_stamp, taspir2, t3_bounty, md_rt ...)
+	if (!ent->count) // off
 	{
 		ent->r.svFlags &= ~SVF_NOCLIENT;
 		ent->s.eFlags &= ~EF_NODRAW;
-		ent->r.contents = CONTENTS_SOLID;
+		ent->count = 1;
+		//NOTE: reset the brush model because we need to get *all* the contents back
+		trap->SetBrushModel((sharedEntity_t*)ent, ent->model);
 		if (!(ent->spawnflags & 1))
 		{
 			//START_OFF doesn't effect area portals
@@ -4134,14 +4138,16 @@ static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	// Make it go away
 	else
 	{
-		ent->r.contents = 0;
-		ent->r.svFlags |= SVF_NOCLIENT;
-		ent->s.eFlags |= EF_NODRAW;
+		//NOTE: MUST do this BEFORE clearing contents, or you may not open the area portal!!!
 		if (!(ent->spawnflags & 1))
 		{
 			//START_OFF doesn't effect area portals
 			trap->AdjustAreaPortalState((sharedEntity_t*)ent, qtrue);
 		}
+		ent->r.contents = 0;
+		ent->r.svFlags |= SVF_NOCLIENT;
+		ent->s.eFlags |= EF_NODRAW;
+		ent->count = 0; // off
 	}
 }
 
@@ -4169,12 +4175,17 @@ void SP_func_wall(gentity_t* ent)
 	VectorCopy(ent->s.origin, ent->s.pos.trBase);
 	VectorCopy(ent->s.origin, ent->r.currentOrigin);
 
+	// count is used as an on/off switch (start it on)
+	ent->count = 1;
+
 	// it must be START_OFF
 	if (ent->spawnflags & FUNC_WALL_OFF)
 	{
 		ent->r.contents = 0;
 		ent->r.svFlags |= SVF_NOCLIENT;
 		ent->s.eFlags |= EF_NODRAW;
+		// turn it off
+		ent->count = 0;
 	}
 
 	ent->use = use_wall;
