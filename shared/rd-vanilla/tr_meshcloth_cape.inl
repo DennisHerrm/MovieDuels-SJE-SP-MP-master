@@ -51,6 +51,12 @@ struct mcCapeK_t {
 	float	self = 1.0f;		// self-collision on
 	float	layer = 1.0f;		// order against the other cloth on
 	float	lining = 1.0f;		// units: a lining lies this close to the outer layer
+	float	wornIn = 0.7f;		// cloth worn round the body ('free 3') may lie in a shape where the pose has it there, but keeps this share of the radius
+	float	wornTool = 0.5f;	// ... the same for a holstered gun: its middle stays outside, its thickness does not squeeze the cloth against the leg
+	float	wornBack = 1.0f;	// ... it presses cloth that got behind it back by up to this in a substep, units
+	float	wornBend = 60.0f;	// ... and it is stiffer than a cape (leather, lined)
+	float	wornTau = 0.01f;	// ... its folds die out sooner (a short hem swung on by itself with the cape's 0.05)
+	float	wornLay = 0.3f;		// ... and it is only pushed off the cloth below by this share at a time (the two moved each other)
 	float	vmax = 2500.0f;
 	float	grav = 1.0f;
 	float	tri = 1.0f;			// triangle contacts on
@@ -83,6 +89,8 @@ struct mcCapeMesh_t {
 	std::vector<unsigned char>	live;		// per particle: a simulated point (one of pts)
 	std::vector<float>			deep;		// per triangle: how far the lining lies inside it
 	bool						otherFree = false;	// the group has other loose cloth too (a skirt, a robe)
+	bool						worn = false;		// worn on the body, not hung from the shoulders (a kama, a poncho: 'free 3')
+	std::vector<unsigned char>	round;		// ... per triangle: a part that goes round the body
 	float						width = 0.0f;		// the sheet's width in bind units
 };
 
@@ -100,7 +108,8 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 	for (int p = 0; p < np; p++) {
 		const int si = g->partSurf[p];
 		if (si < 0 || si >= (int)g->defs.size() || !g->defs[si] || !g->defs[si]->sheetC) continue;
-		if (worn && (g->wrap[p] || g->under[p])) continue;
+		if (g->defs[si]->wornC) m->worn = true;
+		else if (worn && (g->wrap[p] || g->under[p])) continue;
 		m->mask[p] = 1;
 	}
 	// (a two-sided sheet has a back to every triangle: once is enough, and only so its normals do not cancel out)
@@ -246,6 +255,7 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 		const int a = all[t], b = all[t + 1], c = all[t + 2];
 		if (!(isFree(a) || isFree(b) || isFree(c)) || inner[a] || inner[b] || inner[c]) continue;
 		m->tris.push_back(a); m->tris.push_back(b); m->tris.push_back(c);
+		m->round.push_back(worn && (g->wrap[a] || g->under[a] || g->wrap[b] || g->under[b] || g->wrap[c] || g->under[c]) ? 1 : 0);
 		m->deep.push_back((std::max)(deepAt[a], (std::max)(deepAt[b], deepAt[c])));
 	}
 	for (size_t s = 0; s < g->bendDen.size(); s++) {
@@ -396,7 +406,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		int k = 0;
 		for (int p = 0; p < np; p++) if (g->freedom[p] <= 0.0f && m.mask[p]) { mcAdd(top, &tgtTo[(size_t)p * 3], top); k++; }
 		if (k) { mcScale(top, 1.0f / k, top); mcSub(top, mid, fl.d); }
-		if (!k || mcNorm(fl.d) < 1.0f) mcCopy(in->up, fl.d);
+		if (!k || m.worn || mcNorm(fl.d) < 1.0f) mcCopy(in->up, fl.d);	// (worn round the hips the edge lies at his middle)
 		float hf = 0.0f;
 		for (int c = 0; c < ncaps; c++) if (caps[c].hard == 0) {
 			vec3_t q;
@@ -458,12 +468,13 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 
 	// ---- constants of the step
 	const float gv = prm->gravity * CK.grav;
-	const float bendDamp = CK.bendTau > 0.0f ? 1.0f - expf(-2.0f * h / CK.bendTau) : 1.0f;	// (every other substep)
+	const float bendTau = m.worn ? CK.wornTau : CK.bendTau, bendW = m.worn ? CK.wornBend : CK.bend, bendRest = CK.bendRest;
+	const float bendDamp = bendTau > 0.0f ? 1.0f - expf(-2.0f * h / bendTau) : 1.0f;	// (every other substep)
 	const float push = CK.squeeze * CK.squeeze * h * h / (1.0f + CK.squeeze * CK.squeeze * h * h);
 	const float riseS = CK.riseW * CK.riseW * h * h / (1.0f + CK.riseW * CK.riseW * h * h);
 	// where a cape's front is: away from where the pose has the cloth (a poncho has none)
 	vec3_t front = { 0, 0, 0 };
-	if (CK.over > 0.0f && fl.half > 0.0f) {
+	if (CK.over > 0.0f && fl.half > 0.0f && !m.worn) {
 		vec3_t mean = { 0, 0, 0 };
 		int k = 0;
 		for (int p : m.pts) if (m.anchor[p] >= 0) { mcAdd(mean, &tgtTo[(size_t)p * 3], mean); k++; }
@@ -476,7 +487,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		}
 	}
 	const bool overOn = mcDot(front, front) > 0.5f;
-	const float bend2 = CK.bend * CK.bend * 8.0f * h * h;	// (every other substep; 1 at 'bend 0.5')
+	const float bend2 = bendW * bendW * 8.0f * h * h;	// (every other substep; 1 at 'bend 0.5')
 	const float added = CK.added * CK.rho * 3.14159265f * CK.width * 0.25f;
 	thread_local static std::vector<float> CQ, MU;
 	CQ.resize((size_t)np); MU.resize((size_t)np);
@@ -507,7 +518,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 
 	CUHR(0)
 	// ---- contacts with the body for this step
-	struct con_t { int a, b, c, cap, wait, wrong; float key, bc[3], t, need, den, mu, rate, dist; vec3_t n; };
+	struct con_t { int a, b, c, cap, wait, wrong; float key, bc[3], t, need, den, mu, rate, dist, back; vec3_t n, side; };
 	thread_local static std::vector<con_t> con;
 	con.clear();
 	const std::vector<float>& old = in->capeSide;	// 5 floats: key (triangle and shape), normal, steps on the other side
@@ -556,7 +567,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				const float reach = own + K.r + cway[c0];
 				if (mcDot(d, d) > reach * reach) continue;
 				con_t k;
-				k.wait = 0;
+				k.wait = 0; k.back = 2.5f;
 				k.rate = ((way + cway[c0]) * 1.5f + 0.6f) / sub;	// what the two may come nearer in a substep
 				k.a = a; k.b = b; k.c = c; k.cap = c0;
 				k.key = (float)(ti * 256 + in->nearId[c0]);	// (exact up to 65536 triangles)
@@ -574,6 +585,17 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					}
 				}
 				k.mu = CK.fric * (K.hard == 1 ? 1.2f : 1.0f);
+				k.side[0] = k.side[1] = k.side[2] = 0.0f;
+				if (m.worn && (K.hard != 4 || K.carried)) {
+					// cloth worn on the body is modelled close to it, or in it: no further off than the pose has it, but some way out of a limb.
+					// And the pose tells which side of a shape it belongs on: always the outer one, over a belt's pouches and under a holster
+					// (a gun in the hand goes anywhere: that one is asked the last step's side, as for a cape)
+					float bc[3], t;
+					const float dA = ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
+					k.need = (std::min)(k.need, (std::max)(dA, (K.hard == 4 ? CK.wornTool : m.round[ti] ? CK.wornIn : 1.0f) * K.r));
+					if (dA > 0.3f * K.r) for (int j = 0; j < 3; j++)
+						k.side[j] = (bc[0] * tgtTo[(size_t)a * 3 + j] + bc[1] * tgtTo[(size_t)b * 3 + j] + bc[2] * tgtTo[(size_t)c * 3 + j] - (K.a[j] + (K.b[j] - K.a[j]) * t)) / dA;
+				}
 				if (rs < 0.35f) {
 					// near the attached edge the model may lie in the shape: no further out than the pose has it
 					float bc[3], t;
@@ -625,6 +647,13 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					else { mcCopy(n0, k.n); k.wait = 0; }
 				}
 				o += 5;
+			}
+			if (mcDot(k.side, k.side) > 0.5f && (mcDot(k.n, k.side) < 0.0f || (k.dist <= 1e-3f && mcDot(k.n, k.n) < 0.5f))) {
+				// worn cloth on the wrong side (a kama thrown up over the belt): the body lets it fall back - held by the contact it
+				// would stay up there -, a holstered gun presses it back
+				if (caps[k.cap].hard != 4) continue;
+				k.back = CK.wornBack;
+				mcCopy(k.side, k.n); k.wait = 0;
 			}
 			if (k.wait < sub) con[kept++] = k;	// (the others cannot touch in this step)
 		}
@@ -740,10 +769,10 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		}
 		CUHR(3)
 		// bending: back towards a share of the cut's own curve
-		if (CK.bend > 0.0f && (s & 1)) for (const mcCapeSt_t& b : m.bends) {	// (every other substep)
+		if (bendW > 0.0f && (s & 1)) for (const mcCapeSt_t& b : m.bends) {	// (every other substep)
 			vec3_t H = { 0, 0, 0 };
 			for (int j = 0; j < 4; j++) mcMA(H, b.w[j], &in->p[(size_t)b.v[j] * 3], H);
-			const float hr = -0.5f * b.rest * fig * CK.bendRest;
+			const float hr = -0.5f * b.rest * fig * bendRest;
 			mcMA(H, hr, &N[(size_t)b.v[0] * 3], H); mcMA(H, hr, &N[(size_t)b.v[1] * 3], H);
 			const float w2 = bend2 * b.k, q = -w2 / (1.0f + w2) / b.den;
 			for (int j = 0; j < 4; j++) if (b.f[j] > 0.0f) mcMA(&in->p[(size_t)b.v[j] * 3], q * b.w[j], H, &in->p[(size_t)b.v[j] * 3]);
@@ -814,7 +843,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			ClosestPtTri(xp, xa, xb, xc, bc);
 			for (int k = 0; k < 3; k++) q[k] = xp[k] - (bc[0] * xa[k] + bc[1] * xb[k] + bc[2] * xc[k]);
 			if (mcDot(q, q) - mcDot(q, n) * mcDot(q, n) > 1.0f) continue;
-			const float C = (std::min)(need - hh, 1.0f * fig) * lp.sgn;
+			const float C = (m.worn ? CK.wornLay : 1.0f) * (std::min)(need - hh, 1.0f * fig) * lp.sgn;
 			// (two of these substeps' way towards each other is stopped; what is left of the push only sets the layers right)
 			const int id4[4] = { lp.p, lp.a, lp.b, lp.c };
 			const float w4[4] = { 1.0f, -bc[0], -bc[1], -bc[2] };
@@ -838,7 +867,9 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		}
 		CUHR(5)
 		// the body
-		for (con_t& k : con) {
+		// (worn cloth caught between a leg and a gun: the gun last, so that it stays outside)
+		for (int pass = m.worn ? 0 : 1; pass < 2; pass++) for (con_t& k : con) {
+			if (m.worn && (cs[k.cap].hard == 4) != (pass == 1)) continue;
 			if (k.wait > 0) { if (--k.wait == 0) k.wait = -1; continue; }
 			if (k.wait < 0 || (s && s % 3 == 0)) { conSide(k, cs[k.cap], false); if (k.wait > 0) continue; }
 			if (k.den < 1e-4f || mcDot(k.n, k.n) < 0.5f) continue;
@@ -849,7 +880,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			const float dist = mcDot(d, k.n);
 			const float deep = k.need - dist;
 			if (deep <= 0.0f) continue;
-			const float lim = (std::min)(deep, 2.5f * fig);	// (out of a shape it was caught in: not in one jump)
+			const float lim = (std::min)(deep, k.back * fig);	// (out of a shape it was caught in: not in one jump)
 			vec3_t mv, way;
 			mcScale(k.n, lim, mv);
 			for (int q = 0; q < 3; q++) {

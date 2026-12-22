@@ -6018,7 +6018,8 @@ static void RB_MeshClothRun(CBoneCache* bones, const mdxmSurface_t* surface, con
 	// things the character carries drawn as models of their own: holstered guns (r_meshClothCarried)
 	for (int i = 0; i < cp.numCarried; i++)
 	{
-		caps[ncaps++] = cp.carried[i];
+		caps[ncaps] = cp.carried[i];
+		caps[ncaps++].carried = 1;	// 2026-12-22 worn, not held
 	}
 	// the body's real shape, fitted from the model's own mesh (on top of the capsules above)
 	if (cp.bodyFit)

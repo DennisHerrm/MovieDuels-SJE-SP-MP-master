@@ -101,12 +101,14 @@ attachments, body capsules and an inertia scale (r_meshClothInertia).
 struct mcCapsule_t {
 	vec3_t	a, b;
 	float	r;
-	int		hard;	// 1 = limbs/hands: always push cloth fully out, even where the animated cloth is inside;
+	short	hard;	// 1 = limbs/hands: always push cloth fully out, even where the animated cloth is inside;
 	// 2 = the same, for the shoulders (used by grid-simulated cloth only, so older capes keep their tuning)
 	// 3 = body shape fitted from the mesh (MC_BodyShapesPose, r_meshClothBodyFit): pushes hanging cloth fully out,
 	//     no edge or drawn-point pushes
 	// 4 = SJE: a thing held in the hand (saber hilt, lit blade): as 1, and cloth is never taken to be modelled
 	//     round it (as a sleeve is round an arm), so it is always kept clear of it
+	short	carried;	// 2026-12-22 1 = a hard 4 shape that is worn, not held: a holstered gun goes with the hips, so the pose tells which
+	// side of it a kama lies on
 };
 
 const int MC_MAX_BLADE_AIR = 4;	// SJE r_meshClothBladeAir: lit blades whose air one character's cloth feels
