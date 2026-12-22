@@ -84,7 +84,7 @@ namespace {
 	const float	MC_CUT_ROOM = 6.0f;
 	const int	MC_CUT_VIEWS = 6;
 	const float	MC_SETTLE_POINTS = 200.0f;	// ... the cloth size its step count is given for (a step's cost grows with the size ^ 1.5)
-	const int	MC_MAX_CAPS = 128;		// capsules a character may bring (limbs, hilts, others, fitted body shapes)
+	const int	MC_MAX_CAPS = 192;		// capsules a character may bring (limbs, hilts, others, fitted body shapes)
 	const int	MC_NEAR_CAPS = 96;		// of those, the ones near the cloth
 	const int	MC_REST_STEPS = 30;			// SJE r_meshClothSleep: 16 ms steps at rest (~0.5 s) before the cloth sleeps
 	const float	MC_REST_SPEED = 0.03f;		//   at rest: no free point moved more than this in a step (~2 units/s)
@@ -388,6 +388,8 @@ namespace {
 		vec3_t				capeBody = {};		// ... his speed a moment ago (the air of his wake)
 		double				capeClock = 0.0;
 		std::vector<float>	capeSide;
+		std::vector<float>	toolOver;	// 2026-12-22 per holstered thing and surface: key, how far out from it the sheet lies in the pose (negative: between it and the body)
+		std::vector<float>	toolRows;	// ... per holstered thing: its middle, the largest of those
 		std::vector<float>	capeHoldP, capeHoldV;	// ... its points while the other cloth of the group does its step
 		const unsigned char*	skipP = nullptr;	// ... and per point, 1 = left out of that step (set by Step only)
 		float				tailSide = 0.0f;		// SJE r_meshClothTailSide: the lee side of the last side wind (-1 .. +1; 0 = none yet)
@@ -7478,7 +7480,7 @@ int MC_LoadConfig(const char* text) {
 // few round tubes. Fitted once per cloth group on the main thread, posed on any thread.
 // ---------------------------------------------------------------------------
 namespace {
-	struct mcFitShape_t { int bone; float a[3], b[3], r; };
+	struct mcFitShape_t { int bone; float a[3], b[3], r; bool part = false; };	// (part: a grip or a sight that stands off a held thing)
 	std::unordered_map<unsigned long long, std::vector<mcFitShape_t>> g_fits;	// per cloth group and set of switched-on surfaces (SJE r_meshClothShown)
 	const float MC_FIT_PCT = 0.95f;	// fitted shapes reach out to where this share of the mesh is inside them
 
@@ -7977,6 +7979,50 @@ namespace {
 			}
 			out.push_back(f);
 		}
+		// 2026-12-22 what stands off those: a pistol's grip, a rifle's sights and magazine reached 2 to 4 units out of the shapes, through
+		// any cloth over them. Up to two more shapes, each from the nearest one out to the point farthest off
+		for (int more = 0; more < 2 && !out.empty(); more++) {
+			std::vector<float> off(static_cast<size_t>(n));
+			int far1 = 0;
+			vec3_t base = { 0, 0, 0 };
+			for (int i = 0; i < n; i++) {
+				const float* x = &P[static_cast<size_t>(i) * 3];
+				float best = 1e9f;
+				vec3_t at = { 0, 0, 0 };
+				for (const mcFitShape_t& f : out) {
+					vec3_t ab, ap, q, e;
+					mcSub(f.b, f.a, ab); mcSub(x, f.a, ap);
+					const float L = mcDot(ab, ab);
+					mcMA(f.a, L > 1e-6f ? Clamp01(mcDot(ap, ab) / L) : 0.0f, ab, q);
+					mcSub(x, q, e);
+					const float d = mcLen(e) - f.r;
+					if (d < best) { best = d; mcCopy(q, at); }
+				}
+				off[i] = best;
+				if (!i || best > off[far1]) { far1 = i; mcCopy(at, base); }
+			}
+			if (off[far1] < 1.3f) break;
+			vec3_t dir;
+			mcSub(&P[static_cast<size_t>(far1) * 3], base, dir);
+			const float L = mcNorm(dir);
+			std::vector<float> d;	// how far the points of the same bulge are from the line out to it
+			for (int i = 0; i < n; i++) {
+				vec3_t x, q;
+				mcSub(&P[static_cast<size_t>(i) * 3], base, x);
+				const float along = mcDot(x, dir);
+				mcMA(x, -along, dir, q);
+				if (off[i] > 0.1f && along > 0.0f && mcLen(q) < 2.5f) d.push_back(mcLen(q));
+			}
+			float r = d.size() < 3 ? 0.5f : FitPct(d, 0.85f);
+			r = r < 0.5f ? 0.5f : (r > 2.0f ? 2.0f : r);
+			mcFitShape_t f;
+			f.bone = bone;
+			f.r = r;
+			f.part = true;
+			mcCopy(base, f.a);
+			mcMA(base, L - r > 0.1f ? L - r : 0.1f, dir, f.b);
+			out.push_back(f);
+		}
 	}
 } // namespace
 
@@ -7994,7 +8040,11 @@ const void* MC_HeldFit(const void* mdxmHeader) {
 int MC_HeldShapesPose(const void* fitHandle, mcBoneFn_t boneFn, void* boneCtx, const vec3_t origin, const vec3_t axis[3],
 	mcCapsule_t* out, int maxOut) {
 	const int n = MC_BodyShapesPose(fitHandle, boneFn, boneCtx, origin, axis, out, maxOut);
-	for (int i = 0; i < n; i++) out[i].hard = 4;	// a held thing: cloth is never modelled round it
+	const auto* shapes = static_cast<const std::vector<mcFitShape_t>*>(fitHandle);
+	for (int i = 0; i < n; i++) {
+		out[i].hard = 4;	// a held thing: cloth is never modelled round it
+		out[i].carried = (*shapes)[i].part ? 2 : 0;	// (the caller knows whether it is worn)
+	}
 	return n;
 }
 

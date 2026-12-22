@@ -107,8 +107,8 @@ struct mcCapsule_t {
 	//     no edge or drawn-point pushes
 	// 4 = SJE: a thing held in the hand (saber hilt, lit blade): as 1, and cloth is never taken to be modelled
 	//     round it (as a sleeve is round an arm), so it is always kept clear of it
-	short	carried;	// 2026-12-22 1 = a hard 4 shape that is worn, not held: a holstered gun goes with the hips, so the pose tells which
-	// side of it a kama lies on
+	short	carried;	// 2026-12-22 a hard 4 shape that is worn, not held (a holstered gun goes with the hips, so the pose tells which side of
+	// it a kama lies on): 1, or 2 = a part that stands off it (a grip, a sight). 0 = held
 };
 
 const int MC_MAX_BLADE_AIR = 4;	// SJE r_meshClothBladeAir: lit blades whose air one character's cloth feels
@@ -388,9 +388,9 @@ void MC_SetCharacters(int frameId, const float (*origins)[3], int count, const f
 bool MC_CharactersListed(int frameId);
 int  MC_NearCharacters(const float origin[3], mcCapsule_t* out, int max);
 const int MC_MAX_OTHERS = 4;
-const int MC_MAX_HELD = 6;		// SJE: fitted shapes of the things bolted to a character (r_meshClothHeld)
+const int MC_MAX_HELD = 12;		// SJE: fitted shapes of the things bolted to a character (r_meshClothHeld)
 const int MC_MAX_BLADES = 4;	// SJE: lit lightsaber blades near a character that push its cloth (r_meshClothBlade)
-const int MC_MAX_CARRIED = 6;	// SJE: fitted shapes of the things a character carries drawn as models of their own (r_meshClothCarried)
+const int MC_MAX_CARRIED = 24;	// SJE: fitted shapes of the things a character carries drawn as models of their own (r_meshClothCarried)
 
 // r_meshClothBodyFit: collision shapes fitted to the model's own (non-cloth) mesh for the cloth group of
 // clothSurface: each torso, hip, leg, neck and head bone's vertices cut into height slices, each slice a "stadium"

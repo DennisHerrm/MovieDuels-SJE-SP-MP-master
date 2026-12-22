@@ -38,14 +38,15 @@ struct mcTool_t {
 static std::map<std::tuple<const void*, const void*, int>, mcTool_t> g_tools;	// by wearer, gun, and which of them if he has two
 
 // the wearer's fitted body and whether a kama hangs on him, as his cloth was last prepared
-struct mcToolBody_t { const void* skeleton; const void* fit; bool worn; int time; };
+struct mcToolBody_t { const void* skeleton; const void* fit; bool worn; int time; std::vector<float> rows; };	// (rows: mcInstance_t::toolRows)
 static std::map<const void*, mcToolBody_t> g_toolBodies;
 
 void MC_ToolBody(const void* wearer, const void* skeleton, const void* fit, const mcRun_t* run, const int timeMs) {
 	bool worn = false;
 	const mcGroup_t* g = static_cast<const mcGroup_t*>(run->group);
 	if (g) for (const mcDef_t* d : g->defs) if (d && d->wornC) worn = true;
-	g_toolBodies[wearer] = { skeleton, fit, worn, timeMs };
+	const mcInstance_t* in = static_cast<const mcInstance_t*>(run->instance);
+	g_toolBodies[wearer] = { skeleton, fit, worn, timeMs, worn && in ? in->toolRows : std::vector<float>() };
 }
 
 const void* MC_ToolBodyFit(const void* wearer, const void* skeleton, const int timeMs, bool* worn) {
@@ -59,7 +60,7 @@ const void* MC_ToolBodyFit(const void* wearer, const void* skeleton, const int t
 // wearer, gun, slot: whose gun, which one; body: his shapes, the spine first; tool: the gun's shapes as animated; up: along his spine; side: across his hips;
 // worn: a kama hangs between his legs and the gun. Out: x' = pivot + move + rot * (x - pivot). false: as animated. Main thread.
 bool MC_ToolStep(const void* wearer, const void* gun, const int slot, const int timeMs, const mcCapsule_t* body, const int numBody,
-	const mcCapsule_t* tool, const int numTool, const vec3_t up, const vec3_t side, const bool worn, const float scale,
+	const mcCapsule_t* tool, const int numTool, const vec3_t up, const vec3_t side, const bool wornCloth, const float scale,
 	vec3_t pivot, vec3_t move, vec3_t rot[3]) {
 	if (numTool < 1 || numBody < 1) return false;
 	if (g_tools.size() > 128) for (auto it = g_tools.begin(); it != g_tools.end();) it = abs(timeMs - it->second.time) > 5000 ? g_tools.erase(it) : std::next(it);
@@ -70,12 +71,14 @@ bool MC_ToolStep(const void* wearer, const void* gun, const int slot, const int 
 		// the rod: from the shapes' highest end to the end farthest from it
 		float best = -1e9f;
 		for (int c = 0; c < numTool; c++) for (int e = 0; e < 2; e++) {
+			if (tool[c].carried == 2) continue;	// (its grip is not an end of the rod)
 			const float h = mcDot(e ? tool[c].b : tool[c].a, up);
 			if (h > best) { best = h; T.capTop = c; T.topB = e != 0; }
 		}
 		const float* top = T.topB ? tool[T.capTop].b : tool[T.capTop].a;
 		best = -1.0f;
 		for (int c = 0; c < numTool; c++) for (int e = 0; e < 2; e++) {
+			if (tool[c].carried == 2) continue;
 			vec3_t d;
 			mcSub(e ? tool[c].b : tool[c].a, top, d);
 			if (mcDot(d, d) > best) { best = mcDot(d, d); T.capEnd = c; T.endB = e != 0; }
@@ -110,6 +113,17 @@ bool MC_ToolStep(const void* wearer, const void* gun, const int slot, const int 
 		const float across = mcDot(out, side);
 		for (int k = 0; k < 3; k++) out[k] = side[k] * across + (out[k] - side[k] * across) * TK.along;
 		mcNorm(out);
+		// room for the cloth only where it lies between the leg and the gun: a poncho hangs over it, pushed out the gun would go through
+		bool worn = wornCloth;
+		if (worn) {
+			const auto w = g_toolBodies.find(wearer);
+			float best = 100.0f * scale * scale;
+			if (w != g_toolBodies.end()) for (size_t k = 0; k + 3 < w->second.rows.size(); k += 4) {
+				float d2 = 0.0f;
+				for (int j = 0; j < 3; j++) { const float d = w->second.rows[k + j] - (T.x[0][j] + T.x[1][j]) * 0.5f; d2 += d * d; }
+				if (d2 < best) { best = d2; worn = w->second.rows[k + 3] < 0.0f; }
+			}
+		}
 		// how far each shape of the body is from it, now and as he last stood calm: many models carry it partly inside the
 		// body, so only a leg that comes closer than that pushes it. A gun on the back goes no deeper than the animation has it.
 		const bool hip = along < TK.hip * scale;

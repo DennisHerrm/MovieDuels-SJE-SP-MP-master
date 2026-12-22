@@ -1283,6 +1283,16 @@ public:
 		return mBones[0];
 	}
 
+	// 2026-12-22 r_holsterPhysics: the whole model moved (m in the space the root matrix goes to); its bones are worked out again
+	void MoveRoot(const mdxaBone_t& m)
+	{
+		const mdxaBone_t was = rootMatrix;
+		Multiply_3x4Matrix(&rootMatrix, &m, &was);
+		for (int i = 0; i < static_cast<int>(mFinalBones.size()); i++)
+		{
+			mFinalBones[i].touch = 0;
+		}
+	}
 	const mdxaBone_t& EvalUnsmooth(const int index)
 	{
 		EvalLow(index);
@@ -5014,6 +5024,8 @@ static bool R_StencilShadowAllowed(const trRefEntity_t* ent)
 	return DistanceSquared(ent->e.origin, tr.viewParms.ori.origin) <= limitSq;
 }
 
+static void R_HolsteredSaber(const trRefEntity_t* ent, CGhoul2Info_v& ghoul2, int index, const trRefdef_t* rd);
+
 /*
 ==============
 R_AddGHOULSurfaces
@@ -5130,6 +5142,7 @@ void R_AddGhoulSurfaces(trRefEntity_t* ent)
 				mdxaBone_t bolt;
 				G2_GetBoltMatrixLow(ghoul2[boltMod], boltNum, ent->e.modelScale, bolt);
 				G2_TransformGhoulBones(ghoul2[i].mBlist, bolt, ghoul2[i], currentTime);
+				R_HolsteredSaber(ent, ghoul2, i, &tr.refdef);
 			}
 			else
 			{
@@ -6143,19 +6156,151 @@ static int MC_CarriedShapes(const trRefdef_t* rd, const trRefEntity_t* ent, mcCa
 	return n;
 }
 
-// 2026-12-22 r_holsterPhysics (1 = on, 0 = off): a gun in its holster, drawn by the cgame as a model of its own, was fixed to
-// the hip bone: a leg went into it in a run, and a kama between the two had no room and came through one of them. It now
-// hangs on its upper end, lags and swings a little, and the legs push it aside (MC_ToolStep, tr_meshcloth_tools.inl). The
-// model is moved in the scene's own list, once per scene, before the cloth takes its shapes from there (MC_CarriedShapes).
-// A holstered saber is left out: singleplayer bolts it to the body. Main thread.
-void R_HolsteredGuns(trRefdef_t* rd)
+// 2026-12-22 r_holsterPhysics: what a thing that hangs on him has to give way to
+struct mcWearer_t
+{
+	mcCapsule_t	body[7 + 96];	// his spine, neck and legs, and his fitted body if he wears cloth
+	int			num;
+	vec3_t		up, side;		// along his spine, across his hips
+	bool		worn;			// a kama hangs on him
+	float		scale;
+};
+static bool MC_ToolWearer(const trRefEntity_t* o, const int timeMs, mcWearer_t& w)
+{
+	CGhoul2Info_v& og = *((CGhoul2Info_v*)o->e.ghoul2);
+	if (!og.IsValid() || !og.size() || !og[0].mBoneCache || !og[0].mBoneCache->header)
+	{
+		return false;
+	}
+	CBoneCache* bones = og[0].mBoneCache;
+	const mcBoneLookup_t* lk = MC_Lookup(bones->header);
+	w.num = 0;
+	for (int k = 0; k < 7; k++)
+	{
+		if (lk->idx[k][0] < 0 || lk->idx[k][1] < 0)
+		{
+			return false;	// (no man: a droid, a creature)
+		}
+		for (int end = 0; end < 2; end++)
+		{
+			const int bi = lk->idx[k][end];
+			const float (*m)[4] = MC_BoneFn(bones, bi);
+			const mdxaBone_t& bp = MC_Skel(bones->header, bi)->BasePoseMat;
+			float* out = end ? w.body[k].b : w.body[k].a;
+			VectorCopy(o->e.origin, out);
+			for (int r = 0; r < 3; r++)
+			{
+				const float l = m[r][0] * bp.matrix[0][3] + m[r][1] * bp.matrix[1][3] + m[r][2] * bp.matrix[2][3] + m[r][3];
+				VectorMA(out, l, o->e.axis[r], out);
+			}
+		}
+		w.body[k].r = mcColliderRadius[k];
+		w.body[k].hard = 0;
+		w.body[k].carried = 0;
+		w.num++;
+	}
+	w.scale = MC_ShapeScaleOf(o);
+	const void* fit = MC_ToolBodyFit(o->e.ghoul2, bones->header, timeMs, &w.worn);
+	if (fit)
+	{
+		w.num += MC_BodyShapesPose(fit, MC_BoneFn, bones, o->e.origin, o->e.axis, w.body + w.num, 96);
+	}
+	for (int k = 0; k < w.num; k++)
+	{
+		w.body[k].r *= w.scale;
+	}
+	VectorSubtract(w.body[0].b, w.body[0].a, w.up);
+	VectorSubtract(w.body[3].a, w.body[5].a, w.side);
+	if (VectorNormalize(w.up) < 0.1f)
+	{
+		return false;
+	}
+	VectorMA(w.side, -DotProduct(w.side, w.up), w.up, w.side);
+	return VectorNormalize(w.side) >= 0.1f;
+}
+
+static bool MC_HolsterPhysics(const trRefdef_t* rd)
 {
 	static cvar_t* hp = nullptr;
 	if (!hp)
 	{
-		hp = ri.Cvar_Get("r_holsterPhysics", "1", CVAR_ARCHIVE_ND, "A gun in its holster swings and the legs push it aside: 1 = on, 0 = off (fixed to the hip bone)");
+		hp = ri.Cvar_Get("r_holsterPhysics", "1", CVAR_ARCHIVE_ND, "A gun or a saber in its holster swings and the legs push it aside: 1 = on, 0 = off (fixed to the hip bone)");
 	}
-	if (!hp->integer || !rd || !rd->entities || (rd->rdflags & RDF_NOWORLDMODEL))
+	return hp->integer && rd && !(rd->rdflags & RDF_NOWORLDMODEL);
+}
+
+// is this bolt of a character one of his saber holsters (on, before or behind a hip, on the back, on the chest)?
+static bool MC_HolsterBolt(const CGhoul2Info& body, const int boltNum)
+{
+	const mdxmHeader_t* mdxm = body.currentModel ? body.currentModel->mdxm : nullptr;
+	if (!mdxm || boltNum < 0 || boltNum >= static_cast<int>(body.mBltlist.size()))
+	{
+		return false;
+	}
+	const int s = body.mBltlist[boltNum].surfaceNumber;
+	if (s < 0 || s >= mdxm->numSurfaces)
+	{
+		return false;
+	}
+	const auto ho = reinterpret_cast<const mdxmHierarchyOffsets_t*>(reinterpret_cast<const byte*>(mdxm) + sizeof(mdxmHeader_t));
+	const char* name = reinterpret_cast<const mdxmSurfHierarchy_t*>(reinterpret_cast<const byte*>(ho) + ho->offsets[s])->name;
+	return !Q_stricmpn(name, "*hip_", 5) || !Q_stricmp(name, "*back") || !Q_stricmpn(name, "*lchest_", 8) || !Q_stricmpn(name, "*uchest_", 8);
+}
+
+// ... a holstered saber that is bolted to the character (singleplayer; in multiplayer it is a model of its own and goes with
+// the guns, R_HolsteredGuns): the same for the root of its bones. Called right after it was hung on its bolt, for every view.
+static void R_HolsteredSaber(const trRefEntity_t* ent, CGhoul2Info_v& ghoul2, const int index, const trRefdef_t* rd)
+{
+	CGhoul2Info& tool = ghoul2[index];
+	if (tool.mModelBoltLink == -1 || (tool.mModelBoltLink >> MODEL_SHIFT & MODEL_AND) != 0 || !tool.mBoneCache || !tool.currentModel
+		|| !MC_HolsterBolt(ghoul2[0], tool.mModelBoltLink >> BOLT_SHIFT & BOLT_AND) || !MC_HolsterPhysics(rd))
+	{
+		return;
+	}
+	vec3_t d;
+	VectorSubtract(ent->e.origin, rd->vieworg, d);
+	const mdxmHeader_t* mdxm = tool.currentModel->mdxm;
+	static mcWearer_t w;
+	if (!mdxm || DotProduct(d, d) > 1500.0f * 1500.0f || !MC_ToolWearer(ent, rd->time, w))
+	{
+		return;
+	}
+	CBoneCache* bc = tool.mBoneCache;
+	bc->mSmoothingActive = false;	// (its place comes from the body's smoothed bones; the swing must not go into the next picture's smoothing)
+	mcCapsule_t shapes[MC_MAX_CARRIED];
+	const int n = MC_HeldShapesPose(MC_HeldFit(mdxm), MC_BoneFn, bc, ent->e.origin, ent->e.axis, shapes, MC_MAX_CARRIED);
+	vec3_t pivot, move, rot[3];
+	if (n < 1 || !MC_ToolStep(ent->e.ghoul2, mdxm, index, rd->time, w.body, w.num, shapes, n, w.up, w.side, w.worn, w.scale, pivot, move, rot))
+	{
+		return;
+	}
+	// the same move in the character's own space
+	mdxaBone_t m;
+	vec3_t at;
+	VectorCopy(ent->e.origin, at);
+	MC_ToolPoint(pivot, move, rot, at);
+	VectorSubtract(at, ent->e.origin, at);
+	for (int r = 0; r < 3; r++)
+	{
+		const float inv = 1.0f / DotProduct(ent->e.axis[r], ent->e.axis[r]);
+		for (int c = 0; c < 3; c++)
+		{
+			const vec3_t turned = { DotProduct(rot[0], ent->e.axis[c]), DotProduct(rot[1], ent->e.axis[c]), DotProduct(rot[2], ent->e.axis[c]) };
+			m.matrix[r][c] = DotProduct(ent->e.axis[r], turned) * inv;
+		}
+		m.matrix[r][3] = DotProduct(ent->e.axis[r], at) * inv;
+	}
+	bc->MoveRoot(m);
+}
+
+// 2026-12-22 r_holsterPhysics (1 = on, 0 = off): a gun in its holster, drawn by the cgame as a model of its own, was fixed to
+// the hip bone: a leg went into it in a run, and a kama between the two had no room and came through one of them. It now
+// hangs on its upper end, lags and swings a little, and the legs push it aside (MC_ToolStep, tr_meshcloth_tools.inl). The
+// model is moved in the scene's own list, once per scene, before the cloth takes its shapes from there (MC_CarriedShapes).
+// Multiplayer draws a holstered saber the same way; singleplayer bolts it to the body: R_HolsteredSaber. Main thread.
+void R_HolsteredGuns(trRefdef_t* rd)
+{
+	if (!rd || !rd->entities || !MC_HolsterPhysics(rd))
 	{
 		return;
 	}
@@ -6193,7 +6338,7 @@ void R_HolsteredGuns(trRefdef_t* rd)
 			continue;	// (the bone matrices are there once the thing has been drawn)
 		}
 		const mdxmHeader_t* mdxm = g2[0].currentModel->mdxm;
-		if (!mdxm || strstr(mdxm->name, "saber"))
+		if (!mdxm)
 		{
 			continue;
 		}
@@ -6211,65 +6356,8 @@ void R_HolsteredGuns(trRefdef_t* rd)
 		{
 			continue;
 		}
-		CGhoul2Info_v& og = *((CGhoul2Info_v*)o->e.ghoul2);
-		if (!og.IsValid() || !og.size() || !og[0].mBoneCache || !og[0].mBoneCache->header)
-		{
-			continue;
-		}
-		CBoneCache* bones = og[0].mBoneCache;
-		const mcBoneLookup_t* lk = MC_Lookup(bones->header);
-		// his spine, neck and legs, and his fitted body if he wears cloth
-		static mcCapsule_t body[7 + 96];
-		int nb = 0;
-		bool whole = true;
-		for (int k = 0; k < 7; k++)
-		{
-			if (lk->idx[k][0] < 0 || lk->idx[k][1] < 0)
-			{
-				whole = false;	// (no man: a droid, a creature)
-				break;
-			}
-			for (int end = 0; end < 2; end++)
-			{
-				const int bi = lk->idx[k][end];
-				const float (*m)[4] = MC_BoneFn(bones, bi);
-				const mdxaBone_t& bp = MC_Skel(bones->header, bi)->BasePoseMat;
-				float* out = end ? body[nb].b : body[nb].a;
-				VectorCopy(o->e.origin, out);
-				for (int r = 0; r < 3; r++)
-				{
-					const float l = m[r][0] * bp.matrix[0][3] + m[r][1] * bp.matrix[1][3] + m[r][2] * bp.matrix[2][3] + m[r][3];
-					VectorMA(out, l, o->e.axis[r], out);
-				}
-			}
-			body[nb].r = mcColliderRadius[k];
-			body[nb].hard = 0;
-			body[nb++].carried = 0;
-		}
-		if (!whole)
-		{
-			continue;
-		}
-		const float scale = MC_ShapeScaleOf(o);
-		bool worn = false;
-		const void* fit = MC_ToolBodyFit(o->e.ghoul2, bones->header, rd->time, &worn);
-		if (fit)
-		{
-			nb += MC_BodyShapesPose(fit, MC_BoneFn, bones, o->e.origin, o->e.axis, body + nb, 96);
-		}
-		for (int k = 0; k < nb; k++)
-		{
-			body[k].r *= scale;
-		}
-		vec3_t up, side;
-		VectorSubtract(body[0].b, body[0].a, up);
-		VectorSubtract(body[3].a, body[5].a, side);
-		if (VectorNormalize(up) < 0.1f)
-		{
-			continue;
-		}
-		VectorMA(side, -DotProduct(side, up), up, side);
-		if (VectorNormalize(side) < 0.1f)
+		static mcWearer_t w;
+		if (!MC_ToolWearer(o, rd->time, w))
 		{
 			continue;
 		}
@@ -6282,7 +6370,7 @@ void R_HolsteredGuns(trRefdef_t* rd)
 			slot += c->e.reType == RT_MODEL && c->e.ghoul2 == e->e.ghoul2 && MC_LitFrom(c, o->e.origin) ? 1 : 0;
 		}
 		vec3_t pivot, move, rot[3];
-		if (nt < 1 || !MC_ToolStep(o->e.ghoul2, e->e.ghoul2, slot, rd->time, body, nb, tool, nt, up, side, worn, scale, pivot, move, rot))
+		if (nt < 1 || !MC_ToolStep(o->e.ghoul2, e->e.ghoul2, slot, rd->time, w.body, w.num, tool, nt, w.up, w.side, w.worn, w.scale, pivot, move, rot))
 		{
 			continue;
 		}
@@ -6512,7 +6600,14 @@ static int MC_HeldShapes(const trRefEntity_t* ent, const vec3_t axis[3], mcCapsu
 		{
 			continue;
 		}
-		n += MC_HeldShapesPose(MC_HeldFit(mdxm), MC_BoneFn, held.mBoneCache, ent->e.origin, axis, out + n, MC_MAX_HELD - n);
+		const int more = MC_HeldShapesPose(MC_HeldFit(mdxm), MC_BoneFn, held.mBoneCache, ent->e.origin, axis, out + n, MC_MAX_HELD - n);
+		// 2026-12-22 a saber in its holster is worn, not held
+		const bool worn = (held.mModelBoltLink >> MODEL_SHIFT & MODEL_AND) == 0 && MC_HolsterBolt(ghoul2[0], held.mModelBoltLink >> BOLT_SHIFT & BOLT_AND);
+		for (int k = n; k < n + more; k++)
+		{
+			out[k].carried = !worn ? 0 : out[k].carried == 2 ? 2 : 1;
+		}
+		n += more;
 	}
 	return n;
 }
@@ -7169,7 +7264,8 @@ static void RB_MeshClothRun(CBoneCache* bones, const mdxmSurface_t* surface, con
 	for (int i = 0; i < cp.numCarried; i++)
 	{
 		caps[ncaps] = cp.carried[i];
-		caps[ncaps++].carried = 1;	// 2026-12-22 worn, not held
+		caps[ncaps].carried = cp.carried[i].carried == 2 ? 2 : 1;	// 2026-12-22 worn, not held
+		ncaps++;
 	}
 	// the body's real shape, fitted from the model's own mesh (on top of the capsules above)
 	if (cp.bodyFit)

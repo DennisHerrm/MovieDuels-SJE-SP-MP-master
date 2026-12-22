@@ -52,8 +52,10 @@ struct mcCapeK_t {
 	float	layer = 1.0f;		// order against the other cloth on
 	float	lining = 1.0f;		// units: a lining lies this close to the outer layer
 	float	wornIn = 0.7f;		// cloth worn round the body ('free 3') may lie in a shape where the pose has it there, but keeps this share of the radius
+	float	off = 1.0f;			// a thing in the hand that sticks through the sheet: the sheet slips off its free end (1: worn cloth, 2: capes too - some hung on the hilt for a second, 0: no)
 	float	wornMost = 8.0f;	// a triangle of worn cloth keeps this many of its shapes of the body: the nearest ones (they overlap: up to 11 touch it)
 	float	wornTool = 0.5f;	// ... the same for a holstered gun: its middle stays outside, its thickness does not squeeze the cloth against the leg
+	float	oneSide = 1.0f;		// where the pose has it across the sheet: one side for all of it (0: as the cloth happens to lie)
 	float	wornBack = 1.0f;	// ... it presses cloth that got behind it back by up to this in a substep, units
 	float	wornBend = 60.0f;	// ... and it is stiffer than a cape (leather, lined)
 	float	wornTau = 0.01f;	// ... its folds die out sooner (a short hem swung on by itself with the cape's 0.05)
@@ -537,6 +539,77 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			for (int k = 0; k < 3; k++) cmid[c][k] = 0.5f * (F.a[k] + F.b[k]);
 			crad[c] = 0.5f * mcLen(ab) + K.r + cway[c];
 		}
+		// Which side of each holstered thing the sheet lies on in the pose, as a whole: between it and the body (a kama) or over it (a
+		// poncho). For the triangles the pose has it stick through, and for the thing itself: it makes room only for a kama (MC_ToolStep)
+		int row[MC_NEAR_CAPS];
+		bool anyRow = false;
+		for (int c = 0; c < ncaps; c++) {
+			row[c] = -1;
+			if (!m.worn || caps[c].hard != 4 || !caps[c].carried || CK.oneSide < 0.5f) continue;
+			anyRow = true;
+			row[c] = in->nearId[c];
+			for (int q = 0; q < c && row[c] == in->nearId[c]; q++) for (int e = 0; e < 2 && row[q] >= 0; e++) {
+				vec3_t at, d;
+				ClosestOnAxis(caps[q], e ? caps[c].b : caps[c].a, at);	// (the next slice starts at its end, a grip on its axis)
+				mcSub(e ? caps[c].b : caps[c].a, at, d);
+				if (mcDot(d, d) < 0.25f * fig * fig) { row[c] = row[q]; break; }
+			}
+		}
+		in->toolRows.clear();
+		if (anyRow) {
+			struct sum_t { int row, surf; float s, w; };
+			thread_local static std::vector<sum_t> sums;
+			sums.clear();
+			for (int c = 0; c < ncaps; c++) {
+				if (row[c] < 0) continue;
+				const mcCapsule_t& K = caps[c];
+				vec3_t off;
+				for (int j = 0; j < 3; j++) off[j] = cmid[c][j] - fl.c[j];
+				mcMA(off, -mcDot(off, fl.d), fl.d, off);
+				if (mcNorm(off) < 1e-3f) continue;
+				const float far1 = K.r + 3.0f * fig;
+				for (size_t ti = 0; ti < nt; ti++) {
+					const float* ta = &tgtTo[(size_t)m.tris[ti * 3] * 3], * tb = &tgtTo[(size_t)m.tris[ti * 3 + 1] * 3], * tc = &tgtTo[(size_t)m.tris[ti * 3 + 2] * 3];
+					vec3_t mid, q, d, e1, e2, n;
+					for (int j = 0; j < 3; j++) mid[j] = (ta[j] + tb[j] + tc[j]) * (1.0f / 3.0f);
+					ClosestOnAxis(K, mid, q);
+					mcSub(mid, q, d);
+					const float out = mcDot(d, off), d2 = mcDot(d, d);
+					if (d2 > far1 * far1 && (out < 0.0f || out > 14.0f * fig || d2 - out * out > far1 * far1)) continue;	// (a cloak hangs well clear of it)
+					mcSub(tb, ta, e1); mcSub(tc, ta, e2);
+					mcCross(e1, e2, n);
+					const float w = mcLen(n);
+					const int surf = g->partSurf[m.tris[ti * 3]];
+					if (surf < 32 && in->offMask >> surf & 1u) continue;	// (not drawn on this one)
+					size_t k = 0;
+					while (k < sums.size() && (sums[k].row != row[c] || sums[k].surf != surf)) k++;
+					if (k == sums.size()) sums.push_back({ row[c], surf, 0.0f, 0.0f });
+					sums[k].s += out * w;
+					sums[k].w += w;
+				}
+			}
+			for (const sum_t& u : sums) {
+				if (u.w <= 0.0f) continue;
+				const float key = (float)(u.row * 256 + u.surf), v = u.s / u.w;
+				size_t k = 0;
+				while (k + 1 < in->toolOver.size() && in->toolOver[k] != key) k += 2;
+				if (k + 1 >= in->toolOver.size()) { in->toolOver.push_back(key); in->toolOver.push_back(v); }
+				else in->toolOver[k + 1] += (v - in->toolOver[k + 1]) * 0.05f;	// (slow: a swing of a leg does not turn it round)
+			}
+			for (int c = 0; c < ncaps; c++) {
+				if (row[c] < 0 || row[c] != in->nearId[c]) continue;	// the first shape of each row
+				int last = c;
+				for (int q = c; q < ncaps; q++) if (row[q] == row[c]) last = q;
+				float over = 0.0f;
+				for (size_t k = 0; k + 1 < in->toolOver.size(); k += 2) if ((int)in->toolOver[k] / 256 == row[c]) over = over == 0.0f ? in->toolOver[k + 1] : (std::max)(over, in->toolOver[k + 1]);
+				for (int j = 0; j < 3; j++) in->toolRows.push_back(0.5f * (cmid[c][j] + cmid[last][j]));
+				in->toolRows.push_back(over);
+			}
+		}
+		auto toolSide = [&](const int r, const int surf) {
+			if (r >= 0) for (size_t k = 0; k + 1 < in->toolOver.size(); k += 2) if (in->toolOver[k] == (float)(r * 256 + surf)) return in->toolOver[k + 1];
+			return 0.0f;
+		};
 		for (size_t ti = 0; ti < nt; ti++) {
 			const int a = m.tris[ti * 3], b = m.tris[ti * 3 + 1], c = m.tris[ti * 3 + 2];
 			if (g->freedom[a] <= 0.0f && g->freedom[b] <= 0.0f && g->freedom[c] <= 0.0f) continue;
@@ -595,9 +668,22 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					float bc[3], t;
 					const float dA = ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
 					dPose = dA;
-					k.need = (std::min)(k.need, (std::max)(dA, (K.hard == 4 ? CK.wornTool : m.round[ti] ? CK.wornIn : 1.0f) * K.r));
 					if (dA > 0.3f * K.r) for (int j = 0; j < 3; j++)
 						k.side[j] = (bc[0] * tgtTo[(size_t)a * 3 + j] + bc[1] * tgtTo[(size_t)b * 3 + j] + bc[2] * tgtTo[(size_t)c * 3 + j] - (K.a[j] + (K.b[j] - K.a[j]) * t)) / dA;
+					float part = m.round[ti] ? CK.wornIn : 1.0f;
+					if (K.hard == 4) {
+						// between a leg and a gun it is pressed into it; over it, it is not: is it on the side away from the body?
+						vec3_t off;
+						for (int j = 0; j < 3; j++) off[j] = K.a[j] + (K.b[j] - K.a[j]) * t - fl.c[j];
+						mcMA(off, -mcDot(off, fl.d), fl.d, off);
+						mcNorm(off);
+						if (mcDot(k.side, k.side) < 0.5f) {	// (the pose has it across the triangle)
+							const float all = toolSide(row[c0], g->partSurf[a]);
+							if (all != 0.0f) mcScale(off, all > 0.0f ? 1.0f : -1.0f, k.side);
+						}
+						part = mcDot(off, k.side) > 0.3f ? 1.0f : CK.wornTool;
+					}
+					k.need = (std::min)(k.need, (std::max)(dA, part * K.r));
 				}
 				if (rs < 0.35f) {
 					// near the attached edge the model may lie in the shape: no further out than the pose has it
@@ -611,6 +697,70 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			}
 		}
 	}
+	// A thing in the hand (a hilt, a barrel) that sticks through a triangle: pushed aside, the sheet stays on it - it has to slip off an
+	// end. Which one: the nearer end of the whole thing (it may be several shapes in a row), but not over the hand that holds it.
+	auto slipOff = [&](con_t& k) {
+		vec3_t e1, e2, tn, at;
+		const float* xa = &in->p[(size_t)k.a * 3], * xb = &in->p[(size_t)k.b * 3], * xc = &in->p[(size_t)k.c * 3];
+		mcSub(xb, xa, e1); mcSub(xc, xa, e2);
+		mcCross(e1, e2, tn);
+		if (mcNorm(tn) < 1e-4f) return;
+		const mcCapsule_t* S = capsFrom ? capsFrom : caps;
+		for (int q = 0; q < 3; q++) at[q] = S[k.cap].a[q] + (S[k.cap].b[q] - S[k.cap].a[q]) * k.t;
+		float way[2];
+		for (int e = 0; e < 2; e++) {
+			vec3_t from, to;
+			mcCopy(at, from);
+			mcCopy(e ? S[k.cap].b : S[k.cap].a, to);
+			way[e] = 0.0f;
+			int used[8], nu = 0;
+			used[nu++] = k.cap;
+			for (;;) {
+				vec3_t d;
+				mcSub(to, from, d);
+				way[e] += mcLen(d);
+				for (int c = 0; c < ncaps; c++) {
+					if (caps[c].hard != 1) continue;
+					float u, v, d2 = 0.0f;
+					ClosestSegSeg(from, to, S[c].a, S[c].b, u, v);
+					for (int q = 0; q < 3; q++) { const float g1 = from[q] + (to[q] - from[q]) * u - S[c].a[q] - (S[c].b[q] - S[c].a[q]) * v; d2 += g1 * g1; }
+					if (u > 0.01f && d2 < 0.36f * S[c].r * S[c].r) { way[e] += 1000.0f; break; }
+				}
+				// the next shape of the row
+				int next = -1, end = 0;
+				for (int c = 0; c < ncaps && next < 0 && nu < 8; c++) {
+					if (caps[c].hard != 4 || caps[c].carried) continue;
+					bool was = false;
+					for (int q = 0; q < nu; q++) was |= used[q] == c;
+					for (int q = 0; q < 2 && !was && next < 0; q++) {
+						mcSub(q ? S[c].b : S[c].a, to, d);
+						if (mcDot(d, d) < 0.25f * fig * fig) { next = c; end = q; }
+					}
+				}
+				if (next < 0) {
+					// (the root of a grip is no end to slip off)
+					for (int c = 0; c < ncaps; c++) {
+						if (c == used[nu - 1] || caps[c].hard != 4 || caps[c].carried) continue;
+						vec3_t on, u, v;
+						ClosestOnAxis(S[c], to, on);
+						mcSub(to, on, d);
+						mcSub(to, from, u); mcSub(S[c].b, S[c].a, v);
+						mcNorm(u); mcNorm(v);
+						if (mcDot(d, d) < 0.25f * fig * fig && fabsf(mcDot(u, v)) < 0.8f) { way[e] += 1000.0f; break; }
+					}
+					break;
+				}
+				used[nu++] = next;
+				mcCopy(to, from);
+				mcCopy(end ? S[next].a : S[next].b, to);
+			}
+		}
+		vec3_t ax;
+		mcSub(S[k.cap].b, S[k.cap].a, ax);
+		const float s = mcDot(ax, tn) * (way[1] < way[0] ? 1.0f : -1.0f);
+		mcScale(tn, s < 0.0f ? -1.0f : 1.0f, k.n);
+		k.wait = 0;
+	};
 	// which side of each shape the sheet is on: as in the last step, else as it lies now
 	auto conSide = [&](con_t& k, const mcCapsule_t& C, bool first) {
 		const float* xa = &in->p[(size_t)k.a * 3], * xb = &in->p[(size_t)k.b * 3], * xc = &in->p[(size_t)k.c * 3];
@@ -640,7 +790,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				const float* n0 = &old[o + 1];
 				if (mcDot(n0, n0) > 0.5f && k.dist <= 1e-3f) {	// right through the sheet (a hilt, a barrel): out again to the side it came from
 					mcCopy(n0, k.n);
-					k.wrong = (int)old[o + 4];
+					k.wrong = (int)old[o + 4] + (m.worn ? 1 : 0);
 				}
 				else if (mcDot(n0, n0) > 0.5f && mcDot(k.n, n0) < 0.0f) {
 					// on the other side of the shape: back through it - unless it stays there, clear of the shape: then it went round
@@ -651,6 +801,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				}
 				o += 5;
 			}
+			if (k.dist <= 1e-3f && caps[k.cap].hard == 4 && !caps[k.cap].carried && CK.off > (m.worn ? 0.5f : 1.5f)) slipOff(k);
 			if (mcDot(k.side, k.side) > 0.5f && (mcDot(k.n, k.side) < 0.0f || (k.dist <= 1e-3f && mcDot(k.n, k.n) < 0.5f))) {
 				// worn cloth on the wrong side (a kama thrown up over the belt): the body lets it fall back - held by the contact it
 				// would stay up there -, a holstered gun presses it back
