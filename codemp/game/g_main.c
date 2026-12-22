@@ -4674,6 +4674,7 @@ extern qboolean inGameCinematic;
 extern void UpdatePlayerScriptTarget(void);
 extern void UpdatePlayerCameraPos(void);
 extern qboolean G_IsMission(void);
+extern void G_MissionSceneFast(int msec);
 extern void G_MissionSoloThink(void); // (Missions: a solo player watches the cutscenes, g_ICARUScb.c)
 extern void G_MissionSkipThink(void); // (Missions: a skip script's movers go through the players, g_ICARUScb.c)
 extern void G_MissionMaintainScripts(const gentity_t* ent); // (Missions: a player's scripts, which may be a skip's)
@@ -4763,6 +4764,7 @@ void G_RunFrame(const int levelTime)
 	if (G_IsMission())
 	{
 		G_MissionSoloThink(); // (after md_soloGame is counted, before any script runs)
+		G_MissionSceneFast(level.time - level.previousTime); // (co-op: a long cutscene nobody sees)
 		G_MissionSkipThink(); // (a skip script's movers solid again once they stand and nobody is inside them)
 	}
 

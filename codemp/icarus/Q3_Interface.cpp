@@ -278,7 +278,15 @@ Get the current game time
 */
 static unsigned int Q3_GetTime(void)
 {
-	return svs.time;
+	// (2026-12-22) plus what the game has put on top: a long cutscene nobody sees goes through its pauses fast
+	// (g_ICARUScb.c G_MissionSceneFast)
+	static cvar_t* scriptClockAdd = nullptr;
+
+	if (scriptClockAdd == nullptr)
+	{
+		scriptClockAdd = Cvar_Get("g_scriptClockAdd", "0", CVAR_ROM);
+	}
+	return svs.time + scriptClockAdd->integer;
 }
 
 /*

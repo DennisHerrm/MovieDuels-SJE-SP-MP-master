@@ -68,6 +68,7 @@ static gentity_t* G_MissionSteeredTarget(const gentity_t* from, gentity_t* named
 void G_MissionPlayerMoved(const gentity_t* ent, const vec3_t from, const vec3_t to); // a script moved a player: the others may have to come along
 qboolean G_MissionCutsceneKeepsSpot(const gentity_t* ent, const vec3_t origin, const vec3_t angles); // (co-op, below)
 qboolean G_MissionCutsceneMutesVoice(const gentity_t* ent, const char* sound); // (co-op, below)
+qboolean G_MissionSceneFastOn(void);
 static qboolean G_CameraSkipMutes(void); // (a skipped cutscene, below)
 static void G_MissionSkipGhost(gentity_t* ent); // (a skip script's movers, below)
 
@@ -1699,7 +1700,11 @@ int Q3_PlaySound(const int taskID, const int entID, const char* name, const char
 		return qfalse;
 	}
 
-	if (bBroadcast)
+	if (bBroadcast && G_MissionSceneFastOn())
+	{
+		// (Missions in co-op: nor a sound for everyone of an unseen cutscene that goes through its pauses fast)
+	}
+	else if (bBroadcast)
 	{
 		//Broadcast the sound
 
@@ -11934,6 +11939,7 @@ static void G_MissionCameraOffUnseen(void)
 {
 	const int scriptCameraLevel = mission_script_camera_level, have = mission_shot_have;
 
+	mission_script_camera_level = -1; // (its scripts are not through: G_MissionSceneFastEnd)
 	ICam_Disable();
 	mission_script_camera_level = scriptCameraLevel;
 	mission_shot_have = have;
@@ -12080,6 +12086,238 @@ void G_MissionMaintainScripts(const gentity_t* ent)
 	mission_skip_updating = ent->s.number == mission_skip_ent && G_MissionSkipRunning() ? qtrue : qfalse;
 	trap->ICARUS_MaintainTaskManager(ent->s.number);
 	mission_skip_updating = qfalse;
+}
+
+/*
+-------------------------
+Missions in co-op: a long cutscene nobody sees goes through its pauses fast (2026-12-22, g_missionSceneFast)
+
+In co-op a cutscene plays out unseen in its full length, up to four and a half minutes, and most of that is pauses for
+the actors' lines, while the players wait for the door or the next enemies at its end. After its first SCENE_FAST_AFTER
+the pauses (a script's wait, the time of a voice line, the hold of an anim) now pass g_missionSceneFast times as fast.
+The scripts' clock (the engine's Q3_GetTime: g_scriptClockAdd) goes on by further server frames before each real one, one
+at a time, and in each of them every entity's scripts are updated, as in a real frame: so all commands come in the order
+they always had. What takes its time in the world keeps it: while a script's walk, turn, mover or ROFF is under way, a
+door moves, an NPC is about to spawn or a delayed target to fire, the scripts' clock runs as always.
+Its lines are not played then (G_MissionCutsceneMutesVoice): they would run into each other.
+Not in a SOLO game (it shows its cutscenes, or skips them: G_CameraSkip), and not while a player sees one of its actors.
+-------------------------
+*/
+#define SCENE_FAST_AFTER	10000	// ms a cutscene has run unseen before
+#define SCENE_SEEN_HOLD		1000	// ms after a player saw one of its actors
+#define SCENE_SEEN_DIST		2048.0f
+
+extern void NPC_Begin(gentity_t* ent);
+static int scene_clock_add; // ms the scripts' clock is ahead of the server's on this map
+static int scene_unseen_start; // when the camera of the cutscene came on
+static int scene_seen_time;
+static int scene_clock_start; // scene_clock_add when the camera of the cutscene came on
+static int scene_seen_ms, scene_busy_ms; // how long it went at its own pace: seen, or something was under way
+static byte scene_ambient[MAX_GENTITIES]; // the trains that ran before the cutscene: scenery, they never stop
+
+static qboolean G_MissionSceneSeen(void)
+{
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		gentity_t* player = &g_entities[i];
+		vec3_t eye = { 0 };
+
+		if (!player->inuse || !player->client || player->client->pers.connected != CON_CONNECTED
+			|| player->r.svFlags & SVF_BOT || player->client->sess.sessionTeam == TEAM_SPECTATOR)
+		{
+			continue;
+		}
+		VectorCopy(player->client->ps.origin, eye);
+		eye[2] += player->client->ps.viewheight;
+		for (int k = MAX_CLIENTS; k < level.num_entities; k++)
+		{
+			const gentity_t* actor = &g_entities[k];
+			trace_t tr = { 0 };
+			vec3_t spot = { 0 };
+
+			if (!actor->inuse || !actor->NPC || !actor->client || actor->NPC->behaviorState != BS_CINEMATIC
+				|| actor->health <= 0 || actor->s.eFlags & EF_NODRAW
+				|| Distance(eye, actor->r.currentOrigin) > SCENE_SEEN_DIST)
+			{
+				continue;
+			}
+			VectorCopy(actor->r.currentOrigin, spot);
+			spot[2] += actor->r.maxs[2] * 0.5f;
+			if (!InFOV3(spot, eye, player->client->ps.viewangles, 60, 60) || !trap->InPVS(eye, spot))
+			{
+				continue;
+			}
+			trap->Trace(&tr, eye, NULL, NULL, spot, i, MASK_OPAQUE, qfalse, 0, 0);
+			if (tr.fraction >= 1.0f || tr.entityNum == k)
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
+// something of the scripts or of what they set off is under way in the world
+static qboolean G_MissionSceneBusy(void)
+{
+	for (int i = 0; i < level.num_entities; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+
+		if (!ent->inuse)
+		{
+			continue;
+		}
+		if (trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_MOVE_NAV)
+			|| trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANGLE_FACE))
+		{
+			return qtrue; // (a walk, a turn, a mover's move or rotation, a ROFF)
+		}
+		if (ent->s.eType == ET_MOVER && !scene_ambient[i]
+			&& (ent->moverState == MOVER_1TO2 || ent->moverState == MOVER_2TO1))
+		{
+			return qtrue;
+		}
+		if (ent->think && ent->nextthink > level.time && (ent->think == NPC_Begin || ent->classname
+			&& (!Q_stricmp(ent->classname, "target_delay") || !Q_stricmp(ent->classname, "target_scriptrunner")
+				|| !Q_stricmpn(ent->classname, "NPC_", 4))))
+		{
+			return qtrue; // (an NPC about to be there, a delayed target or spawner)
+		}
+	}
+	return qfalse;
+}
+
+// one further frame of the scripts; qfalse: something of it needs the world's next real frame first
+static qboolean G_MissionSceneFastStep(const int msec)
+{
+	qboolean more = qtrue;
+
+	scene_clock_add += msec;
+	trap->Cvar_Set("g_scriptClockAdd", va("%i", scene_clock_add));
+	for (int i = 0; i < level.num_entities; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+
+		if (!ent->inuse || ent->s.eType == ET_NPC && ent->health <= 0)
+		{
+			continue;
+		}
+		if (trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_CHAN_VOICE))
+		{
+			ent->IcarusSoundTime -= msec;
+			if (ent->IcarusSoundTime < level.time)
+			{
+				trap->ICARUS_TaskIDComplete((sharedEntity_t*)ent, TID_CHAN_VOICE);
+			}
+		}
+		if (ent->client && ent->NPC && (trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANIM_LOWER)
+			|| trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANIM_UPPER)
+			|| trap->ICARUS_TaskIDPending((sharedEntity_t*)ent, TID_ANIM_BOTH)))
+		{
+			// (his next move ends them: that is a real frame's)
+			if (ent->client->ps.legsTimer > 0)
+			{
+				ent->client->ps.legsTimer = Q_max(1, ent->client->ps.legsTimer - msec);
+				more = ent->client->ps.legsTimer == 1 ? qfalse : more;
+			}
+			if (ent->client->ps.torsoTimer > 0)
+			{
+				ent->client->ps.torsoTimer = Q_max(1, ent->client->ps.torsoTimer - msec);
+				more = ent->client->ps.torsoTimer == 1 ? qfalse : more;
+			}
+		}
+		if (i < MAX_CLIENTS)
+		{
+			G_MissionMaintainScripts(ent);
+			continue;
+		}
+		SaveNPCGlobals();
+		if (NPCS.NPCInfo == NULL && ent->NPC != NULL)
+		{
+			SetNPCGlobals(ent);
+		}
+		trap->ICARUS_MaintainTaskManager(ent->s.number);
+		RestoreNPCGlobals();
+	}
+	return more;
+}
+
+// the unseen cutscene goes through its pauses fast (now, or as soon as nothing is under way)
+qboolean G_MissionSceneFastOn(void)
+{
+	return g_missionSceneFast.integer > 1 && mission_script_camera_level == level.startTime && !in_camera
+		&& level.time - scene_unseen_start >= SCENE_FAST_AFTER
+		&& (level.time < scene_seen_time || level.time - scene_seen_time >= SCENE_SEEN_HOLD)
+		&& !G_MissionSolo() && !G_MissionCreditsOn() ? qtrue : qfalse;
+}
+
+static void G_MissionSceneFastStart(void)
+{
+	scene_unseen_start = level.time;
+	scene_clock_start = scene_clock_add;
+	scene_seen_ms = scene_busy_ms = 0;
+	for (int i = 0; i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+
+		scene_ambient[i] = i < level.num_entities && ent->inuse && ent->classname
+			&& !Q_stricmp(ent->classname, "func_train")
+			&& (ent->moverState == MOVER_1TO2 || ent->moverState == MOVER_2TO1);
+	}
+}
+
+static void G_MissionSceneFastEnd(void)
+{
+	if (mission_script_camera_level == level.startTime && !G_MissionSolo() && g_missionSceneFast.integer > 1
+		&& level.time - scene_unseen_start > SCENE_FAST_AFTER && trap->Cvar_VariableIntegerValue("developer"))
+	{
+		Com_Printf("Missions: the unseen cutscene is over after %.1f s (its scripts' time: %.1f s, at its own pace %.1f s"
+			" while seen, %.1f s while something was under way)\n", (level.time - scene_unseen_start) * 0.001f,
+			(level.time - scene_unseen_start + scene_clock_add - scene_clock_start) * 0.001f, scene_seen_ms * 0.001f,
+			scene_busy_ms * 0.001f);
+	}
+}
+
+// before each server frame's scripts (g_main.c)
+void G_MissionSceneFast(const int msec)
+{
+	static int level_start = -1;
+
+	if (level_start != level.startTime)
+	{
+		level_start = level.startTime;
+		scene_clock_add = 0;
+		scene_seen_time = -SCENE_SEEN_HOLD;
+		trap->Cvar_Set("g_scriptClockAdd", "0");
+	}
+	if (g_missionSceneFast.integer <= 1 || msec <= 0 || mission_script_camera_level != level.startTime || in_camera
+		|| level.time - scene_unseen_start < SCENE_FAST_AFTER || G_MissionSolo())
+	{
+		return;
+	}
+	if (G_MissionSceneSeen())
+	{
+		scene_seen_time = level.time;
+	}
+	if (!G_MissionSceneFastOn())
+	{
+		scene_seen_ms += msec;
+		return;
+	}
+	if (G_MissionSceneBusy())
+	{
+		scene_busy_ms += msec;
+		return;
+	}
+	for (int i = 1; i < g_missionSceneFast.integer && i < 20; i++)
+	{
+		if (i > 1 && G_MissionSceneBusy() || !G_MissionSceneFastStep(msec)
+			|| mission_script_camera_level != level.startTime)
+		{
+			return;
+		}
+	}
 }
 
 /*
@@ -12355,8 +12593,14 @@ static qboolean G_MissionStandIn(const gentity_t* ent)
 // (2026-12-19) also, in any game, an actor's line of a shown cutscene that was skipped: its script goes on unseen in its own
 // time, and its conversation went on with it after the screen came back (G_CameraSkipMutes; the lines already playing
 // stop on the clients at the skip, cg_servercmds.c "cutsceneskip")
+// (2026-12-22) and every line, also one of a mission's own folder (sound/md_...), while an unseen cutscene goes through its
+// pauses fast
 qboolean G_MissionCutsceneMutesVoice(const gentity_t* ent, const char* sound)
 {
+	if (G_MissionSceneFastOn())
+	{
+		return qtrue;
+	}
 	if (!Q_stricmpn(sound, "sound/chars/", 12) && G_CameraSkipMutes())
 	{
 		return qtrue;
@@ -13185,6 +13429,7 @@ void ICam_Enable(void)
 	if (mission_script_camera_level != level.startTime)
 	{
 		mission_shot_have = 0; // (a camera of this map: nothing of an earlier one)
+		G_MissionSceneFastStart();
 	}
 	mission_script_camera_level = level.startTime;
 	if (G_MissionSkipsCutscenes())
@@ -13856,6 +14101,7 @@ void G_MissionGatherThink(void)
 //camera disable
 void ICam_Disable(void)
 {
+	G_MissionSceneFastEnd();
 	mission_scene_end = level.time;
 	mission_script_camera_level = -1;
 	mission_shot_have = 0;
