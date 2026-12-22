@@ -20618,6 +20618,34 @@ static qboolean PM_NPCFireDelay(void)
 }
 #endif
 
+// (2026-12-22) SP (PM_TorsoAnimation): the upper body of one without a weapon goes with the legs as soon as its own anim is
+// over. MP's torso poses are the weapons' poses, so an NPC with empty hands kept the last frame of the anim before: the
+// Emperor stood with his arms stretched out after the lightning (md_ithote_sith), Yoda with his head down after a nod
+// (md_toaj_jedi).
+static void PM_UnarmedNPCTorso(void)
+{
+#ifdef _GAME
+	if (pm->ps->clientNum < MAX_CLIENTS || pm->ps->weapon != WP_NONE
+		|| pm->ps->torsoTimer != 0 || pm->ps->torsoAnim == pm->ps->legsAnim
+		|| pm->ps->pm_type == PM_DEAD || pm->ps->forceHandExtend != HANDEXTEND_NONE
+		|| pm->ps->torsoAnim == BOTH_WIND // (PM_TorsoAgainstWind)
+		|| pm->ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_DRAIN)
+		|| PM_InKnockDown(pm->ps) || PM_InRoll(pm->ps)
+		|| !pm_entSelf || !BG_AnimSetIsHumanoidLike(pm_entSelf->localAnimIndex))
+	{
+		return;
+	}
+	const gentity_t* self = &g_entities[pm->ps->clientNum];
+	if (self->NPC && self->NPC->scriptFlags & SCF_FORCED_MARCH)
+	{
+		return; // (his hands stay up)
+	}
+	BG_KeepStyleAnim(pm->ps->legsAnim); // (the legs' anim itself: its style is decided)
+	PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+	BG_KeepStyleAnim(-1);
+#endif
+}
+
 static void PM_Weapon(void)
 {
 	qboolean delayedFire = qfalse; // an NPC's delayed shot leaves now
@@ -28378,6 +28406,7 @@ static void PmoveSingle(pmove_t* pmove)
 			PM_Footsteps();
 			pm_gunStanceLock = qfalse;
 			PM_GunTorsoAfterLegs(); // SP order: a gun figure's torso pose by the legs anim of this move
+			PM_UnarmedNPCTorso(); // (and that of an NPC with empty hands)
 			PM_JetpackLandingTorsoFollow();
 			PM_GunStance(); // the stance / its idle / the shot of the weapon set, both halves (bg_gunStance)
 		}

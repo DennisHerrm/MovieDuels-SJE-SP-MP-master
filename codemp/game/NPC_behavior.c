@@ -222,6 +222,29 @@ extern qboolean NPC_Jumping(void);
 
 #define SCENE_BLOCKED_JUMP	2000	// SP (g_navigator.cpp STEER::DeActivate): blocked for that long, he tries a jump
 
+// (2026-12-22) as SP (STEER::GoTo, Seek): within four times the goal's radius he slows down with the way that is left, and so
+// stops at the radius. At full speed he went on up to 5 units: in md_twj_jedi's opening Anakin stopped on the window's step
+// instead of before it, his head out of the picture
+static void NPC_SceneSlowDown(void)
+{
+	const gentity_t* goal = NPCS.NPCInfo->goalEntity;
+	const float slowing = NPCS.NPCInfo->goalRadius * 4.0f;
+
+	if (!goal || slowing <= 0.0f)
+	{
+		return;
+	}
+	const float left = DistanceHorizontal(NPCS.NPC->r.currentOrigin, goal->r.currentOrigin);
+
+	if (left < slowing)
+	{
+		const float part = left > slowing * 0.25f ? left / slowing : 0.25f;
+
+		NPCS.ucmd.forwardmove = (signed char)(NPCS.ucmd.forwardmove * part);
+		NPCS.ucmd.rightmove = (signed char)(NPCS.ucmd.rightmove * part);
+	}
+}
+
 /*
 A cutscene's actor on his way to his mark (2026-12-21). SP lets whoever has a force jump leap to his mark once his way has
 been blocked for two seconds; that is how Qui-Gon comes down from the catwalk in md_dotf (Sith side, stage 4 to 5). Here he
@@ -244,6 +267,7 @@ static void NPC_CinematicMoveToGoal(void)
 	if (NPC_MoveToGoal(qtrue) || !info->goalEntity)
 	{
 		info->blockedDebounceTime = 0;
+		NPC_SceneSlowDown();
 		return;
 	}
 	if (!info->blockedDebounceTime || info->blockedDebounceTime > level.time)
