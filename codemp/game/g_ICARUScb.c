@@ -4500,7 +4500,24 @@ static void Q3_SetHealth(const int entID, int data)
 
 	ent->client->ps.stats[STAT_HEALTH] = data;
 
-	if (ent->client->ps.stats[STAT_HEALTH] > ent->client->ps.stats[STAT_MAX_HEALTH])
+	if (entID >= MAX_CLIENTS)
+	{
+		// (2026-12-22) an NPC, as SP: more health than his NPC file gives raises his maximum, only a player is held to
+		// his own. A boss the script gives 2500 kept the few hundred of his file.
+		if (data > ent->client->ps.stats[STAT_MAX_HEALTH])
+		{
+			ent->client->ps.stats[STAT_MAX_HEALTH] = ent->client->pers.maxHealth = data;
+		}
+		if (ent->maxHealth) // his health is shown
+		{
+			if (data > ent->maxHealth)
+			{
+				ent->maxHealth = data;
+			}
+			G_ScaleNetHealth(ent);
+		}
+	}
+	else if (ent->client->ps.stats[STAT_HEALTH] > ent->client->ps.stats[STAT_MAX_HEALTH])
 	{
 		ent->health = ent->client->ps.stats[STAT_HEALTH] = ent->client->ps.stats[STAT_MAX_HEALTH];
 	}
@@ -4550,7 +4567,8 @@ static void Q3_SetArmor(const int entID, const int data)
 	}
 
 	ent->client->ps.stats[STAT_ARMOR] = data;
-	if (ent->client->ps.stats[STAT_ARMOR] > ent->client->ps.stats[STAT_MAX_HEALTH])
+	if (entID < MAX_CLIENTS // (2026-12-22) only a player is held to his maximum, as SP
+		&& ent->client->ps.stats[STAT_ARMOR] > ent->client->ps.stats[STAT_MAX_HEALTH])
 	{
 		ent->client->ps.stats[STAT_ARMOR] = ent->client->ps.stats[STAT_MAX_HEALTH];
 	}
