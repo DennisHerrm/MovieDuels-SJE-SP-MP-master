@@ -17588,7 +17588,10 @@ static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 		}
 		if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
-			return is_holding_block_button || PM_DookuStaff() ? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
+			// (2026-12-22) as SP: Starkiller as a player goes back in the staff's own way, too (an NPC of him does not)
+			return is_holding_block_button || PM_DookuStaff()
+				|| pm->ps->clientNum < MAX_CLIENTS && (PM_MoveClass(CLASS_GALEN, -1) || PM_Animationstyletable().isGalenMarek)
+				? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
 		}
 		return BOTH_WALKBACK2;
 	}
