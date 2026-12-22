@@ -4844,6 +4844,8 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 
 extern void npc_check_speak(gentity_t* speaker_npc); // NPC_AI_Stormtrooper.c (SP: idle combat chatter, g_Advancedaitalk)
 
+extern qboolean NPC_IsPistolCommando(const gentity_t* ent); // codemp/game/NPC_spawn.c
+
 // (2026-12-22) the pauses between an NPC's shots are SP's (ChangeWeapon in the SP half): they were the base game's, up to
 // three times shorter
 void ChangeWeapon(const gentity_t* ent, int new_weapon)
@@ -4877,6 +4879,20 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		if (ent->client->NPC_class == CLASS_JAWA || ent->client->NPC_class == CLASS_KYLE)
 		{
 			ent->NPC->burstSpacing = 1000; // (SP: WP_JAWA, WP_BRYAR_PISTOL)
+		}
+		else if (NPC_IsPistolCommando(ent))
+		{
+			//commando: SP's bursts of 4 to 8 bolts, here two with every shot (and ShootThink doubles the pause for that)
+			ent->NPC->aiFlags |= NPCAI_BURST_WEAPON;
+			ent->NPC->burstMin = 2;
+			ent->NPC->burstMean = 3;
+			ent->NPC->burstMax = 4;
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 700 / 2; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 550 / 2; //attack debounce
+			else
+				ent->NPC->burstSpacing = 400 / 2; //attack debounce
 		}
 		else if (ent->client->NPC_class == CLASS_SABOTEUR)
 		{

@@ -2025,33 +2025,17 @@ static void NPC_ApplyScriptFlags(void)
 		if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR && NPCS.NPC->client->ps.zoomMode != 0 && NPCS.NPCInfo->
 			attackHold == 0)
 		{
-			// snipers can use charged shot
+			// snipers can use charged shot (SP's take aim for 2 s too: AI_Sniper.c, fly_sound_debounce_time)
 			NPCS.NPCInfo->attackHold = 2000;
 		}
-		else if (NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER)
-		{
-			// npcs can use homing missiles properly now
-			NPCS.NPCInfo->attackHold = 2000;
-		}
-		else if ((NPCS.NPC->client->ps.weapon == WP_BRYAR_PISTOL ||
-			NPCS.NPC->client->ps.weapon == WP_REY ||
-			NPCS.NPC->client->ps.weapon == WP_CLONEPISTOL) &&
-			NPCS.ucmd.buttons & BUTTON_ALT_ATTACK && !Q_irand(0, 1))
-		{
-			// npcs can use charged pistol
-			NPCS.NPCInfo->attackHold = 2000;
-		}
+		// (2026-12-22) as SP: the other guns aren't charged by NPCs, a press is a shot. They held the trigger for 2 s
+		// (pistols' alt fire, bowcaster: 5 bolts at once every 3 s; the homing rocket finds its target without: WP_FireRocket)
 	}
 	else if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR && !(NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && NPCS.NPC->
 		client->ps.zoomMode != 0)
 	{
 		// reset sniper zoomMode when switching back to primary fire
 		NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-	}
-	else if (NPCS.NPC->client->ps.weapon == WP_BOWCASTER && NPCS.ucmd.buttons & BUTTON_ATTACK && !Q_irand(0, 1))
-	{
-		// npcs can use charged bowcaster
-		NPCS.NPCInfo->attackHold = 2000;
 	}
 	// only removes NPC when it's safe too (Player is out of PVS)
 	if (NPCS.NPCInfo->scriptFlags & SCF_SAFE_REMOVE)
@@ -3484,12 +3468,12 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 		NPC_BehaviorSet_Grogu(b_state);
 		dontSetAim = qtrue;
 	}
-	else if (NPCS.NPC->client->NPC_class == CLASS_JEDI ||
+	else if ((NPCS.NPC->client->NPC_class == CLASS_JEDI ||
 		NPCS.NPC->client->NPC_class == CLASS_REBORN ||
-		NPCS.NPC->client->NPC_class == CLASS_TAVION ||
-		NPCS.NPC->client->ps.weapon == WP_SABER)
+		NPCS.NPC->client->NPC_class == CLASS_TAVION) && NPCS.NPC->client->ps.weapon <= WP_SABER)
 	{
-		//jedi
+		//jedi (2026-12-22: not with a gun in his hand, as SP: this AI has no shot in it, so a cultist with a blaster or
+		// the commando with his pistols walked up to his enemy and just stood there)
 		NPC_BehaviorSet_Jedi(b_state);
 	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_RANCOR)
@@ -3576,6 +3560,12 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 	else if (NPCS.NPC->client->ps.weapon == WP_TUSKEN_STAFF)
 	{
 		NPC_BehaviorSet_Tusken(b_state);
+		G_CheckCharmed(NPCS.NPC);
+	}
+	else if (NPCS.NPC->client->ps.weapon == WP_NOGHRI_STICK)
+	{
+		// (2026-12-22) as SP: a noghri is on nobody's team, so the switch below gave him the idle AI, which forgot its enemy
+		NPC_BehaviorSet_Stormtrooper(b_state);
 		G_CheckCharmed(NPCS.NPC);
 	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_GONK || NPCS.NPC->client->NPC_class == CLASS_MOUSE

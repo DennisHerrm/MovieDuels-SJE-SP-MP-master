@@ -391,6 +391,55 @@ static gentity_t* NPC_SpawnLeader(const gentity_t* ent)
 	return nearest ? nearest : &g_entities[0];
 }
 
+extern qboolean NPC_UseSPParms(void); // NPC_stats.c
+
+// (2026-12-22) who has a pistol in each hand, as SP (NPC_SetMiscDefaultData): "dualPistols" in the .npc file, and the commando
+// of the cult with his blaster pistols. MP's own file (no mission) has the four Fetts of SP's list without that key.
+qboolean NPC_IsPistolCommando(const gentity_t* ent)
+{
+	return ent->client->ps.weapon == WP_BRYAR_PISTOL && ent->client->NPC_class == CLASS_REBORN
+		&& ent->NPC->rank >= RANK_LT_COMM ? qtrue : qfalse;
+}
+
+static qboolean NPC_TwoPistols(const gentity_t* ent)
+{
+	return ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS || NPC_IsPistolCommando(ent)
+		|| ent->client->NPC_class == CLASS_BOBAFETT && !NPC_UseSPParms() ? qtrue : qfalse;
+}
+
+// (2026-12-22) SP's enemies that start with the second fire (its NPC_SetMiscDefaultData): only on Outcast's maps
+static qboolean NPC_OutcastAltFire(const gentity_t* ent)
+{
+	if (!level.is_outcast_map)
+	{
+		return qfalse;
+	}
+	switch (ent->client->ps.weapon)
+	{
+	case WP_DISRUPTOR:
+		return qtrue;
+	case WP_FLECHETTE:
+		return !Q_stricmp("stofficeralt", ent->NPC_type) ? qtrue : qfalse;
+	case WP_MELEE:
+	case WP_BRYAR_PISTOL:
+	case WP_CLONEPISTOL:
+	case WP_REBELBLASTER:
+	case WP_JANGO:
+	case WP_BRYAR_OLD: // the super battle droid's arm
+	case WP_DROIDEKA:
+	case WP_NOGHRI_STICK:
+	case WP_BOWCASTER:
+	case WP_REPEATER:
+	case WP_DEMP2:
+	case WP_ROCKET_LAUNCHER:
+	case WP_CONCUSSION:
+	case WP_THERMAL:
+		return qfalse;
+	default: // the blaster and the other rifles
+		return ent->NPC->rank >= RANK_COMMANDER || !Q_stricmp("rodian2", ent->NPC_type) ? qtrue : qfalse;
+	}
+}
+
 static void NPC_SetMiscDefaultData(gentity_t* ent)
 {
 	if (ent->spawnflags & SFB_CINEMATIC)
@@ -405,7 +454,11 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->client->ps.fd.forcePowersKnown |= 1 << FP_LEVITATION;
 		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
 		ent->client->ps.fd.forcePower = 100;
-		ent->NPC->scriptFlags |= SCF_ALT_FIRE | SCF_NO_GROUPS;
+		ent->NPC->scriptFlags |= SCF_NO_GROUPS;
+		if (!NPC_UseSPParms())
+		{
+			ent->NPC->scriptFlags |= SCF_ALT_FIRE; // (2026-12-22: a mission: as SP, NPC_OutcastAltFire and his own AI)
+		}
 	}
 	else if (ent->client->NPC_class == CLASS_ROCKETTROOPER)
 	{
@@ -555,9 +608,10 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	}
 	if (ent->client->ps.weapon == WP_BRYAR_PISTOL || ent->client->ps.weapon == WP_BRYAR_OLD)
 	{
-		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
+		// (2026-12-22) one pistol, as SP: at 3 every officer drew a second one (bg_pmove.c). Two: NPC_TwoPistols
+		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_2;
 	}
-	if (ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	if (NPC_TwoPistols(ent))
 	{
 		// its .npc file's "dualPistols" (as SP, 2026-12-16): its pistol in both hands - MP's dual pistols (bg_pmove.c
 		// keeps them over a weapon change with the pistol skill at 3)
@@ -689,6 +743,7 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	}
 
 	//***I'm not sure whether I should leave this as a TEAM_ switch, I think NPC_class may be more appropriate - dmv
+	const int ownAltFire = ent->NPC->scriptFlags & SCF_ALT_FIRE; // (his class's, set above)
 	switch ((team_t)ent->client->playerTeam)
 	{
 	case (team_t)NPCTEAM_PLAYER:
@@ -738,6 +793,11 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 					ent->NPC->scriptFlags |= SCF_ALT_FIRE;
 				}
 				break;
+			}
+			if (NPC_UseSPParms() && !level.is_outcast_map)
+			{
+				// (2026-12-22) as SP: only on Outcast's maps
+				ent->NPC->scriptFlags = ent->NPC->scriptFlags & ~SCF_ALT_FIRE | ownAltFire;
 			}
 			if (!Q_stricmp("galak_mech", ent->NPC_type))
 			{
@@ -937,6 +997,16 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 					ent->NPC->scriptFlags |= SCF_ALT_FIRE;
 				}
 				break;
+			}
+			if (NPC_UseSPParms())
+			{
+				// (2026-12-22) in a mission the second fire is for whom SP gives it to. The names above are for the other
+				// games: a mission's imperials stunned the player with every shot of their pistols, SP's never do
+				ent->NPC->scriptFlags = ent->NPC->scriptFlags & ~SCF_ALT_FIRE | ownAltFire;
+				if (NPC_OutcastAltFire(ent))
+				{
+					ent->NPC->scriptFlags |= SCF_ALT_FIRE;
+				}
 			}
 			if (!Q_stricmp("galak_mech", ent->NPC_type))
 			{
