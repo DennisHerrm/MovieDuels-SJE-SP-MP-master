@@ -6454,7 +6454,7 @@ static void MC_AirAround(const trRefEntity_t* ent, const void* key, const int ti
 		aph = ri.Cvar_Get("r_meshClothAirPhys", "1", CVAR_ARCHIVE_ND, "Mesh cloth: the air acts on each point of cloth by its own speed through it and by how the cloth lies to it, and the cloth falls with the game's gravity (0 = the older air rules, with r_meshClothGravity)");
 		// SJE r_meshClothFree: a cloth line's 'free F' counts - a free cape (tr_meshcloth.cpp, MC_CAPE_UMAX). 0 = ignored (as before),
 		// 1 = free, 2 = calmer, 3 = heavier, 4 = free and it stands out in a fast turn (the default), 5 = the same, stronger
-		frc = ri.Cvar_Get("r_meshClothFree", "4", CVAR_ARCHIVE_ND, "Mesh cloth: a cloth line's 'free' counts - a free cape (0 = ignored, 1 = free, 2 = calmer, 3 = heavier, 4 = free and it stands out in a fast turn, 5 = the same, stronger)");
+		frc = ri.Cvar_Get("r_meshClothFree", "4", CVAR_ARCHIVE_ND, "Mesh cloth: a cloth line's 'free' counts - a free cape (0 = ignored, 1 = free, 2 = calmer, 3 = heavier, 4 = free and it stands out in a fast turn, 5 = the same, stronger, 6 = the physical cape)");
 		// SJE r_meshClothBackstop (1 = on, 0 = off): a cloth line's 'backstop D' counts - worn cloth stays in front of its animated place (tr_meshcloth.cpp)
 		bks = ri.Cvar_Get("r_meshClothBackstop", "1", CVAR_ARCHIVE_ND, "Mesh cloth: a cloth line's 'backstop' counts - worn cloth (a skirt round the hips) does not go behind its animated place into the body (0 = ignored)");
 		// SJE r_meshClothWhirl (1 = on, 0 = off): in a turn that goes on round and round the cape is not flung out level (tr_meshcloth.cpp)

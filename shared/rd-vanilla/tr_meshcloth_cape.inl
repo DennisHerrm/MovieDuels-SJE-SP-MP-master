@@ -1,6 +1,6 @@
 // The physical cape (r_meshClothFree 6), part of tr_meshcloth.cpp (included inside its namespace, 2026-12-22).
 //
-// Free capes and cloaks (a config line with 'free 1') as a sheet of real cloth in real air, instead of the rules that
+// Free capes and cloaks (a config line with 'free 1' or 'free 2') as a sheet of real cloth in real air, instead of the rules that
 // steered them (spring, bell, ring, tail side, whirl, fling, turn calm, lift limit, billow, sink and landing speed):
 //  - a fixed cut: every edge keeps the length it has in the model's bind pose. Before, the lengths were the animated
 //    mesh's of the moment, and the skinning stretches and squeezes a cape by up to 2 x in a turn or a crouch.
@@ -14,7 +14,10 @@
 //    the same thing (they are).
 //  - damping inside the cloth only (bending friction): it does not know where its wearer goes.
 //  - contacts of its triangles with the body as planes found ahead of the step and followed through the substeps
-//    (Lewin 2018, "Cloth Self Collision with Predictive Contacts"), with Coulomb friction against the moving limb.
+//    (Lewin 2018, "Cloth Self Collision with Predictive Contacts"), with Coulomb friction against the moving limb. What a
+//    contact sets right beyond the way that led into it gives the cloth no speed.
+//  - a lined cape is one sheet: its inner layer follows the outer one.
+//  - the only limit that is no physics: 'rise' and 'over' keep the sheet from ending up on the wearer's head.
 
 struct mcCapeK_t {
 	float	sub = 12.0f;		// substeps per 16 ms
@@ -86,7 +89,7 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 	g->capeBuilt = true;
 	g->cape.reset();
 	bool any = false;
-	for (const mcDef_t* d : g->defs) if (d && d->freeC > 0.0f) any = true;
+	for (const mcDef_t* d : g->defs) if (d && d->sheetC) any = true;
 	const int np = g->numParticles;
 	if (!any || (int)g->partSurf.size() != np || (int)g->bindPos.size() < np * 3 || (int)g->rootS.size() != np) return;
 	auto m = std::make_shared<mcCapeMesh_t>();
@@ -94,7 +97,7 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 	m->mask.assign((size_t)np, 0);
 	for (int p = 0; p < np; p++) {
 		const int si = g->partSurf[p];
-		if (si < 0 || si >= (int)g->defs.size() || !g->defs[si] || !(g->defs[si]->freeC > 0.0f)) continue;
+		if (si < 0 || si >= (int)g->defs.size() || !g->defs[si] || !g->defs[si]->sheetC) continue;
 		if (worn && (g->wrap[p] || g->under[p])) continue;
 		m->mask[p] = 1;
 	}
@@ -346,7 +349,8 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	const mcCapsule_t* caps, int ncaps, const mcParams_t* prm, const mcCapsule_t* capsFrom, const std::vector<float>& otherFrom) {
 	CUHR0
 	const int np = g->numParticles;
-	const int sub = (std::max)(1, (std::min)(32, (int)(CK.sub + 0.5f)));
+	// (further from the viewer fewer substeps do: nothing in here depends on their number but the last bit of stretch)
+	const int sub = (std::max)(1, (std::min)(32, (int)(CK.sub * (in->lod >= 2 ? 0.5f : in->lod == 1 ? 0.67f : 1.0f) + 0.5f)));
 	const float h = MC_DT / sub, ih = 1.0f / h;
 	const int oldSub = prm->iterations < 1 ? 1 : (prm->iterations > 16 ? 16 : prm->iterations);
 	const float hOld = MC_DT / oldSub;	// in->prev is one of these behind in->p
@@ -474,7 +478,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	thread_local static std::vector<float> CQ, MU;
 	CQ.resize((size_t)np); MU.resize((size_t)np);
 	for (int p : m.pts) {
-		const float sig = CK.sigma * g->weight[p] * (1.0f + Clamp01(prm->wet));
+		const float sig = CK.sigma * (std::max)(1.5f, g->weight[p]) * (1.0f + Clamp01(prm->wet));	// (cape cloth is never lighter)
 		CQ[p] = 0.5f * CK.rho / (sig * unit);	// 1/unit: acceleration = CQ C u^2
 		const float mu = added / sig;
 		MU[p] = mu / (1.0f + mu);				// the share the air takes of any push across the sheet
@@ -511,12 +515,14 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			const mcCapsule_t& F = capsFrom ? capsFrom[c] : K;
 			vec3_t da, db, ab;
 			mcSub(K.a, F.a, da); mcSub(K.b, F.b, db); mcSub(F.b, F.a, ab);
+			if (capsFrom) { mcMA(da, -MC_DT, fl.body, da); mcMA(db, -MC_DT, fl.body, db); }	// (against the cloth, which travels with him)
 			cway[c] = sqrtf((std::max)(mcDot(da, da), mcDot(db, db)));
 			for (int k = 0; k < 3; k++) cmid[c][k] = 0.5f * (F.a[k] + F.b[k]);
 			crad[c] = 0.5f * mcLen(ab) + K.r + cway[c];
 		}
 		for (size_t ti = 0; ti < nt; ti++) {
 			const int a = m.tris[ti * 3], b = m.tris[ti * 3 + 1], c = m.tris[ti * 3 + 2];
+			if (g->freedom[a] <= 0.0f && g->freedom[b] <= 0.0f && g->freedom[c] <= 0.0f) continue;
 			const float* xa = &in->p[(size_t)a * 3], * xb = &in->p[(size_t)b * 3], * xc = &in->p[(size_t)c * 3];
 			vec3_t mid;
 			for (int k = 0; k < 3; k++) mid[k] = (xa[k] + xb[k] + xc[k]) * (1.0f / 3.0f);
@@ -526,7 +532,10 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				vec3_t d;
 				mcSub(&in->p[(size_t)id * 3], mid, d);
 				R2 = (std::max)(R2, mcDot(d, d));
-				if (g->freedom[id] > 0.0f) vm = (std::max)(vm, mcDot(&V[(size_t)id * 3], &V[(size_t)id * 3]));
+				if (g->freedom[id] > 0.0f) {
+					if (capsFrom) mcSub(&V[(size_t)id * 3], fl.body, d); else mcCopy(&V[(size_t)id * 3], d);
+					vm = (std::max)(vm, mcDot(d, d));
+				}
 			}
 			const float R = sqrtf(R2), way = (std::min)(sqrtf(vm), 1200.0f) * MC_DT;
 			const float rs = (std::min)(g->rootS[a], (std::min)(g->rootS[b], g->rootS[c]));
@@ -580,7 +589,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	};
 	{
 		const std::vector<float>& old = in->capeSide;	// 5 floats: key (triangle's first corner etc. as an index), normal, steps on the other side
-		size_t o = 0;
+		size_t o = 0, kept = 0;
 		for (con_t& k : con) {
 			conSide(k, capsFrom ? capsFrom[k.cap] : caps[k.cap], true);
 			const float key = (float)(((long long)k.a * 7919 + (long long)k.b * 104729 + k.c) % 65521) * 128.0f + (float)k.cap;
@@ -595,11 +604,13 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					// (a cape thrown over the head) and is where it belongs
 					k.wrong = (int)old[s + 4] + 1;
 					if ((k.wrong >= 3 && k.dist > k.need) || k.wrong >= 10) k.wrong = 0;
-					else mcCopy(n0, k.n);
+					else { mcCopy(n0, k.n); k.wait = 0; }
 				}
 				o = s + 5;
 			}
+			if (k.wait < sub) con[kept++] = k;	// (the others cannot touch in this step)
 		}
+		con.resize(kept);
 	}
 	if (CK.self > 0.0f && g->anySelf) BuildSelfPairs(g, in); else in->selfPairs.clear();
 	const float thick = g->selfThick * fig;

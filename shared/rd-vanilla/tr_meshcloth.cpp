@@ -121,6 +121,7 @@ namespace {
 		float			ring = 0.0f;		// 'ring D': second tether level - every point further down is tied rigidly to the nearest point D units (along the cloth) below the attached edge
 		float			armGap = 0.0f;	// SJE 'armgap G': arms keep G units more off this cloth, push it out in bigger steps, every substep (a cloak over the arms)
 		float			freeC = 0.0f;	// SJE 'free F': over 0 = a free cape (r_meshClothFree; see MC_CAPE_UMAX)
+		bool			sheetC = false;	// 2026-12-22 'free 1' or 'free 2': the physical cape may take it (r_meshClothFree 6); 'free 2' counts for nothing else
 		float			backstop = -1.0f;	// SJE 'backstop D': 0 or more = a point does not go further than D units behind its animated place (r_meshClothBackstop)
 		float			bell = 0.0f;		// 'bell B': 0..1 the free cloth's animated spot is its bind shape carried by the hip bone alone (a rigid bell), blended in by B x freedom
 		float			spring = 0.0f, springFade = 0.0f;	// 'spring S A': pull per 16 ms toward the animated spot, S x exp(-A x metres along the cloth from the attached edge)
@@ -7446,7 +7447,11 @@ int MC_LoadConfig(const char* text) {
 			else if (!Q_stricmp(tok, "bell")) d.bell = Clamp01((float)atof(COM_ParseExt(&p, qfalse)));
 			else if (!Q_stricmp(tok, "armgap")) { d.armGap = (float)atof(COM_ParseExt(&p, qfalse)); if (d.armGap < 0.0f) d.armGap = 0.0f; if (d.armGap > 4.0f) d.armGap = 4.0f; }	// SJE
 			else if (!Q_stricmp(tok, "wrap")) d.wrap = true;
-			else if (!Q_stricmp(tok, "free")) d.freeC = Clamp01((float)atof(COM_ParseExt(&p, qfalse)));	// SJE r_meshClothFree
+			else if (!Q_stricmp(tok, "free")) {	// SJE r_meshClothFree (2: only the physical cape, with every other setting the line is as without it)
+				const float f = (float)atof(COM_ParseExt(&p, qfalse));
+				d.sheetC = f > 0.0f;
+				d.freeC = f > 1.5f ? 0.0f : Clamp01(f);
+			}
 			else if (!Q_stricmp(tok, "backstop")) { d.backstop = (float)atof(COM_ParseExt(&p, qfalse)); if (d.backstop < 0.0f) d.backstop = 0.0f; if (d.backstop > 20.0f) d.backstop = 20.0f; }	// SJE r_meshClothBackstop
 			else if (!Q_stricmp(tok, "spring")) {
 				d.spring = (float)atof(COM_ParseExt(&p, qfalse)); d.springFade = (float)atof(COM_ParseExt(&p, qfalse));
