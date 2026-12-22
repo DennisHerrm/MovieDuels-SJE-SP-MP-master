@@ -1409,7 +1409,15 @@ static void CG_General(centity_t* cent)
 
 			trap->G2API_SetRootSurface(cent->ghoul2, 0, limb_name);
 
-			trap->G2API_SetNewOrigin(cent->ghoul2, trap->G2API_AddBolt(cent->ghoul2, 0, rotate_bone));
+			{
+				// (2026-12-22) a skeleton without that bone (a howler): the engine drops the game for a bolt of -1
+				const int pivot = trap->G2API_AddBolt(cent->ghoul2, 0, rotate_bone);
+
+				if (pivot >= 0)
+				{
+					trap->G2API_SetNewOrigin(cent->ghoul2, pivot);
+				}
+			}
 
 			trap->G2API_SetSurfaceOnOff(cent->ghoul2, limb_cap_name, 0);
 

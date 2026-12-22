@@ -7094,6 +7094,15 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		return;
 	}
 
+	// (2026-12-22) as SP (G_DoDismemberment) and as a saber hit here (G_CheckForDismemberment): only a humanoid loses a limb, and the
+	// wampa his arm. A wampa or rancor that killed a howler or a tauntaun tore a limb off it as well: such a skeleton has not the
+	// bone the limb turns around, and every client dropped to the menu ("Bad boltindex (-1) trying to SetNewOrigin")
+	if (ent->client != NULL && !BG_AnimSetIsHumanoidLike(ent->localAnimIndex)
+		&& ent->client->NPC_class != CLASS_PROTOCOL && ent->client->NPC_class != CLASS_WAMPA)
+	{
+		return;
+	}
+
 	if (ent->client != NULL)
 	{
 		old_team = ent->client->sess.sessionTeam;
