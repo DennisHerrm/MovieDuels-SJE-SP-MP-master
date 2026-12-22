@@ -4314,7 +4314,10 @@ static qboolean PM_CanDoKata(void)
 		&& pm->ps->groundEntityNum != ENTITYNUM_NONE //not in the air
 		&& pm->cmd.buttons & BUTTON_ATTACK //pressing attack
 		&& pm->cmd.buttons & BUTTON_ALT_ATTACK //pressing alt attack
-		&& !pm->cmd.forwardmove //not moving f/b
+		// (2026-12-20) as SP (bg_pmove.cpp PM_CanDoKata: "used to be !pm->cmd.forwardmove"): a kata also starts while
+		// running or walking forward. Here it started only standing still, so in MP the same key press gave a normal
+		// swing whenever the player was on his way to the enemy - measured: SP kata, MP swing.
+		&& pm->cmd.forwardmove >= 0 //not moving back
 		&& !pm->cmd.rightmove //not moving r/l
 		&& pm->cmd.upmove <= 0 //not jumping...?
 		&& BG_EnoughForcePowerForMove(SABER_KATA_ATTACK_POWER, isPlayer)) // have enough power
@@ -5940,6 +5943,19 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 		// (2026-12-20) Darth Vader's fourth kata is his Desann-style special, as SP: his styles are fast, medium, strong
 		// and Desann, and his fast / medium / strong katas are his style's own BOTH_A1 / A2 / A3_SPECIAL already
 		styled = BOTH_A4_SPECIAL_VADER;
+	}
+	else if (new_move == LS_A5_SPECIAL && BG_StyledAnimIsOwn(pm->animations, BOTH_A3_SPECIAL))
+	{
+		// (2026-12-20: Dooku's new katas played in SP but not in MP) SP plays the Desann-style kata as
+		// LS_A3_SPECIAL (SP PM_KataAnimationStyle), so a style with its own strong kata plays that one there (Count
+		// Dooku's BOTH_A3_SPECIAL_DOOKU...); MP's own Desann special (BOTH_A5_SPECIAL) stays for the others
+		styled = BOTH_A3_SPECIAL;
+	}
+	else if (new_move == LS_A4_SPECIAL && !flags.isObiWanEP3 && BG_StyledAnimIsOwn(pm->animations, BOTH_A1_SPECIAL))
+	{
+		// (2026-12-20) the same for the Tavion-style kata: SP's LS_A1_SPECIAL, a style's own fast kata (Dooku's
+		// BOTH_A1_SPECIAL_DOOKU...). Obi-Wan EP3 keeps his own Tavion special (his style's BOTH_A4_SPECIAL, as SP)
+		styled = BOTH_A1_SPECIAL;
 	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{

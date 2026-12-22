@@ -2126,15 +2126,34 @@ static void JediDirectionalDashAttack(gentity_t* NPC, gentity_t* enemy)
 	}
 }
 
+#define JEDI_TRACK_SMART (g_SerenityJediEngineMode->integer > 1 && g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0)
+// (2026-12-21) where this NPC last really SAW its enemy (enemy number + 1, 0 = none): Jedi_Combat sets
+// enemyLastSeenLocation to the enemy every frame, seen or not, so Jedi_Track (no route over waypoints) walked
+// straight at him through walls. Not kept in save games: after loading the NPC has to see him again first.
+static vec3_t jedi_seen_spot[MAX_GENTITIES];
+static int jedi_seen_enemy[MAX_GENTITIES];
+
+static void Jedi_NoteSeenSpot(void)
+{
+	if (!JEDI_TRACK_SMART || !NPC->enemy || !NPC_ClearLOS(NPC->enemy))
+	{
+		return;
+	}
+	VectorCopy(NPC->enemy->currentOrigin, jedi_seen_spot[NPC->s.number]);
+	jedi_seen_enemy[NPC->s.number] = NPC->enemy->s.number + 1;
+}
+
 static qboolean Jedi_Track(void)
 {
-	if (NPC->s.weapon == WP_SABER && (g_SerenityJediEngineMode->integer > 1) && (g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0))
+	if (NPC->s.weapon == WP_SABER && JEDI_TRACK_SMART && NPC->enemy
+		&& jedi_seen_enemy[NPC->s.number] == NPC->enemy->s.number + 1)
 	{
-		//if we're at all interested in fighting, go after him
-		if (NPCInfo->stats.aggression > 1)
-		{//approach enemy
+		//if we're at all interested in fighting, go to where we last saw him (not where he is now)
+		if (NPCInfo->stats.aggression > 1
+			&& DistanceSquared(NPC->currentOrigin, jedi_seen_spot[NPC->s.number]) > 32.0f * 32.0f)
+		{//approach that spot
 			NPCInfo->combatMove = qtrue;
-			NPC_SetMoveGoal(NPC, NPCInfo->enemyLastSeenLocation, 16, qtrue);
+			NPC_SetMoveGoal(NPC, jedi_seen_spot[NPC->s.number], 16, qtrue);
 			if (NPC_MoveToGoal(qfalse))
 			{
 				NPC_UpdateAngles(qtrue, qtrue);
@@ -7418,33 +7437,11 @@ gentity_t* jedi_find_enemy_in_cone(const gentity_t* self, gentity_t* fallback, c
 		}
 
 		// --- PVS check ---
+		// (2026-12-21: out of the PVS is out of sight, as in the original; the smart AI made a
+		// suspicious sight event here each frame, owned by that unseen enemy, and allies took him as their enemy)
 		if (gi.inPVS(check->currentOrigin, self->currentOrigin) == qfalse)
 		{
-			if ((g_SerenityJediEngineMode->integer > 1 && self->s.weapon == WP_SABER) && (g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0))
-			{
-				const float range = (g_npc_is_smart_range != NULL) ? static_cast<float>(g_npc_is_smart_range->integer) : 3500.0f;
-
-				const float dist_sq = static_cast<float>(DistanceSquared(self->currentOrigin, check->currentOrigin));
-
-				if (dist_sq <= range * range)
-				{
-					// Generate a suspicious sight event so NPCs can react even without PVS/LOS
-					vec3_t sightPos = { 0 };
-					VectorCopy(self->currentOrigin, sightPos);
-
-					AddSightEvent(check, sightPos, range, AEL_SUSPICIOUS, 0.0f);
-
-					// Fall through and allow further processing
-				}
-				else
-				{
-					continue;
-				}
-			}
-			else
-			{
-				continue;
-			}
+			continue;
 		}
 
 		// --- Direction + distance ---
@@ -10236,6 +10233,7 @@ static void jedi_combat()
 
 	// See where enemy will be 300 ms from now
 	jedi_set_enemy_info(enemy_dest, enemy_dir, &enemy_dist, enemy_movedir, &enemy_movespeed, 300);
+	Jedi_NoteSeenSpot(); // (2026-12-21) where the enemy is really seen, for Jedi_Track
 
 	if (Jedi_TryStabDownEnemy())
 	{//enemy is down: going in for the ground stab (item 367)
@@ -10875,42 +10873,11 @@ static qboolean jedi_check_ambush_player(void)
 		//
 		// *** PVS CHECK WITH OPTIONAL INVESTIGATION FALLBACK ***
 		//
+		// must be in the same room (2026-12-21: as the original; the smart AI made a suspicious sight event here,
+		// owned by the unseen player, each frame)
 		if (gi.inPVS(player->currentOrigin, NPC->currentOrigin) == qfalse)
 		{
-			// Allow "suspicious" fallback if configured
-			if ((g_SerenityJediEngineMode->integer > 1 /*&& g_spskill->integer > 1*/) && (g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0))
-			{
-				const float range = (g_npc_is_smart_range != NULL)
-					? (float)g_npc_is_smart_range->integer
-					: 3500.0f;
-
-				const float dist_sq = (float)DistanceSquared(player->currentOrigin, NPC->currentOrigin);
-
-				if (dist_sq <= range * range)
-				{
-					// Generate a suspicious sight event
-					vec3_t sightPos = { 0 };
-					VectorCopy(NPC->currentOrigin, sightPos);
-
-					AddSightEvent(
-						player,        // entity being suspiciously observed
-						sightPos,      // MUST be non-const float[3]
-						range,
-						AEL_SUSPICIOUS,
-						0.0f
-					);
-
-					// Continue ambush evaluation
-				}
-				else
-				{
-					return qfalse;
-				}
-			}
-			else
-			{
-				return qfalse;
-			}
+			return qfalse;
 		}
 
 		// If NPC is not cloaked, clear look target
@@ -11045,6 +11012,8 @@ static void jedi_patrol(void)
 	{
 		// NORMAL PATROL ENEMY SCAN
 		gentity_t* best_enemy = NULL;
+		gentity_t* sensed_enemy = NULL; // (2026-12-21) the nearest enemy out of sight within the smart range
+		float sensed_dist = Q3_INFINITE;
 		float best_enemy_dist = Q3_INFINITE;
 
 		for (int i = 0; i < ENTITYNUM_WORLD; i++)
@@ -11063,40 +11032,23 @@ static void jedi_patrol(void)
 			//
 			// PVS CHECK WITH OPTIONAL INVESTIGATION FALLBACK
 			//
+			// out of the PVS = out of sight: not an enemy (as the original). The smart AI (2026-12-21) only
+			// looks into the nearest one within g_npc_is_smart_range: the head turns that way, no enemy, no chase and no
+			// sight event (it made one each frame, owned by the unseen enemy, and allies took him as their enemy;
+			// three sightings of the player earlier made him the enemy through walls)
 			if (gi.inPVS(NPC->currentOrigin, enemy->currentOrigin) == qfalse)
 			{
-				if ((g_SerenityJediEngineMode->integer > 1 /*&& g_spskill->integer > 1*/) && (g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0))
+				if (g_SerenityJediEngineMode->integer > 1 && g_npc_is_smart != nullptr && g_npc_is_smart->integer != 0)
 				{
-					const float range = (g_npc_is_smart_range != NULL)
-						? (float)g_npc_is_smart_range->integer
-						: 3500.0f;
-
-					const float dist_sq = (float)DistanceSquared(NPC->currentOrigin, enemy->currentOrigin);
-
-					if (dist_sq <= range * range)
+					const float range = g_npc_is_smart_range != nullptr ? static_cast<float>(g_npc_is_smart_range->integer) : 3500.0f;
+					const float dist_sq = DistanceSquared(NPC->currentOrigin, enemy->currentOrigin);
+					if (dist_sq <= range * range && dist_sq < sensed_dist)
 					{
-						vec3_t sightPos = { 0 };
-						VectorCopy(NPC->currentOrigin, sightPos);
-
-						AddSightEvent(
-							enemy,
-							sightPos,
-							range,
-							AEL_SUSPICIOUS,
-							0.0f
-						);
-
-						// Continue evaluating this enemy
-					}
-					else
-					{
-						continue;
+						sensed_dist = dist_sq;
+						sensed_enemy = enemy;
 					}
 				}
-				else
-				{
-					continue;
-				}
+				continue;
 			}
 
 			// Enemy is potentially visible
@@ -11149,6 +11101,11 @@ static void jedi_patrol(void)
 			if (best_enemy == NULL)
 			{
 				jedi_aggression_erosion(-1);
+				if (sensed_enemy != NULL)
+				{
+					// looked into only: the head turns to him for a second, he does not become the enemy
+					NPC_SetLookTarget(NPC, sensed_enemy->s.number, level.time + 1000);
+				}
 			}
 			else
 			{
@@ -14341,6 +14298,21 @@ void NPC_BSJedi_Default()
 	else
 	{
 		//have an enemy
+		if (NPCInfo->tempBehavior == BS_HUNT_AND_KILL)
+		{
+			// a saber ally that follows the player (NPC_senses.c, 2026-12-21)
+			if (NPC_FollowerGivesUp())
+			{
+				G_ClearEnemy(NPC);
+			}
+			if (!NPC->enemy || NPC_FollowerHoldsBack())
+			{
+				NPCInfo->tempBehavior = BS_DEFAULT; // back to NPC_BSFollowLeader
+				NPC_UpdateAngles(qtrue, qtrue);
+				return;
+			}
+		}
+
 		if (jedi_waiting_ambush(NPC))
 		{
 			//we were still waiting to drop down - must have had enemy set on me outside my AI
@@ -17078,15 +17050,35 @@ static void JediDirectionalDashAttack(gentity_t* NPC, gentity_t* enemy)
 	}
 }
 
+#undef JEDI_TRACK_SMART
+#define JEDI_TRACK_SMART (jedi_engine_mode > 1 && g_npc_is_smart.integer != 0)
+// (2026-12-21) where this NPC last really SAW its enemy (enemy number + 1, 0 = none): Jedi_Combat sets
+// enemyLastSeenLocation to the enemy every frame, seen or not, so Jedi_Track (no route over waypoints) walked
+// straight at him through walls. Not kept in save games: after loading the NPC has to see him again first.
+static vec3_t jedi_seen_spot[MAX_GENTITIES];
+static int jedi_seen_enemy[MAX_GENTITIES];
+
+static void Jedi_NoteSeenSpot(void)
+{
+	if (!JEDI_TRACK_SMART || !NPCS.NPC->enemy || !NPC_ClearLOS4(NPCS.NPC->enemy))
+	{
+		return;
+	}
+	VectorCopy(NPCS.NPC->enemy->r.currentOrigin, jedi_seen_spot[NPCS.NPC->s.number]);
+	jedi_seen_enemy[NPCS.NPC->s.number] = NPCS.NPC->enemy->s.number + 1;
+}
+
 static qboolean Jedi_Track(void)
 {
-	if (NPCS.NPC->s.weapon == WP_SABER && (jedi_engine_mode > 1) && (g_npc_is_smart.integer != 0))
+	if (NPCS.NPC->s.weapon == WP_SABER && JEDI_TRACK_SMART && NPCS.NPC->enemy
+		&& jedi_seen_enemy[NPCS.NPC->s.number] == NPCS.NPC->enemy->s.number + 1)
 	{
-		//if we're at all interested in fighting, go after him
-		if (NPCS.NPCInfo->stats.aggression > 1)
-		{//approach enemy
+		//if we're at all interested in fighting, go to where we last saw him (not where he is now)
+		if (NPCS.NPCInfo->stats.aggression > 1
+			&& DistanceSquared(NPCS.NPC->r.currentOrigin, jedi_seen_spot[NPCS.NPC->s.number]) > 32.0f * 32.0f)
+		{//approach that spot
 			NPCS.NPCInfo->combatMove = qtrue;
-			NPC_SetMoveGoal(NPCS.NPC, NPCS.NPCInfo->enemyLastSeenLocation, 16, qtrue, -1, NULL);
+			NPC_SetMoveGoal(NPCS.NPC, jedi_seen_spot[NPCS.NPC->s.number], 16, qtrue, -1, NULL);
 			if (NPC_MoveToGoal(qfalse))
 			{
 				NPC_UpdateAngles(qtrue, qtrue);
@@ -17130,18 +17122,27 @@ static void Jedi_AdjustSaberAnimLevel(const gentity_t* self, int new_level)
 	{//a Kyle NPC stays in SS_BLASTER (g_saberAIBlaster, item 371): pistol out of saber reach, saber close up
 		return;
 	}
-	//override stance with special saber style if we're using special sabers
-	if (self->client->saber[0].model[0] && self->client->saber[1].model[0]
-		&& !G_ValidSaberStyle(self, SS_DUAL))
+	// (2026-12-21) from here on as SP: the dual and the staff style stay, and he only takes a style he knows (his NPC file and
+	// his sabers). He took any style, and past Tavion came the dual and the staff one, which only a hit got him out of.
+	if (self->NPC && (self->client->ps.fd.saberAnimLevel == SS_DUAL || self->client->ps.fd.saberAnimLevel == SS_STAFF))
 	{
-		self->client->ps.fd.saberAnimLevel = SS_DUAL;
 		return;
 	}
-	if (self->client->saber[0].numBlades > 1
-		&& WP_SaberCanTurnOffSomeBlades(&self->client->saber[0])
-		&& !G_ValidSaberStyle(self, SS_STAFF))
+
+	if (PM_SaberInAttack(self->client->ps.saberMove)
+		|| PM_SaberInStart(self->client->ps.saberMove)
+		|| PM_SaberInTransition(self->client->ps.saberMove)
+		|| BG_InKnockDown(self->client->ps.legsAnim)
+		|| BG_InKnockDown(self->client->ps.torsoAnim)
+		|| PM_InRoll(&self->client->ps)
+		|| PM_SuperBreakLoseAnim(self->client->ps.torsoAnim)
+		|| PM_SuperBreakWinAnim(self->client->ps.torsoAnim)
+		|| PM_SaberInSpecialAttack(self->client->ps.torsoAnim)
+		|| PM_InSpecialJump(self->client->ps.torsoAnim)
+		|| PM_SaberInBounce(self->client->ps.saberMove)
+		|| PM_SaberInKnockaway(self->client->ps.saberMove)
+		|| PM_SaberInBrokenParry(self->client->ps.saberMove))
 	{
-		self->client->ps.fd.saberAnimLevel = SS_STAFF;
 		return;
 	}
 
@@ -17171,144 +17172,31 @@ static void Jedi_AdjustSaberAnimLevel(const gentity_t* self, int new_level)
 		//strong only
 		self->client->ps.fd.saberAnimLevel = SS_STRONG;
 	}
-	else if (!Q_stricmp("md_grievous", self->NPC_type)
-		|| !Q_stricmp("md_grievous4", self->NPC_type)
-		|| !Q_stricmp("md_grievous_robed", self->NPC_type)
-		|| !Q_stricmp("md_clone_assassin", self->NPC_type)
-		|| !Q_stricmp("md_jango", self->NPC_type)
-		|| !Q_stricmp("md_jango_geo", self->NPC_type)
-		|| !Q_stricmp("md_ani_ep2_dual", self->NPC_type)
-		|| !Q_stricmp("md_serra", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka_rebels", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka", self->NPC_type)
-		|| !Q_stricmp("md_ahsoka_s7", self->NPC_type)
-		|| !Q_stricmp("md_ventress", self->NPC_type)
-		|| !Q_stricmp("md_ven_ns", self->NPC_type)
-		|| !Q_stricmp("md_ven_bh", self->NPC_type)
-		|| !Q_stricmp("md_ven_dg", self->NPC_type)
-		|| !Q_stricmp("md_asharad", self->NPC_type)
-		|| !Q_stricmp("md_asharad_tus", self->NPC_type)
-		|| !Q_stricmp("boba_fett", self->NPC_type)
-		|| !Q_stricmp("boba_fett_esb", self->NPC_type)
-		|| !Q_stricmp("md_pguard4", self->NPC_type)
-		|| !Q_stricmp("md_grie_egg", self->NPC_type)
-		|| !Q_stricmp("md_grie3_egg", self->NPC_type)
-		|| !Q_stricmp("md_grie4_egg", self->NPC_type)
-		|| !Q_stricmp("md_fet_ga", self->NPC_type)
-		|| !Q_stricmp("md_fet2_ga", self->NPC_type)
-		|| !Q_stricmp("md_fet3_ga", self->NPC_type)
-		|| !Q_stricmp("md_ven2_ga", self->NPC_type)
-		|| !Q_stricmp("md_ket_jt", self->NPC_type)
-		|| !Q_stricmp("md_fet_ka", self->NPC_type)
-		|| !Q_stricmp("md_fet2_ka", self->NPC_type)
-		|| !Q_stricmp("md_clo2_rt", self->NPC_type)
-		|| !Q_stricmp("md_clo5_rt", self->NPC_type)
-		|| !Q_stricmp("reborn_dual", self->NPC_type)
-		|| !Q_stricmp("reborn_dual2", self->NPC_type)
-		|| !Q_stricmp("alora_dual", self->NPC_type)
-		|| !Q_stricmp("JediTrainer", self->NPC_type)
-		|| !Q_stricmp("jedi_zf2", self->NPC_type)
-		|| !Q_stricmp("RebornMasterDual", self->NPC_type)
-		|| !Q_stricmp("Tavion_scepter", self->NPC_type)
-		|| !Q_stricmp("md_jed6_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed11_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed13_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediknight2_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediveteran2_jt", self->NPC_type)
-		|| !Q_stricmp("md_jediveteran3_jt", self->NPC_type)
-		|| !Q_stricmp("md_serra_jt", self->NPC_type))
+	else if (npc_is_dual_style(self))
 	{
-		//dual only
+		//dual only (and stay)
 		self->client->ps.fd.saberAnimLevel = SS_DUAL;
+		return;
 	}
-	else if (!Q_stricmp("md_magnaguard", self->NPC_type)
-		|| !Q_stricmp("md_inquisitor", self->NPC_type)
-		|| !Q_stricmp("md_5thbrother", self->NPC_type)
-		|| !Q_stricmp("md_7thsister", self->NPC_type)
-		|| !Q_stricmp("md_8thbrother", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels2", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels3", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels4", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels5", self->NPC_type)
-		|| !Q_stricmp("md_maul_rebels6", self->NPC_type)
-		|| !Q_stricmp("md_jbrute", self->NPC_type)
-		|| !Q_stricmp("md_templeguard", self->NPC_type)
-		|| !Q_stricmp("md_sidious_tcw", self->NPC_type)
-		|| !Q_stricmp("md_maul_tcw_staff", self->NPC_type)
-		|| !Q_stricmp("md_savage", self->NPC_type)
-		|| !Q_stricmp("md_galen", self->NPC_type)
-		|| !Q_stricmp("md_galen_jt", self->NPC_type)
-		|| !Q_stricmp("md_galencjr", self->NPC_type)
-		|| !Q_stricmp("md_starkiller", self->NPC_type)
-		|| !Q_stricmp("md_sithstalker", self->NPC_type)
-		|| !Q_stricmp("md_stk_lord", self->NPC_type)
-		|| !Q_stricmp("md_stk_tat", self->NPC_type)
-		|| !Q_stricmp("darthdesolous", self->NPC_type)
-		|| !Q_stricmp("purge_trooper", self->NPC_type)
-		|| !Q_stricmp("cal_kestis_staff", self->NPC_type)
-		|| !Q_stricmp("md_2ndsister", self->NPC_type)
-		|| !Q_stricmp("md_shadowguard", self->NPC_type)
-		|| !Q_stricmp("md_ven_dual", self->NPC_type)
-		|| !Q_stricmp("md_pguard5", self->NPC_type)
-		|| !Q_stricmp("md_mau_dof", self->NPC_type)
-		|| !Q_stricmp("md_mau2_dof", self->NPC_type)
-		|| !Q_stricmp("md_mau3_dof", self->NPC_type)
-		|| !Q_stricmp("md_mag_egg", self->NPC_type)
-		|| !Q_stricmp("md_mag_ga", self->NPC_type)
-		|| !Q_stricmp("md_ven_ga", self->NPC_type)
-		|| !Q_stricmp("md_mau_luke", self->NPC_type)
-		|| !Q_stricmp("darthphobos", self->NPC_type)
-		|| !Q_stricmp("md_tus5_tc", self->NPC_type)
-		|| !Q_stricmp("md_sta_tfu", self->NPC_type)
-		|| !Q_stricmp("md_gua1_tfu", self->NPC_type)
-		|| !Q_stricmp("md_sta_cs", self->NPC_type)
-		|| !Q_stricmp("md_gua_am", self->NPC_type)
-		|| !Q_stricmp("md_gua2_am", self->NPC_type)
-		|| !Q_stricmp("md_mag_am", self->NPC_type)
-		|| !Q_stricmp("md_mag2_am", self->NPC_type)
-		|| !Q_stricmp("JediF", self->NPC_type)
-		|| !Q_stricmp("JediMaster", self->NPC_type)
-		|| !Q_stricmp("jedi_kdm1", self->NPC_type)
-		|| !Q_stricmp("jedi_tf1", self->NPC_type)
-		|| !Q_stricmp("reborn_staff", self->NPC_type)
-		|| !Q_stricmp("reborn_staff2", self->NPC_type)
-		|| !Q_stricmp("RebornMasterStaff", self->NPC_type)
-		|| !Q_stricmp("md_jed7_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed12_jt", self->NPC_type)
-		|| !Q_stricmp("md_jed14_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedimaster3_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedimaster5_jt", self->NPC_type)
-		|| !Q_stricmp("md_guard_jt", self->NPC_type)
-		|| !Q_stricmp("md_guardboss_jt", self->NPC_type)
-		|| !Q_stricmp("md_jedibrute_jt", self->NPC_type)
-		|| !Q_stricmp("md_maul", self->NPC_type)
-		|| !Q_stricmp("md_maul_robed", self->NPC_type)
-		|| !Q_stricmp("md_maul_hooded", self->NPC_type)
-		|| !Q_stricmp("md_maul_wots", self->NPC_type))
+	else if (npc_is_staff_style(self))
 	{
-		//staff only
+		//staff only (and stay)
 		self->client->ps.fd.saberAnimLevel = SS_STAFF;
+		return;
 	}
 	else
 	{
 		//use any, regardless of rank, etc.
 	}
-	if (!G_ValidSaberStyle(self, new_level))
+	if (new_level < SS_FAST || new_level > SS_BLASTER)
 	{
-		for (int count = SS_FAST; count < SS_STAFF; count++)
-		{
-			new_level++;
-			if (new_level > SS_STAFF)
-			{
-				new_level = SS_FAST;
-			}
-
-			if (G_ValidSaberStyle(self, new_level))
-			{
-				break;
-			}
-		}
+		new_level = Q_irand(SS_FAST, SS_STAFF);
+	}
+	//use the different attacks, how often they switch and under what circumstances
+	if (!(self->client->saberStylesKnown & 1 << new_level) || new_level == SS_BLASTER && !G_ValidSaberStyle(self, new_level))
+	{
+		//don't know that style, sorry
+		return;
 	}
 
 	//set stance
@@ -21651,33 +21539,11 @@ static gentity_t* Jedi_FindEnemyInCone(const gentity_t* self, gentity_t* fallbac
 		}
 
 		// --- PVS check ---
+		// (2026-12-21) out of the PVS is out of sight, as the original: the smart AI made a suspicious sight event
+		// here each frame, owned by the unseen enemy, and allies took him as their enemy
 		if (trap->InPVS(check->r.currentOrigin, self->r.currentOrigin) == qfalse)
 		{
-			if ((jedi_engine_mode > 1 && self->s.weapon == WP_SABER) && (g_npc_is_smart.integer != 0))
-			{
-				const float range = (float)(g_npc_is_smart_range.integer);
-
-				const float dist_sq = (float)(DistanceSquared(self->r.currentOrigin, check->r.currentOrigin));
-
-				if (dist_sq <= range * range)
-				{
-					// Generate a suspicious sight event so NPCs can react even without PVS/LOS
-					vec3_t sightPos = { 0 };
-					VectorCopy(self->r.currentOrigin, sightPos);
-
-					AddSightEvent(check, sightPos, range, AEL_SUSPICIOUS, 0.0f);
-
-					// Fall through and allow further processing
-				}
-				else
-				{
-					continue;
-				}
-			}
-			else
-			{
-				continue;
-			}
+			continue;
 		}
 
 		// --- Direction + distance ---
@@ -24513,6 +24379,7 @@ static void Jedi_Combat(void)
 
 	// See where enemy will be 300 ms from now
 	jedi_set_enemy_info(enemy_dest, enemy_dir, &enemy_dist, enemy_movedir, &enemy_movespeed, 300);
+	Jedi_NoteSeenSpot(); // (2026-12-21) where the enemy is really seen, for Jedi_Track
 
 	if (Jedi_TryStabDownEnemy())
 	{//enemy is down: going in for the ground stab (item 367)
@@ -25146,19 +25013,8 @@ qboolean Jedi_CheckAmbushPlayer(void)
 			//if I'm not cloaked and the player's crosshair is on me, I will wake up, otherwise do this stuff down here...
 			if (!trap->InPVS(player->r.currentOrigin, NPCS.NPC->r.currentOrigin))
 			{
-				//must be in same room
-				if (jedi_engine_mode > 1 && g_npc_is_smart.integer != 0)
-				{
-					// SP smart AI (DH 2026-11-03, NPC parity batch E): a player out of sight but within range is a
-					// suspicious sight to others around
-					const float range = (float)g_npc_is_smart_range.integer;
-					if (DistanceSquared(player->r.currentOrigin, NPCS.NPC->r.currentOrigin) <= range * range)
-					{
-						vec3_t sightPos = { 0 };
-						VectorCopy(NPCS.NPC->r.currentOrigin, sightPos);
-						AddSightEvent(player, sightPos, range, AEL_SUSPICIOUS, 0.0f);
-					}
-				}
+				//must be in same room (2026-12-21: as the original; the smart AI made a suspicious sight event here,
+				// owned by the unseen player, each frame)
 				continue;
 			}
 			if (!NPCS.NPC->client->ps.powerups[PW_CLOAKED])
@@ -25291,6 +25147,8 @@ static void Jedi_Patrol(void)
 	{
 		// NORMAL PATROL ENEMY SCAN
 		gentity_t* best_enemy = NULL;
+		gentity_t* sensed_enemy = NULL; // (2026-12-21) the nearest enemy out of sight within the smart range
+		float sensed_dist = Q3_INFINITE;
 		float best_enemy_dist = Q3_INFINITE;
 
 		for (int i = 0; i < ENTITYNUM_WORLD; i++)
@@ -25309,38 +25167,23 @@ static void Jedi_Patrol(void)
 			//
 			// PVS CHECK WITH OPTIONAL INVESTIGATION FALLBACK
 			//
+			// out of the PVS = out of sight: not an enemy (as the original). The smart AI (2026-12-21) only
+			// looks into the nearest one within g_npc_is_smart_range: the head turns that way, no enemy, no chase and no
+			// sight event (it made one each frame, owned by the unseen enemy, and allies took him as their enemy;
+			// three sightings of the player earlier made him the enemy through walls)
 			if (trap->InPVS(NPCS.NPC->r.currentOrigin, enemy->r.currentOrigin) == qfalse)
 			{
-				if ((jedi_engine_mode > 1 /*&& g_npcspskill.integer > 1*/) && (g_npc_is_smart.integer != 0))
+				if (jedi_engine_mode > 1 && g_npc_is_smart.integer != 0)
 				{
 					const float range = (float)g_npc_is_smart_range.integer;
-
-					const float dist_sq = (float)DistanceSquared(NPCS.NPC->r.currentOrigin, enemy->r.currentOrigin);
-
-					if (dist_sq <= range * range)
+					const float dist_sq = DistanceSquared(NPCS.NPC->r.currentOrigin, enemy->r.currentOrigin);
+					if (dist_sq <= range * range && dist_sq < sensed_dist)
 					{
-						vec3_t sightPos = { 0 };
-						VectorCopy(NPCS.NPC->r.currentOrigin, sightPos);
-
-						AddSightEvent(
-							enemy,
-							sightPos,
-							range,
-							AEL_SUSPICIOUS,
-							0.0f
-						);
-
-						// Continue evaluating this enemy
-					}
-					else
-					{
-						continue;
+						sensed_dist = dist_sq;
+						sensed_enemy = enemy;
 					}
 				}
-				else
-				{
-					continue;
-				}
+				continue;
 			}
 
 			// Enemy is potentially visible
@@ -25393,6 +25236,11 @@ static void Jedi_Patrol(void)
 			if (best_enemy == NULL)
 			{
 				Jedi_AggressionErosion(-1);
+				if (sensed_enemy != NULL)
+				{
+					// looked into only: the head turns to him for a second, he does not become the enemy
+					NPC_SetLookTarget(NPCS.NPC, sensed_enemy->s.number, level.time + 1000);
+				}
 			}
 			else
 			{
@@ -28363,6 +28211,21 @@ void NPC_BSJedi_Default(void)
 	else //if ( NPC->enemy )
 	{
 		//have an enemy
+		if (NPCS.NPCInfo->tempBehavior == BS_HUNT_AND_KILL)
+		{
+			// a saber ally that follows the player (NPC_senses.c, 2026-12-21)
+			if (NPC_FollowerGivesUp())
+			{
+				G_ClearEnemy(NPCS.NPC);
+			}
+			if (!NPCS.NPC->enemy || NPC_FollowerHoldsBack())
+			{
+				NPCS.NPCInfo->tempBehavior = BS_DEFAULT; // back to NPC_BSFollowLeader
+				NPC_UpdateAngles(qtrue, qtrue);
+				return;
+			}
+		}
+
 		if (Jedi_WaitingAmbush(NPCS.NPC))
 		{
 			//we were still waiting to drop down - must have had enemy set on me outside my AI

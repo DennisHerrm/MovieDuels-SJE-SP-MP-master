@@ -12677,6 +12677,20 @@ static qhandle_t UI_RegisterShaderNoMip(const char* name)
 }
 
 /*
+Missions, "Show Cutscenes" (g_missionCutscenes; 2026-12-21): until now a solo game showed its cutscenes whatever the setting
+said, and its default was 0 - so every profile holds an archived 0 nobody chose. Now that the setting counts, that 0 is
+taken out once: the solo player goes on seeing the cutscenes until he switches them off himself.
+*/
+static void UI_MissionCutscenesDefault(void)
+{
+	if (!trap->Cvar_VariableValue("ui_missionCutscenesDefault"))
+	{
+		trap->Cvar_Set("g_missionCutscenes", "1");
+		trap->Cvar_Set("ui_missionCutscenesDefault", "1");
+	}
+}
+
+/*
 =================
 UI_Init
 =================
@@ -12696,6 +12710,7 @@ static void UI_Init(qboolean inGameLoad)
 	UI_UpdateForcePowers();
 
 	UI_RegisterCvars();
+	UI_MissionCutscenesDefault();
 	UI_InitMemory();
 
 	// cache redundant calulations

@@ -1581,6 +1581,12 @@ static qboolean Shop_CanTalk(gentity_t* player, gentity_t* other)
 	{
 		return qfalse;
 	}
+	// (2026-12-21) Missions: not with someone who is down, nor next to one, nor while USE is still held after a revive -
+	// USE revives then (held; the talk menu took the key: next to t2_rancor's downed prisoners "buy / pazaak" came up)
+	if (G_MissionIsDowned(other->s.number) || G_MissionUseIsRevive(player))
+	{
+		return qfalse;
+	}
 	if (other->s.eType == ET_NPC)
 	{
 		if (!other->NPC || other->client->playerTeam != player->client->playerTeam && other->client->playerTeam != NPCTEAM_NEUTRAL)

@@ -1166,6 +1166,7 @@ scripts set their own variables again.
 extern int G_MissionObjectivesString(char* buf, int bufSize);
 extern int G_MissionLightSide(void); // (the campaign's light side objective: g_ICARUScb.c)
 extern void G_MissionLightSideCarry(const char* nextMap);
+extern void G_MissionSetSide(int team, int enemy);
 
 // the campaign a map belongs to: its save file's name
 const char* G_MissionCampaign(const char* map)
@@ -1298,6 +1299,11 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 	}
 	if (!Q_stricmp(map, mapname))
 	{
+		// (the side this map's scripts put the players on, 2026-12-21: g_ICARUScb.c G_MissionPlayerSide)
+		if (G_MissionSideTeam() != NPCTEAM_PLAYER || G_MissionSideEnemy() != NPCTEAM_ENEMY)
+		{
+			Q_strcat(buf, sizeof buf, va("side %i %i\n", G_MissionSideTeam(), G_MissionSideEnemy()));
+		}
 		// (this map's first cutscene, which a restart does not play again: g_ICARUScb.c)
 		const char* seen = G_MissionCutsceneSeen();
 		if (seen[0])
@@ -1383,10 +1389,6 @@ qboolean G_MissionCheckpointLevelStart(void)
 	{
 		return qfalse; // (the save is another map's)
 	}
-	if (!g_missionCheckpointState.integer)
-	{
-		return qtrue;
-	}
 	int stateId = 0;
 	while (1)
 	{
@@ -1397,6 +1399,18 @@ qboolean G_MissionCheckpointLevelStart(void)
 		if (!token[0])
 		{
 			break;
+		}
+		if (!Q_stricmp(token, "side"))
+		{
+			// the players' side as it was there (2026-12-21): the script that set it may not run again
+			const int team = atoi(COM_ParseExt(&p, qfalse));
+			G_MissionSetSide(team, atoi(COM_ParseExt(&p, qfalse)));
+			continue;
+		}
+		if (!g_missionCheckpointState.integer)
+		{
+			SkipRestOfLine(&p);
+			continue;
 		}
 		if (!Q_stricmp(token, "state"))
 		{
@@ -1427,6 +1441,10 @@ qboolean G_MissionCheckpointLevelStart(void)
 	{
 		Com_Printf("Missions: %i checkpoint%s reached before stay%s done\n", done, done == 1 ? "" : "s",
 			done == 1 ? "s" : "");
+	}
+	if (!g_missionCheckpointState.integer)
+	{
+		return qtrue;
 	}
 	// the map as it was at the checkpoint (g_missionstate.c; a save without a state: fresh, as before)
 	G_MissionStateRestore(G_MissionCampaign(mapname), stateId);
@@ -2863,6 +2881,7 @@ typedef struct
 } missionDown_t;
 
 static missionDown_t missionDown[MAX_GENTITIES]; // players, and mission NPCs (2026-12-17: G_MissionCriticalNPC)
+static qboolean missionReviveUseHeld[MAX_CLIENTS]; // (2026-12-21) he revived someone and still holds USE (G_MissionUseIsRevive)
 extern void G_SetAnim(gentity_t* ent, usercmd_t* ucmd, int setAnimParts, int anim, int setAnimFlags, int blendTime);
 static int missionDownLevel = -1;
 static vmCvar_t g_missionRevive;
@@ -2892,6 +2911,7 @@ static void G_MissionDownInit(void)
 	{
 		missionDownLevel = level.startTime;
 		memset(missionDown, 0, sizeof missionDown);
+		memset(missionReviveUseHeld, 0, sizeof missionReviveUseHeld);
 	}
 }
 
@@ -2903,6 +2923,35 @@ qboolean G_MissionIsDowned(const int clientNum)
 	}
 	G_MissionDownInit();
 	return missionDown[clientNum].downTime ? qtrue : qfalse;
+}
+
+// (2026-12-21) this player's USE is for reviving: someone down (a player or a mission NPC) is within his reviving
+// reach, or he has just revived someone and still holds the key. The talk menu (g_pazaak.c Shop_CanTalk) took USE
+// then - "buy / pazaak" came up over and over while he held it next to a downed prisoner.
+qboolean G_MissionUseIsRevive(const gentity_t* player)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !player || !player->client)
+	{
+		return qfalse;
+	}
+	G_MissionDownInit();
+	if (player->s.number < MAX_CLIENTS && missionReviveUseHeld[player->s.number])
+	{
+		return qtrue;
+	}
+	for (int i = 0; i < level.num_entities && i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* other = &g_entities[i];
+		if (i == player->s.number || !missionDown[i].downTime || !other->inuse || !other->client)
+		{
+			continue;
+		}
+		if (Distance(player->client->ps.origin, other->client->ps.origin) < MISSION_DOWN_RANGE)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
 }
 
 // ClientSpawn: a (re)spawned player is up
@@ -3563,6 +3612,10 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 	}
 	G_MissionRememberSafeGround(ent);
 	int target = -1;
+	if (!(ucmd->buttons & BUTTON_USE) && ent->s.number < MAX_CLIENTS)
+	{
+		missionReviveUseHeld[ent->s.number] = qfalse; // (he let go after a revive: USE talks again, G_MissionUseIsRevive)
+	}
 	if (ucmd->buttons & BUTTON_USE)
 	{
 		float best = MISSION_DOWN_RANGE;
@@ -3657,6 +3710,10 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		}
 		trap->SendServerCommand(-1, va("cp \"%s" S_COLOR_GREEN " revived %s" S_COLOR_GREEN ".\n%s\"",
 			ent->client->pers.netname, G_MissionDownName(downed), count));
+		if (ent->s.number < MAX_CLIENTS)
+		{
+			missionReviveUseHeld[ent->s.number] = qtrue; // (no talk menu until he lets go of USE)
+		}
 		return;
 	}
 	// (the bar runs down on both screens: G_MissionReviveBar.) Kneeling at him and working on him (2026-12-12, Jace):

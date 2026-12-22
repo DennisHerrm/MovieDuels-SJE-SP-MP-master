@@ -2600,6 +2600,10 @@ static void WP_GraspChokeAnim(gentity_t* ent, const int parts)
 	{
 		G_SetAnim(ent, NULL, parts, BOTH_CHOKE4, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART, 0);
 	}
+	// (2026-12-20) the cgame took this anim for grip's and drew grip's choke effects on him; he is grasped until the anim
+	// ends (it plays on a while after he is let go)
+	const int left = torso ? ent->client->ps.torsoTimer : ent->client->ps.legsTimer;
+	ent->client->ps.powerups[PW_GRASPED] = level.time + (left > 300 ? left : 300);
 }
 
 // every frame of the grip / grasp: hold the arc victims up (grasp: choking)
@@ -4473,10 +4477,9 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 
 				if (dmg && !saber_lightning_blocked && !hand_lightning_blocked)
 				{
-					if (traceEnt->s.weapon != WP_EMPLACED_GUN && class_is_gunner(traceEnt))
-					{
-						g_disintegratingHit = traceEnt->s.number; // (a mission doesn't put him down: below he is gone)
-					}
+					// (2026-12-21, as SP: a gunner killed by lightning dies as anyone - he is no longer disintegrated
+					// and freed at once, and no force/Lightningkill.efx is left where he stood: its glowing ashes lived
+					// 48 - 52 s. SP's lightning disintegrates nobody)
 					if (traceEnt->s.weapon == WP_SABER)
 					{
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_LIGHNING_KNOCKBACK,
@@ -4487,7 +4490,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 						G_Damage(traceEnt, self, self, dir, impact_point, dmg, DAMAGE_NO_KNOCKBACK,
 							MOD_FORCE_LIGHTNING);
 					}
-					g_disintegratingHit = ENTITYNUM_NONE;
 
 					if (traceEnt->s.weapon != WP_EMPLACED_GUN)
 					{
@@ -4505,18 +4507,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 								gentity_t* tent = G_TempEntity(traceEnt->r.currentOrigin, EV_STUNNED);
 								tent->s.owner = traceEnt->s.number;
 							}
-						}
-
-						if (traceEnt->client->ps.stats[STAT_HEALTH] <= 0 && class_is_gunner(traceEnt))
-						{
-							VectorClear(traceEnt->client->ps.lastHitLoc);
-							VectorClear(traceEnt->client->ps.velocity);
-
-							traceEnt->client->ps.eFlags |= EF_DISINTEGRATION;
-							traceEnt->r.contents = 0;
-
-							traceEnt->think = G_FreeEntity;
-							traceEnt->nextthink = level.time;
 						}
 
 						if ((PM_RunningAnim(traceEnt->client->ps.legsAnim) ||
@@ -4555,17 +4545,6 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 								{
 									G_SetAnim(traceEnt, &traceEnt->client->pers.cmd, SETANIM_TORSO,
 										BOTH_FACEPROTECT, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-								}
-							}
-							else
-							{
-								if (traceEnt->client->ps.stats[STAT_HEALTH] < 2 &&
-									class_is_gunner(traceEnt))
-								{
-									vec3_t defaultDir = { 0 };
-									VectorSet(defaultDir, 0, 0, 1);
-									G_PlayEffectID(G_EffectIndex("force/Lightningkill.efx"),
-										traceEnt->r.currentOrigin, defaultDir);
 								}
 							}
 						}
@@ -5716,7 +5695,7 @@ static void WP_AddAsMindtricked(forcedata_t* fd, const int entNum)
 extern qboolean G_IsMission(void);
 
 // the NPC team a mind trick reads its user as (2026-11-19): an NPC's own; in a mission a player is SP's player
-// (NPCTEAM_PLAYER): his session team is free (0), so every NPC, his allies too, counted as an enemy and a charmed one
+// (NPCTEAM_PLAYER, or the side the map's scripts put him on: G_MissionSideTeam): his session team is free (0), so every NPC, his allies too, counted as an enemy and a charmed one
 // turned neutral; in the team modes red stands for the Imperials (NPCTEAM_ENEMY) and blue for the Rebels
 // (NPCTEAM_PLAYER), as the level 3 turn below has them; in the other modes free, as before
 static int WP_MindTrickUserTeam(const gentity_t* self)
@@ -5727,7 +5706,7 @@ static int WP_MindTrickUserTeam(const gentity_t* self)
 	}
 	if (G_IsMission())
 	{
-		return NPCTEAM_PLAYER;
+		return G_MissionSideTeam();
 	}
 	return self->client->sess.sessionTeam;
 }
@@ -5851,8 +5830,8 @@ static qboolean ForceTelepathyCheckDirectNPCTarget(gentity_t* self, trace_t* tr,
 							if (G_IsMission())
 							{
 								//a mission's player: on his side, as SP (2026-11-19)
-								newPlayerTeam = NPCTEAM_PLAYER;
-								newEnemyTeam = NPCTEAM_ENEMY;
+								newPlayerTeam = G_MissionSideTeam();
+								newEnemyTeam = G_MissionSideEnemy();
 							}
 							else if (self->client->sess.sessionTeam == TEAM_BLUE)
 							{
@@ -9568,8 +9547,8 @@ static void SJE_ProjectionSide(gentity_t* copy)
 {
 	if (level.gametype == GT_SINGLE_PLAYER)
 	{
-		copy->client->playerTeam = copy->s.teamowner = NPCTEAM_PLAYER;
-		copy->client->enemyTeam = NPCTEAM_ENEMY;
+		copy->client->playerTeam = copy->s.teamowner = G_MissionSideTeam();
+		copy->client->enemyTeam = G_MissionSideEnemy();
 	}
 	else
 	{
@@ -9628,7 +9607,7 @@ static qboolean SJE_ProjectionThink(gentity_t* copy)
 	if (copy->enemy && copy->enemy->client && (copy->enemy == caster
 		|| level.gametype >= GT_TEAM && copy->enemy->s.number < MAX_CLIENTS && OnSameTeam(caster, copy->enemy)
 		|| level.gametype == GT_SINGLE_PLAYER && (copy->enemy->s.number < MAX_CLIENTS
-			|| copy->enemy->client->playerTeam == NPCTEAM_PLAYER)))
+			|| (int)copy->enemy->client->playerTeam == G_MissionSideTeam())))
 	{
 		G_ClearEnemy(copy);
 	}
@@ -10178,15 +10157,15 @@ static void SJE_MindPower(gentity_t* self, const forcePowers_t fp)
 			return;
 		}
 		if (fp == FP_INSANITY && lvl == FORCE_LEVEL_3 && !target->NPC->charmedTime
-			&& target->client->playerTeam != NPCTEAM_PLAYER)
+			&& (int)target->client->playerTeam != G_MissionSideTeam())
 		{
 			// dark charm: fights on the caster's side for a while (as mind trick's charm; G_CheckCharmed reverts it)
 			target->genericValue1 = target->client->playerTeam;
 			target->genericValue2 = target->client->enemyTeam;
 			target->genericValue3 = target->s.teamowner;
-			target->client->playerTeam = NPCTEAM_PLAYER;
-			target->client->enemyTeam = NPCTEAM_ENEMY;
-			target->s.teamowner = NPCTEAM_PLAYER;
+			target->client->playerTeam = G_MissionSideTeam(); // (NPCTEAM_PLAYER outside the missions)
+			target->client->enemyTeam = G_MissionSideEnemy();
+			target->s.teamowner = G_MissionSideTeam();
 			target->NPC->charmedTime = level.time + sjeMindTime[lvl];
 			G_ClearEnemy(target);
 			return;

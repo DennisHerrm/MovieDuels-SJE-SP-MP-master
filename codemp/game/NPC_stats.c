@@ -2693,6 +2693,12 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 
 				WP_SaberParseParms(saber_name, &npc->client->saber[0]);
 				npcSaber1 = G_model_index(va("@%s", saber_name));
+				//if it requires a specific style, make sure we know how to use it (as SP, 2026-12-21)
+				npc->client->saberStylesKnown |= npc->client->saber[0].stylesLearned;
+				if (npc->client->saber[0].singleBladeStyle != SS_NONE)
+				{
+					npc->client->saberStylesKnown |= 1 << npc->client->saber[0].singleBladeStyle;
+				}
 
 				BG_TempFree(4096);
 				continue;
@@ -2722,6 +2728,11 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					{
 						//NPC->client->ps.dualSabers = qtrue;
 						npcSaber2 = G_model_index(va("@%s", saber_name));
+						npc->client->saberStylesKnown |= npc->client->saber[1].stylesLearned;
+						if (npc->client->saber[1].singleBladeStyle != SS_NONE)
+						{
+							npc->client->saberStylesKnown |= 1 << npc->client->saber[1].singleBladeStyle;
+						}
 					}
 					BG_TempFree(4096);
 				}
@@ -3485,21 +3496,18 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 					SkipRestOfLine(&p);
 					continue;
 				}
-				//cap (SS_BLASTER is allowed too)
-				if (n < 0)
+				//cap, as SP (2026-12-21: 6 and 7, the dual and the staff style, were cut down to 5)
+				if (n < SS_FAST)
 				{
-					n = 0;
+					n = SS_FAST;
 				}
-				else if (n > 5 && n != SS_BLASTER)
+				else if (n > SS_BLASTER)
 				{
-					n = 5;
+					n = SS_BLASTER;
 				}
-				// SS_BLASTER: each line adds a known style, the last one is the starting style (only enforced when
-				// SS_BLASTER is among them, G_ValidSaberStyle / NPC_spawn.c)
-				if (n >= SS_FAST)
-				{
-					npc->client->saberStylesKnown |= 1 << n;
-				}
+				// each line adds a style he knows, the last one is the one he starts in (NPC_spawn.c npc_start_saber_style,
+				// AI_Jedi.c Jedi_AdjustSaberAnimLevel)
+				npc->client->saberStylesKnown |= 1 << n;
 				npc->client->ps.fd.saberAnimLevel = n;
 				continue;
 			}
@@ -3859,6 +3867,40 @@ int NPC_ForceLevelsOf(const char* npc_name, int levels[NUM_FORCE_POWERS])
 		count++;
 	}
 	return count;
+}
+
+// The side of an NPC type: its definition's playerTeam and enemyTeam, each left as it is if there is no such line.
+// Missions: the players are on the side of the character a script makes them (g_ICARUScb.c SET_PLAYERMODEL, 2026-12-21).
+void NPC_TeamsOf(const char* npc_name, int* team, int* enemy)
+{
+	const char* p = npc_name && npc_name[0] ? NPC_ParmsFor(npc_name) : NULL;
+
+	COM_BeginParseSession("NPC_TeamsOf");
+	if (!p || BG_ParseLiteral(&p, "{"))
+	{
+		return;
+	}
+	while (1)
+	{
+		const char* token = COM_ParseExt(&p, qtrue);
+		const char* value = NULL;
+
+		if (!token[0] || !Q_stricmp(token, "}"))
+		{
+			break;
+		}
+		int* which = !Q_stricmp(token, "playerTeam") ? team : !Q_stricmp(token, "enemyTeam") ? enemy : NULL;
+		if (!which || COM_ParseString(&p, &value))
+		{
+			SkipRestOfLine(&p); // another key and its value(s)
+			continue;
+		}
+		const int named = G_NPCTeamForName(value);
+		if (named >= 0)
+		{
+			*which = named;
+		}
+	}
 }
 
 // an NPC type NPCParms doesn't have, looked for in SP's NPC folders and added to NPCParms; qtrue: it's there now

@@ -14722,21 +14722,10 @@ static int PM_GetWalkWithSaberOnAnim(const pmove_t* pm, const qboolean is_holdin
 			{ // NORMAL MODE
 				if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 				{ // ANIMATED MODE
-					if (flags.isAnakin == qtrue)
+					// (2026-12-21) Anakin, Galen, the battle droid and Maul walked with the clip for two sabers here
+					if (flags.isMaul == qtrue)
 					{
-						return BOTH_WALK_DUAL_ANI;
-					}
-					else if (flags.isGalenMarek == qtrue)
-					{
-						return BOTH_WALK_DUAL_GALEN;
-					}
-					else if (flags.isBattleDroid == qtrue)
-					{
-						return BOTH_WALK_DUAL_BDROID;
-					}
-					else if (flags.isMaul == qtrue)
-					{
-						return BOTH_WALK_DUAL_MAUL;
+						return BOTH_WALK_STAFF_MAUL;
 					}
 					else
 					{

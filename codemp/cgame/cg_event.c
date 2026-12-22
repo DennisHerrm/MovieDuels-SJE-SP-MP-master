@@ -105,50 +105,26 @@ void CG_BounceEffect(int weapon, vec3_t origin, vec3_t normal);
 
 /*
 =================
-CG_SaberBlockEffectForMode / CG_SaberCutEffectForMode
+CG_SaberBlockEffectForMode / CG_SaberCutEffectForMode / CG_SaberBloodEffectForMode
 
-As MD SP WP_SaberBlockEffect: the default block / cut effect follows the combat mode
-(0 = saber_block / saber_cut, 1 = the _MD effects, 2 = the _AMD effects).
+The default effects of a block, a cut and a blade hitting a body: the _AMD ones, SP's (WP_SaberBlockEffect,
+WP_SaberDamageEffects) in the MD Advanced mode, which MP always plays in. (2026-12-21) They asked cg_SerenityJediEngineMode,
+which the MP main menu sets to 0 on the first start: everybody saw the plain ones.
 =================
 */
 fxHandle_t CG_SaberBlockEffectForMode(void)
 {
-	switch (cg_SerenityJediEngineMode.integer)
-	{
-	case 0:
-		return cgs.effects.mSaberBlockPlain;
-	case 2:
-		return cgs.effects.mSaberBlock;
-	default:
-		return cgs.effects.mSaberBlockMD;
-	}
+	return cgs.effects.mSaberBlock;
 }
 
 fxHandle_t CG_SaberCutEffectForMode(void)
 {
-	switch (cg_SerenityJediEngineMode.integer)
-	{
-	case 0:
-		return cgs.effects.mSaberCutPlain;
-	case 2:
-		return cgs.effects.mSaberCut;
-	default:
-		return cgs.effects.mSaberCutMD;
-	}
+	return cgs.effects.mSaberCut;
 }
 
-// a blade hitting a body, as SP's WP_SaberDamageEffects: sparks/blood_sparks, _MD, _AMD by the combat mode
 fxHandle_t CG_SaberBloodEffectForMode(void)
 {
-	switch (cg_SerenityJediEngineMode.integer)
-	{
-	case 0:
-		return cgs.effects.mSaberBloodSparks;
-	case 2:
-		return cgs.effects.mSaberBloodSparksAMD;
-	default:
-		return cgs.effects.mSaberBloodSparksMD;
-	}
+	return cgs.effects.mSaberBloodSparksAMD;
 }
 
 //I know, not siege, but...
@@ -3688,15 +3664,10 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 				{
 					good_parry = qtrue;
 				}
-				else if (cg_SerenityJediEngineMode.integer == 2)
+				else
 				{
-					// MD SP AMD mode: good parry when the blocker's force power is above half
+					// SP in the MD Advanced mode (MP's, see above): good parry when the blocker's force power is above half
 					good_parry = (es->eventParm & SABERBLOCK_EVPARM_GOODPARRY_FP) ? qtrue : qfalse;
-				}
-				else if (cg_SerenityJediEngineMode.integer)
-				{
-					// MD SP MD mode: good parry when the blocker's block points are above half
-					good_parry = (es->eventParm & SABERBLOCK_EVPARM_GOODPARRY_BP) ? qtrue : qfalse;
 				}
 
 				if (es->otherentityNum2 >= 0 && es->otherentityNum2 < ENTITYNUM_NONE)

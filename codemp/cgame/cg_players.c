@@ -3507,7 +3507,13 @@ static void CG_PlayerAnimEvents(const int animFileIndex, const int eventFileInde
 			old_anim = cg_entities[entNum].currentState.legsAnim;
 			anim = cg_entities[entNum].nextState.legsAnim;
 		}
-		if (anim != old_anim)
+		// the frames too, as SP: at a change of anims both snapshots may name the new one already while old_frame is still one
+		// of the old anim's - a step of each was played at once (2026-12-21)
+		const animation_t* table = CG_EntAnims(&cg_entities[entNum]);
+		const animation_t* range = table && anim >= 0 && anim < MAX_ANIMATIONS ? &table[anim] : &bgAllAnims[animFileIndex].anims[anim];
+		const qboolean old_in = old_frame >= range->firstFrame && old_frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		const qboolean new_in = frame >= range->firstFrame && frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		if (anim != old_anim || old_in != new_in)
 		{
 			//not in same anim
 			in_same_anim = qfalse;
@@ -3517,7 +3523,7 @@ static void CG_PlayerAnimEvents(const int animFileIndex, const int eventFileInde
 		{
 			//still in same anim, check for looping anim
 			in_same_anim = qtrue;
-			const animation_t* animation = &bgAllAnims[animFileIndex].anims[anim];
+			const animation_t* animation = range; // (the style's frames, not the base anim's)
 			anim_backward = animation->frameLerp < 0;
 			if (animation->loopFrames != -1)
 			{
@@ -20205,6 +20211,11 @@ int BG_EmplacedView(vec3_t base_angles, vec3_t angles, float* new_yaw, float con
 
 float CG_RadiusForCent(const centity_t* cent)
 {
+	if (cent->currentState.eType == ET_NPC && cent->currentState.g2radius == G2RADIUS_FAR
+		&& cent->currentState.NPC_class != CLASS_VEHICLE)
+	{
+		return G2RADIUS_FAR_UNITS; // (a script's SET_RENDER_CULL_RADIUS, g_ICARUScb.c)
+	}
 	if (cent->currentState.eType == ET_NPC)
 	{
 		if (cent->currentState.NPC_class == CLASS_VEHICLE &&
@@ -27485,7 +27496,9 @@ SkipTrueView:
 		CG_LightningScorch(cent, ef_org_l, cent->currentState.activeForcePass); // scorch marks (DH 2026-11-02)
 
 		// as SP (cg_players.cpp): above level 2 the arc from the left hand, and from the right one too in the
-		// two-handed anims; below it the line from the left hand only; the _md effects in combat mode 2.
+		// two-handed anims; below it the line from the left hand only; the _md effects, SP's in the MD Advanced mode
+		// (2026-12-21: MP always plays in that mode. It asked cg_SerenityJediEngineMode, which the MP main menu sets to
+		// 0 on the first start, so everybody saw the plain bolts.)
 		// (2026-12-14, the team: "all effects as in SP" - MP took the _md arc for every two-handed lightning and
 		// the plain arc else, and a line from both hands)
 		{
@@ -27496,12 +27509,11 @@ SkipTrueView:
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_START
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
 				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE ? qtrue : qfalse;
-			const qboolean md_fx = cg_SerenityJediEngineMode.integer == 2 ? qtrue : qfalse;
 
 			if (cent->currentState.activeForcePass > FORCE_LEVEL_2)
 			{
 				//arc
-				const fxHandle_t arc_fx = md_fx ? cgs.effects.forceLightningWide_md : cgs.effects.forceLightningWide;
+				const fxHandle_t arc_fx = cgs.effects.forceLightningWide_md;
 
 				trap->FX_PlayEntityEffectID(arc_fx, ef_org_l, axis, -1, -1, -1, -1);
 				if (two_handed)
@@ -27512,7 +27524,7 @@ SkipTrueView:
 			else
 			{
 				//line
-				trap->FX_PlayEntityEffectID(md_fx ? cgs.effects.forceLightning_md : cgs.effects.forceLightning,
+				trap->FX_PlayEntityEffectID(cgs.effects.forceLightning_md,
 					ef_org_l, axis, -1, -1, -1, -1);
 			}
 		}
@@ -27699,7 +27711,7 @@ SkipTrueView:
 		cent->bodyFadeTime = 0;
 	}
 
-	// as SP (cg_players.cpp; not with cg_outcastpusheffect 2): the one held by grip or grasp (the choke anims) and the
+	// as SP (cg_players.cpp; not with cg_outcastpusheffect 2): the one held by grip (the choke anims) and the
 	// user of Deadly Sight get the dark red blur at the head, the hand that holds with Grasp the blue one; with the JKO
 	// setting (cg_outcastpusheffect 1, the default) the one choking also gets SP's force/grip_neck on the neck, every
 	// 300 ms as SP's choke ticks play it (wp_saber.cpp). MP had none of these (2026-12-14, the team: "all effects as
@@ -27708,8 +27720,29 @@ SkipTrueView:
 		&& (cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum))
 	{
 		const int sp_fx_torso = BG_UnstyleAnim(cent->currentState.torsoAnim);
-		const qboolean choking = sp_fx_torso == BOTH_CHOKE1 || sp_fx_torso == BOTH_CHOKE3 || sp_fx_torso == BOTH_CHOKE4
-			? qtrue : qfalse;
+		// (2026-12-20) Force Grasp plays the choke anim on the one it holds too, and he got grip's choke effects. SP draws
+		// those only on the gripped (EF_FORCE_GRIPPED) and grasp's blue blur at the hips of the grasped (EF_FORCE_GRASPED)
+		const qboolean grasped = cent->currentState.powerups & 1 << PW_GRASPED ? qtrue : qfalse;
+		const qboolean choking = !grasped && (sp_fx_torso == BOTH_CHOKE1 || sp_fx_torso == BOTH_CHOKE3
+			|| sp_fx_torso == BOTH_CHOKE4) ? qtrue : qfalse;
+
+		if (grasped)
+		{
+			const int pelvis_bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "pelvis"); // (SP: crotchBolt)
+
+			if (pelvis_bolt >= 0)
+			{
+				mdxaBone_t pelvis_matrix = { 0 };
+				vec3_t pelvis_org = { 0 };
+
+				trap->G2API_GetBoltMatrix(cent->ghoul2, 0, pelvis_bolt, &pelvis_matrix, cent->turAngles, cent->lerpOrigin,
+					cg.time, cgs.game_models, cent->modelScale);
+				pelvis_org[0] = pelvis_matrix.matrix[0][3];
+				pelvis_org[1] = pelvis_matrix.matrix[1][3];
+				pelvis_org[2] = pelvis_matrix.matrix[2][3];
+				CG_ForceBlurSP(pelvis_org, qfalse);
+			}
+		}
 
 		if ((choking || cent->currentState.forcePowersActive & 1 << FP_DEADLYSIGHT) && ci->bolt_head >= 0)
 		{
