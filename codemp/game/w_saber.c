@@ -11709,6 +11709,11 @@ static gentity_t* G_KickTrace(gentity_t* ent, vec3_t kick_dir, const float kick_
 								hit_ent->client->ps.saberMove = LS_READY;
 							}
 							G_Kick_Throw(hit_ent, kick_dir, 70);
+							// Each kick counts once, as SP (g_active.cpp G_KickTrace, 2026-12-22): this path never set kickedDebounce.
+							// The kicker's own memory (jediKickIndex) is lost as soon as his trace hits something else in between,
+							// then the same kick hit again and each hit added to the throw.
+							TIMER_Set(hit_ent, "kickedDebounce",
+								ent->client->ps.torsoAnim == BOTH_A7_HILT && ent->client->ps.torsoTimer > 500 ? ent->client->ps.torsoTimer : 500);
 							return hit_ent;
 						}
 						G_Damage(hit_ent, ent, ent, kick_dir, trace.endpos, kick_damage * 0.2f, DAMAGE_NO_KNOCKBACK,
