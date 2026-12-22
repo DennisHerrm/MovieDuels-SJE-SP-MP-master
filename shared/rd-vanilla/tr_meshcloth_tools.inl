@@ -4,16 +4,25 @@ Holstered guns that give way (2026-12-22, r_holsterPhysics; included by tr_meshc
 A gun in its holster was fixed to the hip bone: in a run the leg went into it, in a turn it stood still in the air, and
 the cloth between the leg and the gun (a kama) had no room at all, so it came through one of the two.
 
-Here the gun hangs on its upper end, as a holster on its belt: a rod from there to the muzzle, kept near the place the
-animation gives it by a damped spring, with its own inertia (it lags when he starts, stops, turns or lands), and pushed
-outwards by the legs and the hips, with room for the cloth that lies between them. The place and the turn of the drawn
-model follow the rod; the shapes the cloth feels are taken from the moved model.
+Here the gun hangs on its upper end, as a holster on its belt: a rod from there to the muzzle, near the place the animation
+gives it. Three things move it from there, and they are kept apart:
+ - The legs, the hips and the cloth between them hold it outwards. It gives way at once and comes back slowly, so in a run
+   it stays where the legs leave it room. (At first every step pushed it anew and it swung back in between, on a loose
+   spring close to the rhythm of the steps: it shook all the time.)
+ - A long gun on the thigh does not swing with the leg like a pistol in its holster: it keeps near its middle place.
+ - Its own weight: a small, damped swing of the muzzle end after a start, a stop, a turn, a landing, a few degrees at most.
+The place and the turn of the drawn model follow the rod; the shapes the cloth feels are taken from the moved model.
 */
 struct mcToolK_t {
-	float	freq = 25.0f;		// 1/s: how firmly the holster holds the muzzle end
-	float	damp = 0.35f;		// damping ratio of it
-	float	freqTop = 45.0f;	// the same for the upper end, at the belt
-	float	dampTop = 0.8f;
+	float	freq = 13.0f;		// 1/s: the swing of the muzzle end after a jolt
+	float	damp = 0.45f;		// damping ratio of it
+	float	gain = 0.5f;		// how much of the body's jolts it feels
+	float	swing = 0.09f;		// sine of the largest swing (it comes near it softly)
+	float	quick = 0.05f;		// s: how fast it gives way to a leg
+	float	slow = 1.2f;		// s: how slowly it comes back
+	float	shortGun = 14.0f;	// units: up to this length it goes wholly along with what it hangs on
+	float	longGun = 18.5f;	// ... from this length on it keeps to its middle place
+	float	middle = 0.35f;		// s: over how long that is taken
 	float	room = 1.3f;		// units kept between a leg's shape and the middle line of a gun on the hip where a kama lies between
 	float	bare = 0.3f;		// the same without one
 	float	give = 1.5f;		// how much farther from a leg than in a calm stand a kama may push it
@@ -30,10 +39,14 @@ struct mcTool_t {
 	int		time = 0;
 	int		capTop = 0, capEnd = 0;	// which ends of the gun's shapes are the rod's
 	bool	topB = false, endB = false;
+	int		still = 2;	// pictures until its velocity is known
 	int		num = 0;
 	std::vector<float> dist, rest;	// how far the body's shapes are from its middle line: last picture, in a calm stand
 	vec3_t	hips;
-	vec3_t	pose[2], x[2], v[2];	// the upper end, the muzzle end: animated, moved, velocity
+	vec3_t	pose[2], x[2];		// the upper end, the muzzle end: animated, moved
+	vec3_t	mean[2];			// the animated place in the frame of his hips (from their middle), smoothed: a long gun's own
+	vec3_t	hold[2];			// how far they are held away from there: to the side, up, to the front
+	vec3_t	at, vel, sw, swV;	// where the muzzle end hung in the last picture, its velocity (smoothed), its swing and that one's velocity
 };
 static std::map<std::tuple<const void*, const void*, int>, mcTool_t> g_tools;	// by wearer, gun, and which of them if he has two
 
@@ -99,11 +112,34 @@ bool MC_ToolStep(const void* wearer, const void* gun, const int slot, const int 
 	const float gap = (timeMs - T.time) * 0.001f, far1 = (10.0f + 300.0f * gap) * scale, far2 = 60.0f + 3000.0f * gap;
 	if (fresh || mcDot(jump, jump) > far1 * far1 || mcDot(trip, trip) > far2 * far2) {
 		T.rest.clear();
-		for (int e = 0; e < 2; e++) { mcCopy(now[e], T.pose[e]); mcCopy(now[e], T.x[e]); T.v[e][0] = T.v[e][1] = T.v[e][2] = 0.0f; }
+		for (int e = 0; e < 2; e++) { mcCopy(now[e], T.pose[e]); mcCopy(now[e], T.x[e]); }
+		memset(T.hold, 0, sizeof(T.hold));
+		for (int k = 0; k < 3; k++) { T.vel[k] = T.swV[k] = 0.0f; }
+		T.still = 2;
 		T.time = timeMs - 8;
 	}
+	vec3_t front;
+	mcCross(up, side, front);
+	const float* axes[3] = { side, up, front };
 	const float dt = (timeMs - T.time) * 0.001f;
 	if (dt > 0.0f) {
+		// what it hangs on: a short gun the animated place, a long one that place's middle over the last steps
+		vec3_t base[2];
+		const float own = (std::max)(0.0f, (std::min)(1.0f, (len / scale - TK.shortGun) / (TK.longGun - TK.shortGun)));
+		const float toMean = T.still == 2 ? 1.0f : 1.0f - expf(-dt / TK.middle);
+		for (int e = 0; e < 2; e++) {
+			vec3_t d;
+			mcSub(now[e], body[0].a, d);
+			mcCopy(now[e], base[e]);
+			for (int k = 0; k < 3; k++) {
+				const float w = mcDot(d, axes[k]);
+				T.mean[e][k] += (w - T.mean[e][k]) * toMean;
+				for (int j = 0; j < 3; j++) base[e][j] += axes[k][j] * (T.mean[e][k] - w) * own;
+			}
+		}
+		vec3_t line;
+		mcSub(base[1], base[0], line); mcNorm(line);
+		for (int k = 0; k < 3; k++) base[1][k] = base[0][k] + line[k] * len;
 		// outwards: from the spine's line to the middle of the gun
 		vec3_t mid, out;
 		for (int k = 0; k < 3; k++) mid[k] = (now[0][k] + now[1][k]) * 0.5f - body[0].a[k];
@@ -151,69 +187,82 @@ bool MC_ToolStep(const void* wearer, const void* gun, const int slot, const int 
 				: worn ? (std::min)(body[b].r + TK.room * scale, T.rest[b] + TK.give * scale) : (std::min)(body[b].r + TK.bare * scale, T.rest[b]);
 		}
 		T.dist = now2;
-		const int steps = (std::max)(1, (std::min)(50, static_cast<int>(ceilf(dt / 0.004f))));
-		const float h = dt / steps;
-		vec3_t from[2], pv[2];
+		// where the legs, the hips and the cloth leave it room: the animated rod pushed out, worked out afresh for each picture
+		vec3_t want[2];
+		mcCopy(base[0], want[0]); mcCopy(base[1], want[1]);
+		for (int it = 0; it < 6; it++) {
+			bool moved = false;
+			for (int b = 0; b < numBody; b++) {
+				if (need[b] <= 0.0f) continue;
+				float s, t;
+				ClosestSegSeg(want[0], want[1], body[b].a, body[b].b, s, t);
+				vec3_t n;
+				for (int k = 0; k < 3; k++) n[k] = want[0][k] + (want[1][k] - want[0][k]) * s - body[b].a[k] - (body[b].b[k] - body[b].a[k]) * t;
+				vec3_t dir;
+				mcCopy(out, dir);
+				if (TK.direct > 0.0f) {
+					vec3_t q;
+					mcCopy(n, q); mcNorm(q);
+					const float g = (std::max)(0.0f, mcDot(q, out)) * TK.direct;
+					for (int k = 0; k < 3; k++) dir[k] += q[k] * g;
+					mcNorm(dir);
+				}
+				const float c = mcDot(n, dir), e2 = mcDot(n, n) - c * c, n2 = need[b] * need[b];
+				if (e2 >= n2) continue;
+				const float depth = sqrtf(n2 - e2) - c;
+				if (depth <= 0.0f) continue;
+				const float wa = (1.0f - s) * TK.topWeight, wb = s, l = depth / (wa * (1.0f - s) + wb * s);
+				for (int k = 0; k < 3; k++) { want[0][k] += dir[k] * l * wa; want[1][k] += dir[k] * l * wb; }
+				moved = true;
+			}
+			if (!moved) break;
+			// the belt gives only so far, the rod keeps its length and turns only so far
+			vec3_t d;
+			mcSub(want[0], base[0], d);
+			const float m = mcLen(d), lim = TK.topMove * scale;
+			if (m > lim) for (int k = 0; k < 3; k++) want[0][k] = base[0][k] + d[k] * lim / m;
+			vec3_t r1, off;
+			mcSub(want[1], want[0], r1); mcNorm(r1);
+			const float c = mcDot(line, r1);
+			for (int k = 0; k < 3; k++) off[k] = r1[k] - line[k] * c;
+			const float sn = mcNorm(off);
+			if (sn > TK.maxTurn || c < 0.0f) for (int k = 0; k < 3; k++) r1[k] = line[k] * sqrtf(1.0f - TK.maxTurn * TK.maxTurn) + off[k] * TK.maxTurn;
+			for (int k = 0; k < 3; k++) want[1][k] = want[0][k] + r1[k] * len;
+		}
+		// held there, in the frame of his hips: outwards at once, back slowly
+		const float toOut = 1.0f - expf(-dt / TK.quick), toBack = 1.0f - expf(-dt / TK.slow), toFront = 1.0f - expf(-dt / (TK.slow * 0.3f));
 		for (int e = 0; e < 2; e++) {
-			mcCopy(T.pose[e], from[e]);
-			for (int k = 0; k < 3; k++) pv[e][k] = (now[e][k] - from[e][k]) / dt;
-		}
-		const float w[2] = { TK.freqTop, TK.freq }, z[2] = { TK.dampTop, TK.damp };
-		for (int st = 1; st <= steps; st++) {
-			const float f = static_cast<float>(st) / steps;
-			vec3_t p0[2], old[2];
-			for (int e = 0; e < 2; e++) {
-				const float a = w[e] * w[e] * h, b = 2.0f * z[e] * w[e] * h, inv = 1.0f / (1.0f + b + a * h);
-				for (int k = 0; k < 3; k++) {
-					p0[e][k] = from[e][k] + (now[e][k] - from[e][k]) * f;
-					old[e][k] = T.x[e][k];
-					T.v[e][k] = (T.v[e][k] + a * (p0[e][k] - T.x[e][k]) + b * pv[e][k]) * inv;
-					T.x[e][k] += T.v[e][k] * h;
-				}
+			vec3_t d;
+			mcSub(want[e], base[e], d);
+			for (int k = 0; k < 3; k++) {
+				const float w = mcDot(d, axes[k]);
+				float& h = T.hold[e][k];
+				h += (w - h) * (k == 2 ? toFront : w * h >= 0.0f && fabsf(w) < fabsf(h) ? toBack : toOut);
 			}
-			for (int it = 0; it < 2; it++) {
-				// (the shapes of the body are those of this picture; the gun is carried there over the substeps)
-				for (int b = 0; b < numBody; b++) {
-					if (need[b] <= 0.0f) continue;
-					vec3_t A, B;
-					for (int k = 0; k < 3; k++) { A[k] = T.x[0][k] + now[0][k] - p0[0][k]; B[k] = T.x[1][k] + now[1][k] - p0[1][k]; }
-					float s, t;
-					ClosestSegSeg(A, B, body[b].a, body[b].b, s, t);
-					vec3_t n;
-					for (int k = 0; k < 3; k++) n[k] = A[k] + (B[k] - A[k]) * s - body[b].a[k] - (body[b].b[k] - body[b].a[k]) * t;
-					vec3_t dir;
-					mcCopy(out, dir);
-					if (TK.direct > 0.0f) {
-						vec3_t q;
-						mcCopy(n, q); mcNorm(q);
-						const float g = (std::max)(0.0f, mcDot(q, out)) * TK.direct;
-						for (int k = 0; k < 3; k++) dir[k] += q[k] * g;
-						mcNorm(dir);
-					}
-					const float c = mcDot(n, dir), e2 = mcDot(n, n) - c * c, n2 = need[b] * need[b];
-					if (e2 >= n2) continue;
-					const float depth = sqrtf(n2 - e2) - c;
-					if (depth <= 0.0f) continue;
-					const float wa = (1.0f - s) * TK.topWeight, wb = s, l = depth / (wa * (1.0f - s) + wb * s);
-					for (int k = 0; k < 3; k++) { T.x[0][k] += dir[k] * l * wa; T.x[1][k] += dir[k] * l * wb; }
-				}
-				// the belt gives only so far, the rod keeps its length and turns only so far
-				vec3_t d;
-				mcSub(T.x[0], p0[0], d);
-				const float m = mcLen(d), lim = TK.topMove * scale;
-				if (m > lim) for (int k = 0; k < 3; k++) T.x[0][k] = p0[0][k] + d[k] * lim / m;
-				vec3_t r0, r1;
-				mcSub(p0[1], p0[0], r0); mcNorm(r0);
-				mcSub(T.x[1], T.x[0], r1); mcNorm(r1);
-				const float c = mcDot(r0, r1);
-				vec3_t off;
-				for (int k = 0; k < 3; k++) off[k] = r1[k] - r0[k] * c;
-				const float sn = mcNorm(off);
-				if (sn > TK.maxTurn || c < 0.0f) for (int k = 0; k < 3; k++) r1[k] = r0[k] * sqrtf(1.0f - TK.maxTurn * TK.maxTurn) + off[k] * TK.maxTurn;
-				for (int k = 0; k < 3; k++) T.x[1][k] = T.x[0][k] + r1[k] * len;
-			}
-			for (int e = 0; e < 2; e++) for (int k = 0; k < 3; k++) T.v[e][k] = (T.x[e][k] - old[e][k]) / h;
 		}
+		// its swing: the muzzle end stays behind when the body jolts (the animation's velocity goes in steps: smoothed)
+		vec3_t acc;
+		const float toVel = 1.0f - expf(-dt / 0.04f);
+		for (int k = 0; k < 3; k++) {
+			const float v = (base[1][k] - T.at[k]) / dt, old = T.vel[k];
+			T.vel[k] = T.still ? v : old + (v - old) * toVel;
+			acc[k] = T.still ? 0.0f : (T.vel[k] - old) / dt;
+		}
+		if (T.still) T.still--;
+		const float al = mcDot(acc, line);
+		for (int k = 0; k < 3; k++) acc[k] = (acc[k] - line[k] * al) * TK.gain;
+		const int steps = (std::max)(1, (std::min)(50, static_cast<int>(ceilf(dt / 0.004f))));
+		const float h = dt / steps, a = TK.freq * TK.freq * h, b = 2.0f * TK.damp * TK.freq * h, inv = 1.0f / (1.0f + b + a * h);
+		for (int st = 0; st < steps; st++) for (int k = 0; k < 3; k++) {
+			T.swV[k] = (T.swV[k] - a * T.sw[k] - acc[k] * h) * inv;
+			T.sw[k] += T.swV[k] * h;
+		}
+		const float along2 = mcDot(T.sw, line), lim = TK.swing * len;
+		for (int k = 0; k < 3; k++) T.sw[k] -= line[k] * along2;
+		const float soft = lim / (lim + mcLen(T.sw));
+		for (int e = 0; e < 2; e++) for (int k = 0; k < 3; k++)
+			T.x[e][k] = base[e][k] + side[k] * T.hold[e][0] + up[k] * T.hold[e][1] + front[k] * T.hold[e][2] + (e ? T.sw[k] * soft : 0.0f);
+		mcCopy(base[1], T.at);
 		for (int e = 0; e < 2; e++) mcCopy(now[e], T.pose[e]);
 		mcCopy(body[0].a, T.hips);
 		T.time = timeMs;
