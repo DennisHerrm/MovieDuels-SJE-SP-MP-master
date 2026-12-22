@@ -9954,7 +9954,7 @@ static void Q3_SetNPCScaleMP(gentity_t* ent, float scale)
 		ent->r.mins[i] = ent->r.mins[i] / old * scale;
 		ent->modelScale[i] = scale;
 	}
-	ent->client->ps.iModelScale = (int)(scale * 100.0f + 0.5f);
+	ent->client->ps.iModelScale = netScale;
 	if (ent->r.mins[2] < oldMinZ)
 	{
 		ent->client->ps.origin[2] += oldMinZ - ent->r.mins[2];
