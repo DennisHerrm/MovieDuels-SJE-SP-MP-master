@@ -1927,23 +1927,22 @@ void NAV_StoreWaypoint(const gentity_t* ent)
 	numStoredWaypoints++;
 }
 
-static int NAV_GetStoredWaypoint(const char* targetname)
+// a link goes to every waypoint of that name, as in SP (g_navigator.cpp, "Connect To Hand Designed Targets"). It took
+// only the first one here: where a map gave two waypoints the same name, the way behind the second one was missing.
+// t2_rancor: the four freed prisoners stood in the hall for good, so the mission could not be finished. (2026-12-22)
+static void NAV_ConnectStoredWaypoint(const int from, const char* targetname)
 {
 	if (!targetname || !targetname[0])
 	{
-		return -1;
+		return;
 	}
 	for (int i = 0; i < numStoredWaypoints; i++)
 	{
-		if (tempWaypointList[i].targetname[0])
+		if (i != from && tempWaypointList[i].targetname[0] && !Q_stricmp(targetname, tempWaypointList[i].targetname))
 		{
-			if (!Q_stricmp(targetname, tempWaypointList[i].targetname))
-			{
-				return i;
-			}
+			trap->Nav_HardConnect(tempWaypointList[from].nodeID, tempWaypointList[i].nodeID);
 		}
 	}
-	return -1;
 }
 
 // does one of these links (target .. target4) name <name>?
@@ -2012,8 +2011,6 @@ static void NAV_AddLinkedNavgoals(void)
 
 void NAV_CalculatePaths(const char* filename, int checksum)
 {
-	int target = 0;
-
 #ifdef _DISABLED
 	if (!tempWaypointList)
 	{
@@ -2033,57 +2030,10 @@ void NAV_CalculatePaths(const char* filename, int checksum)
 	//Find all connections and hard connect them
 	for (int i = 0; i < numStoredWaypoints; i++)
 	{
-		//Find the first connection
-		target = NAV_GetStoredWaypoint(tempWaypointList[i].target);
-
-		if (target != -1)
-		{
-#ifndef FINAL_BUILD
-			//			if ( !NAV_WaypointsTooFar( ent, target ) )
-#endif
-			{
-				trap->Nav_HardConnect(tempWaypointList[i].nodeID, tempWaypointList[target].nodeID);
-			}
-		}
-
-		//Find a possible second connection
-		target = NAV_GetStoredWaypoint(tempWaypointList[i].target2);
-
-		if (target != -1)
-		{
-#ifndef FINAL_BUILD
-			//			if ( !NAV_WaypointsTooFar( ent, target ) )
-#endif
-			{
-				trap->Nav_HardConnect(tempWaypointList[i].nodeID, tempWaypointList[target].nodeID);
-			}
-		}
-
-		//Find a possible third connection
-		target = NAV_GetStoredWaypoint(tempWaypointList[i].target3);
-
-		if (target != -1)
-		{
-#ifndef FINAL_BUILD
-			//			if ( !NAV_WaypointsTooFar( ent, target ) )
-#endif
-			{
-				trap->Nav_HardConnect(tempWaypointList[i].nodeID, tempWaypointList[target].nodeID);
-			}
-		}
-
-		//Find a possible fourth connection
-		target = NAV_GetStoredWaypoint(tempWaypointList[i].target4);
-
-		if (target != -1)
-		{
-#ifndef FINAL_BUILD
-			//			if ( !NAV_WaypointsTooFar( ent, target ) )
-#endif
-			{
-				trap->Nav_HardConnect(tempWaypointList[i].nodeID, tempWaypointList[target].nodeID);
-			}
-		}
+		NAV_ConnectStoredWaypoint(i, tempWaypointList[i].target);
+		NAV_ConnectStoredWaypoint(i, tempWaypointList[i].target2);
+		NAV_ConnectStoredWaypoint(i, tempWaypointList[i].target3);
+		NAV_ConnectStoredWaypoint(i, tempWaypointList[i].target4);
 	}
 
 #endif
