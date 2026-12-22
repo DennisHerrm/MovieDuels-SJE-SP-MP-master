@@ -1341,6 +1341,7 @@ typedef struct waypointData_s
 	char target2[MAX_QPATH];
 	char target3[MAX_QPATH];
 	char target4[MAX_QPATH];
+	char targetJump[MAX_QPATH]; // (missions, 2026-12-22)
 	int nodeID;
 } waypointData_t;
 

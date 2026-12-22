@@ -277,7 +277,7 @@ static void NPC_CinematicMoveToGoal(void)
 	else if (level.time - info->blockedDebounceTime > SCENE_BLOCKED_JUMP
 		&& npc->client->ps.fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0)
 	{
-		// (SP gives SCF_NAV_CAN_JUMP to everybody with a force jump, MP to the howlers only: here for this one jump)
+		// (who has a force jump when he spawns has SCF_NAV_CAN_JUMP, as SP; one who got it from a script: for this one jump)
 		const int could = info->scriptFlags & SCF_NAV_CAN_JUMP;
 
 		info->scriptFlags |= SCF_NAV_CAN_JUMP;

@@ -640,6 +640,15 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP; // These jokers can jump
 	}
+	// Missions, as SP: "anyone who has any force jump can jump", and the jetpack classes - he uses the map's jump links
+	// (NPC_JumpRoute_Direction, NPC_move.c). Free play: only the howlers and rocket troopers, as before. (2026-12-22)
+	if (level.gametype == GT_SINGLE_PLAYER
+		&& (ent->client->ps.fd.forcePowersKnown && ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0
+			|| ent->client->NPC_class == CLASS_BOBAFETT || ent->client->NPC_class == CLASS_MANDO
+			|| ent->client->NPC_class == CLASS_JANGO || ent->client->NPC_class == CLASS_JANGODUAL))
+	{
+		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP;
+	}
 	// Reborn, Calo Nord and Boc are sub-bosses, as SP (b558763: they were full bosses by accident). 2026-12-16
 	if (ent->client->NPC_class == CLASS_REBORN
 		|| ent->client->NPC_class == CLASS_CALONORD
