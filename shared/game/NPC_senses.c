@@ -1360,6 +1360,22 @@ NPC_CheckAlertEvents
 -------------------------
 */
 
+// (2026-12-22) as SP's G_RememberAlertEvent: an NPC does not care about an alert he made himself, and takes notice of
+// one only once. In MP every NPC who walked heard his own steps (a small alert now and then, meant for the sand creature),
+// stopped, looked at the spot he stood on and went on some seconds later - a script's walk (SET_NAVGOAL) took minutes.
+static int G_NewAlertEvent(const gentity_t* self, const int alertIndex)
+{
+	if (alertIndex >= 0 && self->NPC)
+	{
+		if (level.alertEvents[alertIndex].owner == self || level.alertEvents[alertIndex].ID == self->NPC->lastAlertID)
+		{
+			return -1;
+		}
+		self->NPC->lastAlertID = level.alertEvents[alertIndex].ID;
+	}
+	return alertIndex;
+}
+
 // ============================================================================
 // G_CheckAlertEvents
 //
@@ -1443,13 +1459,16 @@ int G_CheckAlertEvents(gentity_t* self,
 			level.alertEvents[bestSightEvent].addLight +
 			G_GetLightLevel(level.alertEvents[bestSightEvent].position, sightDir);
 
-		return bestSightEvent;
+		if (G_NewAlertEvent(self, bestSightEvent) >= 0)
+		{
+			return bestSightEvent;
+		}
 	}
 
 	// ----------------------------------------------------------------------
 	// Otherwise return sound event
 	// ----------------------------------------------------------------------
-	return bestSoundEvent;
+	return G_NewAlertEvent(self, bestSoundEvent);
 }
 
 int NPC_CheckAlertEvents(const qboolean checkSight, const qboolean checkSound, const int ignoreAlert,
