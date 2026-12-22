@@ -257,6 +257,10 @@ stringID_table_t setTable[] =
 	ENUM2STRING(SET_FACEBLINK),
 	ENUM2STRING(SET_FACEBLINKFROWN),
 	ENUM2STRING(SET_FACEFROWN),
+	ENUM2STRING(SET_FACESMILE), // (2026-12-22) these four were missing: "variable or field not found"
+	ENUM2STRING(SET_FACEGLAD),
+	ENUM2STRING(SET_FACEHAPPY),
+	ENUM2STRING(SET_FACESHOCKED),
 	ENUM2STRING(SET_FACENORMAL),
 	ENUM2STRING(SET_FACEEYESCLOSED),
 	ENUM2STRING(SET_FACEEYESOPENED),
@@ -8350,6 +8354,28 @@ static void Q3_Face(const int entID, const int expression, float holdtime)
 		ent->client->facial_blink = level.time + Q_flrand(3000.0, 5000.0);
 		break;
 	default:;
+	}
+
+	// (2026-12-22) the faces are drawn by the clients' cgame, which never heard of any of this: no scripted face, no closed
+	// eyes were ever seen in MP
+	{
+		const float blink = ent->client->facial_blink, timer = ent->client->facial_timer;
+		trap->SendServerCommand(-1, va("mdface %d %d %d %d", entID,
+			blink == 1 ? 1 : blink == -1 ? 2 : expression == SET_FACENORMAL ? 3 : 0,
+			timer < 0 ? ent->client->facial_anim : -1, timer < 0 ? (int)(-timer - level.time) : 0));
+	}
+}
+
+// who joins later: the eyes that are to stay shut (ClientBegin)
+void G_SendScriptFaces(const int clientNum)
+{
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		if (ent->inuse && ent->client && ent->NPC && ent->client->facial_blink == 1)
+		{
+			trap->SendServerCommand(clientNum, va("mdface %d 1 -1 0", i));
+		}
 	}
 }
 

@@ -6911,6 +6911,13 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 	}
 	else
 	{
+		scriptFace_t* script = &cg_scriptFace[cent->currentState.number]; // (2026-12-22) what a script set, as SP
+		if (script->eyes)
+		{
+			ci->facial_blink = script->eyes == 1 ? 1 : script->eyes == 2 ? -1 : cg.time + flrand(3000.0, 5000.0);
+			script->eyes = 0;
+		}
+
 		if (!ci->facial_blink)
 		{
 			// set the timers
@@ -7008,6 +7015,11 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 						ci->facial_frown = -(cg.time + 2000.0);
 					}
 				}
+			}
+
+			if (script->faceUntil > cg.time)
+			{
+				anim = script->face;
 			}
 		} //talking
 	} //dead
