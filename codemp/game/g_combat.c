@@ -3106,6 +3106,7 @@ extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern void AI_DeleteSelfFromGroup(const gentity_t* self);
 extern void AI_GroupMemberKilled(const gentity_t* self);
 extern void Boba_FlyStop(gentity_t* self);
+extern qboolean Boba_Class(const gentity_t* self); // AI_BobaFett.c
 extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
@@ -4390,7 +4391,7 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 				self->client->leader->client->ps.stats[STAT_HOLDABLE_ITEMS] &= ~(1 << HI_SEEKER);
 			}
 		}
-		if (self->client->NPC_class == CLASS_BOBAFETT && self->client->ps.eFlags2 & EF2_FLYING)
+		if (Boba_Class(self) && self->client->ps.eFlags2 & EF2_FLYING)
 		{
 			Boba_FlyStop(self);
 		}
@@ -11063,7 +11064,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 					client->jetPackToggleTime = level.time + Q_irand(3000, 10000);
 				}
 
-				if (client->NPC_class == CLASS_BOBAFETT)
+				if (Boba_Class(targ))
 				{
 					// DEMP2 also disables npc jetpack
 					Boba_FlyStop(targ);

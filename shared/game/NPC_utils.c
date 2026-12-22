@@ -3564,7 +3564,8 @@ qboolean JET_Flying(const gentity_t* self)
 	{
 		return Boba_Flying(self);
 	}
-	if (self->client->NPC_class == CLASS_MANDO)
+	if (self->client->NPC_class == CLASS_MANDO
+		|| self->client->NPC_class == CLASS_JANGO || self->client->NPC_class == CLASS_JANGODUAL) // (MD SP)
 	{
 		return Boba_Flying(self);
 	}
