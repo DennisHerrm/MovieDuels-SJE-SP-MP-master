@@ -7185,6 +7185,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->s.weapon = G2_MODEL_PART;
 	limb->s.modelGhoul2 = limb_type;
 	limb->s.modelIndex = ent->s.number;
+	limb->s.iModelScale = ent->s.iModelScale; // (2026-12-22, as SP: a youngling's arm grew to a grown-up's the moment it was cut off)
 	limb->enemy = ent->enemy; // its sight event (LimbThink): whoever killed one of theirs
 
 	if (ent->client == NULL)
