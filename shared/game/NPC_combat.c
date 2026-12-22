@@ -6416,6 +6416,7 @@ gentity_t* NPC_CheckEnemy(const qboolean find_new, const qboolean too_far_ok, co
 			}
 		}
 		NPCS.NPC->NPC->aiFlags2 &= ~NPCAI2_LOCKEDENEMY;
+		NPCS.NPC->r.svFlags &= ~SVF_LOCKEDENEMY;
 	}
 
 	if (NPCS.NPC->enemy)

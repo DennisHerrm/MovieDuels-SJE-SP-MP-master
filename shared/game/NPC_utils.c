@@ -3132,6 +3132,7 @@ static qboolean NPC_FindEnemy(const qboolean check_alerts)
 	}
 
 	NPCS.NPC->NPC->aiFlags2 &= ~NPCAI2_LOCKEDENEMY;
+	NPCS.NPC->r.svFlags &= ~SVF_LOCKEDENEMY;
 
 	//If we've gotten here alright, then our target it still valid
 	if (NPC_ValidEnemy(NPCS.NPC->enemy))

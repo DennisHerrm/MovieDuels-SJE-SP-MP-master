@@ -7003,13 +7003,17 @@ static void Q3_SetLockedEnemy(const int entID, const qboolean locked)
 		return;
 	}
 
+	// both flags (2026-12-22): MP's enemy code (NPC_CheckEnemy, NPC_FindEnemy, G_ClearEnemy) reads and clears the one in
+	// aiFlags2. With only the svFlag the lock outlived its target: the NPC never turned to a closer enemy again
 	if (locked)
 	{
 		ent->r.svFlags |= SVF_LOCKEDENEMY;
+		ent->NPC->aiFlags2 |= NPCAI2_LOCKEDENEMY;
 	}
 	else
 	{
 		ent->r.svFlags &= ~SVF_LOCKEDENEMY;
+		ent->NPC->aiFlags2 &= ~NPCAI2_LOCKEDENEMY;
 	}
 }
 
