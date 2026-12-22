@@ -844,6 +844,15 @@ void NPC_BSFollowLeader(void)
 			NPCS.ucmd.rightmove = -NPCS.ucmd.rightmove;
 			VectorScale(NPCS.NPC->client->ps.moveDir, -1, NPCS.NPC->client->ps.moveDir);
 		} //otherwise, stay where we are
+
+		// who flies goes up and down to his leader too, and keeps his height near him: SP's steering sets his whole speed
+		// (2026-12-22: nothing did here - each hit pushes a training droid up a little, and it rose into the sky)
+		if (NPCS.NPC->client->ps.eFlags2 & EF2_FLYING)
+		{
+			const float up = NPCS.NPC->client->leader->r.currentOrigin[2] - NPCS.NPC->r.currentOrigin[2];
+
+			NPCS.NPC->client->ps.velocity[2] = fabsf(up) > backupdist ? Com_Clamp(-64.0f, 64.0f, up) : 0.0f;
+		}
 		//check for do not enter and stop if there's one there...
 		if (NPCS.ucmd.forwardmove || NPCS.ucmd.rightmove || VectorCompare(vec3_origin, NPCS.NPC->client->ps.moveDir))
 		{
