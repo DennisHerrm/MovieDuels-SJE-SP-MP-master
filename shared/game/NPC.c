@@ -3150,6 +3150,21 @@ static void NPC_RunBehavior(const int team, const int b_state)
 			// not sure if TEAM_ENEMY is appropriate here, I think I should be using NPC_class to check for behavior - dmv
 		case TEAM_PROJECTION:
 		case TEAM_ENEMY:
+			// (2026-12-22) charmed by a player who fights on this side: he follows him and turns back in the end, as for a
+			// player on the other side (below). He ran this side's own AI here, and nobody looked at the time
+			if (NPCInfo->charmedTime && NPCInfo->charmedTime < Q3_INFINITE)
+			{
+				if (NPCInfo->charmedTime > level.time)
+				{
+					NPC_BehaviorSet_Charmed(b_state);
+				}
+				else
+				{
+					NPC_BehaviorSet_Default(b_state);
+				}
+				G_CheckCharmed(NPC);
+				return;
+			}
 			// special cases for enemy droids
 			switch (NPC->client->NPC_class)
 			{
@@ -3585,6 +3600,20 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 		switch (team)
 		{
 		case (npcteam_t)NPCTEAM_ENEMY:
+			// (2026-12-22) charmed by a player of a mission on this side: as in SP (above)
+			if (NPCS.NPCInfo->charmedTime && NPCS.NPCInfo->charmedTime < Q3_INFINITE)
+			{
+				if (NPCS.NPCInfo->charmedTime > level.time)
+				{
+					NPC_BehaviorSet_Charmed(b_state);
+				}
+				else
+				{
+					NPC_BehaviorSet_Default(b_state);
+				}
+				G_CheckCharmed(NPCS.NPC);
+				return;
+			}
 			// special cases for enemy droids
 			switch (NPCS.NPC->client->NPC_class)
 			{

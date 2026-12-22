@@ -1515,8 +1515,11 @@ void G_CheckCharmed(gentity_t* self)
 {
 	if (self
 		&& self->client
-		&& self->client->playerTeam == TEAM_PLAYER
 		&& self->NPC
+		&& (self->client->playerTeam == TEAM_PLAYER
+			// (2026-12-22) somebody charmed onto the other side (by a player who fights on it) stayed there for good. Not an
+			// NPC that has charmedTime for good: a cultist destroyer
+			|| self->client->playerTeam == TEAM_ENEMY && self->NPC->charmedTime < Q3_INFINITE)
 		&& self->NPC->charmedTime
 		&& (self->NPC->charmedTime < level.time || self->health <= 0))
 	{
