@@ -11797,6 +11797,13 @@ PM_WalkMove
 
 ===================
 */
+// (2026-12-22) an NPC, not a vehicle, that walks along a move direction
+static qboolean PM_NPCWalks(void)
+{
+	return pm->ps->clientNum >= MAX_CLIENTS && pm->cmd.buttons & BUTTON_WALKING && !VectorCompare(pm->ps->moveDir, vec3_origin)
+		&& pm_entSelf && pm_entSelf->s.NPC_class != CLASS_VEHICLE;
+}
+
 static void PM_WalkMove(void)
 {
 	int i = 0;
@@ -11919,7 +11926,19 @@ static void PM_WalkMove(void)
 
 		VectorCopy(wishvel, wishdir);
 		wishspeed = VectorNormalize(wishdir);
-		wishspeed *= scale;
+		if (PM_NPCWalks())
+		{
+			// (2026-12-22) as SP: an NPC walks at its full speed whichever way it looks. Its keys are the parts of one
+			// direction (G_UcmdMoveForDir, together 127), PM_CmdScale takes the larger part for the speed: 25 degrees off
+			// cost a tenth, and a walk at 51 then stuck at 28 against the friction. In md_roc_sith's opening Anakin and
+			// Obi-Wan came down to Dooku at half speed. (Not for one who runs: MP's NPCs run faster than SP's as it is,
+			// NPC_GetRunSpeed)
+			wishspeed = pm->ps->speed * (wishspeed < 127.0f ? wishspeed / 127.0f : 1.0f);
+		}
+		else
+		{
+			wishspeed *= scale;
+		}
 	}
 
 	// clamp the speed lower if ducking
@@ -28435,7 +28454,9 @@ static void PmoveSingle(pmove_t* pmove)
 	}
 
 	// snap velocity to integer coordinates to save network bandwidth
-	if (!pm->pmove_float)
+	// (2026-12-22) Not that of an NPC that walks on the ground, as in SP: at a walk's speed the acceleration is hardly more than the
+	// friction, half a unit a move. Rounded off, he stayed at two thirds of his speed on a way across the axes
+	if (!pm->pmove_float && (pm->ps->groundEntityNum == ENTITYNUM_NONE || !PM_NPCWalks()))
 		trap->SnapVector(pm->ps->velocity);
 
 	if (pm->ps->pm_type == PM_JETPACK || gPMDoSlowFall || slowMoFallGravity)
