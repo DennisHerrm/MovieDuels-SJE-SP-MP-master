@@ -556,7 +556,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				k.a = a; k.b = b; k.c = c; k.cap = c0;
 				k.need = K.r + th;
 				k.mu = CK.fric * (K.hard == 1 ? 1.2f : 1.0f);
-				if (rs < 0.35f && K.hard != 4) {
+				if (rs < 0.35f) {
 					// near the attached edge the model may lie in the shape: no further out than the pose has it
 					float bc[3], t;
 					const float dA = ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
