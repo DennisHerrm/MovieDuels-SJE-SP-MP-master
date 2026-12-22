@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_things.h"
 
 /*
 ===============================================================================
@@ -306,6 +307,15 @@ static qboolean G_TryPushingEntity(gentity_t* check, gentity_t* pusher, vec3_t m
 
 void g_explode_missile(gentity_t* ent);
 
+// Does he lie on this mover as a ragdoll of the physics (2026-12-22)? The physics has the lift too and takes him along. His
+// box takes in all his parts and a little more: it reaches into the lift he lies on, so he was always in its way - the
+// body vanished as the lift started.
+static qboolean G_RagRidesMover(const gentity_t* check, const gentity_t* pusher, const vec3_t move)
+{
+	vec3_t hips, chest, front;
+	return G_JoltRagLies(check, hips, chest, front) && hips[2] > pusher->r.absmax[2] - move[2] - 6.0f ? qtrue : qfalse;
+}
+
 /*
 ============
 G_MoverPush
@@ -505,6 +515,11 @@ static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentit
 		if (check->s.eType != ET_PLAYER &&
 			check->s.eType != ET_NPC &&
 			!check->physicsObject)
+		{
+			continue;
+		}
+
+		if (G_RagRidesMover(check, pusher, move))
 		{
 			continue;
 		}
