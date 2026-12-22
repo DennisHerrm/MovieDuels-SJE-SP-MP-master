@@ -113,6 +113,7 @@ extern qboolean G_CameraSkipped(void);
 extern qboolean inGameCinematic;
 extern qboolean G_MissionSkipsCutscenes(void);
 extern qboolean G_MissionAutoSkip(void);
+extern qboolean G_MissionFastSkip(void);
 extern void G_MissionCutsceneSkip(void);
 extern qboolean G_IsMission(void);
 extern qboolean G_MissionInCutscene(void);
@@ -5743,7 +5744,7 @@ static void ClientThink_real(gentity_t* ent)
 			G_CameraSkipThink();
 		}
 
-		if (in_camera)
+		if (in_camera || G_MissionFastSkip()) // (or a cutscene runs on fast in co-op, the screen black)
 		{
 			// nothing but the skip works while the camera runs (2026-11-16, DH): no fire, force, use, item, style
 			// change, moves or weapon change

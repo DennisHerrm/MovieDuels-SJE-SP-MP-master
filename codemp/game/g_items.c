@@ -3605,6 +3605,16 @@ static int Pickup_Ammo(const gentity_t* ent, const gentity_t* other)
 {
 	int quantity = 0;
 
+	if (ent->item->giTag == AMMO_FORCE)
+	{
+		// (2026-12-22) SP's force crystal: his Force is full again
+		if (other->client->ps.fd.forcePower < other->client->ps.fd.forcePowerMax)
+		{
+			other->client->ps.fd.forcePower = other->client->ps.fd.forcePowerMax;
+		}
+		return adjustRespawnTime(RESPAWN_AMMO, ent->item->giType, ent->item->giTag);
+	}
+
 	if (ent->count)
 	{
 		quantity = ent->count;
@@ -4233,7 +4243,10 @@ void Touch_Item(gentity_t* ent, gentity_t* other, trace_t* trace)
 		{
 			G_AddPredictableEvent(other, EV_ITEM_PICKUP, ent->s.number);
 		}
-		NPC_SetAnim(other, SETANIM_TORSO, BOTH_BUTTON2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		if (!(ent->item->giType == IT_AMMO && ent->item->giTag == AMMO_FORCE)) // (the crystal is touched: no reaching for it in a saber fight)
+		{
+			NPC_SetAnim(other, SETANIM_TORSO, BOTH_BUTTON2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		}
 	}
 	else
 	{
@@ -4677,6 +4690,8 @@ void G_CheckTeamItems(void)
 	}
 }
 
+extern gitem_t* BG_FindItemForAmmo(ammo_t ammo);
+
 /*
 ==============
 ClearRegisteredItems
@@ -4685,6 +4700,8 @@ ClearRegisteredItems
 void clear_registered_items(void)
 {
 	memset(itemRegistered, 0, sizeof itemRegistered);
+
+	RegisterItem(BG_FindItemForAmmo(AMMO_FORCE)); // (2026-12-22) the force crystal a shadowtrooper drops
 
 	// players always start with the base weapon
 	RegisterItem(BG_FindItemForWeapon(WP_STUN_BATON));

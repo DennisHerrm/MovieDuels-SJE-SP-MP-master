@@ -3366,8 +3366,7 @@ qboolean NPC_CheckLookTarget(const gentity_t* self)
 			int lookTargetIdx = self->client->renderInfo.lookTarget;
 			if (lookTargetIdx < 0 ||
 				lookTargetIdx >= level.num_entities ||
-				!g_entities[lookTargetIdx].inuse ||
-				!g_entities[lookTargetIdx].client /* or other checks as needed */)
+				!g_entities[lookTargetIdx].inuse)
 			{
 				// handle invalid look target
 				NPC_ClearLookTarget(self);
@@ -3378,7 +3377,7 @@ qboolean NPC_CheckLookTarget(const gentity_t* self)
 				// as SP: a look target with a time ends then (it stayed for good)
 				NPC_ClearLookTarget(self);
 			}
-			else if (self->enemy && &g_entities[lookTargetIdx] != self->enemy)
+			else if (g_entities[lookTargetIdx].client && self->enemy && &g_entities[lookTargetIdx] != self->enemy)
 			{
 				// as SP: in a fight he looks at his enemy, not at somebody else
 				NPC_ClearLookTarget(self);

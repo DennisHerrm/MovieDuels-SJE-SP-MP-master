@@ -576,6 +576,31 @@ Kills the activator.
 void target_kill_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
 	G_ActivateBehavior(self, BSET_USE);
+
+	if (!activator)
+	{
+		return;
+	}
+
+	if (level.gametype == GT_SINGLE_PLAYER)
+	{
+		// missions: SP's kinds of death (ns_hideout's and ns_streets' electric traps and pit)
+		if (self->spawnflags & 1) // FALLING
+		{
+			G_Damage(activator, self, self, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_FALLING);
+			return;
+		}
+		if (self->spawnflags & 2) // ELECTRICAL
+		{
+			G_Damage(activator, NULL, NULL, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_ELECTROCUTE);
+			if (activator->client)
+			{
+				activator->client->ps.electrifyTime = level.time + 4000;
+			}
+			return;
+		}
+	}
+
 	G_Damage(activator, NULL, NULL, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
 }
 
@@ -3519,6 +3544,24 @@ qboolean G_MissionDownNPCThink(gentity_t* self)
 ClientThink, every player in Missions: a downed player's controls, pose, bleed-out and give-up; a player who is up
 reviving the downed teammate he stands next to.
 */
+extern qboolean G_MissionFastSkip(void); // g_ICARUScb.c
+
+// a cutscene ran on fast for that long (g_ICARUScb.c G_CameraSkipFFEnd): it does not count for who lies there bleeding
+void G_MissionDownShift(const int msec)
+{
+	if (msec <= 0 || level.gametype != GT_SINGLE_PLAYER)
+	{
+		return;
+	}
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (missionDown[i].downTime)
+		{
+			missionDown[i].downTime = missionDown[i].downTime + msec < level.time ? missionDown[i].downTime + msec : level.time;
+		}
+	}
+}
+
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 {
 	if (level.gametype != GT_SINGLE_PLAYER || !ent->client || ent->s.number >= MAX_CLIENTS || ent->NPC)
@@ -3548,7 +3591,7 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 			d->giveUpStart = 0;
 		}
 
-		if (!G_MissionSomeoneElseUp(ent->s.number) || level.time - d->downTime > MISSION_DOWN_BLEED
+		if (!G_MissionSomeoneElseUp(ent->s.number) || !G_MissionFastSkip() && level.time - d->downTime > MISSION_DOWN_BLEED
 			|| d->giveUpStart && level.time - d->giveUpStart > MISSION_DOWN_GIVEUP)
 		{
 			G_MissionReallyDie(ent);

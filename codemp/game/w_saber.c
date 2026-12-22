@@ -8457,7 +8457,9 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		{
 			const gentity_t* look_ent = &g_entities[self->client->renderInfo.lookTarget];
 
-			if (look_ent->inuse && look_ent->client)
+			// (or a script's marker, camera, ship ... that every client gets: Q3_LookTarget)
+			if (look_ent->inuse && (look_ent->client || look_ent->r.linked && look_ent->r.svFlags & SVF_BROADCAST
+				&& !(look_ent->r.svFlags & SVF_NOCLIENT) && !VectorCompare(look_ent->r.currentOrigin, vec3_origin)))
 			{
 				self->client->ps.hasLookTarget = qtrue;
 				self->client->ps.lookTarget = look_ent->s.number;

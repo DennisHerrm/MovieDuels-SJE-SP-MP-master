@@ -2599,17 +2599,17 @@ NOTENOTE This weapon is not yet complete.  Don't place it.
 	//
 
 	/*QUAKED ammo_force (.3 .3 1) (-16 -16 -16) (16 16 16) suspended
-	Don't place this
+	SP's force crystal (ext_data/items.dat): a shadowtrooper drops it (g_combat.c G_DropForceCrystal)
 	*/
 	{
 		"ammo_force",
-		"sound/player/pickupenergy.wav",
+		"sound/player/enlightenment.wav",
 		{
-			"models/items/energy_cell.md3",
+			"models/items/forcegem.md3",
 			0, 0, 0
 		},
 	/* view */ NULL,
-	/* icon */ "gfx/hud/w_icon_blaster",
+	/* icon */ "gfx/hud/forcegem_icon2",
 	/* pickup */ //	"Force??",
 	100,
 	IT_AMMO,
@@ -3393,6 +3393,14 @@ qboolean BG_CanItemBeGrabbed(const int gametype, const entityState_t* ent, const
 	if (!ps)
 	{
 		return qfalse; // safety
+	}
+
+	// (2026-12-22) SP's force crystal (ammo_force): for whoever has the Force and has used some of it - with a saber too
+	// (below, a saber user takes no ammo outside the missions). forcePowerMax is not sent to the clients: 100 there
+	if (item->giType == IT_AMMO && item->giTag == AMMO_FORCE)
+	{
+		return !ps->duelInProgress && ps->fd.forcePowersKnown
+			&& ps->fd.forcePower < (ps->fd.forcePowerMax > 0 ? ps->fd.forcePowerMax : ammoData[AMMO_FORCE].max) ? qtrue : qfalse;
 	}
 
 	/*
