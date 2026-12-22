@@ -870,6 +870,19 @@ sfx_t* S_FindName(const char* name)
 
 			Com_Error(ERR_FATAL, "S_FindName: out of sfx_t");
 		}
+
+		// The slot used again is still in the hash chain of its OLD name: out of it first, or the chain runs in a circle
+		// and the next look for a new sound never ends (a hang while a map loads, once a game has seen MAX_SFX sound names;
+		// as SP, 2026-12-23)
+		sfx_t* recycled = &s_knownSfx[i];
+		for (sfx_t** link = &sfxHash[S_HashSFXName(recycled->sSoundName)]; *link; link = &(*link)->next)
+		{
+			if (*link == recycled)
+			{
+				*link = recycled->next;
+				break;
+			}
+		}
 	}
 	else
 	{
