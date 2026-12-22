@@ -11391,6 +11391,8 @@ static void WP_KnockdownAndDrain(gentity_t* hit_ent, gentity_t* pusher, int knoc
 	}
 }
 
+static qboolean wp_npc_can_absorb_kick(const gentity_t* defender, const vec3_t push_dir);
+
 qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 {
 	if (!hit_ent || !hit_ent->client || !pusher || !pusher->client)
@@ -11407,6 +11409,11 @@ qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 	const qboolean isPlayer = (qboolean)((hit_ent->r.svFlags & SVF_BOT) == 0);
 
 	const qboolean isBot = (qboolean)((hit_ent->r.svFlags & SVF_BOT) != 0);
+
+	// an NPC (no bot, not steered by a player) absorbs by SP's rule. It was for bots only here, so every kick or slap from
+	// the front threw a saber NPC down, and the next one finished him with the ground stab: the ally whose death ends the
+	// mission was dead after seconds (2026-12-22)
+	const qboolean npcAbsorbs = wp_npc_can_absorb_kick(hit_ent, push_dir);
 
 	// ============================================================
 	// 1. Player absorb (manual block)
@@ -11432,7 +11439,7 @@ qboolean WP_AbsorbKick(gentity_t* hit_ent, gentity_t* pusher, vec3_t push_dir)
 	// ============================================================
 	// 2. Bot / NPC absorb
 	// ============================================================
-	if (BotCanAbsorbKick(hit_ent, push_dir) && npc_blocking && isBot)
+	if (npcAbsorbs || (BotCanAbsorbKick(hit_ent, push_dir) && npc_blocking && isBot))
 	{
 		// 2026-11-09 (SJE SP item 287 round 2, DH: NPCs/bots absorb a kick and turn the knockdown into a backflip). It was
 		// the wrong way round: a fresh bot (BP and FP > 50) staggered AND switched its saber off, a tired one backflipped,
@@ -14954,6 +14961,49 @@ int BotCanAbsorbKick(const gentity_t* defender, const vec3_t push_dir) //Can the
 	}
 
 	return qtrue; // If all that stuff above is clear then you can convert a knockdown in to a stagger
+}
+
+// can this NPC take a kick or slap standing, as SP (wp_saber.cpp BotCanAbsorbKick, 2026-12-22): hit from the front, on the
+// ground, able to defend with a saber, and not lying, rolling, attacking, kicking, jumping or losing a saber lock. SP asks
+// neither for a slow walk nor for block points: a tired NPC only staggers instead of flipping back
+static qboolean wp_npc_can_absorb_kick(const gentity_t* defender, const vec3_t push_dir)
+{
+	vec3_t p_l_angles = { 0 }, p_l_fwd = { 0 };
+
+	if (!defender || !defender->client || defender->s.eType != ET_NPC || !defender->NPC
+		|| defender->r.svFlags & SVF_BOT || G_ControlledByPlayer(defender) || WP_NPCCinematicNoBlock(defender))
+	{
+		return qfalse;
+	}
+
+	const playerState_t* ps = &defender->client->ps;
+
+	if (defender->health <= 1
+		|| BG_InKnockDown(ps->legsAnim)
+		|| BG_InKnockDown(ps->torsoAnim)
+		|| PM_InRoll(ps)
+		|| BG_InFlipBack(ps->torsoAnim)
+		|| PM_SuperBreakLoseAnim(ps->torsoAnim)
+		|| PM_SuperBreakWinAnim(ps->torsoAnim)
+		|| PM_SaberInSpecialAttack(ps->torsoAnim)
+		|| PM_InSpecialJump(ps->torsoAnim)
+		|| PM_SaberInBounce(ps->saberMove)
+		|| PM_SaberInKnockaway(ps->saberMove)
+		|| PM_SaberInBrokenParry(ps->saberMove)
+		|| PM_KickMove(ps->saberMove)
+		|| WP_SaberAttacking(defender)
+		|| PM_InGrappleMove(ps->torsoAnim)
+		|| ps->fd.forcePowerLevel[FP_SABER_DEFENSE] < FORCE_LEVEL_1
+		|| ps->eFlags2 & EF2_FLYING
+		|| ps->groundEntityNum == ENTITYNUM_NONE)
+	{
+		return qfalse;
+	}
+
+	VectorSet(p_l_angles, 0, ps->viewangles[YAW], 0);
+	AngleVectors(p_l_angles, p_l_fwd, NULL, NULL);
+
+	return DotProduct(p_l_fwd, push_dir) > -0.2f ? qfalse : qtrue; // only from the front
 }
 
 float Manual_NPCKickAbsorbing(const gentity_t* defender)
