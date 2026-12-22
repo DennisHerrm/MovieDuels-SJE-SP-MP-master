@@ -8889,7 +8889,8 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 	if (g_saberRealisticCombat->integer > 1)
 	{
 		//always do damage, and lots of it
-		if (g_saberRealisticCombat->integer > 2)
+		//(not a resting blade in a cutscene: Kylo's killed the image of Luke he stood before, md_ft_jedi's last scene, 2026-12-22)
+		if (g_saberRealisticCombat->integer > 2 && !in_camera)
 		{
 			//always do damage, and lots of it
 			base_damage = 25.0f;
