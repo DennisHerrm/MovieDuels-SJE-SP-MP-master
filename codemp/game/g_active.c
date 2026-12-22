@@ -1321,7 +1321,7 @@ static void G_SetClientSound(gentity_t* ent)
 	}
 	else if (ent->client)
 	{
-		ent->client->ps.loopSound = 0;
+		ent->client->ps.loopSound = ent->client->scriptLoopSound; // (0, or what a script gave the player: SET_LOOPSOUND)
 		ent->s.loopIsSoundset = qfalse;
 	}
 	else
@@ -1329,6 +1329,38 @@ static void G_SetClientSound(gentity_t* ent)
 		ent->s.loopSound = 0;
 		ent->s.loopIsSoundset = qfalse;
 	}
+}
+
+/*
+===============
+G_NPCLoopSound
+
+An NPC's loop sound is his s.loopSound, as in SP: his AI, his movement and the scripts (SET_LOOPSOUND) set it there. The
+entity state is made anew from the player state every frame, though, and ps.loopSound, always 0, was put over it: the
+hum of the droids, the cockpit and hologram loops of the cutscenes and others were never heard. Called just before
+that copy. Not for vehicles, which set both, nor for those whose jets the client gives their sound (CG_Player).
+(2026-12-22)
+===============
+*/
+void G_NPCLoopSound(const gentity_t* ent)
+{
+	if (!ent->client || !ent->NPC)
+	{
+		return;
+	}
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_VEHICLE:
+	case CLASS_BOBAFETT:
+	case CLASS_ROCKETTROOPER:
+	case CLASS_MANDO:
+	case CLASS_JANGO:
+	case CLASS_JANGODUAL:
+		return;
+	default:
+		break;
+	}
+	ent->client->ps.loopSound = ent->s.loopSound;
 }
 
 //==============================================================
@@ -5653,20 +5685,12 @@ static void ClientThink_real(gentity_t* ent)
 		client->ps.fd.saberDrawAnimLevel = SS_DUAL;
 	}
 
-	if (client && ent->s.eType == ET_NPC && client->ps.eFlags2 & EF2_SCEPTER)
+	if (client && ent->s.eType == ET_NPC && client->ps.eFlags2 & EF2_SCEPTER
+		&& ent->s.loopSound && client->ps.torsoAnim != BOTH_TAVION_SWORDPOWER
+		&& ent->s.loopSound == G_SoundIndex("sound/weapons/scepter/recharge.wav"))
 	{
-		// an NPC's scepter beam loop (2026-12-15; players and bots: G_SetClientSound, which NPCs don't run). An NPC's
-		// s.loopSound is its ps.loopSound each frame
-		const int scepterLoop = G_SoundIndex("sound/weapons/scepter/loop.wav");
-
-		if (client->ps.torsoAnim == BOTH_SCEPTER_HOLD && ent->health > 0)
-		{
-			client->ps.loopSound = scepterLoop;
-		}
-		else if (client->ps.loopSound == scepterLoop)
-		{
-			client->ps.loopSound = 0;
-		}
+		// (her AI starts and stops the loop of the scepter's beam, AI_Jedi.c, but only starts the one of the recharging)
+		ent->s.loopSound = 0;
 	}
 
 	// SS_BLASTER is Kyle Katarn's style only: anyone else is moved off it every frame, however he got it
@@ -8318,6 +8342,7 @@ static void ClientThink_real(gentity_t* ent)
 	{
 		ent->eventTime = level.time;
 	}
+	G_NPCLoopSound(ent);
 	if (g_smoothClients.integer)
 	{
 		BG_PlayerStateToEntityStateExtraPolate(&ent->client->ps, &ent->s, ent->client->ps.commandTime, qfalse);
@@ -8984,6 +9009,17 @@ void ClientEndFrame(gentity_t* ent)
 	{
 		SpectatorClientEndFrame(ent);
 		return;
+	}
+
+	// a script's light on the players (SET_MORELIGHT_PLAYER): every player, who comes in later or back after his death too, and
+	// also after a scene, whose end clears his eFlags (g_camera.c; the place is usually still as dark: md_egg_jedi) (2026-12-22)
+	if (level.scriptPlayerLight && !isNPC)
+	{
+		ent->client->ps.eFlags |= EF_MORELIGHT;
+	}
+	else if (!isNPC)
+	{
+		ent->client->ps.eFlags &= ~EF_MORELIGHT;
 	}
 
 	// turn off any expired powerups

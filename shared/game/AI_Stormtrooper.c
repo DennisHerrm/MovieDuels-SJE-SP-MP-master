@@ -3904,8 +3904,9 @@ qboolean NPC_CheckPlayerTeamStealth(void)
 		{
 			const gentity_t* cand = &g_entities[i];
 
-			if (!cand->inuse || !cand->client || !NPC_ValidEnemy(cand)
-				|| cand->client->playerTeam != NPCS.NPC->client->enemyTeam)
+			// (2026-12-22) as in SP whoever NPC_ValidEnemy allows, not only somebody on his enemy team: a story's player can
+			// be on no team at all (md_slt_sith makes him somebody everyone attacks), and nobody noticed him
+			if (!cand->inuse || !cand->client || !NPC_ValidEnemy(cand))
 			{
 				continue;
 			}
@@ -3939,8 +3940,7 @@ qboolean NPC_CheckPlayerTeamStealth(void)
 
 		if (enemy
 			&& enemy->client
-			&& NPC_ValidEnemy(enemy)
-			&& enemy->client->playerTeam == NPCS.NPC->client->enemyTeam) // MP: only the NPC's enemy team
+			&& NPC_ValidEnemy(enemy))
 		{
 			if ((st_engine_mode > 1 && cairn_dock1 == qfalse && isYavin1b == qfalse) && (g_npc_is_smart.integer != 0))
 			{

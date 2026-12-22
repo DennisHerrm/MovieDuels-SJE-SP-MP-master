@@ -76,7 +76,8 @@ XCVAR_DEF(g_AIsurrender, "0", NULL, CVAR_CHEAT, qfalse) // non-jawa / ugnaught N
 XCVAR_DEF(g_allowNPC, "1", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue) // (serverinfo: the admin menu shows it, 2026-12-12)
 XCVAR_DEF(g_missionCutscenes, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions, a SOLO game: 1 = the cutscenes play as in SP, 0 = each jumps to its end, as if skipped; any other mission game always skips them (Jace 2026-12-22)
 XCVAR_DEF(g_missionGather, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: when a script puts the lead somewhere else, the players far from him are put next to him (0 = never)
-XCVAR_DEF(g_missionSkipIntro, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions, a SOLO game: 0 = the intros (videos too) play as in SP, 1 = they jump to their end, as if skipped (ext_data/mission_intros.dat); any other mission game always skips them
+XCVAR_DEF(g_missionSkipIntro, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions, a SOLO game: 0 = the videos of an intro are played (SET_VIDEO_PLAY; a later cutscene's by g_missionCutscenes). The intros: g_missionSoloSkipIntro
+XCVAR_DEF(g_missionSoloSkipIntro, "0", NULL, CVAR_ARCHIVE, qfalse) // Missions, a SOLO game (2026-12-22): 1 = each map's intro is skipped from the start (ext_data/mission_intros.dat), 0 = the player watches it. Any other mission game always skips them
 XCVAR_DEF(g_missionSpawnAtTeam, "1", NULL, CVAR_ARCHIVE, qfalse) // Missions: who comes into a mission under way (late join, slower load, back after his death) starts next to the lead / a living team mate (0 = at the map's start, as before)
 XCVAR_DEF(g_missionMaxPlayers, "4", NULL, CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue) // Missions (2026-11-25): players in a mission at most (1-4); more wait in a queue as spectators
 XCVAR_DEF(g_missionBots, "0", NULL, CVAR_ARCHIVE, qtrue) // Missions (2026-11-25): 1 = bots may fill the squad (a waiting human takes a bot's place), 0 = no bots in missions
@@ -161,7 +162,7 @@ XCVAR_DEF(g_npcLastKnownSearch, "1", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_npcDangerAvoid, "1", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_saberAIRhythm, "1", NULL, CVAR_ARCHIVE, qfalse)
 XCVAR_DEF(g_allyTactics, "1", NULL, CVAR_ARCHIVE, qfalse) // gunner NPCs dodge now and then instead of fleeing every frame they are aimed at (NPC_AI_Jedi.c NPC_GunnerEvasion)
-XCVAR_DEF(g_npcspskill, "2", CVU_NPCSkill, CVAR_ARCHIVE | CVAR_INTERNAL, qfalse) // NPC difficulty 0-3 (g_cvar.c CVU_NPCSkill); bots use g_spSkill
+XCVAR_DEF(g_npcspskill, "1", CVU_NPCSkill, CVAR_ARCHIVE | CVAR_INTERNAL, qfalse) // NPC difficulty 0-3 (default 1, medium, as SP's mission menus; 2026-12-22, it was 2) (g_cvar.c CVU_NPCSkill); bots use g_spSkill
 XCVAR_DEF(g_password, "", NULL, CVAR_NONE, qfalse)
 XCVAR_DEF(g_powerDuelEndHealth, "90", NULL, CVAR_ARCHIVE, qtrue)
 XCVAR_DEF(g_powerDuelStartHealth, "150", NULL, CVAR_ARCHIVE, qtrue)

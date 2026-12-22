@@ -195,4 +195,8 @@ XCVAR_DEF(g_update9firststartup, "1", NULL, CVAR_ARCHIVE) // same as SP: 1 until
 XCVAR_DEF(g_missionCutscenes, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(ui_missionCutscenesDefault, "0", NULL, CVAR_ARCHIVE) // 1 = the old default of the line above is out of this profile (ui_main.c UI_MissionCutscenesDefault)
 XCVAR_DEF(g_missionSkipIntro, "1", NULL, CVAR_ARCHIVE)
+XCVAR_DEF(g_missionSoloSkipIntro, "0", NULL, CVAR_ARCHIVE)
+XCVAR_DEF(g_npcspskill, "1", NULL, CVAR_ARCHIVE | CVAR_INTERNAL) // (the NPC difficulty row of the setup menus, as above; g_xcvar.h)
+XCVAR_DEF(cg_subtitles, "0", NULL, CVAR_ARCHIVE) // (the subtitles row; cg_xcvar.h)
+XCVAR_DEF(ui_npcSkillDefault, "0", NULL, CVAR_ARCHIVE) // 1 = the old default of g_npcspskill is out of this profile (ui_main.c UI_NPCSkillDefault)
 #undef XCVAR_DEF

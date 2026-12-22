@@ -4686,6 +4686,7 @@ extern void G_MissionCheckContinue(void);
 extern void G_MissionSendObjectives(int clientNum);
 extern qboolean G_MissionFull(int clientNum);
 
+extern void G_SendScriptFaces(const int clientNum);
 void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 {
 	char userinfo[MAX_INFO_STRING] = { 0 }; // SJE (2026-10-16): was MAX_INFO_VALUE (1024) - GetUserinfo / Info_SetValueForKey below
@@ -4908,6 +4909,8 @@ void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 
 	// count current clients and rank for scoreboard
 	CalculateRanks();
+
+	G_SendScriptFaces(clientNum); // eyes a script shut before he came (g_ICARUScb.c)
 
 	G_ClearClientLog(clientNum);
 }

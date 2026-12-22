@@ -8836,11 +8836,18 @@ static qboolean pm_check_jump(void)
 		vec3_t forward = { 0 }, back = { 0 };
 		trace_t trace = { 0 };
 
+		// only who jumps, and only off something, as in SP (2026-12-22: this pushed everybody without gravity who was in
+		// the air, all the time - the scene actors a script lets hang there with SET_GRAVITY 0 shot out of the map)
+		if (pm->cmd.upmove < 10)
+		{
+			return qfalse;
+		}
+
 		AngleVectors(pm->ps->viewangles, forward, NULL, NULL);
 		VectorMA(pm->ps->origin, -8, forward, back);
 		pm->trace(&trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum, pm->tracemask);
 
-		if (trace.fraction <= 1.0f)
+		if (trace.fraction < 1.0f)
 		{
 			if (pm->ps->weapon == WP_SABER)
 			{

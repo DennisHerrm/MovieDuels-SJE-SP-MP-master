@@ -1447,7 +1447,7 @@ static void Svcmd_RunScript_f(void)
 		}
 		trap->ICARUS_InitEnt((sharedEntity_t*)ent);
 	}
-	trap->ICARUS_RunScript((sharedEntity_t*)ent, va("%s/%s", Q3_SCRIPT_DIR, script));
+	trap->ICARUS_RunScript((sharedEntity_t*)ent, G_ScriptFileName(script)); // (with or without "scripts/" in front, as SP)
 }
 
 // "use <targetname>" as SP has it (cheats): uses every entity of that name as the first player in the game would - a

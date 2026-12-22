@@ -5013,8 +5013,6 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	{
 		// normal death
 
-		static int death_anim;
-
 		int anim = G_PickDeathAnim(self, self->pos1, damage, HL_NONE);
 
 		if (anim >= 1 && self->waterlevel >= 2 && BG_HasAnimation(self->localAnimIndex, BOTH_DEATH19))
@@ -5116,13 +5114,15 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 			}
 		}
 
+		// one of the three death cries, as in SP (2026-12-22: a counter of 0 - 2 was added on top. One death in three was
+		// then no cry but the next event: the obituary, which told everyone that the first player had killed himself)
 		if (was_jedi_master)
 		{
-			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3) + death_anim, 1);
+			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3), 1);
 		}
 		else
 		{
-			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3) + death_anim, 0);
+			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3), 0);
 		}
 
 		if (self != attacker)
@@ -5142,9 +5142,6 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		self->takedamage = qtrue;
 
 		G_JoltRagDied(self); // (2026-12-22: his clients make no ragdoll of their own for him - g_ragphys.c)
-
-		// globally cycle through the different death animations
-		death_anim = (death_anim + 1) % 3;
 	}
 
 	if (self->NPC)

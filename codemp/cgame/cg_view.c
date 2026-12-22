@@ -2036,6 +2036,8 @@ static void CG_OffsetFighterView(void)
 
 //======================================================================
 
+#define	WAVE_AMPLITUDE	1
+#define	WAVE_FREQUENCY	0.4
 /*
 ====================
 CG_CalcFovFromX
@@ -2062,29 +2064,20 @@ qboolean CG_CalcFOVFromX(float fov_x)
 	float fov_y = atan2(cg.refdef.height, x);
 	fov_y = fov_y * 360 / M_PI;
 
-	// there's a problem with this, it only takes the leafbrushes into account, not the entity brushes,
-	//	so if you give slime/water etc properties to a func_door area brush in order to move the whole water
-	//	level up/down this doesn't take into account the door position, so warps the view the whole time
-	//	whether the water is up or not. Fortunately there's only one slime area in Trek that you can be under,
-	//	so lose it...
-#if 0
-	/*
-	// warp if underwater
-	contents = CG_PointContents( cg.refdef.vieworg, -1 );
-	if ( contents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) ){
-	phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
-	v = WAVE_AMPLITUDE * sin( phase );
-	fov_x += v;
-	fov_y -= v;
-	inwater = qtrue;
+	// as SP: a camera in water, slime or lava sees it sway (cg_draw.c draws the colour by viewContents)
+	cg.refdef.viewContents = CG_PointContents(cg.refdef.vieworg, -1);
+	if (cg.refdef.viewContents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA))
+	{
+		const float phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
+		const float v = WAVE_AMPLITUDE * sin(phase);
+		fov_x += v;
+		fov_y -= v;
+		inwater = qtrue;
 	}
-	else {
-	inwater = qfalse;
+	else
+	{
+		inwater = qfalse;
 	}
-	*/
-#else
-	inwater = qfalse;
-#endif
 
 	// see if we are drugged by an interrogator.  We muck with the FOV here, a bit later, after viewangles are calc'ed, I muck with those too.
 	if (cg.wonkyTime > 0 && cg.wonkyTime > cg.time)
@@ -2258,8 +2251,6 @@ CG_CalcFov
 Fixed fov at intermissions, otherwise account for fov variable and zooms.
 ====================
 */
-#define	WAVE_AMPLITUDE	1
-#define	WAVE_FREQUENCY	0.4
 float zoomFov; //this has to be global client-side
 
 static int CG_CalcFov(void)
@@ -4544,8 +4535,9 @@ void CG_DrawActiveFrame(const int serverTime, const stereoFrame_t stereoView, co
 	{
 		// The camera takes over the view
 		CGCam_RenderScene();
-		//build the cg.refdef
-		inwater = CG_CalcFov();
+		// (as SP: the refdef is complete with that. CG_CalcFov came after it here and put the player's own field of view,
+		// cg_fov, in the place of the script's: no zoom of any cutscene showed, all were 80 wide; 2026-12-22)
+		inwater = cg.refdef.viewContents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA) ? qtrue : qfalse;
 	}
 	else
 	{

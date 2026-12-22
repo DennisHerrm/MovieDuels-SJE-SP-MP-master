@@ -1130,9 +1130,9 @@ void SP_misc_turretG2(gentity_t* base)
 	base->s.iModelScale = customscaleVal;
 	if (base->s.iModelScale)
 	{
-		if (base->s.iModelScale > 1023)
+		if (base->s.iModelScale > MODEL_SCALE_MAX)
 		{
-			base->s.iModelScale = 1023;
+			base->s.iModelScale = MODEL_SCALE_MAX;
 		}
 		base->modelScale[0] = base->modelScale[1] = base->modelScale[2] = base->s.iModelScale / 100.0f;
 	}

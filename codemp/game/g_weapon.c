@@ -322,7 +322,7 @@ extern qboolean IsHoldingReloadableGun(const gentity_t* ent);
 #define ATST_SIDE_ALT_ROCKET_SPLASH_SCALE	0.5f	// scales splash for NPC's
 
 // Missions (DH 2026-12-10): an NPC's shot deals SP's NPC damage for the difficulty (code/game/weapons.h, wp_*.cpp) -
-// g_npcspskill is SP's g_spskill there, 2 (hard) in both games by default - not a player's. SP's numbers:
+// g_npcspskill is SP's g_spskill there (medium in both games unless changed, 2026-12-22) - not a player's. SP's numbers:
 #define	REBELBLASTER_NPC_DAMAGE_EASY	8
 #define	REBELBLASTER_NPC_DAMAGE_NORMAL	12
 #define	REBELBLASTER_NPC_DAMAGE_HARD	16

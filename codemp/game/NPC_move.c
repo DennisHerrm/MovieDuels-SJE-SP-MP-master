@@ -2223,6 +2223,7 @@ NPC_ApplyRoff
 
 void NPC_ApplyRoff(void)
 {
+	G_NPCLoopSound(NPCS.NPC);
 	BG_PlayerStateToEntityState(&NPCS.NPC->client->ps, &NPCS.NPC->s, qfalse);
 	// that call marks the entity as a player's (MP only; SP's has no entity type to set). ClientThink_real puts the
 	// type back after it, this did not: an NPC that follows a ROFF went to the clients as a player with its entity

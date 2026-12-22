@@ -2650,6 +2650,16 @@ void CG_CheckPlayerG2Weapons(const playerState_t* ps, centity_t* cent);
 
 void CG_SetSiegeTimerCvar(int msec);
 
+typedef struct scriptFace_s
+{
+	int eyes; // to do: 1 shut until told otherwise, 2 open, 3 blink as usual again
+	int face; // the face to show ...
+	int faceUntil; // ... until then
+} scriptFace_t;
+extern scriptFace_t cg_scriptFace[MAX_GENTITIES]; // cg_servercmds.c: the faces a script gave the figures (2026-12-22)
+void CG_Subtitle_f(void); // cg_draw.c: the text of a script's voice line (2026-12-22)
+void CG_SubtitleStop(void);
+
 void	CG_ClearLightStyles(void);
 void	CG_RunLightStyles(void);
 void	CG_SetLightstyle(int i);

@@ -5814,8 +5814,11 @@ qboolean G_ValidEnemy(const gentity_t* self, const gentity_t* enemy)
 		//don't go after spectators
 		return qfalse;
 	}
-	if (enemy->client && self->client->leader == enemy)
+	if (enemy->client && self->client->leader == enemy
+		&& (enemy->client->playerTeam != NPCTEAM_FREE || self->client->playerTeam == NPCTEAM_FREE || G_IsForceProjection(self)))
 	{
+		// (2026-12-22) not when a script has put the player on no team: then everyone attacks him, as in SP, also those who
+		// would follow him (md_slt_sith); one he has mind tricked and his Force Projection copy stay on his side
 		return qfalse;
 	}
 	if (enemy->client && self->client->leader && self->client->leader->client && enemy->s.number < MAX_CLIENTS
@@ -5931,7 +5934,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	gentity_t* closestEnemy = NULL;
 	vec3_t diff = { 0 };
 	float relDist = 0.0f;
-	float bestDist = 2048.0f;
+	float bestDist = Q3_INFINITE; // a squared distance, as in SP (2026-12-22: 2048 was 45 units, nobody was found farther off)
 	qboolean failed = qfalse;
 	int visChecks = CHECK_360 | CHECK_FOV | CHECK_VISRANGE;
 	int minVis = VIS_FOV;
@@ -6109,7 +6112,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	}
 
 	num_choices = 0;
-	bestDist = 2048.0f;
+	bestDist = Q3_INFINITE;
 	closestEnemy = NULL;
 
 	for (int entNum = 0; entNum < level.num_entities; entNum++)
@@ -6205,7 +6208,8 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 
 						if (findClosest)
 						{
-							if (relDist < bestDist)
+							if (relDist < bestDist
+								&& (newenemy->client || relDist < 2048.0f)) // (who is no figure: only right next to him, as before)
 							{
 								if (!NPC_EnemyTooFar(newenemy, relDist, qfalse))
 								{
@@ -6421,6 +6425,7 @@ gentity_t* NPC_CheckEnemy(const qboolean find_new, const qboolean too_far_ok, co
 			}
 		}
 		NPCS.NPC->NPC->aiFlags2 &= ~NPCAI2_LOCKEDENEMY;
+		NPCS.NPC->r.svFlags &= ~SVF_LOCKEDENEMY;
 	}
 
 	if (NPCS.NPC->enemy)

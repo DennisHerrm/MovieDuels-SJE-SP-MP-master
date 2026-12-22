@@ -7020,6 +7020,13 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 	}
 	else
 	{
+		scriptFace_t* script = &cg_scriptFace[cent->currentState.number]; // (2026-12-22) what a script set, as SP
+		if (script->eyes)
+		{
+			ci->facial_blink = script->eyes == 1 ? 1 : script->eyes == 2 ? -1 : cg.time + flrand(3000.0, 5000.0);
+			script->eyes = 0;
+		}
+
 		if (!ci->facial_blink)
 		{
 			// set the timers
@@ -7117,6 +7124,11 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 						ci->facial_frown = -(cg.time + 2000.0);
 					}
 				}
+			}
+
+			if (script->faceUntil > cg.time)
+			{
+				anim = script->face;
 			}
 		} //talking
 	} //dead
@@ -18701,6 +18713,12 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 		trap->G2API_InitGhoul2Model(&cent->ghoul2, modelName, 0, skinID, 0, 0, 0);
 		cent->npcSkinModelIndex = cent->currentState.modelIndex;
 
+		// a new instance has no animation yet: set it again. After a map_restart the same NPC stands in the snapshots
+		// before and after it, so his animation state is kept (no CG_ResetEntity), and one who has the same animation as
+		// before (sitting, lying: set by his spawn script) stood in the bind pose until he got another one (2026-12-22)
+		cent->pe.legs.animationNumber = -1;
+		cent->pe.torso.animationNumber = -1;
+
 		if (cent->ghoul2)
 		{
 			char GLAName[MAX_QPATH] = { 0 };
@@ -24767,6 +24785,8 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	static vmCvar_t cg_offscreenPlayers;
 	static qboolean registered = qfalse;
 	vec3_t mid = { 0 };
+	float scale = 1.0f;
+	int i;
 
 	if (!registered)
 	{
@@ -24786,9 +24806,18 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	{
 		return qfalse;
 	}
+	// (2026-12-22: a giant, like the emperor's hologram at 12 times his size, is far bigger than that and stands with
+	// his feet out of the picture - scaled like the renderer's own test, R_GCullModel)
+	for (i = 0; i < 3; i++)
+	{
+		if (cent->modelScale[i] > scale)
+		{
+			scale = cent->modelScale[i];
+		}
+	}
 	VectorCopy(cent->lerpOrigin, mid);
-	mid[2] += 12;
-	return CG_CullPointAndRadius(mid, model_radius > 160.0f ? model_radius : 160.0f);
+	mid[2] += 12 * scale;
+	return CG_CullPointAndRadius(mid, (model_radius > 160.0f ? model_radius : 160.0f) * scale);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -27168,6 +27197,10 @@ void CG_Player(centity_t* cent)
 		renderfx |= RF_SHADOW_PLANE;
 	}
 	renderfx |= RF_LIGHTING_ORIGIN; // use the same origin for all
+	if (cent->currentState.eFlags & EF_MORELIGHT)
+	{
+		renderfx |= RF_MINLIGHT; // 2026-12-22 (as single player): a script lights the actors of its scene, bigger than the normal min light
+	}
 
 	// if we've been hit, display proper fullscreen fx
 	//CG_PlayerHitFX(cent);

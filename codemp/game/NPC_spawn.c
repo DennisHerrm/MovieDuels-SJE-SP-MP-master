@@ -1547,28 +1547,10 @@ void NPC_Begin(gentity_t* ent)
 	}
 	else if (ent->NPC->stats.health) // Was health supplied in NPC.cfg?
 	{
-		if (ent->client->NPC_class != CLASS_REBORN
-			&& ent->client->NPC_class != CLASS_SHADOWTROOPER
-			&& ent->client->NPC_class != CLASS_JEDI)
-		{
-			// up everyone except jedi
-			if (!Q_stricmp("tavion_sith_sword", ent->NPC_type)
-				|| !Q_stricmp("tavion_scepter", ent->NPC_type)
-				|| !Q_stricmp("kyle_boss", ent->NPC_type)
-				|| !Q_stricmp("alora_dual", ent->NPC_type)
-				|| !Q_stricmp("alora_boss", ent->NPC_type))
-			{
-				//bosses are a bit different
-				ent->NPC->stats.health = ceil(
-					(float)ent->NPC->stats.health * 0.75f + (float)ent->NPC->stats.health / 4.0f * g_npcspskill.
-					integer); // 75% on easy, 100% on medium, 125% on hard
-			}
-			else
-			{
-				ent->NPC->stats.health += ent->NPC->stats.health / 4 * g_npcspskill.integer;
-				// 100% on easy, 125% on medium, 150% on hard
-			}
-		}
+		// (2026-12-22) as SP: all NPCs alike, no class and no boss is an exception - 75 % on easy, 100 % on medium, 125 % on
+		// hard, 150 % on MP's hardest (g_npcspskill 3). It was 100 / 125 / 150 %, and never more for Jedi and reborn.
+		ent->NPC->stats.health = ceil((float)ent->NPC->stats.health * 0.75f
+			+ (float)ent->NPC->stats.health / 4.0f * g_npcspskill.integer);
 
 		client->pers.maxHealth = client->ps.stats[STAT_MAX_HEALTH] = ent->NPC->stats.health;
 	}
