@@ -28,6 +28,7 @@ Per character instance:
 #include "rd-common/mdx_format.h"
 #include "rd-vanilla/tr_meshcloth.h"
 
+#include <memory>
 #include <vector>
 #include <queue>
 #include <unordered_map>
@@ -166,6 +167,7 @@ namespace {
 	const float MC_LIFT_BEHIND = 8.0f;	// SJE: ... but only behind that edge: fully from this far behind it, not at all in front
 	const float MC_LIFT_CLOSE = 2.0f;	// SJE: when the air stops the opening closes by this much per second (no snap on landing)
 
+	struct mcCapeMesh_t;	// 2026-12-22 the physical cape (tr_meshcloth_cape.inl)
 	struct mcGroup_t {
 		std::vector<const mdxmSurface_t*>	surfs;
 		std::vector<const mcDef_t*>		defs;
@@ -244,6 +246,8 @@ namespace {
 		mutable std::vector<mcLayerPair_t>	layerPairs;	// SJE: r_meshClothLayers (lazy, main thread)
 		mutable bool						layerBuilt = false;
 		mutable bool						bendBuilt = false;
+		mutable std::shared_ptr<mcCapeMesh_t>	cape;	// 2026-12-22: its free capes for the physical solver (CapeMeshBuild, lazy, main thread)
+		mutable bool						capeBuilt = false;
 
 		// What is drawn. Dense cloth is simulated on a coarse grid of its own
 		// vertices (like the separate simulation mesh of game cloth tools); every
@@ -373,6 +377,14 @@ namespace {
 		std::vector<float>	linkAlphaAir;			// ... this step's link compliances (the bend links give)
 		std::vector<float>	expoP;					// SJE r_meshClothAirFree: per point, how far the air's eddies reach it (see MC_TURB_WALL)
 		std::vector<float>	freeP;					// ... per point: how free in this step (0 where the air presses it onto its wearer)
+		// 2026-12-22 the physical cape (r_meshClothFree 6): the wearer's size, the phase of the vortices he sheds, the eddies'
+		// clock, and which side of each body shape each triangle was on (4 floats: key, normal)
+		float				figScale = 1.0f, capePhase = 0.0f;
+		vec3_t				capeBody = {};		// ... his speed a moment ago (the air of his wake)
+		double				capeClock = 0.0;
+		std::vector<float>	capeSide;
+		std::vector<float>	capeHoldP, capeHoldV;	// ... its points while the other cloth of the group does its step
+		const unsigned char*	skipP = nullptr;	// ... and per point, 1 = left out of that step (set by Step only)
 		float				tailSide = 0.0f;		// SJE r_meshClothTailSide: the lee side of the last side wind (-1 .. +1; 0 = none yet)
 		float				capeArm = 0.0f;			// SJE r_meshClothFree: this step's arm gap for a group with free cloth (MC_CAPE_ARM; 0 = the lines')
 		float				tailUse = 0.0f;			// ... the side the cape is pushed to now (-1 / +1; 0 = none)
@@ -1747,6 +1759,7 @@ namespace {
 				for (size_t l = 0; l < g->linkA.size(); l++) {
 					const float alpha = sv.linkAlpha ? sv.linkAlpha[l] : g->linkAlpha[l];	// SJE r_meshClothAirFree
 					if (alpha < 0.0f) continue;
+					if (in->skipP && (in->skipP[g->linkA[l]] || in->skipP[g->linkB[l]])) continue;	// 2026-12-22 the physical cape does its own step
 					if (g->linkBend[l] && (sv.bendModel == 1 || (sv.bendModel == 2 && g->linkLoose[l]))) continue;	// SJE: the stencils below bend it instead
 					const int a = g->linkA[l], b = g->linkB[l];
 					const float wa = g->freedom[a] > 0.0f ? 1.0f : 0.0f, wb = g->freedom[b] > 0.0f ? 1.0f : 0.0f;
@@ -1802,6 +1815,7 @@ namespace {
 		}
 		if (sv.bendModel) SolveBendStencils(g, in, sv);
 		for (int p = 0; p < g->numParticles; p++) {
+			if (in->skipP && in->skipP[p]) continue;	// 2026-12-22
 			const float f = g->freedom[p];
 			float* pp = &in->p[static_cast<size_t>(p) * 3];
 			const float* t = &in->target[static_cast<size_t>(p) * 3];
@@ -3119,6 +3133,7 @@ namespace {
 		const bool fcSkip = in->freeAir && FreeCapePoints(g, prm, &fcLay);
 		for (const mcLayerPair_t& lp : g->layerPairs) {
 			if (fcSkip && fcLay[lp.p]) continue;
+			if (in->skipP && (in->skipP[lp.p] || in->skipP[lp.a] || in->skipP[lp.b] || in->skipP[lp.c])) continue;	// 2026-12-22 (the cape goes over the other cloth in its own step)
 			if (offM && (!(g->partUse[lp.p] & ~offM) || (!(g->partUse[lp.a] & ~offM) && !(g->partUse[lp.b] & ~offM) && !(g->partUse[lp.c] & ~offM)))) continue;
 			// Worn cloth (it wraps round the body: a robe, a skirt - ComputeWrap) is held by the body all round: it
 			// does not give way to another layer. So a pair whose point is worn is left alone - its mirror, the
@@ -3273,7 +3288,7 @@ namespace {
 		const bool kick = in->impulse.size() == in->p.size();
 		for (int p = 0; p < np; p++) {
 			in->ptCapStart[p] = (int)in->ptCaps.size();
-			if (g->freedom[p] <= 0.0f) continue;
+			if (g->freedom[p] <= 0.0f || (in->skipP && in->skipP[p])) continue;
 			const float* x = &in->p[static_cast<size_t>(p) * 3];
 			vec3_t d;
 			mcSub(x, &in->prev[static_cast<size_t>(p) * 3], d);
@@ -3328,6 +3343,7 @@ namespace {
 			const int i0 = g->tris[static_cast<size_t>(ti) * 3], i1 = g->tris[static_cast<size_t>(ti) * 3 + 1], i2 = g->tris[static_cast<size_t>(ti) * 3 + 2];
 			if (i0 == i1 || i1 == i2 || i0 == i2) continue;
 			if (g->freedom[i0] <= 0.0f && g->freedom[i1] <= 0.0f && g->freedom[i2] <= 0.0f) continue;
+			if (in->skipP && (in->skipP[i0] || in->skipP[i1] || in->skipP[i2])) continue;	// 2026-12-22
 			const float* x[3] = { &in->p[static_cast<size_t>(i0) * 3], &in->p[static_cast<size_t>(i1) * 3], &in->p[static_cast<size_t>(i2) * 3] };
 			const int id[3] = { i0, i1, i2 };
 			vec3_t ctr = { 0, 0, 0 };
@@ -3974,7 +3990,7 @@ namespace {
 		thread_local static std::vector<cellEntry_t> cells;
 		cells.clear();
 		for (int p = 0; p < g->numParticles; p++) {
-			if (g->freedom[p] <= 0.0f || !g->selfCol[p]) continue;
+			if (g->freedom[p] <= 0.0f || !g->selfCol[p] || (in->skipP && in->skipP[p])) continue;
 			const float* v = &in->p[static_cast<size_t>(p) * 3];
 			cells.push_back({ key(cellOf(v, 0), cellOf(v, 1), cellOf(v, 2)), p });
 		}
@@ -3997,7 +4013,7 @@ namespace {
 		const cellEntry_t* const cellEnd = cells.data() + cells.size();
 		const size_t maxPairs = 65536 * 2;	// safety cap (a broken scale bunching the whole cloth together)
 		for (int p = 0; p < g->numParticles && in->selfPairs.size() < maxPairs; p++) {
-			if (g->freedom[p] <= 0.0f || !g->selfCol[p]) continue;
+			if (g->freedom[p] <= 0.0f || !g->selfCol[p] || (in->skipP && in->skipP[p])) continue;
 			const float* a = &in->p[static_cast<size_t>(p) * 3];
 			const long long cx = cellOf(a, 0), cy = cellOf(a, 1), cz = cellOf(a, 2);
 			for (long long dx = -1; dx <= 1; dx++) for (long long dy = -1; dy <= 1; dy++) for (long long dz = -1; dz <= 1; dz++) {
@@ -4546,8 +4562,45 @@ namespace {
 	// Simulation", Macklin et al. 2019): many short steps with a single
 	// constraint pass each keep the fabric from stretching or wobbling far
 	// better than one long step with many passes.
+#include "rd-vanilla/tr_meshcloth_cape.inl"
+
+	void StepRules(const mcGroup_t* g, mcInstance_t* in, const std::vector<float>& tgtFrom, const std::vector<float>& tgtTo,
+		const mcCapsule_t* caps, int ncaps, const mcParams_t* prm, const mcCapsule_t* capsFrom);
+	// One 16 ms step. 2026-12-22: the free capes of a character by the physical solver (r_meshClothFree 6), his other
+	// cloth (a skirt, a robe) as before - first that cloth, with the cape held, then the cape over it.
 	void Step(const mcGroup_t* g, mcInstance_t* in, const std::vector<float>& tgtFrom, const std::vector<float>& tgtTo,
 		const mcCapsule_t* caps, int ncaps, const mcParams_t* prm, const mcCapsule_t* capsFrom = nullptr) {
+		const mcCapeMesh_t* m = CapeOn(g, prm);
+		if (!m) { StepRules(g, in, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom); return; }
+		if (ncaps > MC_NEAR_CAPS) ncaps = MC_NEAR_CAPS;
+		thread_local static std::vector<float> was;
+		if (m->otherFree) {
+			was.assign(in->p.begin(), in->p.end());
+			in->capeHoldP.assign(in->p.begin(), in->p.end());
+			in->capeHoldV.assign(in->prev.begin(), in->prev.end());
+			std::vector<float> push;
+			push.swap(in->impulse);
+			if (push.size() == in->p.size()) in->impulse = push;
+			in->skipP = m->mask.data();
+			StepRules(g, in, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom);
+			in->skipP = nullptr;
+			push.swap(in->impulse);
+			for (int p : m->pts) {
+				mcCopy(&in->capeHoldP[(size_t)p * 3], &in->p[(size_t)p * 3]);
+				mcCopy(&in->capeHoldV[(size_t)p * 3], &in->prev[(size_t)p * 3]);
+			}
+		}
+		else {
+			was.clear();
+			in->target.assign(tgtTo.begin(), tgtTo.end());
+			in->linkScale = in->figScale;
+		}
+		StepCape(g, in, *m, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom, was);
+		in->impulse.clear();
+	}
+
+	void StepRules(const mcGroup_t* g, mcInstance_t* in, const std::vector<float>& tgtFrom, const std::vector<float>& tgtTo,
+		const mcCapsule_t* caps, int ncaps, const mcParams_t* prm, const mcCapsule_t* capsFrom) {
 		// body capsules swept through the substeps (from where they were at the start of this step to where they are at
 		// its end): a fast saber arm moves several units per 16 ms step, and checking only its end position lets it
 		// jump clean through the cape (KatarnEngine)
@@ -5902,6 +5955,7 @@ namespace {
 			ParticleNormals(g, in->p, n);
 			if (aero) TriangleAir(g, in, prm, windNow, flutter ? windF.data() : nullptr, h);
 			for (int p = 0; p < g->numParticles; p++) {
+				if (in->skipP && in->skipP[p]) continue;	// 2026-12-22
 				const float f = g->freedom[p];
 				float* pp = &in->p[static_cast<size_t>(p) * 3], * pv = &in->prev[static_cast<size_t>(p) * 3];
 				if (f <= 0.0f) {
@@ -6385,6 +6439,8 @@ namespace {
 	void Simulate(const mcGroup_t* g, mcInstance_t* in, int timeMs, const vec3_t origin, const vec3_t axis[3],
 		const mcCapsule_t* caps, int ncaps, const mcParams_t* prm, mcBoneFn_t boneFn, void* boneCtx) {
 		mcCopy(axis[0], in->fwd);
+		in->figScale = mcLen(axis[2]);	// 2026-12-22: the figure's size
+		if (!(in->figScale > 0.05f)) in->figScale = 1.0f;
 		ComputeRootDist(g);
 		// animated (target) positions of every particle, and skinned normals of every vertex
 		std::vector<float>& target = in->scratchTarget;
@@ -6808,7 +6864,9 @@ namespace {
 						if (sheetCnt[(size_t)sh * 2 + 1] * 2 < sheetCnt[(size_t)sh * 2]) sheetRoom[sh] = 1e9f;	// not worn: no limit
 					}
 				}
+				const mcCapeMesh_t* capePhys = CapeOn(g, prm);
 				for (int p = 0; p < g->numParticles; p++) {
+					if (capePhys && capePhys->mask[p]) continue;	// 2026-12-22 the physical cape: his travel reaches it through its attached edge and the air
 					vec3_t shift;
 					const float carry = 1.0f - Clamp01(g->inertia[p] >= 0.0f ? g->inertia[p] : prm->inertia);
 					mcScale(dO, carry, shift);
@@ -6866,7 +6924,16 @@ namespace {
 			vec3_t originFrom;
 			mcCopy(in->lastOrigin, originFrom);
 			mcCopy(origin, in->lastOrigin);
-			SpinLimit(g, in, target, timeMs, MC_DEFAULT_SPIN, prm);
+			if (const mcCapeMesh_t* cm = CapeOn(g, prm)) {	// 2026-12-22 the physical cape: no turn carries it but its own attached edge
+				in->capeHoldP.assign(in->p.begin(), in->p.end());
+				in->capeHoldV.assign(in->prev.begin(), in->prev.end());
+				SpinLimit(g, in, target, timeMs, MC_DEFAULT_SPIN, prm);
+				for (int p : cm->pts) {
+					mcCopy(&in->capeHoldP[static_cast<size_t>(p) * 3], &in->p[static_cast<size_t>(p) * 3]);
+					mcCopy(&in->capeHoldV[static_cast<size_t>(p) * 3], &in->prev[static_cast<size_t>(p) * 3]);
+				}
+			}
+			else SpinLimit(g, in, target, timeMs, MC_DEFAULT_SPIN, prm);
 			UpdateSide(g, in, target);
 			const int dt = timeMs - in->lastTime;
 			int steps = 0;
@@ -8074,6 +8141,7 @@ bool MC_Prepare(const void* surfacePtr, const void* instanceKey, int timeMs, mcR
 	ComputeLayerPairs(g);	// SJE: r_meshClothLayers
 	ComputeLinkAlpha(g);
 	ComputeBendStencils(g);	// SJE: r_meshClothBendModel stencils
+	CapeMeshBuild(g);	// 2026-12-22 the physical cape
 
 	run->instance = in;
 	run->group = g;
