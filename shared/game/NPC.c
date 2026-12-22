@@ -3393,6 +3393,8 @@ extern void NPC_BSCivilian_Default(int b_state);
 extern qboolean NPC_FighterAI(void);
 extern qboolean Pilot_MasterUpdate(void); // AI_Vehicle.c
 
+extern qboolean NPC_UseSPParms(void); // codemp/game/NPC_stats.c
+
 static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 {
 	qboolean dontSetAim = qfalse;
@@ -3500,9 +3502,11 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT
 		|| NPCS.NPC->client->NPC_class == CLASS_JANGO
-		|| NPCS.NPC->client->NPC_class == CLASS_JANGODUAL)
+		|| NPCS.NPC->client->NPC_class == CLASS_JANGODUAL
+		|| NPCS.NPC->client->NPC_class == CLASS_MANDO && NPC_UseSPParms())
 	{
 		//bounty hunter: as SP, update / flee / tactics first (NPC_AI_BobaFett.c)
+		// (2026-12-22: in a mission the mandalorians too - SP's CLASS_MANDALORIAN is CLASS_MANDO here)
 		Boba_Update();
 		if (NPCS.NPCInfo->surrenderTime)
 		{

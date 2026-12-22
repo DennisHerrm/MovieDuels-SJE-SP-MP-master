@@ -29041,6 +29041,109 @@ void Boba_EndWristMissile(const gentity_t* self, const int which_missile)
 	}
 }
 
+extern qboolean NPC_UseSPParms(void); // NPC_stats.c
+
+// (2026-12-22) SP's mandalorians with a gun of their own (its AI_Character.cpp): they keep to it, whatever the tactic.
+// WP_NONE: not one of them
+static int Boba_OwnGun(const gentity_t* self)
+{
+	if (self->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	{
+		return self->client->NPC_class == CLASS_MANDO ? WP_CLONEPISTOL : WP_BRYAR_PISTOL;
+	}
+	if (self->client->NPC_class == CLASS_MANDO && self->NPC_type)
+	{
+		if (!Q_stricmp("pazvizsla", self->NPC_type) || !Q_stricmp("pazvizsla_nohelm", self->NPC_type))
+		{
+			return WP_REPEATER;
+		}
+		if (!Q_stricmp("armorer_jet", self->NPC_type))
+		{
+			return WP_CLONEPISTOL;
+		}
+		if (!Q_stricmpn("boba_fett_", self->NPC_type, 10))
+		{
+			return WP_BOBA;
+		}
+	}
+	return WP_NONE;
+}
+
+// (2026-12-22) the gun for a tactic. In a mission SP's: here everybody took the E-11, and the rocket launcher against
+// whoever had a saber
+static int Boba_TacticGun(const gentity_t* self, const int tactic)
+{
+	const qboolean sp = NPC_UseSPParms();
+	const int own = sp ? Boba_OwnGun(self) : WP_NONE;
+
+	switch (tactic)
+	{
+	case BTS_RIFLE:
+		if (!sp)
+		{
+			return WP_BLASTER;
+		}
+		if (own != WP_NONE)
+		{
+			return own;
+		}
+		return self->client->NPC_class == CLASS_BOBAFETT ? WP_BOBA
+			: self->client->NPC_class == CLASS_JANGO ? WP_JANGO : WP_BRYAR_PISTOL;
+	case BTS_MISSILE:
+		return own != WP_NONE ? own : WP_ROCKET_LAUNCHER;
+	case BTS_SNIPER:
+		return own != WP_NONE ? own
+			: sp && self->client->NPC_class == CLASS_JANGODUAL ? WP_BRYAR_PISTOL : WP_DISRUPTOR;
+	default: // flame thrower, ambush
+		return own != WP_NONE ? WP_MELEE : WP_NONE;
+	}
+}
+
+// (2026-12-22) as SP (Boba_Fire): after a shot, how long until the next one and which fire he uses for the next seconds
+static void Boba_AfterShot(void)
+{
+	const int gun = NPCS.NPC->s.weapon;
+
+	if (Boba_OwnGun(NPCS.NPC) != WP_NONE)
+	{
+		return;
+	}
+	if (gun == WP_DISRUPTOR)
+	{
+		TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 4000));
+		return;
+	}
+	if (gun != WP_BOBA && gun != WP_JANGO && gun != WP_BRYAR_PISTOL
+		|| gun == WP_BOBA && DistanceSquared(NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin) <= 400 * 400)
+	{
+		return;
+	}
+	if (TIMER_Done(NPCS.NPC, "nextBlasterAltFireDecide"))
+	{
+		const int alt = Q_irand(0, NPCS.NPC->count * 2 + 3) > 2 ? SCF_ALT_FIRE : 0;
+
+		if (gun == WP_BOBA)
+		{
+			TIMER_Set(NPCS.NPC, "nextBlasterAltFireDecide", alt ? Q_irand(6000, 8000) : Q_irand(2000, 3000));
+		}
+		else
+		{
+			TIMER_Set(NPCS.NPC, "nextBlasterAltFireDecide", alt ? Q_irand(3000, 8000) : Q_irand(2000, 5000));
+		}
+		if ((NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) != alt)
+		{
+			NPCS.NPCInfo->scriptFlags ^= SCF_ALT_FIRE;
+			NPC_ChangeWeapon(gun); // (the other fire's pauses)
+		}
+	}
+	if (gun != WP_JANGO && NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE && !Q_irand(0, 3))
+	{
+		// now and then he lets a moment pass
+		NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+		TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 3000));
+	}
+}
+
 void Boba_TacticsSelect(void)
 {
 	// Don't Change Tactics For A Little While
@@ -29082,7 +29185,7 @@ void Boba_TacticsSelect(void)
 		// At First, Boba will prefer to use his blaster against the player, but
 		//  the more times he is driven away (NPC->count), he will be less likely to
 		//  choose the blaster, and more likely to go for the missile launcher
-		nextState = !enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX ||
+		nextState = !(enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX) ||
 			Q_irand(0, NPCS.NPC->count) < 1
 			? BTS_RIFLE
 			: BTS_MISSILE;
@@ -29117,7 +29220,7 @@ void Boba_TacticsSelect(void)
 		}
 		else
 		{
-			nextState = !enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX ||
+			nextState = !(enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX) ||
 				Q_irand(0, NPCS.NPC->count) < 1
 				? BTS_RIFLE
 				: BTS_MISSILE;
@@ -29129,29 +29232,10 @@ void Boba_TacticsSelect(void)
 	if (nextState != NPCS.NPCInfo->localState)
 	{
 		NPCS.NPCInfo->localState = nextState;
-		switch (NPCS.NPCInfo->localState)
+		Boba_ChangeWeapon(Boba_TacticGun(NPCS.NPC, nextState));
+		if (nextState == BTS_FLAMETHROW)
 		{
-		case BTS_FLAMETHROW:
-			Boba_ChangeWeapon(WP_NONE);
 			Boba_DoFlameThrower(NPCS.NPC);
-			break;
-
-		case BTS_RIFLE:
-			Boba_ChangeWeapon(WP_BLASTER);
-			break;
-
-		case BTS_MISSILE:
-			Boba_ChangeWeapon(WP_ROCKET_LAUNCHER);
-			break;
-
-		case BTS_SNIPER:
-			Boba_ChangeWeapon(WP_DISRUPTOR);
-			break;
-
-		case BTS_AMBUSHWAIT:
-			Boba_ChangeWeapon(WP_NONE);
-			break;
-		default:;
 		}
 	}
 }
@@ -29251,7 +29335,11 @@ void Boba_FireDecide(void)
 
 	Boba_JetpackDecideCombat();
 
-	if (NPCS.NPC->enemy->s.weapon == WP_SABER)
+	if (NPC_UseSPParms())
+	{
+		// (2026-12-22) as SP: his tactic has chosen the gun
+	}
+	else if (NPCS.NPC->enemy->s.weapon == WP_SABER)
 	{
 		NPCS.NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
 		Boba_ChangeWeapon(WP_ROCKET_LAUNCHER);
@@ -29307,7 +29395,7 @@ void Boba_FireDecide(void)
 			//FIXME: we can never go back to alt-fire this way since, after this, we don't know if we were initially supposed to use alt-fire or not...
 		}
 	}
-	else if (enemyDist > 65536) //256 squared
+	else if (enemyDist > 65536 && !NPC_UseSPParms()) //256 squared
 	{
 		if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR)
 		{
@@ -29340,7 +29428,8 @@ void Boba_FireDecide(void)
 			{
 				//can we shoot our target?
 				if ((NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER || NPCS.NPC->client->ps.weapon == WP_FLECHETTE
-					&& NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && enemyDist < MIN_ROCKET_DIST_SQUARED) //128*128
+					&& NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && enemyDist < MIN_ROCKET_DIST_SQUARED //128*128
+					|| NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER && enemyDist <= 400 * 400 && NPC_UseSPParms()) // (SP)
 				{
 					enemyCS = qfalse; //not true, but should stop us from firing
 					hitAlly = qtrue; //us!
@@ -29549,6 +29638,10 @@ void Boba_FireDecide(void)
 						NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
 						NPCS.NPC->client->fireDelay = Q_irand(1000, 3000);
 					}
+				}
+				else if (NPCS.ucmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK) && NPC_UseSPParms())
+				{
+					Boba_AfterShot();
 				}
 			}
 		}
