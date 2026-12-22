@@ -20744,7 +20744,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 		else
 		{
 			//You're here because you're using cg_truespin.integer == 2
-			if (PM_SpinningSaberAnim(cg.predictedPlayerState.torsoAnim)
+			if (BG_SpinningSaberAnimOfStyle(cg.predictedPlayerState.animStyle, cg.predictedPlayerState.torsoAnim)
 				&& cg.predictedPlayerState.torsoAnim != BOTH_JUMPFLIPSLASHDOWN1
 				&& cg.predictedPlayerState.torsoAnim != BOTH_JUMPFLIPSTABDOWN)
 			{
@@ -20754,7 +20754,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 			}
 		}
 	}
-	else if (PM_SpinningSaberAnim(cg.predictedPlayerState.torsoAnim)
+	else if (BG_SpinningSaberAnimOfStyle(cg.predictedPlayerState.animStyle, cg.predictedPlayerState.torsoAnim)
 		&& cg.predictedPlayerState.torsoAnim != BOTH_JUMPFLIPSLASHDOWN1
 		&& cg.predictedPlayerState.torsoAnim != BOTH_JUMPFLIPSTABDOWN)
 	{

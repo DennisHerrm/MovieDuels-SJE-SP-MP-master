@@ -147,6 +147,7 @@ extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern int AnimTable_GetID(const char* name); // cgame/animtable.h: fast name -> id for the cfg parsers
 int G_StyledAnimFileIndex(int file_index, int style); // NPC_stats.cpp: a style's copy of the Master animation set
 qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim); // NPC_stats.cpp: its set's own version, not the base
+qboolean G_SpinningSaberAnim(const gentity_t* ent, int anim); // NPC_stats.cpp: PM_SpinningSaberAnim, or a spin only its style has
 struct gentity_s;
 void G_SyncAnimStyleSet(const struct gentity_s* ent);  // NPC_stats.cpp: keep a client on its style's animation set
 

@@ -11966,7 +11966,7 @@ static void PM_WalkMove(void)
 		{
 			accelerate = 0.1f;
 
-			if (!PM_SpinningSaberAnim(pm->ps->legsAnim)
+			if (!BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim)
 				&& !PM_FlippingAnim(pm->ps->legsAnim)
 				&& !PM_RollingAnim(pm->ps->legsAnim)
 				&& !PM_InKnockDown(pm->ps))
@@ -12350,7 +12350,7 @@ static int pm_try_roll(void)
 	const float rollDist = 192; //was 64;
 
 	if (PM_SaberInAttack(pm->ps->saberMove) || PM_SaberInSpecialAttack(pm->ps->torsoAnim)
-		|| PM_SpinningSaberAnim(pm->ps->legsAnim)
+		|| BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim)
 		|| PM_SaberInStart(pm->ps->saberMove))
 	{
 		//attacking or spinning (or, if player, starting an attack)
@@ -18115,7 +18115,7 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_walking_and_blocking = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
-	if (PM_SpinningSaberAnim(pm->ps->legsAnim) && pm->ps->legsTimer)
+	if (BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim) && pm->ps->legsTimer)
 	{
 		//spinning
 		return;
@@ -18151,7 +18151,7 @@ static void PM_Footsteps(void)
 	{
 		// all other NPCs
 		if (((PM_InSaberAnim(pm->ps->legsAnim) == qtrue &&
-			PM_SpinningSaberAnim(pm->ps->legsAnim) == qfalse &&
+			BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim) == qfalse &&
 			PM_SaberInBrokenParry(pm->ps->saberMove) == qfalse) ||
 			PM_SaberStanceAnim(pm->ps->legsAnim) == qtrue ||
 			PM_SaberDrawPutawayAnim(pm->ps->legsAnim) == qtrue ||
@@ -24080,7 +24080,7 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 			break;
 		}
 	}
-	else if (PM_SpinningSaberAnim(ps->legsAnim))
+	else if (BG_SpinningSaberAnimOfStyle(ps->animStyle, ps->legsAnim))
 	{
 		ps->speed *= 0.5f;
 	}
@@ -24829,8 +24829,8 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 
 #if 1
 	if (!PM_FlippingAnim(cent->legsAnim) &&
-		!PM_SpinningSaberAnim(cent->legsAnim) &&
-		!PM_SpinningSaberAnim(cent->torsoAnim) &&
+		!BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->legsAnim) &&
+		!BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->torsoAnim) &&
 		!PM_InSpecialJump(cent->legsAnim) &&
 		!PM_InSpecialJump(cent->torsoAnim) &&
 		!BG_InDeathAnim(cent->legsAnim) &&
@@ -24847,8 +24847,8 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 		!BG_InKnockDown(ciLegs) &&
 
 		!PM_FlippingAnim(ciLegs) &&
-		!PM_SpinningSaberAnim(ciLegs) &&
-		!PM_SpinningSaberAnim(ciTorso) &&
+		!BG_SpinningSaberAnimOfStyle(cent->animStyle, ciLegs) &&
+		!BG_SpinningSaberAnimOfStyle(cent->animStyle, ciTorso) &&
 		!PM_InSpecialJump(ciLegs) &&
 		!PM_InSpecialJump(ciTorso) &&
 		!BG_InDeathAnim(ciLegs) &&
@@ -24867,13 +24867,13 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 	}
 #else
 	if (((!PM_FlippingAnim(cent->legsAnim)
-		&& !PM_SpinningSaberAnim(cent->legsAnim)
-		&& !PM_SpinningSaberAnim(cent->torsoAnim)
+		&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->legsAnim)
+		&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->torsoAnim)
 		&& (cent->legsAnim) != (cent->torsoAnim)) //NOTE: presumes your legs & torso are on the same frame, though they *should* be because PM_SetAnimFinal tries to keep them in synch
 		||
 		(!PM_FlippingAnim(ciLegs)
-			&& !PM_SpinningSaberAnim(ciLegs)
-			&& !PM_SpinningSaberAnim(ciTorso)
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, ciLegs)
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, ciTorso)
 			&& (ciLegs) != (ciTorso)))
 		||
 		ciLegs != cent->legsAnim
@@ -24886,11 +24886,11 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 	else if (*corrTime >= time)
 	{
 		if (!PM_FlippingAnim(cent->legsAnim)
-			&& !PM_SpinningSaberAnim(cent->legsAnim)
-			&& !PM_SpinningSaberAnim(cent->torsoAnim)
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->legsAnim)
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, cent->torsoAnim)
 			&& !PM_FlippingAnim(ciLegs)
-			&& !PM_SpinningSaberAnim(ciLegs)
-			&& !PM_SpinningSaberAnim(ciTorso))
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, ciLegs)
+			&& !BG_SpinningSaberAnimOfStyle(cent->animStyle, ciTorso))
 		{
 			doCorr = qtrue;
 		}
@@ -27289,7 +27289,7 @@ static void PmoveSingle(pmove_t* pmove)
 	} //stiffenedup
 	else if (!in_camera && (PM_SaberInAttack(pm->ps->saberMove)
 		|| PM_SaberInSpecialAttack(pm->ps->torsoAnim)
-		|| PM_SpinningSaberAnim(pm->ps->legsAnim)
+		|| BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim)
 		|| PM_SaberInStart(pm->ps->saberMove)
 		|| PM_SaberInMassiveBounce(pm->ps->torsoAnim) && pm->ps->torsoTimer))
 	{
@@ -27871,7 +27871,7 @@ static void PmoveSingle(pmove_t* pmove)
 		//flying around with jetpack
 		PM_JetPackAnim();
 
-		if (pm->ps->weapon == WP_SABER && PM_SpinningSaberAnim(pm->ps->legsAnim))
+		if (pm->ps->weapon == WP_SABER && BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim))
 		{
 			//make him stir around since he shouldn't have any real control when spinning
 			// (drawn alike on the server and in the client's prediction: with Q_irand each drew its own push)

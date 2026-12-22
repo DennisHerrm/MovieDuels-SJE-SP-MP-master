@@ -6601,7 +6601,7 @@ void WP_ResistForcePush(gentity_t* self, const gentity_t* pusher, const qboolean
 
 	if (!runningResist
 		&& self->client->ps.groundEntityNum != ENTITYNUM_NONE
-		&& !PM_SpinningSaberAnim(self->client->ps.legsAnim)
+		&& !BG_SpinningSaberAnimOfStyle(self->client->ps.animStyle, self->client->ps.legsAnim)
 		&& !PM_FlippingAnim(self->client->ps.legsAnim)
 		&& !PM_RollingAnim(self->client->ps.legsAnim)
 		&& !PM_InKnockDown(&self->client->ps)

@@ -478,6 +478,7 @@ animation_t* BG_StyledAnims(animation_t* animations, int animStyle); // a style'
 qboolean BG_StaffKataInPlace(const animation_t* animations, int legsAnim); // a style's own staff kata without JKA's push / jump / kick / roll
 qboolean BG_IsHumanoidAnims(const animation_t* animations);          // the Master set or a style's copy of it
 qboolean BG_StyledAnimIsOwn(const animation_t* animations, int anim); // a style's copy plays its set's own frames for anim (SP G_AnimSetHasOwnVersion)
+qboolean BG_SpinningSaberAnimOfStyle(int animStyle, int anim); // PM_SpinningSaberAnim, or a spin only this style has (SP G_SpinningSaberAnim)
 void BG_ResetStyledAnims(void);
 void BG_KeepStyleAnim(int anim); // an anim chosen by ported SP style code: BG_StyleAnim leaves it alone this pmove (-1 clears)
 int BG_StyleSaberAnimToBase(int anim, int saberAnimLevel); // a character's own anim -> the base anim it replaces (SP PM_StyleSaberAnimToBase + BG_StyleAnim's)

@@ -8472,13 +8472,13 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		{
 			parts = SETANIM_BOTH;
 		}
-		else if (PM_SpinningSaberAnim(anim))
+		else if (BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, anim))
 		{
 			//spins must be played on entire body
 			parts = SETANIM_BOTH;
 		}
 		//coming out of a spin, force full body setting
-		else if (PM_SpinningSaberAnim(pm->ps->legsAnim))
+		else if (BG_SpinningSaberAnimOfStyle(pm->ps->animStyle, pm->ps->legsAnim))
 		{
 			//spins must be played on entire body
 			parts = SETANIM_BOTH;

@@ -3048,7 +3048,7 @@ static qboolean PM_CheckJump()
 			&& !PM_InDeathAnim()
 			&& !PM_PainAnim(pm->ps->torsoAnim)
 			&& !PM_FlippingAnim(pm->ps->legsAnim)
-			&& !PM_SpinningAnim(pm->ps->legsAnim)
+			&& !G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 			&& !PM_SaberInSpecialAttack(pm->ps->torsoAnim))
 		{
 			//HMM... do NPCs need this logic?
@@ -4578,7 +4578,7 @@ static void PM_WalkMove()
 		{
 			accelerate = 0.1f;
 
-			if (!PM_SpinningSaberAnim(pm->gent->client->ps.legsAnim)
+			if (!G_SpinningSaberAnim(pm->gent, pm->gent->client->ps.legsAnim)
 				&& !PM_FlippingAnim(pm->gent->client->ps.legsAnim)
 				&& !PM_RollingAnim(pm->gent->client->ps.legsAnim)
 				&& !PM_InKnockDown(&pm->gent->client->ps))
@@ -5266,7 +5266,7 @@ static int PM_GetLandingAnim()
 		}
 	}
 
-	if (PM_SpinningAnim(anim) || PM_SaberInSpecialAttack(anim))
+	if (G_SpinningSaberAnim(pm->gent, anim) || PM_SaberInSpecialAttack(anim))
 	{
 		return -1;
 	}
@@ -5573,7 +5573,7 @@ static qboolean PM_TryRoll()
 	constexpr float rollDist = 192; //was 64;
 
 	if (PM_SaberInAttack(pm->ps->saberMove) || PM_SaberInSpecialAttack(pm->ps->torsoAnim)
-		|| PM_SpinningSaberAnim(pm->ps->legsAnim)
+		|| G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 		|| PM_SaberInStart(pm->ps->saberMove))
 	{
 		//attacking or spinning (or, if player, starting an attack)
@@ -5773,7 +5773,7 @@ static qboolean pm_try_roll_md()
 	constexpr float rollDist = 192; //was 64;
 
 	if (PM_SaberInAttack(pm->ps->saberMove) || PM_SaberInSpecialAttack(pm->ps->torsoAnim)
-		|| PM_SpinningSaberAnim(pm->ps->legsAnim)
+		|| G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 		|| PM_SaberInStart(pm->ps->saberMove))
 	{
 		//attacking or spinning (or, if player, starting an attack)
@@ -6257,7 +6257,7 @@ static void PM_CrashLand()
 					if (anim != -1)
 					{
 						if (PM_FlippingAnim(pm->ps->torsoAnim)
-							|| PM_SpinningAnim(pm->ps->torsoAnim)
+							|| G_SpinningSaberAnim(pm->gent, pm->ps->torsoAnim)
 							|| pm->ps->torsoAnim == BOTH_FLIP_LAND)
 						{
 							//interrupt these if we're going to play a land
@@ -7453,7 +7453,7 @@ static void PM_GroundTraceMissed()
 					}
 				}
 				else if (!PM_InRoll(pm->ps)
-					&& !PM_SpinningAnim(pm->ps->legsAnim)
+					&& !G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 					&& !PM_FlippingAnim(pm->ps->legsAnim)
 					&& !PM_InSpecialJump(pm->ps->legsAnim))
 				{
@@ -15553,7 +15553,7 @@ static void PM_Footsteps()
 		return;
 	}
 
-	if (PM_SpinningSaberAnim(pm->ps->legsAnim) && pm->ps->legsAnimTimer)
+	if (G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim) && pm->ps->legsAnimTimer)
 	{
 		//spinning
 		return;
@@ -16253,7 +16253,7 @@ static void PM_Footsteps()
 	else
 	{
 		//all other NPCs...
-		if (PM_InSaberAnim(pm->ps->legsAnim) && !PM_SpinningSaberAnim(pm->ps->legsAnim)
+		if (PM_InSaberAnim(pm->ps->legsAnim) && !G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 			|| PM_SaberStanceAnim(pm->ps->legsAnim)
 			|| PM_SaberDrawPutawayAnim(pm->ps->legsAnim)
 			|| (pm->ps->legsAnim == BOTH_SPINATTACK6 || pm->ps->legsAnim == BOTH_SPINATTACK6_GRIEV) //not a full-body spin, just spinning the saber
@@ -25467,12 +25467,12 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			{
 				parts = SETANIM_BOTH;
 			}
-			else if (PM_SpinningSaberAnim(anim))
+			else if (G_SpinningSaberAnim(pm->gent, anim))
 			{
 				//spins must be played on entire body
 				parts = SETANIM_BOTH;
 			}
-			else if (PM_SpinningSaberAnim(pm->ps->legsAnim))
+			else if (G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim))
 			{
 				//spins must be played on entire body
 				parts = SETANIM_BOTH;
@@ -35938,7 +35938,7 @@ static void Pmove_Internal(pmove_t* pmove)
 					&& !PM_InRoll(pm->ps)
 					&& !PM_KickingAnim(pm->ps->legsAnim)
 					&& !PM_FlippingAnim(pm->ps->legsAnim)
-					&& !PM_SpinningAnim(pm->ps->legsAnim)
+					&& !G_SpinningSaberAnim(pm->gent, pm->ps->legsAnim)
 					&& !PM_CrouchAnim(pm->ps->legsAnim)
 					&& !pm->ps->saberInFlight
 					&& !BG_FullBodyTauntAnim(pm->ps->torsoAnim)
