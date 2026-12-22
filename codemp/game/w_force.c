@@ -3236,6 +3236,16 @@ void ForceGrip(const gentity_t* self)
 	tto[1] = tfrom[1] + fwd[1] * MAX_GRIP_DISTANCE;
 	tto[2] = tfrom[2] + fwd[2] * MAX_GRIP_DISTANCE;
 
+	// (2026-12-22) a grip a script orders is choreography, as SP (scripted_grip): it takes his enemy when he is there and in
+	// sight, and the one gripped does not resist it
+	const qboolean scripted = self->client->forcePowersForced & 1 << FP_GRIP ? qtrue : qfalse;
+	if (scripted && self->enemy && self->enemy->inuse && self->enemy->client
+		&& Distance(tfrom, self->enemy->r.currentOrigin) < MAX_GRIP_DISTANCE
+		&& InFront(self->enemy->r.currentOrigin, self->client->ps.origin, self->client->ps.viewangles, 0.5f))
+	{
+		VectorCopy(self->enemy->r.currentOrigin, tto);
+	}
+
 	trap->Trace(&tr, tfrom, NULL, NULL, tto, self->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
 
 	if (tr.fraction != 1.0 &&
@@ -3243,9 +3253,9 @@ void ForceGrip(const gentity_t* self)
 		g_entities[tr.entityNum].client &&
 		!g_entities[tr.entityNum].client->ps.fd.forceGripCripple &&
 		g_entities[tr.entityNum].client->ps.fd.forceGripBeingGripped < level.time &&
-		ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_GRIP) &&
-		!WP_CounterForce(self, &g_entities[tr.entityNum], FP_GRIP) &&
-		(g_friendlyFire.integer || !OnSameTeam(self, &g_entities[tr.entityNum])))
+		(scripted || ForcePowerUsableOn(self, &g_entities[tr.entityNum], FP_GRIP) &&
+			!WP_CounterForce(self, &g_entities[tr.entityNum], FP_GRIP) &&
+			(g_friendlyFire.integer || !OnSameTeam(self, &g_entities[tr.entityNum]))))
 		//don't grip someone who's still crippled
 	{
 		if (g_entities[tr.entityNum].s.number < MAX_CLIENTS && g_entities[tr.entityNum].client->ps.m_iVehicleNum)
@@ -11022,7 +11032,9 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		return;
 	}
 
-	if (!gripEnt || !gripEnt->client || !gripEnt->inuse || gripEnt->health < 1 || !ForcePowerUsableOn(
+	const qboolean scripted = self->client->forcePowersForced & 1 << FP_GRIP ? qtrue : qfalse; // (2026-12-22) see ForceGrip
+
+	if (!gripEnt || !gripEnt->client || !gripEnt->inuse || gripEnt->health < 1 || !scripted && !ForcePowerUsableOn(
 		self, gripEnt, FP_GRIP))
 	{
 		WP_ForcePowerStop(self, forcePower);
@@ -11040,7 +11052,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	trap->Trace(&tr, self->client->ps.origin, NULL, NULL, gripEnt->client->ps.origin, self->s.number, MASK_PLAYERSOLID,
 		qfalse, 0, 0);
 
-	int grip_level = wp_absorb_conversion(gripEnt, gripEnt->client->ps.fd.forcePowerLevel[FP_ABSORB], FP_GRIP,
+	int grip_level = scripted ? -1 : wp_absorb_conversion(gripEnt, gripEnt->client->ps.fd.forcePowerLevel[FP_ABSORB], FP_GRIP,
 		self->client->ps.fd.forcePowerLevel[FP_GRIP],
 		forcePowerNeeded[self->client->ps.fd.forcePowerLevel[FP_GRIP]][FP_GRIP]);
 
@@ -12446,6 +12458,62 @@ extern qboolean PM_InKnockDown(const playerState_t* ps);
 void Flamethrower_Fire(gentity_t* self);
 extern qboolean Bot_Is_Allowed_to_use_force(gentity_t* ent);
 
+// (2026-12-22) the force powers a script makes him use (SET_FORCE_LIGHTNING, SET_FORCE_GRIP ...), as SP's
+// WP_CheckForcedPowers: the held ones through their button until the script ends them, the others once
+static void WP_CheckForcedPowers(gentity_t* self, usercmd_t* ucmd)
+{
+	const int held = BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN;
+
+	if (!self->client->forcePowersForced)
+	{
+		return;
+	}
+	for (int power = FP_FIRST; power < NUM_FORCE_POWERS; power++)
+	{
+		if (!(self->client->forcePowersForced & 1 << power))
+		{
+			continue;
+		}
+		switch (power)
+		{
+		case FP_GRIP:
+			ucmd->buttons = ucmd->buttons & ~(held | BUTTON_ATTACK | BUTTON_ALT_ATTACK) | BUTTON_FORCEGRIP;
+			continue;
+		case FP_LIGHTNING:
+			ucmd->buttons = ucmd->buttons & ~(held | BUTTON_ATTACK | BUTTON_ALT_ATTACK) | BUTTON_FORCE_LIGHTNING;
+			continue;
+		case FP_DRAIN:
+			ucmd->buttons = ucmd->buttons & ~(held | BUTTON_ATTACK | BUTTON_ALT_ATTACK) | BUTTON_FORCE_DRAIN;
+			continue;
+		case FP_HEAL:
+			ForceHeal(self);
+			break;
+		case FP_SPEED:
+			ForceSpeed(self, 0);
+			break;
+		case FP_PUSH:
+		case FP_PULL:
+			ForceThrow(self, power == FP_PULL ? qtrue : qfalse);
+			break;
+		case FP_TELEPATHY:
+			ForceTelepathy(self);
+			break;
+		case FP_RAGE:
+			ForceRage(self);
+			break;
+		case FP_PROTECT:
+			ForceProtect(self);
+			break;
+		case FP_ABSORB:
+			ForceAbsorb(self);
+			break;
+		default:
+			break;
+		}
+		self->client->forcePowersForced &= ~(1 << power);
+	}
+}
+
 void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	qboolean using_force = qfalse;
@@ -12817,6 +12885,8 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 		}
 		goto powersetcheck;
 	}
+
+	WP_CheckForcedPowers(self, ucmd);
 
 	if (self->client->ps.groundEntityNum != ENTITYNUM_NONE)
 	{

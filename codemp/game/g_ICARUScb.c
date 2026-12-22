@@ -14352,13 +14352,15 @@ void Q3_SetForcePower(const int entID, const int forcePower, const qboolean powe
 		G_DebugPrint(WL_WARNING, "Q3_SetForcePower: ent # %d not a client!\n", entID);
 		return;
 	}
+	// (2026-12-22) as SP: he is made to use the power (WP_CheckForcedPowers). The bit in forcePowersActive alone did
+	// nothing: lightning and grip were off again in the same frame, a push or a heal never started.
 	if (powerOn)
 	{
-		ent->client->ps.fd.forcePowersActive |= 1 << forcePower;
+		ent->client->forcePowersForced |= 1 << forcePower;
 	}
 	else
 	{
-		ent->client->ps.fd.forcePowersActive &= ~(1 << forcePower);
+		ent->client->forcePowersForced &= ~(1 << forcePower);
 	}
 }
 

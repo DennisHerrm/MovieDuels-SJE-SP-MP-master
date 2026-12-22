@@ -1158,6 +1158,7 @@ struct gclient_s
 	int stunTime; // When to apply stun damage
 	int stunEventTime; // the last EV_STUNNED sent for this client (force lightning sends at most one a second)
 
+	int forcePowersForced; // (2026-12-22) as SP: force powers a script makes him use (WP_CheckForcedPowers)
 	signed char forced_forwardmove;
 	signed char forced_rightmove;
 
