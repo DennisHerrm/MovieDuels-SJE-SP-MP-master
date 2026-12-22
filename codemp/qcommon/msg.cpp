@@ -1056,8 +1056,8 @@ netField_t entityStateFields[] =
 	// appear to only be 18 powers?
 	{ NETF(forcePowersActive), 32 },
 	// used, doesn't appear to be flexible
-	{ NETF(iModelScale), MODEL_SCALE_BITS },
-	// up to MODEL_SCALE_MAX percent
+	{ NETF(iModelScale), 10 },
+	//0-1024 (guess it's gotta be increased if we want larger allowable scale.. but 1024% is pretty big)
 	// full bits used
 	{ NETF(powerups), MAX_POWERUPS },
 	// can this be reduced?
@@ -1675,8 +1675,8 @@ netField_t playerStateFields[] =
 	{ PSF(saberLockAdvance), 1 },
 	{ PSF(heldByClient), 6 },
 	{ PSF(ragAttach), GENTITYNUM_BITS },
-	{ PSF(iModelScale), MODEL_SCALE_BITS },
-	// up to MODEL_SCALE_MAX percent
+	{ PSF(iModelScale), 10 },
+	//0-1024 (guess it's gotta be increased if we want larger allowable scale.. but 1024% is pretty big)
 	{ PSF(hackingBaseTime), 16 }, //up to 65536ms, over 10 seconds would just be silly anyway
 	//{ PSF(hyperSpaceAngles[0]), 0 },//only used by vehicle?
 
@@ -1898,8 +1898,8 @@ netField_t pilotPlayerStateFields[] =
 	{ PSF(saberLockAdvance), 1 },
 	{ PSF(heldByClient), 6 },
 	{ PSF(ragAttach), GENTITYNUM_BITS },
-	{ PSF(iModelScale), MODEL_SCALE_BITS },
-	// up to MODEL_SCALE_MAX percent
+	{ PSF(iModelScale), 10 },
+	//0-1024 (guess it's gotta be increased if we want larger allowable scale.. but 1024% is pretty big)
 	{ PSF(hackingBaseTime), 16 }, //up to 65536ms, over 10 seconds would just be silly anyway
 	//===NEVER SEND THESE, ONLY USED BY VEHICLES==============================================================
 
@@ -2276,7 +2276,7 @@ netField_t	playerStateFields[] =
 { PSF(saberLockAdvance), 1 },
 { PSF(heldByClient), 6 },
 { PSF(ragAttach), GENTITYNUM_BITS },
-{ PSF(iModelScale), MODEL_SCALE_BITS }, // up to MODEL_SCALE_MAX percent
+{ PSF(iModelScale), 10 }, //0-1024 (guess it's gotta be increased if we want larger allowable scale.. but 1024% is pretty big)
 { PSF(hackingBaseTime), 16 }, //up to 65536ms, over 10 seconds would just be silly anyway
 { PSF(hyperSpaceAngles[0]), 0 },
 { PSF(hyperSpaceAngles[2]), 0 },

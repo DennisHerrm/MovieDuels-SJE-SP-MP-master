@@ -1895,6 +1895,8 @@ void CalcEntitySpot(const gentity_t* ent, const spot_t spot, vec3_t point)
 
 //===================================================================================
 
+extern qboolean NPC_IsTrooper(const gentity_t* self);
+
 /*
 qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 
@@ -1972,6 +1974,42 @@ qboolean NPC_UpdateAngles(const qboolean do_pitch, const qboolean do_yaw)
 		const float tFVal = atof(buf);
 
 		yawSpeed *= 1.0f / tFVal;
+	}
+
+	// (2026-12-22) as SP: a gunner with an enemy (not a trooper of a squad) turns to him ten times as fast
+	if (NPCS.NPC->enemy
+		&& !NPC_IsTrooper(NPCS.NPC)
+		&& !NPCS.NPC->client->ps.m_iVehicleNum
+		&& NPCS.NPC->client->NPC_class != CLASS_VEHICLE)
+	{
+		switch (NPCS.NPC->s.weapon)
+		{
+		case WP_BRYAR_PISTOL: // SP's blaster pistol, dual pistols and the Jawas' gun too
+		case WP_BRYAR_OLD: // SP's super battle droid blaster
+		case WP_BLASTER:
+		case WP_BOWCASTER:
+		case WP_REPEATER:
+		case WP_FLECHETTE:
+		case WP_NOGHRI_STICK:
+		case WP_BATTLEDROID:
+		case WP_THEFIRSTORDER:
+		case WP_CLONECARBINE:
+		case WP_REBELBLASTER:
+		case WP_CLONERIFLE:
+		case WP_CLONECOMMANDO:
+		case WP_Z6_ROTARY_CANNON:
+		case WP_WRIST_BLASTER:
+		case WP_REBELRIFLE:
+		case WP_REY:
+		case WP_JANGO:
+		case WP_DROIDEKA:
+		case WP_BOBA:
+		case WP_CLONEPISTOL:
+			yawSpeed *= 10.0f;
+			break;
+		default:
+			break;
+		}
 	}
 
 	if (NPCS.NPCInfo->lookMode)

@@ -1577,11 +1577,11 @@ void NPC_Begin(gentity_t* ent)
 		default:;
 		}
 	}
-	else if (ent->client->NPC_class == CLASS_STORMTROOPER
+	else if (ent->client->NPC_class == CLASS_STORMTROOPER // (2026-12-22: the classes of SP's list, in both lists)
+		|| ent->client->NPC_class == CLASS_GUARD
 		|| ent->client->NPC_class == CLASS_CLONETROOPER
-		|| ent->client->NPC_class == CLASS_STORMCOMMANDO
 		|| ent->client->NPC_class == CLASS_SBD
-		|| ent->client->NPC_class == CLASS_DROIDEKA
+		|| ent->client->NPC_class == CLASS_BATTLEDROID
 		|| ent->client->NPC_class == CLASS_SWAMPTROOPER
 		|| ent->client->NPC_class == CLASS_IMPWORKER
 		|| !Q_stricmp("rodian2", ent->NPC_type))
@@ -1613,7 +1613,9 @@ void NPC_Begin(gentity_t* ent)
 		}
 	}
 	else if (ent->client->NPC_class == CLASS_REBORN
-		|| ent->client->NPC_class == CLASS_SHADOWTROOPER)
+		|| ent->client->NPC_class == CLASS_BOC
+		|| ent->client->NPC_class == CLASS_SHADOWTROOPER
+		|| ent->client->NPC_class == CLASS_GALEN)
 	{
 		switch (g_npcspskill.integer)
 		{
@@ -1828,6 +1830,12 @@ void NPC_Begin(gentity_t* ent)
 		//G_MatchPlayerWeapon( ent );
 		//rwwFIXMEFIXME: Use this? Probably doesn't really matter for MP.
 	}
+
+	// (2026-12-22) as in SP, where a client frame is never longer than 200 ms: this one stamped 0 left his clock a second
+	// behind, and Pmove, which catches up with up to 1000 ms, let him run that second in his next frame - who had
+	// somewhere to go when he spawned jumped 150 to 235 units at once (prisoners of artus_topside: one over an edge)
+	ucmd.serverTime = level.time - 50; // (the stamp of an NPC's own commands, NPC_Think)
+	ent->client->ps.commandTime = ucmd.serverTime - 200;
 
 	ClientThink(ent->s.number, &ucmd);
 

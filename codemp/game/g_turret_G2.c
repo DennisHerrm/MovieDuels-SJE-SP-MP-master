@@ -1127,14 +1127,10 @@ void SP_misc_turretG2(gentity_t* base)
 	base->genericValue8 = 0;
 
 	G_SpawnInt("customscale", "0", &customscaleVal);
-	base->s.iModelScale = customscaleVal;
+	base->s.iModelScale = BG_ModelScaleToNet(customscaleVal);
 	if (base->s.iModelScale)
 	{
-		if (base->s.iModelScale > MODEL_SCALE_MAX)
-		{
-			base->s.iModelScale = MODEL_SCALE_MAX;
-		}
-		base->modelScale[0] = base->modelScale[1] = base->modelScale[2] = base->s.iModelScale / 100.0f;
+		base->modelScale[0] = base->modelScale[1] = base->modelScale[2] = BG_ModelScale(base->s.iModelScale);
 	}
 
 	G_SpawnString("icon", "", &s);
@@ -1381,7 +1377,7 @@ void finish_spawning_turretG2(gentity_t* base)
 	if (base->s.iModelScale)
 	{
 		//let's scale the bbox too...
-		const float fScale = base->s.iModelScale / 100.0f;
+		const float fScale = BG_ModelScale(base->s.iModelScale);
 		VectorScale(base->r.mins, fScale, base->r.mins);
 		VectorScale(base->r.maxs, fScale, base->r.maxs);
 	}

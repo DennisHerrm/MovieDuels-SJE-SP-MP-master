@@ -6973,6 +6973,84 @@ static void G_AimFromMuzzle(const gentity_t* ent, const vec3_t muzzlePoint)
 	}
 }
 
+// (2026-12-22) as SP (g_weapon.cpp WP_NPCAimAtEnemy): an NPC's gun shoots from its muzzle at his enemy's chest, off by an
+// angle that depends on how well he aims now (currentAim: bad when he has just seen an enemy, better the longer he keeps
+// him in sight, up to his "aim" stat) and on the difficulty. Until now each shot went exactly where his eyes looked and
+// currentAim was not used at all, so he hit with the first shot as well as later. The weapon's own spread comes on top.
+#define NPC_AIM_ERROR_BASE		0.4f	// degrees, with the best aim
+#define NPC_AIM_ERROR_PER_POINT	0.3f	// degrees more for every point of aim below 6
+#define NPC_AIM_ERROR_MAX		5.0f	// degrees
+#define NPC_AIM_CORRECT_YAW		20.0f	// only when he already faces the enemy this closely
+#define NPC_AIM_CORRECT_PITCH	45.0f
+
+static qboolean G_NPCFacesLine(const vec3_t from, const vec3_t target, const vec3_t view_angles, vec3_t line_angles)
+{
+	vec3_t line = { 0 };
+
+	VectorSubtract(target, from, line);
+	vectoangles(line, line_angles);
+	return fabs(AngleDelta(line_angles[YAW], view_angles[YAW])) <= NPC_AIM_CORRECT_YAW
+		&& fabs(AngleDelta(line_angles[PITCH], view_angles[PITCH])) <= NPC_AIM_CORRECT_PITCH ? qtrue : qfalse;
+}
+
+// Call after the muzzle point is known: turns forward (and vright, up)
+static void G_NPCAimAtEnemy(const gentity_t* ent, const vec3_t muzzlePoint)
+{
+	vec3_t target = { 0 }, eye = { 0 }, aim_angles = { 0 }, eye_angles = { 0 };
+
+	if (!ent->NPC || !ent->enemy || !ent->enemy->inuse || ent->s.number < MAX_CLIENTS || G_ControlledByPlayer(ent)
+		|| !BG_PlayerAimsGun(ent->s.weapon) || ent->s.weapon == WP_DISRUPTOR || ent->s.weapon == WP_ROCKET_LAUNCHER
+		|| ent->s.weapon == WP_CONCUSSION) // (snipers and these two have their own aiming)
+	{
+		return;
+	}
+	const gentity_t* enemy = ent->enemy;
+	if (enemy->client)
+	{
+		// chest height: about two thirds up the body
+		VectorCopy(enemy->r.currentOrigin, target);
+		target[2] += enemy->r.mins[2] + (enemy->r.maxs[2] - enemy->r.mins[2]) * 0.65f;
+	}
+	else
+	{
+		VectorAdd(enemy->r.absmin, enemy->r.absmax, target);
+		VectorScale(target, 0.5f, target);
+	}
+	if (Distance(target, muzzlePoint) < 1.0f)
+	{
+		return;
+	}
+	VectorCopy(ent->client->ps.origin, eye);
+	eye[2] += ent->client->ps.viewheight;
+	// (he does not hit what he is not looking at: judged from his eyes or from the gun)
+	const qboolean faces = G_NPCFacesLine(muzzlePoint, target, ent->client->ps.viewangles, aim_angles);
+	if (!faces && !G_NPCFacesLine(eye, target, ent->client->ps.viewangles, eye_angles))
+	{
+		return;
+	}
+
+	float error = NPC_AIM_ERROR_BASE + (float)(6 - ent->NPC->currentAim) * NPC_AIM_ERROR_PER_POINT;
+	if (g_npcspskill.integer <= 0)
+	{
+		error *= 1.5f;
+	}
+	else if (g_npcspskill.integer >= 2)
+	{
+		error *= 0.75f;
+	}
+	if (error < NPC_AIM_ERROR_BASE * 0.75f)
+	{
+		error = NPC_AIM_ERROR_BASE * 0.75f;
+	}
+	else if (error > NPC_AIM_ERROR_MAX)
+	{
+		error = NPC_AIM_ERROR_MAX;
+	}
+	aim_angles[PITCH] += Q_flrand(-1.0f, 1.0f) * error;
+	aim_angles[YAW] += Q_flrand(-1.0f, 1.0f) * error;
+	AngleVectors(aim_angles, forward, vright, up);
+}
+
 extern qboolean G_MissileImpact(gentity_t* ent, trace_t* trace);
 
 static void WP_TouchVehMissile(gentity_t* ent, const gentity_t* other, const trace_t* trace)
@@ -8179,7 +8257,9 @@ static void G_AIStartReload(gentity_t* ent)
 	TIMER_Set(ent, "duck", reload_time);
 
 	// cover close by (maps with combat points): run there while reloading
-	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1)
+	// (2026-12-22) not who a script told not to chase (SET_CHASE_ENEMIES false: a guard who is to stay at his post): like all
+	// combat points it is not for him, and he never came back from there. He gets down where he is.
+	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1 && ent->NPC->scriptFlags & SCF_CHASE_ENEMIES)
 	{
 		vec3_t here = { 0 };
 		int cp = 0;
@@ -8574,6 +8654,7 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 	{
 		G_AimAtCrosshair(ent, muzzle); // from the old muzzle point too, as SP (2026-12-21)
 	}
+	G_NPCAimAtEnemy(ent, muzzle);
 
 	if (!doesnot_drain_mishap(ent) && ent->client->ps.BlasterAttackChainCount <= BLASTERMISHAPLEVEL_FULL)
 	{

@@ -6198,25 +6198,11 @@ static void Q3_SetScale(const int entID, const float float_data)
 
 	if (self->client)
 	{
-		if (float_data < 0)
-		{
-			self->client->ps.iModelScale = float_data;
-		}
-		else
-		{
-			self->client->ps.iModelScale = float_data * 100.0f;
-		}
+		self->client->ps.iModelScale = BG_ModelScaleToNet((int)(float_data * 100.0f));
 	}
 	else
 	{
-		if (float_data < 0)
-		{
-			self->s.iModelScale = float_data;
-		}
-		else
-		{
-			self->s.iModelScale = float_data * 100.0f;
-		}
+		self->s.iModelScale = BG_ModelScaleToNet((int)(float_data * 100.0f));
 	}
 }
 
@@ -9982,9 +9968,10 @@ static void Q3_SetNPCScaleMP(gentity_t* ent, float scale)
 	{
 		return; // (players: their own model in Missions)
 	}
-	if (scale > 10.23f)
+	const int netScale = BG_ModelScaleToNet((int)(scale * 100.0f + 0.5f));
+	if (netScale > MODEL_SCALE_PERCENT_MAX)
 	{
-		scale = 10.23f; // (MP's scale stops under 1024 %)
+		scale = BG_ModelScale(netScale); // (the size the clients draw)
 	}
 	const float oldMinZ = ent->r.mins[2];
 	for (int i = 0; i < 3; i++)
@@ -9994,7 +9981,7 @@ static void Q3_SetNPCScaleMP(gentity_t* ent, float scale)
 		ent->r.mins[i] = ent->r.mins[i] / old * scale;
 		ent->modelScale[i] = scale;
 	}
-	ent->client->ps.iModelScale = (int)(scale * 100.0f + 0.5f);
+	ent->client->ps.iModelScale = netScale;
 	if (ent->r.mins[2] < oldMinZ)
 	{
 		ent->client->ps.origin[2] += oldMinZ - ent->r.mins[2];

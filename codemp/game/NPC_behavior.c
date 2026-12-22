@@ -423,6 +423,7 @@ void NPC_BSSleep(void)
 
 extern qboolean NPC_MoveDirClear(int forwardmove, int rightmove, qboolean reset);
 
+extern qboolean in_camera;
 static qboolean NPC_BSFollowLeader_UpdateLeader(void)
 {
 	//racc - checks the status of our leader.  If the leader is invalid, do some backup behavior.
@@ -796,6 +797,10 @@ void NPC_BSFollowLeader(void)
 			return;
 		}
 	}
+	else if (in_camera)
+	{
+		NPC_UpdateAngles(qtrue, qtrue); // (his leader is at the camera, see below)
+	}
 	else
 	{
 		NPC_BSFollowLeader_LookAtLeader();
@@ -822,7 +827,14 @@ void NPC_BSFollowLeader(void)
 		const float leaderDist = VectorLength(vec);
 		vec[2] = 0;
 		const float leaderHDist = VectorLength(vec);
-		if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
+		if (NPCS.NPC->client->leader->client && (in_camera || !NPCS.NPC->client->leader->client->ps.m_iVehicleNum
+			&& NPCS.NPC->client->leader->client->ps.groundEntityNum == ENTITYNUM_NONE))
+		{
+			// (2026-12-22) SP: he waits while his leader is in the air (not on a vehicle). And while a cutscene is shown, the
+			// players are held at its camera here (UpdatePlayerCameraPos): he ran to the camera, a prisoner of artus_topside
+			// over an edge
+		}
+		else if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
 		{
 			//We should close in?
 			NPCS.NPCInfo->goalEntity = NPCS.NPC->client->leader;
@@ -2006,24 +2018,24 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 		numGroup <= 1) && NPCS.NPC->health <= 10)
 	{
 		//IF either great danger OR I have no weapon OR I'm alone and low on health, THEN try to find a combat point out of PVS
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE | CP_NO_PVS, 128, -1);
 	}
 	//FIXME: still happens too often...
 	if (cp == -1)
 	{
 		//okay give up on the no PVS thing
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE, 128, -1);
 		if (cp == -1)
 		{
 			//okay give up on the avoid
-			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 				CP_COVER | CP_HAS_ROUTE, 128, -1);
 			if (cp == -1)
 			{
 				//okay give up on the cover
-				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 					CP_HAS_ROUTE, 128, -1);
 			}
 		}
@@ -2038,6 +2050,10 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 	}
 	else
 	{
+		if (NPCS.NPC->s.weapon != WP_NONE)
+		{
+			return; // (2026-12-22) as in SP: nowhere to go and armed, so he fights on (he stood there as if he fled, without shooting)
+		}
 		NPC_SetMoveGoal(NPCS.NPC, NPCS.NPC->r.currentOrigin, 0, qtrue, cp, NULL);
 	}
 
