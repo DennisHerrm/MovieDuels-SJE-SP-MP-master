@@ -5339,14 +5339,14 @@ void PlayerPain(gentity_t* self, const int damage)
 				//FIXME: not only if using saber, but if in third person at all?  But then 1st/third person functionality is different...
 			{
 				//FIXME: only strong-level saber attacks should make me play pain anim?
-				if (!G_CheckForStrongAttackMomentum(self) && !BG_SpinningSaberAnimOfStyle(self->client->ps.animStyle, self->client->ps.legsAnim)
+				if (!G_CheckForStrongAttackMomentum(self) && !PM_SpinningSaberAnim(self->client->ps.legsAnim)
 					&& !PM_SaberInSpecialAttack(self->client->ps.torsoAnim)
 					&& !PM_InKnockDown(&self->client->ps))
 				{
 					//strong attacks and spins cannot be interrupted by pain, no pain when in knockdown
 					int parts = 0;
 					if (self->client->ps.groundEntityNum != ENTITYNUM_NONE &&
-						!BG_SpinningSaberAnimOfStyle(self->client->ps.animStyle, self->client->ps.legsAnim) &&
+						!PM_SpinningSaberAnim(self->client->ps.legsAnim) &&
 						!PM_FlippingAnim(self->client->ps.legsAnim) &&
 						!PM_InSpecialJump(self->client->ps.legsAnim) &&
 						!PM_RollingAnim(self->client->ps.legsAnim) &&

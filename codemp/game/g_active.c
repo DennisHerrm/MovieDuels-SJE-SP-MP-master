@@ -6391,7 +6391,7 @@ static void ClientThink_real(gentity_t* ent)
 		// ----------------------------------------------------------------------
 		// Spinning saber anim
 		// ----------------------------------------------------------------------
-		else if (BG_SpinningSaberAnimOfStyle(client->ps.animStyle, client->ps.legsAnim) == qtrue)
+		else if (PM_SpinningSaberAnim(client->ps.legsAnim) == qtrue)
 		{
 			client->ps.speed *= 0.5f;
 		}

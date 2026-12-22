@@ -1743,38 +1743,6 @@ qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, const int anim)
 	return qfalse;
 }
 
-// PM_SpinningSaberAnim for this figure (2026-12-22, MP BG_SpinningSaberAnimOfStyle): the Master set's spins and the ones
-// only its style has (game/anims_spin_variants.h). Its legs turn with the body in them, also while it runs.
-extern qboolean PM_SpinningSaberAnim(int anim);
-qboolean G_SpinningSaberAnim(const gentity_t* ent, const int anim)
-{
-	static constexpr int own_spins[] =
-	{
-#define SPIN_VARIANT(x) x,
-#include "game/anims_spin_variants.h"
-#undef SPIN_VARIANT
-	};
-
-	if (PM_SpinningSaberAnim(anim))
-	{
-		return qtrue;
-	}
-	if (!ent || !ent->client || ent->client->animationstyle <= CS_DEFAULT || ent->client->animationstyle >= CS_NUM_ANIMATION_STYLES)
-	{
-		return qfalse;
-	}
-	G_BuildStyleVariants();
-	for (const int spin : own_spins)
-	{
-		if (g_styleVariantBase[spin] == anim && g_styleVariantStyle[spin] == ent->client->animationstyle)
-		{
-			// (an older Master set has no frames for it: the base anim is played, and that one does not turn)
-			return G_AnimSetHasOwnVersion(ent, anim);
-		}
-	}
-	return qfalse;
-}
-
 // Keeps a client's animFileIndex on the animation set of its current style (style changes by NPC file, the player's
 // menu choice, svcmds or a model change all come through here); called every client think
 void G_SyncAnimStyleSet(const gentity_t* ent)

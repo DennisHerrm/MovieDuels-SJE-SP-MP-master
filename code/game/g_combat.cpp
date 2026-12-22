@@ -5139,7 +5139,7 @@ static int G_CheckSpecialDeathAnim(gentity_t* self)
 	{
 		death_anim = BOTH_DEATH_FLIP; //# Death anim from a flip
 	}
-	else if (G_SpinningSaberAnim(self, self->client->ps.legsAnim))
+	else if (PM_SpinningAnim(self->client->ps.legsAnim))
 	{
 		float yaw_diff = AngleNormalize180(
 			AngleNormalize180(self->client->renderInfo.torsoAngles[YAW]) - AngleNormalize180(
@@ -8051,14 +8051,14 @@ void PlayerPain(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, cons
 				//FIXME: not only if using saber, but if in third person at all?  But then 1st/third person functionality is different...
 			{
 				//FIXME: only strong-level saber attacks should make me play pain anim?
-				if (!G_CheckForStrongAttackMomentum(self) && !G_SpinningSaberAnim(self, self->client->ps.legsAnim)
+				if (!G_CheckForStrongAttackMomentum(self) && !PM_SpinningSaberAnim(self->client->ps.legsAnim)
 					&& !PM_SaberInSpecialAttack(self->client->ps.torsoAnim)
 					&& !PM_InKnockDown(&self->client->ps))
 				{
 					//strong attacks and spins cannot be interrupted by pain, no pain when in knockdown
 					int parts = 0;
 					if (self->client->ps.groundEntityNum != ENTITYNUM_NONE &&
-						!G_SpinningSaberAnim(self, self->client->ps.legsAnim) &&
+						!PM_SpinningSaberAnim(self->client->ps.legsAnim) &&
 						!PM_FlippingAnim(self->client->ps.legsAnim) &&
 						!PM_InSpecialJump(self->client->ps.legsAnim) &&
 						!PM_RollingAnim(self->client->ps.legsAnim) &&

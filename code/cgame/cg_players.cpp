@@ -2480,8 +2480,8 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 
 	if (cg_motionBoneComp.integer
 		&& !PM_FlippingAnim(cent->currentState.legsAnim)
-		&& !G_SpinningSaberAnim(cent->gent, cent->currentState.legsAnim)
-		&& !G_SpinningSaberAnim(cent->gent, cent->currentState.torsoAnim)
+		&& !PM_SpinningSaberAnim(cent->currentState.legsAnim)
+		&& !PM_SpinningSaberAnim(cent->currentState.torsoAnim)
 		&& cent->currentState.legsAnim != cent->currentState.torsoAnim
 		//NOTE: presumes your legs & torso are on the same frame, though they *should* be because PM_SetAnimFinal tries to keep them in synch
 		&& !G_ClassHasBadBones(cent->gent->client->NPC_class))
@@ -3720,7 +3720,7 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 		{
 			if (cent->gent->client->NPC_class != CLASS_ATST)
 			{
-				if (!G_SpinningSaberAnim(cent->gent, cent->currentState.legsAnim))
+				if (!PM_SpinningSaberAnim(cent->currentState.legsAnim))
 				{
 					//don't turn legs if in a spinning saber transition
 					//FIXME: use actual swing/clamp tolerances?
@@ -17522,7 +17522,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 		else
 		{
 			//You're here because you're using cg_truespin.integer == 2
-			if (G_SpinningSaberAnim(&g_entities[cg.snap->ps.clientNum], cg.snap->ps.torsoAnim)
+			if (PM_SpinningSaberAnim(cg.snap->ps.torsoAnim)
 				&& cg.snap->ps.torsoAnim != BOTH_JUMPFLIPSLASHDOWN1
 				&& cg.snap->ps.torsoAnim != BOTH_JUMPFLIPSTABDOWN)
 			{
@@ -17532,7 +17532,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 			}
 		}
 	}
-	else if (G_SpinningSaberAnim(&g_entities[cg.snap->ps.clientNum], cg.snap->ps.torsoAnim)
+	else if (PM_SpinningSaberAnim(cg.snap->ps.torsoAnim)
 		&& cg.snap->ps.torsoAnim != BOTH_JUMPFLIPSLASHDOWN1
 		&& cg.snap->ps.torsoAnim != BOTH_JUMPFLIPSTABDOWN)
 	{

@@ -8395,37 +8395,6 @@ qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
 	return animations[anim].numFrames > 0 && animations[anim].firstFrame != bgHumanoidAnimations[anim].firstFrame ? qtrue : qfalse;
 }
 
-// PM_SpinningSaberAnim for a figure of this style (2026-12-22): the Master set's spins and the ones only this style has
-// (game/anims_spin_variants.h). Its legs turn with the body in them, also while it runs.
-qboolean BG_SpinningSaberAnimOfStyle(const int animStyle, const int anim)
-{
-	static const int ownSpins[] =
-	{
-#define SPIN_VARIANT(x) x,
-#include "game/anims_spin_variants.h"
-#undef SPIN_VARIANT
-	};
-
-	if (PM_SpinningSaberAnim(anim))
-	{
-		return qtrue;
-	}
-	if (animStyle <= ANIMSTYLE_DEFAULT || animStyle >= ANIMSTYLE_COUNT)
-	{
-		return qfalse;
-	}
-	BG_BuildStyleVariants();
-	for (int i = 0; i < (int)ARRAY_LEN(ownSpins); i++)
-	{
-		if (bgStyleVariantBase[ownSpins[i]] == anim && bgStyleVariantStyle[ownSpins[i]] == animStyle)
-		{
-			// (an older Master set has no frames for it: the base anim is played, and that one does not turn)
-			return BG_StyledAnimIsOwn(BG_StyledAnims(bgHumanoidAnimations, animStyle), anim);
-		}
-	}
-	return qfalse;
-}
-
 // The anim this style plays for anim (anim itself when the style has no version of it, or the set lacks the frames)
 int BG_StyleAnim(const int animStyle, const animation_t* animations, const int anim)
 {

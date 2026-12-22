@@ -8619,7 +8619,7 @@ static void ClientAlterSpeed(gentity_t* ent, usercmd_t* ucmd, const qboolean con
 		// ----------------------------------------------------------------------
 		// Spinning saber anim
 		// ----------------------------------------------------------------------
-		else if (G_SpinningSaberAnim(ent, client->ps.legsAnim) == qtrue)
+		else if (PM_SpinningSaberAnim(client->ps.legsAnim) == qtrue)
 		{
 			client->ps.speed *= 0.5f;
 

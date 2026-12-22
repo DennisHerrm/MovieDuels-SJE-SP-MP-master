@@ -26430,7 +26430,7 @@ void WP_ResistForcePush(gentity_t* self, const gentity_t* pusher, const qboolean
 
 	if (!running_resist
 		&& self->client->ps.groundEntityNum != ENTITYNUM_NONE
-		&& !G_SpinningSaberAnim(self, self->client->ps.legsAnim)
+		&& !PM_SpinningSaberAnim(self->client->ps.legsAnim)
 		&& !PM_FlippingAnim(self->client->ps.legsAnim)
 		&& !PM_RollingAnim(self->client->ps.legsAnim)
 		&& !PM_InKnockDown(&self->client->ps)
@@ -26583,7 +26583,7 @@ static void WP_ForceKnockdown(gentity_t* self, gentity_t* pusher, const qboolean
 			self->client->ps.SaberDeactivate();
 		}
 
-		if (!G_SpinningSaberAnim(self, self->client->ps.legsAnim)
+		if (!PM_SpinningSaberAnim(self->client->ps.legsAnim)
 			&& !PM_FlippingAnim(self->client->ps.legsAnim)
 			&& !PM_RollingAnim(self->client->ps.legsAnim)
 			&& !PM_InKnockDown(&self->client->ps))
