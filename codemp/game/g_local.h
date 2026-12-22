@@ -1216,6 +1216,7 @@ struct gclient_s
 	int graspStartTime;
 	int gripTargetSpawn;		// DH 2026-12-04: Force Grip's target, one with a client: its PERS_SPAWN_COUNT + 1 when he took it (0: a part)
 	int graspTargetSpawn;		// ... the same for Force Grasp
+	int scriptLoopSound;		// a player's loop sound from a script (SET_LOOPSOUND), G_SetClientSound
 	int repulseChargeStart;		// FP_REPULSE: when the charge began (0 = not charging)
 	int repulseBlastTime;		// FP_REPULSE: when the released charge blasts (the throw frame of the anim), 0 = none
 	int repulseBlastCharge;		// FP_REPULSE: the charge time of that blast (its strength)
@@ -1695,6 +1696,7 @@ void G_FreeEntity(gentity_t* ed);
 qboolean G_EntitiesFree(void);
 
 qboolean G_ActivateBehavior(gentity_t* self, int bset);
+void G_NPCLoopSound(const gentity_t* ent); // g_active.c: before BG_PlayerStateToEntityState (2026-12-22)
 const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ file of a script name, as SP (2026-12-15)
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)

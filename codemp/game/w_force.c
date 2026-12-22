@@ -11419,7 +11419,6 @@ static int FlamethrowerDebounceTime = 0;
 
 static void wp_force_power_run(gentity_t* self, const forcePowers_t forcePower, const usercmd_t* cmd)
 {
-	int soundduration = 0;
 
 	switch ((int)forcePower)
 	{
@@ -11543,13 +11542,6 @@ static void wp_force_power_run(gentity_t* self, const forcePowers_t forcePower, 
 		}
 
 		self->client->ps.stats[STAT_HEALTH] = self->health;
-
-		soundduration = ceil(FORCE_RAGE_DURATION * forceSpeedValue[self->client->ps.fd.forcePowerLevel[FP_RAGE] - 1]);
-
-		if (soundduration)
-		{
-			self->s.loopSound = G_SoundIndex("sound/weapons/force/rageloop.wav");
-		}
 
 		break;
 	case FP_DRAIN:

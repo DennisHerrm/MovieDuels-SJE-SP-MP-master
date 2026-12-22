@@ -5191,6 +5191,10 @@ static void Q3_SetLoopSound(const int entID, const char* name)
 	{
 		self->s.loopSound = 0;
 		self->s.loopIsSoundset = qfalse;
+		if (self->client && !self->NPC)
+		{
+			self->client->scriptLoopSound = 0;
+		}
 		return;
 	}
 
@@ -5200,6 +5204,10 @@ static void Q3_SetLoopSound(const int entID, const char* name)
 	{
 		self->s.loopSound = index;
 		self->s.loopIsSoundset = qfalse;
+		if (self->client && !self->NPC)
+		{
+			self->client->scriptLoopSound = index; // (a player's s.loopSound is his ps.loopSound, set anew every frame: G_SetClientSound)
+		}
 	}
 	else
 	{
