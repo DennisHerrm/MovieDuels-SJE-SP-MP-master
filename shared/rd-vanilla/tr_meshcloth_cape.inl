@@ -24,9 +24,11 @@ struct mcCapeK_t {
 	float	unit = 36.0f;		// game units per metre at figure size (a 1.8 m man is 64 units tall)
 	float	sigma = 1.0f;		// kg/m^2 at 'weight 1' (heavy lined wool; a cape of 1.5 weighs 4 - 5 kg in all)
 	float	rho = 1.225f;		// air, kg/m^3
-	float	cd = 1.3f;			// drag of a sheet square to the air
-	float	cl = 1.0f;			// ... and the linear part at small angles (a sheet of about the same width and length)
+	float	cd = 1.2f;			// drag of a sheet square to the air; cd and cl fitted to hanging sheets measured in a wind tunnel
+								// (AIAA J. 2019, "Flow-Induced Flutter of a Suspended Elastic Membrane": within 2 degrees, 2026-12-22)
+	float	cl = 0.5f;			// ... and the linear part at small angles (a sheet of about the same width and length)
 	float	visc = 4.0f;		// 1/s: slow motion through the air dies out like this (measured on hanging cloth: 1.2 - 2.5); fast motion has the drag by the square
+	float	viscOwn = 1.0f;		// 1: that damping is against the wearer, not against the air
 	float	cf = 0.05f;			// skin friction, both sides, with the small ripples the mesh cannot show
 	float	added = 0.3f;		// share of the ideal added mass rho pi b / 4 (the sheet is no flat plate, the body near it)
 	float	width = 0.9f;		// b: the sheet's width, m
@@ -676,7 +678,12 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				mcMA(v, -un * an / (1.0f + an), n, v);
 				const float at = CQ[p] * CK.cf * ut * h;
 				mcMA(v, -at / (1.0f + at), tan, v);
-				mcMA(v, -CK.visc * h / (1.0f + (fabsf(un) + ut) * (1.0f / 30.0f)), rel, v);
+				if (CK.viscOwn > 0.0f) {	// (the cloth's own damping: against its wearer, so a steady wind does not push through it)
+					vec3_t own;
+					mcSub(v, fl.body, own);
+					mcMA(v, -CK.visc * h / (1.0f + (fabsf(un) + ut) * (1.0f / 30.0f)), own, v);
+				}
+				else mcMA(v, -CK.visc * h / (1.0f + (fabsf(un) + ut) * (1.0f / 30.0f)), rel, v);
 				if (POCK[p] > 0.0f) {
 					vec3_t ro;
 					mcSub(x, fl.c, ro);
