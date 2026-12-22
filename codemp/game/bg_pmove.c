@@ -25262,6 +25262,12 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		{
 			dif = 60;
 		}
+		// 2026-12-22, as SP's CG_RunLegsYaw: a running player's legs go no farther than 30 degrees off his view. In a quick
+		// turn of the view the move lags behind it, and he was seen running sideways for as long as he turned
+		if (dif > 30 && cent->number >= 0 && cent->number < MAX_CLIENTS && !cent->m_iVehicleNum && !PM_WalkingAnim(cent->legsAnim))
+		{
+			dif = 30;
+		}
 
 		//Slight hack for when playing is running backward
 		// (DH 2026-12-10) straight back (4) as well: running back the legs face away from the move, as in SP

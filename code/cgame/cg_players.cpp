@@ -2272,6 +2272,30 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
 }
 
+// 2026-12-22: a player's run. The legs turn toward the move, and in a quick turn of the view the move lags behind it: with
+// forward and right held and the view turned left it was 70 - 90 degrees off, the legs stood at the swing limit of 60 for
+// as long as he turned, and he was seen running sideways. A player's legs go no farther than RUN_LEGS_TURN off his view
+// (a walk is slow, its feet would be seen to slide: as before).
+static void CG_RunLegsYaw(const centity_t* cent, float* yaw)
+{
+	constexpr float RUN_LEGS_TURN = 30.0f;
+	const playerState_t& ps = cent->gent->client->ps;
+	if (cent->currentState.number >= MAX_CLIENTS || !ps.velocity[0] && !ps.velocity[1] || PM_WalkingAnim(ps.legsAnim))
+	{
+		CG_PlayerLegsYawFromMovement(cent, ps.velocity, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
+		return;
+	}
+	const float back = ps.pm_flags & PMF_BACKWARDS_RUN ? 180.0f : 0.0f;
+	float off = AngleDelta(vectoyaw(ps.velocity) + back, cent->lerpAngles[YAW]);
+	if (fabsf(off) <= 150.0f)
+	{
+		off = off > RUN_LEGS_TURN ? RUN_LEGS_TURN : (off < -RUN_LEGS_TURN ? -RUN_LEGS_TURN : off);
+	}
+	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off + back);
+	const vec3_t move = { cosf(move_yaw), sinf(move_yaw), 0.0f };
+	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
+}
+
 static void CG_ATSTLegsYaw(centity_t* cent, vec3_t trailing_legs_angles)
 {
 	float atst_legs_yaw = cent->lerpAngles[YAW];
@@ -3728,8 +3752,7 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps))
 					{
 						//on the ground
-						CG_PlayerLegsYawFromMovement(cent, cent->gent->client->ps.velocity, &angles[YAW],
-							cent->lerpAngles[YAW], -60, 60, qtrue);
+						CG_RunLegsYaw(cent, &angles[YAW]);
 					}
 					else if (CG_JetpackLegsLagOn(cent))
 					{
