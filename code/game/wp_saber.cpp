@@ -13414,6 +13414,11 @@ static int s_saberBodyNextPrint[MAX_GENTITIES]; // by saber entity: next g_Debug
 static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut)
 static int s_saberNoCutEnt = ENTITYNUM_NONE; // this hit's victim, when the throw sticks in it if the hit kills
 static int s_saberNoCutTime = -1;
+// 2026-12-22: the body a saber fell out of, and when: its blade takes a second to go out (cg_players.cpp) and lies in the body
+// while it does - it cut the body in two that had just been spared for as long as it was stuck. In MP it is off at once
+constexpr int SABER_BODY_BLADE_OUT = 1200;
+static int s_saberLeftEnt = ENTITYNUM_NONE;
+static int s_saberLeftTime = -1;
 
 static void WP_SaberBodyNoCutThisHit(const gentity_t* victim)
 {
@@ -13430,6 +13435,10 @@ qboolean WP_SaberBodyNoCut(const gentity_t* body)
 		return qfalse;
 	}
 	if (body->s.number == s_saberNoCutEnt && level.time == s_saberNoCutTime)
+	{
+		return qtrue;
+	}
+	if (body->s.number == s_saberLeftEnt && level.time >= s_saberLeftTime && level.time < s_saberLeftTime + SABER_BODY_BLADE_OUT)
 	{
 		return qtrue;
 	}
@@ -13787,6 +13796,11 @@ static void WP_SaberFallFromBody(gentity_t* owner, gentity_t* saber)
 		&& !(gi.pointcontents(org, saber->s.number) & MASK_SOLID))
 	{
 		G_SetOrigin(saber, org);
+	}
+	if (saber->activator)
+	{
+		s_saberLeftEnt = saber->activator->s.number;
+		s_saberLeftTime = level.time;
 	}
 	saber->activator = nullptr;
 	saber->count = saber->delay = 0;
