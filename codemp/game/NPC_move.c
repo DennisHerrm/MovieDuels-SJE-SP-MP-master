@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 #include "b_local.h"
 #include "g_nav.h"
+#include "NPC_steer.h"
 #include "anims.h"
 #include "bg_public.h"
 #include <qcommon/q_platform.h>
@@ -681,6 +682,16 @@ qboolean NPC_JumpBackingUp()
 	{
 		if (level.time < NPCS.NPCInfo->jumpBackupTime)
 		{
+			if (level.gametype == GT_SINGLE_PLAYER)
+			{
+				// missions, as SP: he walks backwards, away from the wall he stands at (he only stood and turned)
+				const int slowdown = NPCS.NPCInfo->aiFlags & NPCAI_NO_SLOWDOWN;
+
+				STEER_Activate(NPCS.NPC);
+				STEER_Flee(NPCS.NPC, NPCS.NPCInfo->jumpDest, 1.0f);
+				STEER_DeActivate(NPCS.NPC, &NPCS.ucmd);
+				NPCS.NPCInfo->aiFlags = NPCS.NPCInfo->aiFlags & ~NPCAI_NO_SLOWDOWN | slowdown; // (for this second only)
+			}
 			NPC_FacePosition(NPCS.NPCInfo->jumpDest, qtrue);
 			NPC_UpdateAngles(qfalse, qtrue);
 			return qtrue;
