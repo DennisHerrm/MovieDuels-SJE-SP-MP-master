@@ -1543,6 +1543,9 @@ typedef struct level_locals_s
 	qboolean scriptVaderBreath;
 	qboolean scriptVaderBreathDamaged;
 
+	// Missions: a script's SET_MORELIGHT_PLAYER: the players are never quite dark on this map (g_active.c ClientEndFrame)
+	qboolean scriptPlayerLight;
+
 	// Missions: the mind trick level this map's scripts gave the player (SET_FORCE_MINDTRICK_LEVEL); every player has at
 	// least this, on top of what he picked (g_ICARUScb.c G_MissionGiveMindTrick)
 	int missionMindTrick;

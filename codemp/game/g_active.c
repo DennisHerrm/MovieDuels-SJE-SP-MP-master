@@ -9010,6 +9010,17 @@ void ClientEndFrame(gentity_t* ent)
 		return;
 	}
 
+	// a script's light on the players (SET_MORELIGHT_PLAYER): every player, who comes in later or back after his death too, and
+	// also after a scene, whose end clears his eFlags (g_camera.c; the place is usually still as dark: md_egg_jedi) (2026-12-22)
+	if (level.scriptPlayerLight && !isNPC)
+	{
+		ent->client->ps.eFlags |= EF_MORELIGHT;
+	}
+	else if (!isNPC)
+	{
+		ent->client->ps.eFlags &= ~EF_MORELIGHT;
+	}
+
 	// turn off any expired powerups
 	for (int i = 0; i < MAX_POWERUPS; i++)
 	{

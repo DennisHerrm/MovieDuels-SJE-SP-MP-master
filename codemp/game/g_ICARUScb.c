@@ -7762,6 +7762,12 @@ static void Q3_SetMoreLightPlayer(const int entID, const qboolean add)
 		return;
 	}
 
+	if (ent->s.number < MAX_CLIENTS)
+	{// for all players, until a script takes it away (ClientEndFrame gives it)
+		level.scriptPlayerLight = add;
+		return;
+	}
+
 	if (add)
 	{
 		ent->client->ps.eFlags |= EF_MORELIGHT;
