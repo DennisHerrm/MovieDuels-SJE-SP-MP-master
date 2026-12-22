@@ -4734,10 +4734,22 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 			}
 		}
 
+		// (2026-12-22: the guns, classes and numbers of SP - MP's were JKA's old ones, up to twice as much, for four guns)
 		if (self->s.weapon == WP_BLASTER ||
 			self->s.weapon == WP_REPEATER ||
 			self->s.weapon == WP_THERMAL ||
-			self->s.weapon == WP_BOWCASTER)
+			self->s.weapon == WP_BRYAR_PISTOL ||
+			self->s.weapon == WP_CLONEPISTOL && self->client && self->client->ps.eFlags & EF3_DUAL_WEAPONS ||
+			self->s.weapon == WP_DROIDEKA ||
+			self->s.weapon == WP_BOWCASTER ||
+			self->s.weapon == WP_BATTLEDROID ||
+			self->s.weapon == WP_CLONECARBINE ||
+			self->s.weapon == WP_REBELBLASTER ||
+			self->s.weapon == WP_CLONERIFLE ||
+			self->s.weapon == WP_CLONECOMMANDO ||
+			self->s.weapon == WP_Z6_ROTARY_CANNON ||
+			self->s.weapon == WP_REBELRIFLE ||
+			self->s.weapon == WP_BOBA)
 		{
 			// When first get mad, aim is bad
 			if (self->client && self->NPC)
@@ -4749,36 +4761,18 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 				}
 				else
 				{
-					int minErr = 3;
-					int maxErr = 12;
+					int minErr = 2;
+					int maxErr = 6;
 
 					if (self->client->NPC_class == CLASS_IMPWORKER)
 					{
-						minErr = 15;
-						maxErr = 30;
-					}
-					else if (self->client->NPC_class == CLASS_STORMTROOPER && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
-					{
 						minErr = 5;
-						maxErr = 15;
+						maxErr = 10;
 					}
-					else if (self->client->NPC_class == CLASS_CLONETROOPER && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
+					else if (self->client->NPC_class == CLASS_STORMTROOPER && self->NPC->rank <= RANK_CREWMAN)
 					{
-						minErr = 5;
-						maxErr = 15;
-					}
-					else if (self->client->NPC_class == CLASS_STORMCOMMANDO && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
-					{
-						minErr = 5;
-						maxErr = 15;
-					}
-					else if (self->client->NPC_class == CLASS_SBD && self->NPC && self->NPC->rank <= RANK_CREWMAN)
-					{
-						minErr = 5;
-						maxErr = 15;
+						minErr = 3;
+						maxErr = 9;
 					}
 
 					G_AimSet(self, Q_irand(self->NPC->stats.aim - maxErr * (3 - G_DynSkill(g_npcspskill.integer)),

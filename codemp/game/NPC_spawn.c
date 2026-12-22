@@ -1570,11 +1570,11 @@ void NPC_Begin(gentity_t* ent)
 		default:;
 		}
 	}
-	else if (ent->client->NPC_class == CLASS_STORMTROOPER
+	else if (ent->client->NPC_class == CLASS_STORMTROOPER // (2026-12-22: the classes of SP's list, in both lists)
+		|| ent->client->NPC_class == CLASS_GUARD
 		|| ent->client->NPC_class == CLASS_CLONETROOPER
-		|| ent->client->NPC_class == CLASS_STORMCOMMANDO
 		|| ent->client->NPC_class == CLASS_SBD
-		|| ent->client->NPC_class == CLASS_DROIDEKA
+		|| ent->client->NPC_class == CLASS_BATTLEDROID
 		|| ent->client->NPC_class == CLASS_SWAMPTROOPER
 		|| ent->client->NPC_class == CLASS_IMPWORKER
 		|| !Q_stricmp("rodian2", ent->NPC_type))
@@ -1606,7 +1606,9 @@ void NPC_Begin(gentity_t* ent)
 		}
 	}
 	else if (ent->client->NPC_class == CLASS_REBORN
-		|| ent->client->NPC_class == CLASS_SHADOWTROOPER)
+		|| ent->client->NPC_class == CLASS_BOC
+		|| ent->client->NPC_class == CLASS_SHADOWTROOPER
+		|| ent->client->NPC_class == CLASS_GALEN)
 	{
 		switch (g_npcspskill.integer)
 		{
