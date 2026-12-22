@@ -303,30 +303,30 @@ static void G2_BoltToGhoul2Model(const centity_t* cent, refEntity_t* ent)
 	int entNum = cent->currentState.boltInfo >> ENTITY_SHIFT;
 	entNum &= ENTITY_AND;
 
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 
 	// go away and get me the bolt position for this frame please
-	gi.G2API_GetBoltMatrix(cent->gent->ghoul2, model_num, bolt_num, &bolt_matrix,
+	gi.G2API_GetBoltMatrix(cent->gent->ghoul2, model_num, bolt_num, &boltMatrix,
 		cg_entities[entNum].currentState.angles,
 		cg_entities[entNum].currentState.origin, cg.time, cgs.model_draw,
 		cent->currentState.modelScale);
 
 	// set up the axis and origin we need for the actual effect spawning
-	ent->origin[0] = bolt_matrix.matrix[0][3];
-	ent->origin[1] = bolt_matrix.matrix[1][3];
-	ent->origin[2] = bolt_matrix.matrix[2][3];
+	ent->origin[0] = boltMatrix.matrix[0][3];
+	ent->origin[1] = boltMatrix.matrix[1][3];
+	ent->origin[2] = boltMatrix.matrix[2][3];
 
-	ent->axis[0][0] = bolt_matrix.matrix[0][0];
-	ent->axis[0][1] = bolt_matrix.matrix[1][0];
-	ent->axis[0][2] = bolt_matrix.matrix[2][0];
+	ent->axis[0][0] = boltMatrix.matrix[0][0];
+	ent->axis[0][1] = boltMatrix.matrix[1][0];
+	ent->axis[0][2] = boltMatrix.matrix[2][0];
 
-	ent->axis[1][0] = bolt_matrix.matrix[0][1];
-	ent->axis[1][1] = bolt_matrix.matrix[1][1];
-	ent->axis[1][2] = bolt_matrix.matrix[2][1];
+	ent->axis[1][0] = boltMatrix.matrix[0][1];
+	ent->axis[1][1] = boltMatrix.matrix[1][1];
+	ent->axis[1][2] = boltMatrix.matrix[2][1];
 
-	ent->axis[2][0] = bolt_matrix.matrix[0][2];
-	ent->axis[2][1] = bolt_matrix.matrix[1][2];
-	ent->axis[2][2] = bolt_matrix.matrix[2][2];
+	ent->axis[2][0] = boltMatrix.matrix[0][2];
+	ent->axis[2][1] = boltMatrix.matrix[1][2];
+	ent->axis[2][2] = boltMatrix.matrix[2][2];
 }
 
 void ScaleModelAxis(refEntity_t* ent)
@@ -639,7 +639,7 @@ static void CG_General(centity_t* cent)
 
 			// get alternating muzzle end bolts
 			int bolt = cent->gent->handRBolt;
-			mdxaBone_t bolt_matrix = {};
+			mdxaBone_t boltMatrix = {};
 
 			if (!cc->gent->fxID || bolt == -1)
 			{
@@ -651,20 +651,20 @@ static void CG_General(centity_t* cent)
 				bolt = 0;
 			}
 			gi.G2API_GetBoltMatrix(cent->gent->ghoul2, 0, bolt,
-				&bolt_matrix, cent->lerpAngles, cent->lerpOrigin, cg.time,
+				&boltMatrix, cent->lerpAngles, cent->lerpOrigin, cg.time,
 				cgs.model_draw, cent->currentState.modelScale);
 
 			// store the muzzle point and direction so that we can fire in the right direction
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, cc->gent->client->renderInfo.muzzlePoint);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, cc->gent->client->renderInfo.muzzlePoint);
 			if (cent->gent->bounceCount)
 			{
 				//EWeb - *sigh* the muzzle tag on this is not aligned like th eone on the emplaced gun... consistency anyone...?
-				gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_X, cc->gent->client->renderInfo.muzzleDir);
+				gi.G2API_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_X, cc->gent->client->renderInfo.muzzleDir);
 			}
 			else
 			{
 				//Emplaced gun
-				gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Y, cc->gent->client->renderInfo.muzzleDir);
+				gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Y, cc->gent->client->renderInfo.muzzleDir);
 			}
 			cc->gent->client->renderInfo.mPCalcTime = cg.time;
 

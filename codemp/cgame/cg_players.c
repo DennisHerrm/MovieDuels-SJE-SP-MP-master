@@ -3982,6 +3982,109 @@ void CG_JetpackLean(const entityState_t* es, const int time, const vec3_t viewAn
 	legsAngles[ROLL] = cg_jetLean[num][1];
 }
 
+// (2026-12-22) What was set last on the legs [0] and the upper body [1] of each: taking a ragdoll off
+// (G2API_SetRagDoll NULL) clears all of the model's bone anims, and an anim is only set when it changes - the body stood
+// in the skeleton's own pose, the T pose, until the next one. One killed by a knockback: his ragdoll began in the snapshot
+// he died in, the next one said that the server's physics takes him when his death anim is over (JRP_MARK_WAIT), the
+// ragdoll was taken off again and the death anim, which the ragdoll's bones had not taken, never played.
+typedef struct
+{
+	const void* g2; // the model it was set on
+	int first, last, flags;
+	int time; // cg.time it was set at ...
+	float begin; // ... on this frame
+	float speed;
+} cgBoneAnimSet_t;
+
+static cgBoneAnimSet_t cg_boneAnimSet[MAX_GENTITIES][2];
+
+static void CG_NoteBoneAnim(const centity_t* cent, const int part, const int first, const int last, const int flags,
+	const float speed, const float begin)
+{
+	const int n = cent->currentState.number;
+	if (n < 0 || n >= MAX_GENTITIES)
+	{
+		return;
+	}
+	cgBoneAnimSet_t* s = &cg_boneAnimSet[n][part];
+	s->g2 = cent->ghoul2;
+	s->first = first;
+	s->last = last;
+	s->flags = flags & ~(BONE_ANIM_BLEND | BONE_ANIM_BLEND_RUNNING);
+	s->time = cg.time;
+	s->begin = begin >= 0.0f ? begin : (float)first;
+	s->speed = speed;
+}
+
+// a bone without an anim plays what was set last again, from where it would be now. 'was': the frame it stood at with the
+// ragdoll (-1: not known), if nothing is known of the anim
+static void CG_BoneAnimAgain(centity_t* cent, const char* bone, const int part, const int was)
+{
+	const int n = cent->currentState.number;
+	float frame = 0.0f, speed = 0.0f;
+	int first = 0, last = 0, flags = 0;
+	if (trap->G2API_GetBoneAnim(cent->ghoul2, bone, cg.time, &frame, &first, &last, &flags, &speed, cgs.game_models, 0))
+	{
+		return; // (it has one)
+	}
+	const cgBoneAnimSet_t* s = n >= 0 && n < MAX_GENTITIES ? &cg_boneAnimSet[n][part] : NULL;
+	if (!s || s->g2 != cent->ghoul2 || s->first == s->last)
+	{
+		if (was >= 0)
+		{
+			trap->G2API_SetBoneAnim(cent->ghoul2, 0, bone, was, was + 1, BONE_ANIM_OVERRIDE_FREEZE, 1.0f, cg.time, (float)was, 0);
+		}
+		return;
+	}
+	frame = -1.0f; // (one that plays backwards: from its start)
+	if (s->last > s->first && s->speed > 0.0f)
+	{
+		const float length = (float)(s->last - s->first);
+		frame = s->begin - (float)s->first + (float)(cg.time - s->time) / 50.0f * s->speed;
+		if (frame < 0.0f)
+		{
+			frame = 0.0f;
+		}
+		if (s->flags & BONE_ANIM_OVERRIDE_LOOP)
+		{
+			frame = fmodf(frame, length);
+		}
+		else if (frame > length - 1.0f)
+		{
+			frame = length - 1.0f;
+		}
+		frame += (float)s->first;
+	}
+	trap->G2API_SetBoneAnim(cent->ghoul2, 0, bone, s->first, s->last, s->flags, s->speed, cg.time, frame, 0);
+}
+
+// takes the client's own ragdoll off a player or NPC: his animation goes on
+void CG_RagDollStop(centity_t* cent)
+{
+	float frame = 0.0f, speed = 0.0f;
+	int first = 0, last = 0, flags = 0, was = -1;
+	if (!cent->ghoul2)
+	{
+		return;
+	}
+	if (trap->G2API_GetBoneAnim(cent->ghoul2, "model_root", cg.time, &frame, &first, &last, &flags, &speed, cgs.game_models, 0)
+		&& frame >= 0.0f)
+	{
+		was = (int)frame;
+	}
+	trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+	if (!BG_AnimSetIsHumanoidLike(cent->localAnimIndex))
+	{
+		return;
+	}
+	CG_BoneAnimAgain(cent, "model_root", 0, was);
+	if (!cent->noLumbar)
+	{
+		CG_BoneAnimAgain(cent, "lower_lumbar", 1, was);
+	}
+	CG_BoneAnimAgain(cent, "Motion", cent->noLumbar ? 0 : 1, was);
+}
+
 static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFrame_t* lf, const int new_animation,
 	const float anim_speed_mult, const qboolean torso_only, const qboolean flip_state)
 {
@@ -4346,6 +4449,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "lower_lumbar", first_frame, last_frame, flags, animSpeed,
 				cg.time,
 				begin_frame, blendTime);
+			CG_NoteBoneAnim(cent, 1, first_frame, last_frame, flags, animSpeed, begin_frame);
 			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
 			{
 				cg_torsoBlendEnd[blend_ent] = cg.time + blendTime;
@@ -4399,6 +4503,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			}
 			trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first_frame, last_frame, flags, animSpeed, cg.time,
 				begin_frame, blendTime);
+			CG_NoteBoneAnim(cent, 0, first_frame, last_frame, flags, animSpeed, begin_frame);
 			if (!resume_frame && flags & BONE_ANIM_BLEND && blend_ent >= 0 && blend_ent < MAX_GENTITIES)
 			{
 				cg_legsBlendEnd[blend_ent] = cg.time + blendTime;
@@ -5301,7 +5406,7 @@ static ragSwing_t* CG_RagSwingOf(const centity_t* cent, const qboolean make)
 
 static qboolean CG_RagSwingBolt(const centity_t* cent, const char* bone, const vec3_t ragAngles, const vec3_t origin, vec3_t out)
 {
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, bone);
 	if (bolt < 0)
 	{
@@ -5309,8 +5414,8 @@ static qboolean CG_RagSwingBolt(const centity_t* cent, const char* bone, const v
 	}
 	vec3_t scale;
 	VectorCopy(cent->modelScale, scale); // cent is const here, the trap takes a non-const scale (C4090)
-	trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &bolt_matrix, ragAngles, origin, cg.time, cgs.game_models, scale);
-	BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, out);
+	trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &boltMatrix, ragAngles, origin, cg.time, cgs.game_models, scale);
+	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, out);
 	return qtrue;
 }
 
@@ -6108,7 +6213,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 			if (cent->isRagging)
 			{
 				cent->isRagging = qfalse;
-				trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+				CG_RagDollStop(cent); // (his animation goes on)
 			}
 			return qfalse;
 		}
@@ -6149,7 +6254,7 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 		if (cent->isRagging)
 		{
 			cent->isRagging = qfalse;
-			trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+			CG_RagDollStop(cent); // (his animation goes on)
 		}
 		return qfalse;
 	}
@@ -7462,7 +7567,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 	{
 		CG_JoltRagUndraw(cent); // (a body the server's physics moved)
 		cent->isRagging = qfalse;
-		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+		CG_RagDollStop(cent); // (his animation goes on)
 		CG_RagFallEnded(cent); // (one knocked down gets up)
 	}
 
@@ -25291,8 +25396,8 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		const int bolt[2] = { trap->G2API_AddBolt(cent->ghoul2, 0, "*l_leg_foot"), trap->G2API_AddBolt(cent->ghoul2, 0, "*r_leg_foot") };
 		for (int leg = 0; leg < 2; leg++)
 		{
-			mdxaBone_t bolt_matrix;
-			if (bolt[leg] < 0 || !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt[leg], &bolt_matrix, root_angles, cent->lerpOrigin,
+			mdxaBone_t boltMatrix;
+			if (bolt[leg] < 0 || !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt[leg], &boltMatrix, root_angles, cent->lerpOrigin,
 				cg.time, cgs.game_models, cent->modelScale))
 			{
 				// (2026-12-04) the feet cannot be read / are far from the body (a jump, a dash: the feet the IK held on
@@ -25305,7 +25410,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 				st->weight = 0.0f;
 				return; // no foot tags
 			}
-			BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, foot[leg]);
+			BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, foot[leg]);
 			for (int i = 0; i < 3; i++)
 			{
 				if (Q_isnan(foot[leg][i]))
@@ -25799,7 +25904,7 @@ its body is not drawn).
 */
 static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 {
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	vec3_t mouth = { 0 };
 
 	if (!ci || ci->breathPuffTime > cg.time || !cent->ghoul2
@@ -25820,12 +25925,12 @@ static void CG_MapBreathPuffs(centity_t* cent, clientInfo_t* ci)
 
 	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "*head_front");
 	if (bolt == -1
-		|| !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &bolt_matrix, cent->turAngles, cent->lerpOrigin, cg.time,
+		|| !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &boltMatrix, cent->turAngles, cent->lerpOrigin, cg.time,
 			cgs.game_models, cent->modelScale))
 	{
 		return;
 	}
-	BG_GiveMeVectorFromMatrix(&bolt_matrix, ORIGIN, mouth);
+	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, mouth);
 
 	const int contents = CG_PointContents(mouth, -1);
 	if (contents & (CONTENTS_SLIME | CONTENTS_LAVA))
@@ -26543,7 +26648,7 @@ void CG_Player(centity_t* cent)
 		//make sure we don't ragdoll ever while alive unless directly told to with eFlags
 		CG_JoltRagUndraw(cent); // (a body the server's physics moved)
 		cent->isRagging = qfalse;
-		trap->G2API_SetRagDoll(cent->ghoul2, NULL); //calling with null parms resets to no ragdoll.
+		CG_RagDollStop(cent); // (his animation goes on)
 		CG_RagFallEnded(cent); // (one knocked down gets up)
 	}
 

@@ -39,12 +39,12 @@ extern void WP_FireVehicleWeapon(gentity_t* ent, vec3_t start, vec3_t dir, const
 static void VEH_TurretCalcMuzzle(gentity_t* parent, const int muzzle_num)
 {
 	Vehicle_t* p_veh = parent->m_pVehicle;
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 
-	gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, p_veh->m_iMuzzleTag[muzzle_num], &bolt_matrix,
+	gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, p_veh->m_iMuzzleTag[muzzle_num], &boltMatrix,
 		p_veh->m_vOrientation, parent->currentOrigin, cg.time ? cg.time : level.time, nullptr, parent->s.modelScale);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, p_veh->m_Muzzles[muzzle_num].m_vMuzzlePos);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_Y, p_veh->m_Muzzles[muzzle_num].m_vMuzzleDir);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, p_veh->m_Muzzles[muzzle_num].m_vMuzzlePos);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_Y, p_veh->m_Muzzles[muzzle_num].m_vMuzzleDir);
 }
 
 // Turn a bone of the ship's model (same axes as MP's NPC_SetBoneAngles). The cgame draws the same ghoul2 model.

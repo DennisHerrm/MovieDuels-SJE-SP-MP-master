@@ -6680,7 +6680,7 @@ static void G_HeldByMonster(gentity_t* ent, usercmd_t** ucmd)
 		ent->waypoint = monster->waypoint;
 
 		//update the actual origin of the victim
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		// Getting the bolt here
 		int bolt_index = monster->gutBolt; //default to being held in his mouth
@@ -6692,10 +6692,10 @@ static void G_HeldByMonster(gentity_t* ent, usercmd_t** ucmd)
 		vec3_t mon_angles = { 0 };
 		mon_angles[YAW] = monster->currentAngles[YAW]; //only use YAW when passing angles to G2
 		gi.G2API_GetBoltMatrix(monster->ghoul2, monster->playerModel, bolt_index,
-			&bolt_matrix, mon_angles, monster->currentOrigin, cg.time ? cg.time : level.time,
+			&boltMatrix, mon_angles, monster->currentOrigin, cg.time ? cg.time : level.time,
 			nullptr, monster->s.modelScale);
 		// Storing ent position, bolt position, and bolt axis
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, ent->client->ps.origin);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, ent->client->ps.origin);
 		gi.linkentity(ent);
 		//lock view angles
 		PM_AdjustAnglesForHeldByMonster(ent, monster, *ucmd);

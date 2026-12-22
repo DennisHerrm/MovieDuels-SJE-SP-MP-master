@@ -581,9 +581,9 @@ static int SV_G2API_GetSurfaceRenderStatus(CGhoul2Info* ghlInfo, const char* sur
 	return re.G2API_GetSurfaceRenderStatus(ghlInfo, surfaceName);
 }
 
-static void SV_G2API_GiveMeVectorFromMatrix(mdxaBone_t& bolt_matrix, const Eorientations flags, vec3_t& vec)
+static void SV_G2API_GiveMeVectorFromMatrix(mdxaBone_t& boltMatrix, const Eorientations flags, vec3_t& vec)
 {
-	re.G2API_GiveMeVectorFromMatrix(bolt_matrix, flags, vec);
+	re.G2API_GiveMeVectorFromMatrix(boltMatrix, flags, vec);
 }
 
 static qboolean SV_G2API_HaveWeGhoul2Models(const CGhoul2Info_v& ghoul2)

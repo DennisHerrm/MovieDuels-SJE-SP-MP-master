@@ -1071,13 +1071,13 @@ static void Boba_VibrobladePunch(gentity_t* self)
 		return;
 	}
 
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	vec3_t muzzle_point = { 0 };
 	vec3_t muzzle_dir = { 0 };
-	SHR_GetBoltMatrix(self, self->handRBolt, bolt_matrix, self->SHR_currentAngles, self->SHR_currentOrigin);
+	SHR_GetBoltMatrix(self, self->handRBolt, boltMatrix, self->SHR_currentAngles, self->SHR_currentOrigin);
 	// work the matrix axis stuff into the original axis and origins used.
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle_point);
-	SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, muzzle_dir);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle_point);
+	SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, muzzle_dir);
 
 	VectorCopy(muzzle_point, self->client->renderInfo.muzzlePoint);
 	VectorCopy(muzzle_dir, self->client->renderInfo.muzzleDir);
@@ -1212,13 +1212,13 @@ void Boba_FireWristMissile(gentity_t* self, const int whichMissile)
 
 	if (effect)
 	{
-		mdxaBone_t bolt_matrix = { 0 };
+		mdxaBone_t boltMatrix = { 0 };
 		vec3_t muzzle_point = { 0 };
 		vec3_t muzzle_dir = { 0 };
-		SHR_GetBoltMatrix(self, missileStates[whichMissile].leftBolt ? self->genericBolt3 : self->handRBolt, bolt_matrix, self->SHR_currentAngles, self->SHR_currentOrigin);
+		SHR_GetBoltMatrix(self, missileStates[whichMissile].leftBolt ? self->genericBolt3 : self->handRBolt, boltMatrix, self->SHR_currentAngles, self->SHR_currentOrigin);
 		// work the matrix axis stuff into the original axis and origins used.
-		SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle_point);
-		SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, muzzle_dir);
+		SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle_point);
+		SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, muzzle_dir);
 
 		VectorCopy(muzzle_point, self->client->renderInfo.muzzlePoint);
 		VectorCopy(muzzle_dir, self->client->renderInfo.muzzleDir);

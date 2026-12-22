@@ -668,13 +668,13 @@ static void CGCam_FollowUpdate()
 					client_camera.cameraGroupTag);
 				if (new_bolt != -1)
 				{
-					mdxaBone_t bolt_matrix = {};
+					mdxaBone_t boltMatrix = {};
 					const vec3_t from_angles = { 0, from->client->ps.legsYaw, 0 };
 
-					gi.G2API_GetBoltMatrix(from_cent->gent->ghoul2, from->playerModel, new_bolt, &bolt_matrix, from_angles,
+					gi.G2API_GetBoltMatrix(from_cent->gent->ghoul2, from->playerModel, new_bolt, &boltMatrix, from_angles,
 						from_cent->lerpOrigin, cg.time, cgs.model_draw,
 						from_cent->currentState.modelScale);
-					gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, focus[num_subjects]);
+					gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, focus[num_subjects]);
 
 					focused = qtrue;
 				}

@@ -289,7 +289,7 @@ static void G_WalkerHeadPitch(const Vehicle_t* p_veh, gentity_t* parent)
 void G_AttachToVehicle(gentity_t* pEnt, usercmd_t** ucmd)
 {
 	gentity_t* vehEnt = nullptr;
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 	gentity_t* ent = nullptr;
 	vec3_t model_angles = {};
 
@@ -305,10 +305,10 @@ void G_AttachToVehicle(gentity_t* pEnt, usercmd_t** ucmd)
 		return;
 	// Get the driver tag.
 	G_VehicleModelAngles(vehEnt->m_pVehicle, model_angles);
-	gi.G2API_GetBoltMatrix(vehEnt->ghoul2, vehEnt->playerModel, vehEnt->crotchBolt, &bolt_matrix,
+	gi.G2API_GetBoltMatrix(vehEnt->ghoul2, vehEnt->playerModel, vehEnt->crotchBolt, &boltMatrix,
 		model_angles, vehEnt->currentOrigin,
 		cg.time ? cg.time : level.time, nullptr, vehEnt->s.modelScale);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, ent->client->ps.origin);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, ent->client->ps.origin);
 	gi.linkentity(ent);
 }
 
@@ -2414,15 +2414,15 @@ static void AttachRiders(Vehicle_t* p_veh)
 	{
 		gentity_t* const parent = p_veh->m_pParentEntity;
 		gentity_t* const pilot = p_veh->m_pPilot;
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		pilot->waypoint = parent->waypoint; // take the veh's waypoint as your own
 
 		// Get the driver tag.
-		gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, parent->crotchBolt, &bolt_matrix,
+		gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, parent->crotchBolt, &boltMatrix,
 			model_angles, parent->currentOrigin,
 			cg.time ? cg.time : level.time, nullptr, parent->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, pilot->client->ps.origin);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, pilot->client->ps.origin);
 		G_SetOrigin(pilot, pilot->client->ps.origin);
 		gi.linkentity(pilot);
 	}
@@ -2431,15 +2431,15 @@ static void AttachRiders(Vehicle_t* p_veh)
 	{
 		gentity_t* const parent = p_veh->m_pParentEntity;
 		gentity_t* const pilot = p_veh->m_pOldPilot;
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		pilot->waypoint = parent->waypoint; // take the veh's waypoint as your own
 
 		// Get the driver tag.
-		gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, parent->crotchBolt, &bolt_matrix,
+		gi.G2API_GetBoltMatrix(parent->ghoul2, parent->playerModel, parent->crotchBolt, &boltMatrix,
 			model_angles, parent->currentOrigin,
 			cg.time ? cg.time : level.time, nullptr, parent->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, pilot->client->ps.origin);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, pilot->client->ps.origin);
 		G_SetOrigin(pilot, pilot->client->ps.origin);
 		gi.linkentity(pilot);
 	}

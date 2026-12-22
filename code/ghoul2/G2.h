@@ -190,7 +190,7 @@ int G2API_GetGhoul2ModelFlags(CGhoul2Info* ghlInfo);
 
 qboolean G2API_GetAnimFileName(CGhoul2Info* ghlInfo, char** filename);
 void G2API_CollisionDetect(CCollisionRecord* collRecMap, CGhoul2Info_v& ghoul2, const vec3_t angles, const vec3_t position, int aframe_number, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, CMiniHeap* G2VertSpace, EG2_Collision eG2TraceType, int useLod, float fRadius);
-void G2API_GiveMeVectorFromMatrix(mdxaBone_t& bolt_matrix, const Eorientations flags, vec3_t& vec);
+void G2API_GiveMeVectorFromMatrix(mdxaBone_t& boltMatrix, const Eorientations flags, vec3_t& vec);
 void G2API_CopyGhoul2Instance(const CGhoul2Info_v& ghoul2_from, CGhoul2Info_v& ghoul2_to, int modelIndex = -1);
 void G2API_CleanGhoul2Models(CGhoul2Info_v& ghoul2);
 int G2API_GetParentSurface(CGhoul2Info* ghlInfo, const int index);

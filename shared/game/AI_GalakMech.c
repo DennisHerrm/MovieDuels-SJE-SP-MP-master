@@ -151,16 +151,16 @@ static void GM_CreateExplosion(gentity_t* self, const int bolt_id, const qboolea
 {
 	if (bolt_id >= 0)
 	{
-		mdxaBone_t bolt_matrix = { 0 };
+		mdxaBone_t boltMatrix = { 0 };
 		vec3_t org = { 0 }, dir = { 0 };
 
 		gi.G2API_GetBoltMatrix(self->ghoul2, self->playerModel,
 			bolt_id,
-			&bolt_matrix, self->SHR_currentAngles, self->SHR_currentOrigin, level.time,
+			&boltMatrix, self->SHR_currentAngles, self->SHR_currentOrigin, level.time,
 			NULL, self->s.modelScale);
 
-		SHR_GiveMeVector(bolt_matrix, ORIGIN, org);
-		SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, dir);
+		SHR_GiveMeVector(boltMatrix, ORIGIN, org);
+		SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, dir);
 
 		if (do_small)
 		{

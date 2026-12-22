@@ -5620,7 +5620,9 @@ void NPC_Think(gentity_t* self)
 	if (self->health <= 0)
 	{
 		DeadThink();
-		if (NPCS.NPCInfo->nextBStateThink <= level.time)
+		// (2026-12-22) one who fell to his death has nextBStateThink at Q3_INFINITE (PM_FallToDeath): his scripts stopped for
+		// good, and a cutscene that waited in them never ended
+		if (NPCS.NPCInfo->nextBStateThink <= level.time || NPCS.NPCInfo->aiFlags & NPCAI_DIE_ON_IMPACT)
 		{
 			trap->ICARUS_MaintainTaskManager(self->s.number);
 		}

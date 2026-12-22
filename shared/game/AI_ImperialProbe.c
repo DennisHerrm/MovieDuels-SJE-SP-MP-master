@@ -253,12 +253,12 @@ static void ImperialProbe_FireBlaster(void)
 {
 	vec3_t muzzle1 = { 0 };
 	static vec3_t forward, vright, up;
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 
 	//FIXME: use {0, NPCS.NPC->client->ps.legsYaw, 0}
-	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt1, "*flash"), bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt1, "*flash"), boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle1);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle1);
 
 	SHR_PlayEffectUp("bryar/muzzle_flash", muzzle1);
 

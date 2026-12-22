@@ -3089,7 +3089,7 @@ static void UI_SaberDrawBlade(itemDef_t* item, const char* saber_name, const int
 	const float blade_radius = UI_SaberBladeRadiusForSaber(saber_name, bladeNum);
 	vec3_t blade_origin = { 0 };
 	vec3_t axis[3] = {};
-	mdxaBone_t bolt_matrix;
+	mdxaBone_t boltMatrix;
 	qboolean tag_hack = qfalse;
 
 	const char* tag_name = va("*blade%d", bladeNum + 1);
@@ -3107,15 +3107,15 @@ static void UI_SaberDrawBlade(itemDef_t* item, const char* saber_name, const int
 		}
 	}
 
-	DC->g2_GetBoltMatrix(item->ghoul2, saber_model, bolt, &bolt_matrix, angles, origin, uiInfo.uiDC.realTime, nullptr,
+	DC->g2_GetBoltMatrix(item->ghoul2, saber_model, bolt, &boltMatrix, angles, origin, uiInfo.uiDC.realTime, nullptr,
 		vec3_origin); //NULL was cgs.model_draw
 
 	// work the matrix axis stuff into the original axis and origins used.
-	DC->g2_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, blade_origin);
-	DC->g2_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_X, axis[0]);
+	DC->g2_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, blade_origin);
+	DC->g2_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_X, axis[0]);
 	//front (was NEGATIVE_Y, but the md3->glm exporter screws up this tag somethin' awful)
-	DC->g2_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_Y, axis[1]); //right
-	DC->g2_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Z, axis[2]); //up
+	DC->g2_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_Y, axis[1]); //right
+	DC->g2_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Z, axis[2]); //up
 
 	const float scale = DC->xscale;
 

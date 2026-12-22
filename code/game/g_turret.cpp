@@ -369,7 +369,7 @@ void turret_head_think(gentity_t* self)
 		self->pushDebounceTime = level.time + self->wait;
 
 		vec3_t fwd = {}, org = {};
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		// Getting the flash bolt here
 		gi.G2API_GetBoltMatrix(self->ghoul2,
@@ -379,7 +379,7 @@ void turret_head_think(gentity_t* self)
 				? gi.G2API_AddBolt(&self->ghoul2[0], "*muzzle2")
 				: gi.G2API_AddBolt(&self->ghoul2[0], "*muzzle1"))
 			: gi.G2API_AddBolt(&self->ghoul2[0], "*flash03"),
-			&bolt_matrix,
+			&boltMatrix,
 			self->currentAngles,
 			self->currentOrigin,
 			level.time,
@@ -390,15 +390,15 @@ void turret_head_think(gentity_t* self)
 			self->alt_fire = static_cast<qboolean>(!self->alt_fire);
 		}
 
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org);
 
 		if (self->spawnflags & SPF_TURRETG2_TURBO)
 		{
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_Y, fwd);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_Y, fwd);
 		}
 		else
 		{
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Y, fwd);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Y, fwd);
 		}
 
 		VectorMA(org, START_DIS, fwd, org);
@@ -462,7 +462,7 @@ static void turret_aim(gentity_t* self)
 			}
 			VectorMA(org, dist / self->mass, velocity, org);
 		}
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		// Getting the "eye" here
 		gi.G2API_GetBoltMatrix(self->ghoul2,
@@ -472,14 +472,14 @@ static void turret_aim(gentity_t* self)
 				? gi.G2API_AddBolt(&self->ghoul2[0], "*muzzle2")
 				: gi.G2API_AddBolt(&self->ghoul2[0], "*muzzle1"))
 			: gi.G2API_AddBolt(&self->ghoul2[0], "*flash03"),
-			&bolt_matrix,
+			&boltMatrix,
 			self->currentAngles,
 			self->s.origin,
 			level.time,
 			nullptr,
 			self->modelScale);
 
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org2);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org2);
 
 		VectorSubtract(org, org2, enemy_dir);
 		vectoangles(enemy_dir, desired_angles);
@@ -1820,16 +1820,16 @@ static void pas_fire(gentity_t* ent)
 //----------------------------------------------------------------
 {
 	vec3_t fwd = {}, org = {};
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 
 	// Getting the flash bolt here
 	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel,
 		ent->torsoBolt,
-		&bolt_matrix, ent->currentAngles, ent->s.origin, cg.time ? cg.time : level.time,
+		&boltMatrix, ent->currentAngles, ent->s.origin, cg.time ? cg.time : level.time,
 		nullptr, ent->s.modelScale);
 
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Y, fwd);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Y, fwd);
 	// the shot goes where the barrel points: its pitch (ent->random) and world yaw (ent->speed), which pas_think turns
 	// onto the target. The muzzle tag's own axis lies ~23 degrees below the barrel on the JKO / JK2 sentry model
 	// (measured: barrel pitch -5.8, shot pitch +17.5), so every shot went into the floor in front of it.
@@ -1885,15 +1885,15 @@ static qboolean pas_find_enemies(gentity_t* self)
 		}
 	}
 
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 
 	// Getting the "eye" here
 	gi.G2API_GetBoltMatrix(self->ghoul2, self->playerModel,
 		self->torsoBolt,
-		&bolt_matrix, self->currentAngles, self->s.origin, cg.time ? cg.time : level.time,
+		&boltMatrix, self->currentAngles, self->s.origin, cg.time ? cg.time : level.time,
 		nullptr, self->s.modelScale);
 
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org2);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org2);
 
 	const int count = G_RadiusList(org2, self->radius, self, qtrue, entity_list);
 
@@ -1983,16 +1983,16 @@ static void pas_adjust_enemy(gentity_t* ent)
 	else // if ( Q_flrand(0.0f, 1.0f) > 0.5f )
 	{
 		// do a trace every now and then.
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 		vec3_t org = {}, org2 = {};
 
 		// Getting the "eye" here
 		gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel,
 			ent->torsoBolt,
-			&bolt_matrix, ent->currentAngles, ent->s.origin, cg.time ? cg.time : level.time,
+			&boltMatrix, ent->currentAngles, ent->s.origin, cg.time ? cg.time : level.time,
 			nullptr, ent->s.modelScale);
 
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org2);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org2);
 
 		if (ent->enemy->client)
 		{
@@ -2389,16 +2389,16 @@ void ion_cannon_think(gentity_t* self)
 	if (self->fxID)
 	{
 		vec3_t fwd = {}, org = {};
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 
 		// Getting the flash bolt here
 		gi.G2API_GetBoltMatrix(self->ghoul2, self->playerModel,
 			self->torsoBolt,
-			&bolt_matrix, self->s.angles, self->s.origin, cg.time ? cg.time : level.time,
+			&boltMatrix, self->s.angles, self->s.origin, cg.time ? cg.time : level.time,
 			nullptr, self->s.modelScale);
 
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Y, fwd);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Y, fwd);
 
 		G_PlayEffect(self->fxID, org, fwd);
 	}

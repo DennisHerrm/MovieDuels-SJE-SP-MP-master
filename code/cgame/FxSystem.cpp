@@ -199,7 +199,7 @@ int SFxHelper::GetOriginAxisFromBolt(
 		return 0;
 	}
 
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 
 	// Base angles from lerpAngles
 	vec3_t G2Angles{};
@@ -229,7 +229,7 @@ int SFxHelper::GetOriginAxisFromBolt(
 		cent.gent->ghoul2,
 		modelNum,
 		boltNum,
-		&bolt_matrix,
+		&boltMatrix,
 		G2Angles,
 		cent.lerpOrigin,
 		cg.time,
@@ -271,7 +271,7 @@ int SFxHelper::GetOriginAxisFromBolt(
 		}
 		if (ship_bolt)
 		{
-			for (auto& row : bolt_matrix.matrix)
+			for (auto& row : boltMatrix.matrix)
 			{
 				const float temp = row[0];
 				row[0] = -row[1];
@@ -281,22 +281,22 @@ int SFxHelper::GetOriginAxisFromBolt(
 	}
 
 	// Extract origin from matrix
-	origin[0] = bolt_matrix.matrix[0][3];
-	origin[1] = bolt_matrix.matrix[1][3];
-	origin[2] = bolt_matrix.matrix[2][3];
+	origin[0] = boltMatrix.matrix[0][3];
+	origin[1] = boltMatrix.matrix[1][3];
+	origin[2] = boltMatrix.matrix[2][3];
 
 	// Extract axis (note: axis order matches original code)
-	axis[1][0] = bolt_matrix.matrix[0][0];
-	axis[1][1] = bolt_matrix.matrix[1][0];
-	axis[1][2] = bolt_matrix.matrix[2][0];
+	axis[1][0] = boltMatrix.matrix[0][0];
+	axis[1][1] = boltMatrix.matrix[1][0];
+	axis[1][2] = boltMatrix.matrix[2][0];
 
-	axis[0][0] = bolt_matrix.matrix[0][1];
-	axis[0][1] = bolt_matrix.matrix[1][1];
-	axis[0][2] = bolt_matrix.matrix[2][1];
+	axis[0][0] = boltMatrix.matrix[0][1];
+	axis[0][1] = boltMatrix.matrix[1][1];
+	axis[0][2] = boltMatrix.matrix[2][1];
 
-	axis[2][0] = bolt_matrix.matrix[0][2];
-	axis[2][1] = bolt_matrix.matrix[1][2];
-	axis[2][2] = bolt_matrix.matrix[2][2];
+	axis[2][0] = boltMatrix.matrix[0][2];
+	axis[2][1] = boltMatrix.matrix[1][2];
+	axis[2][2] = boltMatrix.matrix[2][2];
 
 	return doesBoltExist;
 }

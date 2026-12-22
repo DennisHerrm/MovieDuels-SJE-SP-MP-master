@@ -372,7 +372,7 @@ static void PM_IKUpdate(gentity_t* ent)
 		}
 
 		// Get world position of holder's bolt
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 		vec3_t bolt_org = {};
 		vec3_t t_angles = {};
 
@@ -380,10 +380,10 @@ static void PM_IKUpdate(gentity_t* ent)
 		t_angles[PITCH] = t_angles[ROLL] = 0;
 
 		gi.G2API_GetBoltMatrix(holder->ghoul2, 0, ps->heldByBolt,
-			&bolt_matrix, t_angles, holder->client->ps.origin,
+			&boltMatrix, t_angles, holder->client->ps.origin,
 			level.time, nullptr, holder->s.modelScale);
 
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, bolt_org);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, bolt_org);
 
 		// Ensure we have a bolt on our own limb
 		int grabbed_by_bolt = gi.G2API_AddBolt(&ent->ghoul2[0], first_bone);
@@ -403,9 +403,9 @@ static void PM_IKUpdate(gentity_t* ent)
 		// --------------------------------------------------------
 		vec3_t grabbed_by_org = {};
 		gi.G2API_GetBoltMatrix(ent->ghoul2, 0, grabbed_by_bolt,
-			&bolt_matrix, t_angles, ps->origin,
+			&boltMatrix, t_angles, ps->origin,
 			level.time, nullptr, ent->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, grabbed_by_org);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, grabbed_by_org);
 
 		vec3_t org2_targ = {}, org2_bolt = {};
 		VectorSubtract(bolt_org, ent->currentOrigin, org2_targ);

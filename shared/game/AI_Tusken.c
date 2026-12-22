@@ -533,7 +533,7 @@ static void Tusken_StaffTrace(void)
 		int last_hit = ENTITYNUM_NONE;
 		for (int time = curTime - 25; time <= curTime + 25 && !hit; time += 25)
 		{
-			mdxaBone_t bolt_matrix = { 0 };
+			mdxaBone_t boltMatrix = { 0 };
 			vec3_t tip = { 0 }, dir = { 0 }, base = { 0 };
 			const vec3_t angles = { 0, NPCS.NPC->SHR_currentAngles[YAW], 0 };
 			const vec3_t mins = { -2, -2, -2 }, maxs = { 2, 2, 2 };
@@ -541,10 +541,10 @@ static void Tusken_StaffTrace(void)
 
 			gi.G2API_GetBoltMatrix(NPCS.NPC->ghoul2, NPCS.NPC->weaponModel[0],
 				bolt_index,
-				&bolt_matrix, angles, NPCS.NPC->SHR_currentOrigin, time,
+				&boltMatrix, angles, NPCS.NPC->SHR_currentOrigin, time,
 				NULL, NPCS.NPC->s.modelScale);
-			SHR_GiveMeVector(bolt_matrix, ORIGIN, base);
-			SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, dir);
+			SHR_GiveMeVector(boltMatrix, ORIGIN, base);
+			SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, dir);
 			VectorMA(base, -20, dir, base);
 			VectorMA(base, 78, dir, tip);
 #ifndef FINAL_BUILD
@@ -600,7 +600,7 @@ void Tusken_StaffTracenew(gentity_t* self)
 		int last_hit = ENTITYNUM_NONE;
 		for (int time = curTime - 25; time <= curTime + 25 && !hit; time += 25)
 		{
-			mdxaBone_t bolt_matrix = { 0 };
+			mdxaBone_t boltMatrix = { 0 };
 			vec3_t tip = { 0 }, dir = { 0 }, base = { 0 };
 			const vec3_t angles = { 0, self->SHR_currentAngles[YAW], 0 };
 			const vec3_t mins = { -2, -2, -2 }, maxs = { 2, 2, 2 };
@@ -608,10 +608,10 @@ void Tusken_StaffTracenew(gentity_t* self)
 
 			gi.G2API_GetBoltMatrix(self->ghoul2, self->weaponModel[0],
 				bolt_index,
-				&bolt_matrix, angles, self->SHR_currentOrigin, time,
+				&boltMatrix, angles, self->SHR_currentOrigin, time,
 				NULL, self->s.modelScale);
-			SHR_GiveMeVector(bolt_matrix, ORIGIN, base);
-			SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, dir);
+			SHR_GiveMeVector(boltMatrix, ORIGIN, base);
+			SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, dir);
 			VectorMA(base, -20, dir, base);
 			VectorMA(base, 78, dir, tip);
 #ifndef FINAL_BUILD

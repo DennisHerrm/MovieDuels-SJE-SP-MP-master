@@ -4576,6 +4576,15 @@ static void PM_FallToDeath(gentity_t* self)
 		return;
 	}
 
+	// (2026-12-22) not while a script waits for the legs anim it just set: the fall death anim took its place, the NPC hit
+	// the ground and died before that one was over, and the script never went on (yavin_swamp's intro: Kyle's jump off the
+	// ledge, the cutscene never ended). SP counts a frame less for a held anim, so there the script is done in time.
+	if (self->client->ps.legsTimer > 0
+		&& trap->ICARUS_TaskIDPending((sharedEntity_t*)self, TID_ANIM_LOWER))
+	{
+		return;
+	}
+
 	/*if ( PM_RocketeersAvoidDangerousFalls() )
 	{
 		return;

@@ -99,13 +99,13 @@ static void NPC_Mark1_Part_Explode(gentity_t* self, const int bolt)
 {
 	if (bolt >= 0)
 	{
-		mdxaBone_t bolt_matrix = { 0 };
+		mdxaBone_t boltMatrix = { 0 };
 		vec3_t org = { 0 }, dir = { 0 };
 
-		SHR_GetBoltMatrix(self, bolt, bolt_matrix, self->SHR_currentAngles, self->SHR_currentOrigin);
+		SHR_GetBoltMatrix(self, bolt, boltMatrix, self->SHR_currentAngles, self->SHR_currentOrigin);
 
-		SHR_GiveMeVector(bolt_matrix, ORIGIN, org);
-		SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, dir);
+		SHR_GiveMeVector(boltMatrix, ORIGIN, org);
+		SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, dir);
 
 		SHR_PlayEffect("env/med_explode2", org, dir);
 		SHR_PlayEffectBolted("blaster/smoke_bolton", self, bolt, org, dir);
@@ -132,15 +132,15 @@ Mark1Dead_FireRocket
 */
 static void Mark1Dead_FireRocket(void)
 {
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	vec3_t muzzle1 = { 0 }, muzzle_dir = { 0 };
 
 	const int damage = 50;
 
-	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt5, "*flash5"), bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt5, "*flash5"), boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle1);
-	SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, muzzle_dir);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle1);
+	SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, muzzle_dir);
 
 	SHR_PlayEffect("bryar/muzzle_flash", muzzle1, muzzle_dir);
 
@@ -174,14 +174,14 @@ Mark1Dead_FireBlaster
 static void Mark1Dead_FireBlaster(void)
 {
 	vec3_t muzzle1 = { 0 }, muzzle_dir = { 0 };
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 
 	const int bolt = SHR_Bolt(NPCS.NPC, genericBolt1, "*flash1");
 
-	SHR_GetBoltMatrix(NPCS.NPC, bolt, bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, bolt, boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle1);
-	SHR_GiveMeVector(bolt_matrix, NEGATIVE_Y, muzzle_dir);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle1);
+	SHR_GiveMeVector(boltMatrix, NEGATIVE_Y, muzzle_dir);
 
 	SHR_PlayEffect("bryar/muzzle_flash", muzzle1, muzzle_dir);
 
@@ -392,7 +392,7 @@ static void Mark1_FireBlaster(void)
 {
 	vec3_t muzzle1 = { 0 };
 	static vec3_t forward, vright, up;
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	int bolt = 0;
 
 	// Which muzzle to fire from?
@@ -417,9 +417,9 @@ static void Mark1_FireBlaster(void)
 		bolt = SHR_Bolt(NPCS.NPC, genericBolt4, "*flash4");
 	}
 
-	SHR_GetBoltMatrix(NPCS.NPC, bolt, bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, bolt, boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle1);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle1);
 
 	if (NPCS.NPC->health)
 	{
@@ -515,15 +515,15 @@ Mark1_FireRocket
 */
 static void Mark1_FireRocket(void)
 {
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	vec3_t muzzle1 = { 0 }, enemy_org1 = { 0 }, delta1 = { 0 }, angle_to_enemy1 = { 0 };
 	static vec3_t forward, vright, up;
 
 	const int damage = 50;
 
-	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt5, "*flash5"), bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, SHR_Bolt(NPCS.NPC, genericBolt5, "*flash5"), boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle1);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle1);
 
 	CalcEntitySpot(NPCS.NPC->enemy, SPOT_HEAD, enemy_org1);
 	VectorSubtract(enemy_org1, muzzle1, delta1);

@@ -324,7 +324,7 @@ using game_import_t = struct game_import_s
 		int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale,
 		CMiniHeap* G2VertSpace,
 		EG2_Collision eG2TraceType, int useLod, float fRadius);
-	void (*G2API_GiveMeVectorFromMatrix)(mdxaBone_t& bolt_matrix, Eorientations flags, vec3_t& vec);
+	void (*G2API_GiveMeVectorFromMatrix)(mdxaBone_t& boltMatrix, Eorientations flags, vec3_t& vec);
 	void (*G2API_CleanGhoul2Models)(CGhoul2Info_v& ghoul2);
 	IGhoul2InfoArray& (*TheGhoul2InfoArray)();
 	int (*G2API_GetParentSurface)(CGhoul2Info* ghlInfo, int index);

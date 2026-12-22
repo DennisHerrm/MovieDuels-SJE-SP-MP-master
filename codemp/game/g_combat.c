@@ -3716,6 +3716,7 @@ static void G_AwardStreaks(gentity_t* self, gentity_t* attacker)
 
 extern void G_Shop_Died(gentity_t* victim, gentity_t* attacker);
 
+void G_JoltRagDied(gentity_t* ent); // g_ragphys.c
 extern void G_DynDiffDeath(const gentity_t* self, const gentity_t* attacker); // w_saberblocking.c
 qboolean G_SaberSliceHitPending(const gentity_t* victim);
 
@@ -5110,6 +5111,8 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 
 		//It won't gib, it will disintegrate (because this is Star Wars).
 		self->takedamage = qtrue;
+
+		G_JoltRagDied(self); // (2026-12-22: his clients make no ragdoll of their own for him - g_ragphys.c)
 
 		// globally cycle through the different death animations
 		death_anim = (death_anim + 1) % 3;

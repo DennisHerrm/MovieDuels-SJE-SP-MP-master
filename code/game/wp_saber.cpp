@@ -13495,7 +13495,7 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 	{
 		return qfalse;
 	}
-	mdxaBone_t bolt_matrix = {};
+	mdxaBone_t boltMatrix = {};
 	vec3_t angles = {}, model_org = {};
 	if (victim->client->isRagging)
 	{//the ragdoll is placed with ps.origin and the entity's render angles (cgame calls G_RagDoll with lerpAngles every frame)
@@ -13510,12 +13510,12 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 		VectorSet(angles, 0, victim->currentAngles[YAW], 0);
 		VectorCopy(victim->currentOrigin, model_org);
 	}
-	gi.G2API_GetBoltMatrix(victim->ghoul2, victim->playerModel, bolt, &bolt_matrix, angles, model_org,
+	gi.G2API_GetBoltMatrix(victim->ghoul2, victim->playerModel, bolt, &boltMatrix, angles, model_org,
 		cg.time ? cg.time : level.time, nullptr, victim->s.modelScale);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, org);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_X, axis[0]);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Y, axis[1]);
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, POSITIVE_Z, axis[2]);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_X, axis[0]);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Y, axis[1]);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, POSITIVE_Z, axis[2]);
 	VectorCopy(org, org_out);
 	for (int i = 0; i < 3; i++)
 	{
@@ -24450,26 +24450,26 @@ static void WP_SaberBlasterMuzzle(gentity_t* ent, vec3_t muzzle_point)
 		const int flash_bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[1]], "*flash");
 		if (flash_bolt >= 0)
 		{
-			mdxaBone_t bolt_matrix = {};
+			mdxaBone_t boltMatrix = {};
 			vec3_t flash_origin = {};
 			const vec3_t yaw_only_angles = { 0, ent->currentAngles[YAW], 0 };
 
-			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->weaponModel[1], flash_bolt, &bolt_matrix, yaw_only_angles,
+			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->weaponModel[1], flash_bolt, &boltMatrix, yaw_only_angles,
 				ent->currentOrigin, cg.time ? cg.time : level.time, nullptr, ent->s.modelScale);
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, flash_origin);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, flash_origin);
 			VectorCopy(flash_origin, muzzle_point);
 			return;
 		}
 	}
 	if (ent->playerModel >= 0 && ent->handLBolt >= 0 && ent->ghoul2.size())
 	{
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 		vec3_t bolt_origin = {};
 		const vec3_t yaw_only_angles = { 0, ent->currentAngles[YAW], 0 };
 
-		gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, ent->handLBolt, &bolt_matrix, yaw_only_angles,
+		gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, ent->handLBolt, &boltMatrix, yaw_only_angles,
 			ent->currentOrigin, cg.time ? cg.time : level.time, nullptr, ent->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, bolt_origin);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, bolt_origin);
 		VectorCopy(bolt_origin, muzzle_point);
 		return;
 	}

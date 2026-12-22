@@ -2639,7 +2639,7 @@ static void Rancor_FireBreathAttack(void)
 {
 	const int damage = Q_irand(10, 15);
 	trace_t tr = { qfalse };
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	vec3_t start = { 0 };
 	vec3_t end = { 0 };
 	vec3_t dir = { 0 };
@@ -2647,10 +2647,10 @@ static void Rancor_FireBreathAttack(void)
 	const vec3_t trace_maxs = { 4, 4, 4 };
 	const vec3_t ranc_angles = { 0, NPCS.NPC->client->ps.viewangles[YAW], 0 };
 
-	SHR_GetBoltMatrix(NPCS.NPC, NPCS.NPC->gutBolt, bolt_matrix, ranc_angles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, NPCS.NPC->gutBolt, boltMatrix, ranc_angles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, start);
-	SHR_GiveMeVector(bolt_matrix, NEGATIVE_Z, dir);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, start);
+	SHR_GiveMeVector(boltMatrix, NEGATIVE_Z, dir);
 	VectorMA(start, 512, dir, end);
 
 	SHR_Trace(&tr, start, trace_mins, trace_maxs, end, NPCS.NPC->s.number, MASK_SHOT);

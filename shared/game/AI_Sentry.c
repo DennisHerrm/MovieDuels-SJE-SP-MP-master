@@ -118,7 +118,7 @@ static void Sentry_Fire(void)
 {
 	vec3_t muzzle = { 0 };
 	static vec3_t forward, vright, up;
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	int bolt = 0;
 
 	NPCS.NPC->flags &= ~FL_SHIELDED;
@@ -167,9 +167,9 @@ static void Sentry_Fire(void)
 		bolt = SHR_Bolt(NPCS.NPC, genericBolt3, "*flash03");
 	}
 
-	SHR_GetBoltMatrix(NPCS.NPC, bolt, bolt_matrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
+	SHR_GetBoltMatrix(NPCS.NPC, bolt, boltMatrix, NPCS.NPC->SHR_currentAngles, NPCS.NPC->SHR_currentOrigin);
 
-	SHR_GiveMeVector(bolt_matrix, ORIGIN, muzzle);
+	SHR_GiveMeVector(boltMatrix, ORIGIN, muzzle);
 
 	AngleVectors(NPCS.NPC->SHR_currentAngles, forward, vright, up);
 

@@ -2135,11 +2135,11 @@ static qboolean G_RagSwingBolt(gentity_t* ent, const char* bone, vec3_t ragAngle
 	{
 		return qfalse;
 	}
-	mdxaBone_t bolt_matrix = {};
-	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, bolt, &bolt_matrix, ragAngles, origin, cg.time ? cg.time : level.time,
+	mdxaBone_t boltMatrix = {};
+	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, bolt, &boltMatrix, ragAngles, origin, cg.time ? cg.time : level.time,
 		nullptr, ent->s.modelScale);
 	vec3_t at = {};
-	gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, at);
+	gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, at);
 	VectorCopy(at, out);
 	return qtrue;
 }
@@ -2591,7 +2591,7 @@ static void G_RagGripHang(gentity_t* ent, vec3_t ragAngles)
 
 	if (!cl->ragGripHang)
 	{
-		mdxaBone_t bolt_matrix = {};
+		mdxaBone_t boltMatrix = {};
 		vec3_t head = {};
 		const int bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "ceyebrow");
 
@@ -2599,9 +2599,9 @@ static void G_RagGripHang(gentity_t* ent, vec3_t ragAngles)
 		{
 			return;
 		}
-		gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, bolt, &bolt_matrix, ragAngles, cl->ps.origin,
+		gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, bolt, &boltMatrix, ragAngles, cl->ps.origin,
 			cg.time ? cg.time : level.time, nullptr, ent->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, head);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, head);
 		VectorSubtract(head, cl->ps.origin, cl->ragGripHead);
 		cl->ragGripHang = qtrue;
 	}
@@ -3405,7 +3405,7 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 			vec3_t     boltPoints[5] = { 0 };
 			vec3_t     tAng = {};
 			trace_t    tr;
-			mdxaBone_t bolt_matrix = {};
+			mdxaBone_t boltMatrix = {};
 
 			VectorSet(tAng, 0.0f, ent->client->ps.viewangles[YAW], 0.0f);
 
@@ -3420,12 +3420,12 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 
 			// Get head position first
 			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[2],
-				&bolt_matrix, tAng,
+				&boltMatrix, tAng,
 				ent->client->ps.origin,
 				cg.time ? cg.time : level.time,
 				NULL,
 				ent->s.modelScale);
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, boltPoints[2]);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[2]);
 
 			while (i < 5)
 			{
@@ -3436,12 +3436,12 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 				{
 					// Hands trace to head
 					gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i],
-						&bolt_matrix, tAng,
+						&boltMatrix, tAng,
 						ent->client->ps.origin,
 						cg.time ? cg.time : level.time,
 						NULL,
 						ent->s.modelScale);
-					gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, boltPoints[i]);
+					gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
 
 					VectorCopy(boltPoints[i], trStart);
 					VectorCopy(boltPoints[2], trEnd);
@@ -3451,12 +3451,12 @@ qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
 					if (i > 2)
 					{
 						gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i],
-							&bolt_matrix, tAng,
+							&boltMatrix, tAng,
 							ent->client->ps.origin,
 							cg.time ? cg.time : level.time,
 							NULL,
 							ent->s.modelScale);
-						gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, boltPoints[i]);
+						gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
 					}
 
 					VectorCopy(boltPoints[i], trStart);

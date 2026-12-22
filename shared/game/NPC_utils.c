@@ -1546,17 +1546,17 @@ void G_GetBoltPosition(gentity_t* self, const int bolt_index, vec3_t pos, const 
 	{
 		return;
 	}
-	mdxaBone_t bolt_matrix = { 0 };
+	mdxaBone_t boltMatrix = { 0 };
 	const vec3_t angles = { 0, self->currentAngles[YAW], 0 };
 
 	gi.G2API_GetBoltMatrix(self->ghoul2, modelIndex,
 		bolt_index,
-		&bolt_matrix, angles, self->currentOrigin, cg.time ? cg.time : level.time,
+		&boltMatrix, angles, self->currentOrigin, cg.time ? cg.time : level.time,
 		nullptr, self->s.modelScale);
 	if (pos)
 	{
 		vec3_t result = { 0 };
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, result);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, result);
 		VectorCopy(result, pos);
 	}
 }

@@ -955,17 +955,17 @@ static void tavion_scepter_damage()
 		int last_hit = ENTITYNUM_NONE;
 		for (int time = curTime - 25; time <= curTime + 25 && !hit; time += 25)
 		{
-			mdxaBone_t bolt_matrix = { 0 };
+			mdxaBone_t boltMatrix = { 0 };
 			vec3_t tip = { 0 }, dir = { 0 }, base = { 0 };
 			const vec3_t angles = { 0, NPC->currentAngles[YAW], 0 };
 			trace_t trace = { qfalse };
 
 			gi.G2API_GetBoltMatrix(NPC->ghoul2, NPC->weaponModel[1],
 				NPC->genericBolt1,
-				&bolt_matrix, angles, NPC->currentOrigin, time,
+				&boltMatrix, angles, NPC->currentOrigin, time,
 				nullptr, NPC->s.modelScale);
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, base);
-			gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, NEGATIVE_X, dir);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, base);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_X, dir);
 			VectorMA(base, 512, dir, tip);
 #ifndef FINAL_BUILD
 			if (d_saberCombat->integer > 1)
@@ -1027,7 +1027,7 @@ static void Tavion_ScepterSlam()
 	const int bolt_index = gi.G2API_AddBolt(&NPC->ghoul2[NPC->weaponModel[1]], "*weapon");
 	if (bolt_index != -1)
 	{
-		mdxaBone_t bolt_matrix = { 0 };
+		mdxaBone_t boltMatrix = { 0 };
 		vec3_t handle = { 0 }, bottom = { 0 };
 		const vec3_t angles = { 0, NPC->currentAngles[YAW], 0 };
 		trace_t trace = { qfalse };
@@ -1041,9 +1041,9 @@ static void Tavion_ScepterSlam()
 
 		gi.G2API_GetBoltMatrix(NPC->ghoul2, NPC->weaponModel[1],
 			bolt_index,
-			&bolt_matrix, angles, NPC->currentOrigin, cg.time ? cg.time : level.time,
+			&boltMatrix, angles, NPC->currentOrigin, cg.time ? cg.time : level.time,
 			nullptr, NPC->s.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, handle);
+		gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, handle);
 		VectorCopy(handle, bottom);
 		bottom[2] -= 128.0f;
 
@@ -13319,15 +13319,15 @@ static qboolean kothos_heal_rosh()
 			//NPC->client->ps.eFlags |= EF_POWERING_ROSH;
 			if (NPC->ghoul2.size())
 			{
-				mdxaBone_t bolt_matrix = { 0 };
+				mdxaBone_t boltMatrix = { 0 };
 				vec3_t fx_org = { 0 }, fx_dir = { 0 };
 				const vec3_t angles = { 0, NPC->currentAngles[YAW], 0 };
 
 				gi.G2API_GetBoltMatrix(NPC->ghoul2, NPC->playerModel,
 					Q_irand(0, 1) ? NPC->handLBolt : NPC->handRBolt,
-					&bolt_matrix, angles, NPC->currentOrigin, cg.time ? cg.time : level.time,
+					&boltMatrix, angles, NPC->currentOrigin, cg.time ? cg.time : level.time,
 					nullptr, NPC->s.modelScale);
-				gi.G2API_GiveMeVectorFromMatrix(bolt_matrix, ORIGIN, fx_org);
+				gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, fx_org);
 				VectorSubtract(NPC->client->leader->currentOrigin, fx_org, fx_dir);
 				VectorNormalize(fx_dir);
 				G_PlayEffect(G_EffectIndex("force/kothos_beam.efx"), fx_org, fx_dir);
