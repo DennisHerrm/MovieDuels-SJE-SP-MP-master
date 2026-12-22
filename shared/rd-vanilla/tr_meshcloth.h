@@ -417,6 +417,17 @@ const void* MC_HeldFit(const void* mdxmHeader);
 int MC_HeldShapesPose(const void* fit, mcBoneFn_t boneFn, void* boneCtx, const vec3_t origin, const vec3_t axis[3],
 	mcCapsule_t* out, int maxOut);
 
+// 2026-12-22 r_holsterPhysics: a holstered gun gives way to the legs and swings (tr_meshcloth_tools.inl). Main thread.
+// MC_ToolBody: after a character's cloth was prepared: his fitted body (or nullptr), and from the run whether a kama hangs
+// on him; MC_ToolBodyFit gives them back. MC_ToolStep: body = his shapes, the spine first; tool = the gun's shapes where the
+// animation has it; up = along the spine, side = across the hips. True: x' = pivot + move + rot * (x - pivot).
+void MC_ToolBody(const void* wearer, const void* skeleton, const void* fit, const mcRun_t* run, int timeMs);
+const void* MC_ToolBodyFit(const void* wearer, const void* skeleton, int timeMs, bool* worn);
+bool MC_ToolStep(const void* wearer, const void* gun, int slot, int timeMs, const mcCapsule_t* body, int numBody,
+	const mcCapsule_t* tool, int numTool, const vec3_t up, const vec3_t side, bool worn, float scale,
+	vec3_t pivot, vec3_t move, vec3_t rot[3]);
+void MC_ToolPoint(const vec3_t pivot, const vec3_t move, const vec3_t rot[3], vec3_t p);
+
 // SJE: r_meshClothSubdiv: the point drawn in the middle of a cloth edge (pa pb, normals na nb, unit length) when its
 // triangles are drawn split in four. It lies on the smooth curved patch through the corners and their normals (PN
 // triangles, Vlachos, Peters, Boyd & Mitchell 2001): the edge's cubic Bezier curve has its middle at

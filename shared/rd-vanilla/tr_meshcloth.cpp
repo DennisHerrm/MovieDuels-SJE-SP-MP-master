@@ -29,6 +29,8 @@ Per character instance:
 #include "rd-vanilla/tr_meshcloth.h"
 
 #include <memory>
+#include <map>
+#include <tuple>
 #include <vector>
 #include <queue>
 #include <unordered_map>
@@ -7996,7 +7998,11 @@ int MC_HeldShapesPose(const void* fitHandle, mcBoneFn_t boneFn, void* boneCtx, c
 	return n;
 }
 
+#include "rd-vanilla/tr_meshcloth_tools.inl"
+
 void MC_Clear(void) {
+	g_tools.clear();
+	g_toolBodies.clear();
 	g_fits.clear();
 	g_heldFits.clear();
 	for (mcGroup_t* g : g_groups) delete g;

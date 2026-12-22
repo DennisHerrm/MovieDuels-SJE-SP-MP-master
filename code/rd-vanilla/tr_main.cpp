@@ -1383,6 +1383,7 @@ void R_GenerateDrawSurfs() {
 	R_SetupProjection();
 
 	R_AddEntitySurfaces();
+	R_HolsteredGuns(&tr.refdef);	// 2026-12-22 the bones of all are posed now, the cloth is not yet
 }
 
 /*

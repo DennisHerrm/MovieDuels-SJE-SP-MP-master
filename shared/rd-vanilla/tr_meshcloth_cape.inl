@@ -52,6 +52,7 @@ struct mcCapeK_t {
 	float	layer = 1.0f;		// order against the other cloth on
 	float	lining = 1.0f;		// units: a lining lies this close to the outer layer
 	float	wornIn = 0.7f;		// cloth worn round the body ('free 3') may lie in a shape where the pose has it there, but keeps this share of the radius
+	float	wornMost = 8.0f;	// a triangle of worn cloth keeps this many of its shapes of the body: the nearest ones (they overlap: up to 11 touch it)
 	float	wornTool = 0.5f;	// ... the same for a holstered gun: its middle stays outside, its thickness does not squeeze the cloth against the leg
 	float	wornBack = 1.0f;	// ... it presses cloth that got behind it back by up to this in a substep, units
 	float	wornBend = 60.0f;	// ... and it is stiffer than a cape (leather, lined)
@@ -586,12 +587,14 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				}
 				k.mu = CK.fric * (K.hard == 1 ? 1.2f : 1.0f);
 				k.side[0] = k.side[1] = k.side[2] = 0.0f;
+				float dPose = -1.0f;	// how far the pose has the two apart, once it was asked for
 				if (m.worn && (K.hard != 4 || K.carried)) {
 					// cloth worn on the body is modelled close to it, or in it: no further off than the pose has it, but some way out of a limb.
 					// And the pose tells which side of a shape it belongs on: always the outer one, over a belt's pouches and under a holster
 					// (a gun in the hand goes anywhere: that one is asked the last step's side, as for a cape)
 					float bc[3], t;
 					const float dA = ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
+					dPose = dA;
 					k.need = (std::min)(k.need, (std::max)(dA, (K.hard == 4 ? CK.wornTool : m.round[ti] ? CK.wornIn : 1.0f) * K.r));
 					if (dA > 0.3f * K.r) for (int j = 0; j < 3; j++)
 						k.side[j] = (bc[0] * tgtTo[(size_t)a * 3 + j] + bc[1] * tgtTo[(size_t)b * 3 + j] + bc[2] * tgtTo[(size_t)c * 3 + j] - (K.a[j] + (K.b[j] - K.a[j]) * t)) / dA;
@@ -599,7 +602,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				if (rs < 0.35f) {
 					// near the attached edge the model may lie in the shape: no further out than the pose has it
 					float bc[3], t;
-					const float dA = ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
+					const float dA = dPose >= 0.0f ? dPose : ClosestSegTri(&tgtTo[(size_t)a * 3], &tgtTo[(size_t)b * 3], &tgtTo[(size_t)c * 3], K.a, K.b, bc, t);
 					const float w = Clamp01((rs - 0.12f) / 0.23f), low = (std::min)(k.need, dA);
 					k.need = low + (k.need - low) * w;
 				}
@@ -628,7 +631,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		k.den = wa * k.bc[0] * k.bc[0] + wb * k.bc[1] * k.bc[1] + wc * k.bc[2] * k.bc[2];
 	};
 	{
-		size_t o = 0, kept = 0;
+		size_t o = 0, kept = 0, group = 0;
 		for (con_t& k : con) {
 			conSide(k, capsFrom ? capsFrom[k.cap] : caps[k.cap], true);
 			// (both lists run over the triangles and shapes in the same order: their keys go up)
@@ -655,7 +658,26 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				k.back = CK.wornBack;
 				mcCopy(k.side, k.n); k.wait = 0;
 			}
-			if (k.wait < sub) con[kept++] = k;	// (the others cannot touch in this step)
+			if (k.wait >= sub) continue;	// (cannot touch in this step)
+			if (m.worn && kept && (con[kept - 1].a != k.a || con[kept - 1].b != k.b || con[kept - 1].c != k.c)) group = kept;
+			if (m.worn && caps[k.cap].hard != 4 && (int)(kept - group) >= (int)CK.wornMost) {
+				// the one with the most room of these goes (the list stays in its order)
+				size_t far1 = kept;
+				float most = k.dist - k.need;
+				int body = 0;
+				for (size_t q = group; q < kept; q++) {
+					if (caps[con[q].cap].hard == 4) continue;
+					body++;
+					const float room = con[q].dist - con[q].need;
+					if (room > most) { most = room; far1 = q; }
+				}
+				if (body >= (int)CK.wornMost) {
+					if (far1 == kept) continue;
+					for (size_t q = far1; q + 1 < kept; q++) con[q] = con[q + 1];
+					kept--;
+				}
+			}
+			con[kept++] = k;
 		}
 		con.resize(kept);
 	}

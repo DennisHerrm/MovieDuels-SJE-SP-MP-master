@@ -5976,6 +5976,169 @@ static int MC_CarriedShapes(const trRefdef_t* rd, const trRefEntity_t* ent, mcCa
 	return n;
 }
 
+// 2026-12-22 r_holsterPhysics (1 = on, 0 = off): a gun in its holster, drawn by the cgame as a model of its own, was fixed to
+// the hip bone: a leg went into it in a run, and a kama between the two had no room and came through one of them. It now
+// hangs on its upper end, lags and swings a little, and the legs push it aside (MC_ToolStep, tr_meshcloth_tools.inl). The
+// model is moved in the scene's own list, once per scene, before the cloth takes its shapes from there (MC_CarriedShapes).
+// A holstered saber is left out: singleplayer bolts it to the body. Main thread.
+void R_HolsteredGuns(trRefdef_t* rd)
+{
+	static cvar_t* hp = nullptr;
+	if (!hp)
+	{
+		hp = MC_ClothCvar("r_holsterPhysics", "1", "A gun in its holster swings and the legs push it aside: 1 = on, 0 = off (fixed to the hip bone)");
+	}
+	if (!hp->integer || !rd || !rd->entities || (rd->rdflags & RDF_NOWORLDMODEL))
+	{
+		return;
+	}
+	struct moved_t { const trRefEntity_t* e; int time; vec3_t origin; };
+	static std::vector<moved_t> moved;	// another view of the same scene must not move it twice
+	if (!moved.empty() && moved[0].time != rd->time)
+	{
+		moved.clear();
+	}
+	for (int i = 0; i < rd->num_entities; i++)
+	{
+		trRefEntity_t* e = &rd->entities[i];
+		if (e->e.reType != RT_MODEL || !e->e.ghoul2 || !(e->e.renderfx & RF_LIGHTING_ORIGIN) || MC_LitFrom(e, e->e.origin))
+		{
+			continue;
+		}
+		vec3_t d;
+		VectorSubtract(e->e.origin, rd->vieworg, d);
+		if (DotProduct(d, d) > 1500.0f * 1500.0f)
+		{
+			continue;	// too far away to be seen
+		}
+		size_t at = 0;
+		while (at < moved.size() && moved[at].e != e)
+		{
+			at++;
+		}
+		if (at < moved.size() && VectorCompare(moved[at].origin, e->e.origin))
+		{
+			continue;
+		}
+		CGhoul2Info_v& g2 = *((CGhoul2Info_v*)e->e.ghoul2);
+		if (!g2.IsValid() || !g2.size() || !g2[0].currentModel || !g2[0].mBoneCache)
+		{
+			continue;	// (the bone matrices are there once the thing has been drawn)
+		}
+		const mdxmHeader_t* mdxm = (g2[0].currentModel->data.glm ? g2[0].currentModel->data.glm->header : nullptr);
+		if (!mdxm || strstr(mdxm->name, "saber"))
+		{
+			continue;
+		}
+		// whose is it
+		const trRefEntity_t* o = nullptr;
+		for (int j = 0; j < rd->num_entities && !o; j++)
+		{
+			const trRefEntity_t* c = &rd->entities[j];
+			if (c != e && c->e.reType == RT_MODEL && c->e.ghoul2 && c->e.ghoul2 != e->e.ghoul2 && MC_LitFrom(e, c->e.origin))
+			{
+				o = c;
+			}
+		}
+		if (!o)
+		{
+			continue;
+		}
+		CGhoul2Info_v& og = *((CGhoul2Info_v*)o->e.ghoul2);
+		if (!og.IsValid() || !og.size() || !og[0].mBoneCache || !og[0].mBoneCache->header)
+		{
+			continue;
+		}
+		CBoneCache* bones = og[0].mBoneCache;
+		const mcBoneLookup_t* lk = MC_Lookup(bones->header);
+		// his spine, neck and legs, and his fitted body if he wears cloth
+		static mcCapsule_t body[7 + 96];
+		int nb = 0;
+		bool whole = true;
+		for (int k = 0; k < 7; k++)
+		{
+			if (lk->idx[k][0] < 0 || lk->idx[k][1] < 0)
+			{
+				whole = false;	// (no man: a droid, a creature)
+				break;
+			}
+			for (int end = 0; end < 2; end++)
+			{
+				const int bi = lk->idx[k][end];
+				const float (*m)[4] = MC_BoneFn(bones, bi);
+				const mdxaBone_t& bp = MC_Skel(bones->header, bi)->BasePoseMat;
+				float* out = end ? body[nb].b : body[nb].a;
+				VectorCopy(o->e.origin, out);
+				for (int r = 0; r < 3; r++)
+				{
+					const float l = m[r][0] * bp.matrix[0][3] + m[r][1] * bp.matrix[1][3] + m[r][2] * bp.matrix[2][3] + m[r][3];
+					VectorMA(out, l, o->e.axis[r], out);
+				}
+			}
+			body[nb].r = mcColliderRadius[k];
+			body[nb].hard = 0;
+			body[nb++].carried = 0;
+		}
+		if (!whole)
+		{
+			continue;
+		}
+		const float scale = MC_ShapeScaleOf(o);
+		bool worn = false;
+		const void* fit = MC_ToolBodyFit(o->e.ghoul2, bones->header, rd->time, &worn);
+		if (fit)
+		{
+			nb += MC_BodyShapesPose(fit, MC_BoneFn, bones, o->e.origin, o->e.axis, body + nb, 96);
+		}
+		for (int k = 0; k < nb; k++)
+		{
+			body[k].r *= scale;
+		}
+		vec3_t up, side;
+		VectorSubtract(body[0].b, body[0].a, up);
+		VectorSubtract(body[3].a, body[5].a, side);
+		if (VectorNormalize(up) < 0.1f)
+		{
+			continue;
+		}
+		VectorMA(side, -DotProduct(side, up), up, side);
+		if (VectorNormalize(side) < 0.1f)
+		{
+			continue;
+		}
+		mcCapsule_t tool[MC_MAX_CARRIED];
+		const int nt = MC_HeldShapesPose(MC_HeldFit(mdxm), MC_BoneFn, g2[0].mBoneCache, e->e.origin, e->e.axis, tool, MC_MAX_CARRIED);
+		int slot = 0;	// a second one of the same kind
+		for (int j = 0; j < i; j++)
+		{
+			const trRefEntity_t* c = &rd->entities[j];
+			slot += c->e.reType == RT_MODEL && c->e.ghoul2 == e->e.ghoul2 && MC_LitFrom(c, o->e.origin) ? 1 : 0;
+		}
+		vec3_t pivot, move, rot[3];
+		if (nt < 1 || !MC_ToolStep(o->e.ghoul2, e->e.ghoul2, slot, rd->time, body, nb, tool, nt, up, side, worn, scale, pivot, move, rot))
+		{
+			continue;
+		}
+		MC_ToolPoint(pivot, move, rot, e->e.origin);
+		VectorCopy(e->e.origin, e->e.oldorigin);
+		for (int k = 0; k < 3; k++)
+		{
+			const vec3_t a = { e->e.axis[k][0], e->e.axis[k][1], e->e.axis[k][2] };
+			for (int r = 0; r < 3; r++)
+			{
+				e->e.axis[k][r] = DotProduct(rot[r], a);
+			}
+		}
+		if (at == moved.size())
+		{
+			moved.emplace_back();
+		}
+		moved[at].e = e;
+		moved[at].time = rd->time;
+		VectorCopy(e->e.origin, moved[at].origin);
+	}
+}
+
 // DH 2026-12-03: only a character that stands is a column for the cloth of the others (r_meshClothOthers). A body cut by
 // the saber, every piece cut off one, a body in its ragdoll and a dead body in its death animation (RF_DEADBODY, set by
 // the cgame) lie on the floor or hang in a grip - each stood there as a column 40 high and pushed the cape of whoever
@@ -6994,6 +7157,7 @@ static void RB_MeshClothPrepare(CBoneCache* bones, const mdxmSurface_t* surface,
 		cp.bodyFit = MC_BodyFit(surface, cls.data(), static_cast<int>(cls.size()), mcDrawnOk ? mcDrawn.data() : nullptr, mcDrawnOk ? static_cast<int>(mcDrawn.size()) : 0, prm.garment);
 		cp.fistAlong = cp.bodyFit != nullptr && MC_ClothHangsHigh(surface);
 	}
+	MC_ToolBody(ent->e.ghoul2, bones->header, cp.bodyFit, &cp.run, timeMs);	// 2026-12-22 r_holsterPhysics
 }
 
 // false: a degenerate bone, draw the surface normally
