@@ -807,7 +807,9 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 			}
 		}
 	}
-	if (ent->client->NPC_class == CLASS_KYLE || ent->client->NPC_class == CLASS_VEHICLE || ent->spawnflags &
+	// (2026-12-22) SP asks for CLASS_PLAYER here. MP asked for CLASS_KYLE, so an ally of that class without the CINEMATIC
+	// flag never followed anybody and never fought: he stood in the middle of the battle until he was dead
+	if (ent->client->NPC_class == CLASS_PLAYER || ent->client->NPC_class == CLASS_VEHICLE || ent->spawnflags &
 		SFB_CINEMATIC)
 	{
 		ent->NPC->defaultBehavior = BS_CINEMATIC;
