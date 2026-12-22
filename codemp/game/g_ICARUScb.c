@@ -4019,9 +4019,11 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 	}
 	playerState_t* ps = &ent->client->ps;
 
+	// (2026-12-22) an enemy does not end it in a cutscene, nor does the time after a pain, as in SP: Dooku, who had one, dropped
+	// his arm at once after the throw in md_roc_sith
 	if (ent->health <= 0
-		|| ent->enemy
-		|| ent->painDebounceTime > level.time
+		|| ent->enemy && !in_camera
+		|| ent->painDebounceTime > level.time && !in_camera
 		|| PM_InKnockDown(ps)
 		|| ps->fd.forceGripBeingGripped > level.time
 		|| ps->forceHandExtend == HANDEXTEND_KNOCKDOWN
