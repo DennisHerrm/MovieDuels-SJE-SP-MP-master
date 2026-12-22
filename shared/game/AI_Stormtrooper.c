@@ -12251,6 +12251,13 @@ static qboolean NPC_ShouldUseAdvancedFighting(void)
 	{
 		return qfalse;
 	}
+	// (2026-12-22) A script told him not to chase his enemies (SET_CHASE_ENEMIES false: a guard who is to stay at his post):
+	// the normal tactics, which keep to that. The advanced ones never asked: he walked up to his enemy, backed off from him and
+	// strafed away from his post. SET_CHASE_ENEMIES true gives him the advanced tactics back.
+	if (!(NPCS.NPCInfo->scriptFlags & SCF_CHASE_ENEMIES))
+	{
+		return qfalse;
+	}
 
 	// Distance to enemy
 	const float dist = GunnerDistanceToEnemy(NPCS.NPC);
