@@ -71,6 +71,8 @@ XCVAR_DEF(cg_draw3DIcons, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawAmmoWarning, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawCrosshair, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawCrosshairNames, "0", NULL, CVAR_ARCHIVE)
+XCVAR_DEF(cg_drawCrosshairBackupNames, "1", NULL, CVAR_ARCHIVE)	// as SP: an NPC with no name of his own gets one by his class
+XCVAR_DEF(cg_drawCrosshairColourNames, "0", NULL, CVAR_ARCHIVE)	// as SP: the NPCs' own names in the colour of their side (0 = white)
 XCVAR_DEF(cg_DrawCrosshairItem, "1", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawEnemyInfo, "0", NULL, CVAR_ARCHIVE)
 XCVAR_DEF(cg_drawFPS, "0", NULL, CVAR_ARCHIVE)

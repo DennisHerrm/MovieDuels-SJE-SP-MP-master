@@ -3550,7 +3550,7 @@ static qboolean G_TauntIsNeutral(const gentity_t* ent)
 		return qfalse;
 	}
 	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
-	for (const char* s = Info_ValueForKey(userinfo, "model"); s && *s && n < (int)sizeof model - 1; s++)
+	for (const char* s = G_PlayerModelString(ent->s.number, userinfo); s && *s && n < (int)sizeof model - 1; s++)
 	{
 		if (Q_IsColorString(s))
 		{
