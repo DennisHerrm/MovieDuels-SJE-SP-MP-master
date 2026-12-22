@@ -5926,7 +5926,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	gentity_t* closestEnemy = NULL;
 	vec3_t diff = { 0 };
 	float relDist = 0.0f;
-	float bestDist = 2048.0f;
+	float bestDist = Q3_INFINITE; // a squared distance, as in SP (2026-12-22: 2048 was 45 units, nobody was found farther off)
 	qboolean failed = qfalse;
 	int visChecks = CHECK_360 | CHECK_FOV | CHECK_VISRANGE;
 	int minVis = VIS_FOV;
@@ -6104,7 +6104,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	}
 
 	num_choices = 0;
-	bestDist = 2048.0f;
+	bestDist = Q3_INFINITE;
 	closestEnemy = NULL;
 
 	for (int entNum = 0; entNum < level.num_entities; entNum++)
@@ -6200,7 +6200,8 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 
 						if (findClosest)
 						{
-							if (relDist < bestDist)
+							if (relDist < bestDist
+								&& (newenemy->client || relDist < 2048.0f)) // (who is no figure: only right next to him, as before)
 							{
 								if (!NPC_EnemyTooFar(newenemy, relDist, qfalse))
 								{
