@@ -1719,6 +1719,11 @@ static void anglerCallback(gentity_t* ent)
 	//Complete the task
 	trap->ICARUS_TaskIDComplete((sharedEntity_t*)ent, TID_ANGLE_FACE);
 
+	// (2026-12-22) his door sounds, as SP and as moverCallback: the big stone doors that swing open were silent
+	ent->s.loopSound = 0;
+	ent->s.loopIsSoundset = qfalse;
+	G_PlayDoorSound(ent, BMS_END);
+
 	//Set the currentAngles, clear all movement
 	VectorMA(ent->s.apos.trBase, ent->s.apos.trDuration * 0.001f, ent->s.apos.trDelta, ent->r.currentAngles);
 	VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
@@ -2099,6 +2104,9 @@ void Q3_Lerp2Angles(const int taskID, const int entID, vec3_t angles, const floa
 
 	ent->think = anglerCallback;
 	ent->nextthink = level.time + duration;
+
+	G_PlayDoorLoopSound(ent); // (2026-12-22) as SP
+	G_PlayDoorSound(ent, BMS_START);
 
 	trap->LinkEntity((sharedEntity_t*)ent);
 }
