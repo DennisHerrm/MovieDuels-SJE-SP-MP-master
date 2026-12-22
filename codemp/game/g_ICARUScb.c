@@ -5104,7 +5104,9 @@ static void Q3_SetViewTarget(const int entID, const char* name)
 
 	//FIXME: should we set behavior to BS_FACE and keep facing this ent as it moves
 	//around for a script-specified length of time...?
-	VectorCopy(self->s.origin, selfspot);
+	// (2026-12-22) where they are now, as SP: an NPC's s.origin is only where he was spawned or put last, so one who had
+	// walked turned to a wrong side
+	VectorCopy(self->r.currentOrigin, selfspot);
 	selfspot[2] += self->client->ps.viewheight;
 
 	if (viewtarget->client && !skippingCutscene)
@@ -5113,7 +5115,7 @@ static void Q3_SetViewTarget(const int entID, const char* name)
 	}
 	else
 	{
-		VectorCopy(viewtarget->s.origin, viewspot);
+		VectorCopy(viewtarget->r.currentOrigin, viewspot);
 	}
 
 	VectorSubtract(viewspot, selfspot, viewvec);
