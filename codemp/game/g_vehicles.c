@@ -78,7 +78,7 @@ float G_CanJumpToEnemyVeh(Vehicle_t* p_veh, const usercmd_t* pUcmd)
 	return 0.0f;
 }
 
-extern void G_FighterAI_ShipSpawned(const gentity_t * ship);
+extern void G_FighterAI_ShipSpawned(const gentity_t* ship);
 
 // Spawn this vehicle into the world.
 void G_VehicleSpawn(gentity_t* self)

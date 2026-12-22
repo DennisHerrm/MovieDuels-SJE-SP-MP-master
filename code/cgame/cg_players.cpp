@@ -3550,8 +3550,8 @@ static void CG_JetpackLegsYaw(const centity_t* cent, float* yaw)
 	*yaw = AngleNormalize360(target + off);
 }
 
-extern qboolean G_JoltRagged(const gentity_t * ent);
-extern qboolean G_InComboRootMotion(const gentity_t * ent);
+extern qboolean G_JoltRagged(const gentity_t* ent);
+extern qboolean G_InComboRootMotion(const gentity_t* ent);
 
 static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 {
@@ -7238,7 +7238,7 @@ static void CG_SaberSliceDrawCap(gentity_t* gent, const refEntity_t* ent, const 
 }
 
 extern qboolean G_SaberSliceGoneOn(); // g_combat.cpp
-extern int G_SaberSliceFaces(gentity_t * ent);
+extern int G_SaberSliceFaces(gentity_t* ent);
 
 qboolean CG_SaberSliceApply(gentity_t* gent, refEntity_t* ent)
 {
@@ -19084,8 +19084,8 @@ static void CG_LedgeClimbOffset(const centity_t* cent, const float yaw, vec3_t o
 	origin[2] += up;
 }
 
-extern void G_JoltRagDraw(gentity_t * ent, float* origin, const float* angles);
-extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
+extern void G_JoltRagDraw(gentity_t* ent, float* origin, const float* angles);
+extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
 extern qboolean PM_KickingAnim(int anim);
 
 void CG_Player(centity_t* cent)

@@ -2743,7 +2743,7 @@ static qboolean G_IsTriggerUsable(const gentity_t* self, const gentity_t* other)
 	return qtrue;
 }
 
-extern void Touch_Multi(gentity_t * self, gentity_t * other, trace_t * trace);
+extern void Touch_Multi(gentity_t* self, gentity_t* other, trace_t* trace);
 
 static qboolean G_CanUseInfrontOfPartOfLevel(const gentity_t* ent)
 {

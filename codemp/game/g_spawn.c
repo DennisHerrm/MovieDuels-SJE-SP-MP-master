@@ -1081,7 +1081,7 @@ static void G_ParseField(const char* key, const char* value, gentity_t* ent)
 		trap->AdjustAreaPortalState((sharedEntity_t *)ent, qtrue); \
 	}
 
-extern void G_MissionStateSpawned(gentity_t * ent);
+extern void G_MissionStateSpawned(gentity_t* ent);
 
 /*
 ===================

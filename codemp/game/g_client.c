@@ -1522,7 +1522,7 @@ static void BodyRag(gentity_t* body)
 	}
 }
 
-extern void G_JoltRagToBody(gentity_t * ent, gentity_t * body);
+extern void G_JoltRagToBody(gentity_t* ent, gentity_t* body);
 
 /*
 =============
@@ -5624,17 +5624,17 @@ qboolean G_MissionCharacterForce(gentity_t* ent)
 	return qtrue;
 }
 
-extern void G_MissionStoryGearSave(const gentity_t * ent);
-extern gentity_t* G_MissionSpawnPoint(const gentity_t * ent, vec3_t origin, vec3_t angles);
-extern void G_MissionSpreadSpawn(const gentity_t * ent, const gentity_t * spot, vec3_t origin);
-extern qboolean G_MissionSpawnBesideTeam(const gentity_t * ent, vec3_t origin, vec3_t angles);
-extern void G_MissionPlayerVehicle(const gentity_t * ent, vec3_t origin, const vec3_t angles);
+extern void G_MissionStoryGearSave(const gentity_t* ent);
+extern gentity_t* G_MissionSpawnPoint(const gentity_t* ent, vec3_t origin, vec3_t angles);
+extern void G_MissionSpreadSpawn(const gentity_t* ent, const gentity_t* spot, vec3_t origin);
+extern qboolean G_MissionSpawnBesideTeam(const gentity_t* ent, vec3_t origin, vec3_t angles);
+extern void G_MissionPlayerVehicle(const gentity_t* ent, vec3_t origin, const vec3_t angles);
 extern void G_MissionPlayerSide(gentity_t* ent);
-extern void G_MissionStoryGearStart(gentity_t * ent, const gentity_t * spot);
-extern void G_MissionApplyLoadout(gentity_t * ent);
-extern qboolean G_MissionLateStart(const gentity_t * ent);
-extern void G_MissionStoryGearSpawn(gentity_t * ent, const gentity_t * spot);
-extern void G_MissionGiveMindTrick(gentity_t * ent);
+extern void G_MissionStoryGearStart(gentity_t* ent, const gentity_t* spot);
+extern void G_MissionApplyLoadout(gentity_t* ent);
+extern qboolean G_MissionLateStart(const gentity_t* ent);
+extern void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot);
+extern void G_MissionGiveMindTrick(gentity_t* ent);
 
 void ClientSpawn(gentity_t* ent)
 {

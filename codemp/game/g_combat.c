@@ -634,6 +634,32 @@ static int WeaponRemovalTime()
 extern gitem_t* BG_FindItemForAmmo(ammo_t ammo);
 extern gentity_t* WP_DropThermal(gentity_t* ent);
 
+// (2026-12-22, as SP player_die) a shadowtrooper - an NPC, or a bot of that class - drops a force crystal: the one who
+// touches it has his Force full again (g_items.c Pickup_Ammo)
+static void G_DropForceCrystal(gentity_t* self)
+{
+	qboolean shadow = qfalse;
+	if (self->s.eType == ET_NPC)
+	{
+		shadow = self->client->NPC_class == CLASS_SHADOWTROOPER && self->NPC_type
+			&& !Q_stricmpn("shadowtrooper", self->NPC_type, 13) ? qtrue : qfalse;
+	}
+	else if (self->r.svFlags & SVF_BOT)
+	{
+		shadow = self->client->pers.botclass == BCLASS_SHADOWTROOPER ? qtrue : qfalse;
+	}
+	gitem_t* item = shadow ? BG_FindItemForAmmo(AMMO_FORCE) : NULL;
+	if (!item)
+	{
+		return;
+	}
+	gentity_t* crystal = Drop_Item(self, item, 0);
+	if (crystal)
+	{
+		crystal->s.angles[PITCH] = crystal->s.angles[ROLL] = 0.0f; // (it stands: LaunchItem lays a gun on its side)
+	}
+}
+
 void TossClientItems(gentity_t* self)
 {
 	gitem_t* item = NULL;
@@ -662,6 +688,8 @@ void TossClientItems(gentity_t* self)
 		// these things are so small that they shouldn't bother throwing anything
 		return;
 	}
+	G_DropForceCrystal(self);
+
 	// drop the weapon if not a saber or enemy-only weapon
 	int weapon = self->s.weapon;
 
@@ -3374,7 +3402,7 @@ qboolean G_RagFallStart(gentity_t* ent)
 	return g_thingRagFall.integer ? G_RagFallBegin(ent, RAGFALL_LEAST_MS) : qfalse;
 }
 
-extern int G_MinGetUpTime(playerState_t * ps);
+extern int G_MinGetUpTime(playerState_t* ps);
 extern qboolean PM_KnockDownAnim(int anim);
 
 // any knockdown that begins (the legs' animation one now, not as the frame before - G_RagFallGetUp's own, put in its last
@@ -3729,6 +3757,7 @@ qboolean G_SaberSliceHitPending(const gentity_t* victim);
 // whole server's: only while one player is in the game, and his own game runs the server (no dedicated server).
 // ------------------------------------------------------------------------------------------------------------------
 extern qboolean in_camera;
+extern qboolean G_MissionFastSkip(void); // g_ICARUScb.c
 
 typedef struct
 {
@@ -3832,7 +3861,7 @@ void G_RunMatrixEffect(void)
 	}
 	const gentity_t* focus = &g_entities[g_matrixEffect.focus];
 	const int total = level.time - g_matrixEffect.start;
-	qboolean stop = total > g_matrixEffect.length || in_camera || level.intermissiontime || !focus->inuse ? qtrue : qfalse;
+	qboolean stop = total > g_matrixEffect.length || in_camera || G_MissionFastSkip() || level.intermissiontime || !focus->inuse ? qtrue : qfalse;
 
 	if (!stop && g_matrixEffect.flags & MEF_HIT_GROUND_STOP && focus->client)
 	{
@@ -9927,6 +9956,13 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		return;
 	}
 
+	if (G_MissionFastSkip() && !(dflags & DAMAGE_NO_PROTECTION) && mod != MOD_FALLING
+		&& (targ->s.number < MAX_CLIENTS && targ->client
+			|| targ->s.eType == ET_NPC && targ->s.NPC_class == CLASS_VEHICLE && targ->m_pVehicle && targ->m_pVehicle->m_pPilot))
+	{
+		return; // (Missions: a cutscene runs on fast in co-op, the players are held behind a black screen, g_ICARUScb.c)
+	}
+
 	if (G_MissionSceneActorSafe(targ, attacker))
 	{
 		return; // (Missions: an actor of a cutscene that goes on without its camera, g_ICARUScb.c)
@@ -10718,7 +10754,8 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		// (g_items.c Pickup_Armor), so a player with any shield left fell into bespin_undercity's and t2_dpred's pits and
 		// stood at the bottom, alive and stuck (the team, 2026-12-13).
 		const qboolean deathPit = mod == MOD_FALLING && attacker && !attacker->client && attacker->classname
-			&& !Q_stricmp(attacker->classname, "trigger_hurt") ? qtrue : qfalse;
+			&& (!Q_stricmp(attacker->classname, "trigger_hurt")
+				|| !Q_stricmp(attacker->classname, "target_kill")) ? qtrue : qfalse; // (ns_hideout's pit)
 		if (!deathPit && (dflags & DAMAGE_RADIUS || mod == MOD_FALLING))
 		{
 			return;
@@ -11769,9 +11806,9 @@ static void Do_DustFallNear(const vec3_t origin, const int dustcount)
 // g_weapon.c thermalDetonatorExplode)
 gentity_t* g_radiusNoDodge = NULL;
 
-extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
+extern void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points);
 extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
-extern qboolean G_ThingBlastable(const gentity_t * ent);
+extern qboolean G_ThingBlastable(const gentity_t* ent);
 
 qboolean g_radius_damage(vec3_t origin, gentity_t* attacker, const float damage, float radius, const gentity_t* ignore,
 	gentity_t* missile, const int mod)

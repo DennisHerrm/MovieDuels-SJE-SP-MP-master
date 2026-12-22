@@ -478,7 +478,7 @@ sfxHandle_t CG_CustomSound(int clientNum, const char* sound_name)
 	}
 
 #ifndef FINAL_BUILD
-	Com_Printf("Unknown custom sound: %s\n", lSoundName);
+	Com_Printf("Unknown custom sound: %s\n", l_sound_name);
 #endif
 	return 0;
 }
@@ -3510,10 +3510,14 @@ static void CG_PlayerAnimEvents(const int animFileIndex, const int eventFileInde
 		// the frames too, as SP: at a change of anims both snapshots may name the new one already while old_frame is still one
 		// of the old anim's - a step of each was played at once (2026-12-21)
 		const animation_t* table = CG_EntAnims(&cg_entities[entNum]);
-		const animation_t* range = table && anim >= 0 && anim < MAX_ANIMATIONS ? &table[anim] : &bgAllAnims[animFileIndex].anims[anim];
-		const qboolean old_in = old_frame >= range->firstFrame && old_frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
-		const qboolean new_in = frame >= range->firstFrame && frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
-		if (anim != old_anim || old_in != new_in)
+		if (!table)
+		{
+			table = bgAllAnims[animFileIndex].anims;
+		}
+		const animation_t* range = table && anim >= 0 && anim < MAX_ANIMATIONS ? &table[anim] : NULL; // (NULL: no anims loaded)
+		const qboolean old_in = range && old_frame >= range->firstFrame && old_frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		const qboolean new_in = range && frame >= range->firstFrame && frame < range->firstFrame + range->numFrames ? qtrue : qfalse;
+		if (!range || anim != old_anim || old_in != new_in)
 		{
 			//not in same anim
 			in_same_anim = qfalse;

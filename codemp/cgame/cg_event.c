@@ -1983,7 +1983,7 @@ static void CG_SaberBlasterEvent(const int owner_num, const int parm)
 	}
 }
 
-extern void CG_MatrixEffectEvent(const entityState_t * es); // cg_view.c (2026-12-16)
+extern void CG_MatrixEffectEvent(const entityState_t* es); // cg_view.c (2026-12-16)
 
 void CG_EntityEvent(centity_t* cent, vec3_t position)
 {

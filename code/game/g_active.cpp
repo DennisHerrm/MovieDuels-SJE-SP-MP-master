@@ -2397,7 +2397,7 @@ extern qboolean PM_WeponRestAnim(int anim);
 void cancel_firing(gentity_t* ent);
 extern qboolean PM_PainAnim(const int anim);
 
-extern void G_LimbFeet(const gentity_t * ent); // g_combat.cpp
+extern void G_LimbFeet(const gentity_t* ent); // g_combat.cpp
 
 static void ClientEvents(gentity_t* ent, const int old_event_sequence)
 {
@@ -10944,7 +10944,6 @@ static void G_GunTargetLock(gentity_t* ent, const usercmd_t* ucmd)
 	}
 }
 
-
 #define NOCROUCH_TAUNT_COOLDOWN 3000
 extern qboolean PM_GentCantCrouch(const gentity_t* gent);
 extern qboolean G_DroidTauntSound(const gentity_t* ent, int taunt);
@@ -11015,11 +11014,11 @@ static void G_NoCrouchTaunt(gentity_t* ent, const usercmd_t* ucmd)
 	next_time = level.time + NOCROUCH_TAUNT_COOLDOWN;
 }
 
-extern qboolean G_JoltRagLeadBox(const gentity_t * ent, vec3_t mins, vec3_t maxs);
-extern qboolean G_JoltRagged(const gentity_t * ent);
-extern qboolean G_JoltRagLed(const gentity_t * ent);
-extern qboolean G_JoltRagLedPlace(const gentity_t * ent, vec3_t place);
-extern void G_JoltRagBox(gentity_t * ent, qboolean fresh);
+extern qboolean G_JoltRagLeadBox(const gentity_t* ent, vec3_t mins, vec3_t maxs);
+extern qboolean G_JoltRagged(const gentity_t* ent);
+extern qboolean G_JoltRagLed(const gentity_t* ent);
+extern qboolean G_JoltRagLedPlace(const gentity_t* ent, vec3_t place);
+extern void G_JoltRagBox(gentity_t* ent, qboolean fresh);
 extern void CG_ChangeWeapon(int num);
 
 static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
@@ -12828,7 +12827,6 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 		}
 		else
 		{
-
 			const int actual_time = cg.time ? cg.time : level.time;
 			qboolean clear_to_activate_grapple = qtrue;
 

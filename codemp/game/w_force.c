@@ -9603,6 +9603,25 @@ static qboolean SJE_ProjectionThink(gentity_t* copy)
 	copy->client->leader = caster;
 	SJE_ProjectionSide(copy);
 
+	// (2026-12-22, Jace: "the projected copy of the player is not attacking") it fights on its own. On the players' side in
+	// a mission NPC_Begin made it an ally who follows his leader: he leaves the enemies to the player and only joins in
+	// after up to 5 s (NPC_senses.c, G_CheckSaberAllyAttackDelay) - half its life or all of it
+	if (copy->NPC->behaviorState == BS_FOLLOW_LEADER || copy->NPC->defaultBehavior == BS_FOLLOW_LEADER
+		|| copy->NPC->behaviorState == BS_STAND_GUARD) // (g_noAutoFollow 1)
+	{
+		copy->NPC->defaultBehavior = copy->NPC->behaviorState = BS_DEFAULT;
+		copy->NPC->tempBehavior = BS_DEFAULT;
+		if (copy->NPC->goalEntity == caster)
+		{
+			copy->NPC->goalEntity = NULL; // it was on its way back to him
+		}
+	}
+	copy->NPC->scriptFlags |= SCF_CHASE_ENEMIES | SCF_LOOK_FOR_ENEMIES;
+	if (copy->enemy && copy->enemy->client && copy->enemy->s.eFlags & EF_NODRAW)
+	{
+		G_ClearEnemy(copy); // (a script keeps him hidden until his scene)
+	}
+
 	// never goes for its caster or (team games) his team mates, whatever made it angry (a hit, a sound)
 	// (2026-12-20) nor, in a mission, for anyone on the players' side (a stray shot of an ally made him its enemy)
 	if (copy->enemy && copy->enemy->client && (copy->enemy == caster

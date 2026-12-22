@@ -8457,7 +8457,9 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 		{
 			const gentity_t* look_ent = &g_entities[self->client->renderInfo.lookTarget];
 
-			if (look_ent->inuse && look_ent->client)
+			// (or a script's marker, camera, ship ... that every client gets: Q3_LookTarget)
+			if (look_ent->inuse && (look_ent->client || look_ent->r.linked && look_ent->r.svFlags & SVF_BROADCAST
+				&& !(look_ent->r.svFlags & SVF_NOCLIENT) && !VectorCompare(look_ent->r.currentOrigin, vec3_origin)))
 			{
 				self->client->ps.hasLookTarget = qtrue;
 				self->client->ps.lookTarget = look_ent->s.number;
@@ -10829,7 +10831,6 @@ static void WP_SaberThrowPlayerEnd(gentity_t* saberent, gentity_t* saber_own)
 	}
 }
 
-
 static void WP_saberFirstThrown(gentity_t* saberent)
 {
 	vec3_t v_sub = { 0 };
@@ -13099,7 +13100,7 @@ static void G_GrabSomeMofos(gentity_t* self)
 	}
 }
 
-extern void G_LimbSaberSweep(const gentity_t * owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
+extern void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
 
 void WP_SaberPositionUpdate(gentity_t* self, usercmd_t* ucmd)
 {

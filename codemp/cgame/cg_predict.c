@@ -1014,7 +1014,7 @@ qboolean cg_vehPmoveSet = qfalse;
 
 extern qboolean CG_InServerCamera(void);
 
-extern int CG_JoltRagState(const centity_t * cent);
+extern int CG_JoltRagState(const centity_t* cent);
 
 void CG_PredictPlayerState(void)
 {

@@ -377,9 +377,9 @@ CG_General
 */
 extern qboolean CG_InFighter();
 
-extern qboolean WP_SaberBodyStuckDrawn(gentity_t * saber, vec3_t origin, vec3_t angles); // wp_saber.cpp
-extern qboolean WP_SaberIsStuckInBody(const gentity_t * saber);
-extern void G_LimbBodyDrawPose(gentity_t * ent, int draw_time); // g_combat.cpp (g_limbbody.h)
+extern qboolean WP_SaberBodyStuckDrawn(gentity_t* saber, vec3_t origin, vec3_t angles); // wp_saber.cpp
+extern qboolean WP_SaberIsStuckInBody(const gentity_t* saber);
+extern void G_LimbBodyDrawPose(gentity_t* ent, int draw_time); // g_combat.cpp (g_limbbody.h)
 
 static void CG_General(centity_t* cent)
 {

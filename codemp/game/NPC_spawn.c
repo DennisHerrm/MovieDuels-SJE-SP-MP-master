@@ -1052,6 +1052,12 @@ NPC_WeaponsForTeam
 
 int NPC_WeaponsForTeam(const npcteam_t team, const int spawnflags, const char* NPC_type)
 {
+	// a Force Projection copy (w_force.c) whose definition has no weapon line: as a rebel it got a blaster (2026-12-22)
+	if (NPC_type && !Q_stricmpn(NPC_type, "projection_", 11))
+	{
+		return 1 << WP_SABER;
+	}
+
 	//*** not sure how to handle this, should I pass in class instead of team and go from there? - dmv
 	switch (team)
 	{
@@ -1389,6 +1395,7 @@ static qboolean NPC_SpotWouldTelefrag(const gentity_t* npc)
 }
 
 extern qboolean G_MissionSkipsCutscenes(void);
+extern qboolean G_MissionSceneActor(const gentity_t* ent); // g_ICARUScb.c
 
 /*
 Missions, co-op (2026-12-14): a script's stand-in for the player (NPC_type "player") does not wait for a player to
@@ -1402,7 +1409,7 @@ nothing changes there.
 */
 static qboolean NPC_MissionStandInUnseen(const gentity_t* ent)
 {
-	return ent->NPC_type && !Q_stricmp(ent->NPC_type, "player") && G_MissionSkipsCutscenes() ? qtrue : qfalse;
+	return G_MissionSceneActor(ent) && G_MissionSkipsCutscenes() ? qtrue : qfalse;
 }
 
 extern qboolean WP_SaberCanTurnOffSomeBlades(const saberInfo_t* saber);
@@ -2028,8 +2035,8 @@ static qboolean NPC_SafeSpawn(const gentity_t* ent, const float safeRadius)
 	return qtrue;
 }
 
-extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
-extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
+extern qboolean G_MissionStateSpawnBlocked(const gentity_t* spawner);
+extern void G_MissionStateNPCSpawned(const gentity_t* spawner, gentity_t* npc);
 
 gentity_t* NPC_Spawn_Do(gentity_t* ent)
 {

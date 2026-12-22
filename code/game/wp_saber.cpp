@@ -13490,9 +13490,9 @@ static qboolean WP_SaberThrowerIsYoda(const gentity_t* owner)
 	return owner->client->NPC_class == CLASS_YODA || W_Animationstyletable(owner).isYoda == qtrue ? qtrue : qfalse;
 }
 
-extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
-extern qboolean G_JoltRagged(const gentity_t * ent); // g_ragphys.cpp
-extern void G_JoltRagDraw(gentity_t * ent, float* origin, const float* angles);
+extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
+extern qboolean G_JoltRagged(const gentity_t* ent); // g_ragphys.cpp
+extern void G_JoltRagDraw(gentity_t* ent, float* origin, const float* angles);
 
 // The body's chest bone in the world. 2026-12-22: as the cgame drew the body in this frame, where it drew it - CG_Player
 // says so (renderOrigin). It was worked out from ps.origin: a body of the physics that a grip holds hangs behind that

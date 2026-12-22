@@ -833,7 +833,8 @@ typedef struct datpadmovedata_s
 	short sound;
 } datpadmovedata_t;
 
-static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
+static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] =
+{
 	{
 		// Acrobatics
 		{ "@MENUS_FORCE_JUMP1", "@MENUS_FORCE_JUMP1_DESC", "BOTH_FORCEJUMP1", MDS_FORCE_JUMP },
@@ -842,6 +843,7 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ "@MENUS_BACKFLIP_OFF_WALL", "@MENUS_BACKFLIP_OFF_WALL_DESC", "BOTH_WALL_FLIP_BACK1", MDS_FORCE_JUMP },
 		{ "@MENUS_SIDEFLIP_OFF_WALL", "@MENUS_SIDEFLIP_OFF_WALL_DESC", "BOTH_WALL_FLIP_RIGHT", MDS_FORCE_JUMP },
 		{ "@MENUS_WALL_RUN", "@MENUS_WALL_RUN_DESC", "BOTH_WALL_RUN_RIGHT", MDS_FORCE_JUMP },
+		{ "@MENUS_LONG_JUMP", "@MENUS_LONG_JUMP_DESC", "BOTH_FORCELONGLEAP_START", MDS_FORCE_JUMP },
 		{ "@MENUS_WALL_GRAB_JUMP", "@MENUS_WALL_GRAB_JUMP_DESC", "BOTH_FORCEWALLREBOUND_FORWARD", MDS_FORCE_JUMP },
 		{
 			"@MENUS_RUN_UP_WALL_BACKFLIP", "@MENUS_RUN_UP_WALL_BACKFLIP_DESC", "BOTH_FORCEWALLRUNFLIP_START",
@@ -854,12 +856,13 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
 	},
+
 	{
 		//Single Saber, Fast Style
 		{ "@MENUS_STAB_BACK", "@MENUS_STAB_BACK_DESC", "BOTH_A2_STABBACK1", MDS_SABER },
 		{ "@MENUS_LUNGE_ATTACK", "@MENUS_LUNGE_ATTACK_DESC", "BOTH_LUNGE2_B__T_", MDS_SABER },
+		{ "@MENUS_FORCE_PULL_IMPALE", "@MENUS_FORCE_PULL_IMPALE_DESC", "BOTH_PULL_IMPALE_STAB", MDS_SABER },
 		{ "@MENUS_FAST_ATTACK_KATA", "@MENUS_FAST_ATTACK_KATA_DESC", "BOTH_A1_SPECIAL", MDS_SABER },
 		{ "@MENUS_ATTACK_ENEMYONGROUND", "@MENUS_ATTACK_ENEMYONGROUND_DESC", "BOTH_STABDOWN", MDS_FORCE_JUMP },
 		{ "@MENUS_CARTWHEEL", "@MENUS_CARTWHEEL_DESC", "BOTH_ARIAL_RIGHT", MDS_FORCE_JUMP },
@@ -873,12 +876,13 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
 	},
+
 	{
 		//Single Saber, Medium Style
 		{ "@MENUS_SLASH_BACK", "@MENUS_SLASH_BACK_DESC", "BOTH_ATTACK_BACK", MDS_SABER },
 		{ "@MENUS_FLIP_ATTACK", "@MENUS_FLIP_ATTACK_DESC", "BOTH_JUMPFLIPSLASHDOWN1", MDS_FORCE_JUMP },
+		{ "@MENUS_FORCE_PULL_SLASH", "@MENUS_FORCE_PULL_SLASH_DESC", "BOTH_PULL_IMPALE_SWING", MDS_SABER },
 		{ "@MENUS_MEDIUM_ATTACK_KATA", "@MENUS_MEDIUM_ATTACK_KATA_DESC", "BOTH_A2_SPECIAL", MDS_SABER },
 		{ "@MENUS_ATTACK_ENEMYONGROUND", "@MENUS_ATTACK_ENEMYONGROUND_DESC", "BOTH_STABDOWN", MDS_FORCE_JUMP },
 		{ "@MENUS_CARTWHEEL", "@MENUS_CARTWHEEL_DESC", "BOTH_ARIAL_RIGHT", MDS_FORCE_JUMP },
@@ -892,12 +896,13 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
 	},
+
 	{
 		//Single Saber, Strong Style
 		{ "@MENUS_SLASH_BACK", "@MENUS_SLASH_BACK_DESC", "BOTH_ATTACK_BACK", MDS_SABER },
 		{ "@MENUS_JUMP_ATTACK", "@MENUS_JUMP_ATTACK_DESC", "BOTH_FORCELEAP2_T__B_", MDS_FORCE_JUMP },
+		{ "@MENUS_FORCE_PULL_SLASH", "@MENUS_FORCE_PULL_SLASH_DESC", "BOTH_PULL_IMPALE_SWING", MDS_SABER },
 		{ "@MENUS_STRONG_ATTACK_KATA", "@MENUS_STRONG_ATTACK_KATA_DESC", "BOTH_A3_SPECIAL", MDS_SABER },
 		{ "@MENUS_ATTACK_ENEMYONGROUND", "@MENUS_ATTACK_ENEMYONGROUND_DESC", "BOTH_STABDOWN", MDS_FORCE_JUMP },
 		{ "@MENUS_CARTWHEEL", "@MENUS_CARTWHEEL_DESC", "BOTH_ARIAL_RIGHT", MDS_FORCE_JUMP },
@@ -911,8 +916,8 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
 	},
+
 	{
 		//Dual Sabers
 		{ "@MENUS_SLASH_BACK", "@MENUS_SLASH_BACK_DESC", "BOTH_ATTACK_BACK", MDS_SABER },
@@ -932,6 +937,7 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 	},
+
 	{
 		// Saber Staff
 		{ "@MENUS_STAB_BACK", "@MENUS_STAB_BACK_DESC", "BOTH_A2_STABBACK1", MDS_SABER },
@@ -941,15 +947,15 @@ static datpadmovedata_t datapadMoveData[MD_MOVE_TITLE_MAX][MAX_MOVES] = {
 		{ "@MENUS_SPINNING_KATA", "@MENUS_SPINNING_KATA_DESC", "BOTH_A7_SOULCAL", MDS_SABER },
 		{ "@MENUS_KICK1", "@MENUS_KICK1_DESC", "BOTH_A7_KICK_F", MDS_FORCE_JUMP },
 		{ "@MENUS_JUMP_KICK", "@MENUS_JUMP_KICK_DESC", "BOTH_A7_KICK_F_AIR", MDS_FORCE_JUMP },
+		{ "@MENUS_SPLIT_KICK", "@MENUS_SPLIT_KICK_DESC", "BOTH_A7_KICK_RL", MDS_FORCE_JUMP },
+		{ "@MENUS_SPIN_KICK", "@MENUS_SPIN_KICK_DESC", "BOTH_A7_KICK_S", MDS_FORCE_JUMP },
+		{ "@MENUS_FLIP_KICK", "@MENUS_FLIP_KICK_DESC", "BOTH_A7_KICK_BF", MDS_FORCE_JUMP },
 		{ "@MENUS_BUTTERFLY_ATTACK", "@MENUS_BUTTERFLY_ATTACK_DESC", "BOTH_BUTTERFLY_FR1", MDS_SABER },
 		{ "@MENUS_BOTH_ROLL_STAB", "@MENUS_BOTH_ROLL_STAB2_DESC", "BOTH_ROLL_STAB", MDS_SABER },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
 		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE },
-		{ NULL, NULL, NULL, MDS_NONE }
 	}
 };
 
@@ -1466,8 +1472,19 @@ static void _UI_DrawRect(float x, float y, float width, float height, float size
 	trap->R_SetColor(NULL);
 }
 
+static qboolean UI_InDatapad(void);
+
 int MenuFontToHandle(int i_menu_font)
 {
+	// SP's datapad menus mean SP's fonts (its numbers are the order ui/main.menu registers them in). MP's font 2 is the big
+	// albertus_bold, which MP's own menus draw at a scale of 0.14: at SP's 1.0 it filled the screen (2026-12-22)
+	if (UI_InDatapad())
+	{
+		static const char* const names[] = { "ergoec", "aurabesh", "ergoec", "anewhope", "arialnb", "albertus_bold" };
+
+		return trap->R_RegisterFont(names[i_menu_font > 0 && i_menu_font < (int)ARRAY_LEN(names) ? i_menu_font : 0]);
+	}
+
 	switch (i_menu_font)
 	{
 	case 1: return uiInfo.uiDC.Assets.qhSmallFont;
@@ -1722,6 +1739,192 @@ static void UI_PauseNormalSpeed(void)
 	}
 }
 
+/*
+-------------------------
+The datapad (the missions' objective list) closes on its own key, as SP's (Jace 2026-12-22; SP: ui_shared.cpp
+Menu_HandleKey). The key only counts when it is pressed while the menu is open and then let go: held down it repeats, and
+would close the menu it has just opened, or open it again.
+-------------------------
+*/
+static qboolean ui_datapadKeyReady; // the key that opened it was let go
+static qboolean ui_datapadKeyDown; // ... and pressed again
+
+static qboolean UI_IsDatapadKey(int key)
+{
+	char bind[256] = { 0 };
+
+	if (key & K_CHAR_FLAG || key < 0 || key >= MAX_KEYS)
+	{
+		return qfalse;
+	}
+	if (key >= 'a' && key <= 'z')
+	{
+		key += 'A' - 'a'; // (binds are kept on the capital)
+	}
+	trap->Key_GetBindingBuf(key, bind, sizeof bind);
+	return !Q_stricmp(bind, "datapad") || !Q_stricmp(bind, "missionobjectives") ? qtrue : qfalse;
+}
+
+// SP's datapad (2026-12-22): its five menus, SP's own files
+static qboolean UI_InDatapad(void)
+{
+	const menuDef_t* menu = Menu_GetFocused();
+
+	return menu && menu->window.name && !Q_stricmpn(menu->window.name, "datapad", 7) ? qtrue : qfalse;
+}
+
+// the moves page: the datapad's, or the rules menu's
+static menuDef_t* UI_MovesMenu(void)
+{
+	return Menus_FindByName(UI_InDatapad() ? "datapadMovesMenu" : "rulesMenu_moves");
+}
+
+static void UI_DatapadLoad(const char* menuFile, const char* menuName)
+{
+	fileHandle_t f = 0;
+
+	if (menuName && Menus_FindByName(menuName) || trap->FS_Open(menuFile, &f, FS_READ) <= 0)
+	{
+		if (f)
+		{
+			trap->FS_Close(f);
+		}
+		return; // it is loaded, or not there
+	}
+	trap->FS_Close(f);
+	UI_LoadSingleMenuFile(menuFile);
+}
+
+// opens SP's datapad: on the new force power, else on the mission page (SP ui_main.cpp UI_DataPadMenu). qfalse: SP's menus
+// are not there
+static qboolean UI_DatapadOpen(void)
+{
+	static const char* const pages[][2] = {
+		{ "ui/datapadmission.menu", "datapadMissionMenu" },
+		{ "ui/datapadweapons.menu", "datapadWeaponsMenu" },
+		{ "ui/datapadinventory.menu", "datapadInventoryMenu" },
+		{ "ui/datapadforcepowers.menu", "datapadForcePowersMenu" },
+		{ "ui/datapadmoves.menu", "datapadMovesMenu" },
+	};
+
+	if (!trap->CG_DrawDataPad)
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < (int)ARRAY_LEN(pages); i++)
+	{
+		menuDef_t* menu = NULL;
+
+		UI_DatapadLoad(pages[i][0], pages[i][1]);
+		menu = Menus_FindByName(pages[i][1]);
+		if (menu)
+		{
+			// SP's files have "visible 1": just loaded they are all open at once, and the hidden moves page took the mouse
+			// (crash 2026-12-22). Only the page activated below is open
+			menu->window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE);
+			// SP's numbers for the lists of the moves page are MP's for the player's torso and leg skins
+			for (int k = 0; k < menu->itemCount; k++)
+			{
+				if (menu->items[k]->special == 21)
+				{
+					menu->items[k]->special = FEEDER_MOVES;
+				}
+				else if (menu->items[k]->special == 22)
+				{
+					menu->items[k]->special = FEEDER_MOVES_TITLES;
+				}
+			}
+			menu->fullScreen = qfalse; // (the client hardly runs the cgame behind a full screen menu; its black covers all)
+		}
+	}
+	if (!Menus_FindByName("datapadMissionMenu"))
+	{
+		return qfalse;
+	}
+	// a SOLO game stops meanwhile, as SP's
+	UI_PauseNormalSpeed();
+	trap->Cvar_Set("cl_paused", "1");
+	if (trap->Cvar_VariableValue("cg_updatedDataPadForcePower1") && Menus_FindByName("datapadForcePowersMenu"))
+	{
+		Menus_ActivateByName("datapadForcePowersMenu");
+	}
+	else
+	{
+		Menus_ActivateByName("datapadMissionMenu");
+	}
+	return qtrue;
+}
+
+static void UI_DatapadClose(void)
+{
+	trap->Key_SetCatcher(trap->Key_GetCatcher() & ~KEYCATCH_UI);
+	trap->Key_ClearStates();
+	trap->Cvar_Set("cl_paused", "0");
+	Menus_CloseAll();
+	// what was new was seen
+	trap->Cvar_Set("cg_updatedDataPadForcePower1", "0");
+	trap->Cvar_Set("cg_updatedDataPadForcePower2", "0");
+	trap->Cvar_Set("cg_updatedDataPadForcePower3", "0");
+	trap->Cvar_Set("cg_updatedDataPadObjective", "0");
+}
+
+static void UI_DatapadOpened(void)
+{
+	ui_datapadKeyReady = qtrue;
+	ui_datapadKeyDown = qfalse;
+	for (int i = 0; i < MAX_KEYS; i++)
+	{
+		if (trap->Key_IsDown(i) && UI_IsDatapadKey(i))
+		{
+			ui_datapadKeyReady = qfalse;
+			break;
+		}
+	}
+}
+
+// qtrue: it was the datapad's key in the datapad
+static qboolean UI_DatapadKey(const int key, const qboolean down)
+{
+	const menuDef_t* menu = Menu_GetFocused();
+
+	if (!menu || !menu->window.name)
+	{
+		return qfalse;
+	}
+	if (UI_InDatapad() && key == A_ESCAPE)
+	{
+		if (down)
+		{
+			trap->S_StartLocalSound(trap->S_RegisterSound("sound/interface/esc.wav"), CHAN_LOCAL_SOUND);
+			UI_DatapadClose();
+		}
+		return qtrue;
+	}
+	if (!UI_InDatapad() && !Q_stristr(menu->window.name, "/missionobjectives") || !UI_IsDatapadKey(key))
+	{
+		return qfalse;
+	}
+	if (down)
+	{
+		if (ui_datapadKeyReady)
+		{
+			ui_datapadKeyDown = qtrue;
+		}
+	}
+	else if (ui_datapadKeyDown)
+	{
+		// as the menu's own onESC (uiScript closeingame)
+		ui_datapadKeyDown = qfalse;
+		trap->S_StartLocalSound(trap->S_RegisterSound("sound/interface/button1.wav"), CHAN_LOCAL_SOUND);
+		UI_DatapadClose();
+	}
+	else
+	{
+		ui_datapadKeyReady = qtrue;
+	}
+	return qtrue;
+}
+
 static void UI_SetActiveMenu(uiMenuCommand_t menu)
 {
 	// this should be the ONLY way the menu system is brought up
@@ -1841,8 +2044,13 @@ static void UI_SetActiveMenu(uiMenuCommand_t menu)
 			return;
 		case UIMENU_BRIEFING:
 			trap->Cvar_VariableStringBuffer("ui_menubrief", buf, sizeof buf);
+			UI_DatapadOpened(); // (before Key_SetCatcher: it forgets which keys are held)
 			trap->Key_SetCatcher(KEYCATCH_UI);
 			Menus_CloseAll();
+			if (Q_stristr(buf, "/missionobjectives") && UI_DatapadOpen())
+			{
+				return; // SP's datapad
+			}
 			if (!Menus_ActivateByName(buf))
 			{
 				//menu not loaded.  Try loading a .menu with the same name as this menu.
@@ -4174,6 +4382,13 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 	rect.y = y + text_y;
 	rect.w = w;
 	rect.h = h;
+
+	// SP's datapad menus: 203 - 206 are SP's numbers for its pages (other things in MP's own menus)
+	if (ownerDraw >= 203 && ownerDraw <= 206 && UI_InDatapad())
+	{
+		trap->CG_DrawDataPad(ownerDraw - 203);
+		return;
+	}
 
 	if (UI_Pazaak_OwnerDraw(ownerDraw, x, y, w, h, shader))
 	{
@@ -6838,6 +7053,11 @@ void UI_UpdateCharacterSkin(void)
 
 	itemDef_t* item = Menu_FindItemByName(menu, "character");
 
+	if (!item && UI_InDatapad())
+	{
+		return; // (a page of the datapad without the figure)
+	}
+
 	if (!item)
 	{
 		Com_Error(ERR_FATAL, "UI_UpdateCharacterSkin: Could not find item (character) in menu (%s)", menu->window.name);
@@ -7411,6 +7631,11 @@ static void UI_UpdateCharacter(qboolean changedModel)
 	}
 
 	itemDef_t* item = Menu_FindItemByName(menu, "character");
+
+	if (!item && UI_InDatapad())
+	{
+		return; // (a page of the datapad without the figure)
+	}
 
 	if (!item)
 	{
@@ -8605,14 +8830,49 @@ static void UI_RunMenuScript(char** args)
 		{
 			trap->Cvar_Set("ui_r_glCustom", "4");
 		}
+		else if (Q_stricmp(name, "closedatapad") == 0)
+		{
+			UI_DatapadClose();
+		}
+		// (SP's datapad: the arrows; the cgame's commands)
+		else if (Q_stricmp(name, "nextDataPadForcePower") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpforcenext\n");
+		}
+		else if (Q_stricmp(name, "prevDataPadForcePower") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpforceprev\n");
+		}
+		else if (Q_stricmp(name, "nextDataPadWeapon") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpweapnext\n");
+		}
+		else if (Q_stricmp(name, "prevDataPadWeapon") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpweapprev\n");
+		}
+		else if (Q_stricmp(name, "nextDataPadInventory") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpinvnext\n");
+		}
+		else if (Q_stricmp(name, "prevDataPadInventory") == 0)
+		{
+			trap->Cmd_ExecuteText(EXEC_APPEND, "dpinvprev\n");
+		}
 		else if (Q_stricmp(name, "setMovesListDefault") == 0)
 		{
 			uiInfo.movesTitleIndex = 2;
+			if (UI_InDatapad())
+			{
+				// the figure at once: SP's menu only sets it up when the mouse moves
+				char* set = "setMoveCharacter";
+				UI_RunMenuScript(&set);
+			}
 		}
 		else if (Q_stricmp(name, "resetMovesList") == 0)
 		{
 			menuDef_t* menu = NULL;
-			menu = Menus_FindByName("rulesMenu_moves");
+			menu = UI_MovesMenu();
 			//update saber models
 			if (menu)
 			{
@@ -8637,8 +8897,13 @@ static void UI_RunMenuScript(char** args)
 			UI_GetCharacterCvars();
 
 			uiInfo.movesTitleIndex = 0;
+			if (UI_InDatapad())
+			{
+				// (the list stays with the title shown above it)
+				uiInfo.movesTitleIndex = Com_Clampi(0, MD_MOVE_TITLE_MAX - 1, (int)trap->Cvar_VariableValue("ui_move_title"));
+			}
 
-			menu = Menus_FindByName("rulesMenu_moves");
+			menu = UI_MovesMenu();
 
 			if (menu)
 			{
@@ -11385,7 +11650,7 @@ qboolean UI_FeederSelection(float feederFloat, int index, itemDef_t* item)
 	}
 	else if (feederID == FEEDER_MOVES)
 	{
-		const menuDef_t* menu = Menus_FindByName("rulesMenu_moves");
+		const menuDef_t* menu = UI_MovesMenu();
 
 		if (menu)
 		{
@@ -11461,7 +11726,7 @@ qboolean UI_FeederSelection(float feederFloat, int index, itemDef_t* item)
 	{
 		uiInfo.movesTitleIndex = index;
 		uiInfo.movesBaseAnim = datapadMoveTitleBaseAnims[uiInfo.movesTitleIndex];
-		const menuDef_t* menu = Menus_FindByName("rulesMenu_moves");
+		const menuDef_t* menu = UI_MovesMenu();
 
 		if (menu)
 		{
@@ -13081,6 +13346,11 @@ static int UI_GamepadMenuKey(const int key)
 
 static void UI_KeyEvent(int key, qboolean down)
 {
+	if (UI_DatapadKey(key, down))
+	{
+		return; // the datapad's key again: it closes, as in SP
+	}
+
 	key = UI_GamepadMenuKey(key);
 
 	if (key == A_ESCAPE && down && UI_Pazaak_Active())

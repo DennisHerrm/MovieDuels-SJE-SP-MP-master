@@ -1888,8 +1888,8 @@ extern void PM_SetTorsoAnimTimer(gentity_t* ent, int* torso_anim_timer, int time
 extern void PM_SetLegsAnimTimer(gentity_t* ent, int* legs_anim_timer, int time);
 extern qboolean G_ReleaseEntity(const gentity_t* grabber);
 
-extern qboolean G_JoltRagged(const gentity_t * ent);
-extern qboolean G_JoltRagLed(const gentity_t * ent);
+extern qboolean G_JoltRagged(const gentity_t* ent);
+extern qboolean G_JoltRagLed(const gentity_t* ent);
 
 static void G_BodyDragUpdate(const gentity_t* ent, const gentity_t* dragger)
 {
@@ -2956,7 +2956,7 @@ qboolean G_RagFalling(const gentity_t* ent)
 	return f.start && f.start <= level.time && f.life == ent->freetime ? qtrue : qfalse;
 }
 
-extern qboolean PM_InKnockDown(const playerState_t * ps);
+extern qboolean PM_InKnockDown(const playerState_t* ps);
 
 // can he fall as a ragdoll (and lie at least 'least' ms)? He does from now on (pmove's knockdown holds him down)
 static qboolean G_RagFallBegin(gentity_t* ent, const int least)
@@ -2992,7 +2992,7 @@ qboolean G_RagFallStart(gentity_t* ent)
 
 extern qboolean PM_KnockDownAnim(int anim);
 extern qboolean G_JoltRagsOn();
-extern int G_MinGetUpTime(const gentity_t * ent);
+extern int G_MinGetUpTime(const gentity_t* ent);
 
 // any knockdown that begins (the legs' animation one now, not as the frame before - G_RagFallGetUp's own, put in its last
 // frame, has nothing left): he falls as a ragdoll of the physics, and lies at least as long as the knockdown would have
@@ -3017,7 +3017,7 @@ static void G_RagFallKnocked(gentity_t* ent, const int anim_was)
 	G_RagFallBegin(ent, least);
 }
 
-extern void G_JoltRagRise(gentity_t * ent, const float* from, qboolean forget);
+extern void G_JoltRagRise(gentity_t* ent, const float* from, qboolean forget);
 
 // the ragdoll ends: the animations lead his bones again (and one of the physics stood up where it lay - g_ragphys.cpp).
 // 'forget': a living ragdoll nobody leads (a loaded game)
@@ -3055,7 +3055,7 @@ static void G_RagFallFront(gentity_t* ent, const vec3_t angles, const vec3_t ori
 	CrossProduct(spine, across, front);
 }
 
-extern qboolean G_JoltRagLies(const gentity_t * ent, vec3_t hips, vec3_t chest, vec3_t front);
+extern qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t front);
 
 static void G_RagFallGetUp(gentity_t* ent)
 {
@@ -3132,9 +3132,9 @@ static void G_RagFallGetUp(gentity_t* ent)
 	}
 }
 
-extern qboolean G_ThingsPinning(const gentity_t * who);
-extern qboolean G_ThingsShoveFrom(const gentity_t * who, const vec3_t at, const vec3_t mins, const vec3_t maxs);
-extern qboolean G_JoltRagStandAt(const gentity_t * ent, const float* from, vec3_t place, vec3_t mins, vec3_t maxs);
+extern qboolean G_ThingsPinning(const gentity_t* who);
+extern qboolean G_ThingsShoveFrom(const gentity_t* who, const vec3_t at, const vec3_t mins, const vec3_t maxs);
+extern qboolean G_JoltRagStandAt(const gentity_t* ent, const float* from, vec3_t place, vec3_t mins, vec3_t maxs);
 
 // every frame, before he thinks: hold him down while he is a ragdoll, and get him up when it has come to rest
 void G_RagFallFrame(gentity_t* ent)
@@ -3233,9 +3233,9 @@ void G_RagFallFrame(gentity_t* ent)
 	}
 }
 
-extern float PM_WaterDeathFrame(const gentity_t * gent);
-extern qboolean G_JoltRagWanted(gentity_t * ent);
-extern qboolean G_JoltRag(gentity_t * ent, const vec3_t angles, const vec3_t origin);
+extern float PM_WaterDeathFrame(const gentity_t* gent);
+extern qboolean G_JoltRagWanted(gentity_t* ent);
+extern qboolean G_JoltRag(gentity_t* ent, const vec3_t angles, const vec3_t origin);
 extern qboolean G_LimbPhysicsOn(); // g_combat.cpp (g_limbPhysics)
 
 qboolean G_RagDoll(gentity_t* ent, vec3_t forcedAngles)
@@ -4207,7 +4207,7 @@ extern void G_SetSJEModeScope(const gentity_t* ent);
 
 extern void G_RancorPitThink();
 extern void G_FighterRoute_Frame();
-extern qboolean G_ThingRun(gentity_t * ent);
+extern qboolean G_ThingRun(gentity_t* ent);
 extern void G_ThingsPhysicsFrame();
 
 void G_RunFrame(const int level_time)

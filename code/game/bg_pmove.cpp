@@ -3198,7 +3198,7 @@ static void PM_WaterJumpMove()
 	}
 }
 
-extern float PM_WaterDeathFrame(const gentity_t * gent);
+extern float PM_WaterDeathFrame(const gentity_t* gent);
 
 /*
 ===================

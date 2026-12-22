@@ -1515,9 +1515,9 @@ static void FS_SetPakLanguage(pack_t* pack)
 		const char* ending;
 		const char* language;   // the folder names of S_LanguageFolder
 	} languages[] = {
-		{ "_german", "deutsch" }, { "_deutsch", "deutsch" },
-		{ "_french", "francais" }, { "_francais", "francais" },
-		{ "_spanish", "espanyol" }, { "_espanol", "espanyol" }, { "_espanyol", "espanyol" },
+		{ "_german", "deutsch" },{ "_deutsch", "deutsch" },
+		{ "_french", "francais" },{ "_francais", "francais" },
+		{ "_spanish", "espanyol" },{ "_espanol", "espanyol" },{ "_espanyol", "espanyol" },
 		{ "_czech", "czech" },
 	};
 	pack->language[0] = '\0';

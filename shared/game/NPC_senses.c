@@ -749,7 +749,7 @@ void NPC_FollowerOrdered(const gentity_t* ally, const gentity_t* enemy)
 {
 	followerFight_t* fight = &follower_fights[ally->s.number];
 
-	memset(fight, 0, sizeof *fight); // he tries again, also what he gave up before
+	memset(fight, 0, sizeof * fight); // he tries again, also what he gave up before
 	fight->enemy = ENTITYNUM_NONE;
 	fight->followTime = level.time;
 	fight->ordered = enemy->s.number;
