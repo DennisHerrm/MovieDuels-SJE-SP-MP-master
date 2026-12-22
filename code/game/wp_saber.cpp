@@ -13523,7 +13523,7 @@ static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t 
 		{//the ragdoll is placed with ps.origin and the entity's render angles (cgame calls G_RagDoll with lerpAngles every frame)
 			VectorCopy(drawn->lerpAngles, angles);
 			VectorCopy(victim->client->ps.origin, model_org);
-			// DH 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
+			// 2026-12-02: a held body that swings - its ragdoll is put where the swing has it (g_main.cpp G_RagGripSwing),
 			// not at the entity's origin
 			G_RagGripSwingPlace(victim, model_org);
 		}
@@ -13627,7 +13627,7 @@ qboolean WP_SaberIsStuckInBody(const gentity_t* saber)
 		&& saber->activator->inuse && saber->activator->client ? qtrue : qfalse;
 }
 
-// DH 2026-12-02, cg_ents.cpp (CG_General): where a saber that is stuck in a body is drawn - by the body's bones of this
+// 2026-12-02, cg_ents.cpp (CG_General): where a saber that is stuck in a body is drawn - by the body's bones of this
 // frame. The game puts the saber's entity there once in its own frame (WP_SaberBallisticsThink): on a body that hangs in a
 // grip and swings, the saber trailed behind its wound (2026-12-22: on one that lives and walks too - Yoda's throw).
 // qfalse: 'origin' and 'angles' are left as they are

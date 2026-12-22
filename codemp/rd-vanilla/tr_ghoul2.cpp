@@ -3600,7 +3600,7 @@ static float G2_SmoothFactor(const CGhoul2Info& ghoul2, const boneInfo_v& rootBo
 		{
 			if (bone.flags & BONE_ANGLES_RAGDOLL)
 			{
-				// DH 2026-12-02: a ragdoll the game leads (G2API_RagForceSolve: held up by a grip, dragged) is drawn with the light
+				// 2026-12-02: a ragdoll the game leads (G2API_RagForceSolve: held up by a grip, dragged) is drawn with the light
 				// smoothing of a body in the air all the time. The solver sets its "first collision" time anew every second while
 				// such a body moves, and for the 250 ms after it the drawn bones kept 0.9 of their old place - the held body stayed
 				// behind for a quarter of a second and was let go in one frame, a jerk once a second.

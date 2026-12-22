@@ -422,7 +422,7 @@ static void CG_General(centity_t* cent)
 
 	if (cent->gent && cent->gent->activator)
 	{
-		// DH 2026-12-02: a thrown saber that is stuck in a body is drawn by the body's bones of this frame (the game moves
+		// 2026-12-02: a thrown saber that is stuck in a body is drawn by the body's bones of this frame (the game moves
 		// the saber's entity in its own frames only)
 		WP_SaberBodyStuckDrawn(cent->gent, cent->lerpOrigin, cent->lerpAngles);
 	}
