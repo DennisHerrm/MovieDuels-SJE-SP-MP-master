@@ -4367,6 +4367,15 @@ static void WP_NoForceLightningReact(const gentity_t* self, gentity_t* traceEnt,
 
 static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t dir, const float dist, const float dot, vec3_t impact_point)
 {
+	// (2026-12-22) as SP ("an enemy or object"): an NPC's lightning passes by his own people - it hurt and threw about whoever
+	// stood in front of him, also the other actors of a cutscene
+	if (self->NPC && traceEnt && traceEnt->client && traceEnt->client->playerTeam == self->client->playerTeam
+		&& self->client->playerTeam != NPCTEAM_FREE && self->client->playerTeam != NPCTEAM_SOLO
+		&& self->enemy != traceEnt && traceEnt->enemy != self && traceEnt->client->NPC_class != CLASS_GUARD)
+	{
+		return;
+	}
+
 	self->client->dangerTime = level.time;
 	self->client->ps.eFlags &= ~EF_INVULNERABLE;
 	self->client->invulnerableTimer = 0;
@@ -11032,7 +11041,8 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		return;
 	}
 
-	const qboolean scripted = self->client->forcePowersForced & 1 << FP_GRIP ? qtrue : qfalse; // (2026-12-22) see ForceGrip
+	const qboolean scripted = self->client->forcePowersForced & 1 << FP_GRIP ? qtrue : qfalse; // (2026-12-22) see ForceGrip;
+	// the script lets go: no squeeze and no end after 4 s for these (as SP: the student held up in kor1 until somebody comes)
 
 	if (!gripEnt || !gripEnt->client || !gripEnt->inuse || gripEnt->health < 1 || !scripted && !ForcePowerUsableOn(
 		self, gripEnt, FP_GRIP))
@@ -11107,7 +11117,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	{
 		gripEnt->client->ps.fd.forceGripBeingGripped = level.time + 1000;
 
-		if (level.time - gripEnt->client->ps.fd.forceGripStarted > 5000)
+		if (!scripted && level.time - gripEnt->client->ps.fd.forceGripStarted > 5000)
 		{
 			WP_ForcePowerStop(self, forcePower);
 		}
@@ -11135,7 +11145,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 
 		gripEnt->client->ps.forceGripChangeMovetype = PM_FLOAT;
 
-		if (level.time - gripEnt->client->ps.fd.forceGripStarted > 3000 && !self->client->ps.fd.
+		if (!scripted && level.time - gripEnt->client->ps.fd.forceGripStarted > 3000 && !self->client->ps.fd.
 			forceGripDamageDebounceTime)
 		{
 			//if we managed to lift him into the air for 2 seconds, give him a crack
@@ -11154,7 +11164,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 				WP_ForcePowerStop(gripEnt, FP_GRIP);
 			}
 		}
-		else if (level.time - gripEnt->client->ps.fd.forceGripStarted > 4000)
+		else if (!scripted && level.time - gripEnt->client->ps.fd.forceGripStarted > 4000)
 		{
 			WP_ForcePowerStop(self, forcePower);
 		}
@@ -11233,7 +11243,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 			//only update velocity every 300ms, so as to avoid heavy bandwidth usage
 		}
 
-		if (level.time - gripEnt->client->ps.fd.forceGripStarted > 3000 && !self->client->ps.fd.
+		if (!scripted && level.time - gripEnt->client->ps.fd.forceGripStarted > 3000 && !self->client->ps.fd.
 			forceGripDamageDebounceTime)
 		{
 			//if we managed to lift him into the air for 2 seconds, give him a crack
@@ -11253,7 +11263,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 				WP_ForcePowerStop(gripEnt, FP_GRIP);
 			}
 		}
-		else if (level.time - gripEnt->client->ps.fd.forceGripStarted > 4000)
+		else if (!scripted && level.time - gripEnt->client->ps.fd.forceGripStarted > 4000)
 		{
 			WP_ForcePowerStop(self, forcePower);
 		}
