@@ -13289,6 +13289,13 @@ static qboolean PM_NPCNoFallDeath(const gentity_t* self)
 }
 #endif
 
+// (2026-12-22) gripped in a cutscene, as SP (wp_saber.cpp, FP_GRIP): one hand at the throat, both when he holds no weapon;
+// his health does not matter there
+static int PM_SceneChokeAnim(void)
+{
+	return pm->ps->weapon == WP_NONE || pm->ps->weapon == WP_MELEE ? BOTH_CHOKE1 : BOTH_CHOKE3;
+}
+
 static void PM_GroundTraceMissed(void)
 {
 	trace_t trace = { 0 };
@@ -13300,7 +13307,11 @@ static void PM_GroundTraceMissed(void)
 		//we're assuming this is because you're being choked
 		const int parts = SETANIM_LEGS;
 
-		if (pm->ps->stats[STAT_HEALTH] > 50)
+		if (in_camera)
+		{
+			PM_SetAnim(parts, PM_SceneChokeAnim(), SETANIM_FLAG_OVERRIDE);
+		}
+		else if (pm->ps->stats[STAT_HEALTH] > 50)
 		{
 			PM_SetAnim(parts, BOTH_CHOKE4, SETANIM_FLAG_OVERRIDE);
 		}
@@ -20978,7 +20989,11 @@ static void PM_Weapon(void)
 			}
 			break;
 		case HANDEXTEND_CHOKE:
-			if (pm->ps->stats[STAT_HEALTH] > 50)
+			if (in_camera)
+			{
+				desiredAnim = PM_SceneChokeAnim();
+			}
+			else if (pm->ps->stats[STAT_HEALTH] > 50)
 			{
 				desiredAnim = BOTH_CHOKE4;
 			}
