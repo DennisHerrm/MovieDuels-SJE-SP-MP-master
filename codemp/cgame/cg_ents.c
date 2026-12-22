@@ -2370,6 +2370,37 @@ static qboolean CG_GreyItem(const int type, const int tag, const int pl_side)
 	return qfalse;
 }
 
+// (2026-12-22) the first player's hilt for a saber the map laid down (CG_Item). An instance of its own: his ghoul2Weapons are
+// bolted to a hand and are not drawn on their own. It is freed with the item's other models (CG_DestroyAllGhoul2)
+static void* CG_LaidSaberHilt(itemInfo_t* info)
+{
+	static char model[MAX_QPATH];
+	const clientInfo_t* ci = &cgs.clientinfo[0];
+
+	if (!ci->infoValid || !ci->saber[0].model[0])
+	{
+		return info->g2Models[0];
+	}
+	if (info->g2Models[1] && Q_stricmp(model, ci->saber[0].model) != 0)
+	{
+		trap->G2API_CleanGhoul2Models(&info->g2Models[1]); // (he took another)
+		info->g2Models[1] = NULL;
+	}
+	if (!info->g2Models[1])
+	{
+		Q_strncpyz(model, ci->saber[0].model, sizeof model);
+		if (trap->G2API_InitGhoul2Model(&info->g2Models[1], model, 0, ci->saber[0].skin, 0, 0, 0) < 0)
+		{
+			info->g2Models[1] = NULL;
+		}
+		else if (ci->saber[0].skin)
+		{
+			trap->G2API_SetSkin(info->g2Models[1], 0, ci->saber[0].skin, ci->saber[0].skin);
+		}
+	}
+	return info->g2Models[1] ? info->g2Models[1] : info->g2Models[0];
+}
+
 /*
 ==================
 CG_Item
@@ -2404,6 +2435,28 @@ static void CG_Item(centity_t* cent)
 	}
 
 	item = &bg_itemlist[es->modelIndex];
+
+	if (item->giType == IT_WEAPON && es->generic1 == 1 && !es->powerups && cgs.gametype == GT_SINGLE_PLAYER)
+	{
+		// (2026-12-22) an SP map's item without a glow (ITMSF_NOGLOW) is scenery: it lies as the map laid it, in its own
+		// size, a saber with the hilt of the first player's (sabertype "player"), as in SP. In MP's show - light cone,
+		// turning, half as big again - the hilt on the seat next to Jaden stood in the picture through all of yavin1's opening
+		if (es->eFlags & EF_NODRAW)
+		{
+			return;
+		}
+		memset(&ent, 0, sizeof ent);
+		VectorCopy(es->angles, cent->lerpAngles);
+		AnglesToAxis(cent->lerpAngles, ent.axis);
+		VectorCopy(cent->lerpAngles, ent.angles);
+		VectorCopy(cent->lerpOrigin, ent.origin);
+		VectorCopy(cent->lerpOrigin, ent.oldorigin);
+		ent.hModel = cg_items[es->modelIndex].models[0];
+		ent.ghoul2 = item->giTag == WP_SABER ? CG_LaidSaberHilt(&cg_items[es->modelIndex]) : cg_items[es->modelIndex].g2Models[0];
+		ent.radius = cg_items[es->modelIndex].radius[0];
+		trap->R_AddRefEntityToScene(&ent);
+		return;
+	}
 
 	if ((item->giType == IT_WEAPON || item->giType == IT_POWERUP) &&
 		!(cent->currentState.eFlags & EF_DROPPEDWEAPON) &&
