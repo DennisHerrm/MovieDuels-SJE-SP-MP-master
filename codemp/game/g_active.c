@@ -6129,7 +6129,10 @@ static void ClientThink_real(gentity_t* ent)
 						{
 							//At higher speeds, need to slow down close to stuff
 							//Slow down as you approach your goal
-							if (ent->NPC->distToGoal < SLOWDOWN_DIST && !(ent->NPC->aiFlags & NPCAI_NO_SLOWDOWN)) //128
+							// (2026-12-22: not an actor on his way to his mark in a mission's cutscene. NPC_SceneSlowDown,
+							// NPC_behavior.c, does that as SP's steering does; with this one on top of it he crept and came late)
+							if (ent->NPC->distToGoal < SLOWDOWN_DIST && !(ent->NPC->aiFlags & NPCAI_NO_SLOWDOWN)
+								&& !(level.gametype == GT_SINGLE_PLAYER && ent->NPC->behaviorState == BS_CINEMATIC)) //128
 							{
 								if (ent->NPC->desiredSpeed > MIN_NPC_SPEED)
 								{
