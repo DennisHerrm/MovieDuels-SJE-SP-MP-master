@@ -1094,6 +1094,7 @@ static void CG_MapRestart(void) {
 
 	CG_Credits_Stop(); // (Missions: the map starts again, its closing credits are off)
 	memset(cg_scriptFace, 0, sizeof cg_scriptFace); // (a script's faces: new figures)
+	CG_SubtitleStop();
 
 	CG_InitLocalEntities();
 	CG_InitMarkPolys();
@@ -1748,6 +1749,7 @@ static void CG_CutsceneSkipMute_f(void)
 {
 	static char mute[MAX_GENTITIES];
 	int i;
+	CG_SubtitleStop();
 	memset(mute, 0, sizeof mute);
 	for (i = 0; i < MAX_GENTITIES; i++)
 	{
@@ -2144,6 +2146,7 @@ static serverCommand_t	commands[] = {
 	{ "lagoggles",			CG_LAGoggles_f }, // Missions: my light amp goggles on / off (2026-12-13)
 	{ "allymark",			CG_AllyMark_f }, // the enemy my attack order marked (2026-12-15)
 	{ "mdface",				CG_ScriptFace_f }, // a script's face for a figure (2026-12-22)
+	{ "mdsub",				CG_Subtitle_f }, // the text of a script's voice line (cg_draw.c, 2026-12-22)
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "mddowned",        CG_MissionDowned_f }, // Missions: who is down, for the symbols over them (cg_draw.c, 2026-12-17)

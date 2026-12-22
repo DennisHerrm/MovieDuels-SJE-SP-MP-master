@@ -2649,6 +2649,8 @@ typedef struct scriptFace_s
 	int faceUntil; // ... until then
 } scriptFace_t;
 extern scriptFace_t cg_scriptFace[MAX_GENTITIES]; // cg_servercmds.c: the faces a script gave the figures (2026-12-22)
+void CG_Subtitle_f(void); // cg_draw.c: the text of a script's voice line (2026-12-22)
+void CG_SubtitleStop(void);
 
 void	CG_ClearLightStyles(void);
 void	CG_RunLightStyles(void);

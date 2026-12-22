@@ -11607,6 +11607,195 @@ static void CG_DrawCenterString(void)
 }
 
 /*
+===============================================================================
+
+SUBTITLES
+
+(2026-12-22) SP cg_text.cpp CG_CaptionText / CG_DrawCaptionText: the text of a script's voice line (game g_ICARUScb.c
+Q3_SendSubtitle), looked up under the map's name and the sound's, two lines at a time for as long as the line lasts
+===============================================================================
+*/
+#define SUBTITLE_MAX_LINES	24
+#define SUBTITLE_WIDTH		(SCREEN_WIDTH - 20)
+
+static struct
+{
+	char line[SUBTITLE_MAX_LINES + 1][256]; // (the last one stays empty)
+	int numLines, current; // the first of the two lines shown, -1: none
+	int nextTime; // when the next two come
+	float letterTime; // how long the sound takes for one letter
+} cg_subtitle = { .current = -1 };
+
+void CG_SubtitleStop(void)
+{
+	cg_subtitle.numLines = 0;
+	cg_subtitle.current = -1;
+}
+
+// SP CG_ParseServerinfo: some maps have their lines, or some of them, in another map's file
+static qboolean CG_SubtitleText(const char* sound, char* text, const int size)
+{
+	static const char* maps[][4] = { // the map, the files that hold its lines
+		{ "YAVIN1B", "YAVIN1B", "YAVIN1" }, { "YAVIN_FINAL", "YAVIN_CANYON" }, { "YAVIN_SWAMP", "YAVIN_CANYON" },
+		{ "YAVIN_TRIAL", "YAVIN_TEMPLE" }, { "VALLEY", "ARTUS_TOPSIDE" }, { "KEJIM_BASE", "KEJIM_BASE", "ARTUS_MINE" },
+		{ "KEJIM_POST", "KEJIM_POST", "ARTUS_MINE" }, { "DOOM_DETENTION", "DOOM_DETENTION", "DOOM_COMM" },
+		{ "DOOM_SHIELDS", "DOOM_SHIELDS", "DOOM_COMM" }, { "DOOM_COMM", "DOOM_COMM", "CAIRN_BAY" },
+		{ "NS_STARPAD", "NS_STARPAD", "ARTUS_TOPSIDE", "BESPIN_UNDERCITY" },
+		{ "BESPIN_PLATFORM", "BESPIN_PLATFORM", "BESPIN_UNDERCITY" },
+	};
+	char map[MAX_QPATH] = { 0 };
+	const char* files[3] = { map, NULL, NULL };
+	const char* name = strrchr(cgs.rawmapname, '/');
+	const char* key = strrchr(sound, '/');
+
+	if (!key || !key[1])
+	{
+		return qfalse;
+	}
+	Q_strncpyz(map, name ? name + 1 : cgs.rawmapname, sizeof map);
+	Q_strupr(map);
+	for (int i = 0; i < ARRAY_LEN(maps); i++)
+	{
+		if (!strcmp(map, maps[i][0]))
+		{
+			files[0] = maps[i][1];
+			files[1] = maps[i][2];
+			files[2] = maps[i][3];
+			break;
+		}
+	}
+	for (int i = 0; i < ARRAY_LEN(files); i++)
+	{
+		if (files[i] && trap->SE_GetStringTextString(va("%s_%s", files[i], key + 1), text, size) && text[0] && text[0] != '?')
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void CG_SubtitleHold(void)
+{
+	const size_t letters = strlen(cg_subtitle.line[cg_subtitle.current]) + strlen(cg_subtitle.line[cg_subtitle.current + 1]);
+
+	cg_subtitle.nextTime = cg.time + (int)((float)letters * cg_subtitle.letterTime);
+}
+
+void CG_Subtitle_f(void)
+{
+	static char text[8192];
+	const float scale = Q_max(cg_textprintscale.value, 0.25f);
+	const int flags = atoi(CG_Argv(2));
+	const int milliseconds = atoi(CG_Argv(3));
+	char* out;
+	int len = 0, lastBreak = 0; // (in the line being built: letters so far, the last place it can end at)
+
+	if (!(flags & 1) && cg_subtitles.integer != 1 && !(cg_subtitles.integer == 2 && flags & 2))
+	{
+		return;
+	}
+	if (!CG_SubtitleText(CG_Argv(1), text, sizeof text))
+	{
+		return; // (most sounds of a script are no speech)
+	}
+
+	CG_SubtitleStop();
+	memset(cg_subtitle.line, 0, sizeof cg_subtitle.line);
+	cg_subtitle.letterTime = (float)(milliseconds > 0 ? milliseconds : 5000) / (float)strlen(text);
+	out = cg_subtitle.line[0];
+	for (const char* s = text; *s;)
+	{
+		int advance = 0;
+		qboolean punctuation = qfalse;
+		const unsigned int letter = trap->R_AnyLanguage_ReadCharFromString(s, &advance, &punctuation);
+		const int before = len;
+
+		s += advance > 0 ? advance : 1;
+		if (letter == '\r' || letter == ' ' && !len)
+		{
+			continue;
+		}
+		if (letter != '\n')
+		{
+			if (letter > 255)
+			{
+				out[len++] = (char)(letter >> 8);
+			}
+			out[len++] = (char)(letter & 0xFF);
+			out[len] = '\0';
+		}
+		if (letter == '\n' || len >= (int)sizeof cg_subtitle.line[0] - 4 || CG_Text_Width(out, scale, FONT_MEDIUM) >= SUBTITLE_WIDTH)
+		{
+			// a new line: it begins with what comes after the last place this one can end at
+			char rest[sizeof cg_subtitle.line[0]] = { 0 };
+
+			if (letter != '\n')
+			{
+				const int cut = lastBreak ? lastBreak : before;
+
+				Q_strncpyz(rest, out + cut, sizeof rest);
+				out[cut] = '\0';
+			}
+			if (++cg_subtitle.numLines >= SUBTITLE_MAX_LINES)
+			{
+				break;
+			}
+			out = cg_subtitle.line[cg_subtitle.numLines];
+			strcpy(out, rest);
+			len = (int)strlen(out);
+			lastBreak = 0;
+			continue;
+		}
+		if (punctuation || letter == ' ' || letter > 255 && !trap->R_Language_UsesSpaces())
+		{
+			lastBreak = len;
+		}
+	}
+	if (len && cg_subtitle.numLines < SUBTITLE_MAX_LINES)
+	{
+		cg_subtitle.numLines++;
+	}
+	cg_subtitle.current = 0;
+	CG_SubtitleHold();
+}
+
+static void CG_DrawSubtitle(const qboolean cutscene)
+{
+	const float scale = Q_max(cg_textprintscale.value, 0.25f);
+
+	if (cg_subtitle.current < 0)
+	{
+		return;
+	}
+	if (cg_subtitle.nextTime < cg.time)
+	{
+		cg_subtitle.current += 2;
+		if (cg_subtitle.current >= cg_subtitle.numLines)
+		{
+			CG_SubtitleStop();
+			return;
+		}
+		CG_SubtitleHold();
+	}
+
+	const int height = CG_Text_Height("Ag", scale, FONT_MEDIUM);
+	const int lines = cg_subtitle.line[cg_subtitle.current + 1][0] ? 2 : 1;
+	// the middle of the text: in the lower black bar of a scene, else above the HUD
+	const float middle = cutscene ? SCREEN_HEIGHT - 24.0f : 0.88f * (SCREEN_HEIGHT - height * 1.5f);
+	float y = middle - height * (lines * 0.5f);
+
+	y = Q_min(y, SCREEN_HEIGHT - 2 - lines * height);
+	for (int i = 0; i < lines; i++, y += height)
+	{
+		const char* text = cg_subtitle.line[cg_subtitle.current + i];
+
+		CG_Text_Paint((SCREEN_WIDTH - CG_Text_Width(text, scale, FONT_MEDIUM)) / 2.0f, y, scale, colorTable[CT_WHITE], text, 0, 0,
+			ITEM_TEXTSTYLE_SHADOWEDMORE, FONT_MEDIUM);
+	}
+	trap->R_SetColor(NULL);
+}
+
+/*
 ================================================================================
 
 CROSSHAIR
@@ -18163,6 +18352,7 @@ static void CG_Draw2D(void)
 	{
 		CGCam_DoFade(); // (the cutscene's fades, SJE)
 		CG_DrawServerCameraBars();
+		CG_DrawSubtitle(qtrue);
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;
@@ -18219,6 +18409,7 @@ static void CG_Draw2D(void)
 		}
 		// voice chat: who talks, here too (DH 2026-12-13: at a panel's gun nothing showed that the voice chat was on)
 		CG_DrawVoipSpeakers();
+		CG_DrawSubtitle(qfalse);
 		CG_DrawCenterString();
 		CG_ChatBox_DrawStrings();
 		return;
@@ -18739,6 +18930,7 @@ static void CG_Draw2D(void)
 	cg.scoreBoardShowing = CG_DrawScoreboard();
 	if (!cg.scoreBoardShowing)
 	{
+		CG_DrawSubtitle(qfalse);
 		CG_DrawCenterString();
 		CG_DrawMissionInfoUpdated();
 	}

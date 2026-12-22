@@ -1592,6 +1592,33 @@ static int Icarus_SoundTime(char soundName[MAX_QPATH])
 	return time;
 }
 
+// (2026-12-22) SP PlayIcarusSound: the text of a script's line, for the clients who are near enough or see the scene. Each
+// client knows whether he wants it (cg_subtitles) and has the words in his language; 1: this figure's lines always have it
+// (SET_USE_SUBTITLES, somebody who speaks no Basic), 2: a line of a cutscene
+static void Q3_SendSubtitle(const gentity_t* ent, const char* sound, const float range)
+{
+	const int flags = (ent->NPC && ent->NPC->scriptFlags & SCF_USE_SUBTITLES ? 1 : 0) | (in_camera ? 2 : 0);
+
+	if (strchr(sound, ' ') || strchr(sound, '"'))
+	{
+		return;
+	}
+	const int milliseconds = G_SoundFileMs(sound);
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		const gentity_t* player = &g_entities[i];
+
+		if (!player->inuse || !player->client || player->client->pers.connected != CON_CONNECTED || player->r.svFlags & SVF_BOT)
+		{
+			continue;
+		}
+		if (in_camera || range <= 0 || DistanceSquared(ent->r.currentOrigin, player->r.currentOrigin) < range * range)
+		{
+			trap->SendServerCommand(i, va("mdsub %s %d %d", sound, flags, milliseconds));
+		}
+	}
+}
+
 int Q3_PlaySound(const int taskID, const int entID, const char* name, const char* channel)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -1631,6 +1658,11 @@ int Q3_PlaySound(const int taskID, const int entID, const char* name, const char
 		voice_chan = CHAN_VOICE_GLOBAL;
 		type_voice = qtrue;
 		bBroadcast = qtrue;
+	}
+
+	if ((type_voice || bBroadcast) && !G_MissionCutsceneMutesVoice(ent, finalName))
+	{
+		Q3_SendSubtitle(ent, finalName, bBroadcast ? 0 : voice_chan == CHAN_VOICE_ATTEN ? 350 : 1200);
 	}
 
 	if (type_voice)
