@@ -5504,6 +5504,7 @@ Main NPC AI - called once per frame
 extern int AITime;
 #endif//	AI_TIMERS
 extern void G_ScriptHeldAnimThink(gentity_t* ent);
+extern qboolean in_camera;
 
 void NPC_Think(gentity_t* self)
 {
@@ -5695,6 +5696,14 @@ void NPC_Think(gentity_t* self)
 		{
 			//If we were following a roff, we don't do normal pmoves.
 			NPC_UpdateAngles(qtrue, qtrue);
+			// (2026-12-22) SP's NPCs run their behaviour every 50 ms, MP's every 100, and only then the turn counted: an actor
+			// turned at half SP's speed, in md_ft_jedi's last scene Kylo still had his back to the camera that shows his
+			// face. In a scene he turns in between too
+			if (in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC)
+			{
+				NPCS.NPCInfo->last_ucmd.angles[PITCH] = NPCS.ucmd.angles[PITCH];
+				NPCS.NPCInfo->last_ucmd.angles[YAW] = NPCS.ucmd.angles[YAW];
+			}
 			memcpy(&NPCS.ucmd, &NPCS.NPCInfo->last_ucmd, sizeof(usercmd_t));
 			ClientThink(NPCS.NPC->s.number, &NPCS.ucmd);
 		}
