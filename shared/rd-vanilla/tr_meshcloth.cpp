@@ -340,6 +340,7 @@ namespace {
 		// stops simulating until the pose, the body capsules, the wind or a blast moves it again
 		bool				asleep = false;
 		std::vector<mcCapsule_t>	capsPrev;	// last frame's body capsules (world): swept through the substeps
+		unsigned char	nearId[MC_NEAR_CAPS] = {};	// 2026-12-22 which of the wearer's shapes each near one is: its number in the near list changes as others come and go
 		std::vector<mcCapsule_t>	scratchCaps;	// Simulate's capsule lists (5 x MC_NEAR_CAPS / MC_MAX_CAPS, 16 KB): off the stack
 		int					restSteps = 0;		// 16 ms steps the cloth has been at rest
 		float				breezeTaut = 0.0f;	// SJE r_meshClothBreeze: 0 = the cloth hangs relaxed and feels the breeze ... 1 = held stretched somewhere: none
@@ -6524,6 +6525,7 @@ namespace {
 			bool keep = CullCapsules(g, target, &useCaps[c], 1, &nearCaps[nnear], 1) == 1;
 			if (!keep && sweep) keep = CullCapsules(g, target, &in->capsPrev[c], 1, &nearCaps[nnear], 1) == 1;
 			if (!keep) continue;
+			in->nearId[nnear] = (unsigned char)(std::min)(c, 255);
 			nearCaps[nnear] = useCaps[c];
 			nearPrev[nnear] = sweep ? in->capsPrev[c] : useCaps[c];
 			nnear++;

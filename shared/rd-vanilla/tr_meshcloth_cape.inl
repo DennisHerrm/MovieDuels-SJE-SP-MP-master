@@ -239,13 +239,14 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 			}
 		}
 	}
+	// how far in the lining hangs at every point of the outer layer: a triangle of the lining spans the ones beside its corners'
+	std::vector<float> deepAt((size_t)np, 0.0f);
+	for (const mcCapeLine_t& l : m->lining) for (int k = 0; k < 3; k++) deepAt[l.v[k]] = (std::max)(deepAt[l.v[k]], fabsf(l.h));
 	for (size_t t = 0; t + 2 < all.size(); t += 3) {
 		const int a = all[t], b = all[t + 1], c = all[t + 2];
 		if (!(isFree(a) || isFree(b) || isFree(c)) || inner[a] || inner[b] || inner[c]) continue;
 		m->tris.push_back(a); m->tris.push_back(b); m->tris.push_back(c);
-		float dp = 0.0f;
-		for (const mcCapeLine_t& l : m->lining) if (l.v[0] == a && l.v[1] == b && l.v[2] == c) dp = (std::max)(dp, fabsf(l.h));
-		m->deep.push_back(dp);
+		m->deep.push_back((std::max)(deepAt[a], (std::max)(deepAt[b], deepAt[c])));
 	}
 	for (size_t s = 0; s < g->bendDen.size(); s++) {
 		mcCapeSt_t b;
@@ -506,10 +507,12 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 
 	CUHR(0)
 	// ---- contacts with the body for this step
-	struct con_t { int a, b, c, cap, wait, wrong; float bc[3], t, need, den, mu, rate, dist; vec3_t n; };
+	struct con_t { int a, b, c, cap, wait, wrong; float key, bc[3], t, need, den, mu, rate, dist; vec3_t n; };
 	thread_local static std::vector<con_t> con;
 	con.clear();
+	const std::vector<float>& old = in->capeSide;	// 5 floats: key (triangle and shape), normal, steps on the other side
 	if (CK.tri > 0.0f) {
+		size_t seen = 0;
 		const size_t nt = m.tris.size() / 3;
 		float cmid[MC_NEAR_CAPS][3], crad[MC_NEAR_CAPS], cway[MC_NEAR_CAPS];	// each shape's way in this step and the sphere round it
 		for (int c = 0; c < ncaps; c++) {
@@ -556,7 +559,20 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				k.wait = 0;
 				k.rate = ((way + cway[c0]) * 1.5f + 0.6f) / sub;	// what the two may come nearer in a substep
 				k.a = a; k.b = b; k.c = c; k.cap = c0;
+				k.key = (float)(ti * 256 + in->nearId[c0]);	// (exact up to 65536 triangles)
 				k.need = K.r + th;
+				// most of these pairs turn out to be clear of each other for the whole step. All of the shape's axis lies behind the
+				// plane through q across d, so the triangle's nearest corner along d is a floor for their distance: the exact one
+				// (ClosestSegTri) is not worked out for them. (Not for a pair the last step had: its side is still asked for)
+				while (seen + 4 < old.size() && old[seen] < k.key) seen += 5;
+				if (seen + 4 >= old.size() || old[seen] != k.key) {
+					const float dl = mcLen(d), clear = k.need + k.rate * sub + 0.01f;
+					if (dl > clear) {
+						vec3_t ea, eb, ec;
+						mcSub(xa, q, ea); mcSub(xb, q, eb); mcSub(xc, q, ec);
+						if ((std::min)(mcDot(ea, d), (std::min)(mcDot(eb, d), mcDot(ec, d))) > clear * dl) continue;
+					}
+				}
 				k.mu = CK.fric * (K.hard == 1 ? 1.2f : 1.0f);
 				if (rs < 0.35f) {
 					// near the attached edge the model may lie in the shape: no further out than the pose has it
@@ -590,25 +606,25 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		k.den = wa * k.bc[0] * k.bc[0] + wb * k.bc[1] * k.bc[1] + wc * k.bc[2] * k.bc[2];
 	};
 	{
-		const std::vector<float>& old = in->capeSide;	// 5 floats: key (triangle's first corner etc. as an index), normal, steps on the other side
 		size_t o = 0, kept = 0;
 		for (con_t& k : con) {
 			conSide(k, capsFrom ? capsFrom[k.cap] : caps[k.cap], true);
-			const float key = (float)(((long long)k.a * 7919 + (long long)k.b * 104729 + k.c) % 65521) * 128.0f + (float)k.cap;
-			// (both lists run over the same triangles and shapes in the same order)
-			size_t s = o;
-			int look = 0;
-			while (s + 4 < old.size() && old[s] != key && look < 48) { s += 5; look++; }
-			if (s + 4 < old.size() && old[s] == key) {
-				const float* n0 = &old[s + 1];
-				if (mcDot(n0, n0) > 0.5f && mcDot(k.n, n0) < 0.0f) {
+			// (both lists run over the triangles and shapes in the same order: their keys go up)
+			while (o + 4 < old.size() && old[o] < k.key) o += 5;
+			if (o + 4 < old.size() && old[o] == k.key) {
+				const float* n0 = &old[o + 1];
+				if (mcDot(n0, n0) > 0.5f && k.dist <= 1e-3f) {	// right through the sheet (a hilt, a barrel): out again to the side it came from
+					mcCopy(n0, k.n);
+					k.wrong = (int)old[o + 4];
+				}
+				else if (mcDot(n0, n0) > 0.5f && mcDot(k.n, n0) < 0.0f) {
 					// on the other side of the shape: back through it - unless it stays there, clear of the shape: then it went round
 					// (a cape thrown over the head) and is where it belongs
-					k.wrong = (int)old[s + 4] + 1;
+					k.wrong = (int)old[o + 4] + 1;
 					if ((k.wrong >= 3 && k.dist > k.need) || k.wrong >= 10) k.wrong = 0;
 					else { mcCopy(n0, k.n); k.wait = 0; }
 				}
-				o = s + 5;
+				o += 5;
 			}
 			if (k.wait < sub) con[kept++] = k;	// (the others cannot touch in this step)
 		}
@@ -887,8 +903,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	// what the next step needs to know of the sides
 	in->capeSide.clear();
 	for (const con_t& k : con) {
-		const float key = (float)(((long long)k.a * 7919 + (long long)k.b * 104729 + k.c) % 65521) * 128.0f + (float)k.cap;
-		in->capeSide.push_back(key); in->capeSide.push_back(k.n[0]); in->capeSide.push_back(k.n[1]); in->capeSide.push_back(k.n[2]);
+		in->capeSide.push_back(k.key); in->capeSide.push_back(k.n[0]); in->capeSide.push_back(k.n[1]); in->capeSide.push_back(k.n[2]);
 		in->capeSide.push_back((float)k.wrong);
 	}
 	for (int p : m.pts) {
