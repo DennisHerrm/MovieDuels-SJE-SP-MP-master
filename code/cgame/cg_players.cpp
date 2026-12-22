@@ -20218,21 +20218,24 @@ void CG_Player(centity_t* cent)
 									&& cent->gent->weaponModel[1])) //one in each hand
 				{
 					qboolean get_both = qfalse;
+					// (2026-12-22) which of his two guns: count is 0 or 1, but who takes off with his jets has the seeker AI's shot
+					// count in it (Boba_FlyStart, Q3_INFINITE) until he shoots - it was read as an index and crashed the game
+					const int hand = cent->gent->count ? 1 : 0;
 					int old_one = 0;
 					if (cent->muzzleFlashTime > 0 && w_data && !(cent->currentState.eFlags & EF_LOCKED_TO_WEAPON))
 					{
 						//we need to get both muzzles since we're toggling and we fired recently
 						get_both = qtrue;
-						old_one = cent->gent->count ? 0 : 1;
+						old_one = hand ? 0 : 1;
 					}
-					if (cent->gent->weaponModel[cent->gent->count] != -1
-						&& cent->gent->ghoul2.size() > cent->gent->weaponModel[cent->gent->count]
-						&& cent->gent->ghoul2[cent->gent->weaponModel[cent->gent->count]].mModelindex != -1)
+					if (cent->gent->weaponModel[hand] != -1
+						&& cent->gent->ghoul2.size() > cent->gent->weaponModel[hand]
+						&& cent->gent->ghoul2[cent->gent->weaponModel[hand]].mModelindex != -1)
 					{
 						//get whichever one we're using now
 						mdxaBone_t matrix = {};
 						// figure out where the actual model muzzle is
-						gi.G2API_GetBoltMatrix(cent->gent->ghoul2, cent->gent->weaponModel[cent->gent->count], 0,
+						gi.G2API_GetBoltMatrix(cent->gent->ghoul2, cent->gent->weaponModel[hand], 0,
 							&matrix, tempAngles, ent.origin, cg.time, cgs.model_draw,
 							cent->currentState.modelScale);
 						// work the matrix axis stuff into the original axis and origins used.
