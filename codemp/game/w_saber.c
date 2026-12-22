@@ -1234,24 +1234,32 @@ static QINLINE void G_G2NPCAngles(gentity_t* ent, matrix3_t legs, vec3_t angles)
 	view_angles[PITCH] *= 0.5f; // droids pitch slower
 	VectorCopy(view_angles, look_angles);
 
-	// Droids cannot roll or pitch their head
-	look_angles[PITCH] = 0.0f;
-	look_angles[ROLL] = 0.0f;
-
 	//===========================
 	// AT‑ST special torso pitch
 	//===========================
 	if (npcClass == CLASS_ATST)
 	{
-		const char* thoracic_bone = "thoracic";
-		NPC_SetBoneAngles(ent, thoracic_bone, look_angles);
+		// (2026-12-20, Jace: "AT ST bugging out. The head turns in the wrong way") only the body's pitch here, half the
+		// view's, no yaw (as the original and SP, cg_players.cpp). Its yaw came along: the cgame draws the whole walker
+		// turned to its yaw already (cg_players.c CG_G2PlayerAngles), so the cockpit was turned by the world yaw once
+		// more (walking at a player at yaw 135 it looked to the side), and it could not tilt down at an enemy at its feet
+		vec3_t body_pitch = { view_angles[PITCH], 0.0f, 0.0f };
+		NPC_SetBoneAngles(ent, "thoracic", body_pitch);
 	}
+
+	// Droids cannot roll or pitch their head
+	look_angles[PITCH] = 0.0f;
+	look_angles[ROLL] = 0.0f;
 
 	//===========================
 	// AT‑ST trailing legs logic
 	//===========================
 	if (npcClass == CLASS_ATST)
 	{
+		// (2026-12-20) its legs are where the cgame draws them, at its yaw (SP's CG_ATSTLegsYaw lets them trail behind;
+		// MP's cgame turns the whole walker): the head below turns relative to them, as SP's does to its legs. With yaw
+		// 0 here it got the world yaw as its turn
+		trailing_legs_angles[YAW] = ent->client->ps.viewangles[YAW];
 		AnglesToAxis(trailing_legs_angles, legs);
 	}
 	else
@@ -7648,7 +7656,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		VectorCopy(tr.plane.normal, saberClashNorm);
 		saberClashBlocker = blocker->s.number;
 		// MD SP plays the good-parry effect when the blocker's block points (mode 1) or force power (mode 2)
-		// are above half; the cgame picks by its cg_SerenityJediEngineMode
+		// are above half; the cgame takes mode 2's, the mode MP always plays in
 		saberClashEventParm = SABERBLOCK_EVPARM_BLOCK | SABERBLOCK_EVPARM_HAS_BLOCKER;
 		if (blocker->client->ps.fd.blockPoints > BLOCKPOINTS_HALF)
 		{

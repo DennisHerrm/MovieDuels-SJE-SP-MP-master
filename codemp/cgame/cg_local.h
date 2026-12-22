@@ -1946,7 +1946,7 @@ typedef struct cgEffects_s {
 	fxHandle_t itemCone;
 
 	fxHandle_t	mSparks;
-	fxHandle_t	mSaberCut;			// saber_cut_AMD (cg_SerenityJediEngineMode 2)
+	fxHandle_t	mSaberCut;			// saber_cut_AMD
 	fxHandle_t	mSaberCutMD;		// saber_cut_MD (mode 1)
 	fxHandle_t	mSaberCutPlain;		// saber_cut (mode 0)
 	fxHandle_t	mDroidCut;
@@ -2219,6 +2219,7 @@ void CG_MDWheel_ForceDown_f(void);			// +md_forcewheel / -md_forcewheel and md_w
 void CG_MDWheel_ForceUp_f(void);
 void CG_MDWheel_Open_f(void);
 void CG_MDWheel_Frame(void);				// every frame before SetUserCmdValue (cg_view.c)
+void CG_ForceBind_Frame(void);				// every frame before SetUserCmdValue: the direct force binds (cg_consolecmds.c)
 qboolean CG_MDWheel_SwitchRing(void);		// weapnext / weapprev while it is open
 float CG_MDWheel_SensitivityScale(void);
 int CG_MDWheel_CmdFlags(void);				// its MDWHEEL_CMD_ bits for the usercmd's weapon byte
@@ -2532,6 +2533,7 @@ void CG_InitConsoleCommands(void);
 
 //
 // cg_credits.c (Missions: the closing credits of a campaign)
+int CG_MissionSide(void); // (cg_servercmds.c "mdark": the NPC team a mission's players are on, NPCTEAM_PLAYER everywhere else)
 extern qboolean cg_missionDarkSide; // (Missions: the players are on the dark side, cg_servercmds.c "mdark")
 void CG_Credits_Start(qboolean darkSide);
 qboolean CG_Credits_Active(void);

@@ -112,6 +112,7 @@ extern void G_CameraSkipThink(void);
 extern qboolean G_CameraSkipped(void);
 extern qboolean inGameCinematic;
 extern qboolean G_MissionSkipsCutscenes(void);
+extern qboolean G_MissionAutoSkip(void);
 extern void G_MissionCutsceneSkip(void);
 extern qboolean G_IsMission(void);
 extern qboolean G_MissionInCutscene(void);
@@ -3784,6 +3785,12 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 				{
 				case SS_FAST:
 				case SS_TAVION:
+					if (flags.isCountDooku)
+					{
+						// (2026-12-21) Count Dooku taunts in the fast and the Tavion style as in the strong one (as SP)
+						G_TauntAnim(ent, SETANIM_TORSO, G_TauntEngageAnim(&flags));
+						break;
+					}
 					G_TauntSaberOff(ent);
 					G_TauntAnim(ent, SETANIM_TORSO, BOTH_GESTURE1);
 					break;
@@ -4884,11 +4891,22 @@ static qboolean Is_Undersized_Jedi(gentity_t* ent)
 	return qfalse;
 }
 
+// (2026-12-20) a client who only watches does not breathe: a spectator (free or following someone) or a duel / siege
+// player waiting his turn. His class stays Vader's after he left the game, and the breath went on at his place for ever.
+static qboolean G_VaderBreathWatching(const gentity_t* ent)
+{
+	const gclient_t* client = ent->client;
+
+	return ent->s.number < MAX_CLIENTS && (client->sess.sessionTeam == TEAM_SPECTATOR
+		|| client->sess.spectatorState != SPECTATOR_NOT || client->tempSpectate >= level.time
+		|| client->ps.pm_type == PM_SPECTATOR) ? qtrue : qfalse;
+}
+
 static void CG_BreathPuffsVader(gentity_t* ent)
 {
 	gclient_t* client = ent->client;
 
-	if (ent->health < 1 || client->VaderBreathTime > level.time)
+	if (ent->health < 1 || client->VaderBreathTime > level.time || G_VaderBreathWatching(ent))
 	{
 		return;
 	}
@@ -4977,7 +4995,8 @@ static void G_ScriptVaderBreath(gentity_t* ent, const qboolean damaged)
 	const qboolean isBattleWorn = !Q_stricmp(type, "md_vader_bw") || !Q_stricmp(type, "md_vad2_tfu") ? qtrue : qfalse;
 	const char* sound = NULL;
 
-	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera)
+	if (ent->health < 1 || client->VaderBreathTime > level.time || ent->s.eFlags & EF_NODRAW || !in_camera
+		|| G_VaderBreathWatching(ent))
 	{
 		return;
 	}
@@ -5239,6 +5258,8 @@ static gentity_t* G_AllyCalloutFriend(const gentity_t* caller)
 	return nearest;
 }
 
+extern void NPC_FollowerOrdered(const gentity_t* ally, const gentity_t* enemy); // NPC_senses.c
+
 static void G_AllyCallout(gentity_t* caller)
 {
 	trace_t tr;
@@ -5275,6 +5296,7 @@ static void G_AllyCallout(gentity_t* caller)
 	{
 		return;
 	}
+	NPC_FollowerOrdered(ourFriend, tracedEnemy);
 	G_SetEnemy(ourFriend, tracedEnemy);
 	G_SetAnim(caller, NULL, SETANIM_TORSO, BG_AnimStyleFlags(caller->client->ps.animStyle).isGalenMarek
 		? BOTH_ATTACK_COMMAND_GALEN : BOTH_ATTACK_COMMAND, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
@@ -5707,7 +5729,9 @@ static void ClientThink_real(gentity_t* ent)
 			// any player's key press skips the cutscene for everyone (g_ICARUScb.c G_CameraSkip; 2026-11-16, DH). The
 			// old automatic skip (g_skipcutscenes 1, the default, and 2) is gone: its skip script never ran, so it only
 			// kept the key from working, and g_missionCutscenes 1 asks for the cutscenes to be watched
-			if (!skippingCutscene && cine_pressed)
+			// (2026-12-21: switched off in a solo game, it is skipped without a key - once its script has had the time
+			// to name its skip script)
+			if (!skippingCutscene && (cine_pressed || G_MissionAutoSkip() && level.time - g_cameraStartTime >= 100))
 			{
 				G_CameraSkip(ent);
 				// (2026-12-12: not if its skip script turned the camera off at once - ICam_Disable has cleared it; set
@@ -7907,6 +7931,7 @@ static void ClientThink_real(gentity_t* ent)
 	}
 
 	G_SaberRiposteUpdate(ent); // riposte window 500 ms, riposte swing 1.5 s at most (g_saberPerfectParry, 2026-11-09)
+	G_AimCamBlendUpdate(ent); // his aiming camera blends in and out as his cgame's (g_aimConverge, 2026-12-21)
 
 	if (ent->client->solidHack)
 	{

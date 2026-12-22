@@ -5169,6 +5169,9 @@ int CheckAnimFrameForEventType(const animevent_t* anim_events, const int key_fra
 	return -1;
 }
 
+static qboolean bg_animEvtStyles = qfalse; // reading models/players/_humanoid/styles/
+static qboolean BG_StyleOnBaseFrames(const animation_t* animations, int anim);
+
 static void ParseAnimationEvtBlock(const char* aeb_filename, animevent_t* anim_events, const animation_t* animations,
 	const char** text_p)
 {
@@ -5387,6 +5390,15 @@ static void ParseAnimationEvtBlock(const char* aeb_filename, animevent_t* anim_e
 			// dual walks and runs on the JK2 skeleton) is normal, the entry is just skipped
 			//Com_Printf(S_COLOR_YELLOW"WARNING: %s mpanimevents.cfg: anim %s not used by this model\n", 				aeb_filename, token);
 #endif
+			SkipRestOfLine(text_p);
+			continue;
+		}
+
+		// A style's anim on the base anim's own frames: those have the Master's events. All styles share one list here (SP:
+		// one per style) - the clones' walk has its right step one frame off, and everybody's right foot stepped twice
+		// (2026-12-21)
+		if (bg_animEvtStyles && BG_StyleOnBaseFrames(animations, anim_num))
+		{
 			SkipRestOfLine(text_p);
 			continue;
 		}
@@ -5718,11 +5730,29 @@ static int bg_animParseIncluding = 0;
 // Single shared text buffer for animation event parsing.
 // Replaces the old 80 KB stack allocation.
 static char bgAnimEvtTextBuffer[BG_ANIM_TEXT_BUFFER_SIZE];
+// how much of it the files being read take: an included file is read behind the text of the file that includes it - it
+// used to overwrite it, and the lines after the include (the battle droid's own sounds) were lost (2026-12-21)
+static int bgAnimEvtTextUsed = 0;
+
+// The Master set's events (slot 0) as the start of another slot's; the strings are copied, a later line may rewrite them
+static void BG_CopyAnimEvents(animevent_t* to, const animevent_t* from)
+{
+	for (int i = 0; i < MAX_ANIM_EVENTS; i++)
+	{
+		to[i] = from[i];
+		if (from[i].stringData)
+		{
+			to[i].stringData = (char*)BG_Alloc(MAX_QPATH);
+			Q_strncpyz(to[i].stringData, from[i].stringData, MAX_QPATH);
+		}
+	}
+}
 
 int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, const int eventFileIndex)
 {
 	const char* text_p = NULL;
-	char* text = bgAnimEvtTextBuffer;      // static global buffer
+	const int text_start = bg_animParseIncluding > 0 ? bgAnimEvtTextUsed : 0;
+	char* text = bgAnimEvtTextBuffer + text_start;      // static global buffer
 	char sfilename[MAX_QPATH];
 	fileHandle_t f = 0;
 	int i;
@@ -5837,6 +5867,29 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 			}
 		}
 	}
+
+	// As SP (NPC_stats.cpp): a model on the Master set has the Master's events and its own file's on top. Here only the
+	// files with an "include _humanoid" had them: every other NPC (Obi-Wan, Qui-Gon, the clones...) walked without a
+	// footstep. No file of its own: the Master's slot itself (2026-12-21)
+	const qboolean on_master = bg_animParseIncluding <= 0 && forced_index != 0 && animFileIndex == 0 ? qtrue : qfalse;
+	if (on_master)
+	{
+		if (!bgAllEvents[0].eventsParsed)
+		{
+			BG_ParseAnimationEvtFile("models/players/_humanoid/", 0, -1);
+		}
+		if (len <= 0)
+		{
+			if (f)
+			{
+				trap->FS_Close(f);
+			}
+			return 0;
+		}
+		BG_CopyAnimEvents(torso_anim_events, bgAllEvents[0].torsoAnimEvents);
+		BG_CopyAnimEvents(legs_anim_events, bgAllEvents[0].legsAnimEvents);
+	}
+
 	if (len <= 0)
 	{
 		if (f)
@@ -5846,7 +5899,7 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 		goto finish;
 	}
 
-	if (len >= (int)sizeof(bgAnimEvtTextBuffer) - 1)
+	if (len >= (int)sizeof(bgAnimEvtTextBuffer) - text_start - 1)
 	{
 		trap->FS_Close(f);
 #ifndef FINAL_BUILD
@@ -5860,6 +5913,7 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 	trap->FS_Read(text, len, f);
 	text[len] = '\0';
 	trap->FS_Close(f);
+	bgAnimEvtTextUsed = text_start + len + 1;
 
 	text_p = text;
 
@@ -5876,7 +5930,7 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 		if (!Q_stricmp(token, "include"))
 		{
 			const char* include_filename = COM_Parse(&text_p);
-			if (include_filename)
+			if (include_filename && !(on_master && !Q_stricmp(include_filename, "_humanoid"))) // (it has those already)
 			{
 				char full_i_path[MAX_QPATH];
 				Com_sprintf(full_i_path, sizeof(full_i_path),
@@ -5885,6 +5939,7 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 				bg_animParseIncluding++;
 				BG_ParseAnimationEvtFile(full_i_path, animFileIndex, forced_index);
 				bg_animParseIncluding--;
+				bgAnimEvtTextUsed = text_start + len + 1;
 			}
 			continue;
 		}
@@ -5906,7 +5961,9 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 	if (bg_animParseIncluding <= 0 && !Q_stricmp(as_filename, "models/players/_humanoid/"))
 	{
 		bg_animParseIncluding++;
+		bg_animEvtStyles = qtrue;
 		BG_ParseAnimationEvtFile("models/players/_humanoid/styles/", animFileIndex, forced_index);
+		bg_animEvtStyles = qfalse;
 		bg_animParseIncluding--;
 	}
 
@@ -8190,6 +8247,17 @@ static void BG_BuildStyleVariants(void)
 	}
 	bgStyleVariantsBuilt = qtrue;
 }
+
+#ifdef _CGAME
+// qtrue when this NAME_SET anim plays the frames of its base anim
+static qboolean BG_StyleOnBaseFrames(const animation_t* animations, const int anim)
+{
+	BG_BuildStyleVariants();
+	const int base = anim >= 0 && anim < MAX_ANIMATIONS ? bgStyleVariantBase[anim] : -1;
+	return base >= 0 && animations[base].numFrames > 0 && animations[base].firstFrame == animations[anim].firstFrame
+		? qtrue : qfalse;
+}
+#endif
 
 qboolean BG_IsHumanoidAnims(const animation_t* animations)
 {

@@ -1685,7 +1685,7 @@ static void CG_RegisterGraphics(void)
 	cgs.effects.mSaberCutPlain = trap->FX_RegisterEffect("saber/saber_cut.efx");
 	cgs.effects.mDroidCut = trap->FX_RegisterEffect("saber/saber_cut_droid.efx");
 	cgs.effects.mDroidtouch = trap->FX_RegisterEffect("saber/saber_touch_droid.efx");
-	// block / cut effects by cg_SerenityJediEngineMode, as MD SP WP_SaberBlockEffect (0 plain, 1 _MD, 2 _AMD)
+	// block / cut effects as MD SP WP_SaberBlockEffect (plain, _MD, _AMD); MP plays the _AMD ones (CG_SaberBlockEffectForMode)
 	cgs.effects.mSaberBlock = trap->FX_RegisterEffect("saber/saber_block_AMD.efx");
 	cgs.effects.mSaberBlockMD = trap->FX_RegisterEffect("saber/saber_block_MD.efx");
 	cgs.effects.mSaberBlockPlain = trap->FX_RegisterEffect("saber/saber_block.efx");

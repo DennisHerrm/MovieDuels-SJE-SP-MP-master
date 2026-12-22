@@ -2409,6 +2409,15 @@ void CG_Limb(const centity_t* cent)
 	{
 		gentity_t* owner = cent->gent->owner;
 
+		// (2026-12-20, a crash after cutting battle droids apart) the body this limb came from can be gone: freed while the
+		// limb was out of sight (its first frame here not run yet), and its slot taken by something with a ghoul2 model but
+		// no client - another cut piece. Nothing of that body is left to change.
+		if (!owner->inuse || !owner->client)
+		{
+			cent->gent->e_clThinkFunc = clThinkF_NULL;
+			return;
+		}
+
 		if (cent->gent->aimDebounceTime)
 		{
 			//done with dismemberment, just waiting to mark owner dismemberable again

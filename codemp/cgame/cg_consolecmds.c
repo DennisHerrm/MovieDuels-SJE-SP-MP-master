@@ -386,7 +386,8 @@ static void CG_ForceBind_Up(void)
 	cg_forceBindRestoreTime = cg.time + 250; // after the release has reached the server
 }
 
-// called every frame from CG_DrawForceSelect: put the player's own force selection back after a bind
+// called every frame from CG_DrawActiveFrame (cg_view.c), before the selection goes into the usercmd: put the player's
+// own force selection back after a bind
 void CG_ForceBind_Frame(void)
 {
 	if (cg_forceBindPower != -1)

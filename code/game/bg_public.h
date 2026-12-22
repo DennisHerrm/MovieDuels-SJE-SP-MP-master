@@ -750,7 +750,11 @@ public:
 // animation_t
 
 #define MAX_ANIM_FILES	64
-constexpr auto MAX_ANIM_EVENTS = 1000; // per block (UPPEREVENTS / LOWEREVENTS); the _humanoid animevents.cfg of Update 9 has over 600 LOWEREVENTS
+// per block (UPPEREVENTS / LOWEREVENTS) of an animation set. (2026-12-21) 1000 -> 2048 as MP: the Master set takes
+// the _humanoid events (918 LOWEREVENTS), the events of every model loaded on it and, in a style's copy, the style's
+// own; with battle droids on kejim_post the block was full ("more than 1000 events in one block, event ignored",
+// 23 events lost). Every animFileSet_t (64) is in level and in the save game: about 6 MB more, saves are compressed.
+constexpr auto MAX_ANIM_EVENTS = 2048;
 
 //size of Anim eventData array...
 constexpr auto MAX_RANDOM_ANIM_SOUNDS = 8;

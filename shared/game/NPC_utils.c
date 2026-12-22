@@ -3404,7 +3404,11 @@ void G_CheckCharmed(gentity_t* self)
 {
 	if (self
 		&& self->client
-		&& self->client->playerTeam == NPCTEAM_PLAYER
+		&& (self->client->playerTeam == NPCTEAM_PLAYER
+			// (a Jedi charmed by the players of a mission on the other side, 2026-12-21; not an NPC of that side that has
+			// charmedTime for good: a cultist destroyer)
+			|| level.gametype == GT_SINGLE_PLAYER && self->NPC && self->NPC->charmedTime < Q3_INFINITE
+			&& (int)self->client->playerTeam == G_MissionSideTeam())
 		&& self->NPC
 		&& self->NPC->charmedTime
 		&& (self->NPC->charmedTime < level.time || self->health <= 0))

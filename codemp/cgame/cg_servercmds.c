@@ -2041,14 +2041,25 @@ static void CG_MissionCredits_f(void)
 	CG_Credits_Start(atoi(CG_Argv(1)) ? qtrue : qfalse);
 }
 
-// the server command "mdark <0|1>": the players of this mission are on the dark side (the Jedi Academy campaign's
-// choice, g_ICARUScb.c G_MissionDarkSidePlayer) - nobody is their friend any more, and the crosshair and the radar show
-// it (cg_draw.c CG_TeamColorForEnt). Sent at every spawn.
+// the server command "mdark <0|1> <team>": the players of this mission are on the dark side (the Jedi Academy
+// campaign's choice, g_ICARUScb.c G_MissionPlayerSide) - nobody is their friend any more; and the NPC team they are on
+// (2026-12-21: NPCTEAM_ENEMY on the maps played as a Sith). The crosshair, the radar, the target lock and the dynamic
+// HUD go by it (cg_draw.c CG_TeamColorForEnt). Sent at every spawn.
 qboolean cg_missionDarkSide;
+static int cg_missionSide = NPCTEAM_PLAYER;
 
 static void CG_MissionDarkSide_f(void)
 {
+	const int side = atoi(CG_Argv(2));
+
 	cg_missionDarkSide = atoi(CG_Argv(1)) ? qtrue : qfalse;
+	cg_missionSide = side > NPCTEAM_FREE && side < NPCTEAM_NUM_TEAMS ? side : NPCTEAM_PLAYER; // (an older server names none)
+}
+
+// the NPC team that is on my side (not in Siege, which goes by its own teams)
+int CG_MissionSide(void)
+{
+	return cgs.gametype == GT_SINGLE_PLAYER ? cg_missionSide : NPCTEAM_PLAYER;
 }
 
 // the server command "mdweapon <weapon>": a script switched my weapon (g_ICARUScb.c G_ScriptWeaponSwitch) - my selection

@@ -2133,6 +2133,14 @@ static void G_SetTauntAnim(gentity_t* ent, const int taunt)
 				{
 				case SS_FAST:
 				case SS_TAVION:
+					if (flags.isCountDooku == qtrue)
+					{
+						// (2026-12-21) Count Dooku taunts in the fast and the Tavion style as in the strong one: his engage taunt,
+						// the blade stays as it is (not switched off for the hand gesture)
+						NPC_SetAnim(ent, SETANIM_TORSO, g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 ? BOTH_ENGAGETAUNT_DOOKU : BOTH_ENGAGETAUNT,
+							SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+						break;
+					}
 					if (ent->client->ps.saber[1].Active())
 					{
 						//turn off second saber
