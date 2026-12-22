@@ -6096,6 +6096,11 @@ static void Q3_SetWait(const int entID, const float float_data)
 
 static void Q3_SetShotSpacing(const int entID, const int data)
 {
+	const gentity_t* self = &g_entities[entID];
+	if (self->NPC)
+	{
+		self->NPC->aiFlags &= ~NPCAI_BURST_WEAPON; // (2026-12-22) as SP: this spacing counts, not the weapon's bursts
+	}
 	SET_NPC(burstSpacing);
 }
 
