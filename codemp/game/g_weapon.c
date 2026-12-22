@@ -586,9 +586,9 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -613,9 +613,9 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
@@ -759,9 +759,9 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -786,9 +786,9 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
@@ -871,9 +871,9 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -898,9 +898,9 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
