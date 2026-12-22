@@ -3481,6 +3481,9 @@ static void Q3_SetOrigin(const int entID, vec3_t origin)
 	trap->LinkEntity((sharedEntity_t*)ent);
 }
 
+void UpdatePlayerCameraOrigin(const gentity_t* ent, vec3_t newPos);
+void UpdatePlayerCameraAngle(const gentity_t* ent, vec3_t newAngle);
+
 /*
 =============
 Q3_SetCopyOrigin
@@ -3500,6 +3503,14 @@ static void Q3_SetCopyOrigin(const int entID, const char* name)
 		}
 		Q3_SetOrigin(entID, found->r.currentOrigin);
 		SetClientViewAngle(&g_entities[entID], found->s.angles);
+		if (in_camera && entID < MAX_CLIENTS)
+		{
+			// a player held at the camera of a cutscene: this is where he goes when it ends, as with SET_ORIGIN and
+			// SET_ANGLES. He came back to the place he had left before: outside of the hall where the fight begins
+			// (kor2). SP moves the player at once, its camera does not hold him. (2026-12-22)
+			UpdatePlayerCameraOrigin(&g_entities[entID], found->r.currentOrigin);
+			UpdatePlayerCameraAngle(&g_entities[entID], found->s.angles);
+		}
 	}
 	else
 	{
