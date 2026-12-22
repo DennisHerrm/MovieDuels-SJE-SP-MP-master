@@ -19,7 +19,7 @@
 struct mcCapeK_t {
 	float	sub = 12.0f;		// substeps per 16 ms
 	float	unit = 36.0f;		// game units per metre at figure size (a 1.8 m man is 64 units tall)
-	float	sigma = 0.75f;		// kg/m^2 at 'weight 1' (heavy lined wool; a cape of 1.5: 1.1, about 4 kg in all)
+	float	sigma = 1.0f;		// kg/m^2 at 'weight 1' (heavy lined wool; a cape of 1.5 weighs 4 - 5 kg in all)
 	float	rho = 1.225f;		// air, kg/m^3
 	float	cd = 1.3f;			// drag of a sheet square to the air
 	float	cl = 1.0f;			// ... and the linear part at small angles (a sheet of about the same width and length)
@@ -28,11 +28,11 @@ struct mcCapeK_t {
 	float	added = 0.3f;		// share of the ideal added mass rho pi b / 4 (the sheet is no flat plate, the body near it)
 	float	width = 0.9f;		// b: the sheet's width, m
 	float	pocket = 0.3f;		// pressure of the air caught between cape and wearer, in dynamic pressures
-	float	axial = 0.4f;		// air along him (a fall) is slowed by this share next to his body
+	float	axial = 0.75f;		// air along him (a fall) is slowed by this share next to his body
 	float	wakeLen = 2.7f;		// the wake: half the stream's speed is back this many body widths behind him (measured behind cylinders: two thirds after four)
 	float	wakeLag = 0.25f;	// s: the wake follows his speed with this lag
 	float	wakeDef = 0.95f;	// ... and next to his back it travels with him by this share
-	float	shed = 0.25f;		// the shed vortices' sideways speed, share of the stream
+	float	shed = 0.4f;		// the shed vortices' sideways speed, share of the stream
 	float	eddy = 0.12f;		// other turbulence, share of the stream
 	float	veer = 1.0f;		// gusts turn the wind by up to 'gust' times this (tangent)
 	float	bodyR = 8.5f;		// the wearer as an upright cylinder for the flow: radius, units
@@ -40,18 +40,18 @@ struct mcCapeK_t {
 	float	bendRest = 0.5f;	// ... towards this share of the bind pose's own curvature
 	float	bendTau = 0.05f;	// s: bending motion dies out inside the cloth in this time
 	float	squeeze = 60.0f;	// 1/s: the same for an edge pushed together (cloth folds: next to none; pulled it is rigid)
-	float	fric = 0.35f;		// friction against the body
+	float	fric = 0.12f;		// friction against the body (a smooth lining on clothes and plates; with more it stays caught on a shoulder)
 	float	fricFloor = 0.5f;
 	float	gap = 0.0f;			// further gap to the body, units
 	float	self = 1.0f;		// self-collision on
 	float	layer = 1.0f;		// order against the other cloth on
 	float	lining = 1.0f;		// units: a lining lies this close to the outer layer
 	float	vmax = 2500.0f;
-	float	carryV = 90.0f;	// units/s: a pose that snaps faster than this inside the animation takes the cape along
-	float	carryW = 1100.0f;	// degrees/s: the same for its turn
 	float	grav = 1.0f;
 	float	tri = 1.0f;			// triangle contacts on
 	float	lra = 1.005f;
+	float	rise = 0.3f;		// the one limit that is no physics: the sheet flies no higher over its attached edge than this times its way out from it
+	float	riseW = 60.0f;		// ... held there softly (1/s). A landing pose jerks the shoulders down: the cape would be left lying on the head
 	float	seed = 0.0f;		// (test bench: another sequence of eddies)
 };
 #ifdef MC_BENCH
@@ -366,56 +366,6 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		if (in->impulse.size() == in->p.size()) mcAdd(&V[i], &in->impulse[i], &V[i]);
 	}
 
-	// ---- a pose that snaps (one animation gives way to the next within a frame) is no motion of a body: what is faster
-	// than a body can move takes the cape along as it is
-	{
-		vec3_t c0 = { 0, 0, 0 }, c1 = { 0, 0, 0 };
-		int n = 0;
-		for (int p = 0; p < np; p++) {
-			if (g->freedom[p] > 0.0f || !m.mask[p]) continue;
-			mcAdd(c0, &tgtFrom[(size_t)p * 3], c0); mcAdd(c1, &tgtTo[(size_t)p * 3], c1); n++;
-		}
-		if (n > 1) {
-			mcScale(c0, 1.0f / n, c0); mcScale(c1, 1.0f / n, c1);
-			float sc = 0.0f, ss = 0.0f;
-			for (int p = 0; p < np; p++) {
-				if (g->freedom[p] > 0.0f || !m.mask[p]) continue;
-				vec3_t a, b, x;
-				mcSub(&tgtFrom[(size_t)p * 3], c0, a); mcSub(&tgtTo[(size_t)p * 3], c1, b);
-				mcMA(a, -mcDot(a, in->up), in->up, a); mcMA(b, -mcDot(b, in->up), in->up, b);
-				mcCross(a, b, x);
-				sc += mcDot(a, b); ss += mcDot(x, in->up);
-			}
-			float turn = atan2f(ss, sc);
-			const float wMax = CK.carryW * (3.14159265f / 180.0f) * MC_DT;
-			float over = turn > wMax ? turn - wMax : (turn < -wMax ? turn + wMax : 0.0f);
-			vec3_t dc, own;
-			mcSub(c1, c0, dc);
-			mcScale(in->originVel, MC_DT, own);
-			mcSub(dc, own, dc);
-			const float dl = mcLen(dc), dMax = CK.carryV * MC_DT;
-			vec3_t sh = { 0, 0, 0 };
-			if (dl > dMax) mcScale(dc, 1.0f - dMax / dl, sh);
-			if (over != 0.0f || mcDot(sh, sh) > 0.0f) {
-				const float cs = cosf(over), sn = sinf(over);
-				for (int p : m.pts) {
-					float* x = &in->p[(size_t)p * 3];
-					vec3_t r, par, per, sd;
-					mcSub(x, c0, r);
-					mcScale(in->up, mcDot(r, in->up), par);
-					mcSub(r, par, per);
-					mcCross(in->up, per, sd);
-					for (int k = 0; k < 3; k++) x[k] = c0[k] + par[k] + per[k] * cs + sd[k] * sn + sh[k];
-					float* v = &V[(size_t)p * 3];
-					mcScale(in->up, mcDot(v, in->up), par);
-					mcSub(v, par, per);
-					mcCross(in->up, per, sd);
-					for (int k = 0; k < 3; k++) v[k] = par[k] + per[k] * cs + sd[k] * sn;
-				}
-			}
-		}
-	}
-
 	// ---- the air round the wearer
 	mcCapeFlow_t fl;
 	mcCopy(in->originVel, fl.body);
@@ -502,6 +452,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	const float gv = prm->gravity * CK.grav;
 	const float bendDamp = CK.bendTau > 0.0f ? 1.0f - expf(-2.0f * h / CK.bendTau) : 1.0f;	// (every other substep)
 	const float push = CK.squeeze * CK.squeeze * h * h / (1.0f + CK.squeeze * CK.squeeze * h * h);
+	const float riseS = CK.riseW * CK.riseW * h * h / (1.0f + CK.riseW * CK.riseW * h * h);
 	const float bend2 = CK.bend * CK.bend * 8.0f * h * h;	// (every other substep; 1 at 'bend 0.5')
 	const float added = CK.added * CK.rho * 3.14159265f * CK.width * 0.25f;
 	thread_local static std::vector<float> CQ, MU;
@@ -533,7 +484,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 
 	CUHR(0)
 	// ---- contacts with the body for this step
-	struct con_t { int a, b, c, cap, wait; float bc[3], t, need, den, mu, rate; vec3_t n; };
+	struct con_t { int a, b, c, cap, wait, wrong; float bc[3], t, need, den, mu, rate, dist; vec3_t n; };
 	thread_local static std::vector<con_t> con;
 	con.clear();
 	if (CK.tri > 0.0f) {
@@ -587,7 +538,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					const float w = Clamp01((rs - 0.12f) / 0.23f), low = (std::min)(k.need, dA);
 					k.need = low + (k.need - low) * w;
 				}
-				k.den = -1.0f;
+				k.den = -1.0f; k.dist = 0.0f; k.wrong = 0;
 				con.push_back(k);
 			}
 		}
@@ -597,7 +548,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		const float* xa = &in->p[(size_t)k.a * 3], * xb = &in->p[(size_t)k.b * 3], * xc = &in->p[(size_t)k.c * 3];
 		float t;
 		const float dist = ClosestSegTri(xa, xb, xc, C.a, C.b, k.bc, t);
-		k.t = t;
+		k.t = t; k.dist = dist;
 		vec3_t d;
 		for (int q = 0; q < 3; q++) d[q] = k.bc[0] * xa[q] + k.bc[1] * xb[q] + k.bc[2] * xc[q] - (C.a[q] + (C.b[q] - C.a[q]) * t);
 		if (dist > 1e-3f) mcScale(d, 1.0f / dist, d);
@@ -612,7 +563,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		k.den = wa * k.bc[0] * k.bc[0] + wb * k.bc[1] * k.bc[1] + wc * k.bc[2] * k.bc[2];
 	};
 	{
-		const std::vector<float>& old = in->capeSide;	// 4 floats: key (triangle's first corner etc. as an index), normal
+		const std::vector<float>& old = in->capeSide;	// 5 floats: key (triangle's first corner etc. as an index), normal, steps on the other side
 		size_t o = 0;
 		for (con_t& k : con) {
 			conSide(k, capsFrom ? capsFrom[k.cap] : caps[k.cap], true);
@@ -620,11 +571,17 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			// (both lists run over the same triangles and shapes in the same order)
 			size_t s = o;
 			int look = 0;
-			while (s + 3 < old.size() && old[s] != key && look < 48) { s += 4; look++; }
-			if (s + 3 < old.size() && old[s] == key) {
+			while (s + 4 < old.size() && old[s] != key && look < 48) { s += 5; look++; }
+			if (s + 4 < old.size() && old[s] == key) {
 				const float* n0 = &old[s + 1];
-				if (mcDot(n0, n0) > 0.5f && mcDot(k.n, n0) < 0.0f) mcCopy(n0, k.n);
-				o = s + 4;
+				if (mcDot(n0, n0) > 0.5f && mcDot(k.n, n0) < 0.0f) {
+					// on the other side of the shape: back through it - unless it stays there, clear of the shape: then it went round
+					// (a cape thrown over the head) and is where it belongs
+					k.wrong = (int)old[s + 4] + 1;
+					if ((k.wrong >= 3 && k.dist > k.need) || k.wrong >= 10) k.wrong = 0;
+					else mcCopy(n0, k.n);
+				}
+				o = s + 5;
 			}
 		}
 	}
@@ -752,6 +709,17 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				const float L = REACH[p] * CK.lra;
 				const float l2 = mcDot(d, d);
 				if (l2 > L * L) mcMA(&in->p[(size_t)an * 3], L / sqrtf(l2), d, x);
+				const float up = mcDot(d, in->up);
+				if (up > 0.0f && CK.rise < 10.0f) {
+					const float over = up - 1.5f * fig - CK.rise * sqrtf((std::max)(0.0f, l2 - up * up));
+					if (over > 0.0f) {
+						const float c = over * riseS;
+						float vn = 0.0f;
+						for (int k = 0; k < 3; k++) vn += (x[k] - X0[(size_t)p * 3 + k]) * in->up[k];
+						mcMA(x, -c, in->up, x);
+						mcMA(&X0[(size_t)p * 3], -(c - (std::min)(c, (std::max)(0.0f, vn))), in->up, &X0[(size_t)p * 3]);	// (it only stops, it is not thrown down)
+					}
+				}
 			}
 			if (g->freedom[p] < 0.99f) {
 				// half attached: near its place on the shoulders, the freer the further
@@ -842,11 +810,11 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 			}
 			const float vn = mcDot(way, k.n);
 			const float still = lim - (std::min)(lim, (std::max)(0.0f, -vn));	// what is more than the way towards the shape only sets the cloth right: it gives no speed
-			// friction: against the shape's own way in this substep, no more than the push allows
+			// friction: against the shape's own way in this substep, no more than the push that stopped it allows (not the setting right)
 			if (k.mu > 0.0f) {
 				mcMA(way, -vn, k.n, way);
 				const float wl = mcLen(way);
-				if (wl > 1e-5f) mcMA(mv, -(std::min)(1.0f, k.mu * lim / wl), way, mv);
+				if (wl > 1e-5f) mcMA(mv, -(std::min)(1.0f, k.mu * (lim - still) / wl), way, mv);
 			}
 			const float il = 1.0f / (std::max)(k.den, 0.3f);	// (a touch next to the attached edge: the one free corner is not thrown for the other two)
 			if (g->freedom[k.a] > 0.0f) { mcMA(xa, k.bc[0] * il, mv, xa); mcMA(&X0[(size_t)k.a * 3], k.bc[0] * il * still, k.n, &X0[(size_t)k.a * 3]); }
@@ -871,7 +839,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				const float wl = mcLen(way);
 				mcMA(x, push, pn, x);
 				mcMA(&X0[(size_t)p * 3], still, pn, &X0[(size_t)p * 3]);
-				if (wl > 1e-5f) mcMA(x, -(std::min)(1.0f, CK.fricFloor * push / wl), way, x);
+				if (wl > 1e-5f) mcMA(x, -(std::min)(1.0f, CK.fricFloor * (push - still) / wl), way, x);
 			}
 		}
 		for (int p : m.pts) {
@@ -885,6 +853,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	for (const con_t& k : con) {
 		const float key = (float)(((long long)k.a * 7919 + (long long)k.b * 104729 + k.c) % 65521) * 128.0f + (float)k.cap;
 		in->capeSide.push_back(key); in->capeSide.push_back(k.n[0]); in->capeSide.push_back(k.n[1]); in->capeSide.push_back(k.n[2]);
+		in->capeSide.push_back((float)k.wrong);
 	}
 	for (int p : m.pts) {
 		const size_t i = (size_t)p * 3;
