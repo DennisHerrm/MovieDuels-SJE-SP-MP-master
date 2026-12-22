@@ -563,6 +563,10 @@ static void JoltRag_End(const int n, const qboolean touch)
 				VectorCopy(r->baseMins, ent->r.mins);
 				VectorCopy(r->baseMaxs, ent->r.maxs);
 			}
+			if (r->led && ent->client)
+			{
+				VectorCopy(ent->client->ps.origin, ent->r.currentOrigin); // (it was held: G_JoltRagLedPlace)
+			}
 			if (ent->inuse && ent->r.linked)
 			{
 				trap->LinkEntity((sharedEntity_t*)ent);
@@ -594,6 +598,29 @@ qboolean G_JoltRagged(const gentity_t* ent)
 qboolean G_JoltRagLed(const gentity_t* ent)
 {
 	return G_JoltRagged(ent) && s_jrag[ent->s.number].led ? qtrue : qfalse;
+}
+
+// the place of the model whose pelvis is where the physics has it
+static void JoltRag_ModelPlace(const joltRag_t* r, vec3_t place)
+{
+	vec3_t off, pelvis;
+	JR_Rotate(r->turn[MDR_PELVIS], r->pelvisOff, off);
+	VectorAdd(r->at[MDR_PELVIS], off, pelvis);
+	VectorSubtract(pelvis, r->offset, place);
+}
+
+// 2026-12-22 (as single player): a body held up by a grip has two places. ps.origin is where the grip leads it (by its
+// head), r.currentOrigin - the server's traces go by it - where it hangs and is drawn, swung left and right up to 80 units
+// behind the first. It was hit and cut at the first: a blade, a shot through the body one saw met nothing, a piece cut
+// off it began beside it. qfalse: not led, both are one.
+qboolean G_JoltRagLedPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!ent->client || !G_JoltRagLed(ent))
+	{
+		return qfalse;
+	}
+	JoltRag_ModelPlace(&s_jrag[ent->s.number], place);
+	return qtrue;
 }
 
 // DH 2026-12-15 (as single player G_JoltRagLeadPoint): a held body's place for the grip (w_force.c DoGripCorpse moves the
@@ -1509,7 +1536,7 @@ void G_JoltRagFrame(void)
 	{
 		joltRag_t* r = &s_jrag[n];
 		gentity_t* ent = &g_entities[n];
-		vec3_t pelvis, off, origin;
+		vec3_t origin;
 		if (r->state != JRAG_ON || !ent->inuse || r->stamp != ent->freetime || !ent->client && !r->body || !MDP_RagHas(n))
 		{
 			continue; // (G_JoltRagBeforeStep ends it)
@@ -1541,13 +1568,12 @@ void G_JoltRagFrame(void)
 		JoltRag_Show(ent, r);
 		if (r->led)
 		{
+			G_JoltRagLedPlace(ent, ent->r.currentOrigin);
 			G_JoltRagBox(ent, qfalse);
 			trap->LinkEntity((sharedEntity_t*)ent);
-			continue; // (its origin is the grip's)
+			continue; // (its ps.origin is the grip's)
 		}
-		JR_Rotate(r->turn[MDR_PELVIS], r->pelvisOff, off);
-		VectorAdd(r->at[MDR_PELVIS], off, pelvis);
-		VectorSubtract(pelvis, r->offset, origin);
+		JoltRag_ModelPlace(r, origin);
 		if (r->body)
 		{
 			VectorCopy(origin, ent->r.currentOrigin);

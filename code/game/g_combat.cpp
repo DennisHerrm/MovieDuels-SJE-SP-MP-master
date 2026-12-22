@@ -3808,7 +3808,7 @@ qboolean G_SaberSliceFleshAt(gentity_t* ent, const int model_index, const vec3_t
 	if (ent->client)
 	{
 		angles[YAW] = ent->client->ps.legsYaw;
-		VectorSubtract(point, ent->client->ps.origin, d);
+		VectorSubtract(point, ent->svFlags & SVF_USE_CURRENT_ORIGIN ? ent->currentOrigin : ent->client->ps.origin, d);
 	}
 	else
 	{

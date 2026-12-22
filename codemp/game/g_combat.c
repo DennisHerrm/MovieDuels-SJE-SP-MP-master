@@ -5942,6 +5942,15 @@ static void G_GetDismemberLoc(const gentity_t* self, vec3_t bolt_point, const in
 	}
 }
 
+// where the server's traces have the body (one that hangs in a grip: not at ps.origin, g_ragphys.c)
+static void G_BodyModelPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!G_JoltRagLedPlace(ent, place))
+	{
+		VectorCopy(ent->client->ps.origin, place);
+	}
+}
+
 static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int limbType)
 {
 	vec3_t properOrigin = { 0 }, properAngles = { 0 }, add_vel = { 0 };
@@ -5988,7 +5997,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 
 	const int use_bolt = trap->G2API_AddBolt(self->ghoul2, 0, rotate_bone);
 
-	VectorCopy(self->client->ps.origin, properOrigin);
+	G_BodyModelPlace(self, properOrigin);
 	VectorCopy(self->client->ps.viewangles, properAngles);
 
 	//try to predict the origin based on velocity so it's more like what the client is seeing
@@ -6020,7 +6029,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 		f_v_speed += self->client->ps.velocity[2];
 	}
 
-	f_v_speed *= 0.08f;
+	f_v_speed *= G_JoltRagLed(self) ? 0.0f : 0.08f; // (a body that hangs in a grip is where it is)
 
 	properOrigin[0] += add_vel[0] * f_v_speed;
 	properOrigin[1] += add_vel[1] * f_v_speed;
@@ -7363,7 +7372,7 @@ static int G_GetHitQuad(const gentity_t* self, vec3_t hitloc)
 
 	if (self->client)
 	{
-		VectorCopy(self->client->ps.origin, cl_eye);
+		G_BodyModelPlace(self, cl_eye);
 		cl_eye[2] += self->client->ps.viewheight;
 	}
 	else
@@ -7639,13 +7648,14 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surfName, int* hit_
 
 			if (ent->client->renderInfo.boltValidityTime != level.time)
 			{
-				vec3_t renderAng = { 0 };
+				vec3_t renderAng = { 0 }, place;
 
 				renderAng[0] = 0;
 				renderAng[1] = ent->client->ps.viewangles[YAW];
 				renderAng[2] = 0;
 
-				UpdateClientRenderBolts(ent, ent->client->ps.origin, renderAng);
+				G_BodyModelPlace(ent, place);
+				UpdateClientRenderBolts(ent, place, renderAng);
 			}
 
 			VectorSubtract(point, ent->client->renderInfo.torsoPoint, dirToImpact);
@@ -7983,7 +7993,7 @@ static qboolean G_SaberSliceBoltMatrix(const gentity_t* ent, const int bolt, mdx
 		return qfalse;
 	}
 	VectorSet(angles, 0, ent->client->ps.viewangles[YAW], 0);
-	VectorCopy(ent->client->ps.origin, origin);
+	G_BodyModelPlace(ent, origin);
 	trap->G2API_GetBoltMatrix(ent->ghoul2, 0, bolt, matrix, angles, origin, level.time, NULL, (float*)ent->modelScale);
 	return qtrue;
 }
@@ -8332,13 +8342,15 @@ static qboolean G_SaberSliceJointPos(void* ctx, const char* bone, vec3_t out)
 static void G_SaberSliceOwners(const gentity_t* ent, const int slot, const float* world_plane, float* two)
 {
 	char gla[MAX_QPATH] = { 0 };
+	vec3_t place;
 	two[0] = two[1] = 0.0f;
 	if (!g_saberSliceOwned.integer)
 	{
 		return;
 	}
 	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
-	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, ent->client->ps.origin,
+	G_BodyModelPlace(ent, place);
+	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, place,
 		ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f, G_SaberSliceJointPos, (void*)ent, two);
 }
 

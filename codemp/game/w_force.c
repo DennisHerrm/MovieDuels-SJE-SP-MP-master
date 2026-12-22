@@ -2912,6 +2912,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			{
 				VectorCopy(tr.endpos, body->client->ps.origin);
 				VectorCopy(tr.endpos, body->r.currentOrigin);
+				G_JoltRagLedPlace(body, body->r.currentOrigin); // (a ragdoll of the physics: where it hangs)
 				trap->LinkEntity((sharedEntity_t*)body);
 			}
 		}
