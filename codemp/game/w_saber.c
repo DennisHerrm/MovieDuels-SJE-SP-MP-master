@@ -19897,11 +19897,13 @@ qboolean WP_SaberBodyNoCut(const gentity_t* body)
 	for (int i = 0; i < MAX_CLIENTS; i++)
 	{
 		const gentity_t* owner = &g_entities[i];
-		if (!owner->inuse || !owner->client || !owner->client->ps.saberInFlight || !owner->client->ps.saberEntityNum)
+		// (2026-12-22: by saberStoredIndex - ps.saberEntityNum is 0 from the moment the saber sticks, thrownSaberBallistics: no
+		// body was ever found here, one with a saber in it was cut apart all the same)
+		if (!owner->inuse || !owner->client || !owner->client->ps.saberInFlight || !owner->client->saberStoredIndex)
 		{
 			continue;
 		}
-		const gentity_t* saberEnt = &g_entities[owner->client->ps.saberEntityNum];
+		const gentity_t* saberEnt = &g_entities[owner->client->saberStoredIndex];
 		if (WP_SaberStuckInBody(saberEnt) && saberEnt->s.otherentityNum2 == body->s.number)
 		{
 			return qtrue;
