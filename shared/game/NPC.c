@@ -199,6 +199,24 @@ static void NPC_AvoidDetPacks(void)
 	G_DetPackAvoidMove(NPCS.NPC, &NPCS.ucmd);
 }
 
+// (2026-12-22) A script hides the actors of a later scene (SET_INVISIBLE) but leaves them on the map. Who had picked such
+// an actor as his enemy while he was still seen went on fighting him: md_egg2_jedi's Grievous struck and shot at an
+// Obi-Wan nobody saw instead of the player. A hidden figure is no enemy any more: pick another one. Left alone: an enemy
+// a script has locked, who rides hidden inside a vehicle, creatures with a victim in their mouth, the scenes' actors.
+static void NPC_DropHiddenEnemy(void)
+{
+	const gentity_t* enemy = NPCS.NPC ? NPCS.NPC->enemy : NULL;
+
+	if (!enemy || !enemy->inuse || !enemy->client || enemy->s.number < MAX_CLIENTS || !(enemy->s.eFlags & EF_NODRAW)
+		|| enemy->s.m_iVehicleNum || !NPCS.NPC->client || !NPCS.NPCInfo || NPCS.NPCInfo->behaviorState == BS_CINEMATIC
+		|| NPCS.NPC->SHR_svFlags & SVF_LOCKEDENEMY || NPCS.NPC->client->NPC_class == CLASS_RANCOR
+		|| NPCS.NPC->client->NPC_class == CLASS_WAMPA || NPCS.NPC->client->NPC_class == CLASS_SAND_CREATURE)
+	{
+		return;
+	}
+	G_ClearEnemy(NPCS.NPC);
+}
+
 #ifdef SP_GAME
 
 //
@@ -4553,6 +4571,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 	//Execute our b_state
 	const bState_t b_state = G_CurrentBState(NPCInfo);
 
+	NPC_DropHiddenEnemy(); // (a later scene's actor whom a script has hidden, 2026-12-22)
+
 	//Pick the proper bstate for us and run it
 	NPC_RunBehavior(self->client->playerTeam, b_state);
 	NPC_BurnRoll(NPCS.NPC, &NPCS.ucmd); // on fire: roll it out
@@ -5257,6 +5277,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 	{
 		NPC_WPPatrol_Think(NPCS.NPC);
 	}
+
+	NPC_DropHiddenEnemy(); // (a later scene's actor whom a script has hidden, 2026-12-22)
 
 	// missions: now and then a clearly closer enemy instead of the first one he saw (NPC_utils.c)
 	NPC_MissionCloserEnemy();

@@ -4237,6 +4237,14 @@ static int finish_real_trace(trace_t* results, const trace_t* closest_trace, con
 	return REALTRACE_HIT;
 }
 
+// (2026-12-22, as SP's WP_IsScriptInvisible) an NPC a script has hidden (SET_INVISIBLE: the actors of a later scene) is not
+// there: his blade hits nothing, neither he nor his blade can be hit. In MP a blow into the empty air clashed with the
+// blade of an actor nobody saw (md_egg2_jedi).
+qboolean WP_IsScriptInvisible(const gentity_t* ent)
+{
+	return ent && ent->inuse && ent->client && ent->s.number >= MAX_CLIENTS && ent->s.eFlags & EF_NODRAW ? qtrue : qfalse;
+}
+
 int g_real_trace(
 	gentity_t* attacker,
 	trace_t* tr,
@@ -4310,6 +4318,19 @@ int g_real_trace(
 		}
 
 		gentity_t* current_ent = &g_entities[tr->entityNum];
+
+		// hidden by a script: the blade goes through him and through his blade (2026-12-22, as SP)
+		if (WP_IsScriptInvisible(current_ent) || current_ent->inuse && !current_ent->client
+			&& current_ent->r.contents & CONTENTS_LIGHTSABER && current_ent->r.contents != -1
+			&& current_ent->r.ownerNum < ENTITYNUM_WORLD && WP_IsScriptInvisible(&g_entities[current_ent->r.ownerNum]))
+		{
+			trace_clear(tr, end);
+			if (!add_real_trace_content(current_entity_num))
+			{
+				break;
+			}
+			continue;
+		}
 
 		// Saber block logic
 		if (current_ent->inuse && current_ent->client)
@@ -7019,6 +7040,11 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		return qfalse;
 	}
 
+	if (WP_IsScriptInvisible(self))
+	{
+		return qfalse; // (hidden by a script: his blade hits nothing)
+	}
+
 	if (rSaberNum == 0 && self->client->ps.saberInFlight && self->client->ps.saberEntityNum
 		&& WP_SaberStuckInBody(&g_entities[self->client->ps.saberEntityNum]))
 	{//the thrown saber is stuck in a body: its blade does no damage (Yoda's repeats its hit by itself, WP_SaberBallisticsThink)
@@ -9114,6 +9140,7 @@ static QINLINE qboolean WP_CheckThrownSaberDamaged(gentity_t* saberent,
 	if (ent &&
 		ent->client &&
 		ent->inuse &&
+		!WP_IsScriptInvisible(ent) && // (2026-12-22, as SP: hidden by a script)
 		ent->s.number != saber_owner->s.number &&
 		ent->health > 0 &&
 		ent->takedamage &&

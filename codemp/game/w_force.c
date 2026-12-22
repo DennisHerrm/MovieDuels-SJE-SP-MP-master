@@ -1079,10 +1079,14 @@ qboolean WP_NPCNoForce(const gentity_t* ent, const forcePowers_t forcePower)
 	}
 }
 
+extern qboolean WP_IsScriptInvisible(const gentity_t* ent); // w_saber.c
 int ForcePowerUsableOn(const gentity_t* attacker, const gentity_t* other, const forcePowers_t forcePower)
 {
 	if (!other)                     // FIX 1: prevent NULL dereference
 		return 0;
+
+	if (WP_IsScriptInvisible(other))
+		return 0; // (2026-12-22, as SP: hidden by a script, he is not there: no power works on him, no resisting either)
 
 	if (WP_NPCNoForce(other, forcePower))
 		return 0; // (2026-12-16) immune to the Force, as SP
