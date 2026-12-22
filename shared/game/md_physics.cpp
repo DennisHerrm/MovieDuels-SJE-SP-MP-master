@@ -2306,9 +2306,11 @@ extern "C" {
 				cone.mPlaneAxis1 = plane;
 				cone.mTwistAxis2 = own;
 				cone.mPlaneAxis2 = (JPH::Quat::sFromTo(middle, own) * plane).Normalized(); // (no twist as it is made)
-				// (Jolt: the plane half angle is the swing about the plane axis, the normal one about the third)
-				cone.mPlaneHalfConeAngle = p.cone * D2R;
-				cone.mNormalHalfConeAngle = (has_plane && p.cone2 > 0.0f ? p.cone2 : p.cone) * D2R;
+				// (Jolt: the plane half angle is how far it swings along the plane axis - that is about the third axis - and the
+				// normal one how far about the plane axis. 2026-12-22: they were the other way round - measured, a hip bent 40
+				// degrees each way and spread 75, a foot bent 22 and tipped over 35.)
+				cone.mNormalHalfConeAngle = p.cone * D2R;
+				cone.mPlaneHalfConeAngle = (has_plane && p.cone2 > 0.0f ? p.cone2 : p.cone) * D2R;
 				cone.mTwistMinAngle = -p.twist * D2R;
 				cone.mTwistMaxAngle = p.twist * D2R;
 				cone.mMaxFrictionTorque = p.friction;
