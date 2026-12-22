@@ -325,7 +325,6 @@ static void ST_DekaTactics(void)
 #ifndef SP_GAME // file-level declarations of the MP versions below
 static int st_engine_mode = 2;
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, const qboolean breakSaberLock);
-static qboolean st_in_camera = qfalse;
 void NPC_BSST_Patrol(void);
 #endif
 
@@ -578,7 +577,7 @@ void Saboteur_Cloak(gentity_t* self)
 {
 	if (self && self->client && self->NPC)
 	{
-		if (st_in_camera) // Cinematic
+		if (in_camera) // Cinematic
 		{
 			Saboteur_Decloak(self, 2000);
 		}
@@ -4243,9 +4242,9 @@ static qboolean NPC_CheckEnemiesInSpotlight(void)
 
 	for (int i = 0; i < 3; i++)
 	{
-		if (g_npc_is_smart.integer != 1 || st_in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
+		if (g_npc_is_smart.integer != 1 || in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
 		{
-			if (isYavin1b == qtrue || st_in_camera || cairn_dock1 == qtrue)
+			if (isYavin1b == qtrue || in_camera || cairn_dock1 == qtrue)
 			{// Yavin 1b monsters shouldn't be able to see you from as far away as the smart NPCs, and they shouldn't have extended hearing either
 				mins[i] = NPCS.NPC->client->renderInfo.eyePoint[i] - DETECTION_RADIUS_SMALL;
 				maxs[i] = NPCS.NPC->client->renderInfo.eyePoint[i] + DETECTION_RADIUS_SMALL;
@@ -4288,14 +4287,14 @@ static qboolean NPC_CheckEnemiesInSpotlight(void)
 			continue;
 		}
 
-		if (g_npc_is_smart.integer != 1 || st_in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
+		if (g_npc_is_smart.integer != 1 || in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
 		{
 			// -----------------------------------------------------------------
 			// NORMAL / NON-SMART DETECTION
 			// -----------------------------------------------------------------
 			const float dist_sq = DistanceSquared(NPCS.NPC->client->renderInfo.eyePoint, enemy->r.currentOrigin);
 
-			if (isYavin1b == qtrue || st_in_camera || cairn_dock1 == qtrue)
+			if (isYavin1b == qtrue || in_camera || cairn_dock1 == qtrue)
 			{
 				const float radius_sq = DETECTION_RADIUS_SMALL * DETECTION_RADIUS_SMALL;
 
@@ -9490,7 +9489,7 @@ void NPC_BSST_Attack(void)
 		}
 		return;
 	}
-	if (!st_in_camera && (TIMER_Done(NPCS.NPC, "flee") &&
+	if (!in_camera && (TIMER_Done(NPCS.NPC, "flee") &&
 		NPC_CheckForDanger(NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER))))
 	{
 		ST_Speech(NPCS.NPC, SPEECH_COVER, 0);

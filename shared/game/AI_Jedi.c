@@ -14530,8 +14530,6 @@ extern qboolean PM_SaberInnonblockableAttack(int anim_in);
 extern qboolean PM_Saberinstab(int move);
 // SP's g_SerenityJediEngineMode: MP always uses mode 2 (block points)
 static int jedi_engine_mode = 2;
-// SP's in_camera: MP has no SP cinematic camera
-static qboolean jedi_in_camera = qfalse;
 
 // ---- SP top-level declarations (ported) ----
 /*
@@ -17607,7 +17605,7 @@ static qboolean NPC_HandleSlapMelee(gentity_t* NPC, gentity_t* enemy, int enemyD
 	qboolean can_slap = (qboolean)
 		(g_npcspskill.integer > 1 &&
 			jedi_engine_mode &&
-			!jedi_in_camera &&
+			!in_camera &&
 			npc_can_do_slap() &&
 			in_melee_range &&
 			!(NPCS.ucmd.buttons & (BUTTON_ATTACK |
@@ -17721,7 +17719,7 @@ static qboolean Jedi_RecoverBackOff(const int enemy_dist)
 	gentity_t* enemy = NPCS.NPC->enemy;
 	const int skill = G_DynSkill(g_npcspskill.integer < 0 ? 0 : g_npcspskill.integer > 3 ? 3 : g_npcspskill.integer);
 
-	if (!g_saberAIRecover.integer || jedi_in_camera || !enemy || !enemy->client || enemy->health <= 0
+	if (!g_saberAIRecover.integer || in_camera || !enemy || !enemy->client || enemy->health <= 0
 		|| ps->weapon != WP_SABER || G_ControlledByPlayer(NPCS.NPC))
 	{
 		return qfalse;
@@ -17797,7 +17795,7 @@ static qboolean Jedi_TacticalTaunt(const int enemy_dist)
 	qboolean want = qfalse;
 
 	if (!g_saberAITactics.integer
-		|| jedi_in_camera
+		|| in_camera
 		|| !enemy || !enemy->client || enemy->health <= 0
 		|| ps->weapon != WP_SABER || ps->saberHolstered || ps->saberInFlight
 		|| enemy_dist < 128 || enemy_dist > 400
@@ -17895,7 +17893,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode &&
 		enemy_dist < 128 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy->client &&
 		ps->weapon == WP_SABER &&
@@ -17956,7 +17954,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode == 2 &&
 		enemy_dist > 256 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		TIMER_Done(NPCS.NPC, "regenerate") &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
 		enemy &&
@@ -17995,7 +17993,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (TIMER_Done(NPCS.NPC, "heal") &&
 		enemy_dist > 256 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		!Jedi_SaberBusy(NPCS.NPC) &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
 		ps->fd.forcePowerLevel[FP_HEAL] > 0 &&
@@ -18022,7 +18020,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// 6. Saber users walk at close range
 	// ------------------------------------------------------------
 	if (jedi_engine_mode &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy_dist < 100 &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
@@ -18042,7 +18040,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// 7. Saber style switching (Serenity mode 2)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode == 2 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy_dist < 200 &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
@@ -24014,7 +24012,7 @@ static qboolean Jedi_TryStabDownEnemy(void)
 		|| ps->weapon != WP_SABER || ps->saberHolstered == 2 || ps->saberInFlight
 		|| (npc->client->saber[0].saberFlags & SFL_NO_STABDOWN)
 		|| (npc->client->saber[1].model[0] && (npc->client->saber[1].saberFlags & SFL_NO_STABDOWN))
-		|| jedi_in_camera
+		|| in_camera
 		|| (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE)
 		|| ps->groundEntityNum == ENTITYNUM_NONE
 		|| PM_InKnockDown(ps) || PM_InGetUp(ps) || PM_InRoll(ps)
@@ -24256,7 +24254,7 @@ static qboolean Jedi_TryDFA(void)
 		|| ps->fd.forcePowerLevel[FP_LEVITATION] <= FORCE_LEVEL_1 //can't force jump
 		|| ps->fd.forceRageRecoveryTime > level.time
 		|| NPCS.NPCInfo->rank == RANK_CIVILIAN || NPCS.NPCInfo->rank == RANK_ENSIGN //never did specials
-		|| jedi_in_camera
+		|| in_camera
 		|| (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE)
 		|| ps->groundEntityNum == ENTITYNUM_NONE
 		|| PM_InKnockDown(ps) || PM_InGetUp(ps) || PM_InRoll(ps)
@@ -24571,7 +24569,7 @@ static void Jedi_Combat(void)
 	{
 		Jedi_EvasionSaber(enemy_movedir, enemy_dist, enemy_dir);
 	}
-	else if (!jedi_in_camera)
+	else if (!in_camera)
 	{
 		NPC_CheckEvasion();
 	}
@@ -25712,7 +25710,7 @@ static void NPC_HandleSpeechDebounceAndIncrement(gentity_t* NPC)
 // Assumes these globals/types exist in your codebase:
 // - gentity_t, playerState_t, npcInfo_t *NPCS.NPCInfo, gentity_t *NPCS.NPC
 // - usercmd_t NPCS.ucmd;
-// - qboolean jedi_in_camera;
+// - qboolean in_camera;
 // - TIMER_Set, TIMER_Done, Jedi_Move, Jedi_FaceEnemy, NPC_UpdateAngles
 // - ForceThrow, PM_SaberInBrokenParry, PM_SaberInSpecialAttack,
 //   PM_SpinningSaberAnim, PM_SaberInTransition, InFront, etc.
@@ -25793,7 +25791,7 @@ static qboolean Jedi_CanUseKata(gentity_t* self)
 {
 	const playerState_t* ps = &self->client->ps;
 
-	if (jedi_in_camera)
+	if (in_camera)
 	{
 		return qfalse; // don't do this in camera mode
 	}
@@ -25857,7 +25855,7 @@ static void JediHandleSpacing(gentity_t* self)
 	if (dist > 350.0f)
 	{
 		// Do NOT allow jump-ins during cinematic camera
-		if (!jedi_in_camera)
+		if (!in_camera)
 		{
 			// Only attempt a jump-in every 2–4 seconds
 			if (level.time >= self->NPC->jumpTime)
@@ -25927,7 +25925,7 @@ static void JediHandleSpacing(gentity_t* self)
 				// Burst forward
 				NPCS.ucmd.forwardmove = 127;
 
-				if (airborne && !jedi_in_camera)
+				if (airborne && !in_camera)
 				{
 					// Only allow this special if kata is allowed
 					if (Jedi_CanUseKata(self))
@@ -26118,7 +26116,7 @@ static saberCombo_t JediChooseCombo(gentity_t* self)
 	combo.length = 0;
 	combo.useForcePushFinisher = qfalse;
 
-	if (jedi_in_camera)
+	if (in_camera)
 	{
 		return combo; // don't do this in camera mode
 	}
@@ -27871,7 +27869,7 @@ void NPC_CheckEvasion(void)
 	float enemy_movespeed = 0.0f;
 
 	// Camera mode disables AI evasion
-	if (jedi_in_camera == qtrue)
+	if (in_camera == qtrue)
 	{
 		return;
 	}
@@ -28102,7 +28100,7 @@ static qboolean Jedi_CheckFallSave(void)
 		|| !(client->ps.fd.forcePowersKnown & (1 << FP_LEVITATION))
 		|| client->ps.fd.forcePowerLevel[FP_LEVITATION] < FORCE_LEVEL_1
 		|| client->NPC_class == CLASS_BOBAFETT || client->NPC_class == CLASS_MANDO || client->NPC_class == CLASS_ROCKETTROOPER
-		|| jedi_in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC || (NPCS.NPCInfo->scriptFlags & SCF_NO_ACROBATICS)
+		|| in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC || (NPCS.NPCInfo->scriptFlags & SCF_NO_ACROBATICS)
 		|| NPCS.NPC->waterlevel >= 2 || client->ps.fd.forceGripBeingGripped > level.time
 		|| !TIMER_Done(NPCS.NPC, "jediFallSave") || !TIMER_Done(NPCS.NPC, "forceJumpChasing"))
 	{
@@ -29791,7 +29789,7 @@ static qboolean NPC_Should_Block(const gentity_t* npc)
 	//}
 
 	// No blocking during cinematic camera
-	if (jedi_in_camera == qtrue)
+	if (in_camera == qtrue)
 	{
 		return qfalse;
 	}
