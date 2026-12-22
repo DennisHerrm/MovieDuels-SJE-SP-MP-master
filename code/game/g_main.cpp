@@ -1889,6 +1889,7 @@ extern void PM_SetLegsAnimTimer(gentity_t* ent, int* legs_anim_timer, int time);
 extern qboolean G_ReleaseEntity(const gentity_t* grabber);
 
 extern qboolean G_JoltRagged(const gentity_t * ent);
+extern qboolean G_JoltRagLed(const gentity_t * ent);
 
 static void G_BodyDragUpdate(const gentity_t* ent, const gentity_t* dragger)
 {
@@ -4289,6 +4290,13 @@ void G_RunFrame(const int level_time)
 		G_CheckTasksCompleted(ent);
 
 		G_Roff(ent);
+
+		if (ent->client && ent->svFlags & SVF_USE_CURRENT_ORIGIN && !G_JoltRagLed(ent))
+		{// 2026-12-22: only one who hangs in a grip has it (G_JoltRagFrame) - a loaded game keeps it, the ragdoll it was for is
+			// not. The living and the dead, so not with PMF_RAG_LYING in G_RagFallFrame
+			ent->svFlags &= ~SVF_USE_CURRENT_ORIGIN;
+			VectorCopy(ent->client->ps.origin, ent->currentOrigin);
+		}
 
 		if (ent->client && ent->health <= 0)
 		{// walking into a body pushes it (Jace 2026-11-04)
