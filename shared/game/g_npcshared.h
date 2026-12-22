@@ -216,7 +216,7 @@ extern qboolean PM_InOnGroundAnims(const playerState_t* ps, const animation_t* a
 // his box touched a box of 12 units around the place, so a scripted figure stood up to 17 units short of his mark; and
 // with a radius of the goal's own, often 2 to 8 units, his box did not count and he ran to and fro over the place)
 #define SHR_ReachedEnt(actor, target, radius, flying) \
-	STEER_Reached((actor), (target)->r.currentOrigin, (float)((radius) & ~NAVGOAL_USE_RADIUS))
+	STEER_ReachedGoal((actor), (target)->r.currentOrigin, (float)((radius) & ~NAVGOAL_USE_RADIUS))
 #define SHR_TaskIDPending(ent, tid)	trap->ICARUS_TaskIDPending((sharedEntity_t*)(ent), (tid))
 #define SHR_TaskIDComplete(ent, tid)	trap->ICARUS_TaskIDComplete((sharedEntity_t*)(ent), (tid))
 #define SHR_TEAM_PLAYER				NPCTEAM_PLAYER
