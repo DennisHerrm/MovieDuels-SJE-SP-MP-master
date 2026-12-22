@@ -3344,6 +3344,13 @@ static int NPC_GetRunSpeed(const gentity_t* ent)
 		break;
 
 	default:
+		if (ent->NPC->behaviorState == BS_CINEMATIC)
+		{
+			// (2026-12-22) as SP: the actors of a scene run at the speed the script gives them (SET_RUNSPEED), their ways are
+			// timed for it. In md_twj_jedi's second scene Barriss ran 208 instead of 160
+			run_speed = ent->NPC->stats.runSpeed;
+			break;
+		}
 		run_speed = ent->NPC->stats.runSpeed * 1.3f; //rww - seems to slow in MP for some reason.
 		break;
 	}
