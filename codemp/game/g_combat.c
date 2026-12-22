@@ -7141,7 +7141,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->nextthink = level.time + FRAMETIME;
 
 	limb->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	limb->clipmask = MASK_SOLID;
+	limb->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	limb->r.contents = CONTENTS_TRIGGER;
 	limb->physicsObject = qtrue;
 
@@ -8613,7 +8613,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->speed = level.time + Q_irand(8000, 16000);
 	piece->nextthink = level.time + FRAMETIME;
 	piece->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	piece->clipmask = MASK_SOLID;
+	piece->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	piece->r.contents = CONTENTS_TRIGGER;
 	piece->physicsObject = qtrue;
 	{
