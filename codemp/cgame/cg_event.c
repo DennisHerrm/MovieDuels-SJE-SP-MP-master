@@ -5194,7 +5194,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 	case EV_ENTITY_SOUND:
 		DEBUGNAME("EV_ENTITY_SOUND");
 		//somewhat of a hack - weapon is the caller entity's index, trickedentindex is the proper sound channel
-		if (es->trickedentindex == CHAN_VOICE || es->trickedentindex == CHAN_VOICE_GLOBAL)
+		if (es->trickedentindex == CHAN_VOICE || es->trickedentindex == CHAN_VOICE_GLOBAL || es->trickedentindex == CHAN_VOICE_ATTEN)
 		{
 			int gender = 0;
 

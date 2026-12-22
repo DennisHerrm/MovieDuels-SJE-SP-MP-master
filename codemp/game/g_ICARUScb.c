@@ -1622,7 +1622,7 @@ int Q3_PlaySound(const int taskID, const int entID, const char* name, const char
 	}
 	else if (Q_stricmp(channel, "CHAN_VOICE_ATTEN") == 0)
 	{
-		voice_chan = CHAN_AUTO; //CHAN_VOICE_ATTEN;
+		voice_chan = CHAN_VOICE_ATTEN; // (2026-12-22) as SP; as CHAN_AUTO it was no voice: no lips, no stop of his line before
 		type_voice = qtrue;
 	}
 	else if (Q_stricmp(channel, "CHAN_VOICE_GLOBAL") == 0)
