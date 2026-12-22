@@ -61,6 +61,9 @@ namespace {
 	// (frame rate collapsed with heavy capes). Past 2 steps the cloth just runs a little slow.
 	const int	MC_STALE_MS = 250;
 	const float	MC_TELEPORT = 120.0f;
+	const float	MC_PUT_WAY = 40.0f;			// a shorter one: in one frame this far from where the character's own speed takes him ...
+	const float	MC_PUT_SPEED = 1500.0f;		// ... and by this much (units/s) faster or slower than he was (2026-12-22)
+	const int	MC_PUT_FRAME = 20;			// ... in a picture of up to this many ms; in a longer one the way is longer too (force speed at 20 pictures/s)
 	const int	MC_FORGET_MS = 10000;
 	const float	MC_MARGIN = 0.6f;
 	const float	MC_SWING_FREE = 240.0f;	// deg/s of attachment tilt the cloth lags by itself; faster is carried
@@ -319,6 +322,9 @@ namespace {
 		float				twistRun = 0.0f;	// SJE: how far the attached edge has turned fast in one direction in one go (radians, signed)
 		int					pinTime = 0;
 		int					originTime = 0;
+		vec3_t				seenOrigin = {};		// where he was in the last frame, his speed and the time then: was he put elsewhere?
+		vec3_t				seenVel = {};
+		int					seenTime = 0, seenReal = 0;	// ... and the real time: at few pictures a second a step is longer
 		std::vector<float>	p, prev, target, targetPrev;	// 3 per particle, world
 		std::vector<float>	simTarget;		// animated pose at the simulation's own clock (it trails the frame by 'accum')
 		std::vector<float>	outLocal, nrmLocal;				// 3 per particle, model space
@@ -6501,13 +6507,32 @@ namespace {
 			in->bellOk = true;
 			};
 
+		// the character put elsewhere by less than MC_TELEPORT (a script, a short teleport): not by how fast he goes - a rider is
+		// faster - but by a step that has nothing to do with the last one. The cape was torn along and flew over his head
+		// for half a second. (cloth that is settling goes with him anyway)
+		bool put = false;
+		{
+			const int pdt = timeMs - in->seenTime, real = MC_WallMs(), realDt = real - in->seenReal;
+			if (in->active && pdt > 0 && pdt <= 100) {
+				vec3_t way, off;
+				mcSub(origin, in->seenOrigin, way);
+				mcMA(way, -0.001f * pdt, in->seenVel, off);
+				const float l = mcLen(off);
+				put = in->settleLeft <= 0 && l > MC_PUT_WAY * (realDt > MC_PUT_FRAME ? (float)realDt / MC_PUT_FRAME : 1.0f) && l * 1000.0f > MC_PUT_SPEED * pdt;
+				mcScale(way, put ? 0.0f : 1000.0f / pdt, in->seenVel);
+			}
+			else if (pdt != 0) in->seenVel[0] = in->seenVel[1] = in->seenVel[2] = 0.0f;
+			if (pdt != 0) mcCopy(origin, in->seenOrigin);
+			if (pdt != 0) in->seenReal = real;
+			in->seenTime = timeMs;
+		}
 		if (in->active) {
 			const int dt = timeMs - in->lastTime;
 			vec3_t d;
 			mcSub(&target[0], &in->targetPrev[0], d);
 			if (prm->resumeMs > 0 && dt > MC_STALE_MS && dt <= prm->resumeMs && Resume(g, in, target, timeMs, origin, axis)) {
 			}
-			else if (dt < 0 || dt > MC_STALE_MS || mcLen(d) > MC_TELEPORT) in->active = false;
+			else if (dt < 0 || dt > MC_STALE_MS || mcLen(d) > MC_TELEPORT || put) in->active = false;
 		}
 		// the capsule lists live in the instance (16 KB on the stack was too much: C6262)
 		in->scratchCaps.resize((size_t)MC_NEAR_CAPS * 4 + MC_MAX_CAPS);
