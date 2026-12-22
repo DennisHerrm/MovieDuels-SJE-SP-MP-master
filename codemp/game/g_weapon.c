@@ -4171,8 +4171,8 @@ static void thermalDetonatorExplode(gentity_t* ent)
 
 		g_clothBlastByCgame = G_ClothBlastByCgame(ent);	// not a map explosion: its EV_MISSILE_MISS blows the cloth
 		g_radiusNoDodge = ent->count == 2 ? ent->parent : NULL; // cooked off in his hand (WP_FireThermalDetonator): no dodging that
-		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius, ent, ent,
-			ent->splashMethodOfDeath);
+		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius,
+			ent->enemy ? ent->enemy : ent, ent, ent->splashMethodOfDeath); // (enemy: whom it hit, NPCThermalTouch)
 		g_radiusNoDodge = NULL;
 		g_clothBlastByCgame = qfalse;
 		if (splashHit)
@@ -4346,6 +4346,25 @@ void WP_ThermalCookWarn(gentity_t* ent)
 	}
 }
 
+qboolean WP_LobFire(const gentity_t* self, vec3_t start, vec3_t target, vec3_t mins, vec3_t maxs, const int clipmask,
+	vec3_t velocity, const qboolean trace_path, const int ignore_ent_num, const int enemy_num,
+	float min_speed, float max_speed, float ideal_speed, const qboolean must_hit);
+
+// (2026-12-22) missions: an NPC's detonator that hits somebody goes off, as SP's (its G_MissileImpact): the hit for him, the
+// splash for the others
+static void NPCThermalTouch(gentity_t* ent, gentity_t* other, trace_t* trace)
+{
+	if (!other || !other->takedamage || other == ent->parent)
+	{
+		return;
+	}
+	ent->touch = touch_NULL;
+	G_Damage(other, ent, ent->parent, ent->s.pos.trDelta, ent->r.currentOrigin, ent->damage, 0, ent->methodOfDeath);
+	ent->enemy = other;
+	ent->count = 1; // (no warning)
+	ent->genericValue5 = 0;
+}
+
 //---------------------------------------------------------
 static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
@@ -4419,6 +4438,28 @@ static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fir
 	if (ent->health >= 0)
 	{
 		bolt->s.pos.trDelta[2] += 120;
+	}
+
+	if (WP_MissionNPCShot(ent) && ent->NPC && ent->client)
+	{
+		// (2026-12-22) missions: an NPC throws it as SP's does (wp_thermal.cpp), to where his enemy stands, less exact the
+		// worse he aims, with SP's fuse. It flew straight on at full speed, far past the player. (SP's falls a little short
+		// and rolls into him; here it stays where it lands)
+		bolt->genericValue5 = level.time + SPW_TD_TIME;
+		bolt->touch = NPCThermalTouch;
+		if (ent->enemy && ent->health > 0)
+		{
+			vec3_t target;
+			const float aimError = (6 - ent->NPC->currentAim) * 2;
+
+			VectorCopy(ent->enemy->r.currentOrigin, target);
+			for (int i = 0; i < 3; i++)
+			{
+				target[i] += flrand(-5.0f, 5.0f) + flrand(-1.0f, 1.0f) * aimError;
+			}
+			WP_LobFire(ent, start, target, bolt->r.mins, bolt->r.maxs, bolt->clipmask, bolt->s.pos.trDelta, qtrue,
+				ent->s.number, ent->enemy->s.number, 0, 0, 0, qfalse);
+		}
 	}
 
 	if (WP_ThermalCookTime(ent) > 0)
