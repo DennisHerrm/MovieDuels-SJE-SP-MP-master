@@ -2287,7 +2287,7 @@ void G2API_CollisionDetectCache(CollisionRecord_t* collRecMap, CGhoul2Info_v& gh
 					// but not a ghoul2_zonetransalloc flag, then that means it
 					// is a miniheap pointer. Just stomp over it.
 					int iSize =
-						g2.currentModel->data.glm->header->numSurfaces * 4;
+						g2.currentModel->data.glm->header->numSurfaces * sizeof(size_t); // (2026-12-22: 4 was half of it, 64 bit)
 					g2.mTransformedVertsArray =
 						(size_t*)Z_Malloc(iSize, TAG_GHOUL2, qtrue);
 				}

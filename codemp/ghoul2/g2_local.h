@@ -32,7 +32,9 @@ class CRagDollUpdateParams;
 
 class IHeapAllocator;
 
-#define		GHOUL2_CRAZY_SMOOTH						0x2000		//hack for smoothing during ugly situations. forgive me.
+// (2026-12-22: 0x8000, it was 0x2000 - that is GHOUL2_ZONETRANSALLOC (ghoul2_shared.h): a model smoothed like this was taken
+// for one that has its own memory for the transformed vertices, and got none)
+#define		GHOUL2_CRAZY_SMOOTH						0x8000		//hack for smoothing during ugly situations. forgive me.
 
 class IGhoul2InfoArray
 {
