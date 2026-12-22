@@ -7701,6 +7701,32 @@ static void Q3_SetDismemberable(const int entID, const qboolean dismemberable)
 
 /*
 ============
+Q3_SetMoreLightPlayer
+
+SP Q3_SetMoreLightnpc: any figure, not only an NPC (2026-12-22)
+============
+*/
+static void Q3_SetMoreLightPlayer(const int entID, const qboolean add)
+{
+	const gentity_t* ent = &g_entities[entID];
+
+	if (!ent->client)
+	{
+		return;
+	}
+
+	if (add)
+	{
+		ent->client->ps.eFlags |= EF_MORELIGHT;
+	}
+	else
+	{
+		ent->client->ps.eFlags &= ~EF_MORELIGHT;
+	}
+}
+
+/*
+============
 Q3_SetMoreLight
 
 ?
@@ -7730,6 +7756,7 @@ static void Q3_SetMoreLight(const int entID, const qboolean add)
 	{
 		ent->NPC->scriptFlags &= ~SCF_MORELIGHT;
 	}
+	Q3_SetMoreLightPlayer(entID, add); // (2026-12-22: the client draws him, and it does not know the scriptFlags)
 }
 
 /*
@@ -11738,7 +11765,7 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		G_MissionSetObjective(data, 2); // (SET_OBJECTIVE_SUCCEEDED without its message)
 		break;
 	case SET_MORELIGHT_PLAYER:
-		Q3_SetMoreLight(entID, Q_stricmp("true", data) == 0);
+		Q3_SetMoreLightPlayer(entID, Q_stricmp("true", data) == 0);
 		break;
 
 	case SET_SKIN:

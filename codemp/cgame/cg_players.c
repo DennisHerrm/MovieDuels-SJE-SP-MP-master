@@ -27063,6 +27063,10 @@ void CG_Player(centity_t* cent)
 		renderfx |= RF_SHADOW_PLANE;
 	}
 	renderfx |= RF_LIGHTING_ORIGIN; // use the same origin for all
+	if (cent->currentState.eFlags & EF_MORELIGHT)
+	{
+		renderfx |= RF_MINLIGHT; // 2026-12-22 (as single player): a script lights the actors of its scene, bigger than the normal min light
+	}
 
 	// if we've been hit, display proper fullscreen fx
 	//CG_PlayerHitFX(cent);

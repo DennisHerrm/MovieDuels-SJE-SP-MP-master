@@ -860,6 +860,7 @@ typedef enum {
 #define EF_SEEKERDRONE			(1<<21)		// show seeker drone floating around head
 #define EF_MISSILE_STICK		(1<<22)		// missiles that stick to the wall.
 #define EF_ITEMPLACEHOLDER		(1<<23)		// item effect
+#define EF_MORELIGHT			EF_ITEMPLACEHOLDER	// on a player or an NPC: script SET_MORELIGHT(_PLAYER), he is never quite dark (CG_Player)
 #define EF_SOUNDTRACKER			(1<<24)		// sound position needs to be updated in relation to another entity
 #define EF_DROPPEDWEAPON		(1<<25)		// it's a dropped weapon
 #define EF_DISINTEGRATION		(1<<26)		// being disintegrated by the disruptor
