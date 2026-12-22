@@ -11804,6 +11804,13 @@ static qboolean PM_NPCWalks(void)
 		&& pm_entSelf && pm_entSelf->s.NPC_class != CLASS_VEHICLE;
 }
 
+// (2026-12-22) an NPC, not a vehicle, in the air whose gravity is hardly more than a unit a move
+static qboolean PM_NPCSinks(void)
+{
+	return pm->ps->clientNum >= MAX_CLIENTS && pm->ps->gravity > 0 && pm->ps->gravity < 50
+		&& pm_entSelf && pm_entSelf->s.NPC_class != CLASS_VEHICLE;
+}
+
 static void PM_WalkMove(void)
 {
 	int i = 0;
@@ -28456,7 +28463,9 @@ static void PmoveSingle(pmove_t* pmove)
 	// snap velocity to integer coordinates to save network bandwidth
 	// (2026-12-22) Not that of an NPC that walks on the ground, as in SP: at a walk's speed the acceleration is hardly more than the
 	// friction, half a unit a move. Rounded off, he stayed at two thirds of his speed on a way across the axes
-	if (!pm->pmove_float && (pm->ps->groundEntityNum == ENTITYNUM_NONE || !PM_NPCWalks()))
+	// (2026-12-22) Nor of one whom a script lets sink with a small gravity (SET_GRAVITY 7): it is less than half a unit a
+	// move, rounded off he hung in the air. In md_ft_jedi's last scene Luke floated a hand over his rock
+	if (!pm->pmove_float && (pm->ps->groundEntityNum == ENTITYNUM_NONE ? !PM_NPCSinks() : !PM_NPCWalks()))
 		trap->SnapVector(pm->ps->velocity);
 
 	if (pm->ps->pm_type == PM_JETPACK || gPMDoSlowFall || slowMoFallGravity)
