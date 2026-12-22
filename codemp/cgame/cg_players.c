@@ -27132,6 +27132,9 @@ void CG_Player(centity_t* cent)
 			VectorCopy(legs.origin, cent->lerpOrigin);
 		}
 	}
+	VectorCopy(legs.origin, cent->drawnOrigin);
+	VectorCopy(root_angles, cent->drawnAngles);
+	cent->drawnTime = cg.time;
 
 	// the bars over the heads, as SP (CG_DrawHealthBars / CG_DrawBlockPointBars, cg_draw.c): the values are the
 	// server's, in the entity state (BG_PlayerStateToEntityState)

@@ -387,6 +387,7 @@ class CRagDollUpdateParams;
 class CRagDollParams;
 
 void G2API_AbsurdSmoothing(CGhoul2Info_v& ghoul2, qboolean status);
+void G2API_BoltsAsDrawn(CGhoul2Info_v& ghoul2, int modelIndex, qboolean on);
 
 void G2API_SetRagDoll(CGhoul2Info_v& ghoul2, CRagDollParams* parms);
 void G2API_ResetRagDoll(CGhoul2Info_v& ghoul2);

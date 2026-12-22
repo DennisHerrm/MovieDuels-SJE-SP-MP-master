@@ -20092,8 +20092,18 @@ static void WP_SaberBallisticsThink(gentity_t* saberEnt)
 			WP_SaberFallFromBody(saberEnt, saber_owner);
 			return;
 		}
-		// the server keeps it at the body (pickup range); the clients draw it on the chest bone
-		G_SetOrigin(saberEnt, body->r.currentOrigin);
+		// the server keeps it at the body (pickup range); the clients draw it on the chest bone. 2026-12-22: at its chest,
+		// when the server's physics moves the body - one that a grip holds hangs up to 80 units behind its entity, and
+		// taken back or falling out the saber started there
+		{
+			vec3_t place = { 0 }, hips = { 0 }, chest = { 0 }, front = { 0 };
+			VectorCopy(body->r.currentOrigin, place);
+			if (G_JoltRagLies(body, hips, chest, front))
+			{
+				VectorCopy(chest, place);
+			}
+			G_SetOrigin(saberEnt, place);
+		}
 		trap->LinkEntity((sharedEntity_t*)saberEnt);
 		// Yoda's throw in a living target: keeps hurting it
 		WP_SaberBodyStuckDamage(saberEnt, saber_owner, body);

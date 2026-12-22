@@ -2925,6 +2925,15 @@ static clientInfo_t* CG_SaberOwnerClientInfo(const int owner)
 	return NULL;
 }
 
+// is it a thrown saber that is stuck in a body? (2026-12-22) CG_AddPacketEntities draws it after all the others - after
+// its body, which it is placed by: with the lower number it was drawn first, one picture behind
+static qboolean CG_SaberIsStuckInBody(const centity_t* cent)
+{
+	const entityState_t* s1 = &cent->currentState;
+	return s1->eType == ET_MISSILE && s1->weapon == WP_SABER && s1->eFlags & EF_MISSILE_STICK
+		&& !VectorCompare(s1->angles2, vec3_origin) && s1->otherentityNum2 >= 0 && s1->otherentityNum2 < ENTITYNUM_WORLD ? qtrue : qfalse;
+}
+
 // a thrown saber stuck in the body of the enemy it killed (server: EF_MISSILE_STICK, otherentityNum2 = the body,
 // angles2 = the throw direction): put it on the body's chest bone every frame, so it follows the ragdoll - the hilt
 // at the entry wound, the blade the way it flew, out the back
@@ -2956,14 +2965,31 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			return;
 		}
 	}
-	// the same angles and origin the ragdoll and the player model use (CG_RagDoll; a held body that swings is drawn
-	// where its ragdoll was put, CG_RagGripSwingPlace - DH 2026-12-03, as single player 02b2c22)
+	// 2026-12-22: by the body as it was drawn in this frame, where it was drawn (CG_Player), its bones with the renderer's
+	// smoothing. It went by the entity's place: a body of the physics that a grip holds hangs behind that (it is where the
+	// grip leads its head to), the saber flew along beside it when it was swung left and right
 	{
-		vec3_t body_org = { 0 };
-		VectorCopy(body->lerpOrigin, body_org);
-		CG_RagGripSwingPlace(body, body_org);
-		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body_org, cg.time,
+		vec3_t body_org = { 0 }, body_ang = { 0 };
+		const qboolean as_drawn = body->drawnTime == cg.time ? qtrue : qfalse;
+		if (as_drawn)
+		{
+			VectorCopy(body->drawnOrigin, body_org);
+			VectorCopy(body->drawnAngles, body_ang);
+			trap->G2API_BoltsAsDrawn(body->ghoul2, 0, qtrue);
+		}
+		else
+		{// not drawn (out of sight): the angles and origin the ragdoll and the player model would use
+			VectorCopy(body->lerpOrigin, body_org);
+			CG_RagGripSwingPlace(body, body_org);
+			CG_JoltRagPlace(body, body_org);
+			VectorCopy(body->turAngles, body_ang);
+		}
+		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body_ang, body_org, cg.time,
 			cgs.game_models, body->modelScale);
+		if (as_drawn)
+		{
+			trap->G2API_BoltsAsDrawn(body->ghoul2, 0, qfalse);
+		}
 	}
 	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, org);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_X, axis[0]);
@@ -2974,7 +3000,8 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 		VectorNormalize(axis[i]);
 	}
 
-	if (!cent->saberBodyStickSet)
+	if (!cent->saberBodyStickSet || cent->saberBodyStickIn != s1->otherentityNum2
+		|| !VectorCompare(cent->saberBodyStickThrow, s1->angles2)) // (thrown again while it was out of sight)
 	{
 		vec3_t rel = { 0 };
 		VectorNormalize2(s1->angles2, dir);
@@ -2985,6 +3012,8 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			cent->saberBodyStickOfs[i] = DotProduct(rel, axis[i]);
 			cent->saberBodyStickDir[i] = DotProduct(dir, axis[i]);
 		}
+		cent->saberBodyStickIn = s1->otherentityNum2;
+		VectorCopy(s1->angles2, cent->saberBodyStickThrow);
 		cent->saberBodyStickSet = qtrue;
 	}
 
@@ -4642,12 +4671,18 @@ void CG_AddPacketEntities(const qboolean is_portal)
 	//No longer have to do this.
 
 	// add each entity sent over by the server
+	int stuck_sabers = 0;
 	for (num = 0; num < cg.snap->numEntities; num++)
 	{
 		// Don't re-add ents that have been predicted.
 		if (cg.snap->entities[num].number != cg.snap->ps.clientNum)
 		{
 			cent = &cg_entities[cg.snap->entities[num].number];
+			if (CG_SaberIsStuckInBody(cent))
+			{
+				stuck_sabers++;
+				continue; // (below)
+			}
 			if (cent->currentState.eType == ET_PLAYER &&
 				cent->currentState.m_iVehicleNum)
 			{
@@ -4677,6 +4712,15 @@ void CG_AddPacketEntities(const qboolean is_portal)
 				continue;
 			}
 			CG_AddCEntity(cent);
+		}
+	}
+	for (num = 0; stuck_sabers && num < cg.snap->numEntities; num++)
+	{
+		cent = &cg_entities[cg.snap->entities[num].number];
+		if (CG_SaberIsStuckInBody(cent))
+		{
+			CG_AddCEntity(cent);
+			stuck_sabers--;
 		}
 	}
 

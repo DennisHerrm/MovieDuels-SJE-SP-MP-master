@@ -19550,6 +19550,8 @@ void CG_Player(centity_t* cent)
 		CG_AddRefEntityWithPowerups(&ent, cent->currentState.powerups, cent);
 		CG_MPPowerupVisuals(cent); // MP map powerups in SP (2026-12-03)
 		VectorCopy(tempAngles, cent->renderAngles);
+		VectorCopy(ent.origin, cent->renderOrigin);
+		cent->renderTime = cg.time;
 
 		//Initialize all these to *some* valid data
 		VectorCopy(ent.origin, cent->gent->client->renderInfo.headPoint);
