@@ -1968,6 +1968,7 @@ extern qboolean G_CorpseSeenByPlayer(const gentity_t* ent);
 
 // (the parts as bodies: g_limbbody.h, included further down)
 static qboolean LimbBody_Think(gentity_t* ent);
+static int LimbBody_LookMs(const gentity_t* ent);
 static qboolean LimbBody_Kick(gentity_t* ent, const vec3_t add);
 static qboolean LimbBody_Has(const gentity_t* ent);
 
@@ -2727,12 +2728,12 @@ void LimbThink(gentity_t* ent)
 			// saber slice piece: stays as long as its body does and goes with it (corpse removal)
 			if (ent->owner && ent->owner->inuse && ent->owner->client && ent->owner->health <= 0)
 			{
-				ent->nextthink = level.time + 500;
+				ent->nextthink = level.time + LimbBody_LookMs(ent);
 				return;
 			}
 			if (G_CorpseSeenByPlayer(ent))
 			{
-				ent->nextthink = level.time + 500; // only removed out of the player's view
+				ent->nextthink = level.time + LimbBody_LookMs(ent); // only removed out of the player's view
 				return;
 			}
 			ent->e_ThinkFunc = thinkF_G_FreeEntity;
@@ -2748,7 +2749,7 @@ void LimbThink(gentity_t* ent)
 			}
 			if (level.time < ent->painDebounceTime || G_CorpseSeenByPlayer(ent))
 			{
-				ent->nextthink = level.time + 500;
+				ent->nextthink = level.time + LimbBody_LookMs(ent);
 				return;
 			}
 			ent->nextthink = level.time + FRAMETIME;
