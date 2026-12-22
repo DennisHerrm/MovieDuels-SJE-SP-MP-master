@@ -13403,12 +13403,13 @@ static void WP_SaberFallFromWall(gentity_t* self, gentity_t* saber)
 //===========================
 // Thrown saber stuck in the body of the enemy it killed (SES_STUCK_BODY)
 // saber->activator = the body, pos1 = the hilt and pos2 = the blade direction in the chest bone's axes,
-// attackDebounceTime = when it falls out, painDebounceTime = when a fallen-out saber comes back by itself
+// attackDebounceTime = when it falls out, painDebounceTime = when a fallen-out saber comes back by itself,
+// count = Yoda's throw in a living one: the damage that repeats (0 = none, a corpse), delay = when it next does
+// (2026-12-22: these two in the entity, it is in the savegame - they were in lists here, a game loaded while the saber
+// was stuck did no more damage)
 //===========================
 constexpr float SABER_BODY_HILT_OFFSET = 10.0f; // hilt this far in front of the chest bone: the blade goes through the body and out the back
 constexpr int SABER_BODY_DAMAGE_INTERVAL = 500; // Yoda's throw stuck in a living target: its hit repeats this often (ms)
-static int s_saberBodyDamage[MAX_GENTITIES]; // by saber entity: the damage that repeats (0 = none, a corpse)
-static int s_saberBodyNextDamage[MAX_GENTITIES]; // by saber entity: when it next repeats
 static int s_saberBodyNextPrint[MAX_GENTITIES]; // by saber entity: next g_DebugSaberCombat placement print (2026-11-01)
 static int s_saberInBody[MAX_GENTITIES]; // by body: the saber entity stuck in it + 1 (DH 2026-11-01: no cut)
 static int s_saberNoCutEnt = ENTITYNUM_NONE; // this hit's victim, when the throw sticks in it if the hit kills
@@ -13751,8 +13752,8 @@ static void WP_SaberTryStickInBody(gentity_t* owner, gentity_t* victim, const ve
 	saber->attackDebounceTime = level.time + Q_irand(2000, 5000);
 	saber->painDebounceTime = 0;
 	// still alive (Yoda's throw): the hit repeats while it is stuck
-	s_saberBodyDamage[saber->s.number] = victim->health > 0 && damage > 0 ? damage : 0;
-	s_saberBodyNextDamage[saber->s.number] = level.time + SABER_BODY_DAMAGE_INTERVAL;
+	saber->count = victim->health > 0 && damage > 0 ? damage : 0;
+	saber->delay = level.time + SABER_BODY_DAMAGE_INTERVAL;
 
 	VectorClear(saber->s.pos.trDelta);
 	VectorClear(saber->s.apos.trDelta);
@@ -13788,6 +13789,7 @@ static void WP_SaberFallFromBody(gentity_t* owner, gentity_t* saber)
 		G_SetOrigin(saber, org);
 	}
 	saber->activator = nullptr;
+	saber->count = saber->delay = 0;
 	WP_SaberFallFromWall(owner, saber);
 	saber->painDebounceTime = level.time + Q_irand(5000, 10000);
 }
@@ -13796,19 +13798,18 @@ static void WP_SaberFallFromBody(gentity_t* owner, gentity_t* saber)
 // saber falls out or is taken back; once the target is dead it is a corpse stick (no more damage)
 static void WP_SaberBodyStuckDamage(gentity_t* owner, gentity_t* saber)
 {
-	const int n = saber->s.number;
 	gentity_t* body = saber->activator;
 
-	if (s_saberBodyDamage[n] <= 0 || !body || !body->inuse || body->health <= 0)
+	if (saber->count <= 0 || !body || !body->inuse || body->health <= 0)
 	{
-		s_saberBodyDamage[n] = 0;
+		saber->count = 0;
 		return;
 	}
-	if (level.time < s_saberBodyNextDamage[n])
+	if (level.time < saber->delay)
 	{
 		return;
 	}
-	s_saberBodyNextDamage[n] = level.time + SABER_BODY_DAMAGE_INTERVAL;
+	saber->delay = level.time + SABER_BODY_DAMAGE_INTERVAL;
 
 	vec3_t dir = {};
 	VectorSubtract(body->currentOrigin, saber->currentOrigin, dir);
@@ -13816,11 +13817,11 @@ static void WP_SaberBodyStuckDamage(gentity_t* owner, gentity_t* saber)
 	{
 		VectorSet(dir, 0, 0, -1);
 	}
-	G_Damage(body, saber, owner, dir, saber->currentOrigin, s_saberBodyDamage[n], DAMAGE_NO_KNOCKBACK, MOD_SABER);
+	G_Damage(body, saber, owner, dir, saber->currentOrigin, saber->count, DAMAGE_NO_KNOCKBACK, MOD_SABER);
 	if (g_DebugSaberCombat->integer)
 	{
 		Com_Printf("SABER BODY STICK: stuck saber hurts %s for %d, health now %d\n", body->classname,
-			s_saberBodyDamage[n], body->health);
+			saber->count, body->health);
 	}
 }
 
@@ -13851,7 +13852,11 @@ void WP_SaberBallisticsThink(gentity_t* ent)
 		}
 		else
 		{//Yoda's throw in a living target: keeps hurting it
+			s_saberInBody[ent->activator->s.number] = ent->s.number + 1; // (2026-12-22: known again in a loaded game)
 			WP_SaberBodyStuckDamage(owner, ent);
+			// (2026-12-22) with the body in every frame of the game, not in every second one: taken back, it leaves from
+			// where it was seen, and touching it there takes it out
+			ent->nextthink = level.time + 1;
 		}
 		return;
 	}
