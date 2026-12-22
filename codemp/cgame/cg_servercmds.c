@@ -2096,6 +2096,12 @@ extern void CG_DatapadOpened(void); // (cg_newDraw.c)
 // the UI opens SP's datapad (ui_main.c UI_DatapadOpen), or this list of objectives if SP's menus are not there
 void CG_MissionObjectives_f(void)
 {
+	extern qboolean in_camera; // (cg_camera.c)
+
+	if (in_camera)
+	{
+		return; // (2026-12-22) as in SP: no datapad over a cutscene (it stood still behind it in a solo game)
+	}
 	CG_DatapadOpened();
 	cg_missionInfoUpdatedTime = 0; // (read: SP's notice goes, as when SP's datapad opens)
 	CG_MissionObjectivesToCvars();
