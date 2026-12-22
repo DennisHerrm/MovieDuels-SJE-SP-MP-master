@@ -4065,7 +4065,9 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		}
 		if (cur != held)
 		{
+			BG_KeepStyleAnim(held); // (the held anim itself, not its style version: G_ScriptSetAnim)
 			G_SetAnim(ent, NULL, part ? SETANIM_TORSO : SETANIM_LEGS, held, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+			BG_KeepStyleAnim(-1);
 		}
 		if (part)
 		{
@@ -4082,6 +4084,9 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 // PM_DEAD check of PM_SetAnim): the intro scenes kill an actor and lay him in a dead pose (kill("self"); SET_ANIM_BOTH
 // BOTH_DEADn). BG_SetAnim refuses every anim at PM_DEAD, so the corpse played its death anim in the scene instead (t1_fatal,
 // kejim_base, artus_mine). As player_die sets the death anim, the script's anim is set as PM_NORMAL.
+// (2026-12-22) The anim the script names is played, as in SP (Q3_SetAnimUpper / Lower), not the character's style version
+// BG_SetAnim takes for the game's own anims: md_ft_jedi's opening has Luke wait in BOTH_SABERFAST_STANCE_JKA and he stood in
+// BOTH_SABERFAST_STANCE_JKA_LUKE. The script did not wait for such an anim either (another anim than the one asked for).
 static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int animID)
 {
 	const int pmType = ent->client->ps.pm_type;
@@ -4090,7 +4095,9 @@ static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int an
 	{
 		ent->client->ps.pm_type = PM_NORMAL;
 	}
+	BG_KeepStyleAnim(animID);
 	G_SetAnim(ent, NULL, setAnimParts, animID, SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	BG_KeepStyleAnim(-1);
 	ent->client->ps.pm_type = pmType;
 }
 
@@ -5778,6 +5785,13 @@ static void G_SetWeapon(gentity_t* self, const int wp)
 	}
 	if (self->NPC)
 	{
+		if (wp == WP_SABER && self->client->ps.weapon != WP_SABER)
+		{
+			// (2026-12-22) as SP: the saber comes to his hand with its blade off, SET_SABERACTIVE or a fight lights it.
+			// With any other weapon (or none) in hand pmove holds saberHolstered at 0 (PM_Weapon), so he took it lit:
+			// md_roc_sith's opening had the Jedi walk up with lit blades and light them again at the end
+			self->client->ps.saberHolstered = 2;
+		}
 		//Should NPCs have only 1 weapon at a time?
 		BG_SetOnlyWeapon(self->client->ps.stats, wp);
 		self->client->ps.ammo[weaponData[wp].ammoIndex] = 999;
@@ -9890,6 +9904,14 @@ static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saber
 	}
 	ent->s.npcSaber2 = client->saber[1].model[0] ? NPC_SaberConfigIndex(ent, 1) : 0;
 	G_SaberModelSetupAll(ent);
+
+	if (client->ps.weapon == WP_SABER && client->saber[saberNum].model[0]
+		&& Q_stricmp("none", saberName) != 0 && Q_stricmp("remove", saberName) != 0)
+	{
+		// (2026-12-22) as SP (WP_SetSaber): a saber given to one who has his saber in hand comes lit, the Emperor's at the
+		// end of md_ithote_sith's opening
+		client->ps.saberHolstered = 0;
+	}
 
 	// the style goes with the sabers (two: dual, a staff: staff, back to a single one: no dual / staff), as SP
 	if (!WP_SaberStyleValidForSaber(&client->saber[0], &client->saber[1], client->ps.saberHolstered, client->ps.fd.saberAnimLevel))

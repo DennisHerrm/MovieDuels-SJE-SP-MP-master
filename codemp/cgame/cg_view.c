@@ -3294,8 +3294,13 @@ static void CG_DrawSkyBoxPortal(const char* cstr)
 	float fov_y = atan2(cg.refdef.height, x);
 	fov_y = fov_y * 360 / M_PI;
 
-	cg.refdef.fov_x = fov_x;
-	cg.refdef.fov_y = fov_y;
+	// (2026-12-22) as SP: in a cutscene the sky portal has the camera's field of view, the one the refdef has already. With
+	// the player's cg_fov the background (cliffs, ships in the windows) did not come closer when the camera zoomed in
+	if (!in_camera)
+	{
+		cg.refdef.fov_x = fov_x;
+		cg.refdef.fov_y = fov_y;
+	}
 
 	cg.refdef.rdflags |= RDF_SKYBOXPORTAL;
 	cg.refdef.rdflags |= RDF_DRAWSKYBOX;
