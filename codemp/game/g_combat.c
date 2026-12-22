@@ -8631,6 +8631,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->s.generic1 = best_bone;
 	piece->s.frame = ent->saberSliceCount + 1; // which of the body's cuts this is (+1; a client that sees the pieces only later takes them in this order)
 	piece->startFrame = piece->endFrame = piece->s.frame; // (so G_Animate keeps it)
+	piece->s.time = level.time; // when it was cut, 2026-12-22: a client that sees it only later does not see it glow and smoke afresh
 	VectorCopy(bone_plane, piece->s.origin2);
 	piece->s.angles2[0] = bone_plane[3];
 	piece->s.angles2[1] = cut_owners[0];
