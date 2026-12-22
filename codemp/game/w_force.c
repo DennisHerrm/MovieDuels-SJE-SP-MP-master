@@ -11137,6 +11137,8 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	{
 		//2 damage per second while choking, resulting in 10 damage total (not including The Squeeze<tm>)
 		self->client->ps.fd.forcePowerDebounce[FP_GRIP] = level.time + 1000;
+		gripEnt->client->ps.fd.forceGripBeingGripped = level.time + 1000; // (2026-12-22: before the first damage. NPC_Pain
+		// asks for it, so an NPC flinched for a second before he reached for his throat; in SP he does that at once)
 		G_Damage(gripEnt, self, self, NULL, NULL, 2, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
 		WP_ForceArcDamage(self, 2, qfalse); // the level 3 arc's others: the same
 	}
