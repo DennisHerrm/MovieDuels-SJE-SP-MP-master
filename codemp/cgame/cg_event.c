@@ -5193,6 +5193,10 @@ void CG_EntityEvent(centity_t* cent, vec3_t position)
 
 	case EV_ENTITY_SOUND:
 		DEBUGNAME("EV_ENTITY_SOUND");
+		if (!cg_entities[es->clientNum].currentValid && es->clientNum != cg.predictedPlayerState.clientNum)
+		{// (2026-12-22) a speaker who is out of sight: the sound comes from where he is, not from where he was seen last
+			trap->S_UpdateEntityPosition(es->clientNum, position);
+		}
 		//somewhat of a hack - weapon is the caller entity's index, trickedentindex is the proper sound channel
 		if (es->trickedentindex == CHAN_VOICE || es->trickedentindex == CHAN_VOICE_GLOBAL || es->trickedentindex == CHAN_VOICE_ATTEN)
 		{

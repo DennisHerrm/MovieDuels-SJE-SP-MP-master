@@ -1682,7 +1682,14 @@ int Q3_PlaySound(const int taskID, const int entID, const char* name, const char
 		//these should be playing on the entity in question, not a temp entity
 		if (!G_MissionCutsceneMutesVoice(ent, finalName)) // (Missions in co-op: no line of an unseen cutscene is heard)
 		{
-			G_EntitySound(ent, voice_chan, G_SoundIndex(finalName));
+			// (2026-12-22) for everyone, as in SP: a client only got it when he saw the speaker's place, so a line of
+			// somebody out of the camera's sight was lost. How loud he is there is the sound system's business
+			gentity_t* te = G_TempEntity(ent->r.currentOrigin, EV_ENTITY_SOUND);
+
+			te->s.eventParm = G_SoundIndex(finalName);
+			te->s.clientNum = ent->s.number;
+			te->s.trickedentindex = voice_chan;
+			te->r.svFlags |= SVF_BROADCAST;
 		}
 		//Remember we're waiting for this
 		trap->ICARUS_TaskIDSet((sharedEntity_t*)ent, TID_CHAN_VOICE, taskID);
