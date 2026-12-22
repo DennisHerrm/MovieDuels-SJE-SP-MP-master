@@ -16817,7 +16817,9 @@ static qboolean Jedi_Move(gentity_t* goal, const qboolean retreat)
 	NAV_GetLastMove(&info);
 
 	//If we hit our target, then stop and fire!
-	if (info.flags & NIF_COLLISION && info.blocker == NPCS.NPC->enemy)
+	// (not on the way back from him: the blocker is looked for in his direction. The goal was gone then, and with a wall
+	// behind him the duelist stood still for seconds, where SP's goes at the enemy again (2026-12-22))
+	if (!retreat && info.flags & NIF_COLLISION && info.blocker == NPCS.NPC->enemy)
 	{
 		Jedi_HoldPosition();
 	}
@@ -24734,7 +24736,11 @@ static void Jedi_Combat(void)
 		if ((info.flags & NIF_MACRO_NAV) == 0)
 		{
 			// micro-navigation told us to step off a ledge, try using macronav for now
-			NPC_MoveToGoal(qfalse);
+			// (2026-12-22: when the net knows no way, straight on, as SP's steering does)
+			if (NPC_MoveToGoal(qfalse) == qfalse)
+			{
+				NPC_MoveToGoal(qtrue);
+			}
 		}
 
 		// reset the timers
