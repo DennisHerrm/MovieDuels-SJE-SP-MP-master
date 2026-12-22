@@ -2745,7 +2745,9 @@ void S_Respatialize(const int entityNum, const vec3_t head, matrix3_t axis, cons
 			}
 
 			// anything coming from the view entity will always be full volume
-			if (ch->entnum == listener_number)
+			// (2026-12-22) and a global voice, as in SP: it was weighted by the speaker's direction, so a line of a scene had
+			// half the volume with the speaker in front of the camera, and was in one ear only with him at the side
+			if (ch->entnum == listener_number || ch->entchannel == CHAN_VOICE_GLOBAL || ch->entchannel == CHAN_ANNOUNCER)
 			{
 				ch->leftvol = ch->master_vol;
 				ch->rightvol = ch->master_vol;
