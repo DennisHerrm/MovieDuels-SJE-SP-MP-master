@@ -15260,6 +15260,16 @@ qboolean PM_StrafeLeftAnim(const int anim)
 
 extern qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim);
 
+// (2026-12-22) Count Dooku moves with a staff - two blades on one hilt - as with his one saber, once the animation data
+// has his walk back for it (BOTH_WALKBACK_STAFF_DOOKU): he walks back with it and takes his own side steps. Any other
+// staff style moves as before.
+static qboolean PM_DookuStaff(const animFlags_t& flags)
+{
+	return flags.isCountDooku == qtrue && pm->gent && pm->gent->client && pm->ps->saberAnimLevel == SS_STAFF && !pm->ps->dualSabers
+		&& g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1
+		&& G_AnimSetHasOwnVersion(pm->gent, BOTH_WALKBACK_STAFF) ? qtrue : qfalse;
+}
+
 // Moving only sideways - A or D alone, or an NPC whose move is nearly square to its facing - plays a side step: the
 // animation set's BOTH_STRAFE_LEFT1 / _RIGHT1 walking, BOTH_RUNSTRAFE_LEFT1 / _RIGHT1 running (the style system gives
 // each character its set's version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward
@@ -15339,10 +15349,10 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			// (md_galen: style 7 = SS_STAFF with the one-bladed starkiller_m, BOTH_STRAFE_LEFT2_GALEN ...) ran with the legs
 			// turned. (DH 2026-12-07) Two ONE-bladed sabers too: the dual Starkillers (md_galen_kamino / _clone / _tie / _arena /
 			// _hero: galenmarek + galenmarek, style 6) - his own saber side steps are TFU2's with a saber in each hand. A staff
-			// (two blades on one hilt) as before
+			// (two blades on one hilt) as before, but for Dooku's (PM_DookuStaff)
 			const int saber_step = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
-			if (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1
-				|| !G_AnimSetHasOwnVersion(pm->gent, saber_step))
+			if (!PM_DookuStaff(flags) && (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1
+				|| !G_AnimSetHasOwnVersion(pm->gent, saber_step)))
 			{
 				return -1;
 			}
@@ -16625,7 +16635,7 @@ static void PM_Footsteps()
 							}
 							else
 							{
-								if (pm->ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer()) //npc
+								if (pm->ps->clientNum >= MAX_CLIENTS && !PM_ControlledByPlayer() && !PM_DookuStaff(flags)) //npc
 								{
 									if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 									{
@@ -16649,7 +16659,7 @@ static void PM_Footsteps()
 								}
 								else
 								{
-									if ((pm->gent->client->NPC_class == CLASS_GALEN) || (flags.isGalenMarek == qtrue))
+									if (pm->gent->client->NPC_class == CLASS_GALEN || flags.isGalenMarek == qtrue || PM_DookuStaff(flags))
 									{
 										if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 										{

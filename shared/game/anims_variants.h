@@ -5683,3 +5683,6 @@ ANIM_VARIANT(BOTH_B5_TR____DOOKU)
 ANIM_VARIANT(BOTH_D5_BL____DOOKU)
 // _humanoid_dooku (2026-12-21) Dooku with a staff walks as with one saber: his BOTH_WALK2_DOOKU under the staff walk's name
 ANIM_VARIANT(BOTH_WALK_STAFF_DOOKU)
+// _humanoid_dooku (2026-12-22) and goes back with it as with one saber: his BOTH_WALKBACK2_DOOKU and BOTH_RUNBACK2_DOOKU
+ANIM_VARIANT(BOTH_WALKBACK_STAFF_DOOKU)
+ANIM_VARIANT(BOTH_RUNBACK_STAFF_DOOKU)

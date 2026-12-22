@@ -17557,6 +17557,18 @@ static int PM_SPRunBackAnim(void)
 	return BOTH_RUNBACK1;
 }
 
+static qboolean PM_SPStyleHasOwnVersion(int anim); // (below)
+
+// SP PM_DookuStaff (2026-12-22): Count Dooku moves with a staff - two blades on one hilt - as with his one saber, once the
+// animation data has his walk back for it (BOTH_WALKBACK_STAFF_DOOKU). Any other staff style moves as before.
+static qboolean PM_DookuStaff(void)
+{
+	const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+
+	return PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isCountDooku && pm->ps->fd.saberAnimLevel == SS_STAFF
+		&& !(saberTwo && saberTwo->model[0]) && PM_SPStyleHasOwnVersion(BOTH_WALKBACK_STAFF) ? qtrue : qfalse;
+}
+
 // SP: walking backwards, AMD mode
 static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 {
@@ -17574,7 +17586,7 @@ static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 		}
 		if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
-			return is_holding_block_button ? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
+			return is_holding_block_button || PM_DookuStaff() ? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
 		}
 		return BOTH_WALKBACK2;
 	}
@@ -17822,12 +17834,12 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 		{
 			// (DH 2026-12-06, as SP) ONE blade in a staff / dual style whose style has its own saber side steps takes them
 			// (Starkiller: style 7 with one blade, BOTH_STRAFE_LEFT2_GALEN ...); (DH 2026-12-07) two ONE-bladed sabers too (the
-			// dual Starkillers: galenmarek + galenmarek, style 6); a staff as before
+			// dual Starkillers: galenmarek + galenmarek, style 6); a staff as before, but for Dooku's (PM_DookuStaff)
 			const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
 			const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
 			const int saberStep = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
-			if (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
-				|| !PM_SPStyleHasOwnVersion(saberStep))
+			if (!PM_DookuStaff() && (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
+				|| !PM_SPStyleHasOwnVersion(saberStep)))
 			{
 				return -1;
 			}
