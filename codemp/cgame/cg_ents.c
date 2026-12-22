@@ -2409,6 +2409,28 @@ static void* CG_LaidSaberHilt(itemInfo_t* info)
 	return info->g2Models[1] ? info->g2Models[1] : info->g2Models[0];
 }
 
+// a soft glow around a small thing on the ground or in the air, slowly pulsing, and its light on what is near it
+// (2026-12-22: red on a thrown thermal detonator, green on a shadowtrooper's force crystal)
+#define FORCE_CRYSTAL_MIDDLE	3.0f	// its middle over its origin, which is at its foot
+#define GLOW_PULSE_SPEED	0.006f	// of cg.time: about one pulse a second
+
+static void CG_AddPulsingGlow(const vec3_t origin, const float radius, const float light, const qhandle_t shader,
+	const float r, const float g, const float b)
+{
+	refEntity_t glow = { 0 };
+	const float pulse = 0.8f + 0.2f * sin(cg.time * GLOW_PULSE_SPEED);
+	const byte bright = (byte)(255.0f * pulse);
+
+	VectorCopy(origin, glow.origin);
+	glow.reType = RT_SPRITE;
+	glow.radius = radius * pulse;
+	glow.customShader = shader;
+	glow.shaderRGBA[0] = glow.shaderRGBA[1] = glow.shaderRGBA[2] = bright;
+	glow.shaderRGBA[3] = 255;
+	trap->R_AddRefEntityToScene(&glow);
+	trap->R_AddLightToScene(origin, light * pulse, r, g, b);
+}
+
 /*
 ==================
 CG_Item
@@ -2831,6 +2853,16 @@ static void CG_Item(centity_t* cent)
 			ScaleModelAxis(&ent);
 		}
 		trap->R_AddRefEntityToScene(&ent);
+	}
+
+	if (item->giType == IT_AMMO && item->giTag == AMMO_FORCE && !(es->eFlags & EF_ITEMPLACEHOLDER))
+	{
+		// the force crystal
+		vec3_t middle = { 0 };
+
+		VectorCopy(ent.origin, middle);
+		middle[2] += FORCE_CRYSTAL_MIDDLE;
+		CG_AddPulsingGlow(middle, 12.0f, 90.0f, cgs.media.greenSaberGlowShader, 0.2f, 1.0f, 0.2f);
 	}
 
 	if (item->giType == IT_WEAPON && wi->barrelModel)
@@ -3556,6 +3588,11 @@ static void CG_Missile(centity_t* cent)
 	VectorCopy(cent->lerpOrigin, ent.origin);
 	VectorCopy(cent->lerpOrigin, ent.oldorigin);
 	CG_SetGhoul2Info(&ent, cent);
+
+	if (s1->weapon == WP_THERMAL)
+	{
+		CG_AddPulsingGlow(ent.origin, 12.0f, 90.0f, cgs.media.redSaberGlowShader, 1.0f, 0.15f, 0.1f);
+	}
 
 	// flicker between two skins
 	ent.skinNum = cg.clientFrame & 1;

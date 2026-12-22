@@ -1119,7 +1119,31 @@ static void CG_Speaker(centity_t* cent)
 	//	ent->s.clientNum = ent->random * 10;
 	cent->miscTime = static_cast<int>(cg.time + cent->currentState.frame * 100 + cent->currentState.clientNum * 100 *
 		Q_flrand(-1.0f, 1.0f));
-}/*
+}
+
+// a soft glow around a small thing on the ground or in the air, slowly pulsing, and its light on what is near it
+// (2026-12-22: red on a thrown thermal detonator, green on a shadowtrooper's force crystal)
+constexpr auto FORCE_CRYSTAL_MIDDLE = 3.0f; // its middle over its origin, which is at its foot
+constexpr auto GLOW_PULSE_SPEED = 0.006f; // of cg.time: about one pulse a second
+
+static void CG_AddPulsingGlow(const vec3_t origin, const float radius, const float light, const qhandle_t shader,
+	const float r, const float g, const float b)
+{
+	refEntity_t glow = {};
+	const float pulse = 0.8f + 0.2f * sin(cg.time * GLOW_PULSE_SPEED);
+	const byte bright = static_cast<byte>(255.0f * pulse);
+
+	VectorCopy(origin, glow.origin);
+	glow.reType = RT_SPRITE;
+	glow.radius = radius * pulse;
+	glow.customShader = shader;
+	glow.shaderRGBA[0] = glow.shaderRGBA[1] = glow.shaderRGBA[2] = bright;
+	glow.shaderRGBA[3] = 255;
+	cgi_R_AddRefEntityToScene(&glow);
+	cgi_R_AddLightToScene(origin, light * pulse, r, g, b);
+}
+
+/*
 ==================
 CG_Item
 ==================
@@ -1283,6 +1307,16 @@ static void CG_Item(centity_t* cent)
 		CG_PlayerCanSeeCent(cent))
 	{
 		CG_AddForceSightShell(&ent, cent);
+	}
+
+	if (item->giType == IT_AMMO && item->giTag == AMMO_FORCE)
+	{
+		// the force crystal
+		vec3_t middle = {};
+
+		VectorCopy(ent.origin, middle);
+		middle[2] += FORCE_CRYSTAL_MIDDLE;
+		CG_AddPulsingGlow(middle, 12.0f, 90.0f, cgi_R_RegisterShader("gfx/effects/sabers/green_glow"), 0.2f, 1.0f, 0.2f);
 	}
 
 	// ------------------------------------------------------------
@@ -1512,6 +1546,11 @@ static void CG_Missile(centity_t* cent)
 		FX_AddLine(start, end, 0.1f, 0.5f, 0.0f, BLUER, BLUER, 300, cgi_R_RegisterShader("gfx/effects/blueline"), 0);
 
 		CG_StunStartpoint(end);
+	}
+
+	if (s1->weapon == WP_THERMAL)
+	{
+		CG_AddPulsingGlow(ent.origin, 12.0f, 90.0f, cgi_R_RegisterShader("gfx/effects/sabers/red_glow"), 1.0f, 0.15f, 0.1f);
 	}
 
 	// flicker between two skins
