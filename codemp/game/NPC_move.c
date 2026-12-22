@@ -1325,7 +1325,7 @@ static int NPC_BreakerTrace(const vec3_t from, const vec3_t to, const int ignore
 }
 
 // SP's G_EntIsBreakable( entityNum, breaker ): a breakable with an NPC_targetname is only that NPC's to break.
-static qboolean NPC_BreakerCanBreak(const gentity_t* self, const int entNum)
+qboolean NPC_BreakerCanBreak(const gentity_t* self, const int entNum)
 {
 	if (!G_EntIsBreakable(entNum))
 	{
