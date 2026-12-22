@@ -7344,6 +7344,8 @@ static float CG_TurnCurve(const int dir, const float frame)
 	return (curve[i] + (curve[j] - curve[i]) * (f - (float)i)) / curve[count - 1];
 }
 
+extern qboolean in_camera; // cg_camera.c
+
 // Called from BG_G2PlayerAngles (bg_pmove.c) in the cgame, once the legs' yaw is found. qtrue: the figure stands and
 // its legs are held - '*legsYaw' is where they stand
 qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, const float viewYaw, float* legsYaw, const int animIndex)
@@ -7387,7 +7389,8 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	}
 
 	const qboolean own = cg.snap && num == cg.snap->ps.clientNum ? qtrue : qfalse;
-	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !(es->eFlags & EF_DEAD)
+	// (not in a cutscene, as SP: an actor whom the script turns stood there twisted, his legs where they had been, 2026-12-22)
+	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !in_camera && !(es->eFlags & EF_DEAD)
 		&& es->groundEntityNum != ENTITYNUM_NONE && fabsf(es->pos.trDelta[0]) < 1.0f && fabsf(es->pos.trDelta[1]) < 1.0f
 		&& !es->forceFrame && !es->heldByClient && es->weapon != WP_EMPLACED_GUN && CG_TurnClips(es, animIndex, st) ? qtrue : qfalse;
 	if (!stands)
