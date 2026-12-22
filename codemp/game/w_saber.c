@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
 extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
 extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.c)
-extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir);
+extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, float reach);
 #include <string.h>
 #include <qcommon\q_platform.h>
 #include <qcommon\q_shared.h>
@@ -7861,7 +7861,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 			{
 				VectorSubtract(self->client->lastSaberBase_Always, self->client->olderSaberBase, swing);
 			}
-			G_SaberSliceSetHit(victim, tr.endpos, swing, dir);
+			G_SaberSliceSetHit(victim, tr.endpos, swing, dir, (saber_tr_maxs[0] - saber_tr_mins[0]) * 0.5f);
 		}
 		// SP WP_SaberDamageTrace (no cap when victim->activator == ent): the wampa NPC that holds him takes his blade's
 		// damage uncapped - the first slash from its hand kills it (1731 measured in SP on its 450 health) and takes

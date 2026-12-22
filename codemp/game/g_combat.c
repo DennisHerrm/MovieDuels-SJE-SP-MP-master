@@ -7960,10 +7960,11 @@ static struct
 	vec3_t point;
 	vec3_t swing;
 	vec3_t blade;
-} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 } };
+	float reach; // the point is on the blade, and the blade as wide as this for a hit
+} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 }, 0 };
 
 // w_saber.c: remember the blade of a saber hit, just before G_Damage
-void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir)
+void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, const float reach)
 {
 	if (!victim)
 	{
@@ -7974,6 +7975,7 @@ void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_
 	VectorCopy(point, s_saberSliceHit.point);
 	VectorCopy(swing_dir, s_saberSliceHit.swing);
 	VectorCopy(blade_dir, s_saberSliceHit.blade);
+	s_saberSliceHit.reach = reach;
 }
 
 // player_die: this victim was just hit by a saber that will cut it (G_SaberSlice), so its skeleton is not moved into
@@ -8505,7 +8507,9 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 			VectorCopy(child, best_child);
 		}
 	}
-	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale)
+	// (the blade's hits are found nearly 10 units round it, and the point is on the blade: a fifth of the hits that kill
+	// was "too far" from every bone and cut nothing. 2026-12-22)
+	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale + s_saberSliceHit.reach)
 	{
 		if (g_DebugSaberCombat.integer)
 		{
