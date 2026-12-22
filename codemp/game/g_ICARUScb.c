@@ -7897,6 +7897,10 @@ static void SolidifyOwner(gentity_t* self)
 	}
 	else
 	{
+		if (owner->NPC && !(owner->spawnflags & SFB_NOTSOLID))
+		{
+			owner->clipmask |= CONTENTS_BODY; // (2026-12-22) as SP, see Q3_SetSolid
+		}
 		trap->ICARUS_TaskIDComplete((sharedEntity_t*)owner, TID_RESIZE);
 	}
 }
@@ -7948,6 +7952,10 @@ static qboolean Q3_SetSolid(const int entID, const qboolean solid)
 		else
 		{
 			ent->r.contents = CONTENTS_CORPSE;
+		}
+		if (ent->NPC && !(ent->spawnflags & SFB_NOTSOLID))
+		{
+			ent->clipmask &= ~CONTENTS_BODY; // (2026-12-22) as SP: others do not stop him either
 		}
 	}
 	return qtrue;
