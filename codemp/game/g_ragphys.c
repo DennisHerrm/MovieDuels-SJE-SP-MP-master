@@ -955,15 +955,38 @@ static void JoltRag_Steps(const int n, const joltRag_t* r, gentity_t** walkers, 
 #define JRAG_BLOW_TAKEN 0.5f
 #define JRAG_BLOW_MOST 600.0f
 
+// is 'v' only the speed 'was', braked? (as single player)
+static qboolean JoltRag_Braked(const float* v, const float* was)
+{
+	float share = -1.0f;
+	int k;
+	for (k = 0; k < 3; k++)
+	{
+		float left;
+		if (fabsf(v[k]) < 1.0f)
+		{
+			continue;
+		}
+		left = fabsf(was[k]) < 1.0f ? -1.0f : v[k] / was[k];
+		if (left < 0.0f || left > 1.0f || share >= 0.0f && fabsf(left - share) > 0.02f)
+		{
+			return qfalse;
+		}
+		share = left;
+	}
+	return qtrue;
+}
+
 static void JoltRag_Blows(const int n, joltRag_t* r, gentity_t* ent)
 {
 	float* v = ent->client->ps.velocity;
-	if (VectorLength(v) > VectorLength(r->velSet) + JRAG_BLOW_LEAST)
+	vec3_t blow;
+	// 2026-12-22: by what was added, not by how much faster it is now (as single player)
+	VectorSubtract(v, r->velSet, blow);
+	if (VectorLength(blow) > JRAG_BLOW_LEAST && !JoltRag_Braked(v, r->velSet))
 	{
-		vec3_t blow;
 		float size;
 		int i;
-		VectorSubtract(v, r->velSet, blow);
 		VectorScale(blow, JRAG_BLOW_TAKEN, blow);
 		size = VectorLength(blow);
 		if (size > JRAG_BLOW_MOST)
