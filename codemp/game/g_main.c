@@ -1124,6 +1124,9 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 		}
 
 		// added this fix for SP maps
+		// (2026-12-22: none of it in Missions. It is for free-for-all games on these maps: it takes doors, consoles, force
+		// field posts and walls away, some by entity number, which hits other things by now - t1_fatal lost its level change
+		// (443), so the mission never ended. In a mission the map works as in SP: scripts, keys and switches open it.)
 		if (Q_stricmp(sje_mapname, "academy1") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			sje_create_info_player_deathmatch(-1308, 272, 729, -90);
@@ -1214,7 +1217,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 			sje_create_info_player_deathmatch(-2114, 10195, 1027, -14);
 			sje_create_info_player_deathmatch(-1808, 9640, 982, -17);
 		}
-		else if (Q_stricmp(sje_mapname, "hoth3") == 0)
+		else if (Q_stricmp(sje_mapname, "hoth3") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
@@ -1255,7 +1258,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 			sje_create_info_player_deathmatch(-3705, -3362, 1121, 90);
 			sje_create_info_player_deathmatch(-3705, -2993, 1121, 90);
 		}
-		else if (Q_stricmp(sje_mapname, "t1_fatal") == 0)
+		else if (Q_stricmp(sje_mapname, "t1_fatal") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
@@ -1351,7 +1354,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 			sje_create_info_player_deathmatch(9828, -5521, 153, 90);
 			sje_create_info_player_deathmatch(9845, -5262, 153, 153);
 		}
-		else if (Q_stricmp(sje_mapname, "t1_surprise") == 0)
+		else if (Q_stricmp(sje_mapname, "t1_surprise") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
@@ -1443,7 +1446,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 			sje_create_info_player_deathmatch(-898, 1178, 1718, 90);
 			sje_create_info_player_deathmatch(-898, 1032, 1718, 90);
 		}
-		else if (Q_stricmp(sje_mapname, "t2_rogue") == 0)
+		else if (Q_stricmp(sje_mapname, "t2_rogue") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
@@ -1737,7 +1740,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 				sje_create_ctf_flag_spawn(614, -509, 344, qfalse);
 			}
 		}
-		else if (Q_stricmp(sje_mapname, "t3_byss") == 0)
+		else if (Q_stricmp(sje_mapname, "t3_byss") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
@@ -1782,7 +1785,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart)
 			sje_create_info_player_deathmatch(968, 111, 25, -90);
 			sje_create_info_player_deathmatch(624, 563, 25, -90);
 		}
-		else if (Q_stricmp(sje_mapname, "t3_rift") == 0)
+		else if (Q_stricmp(sje_mapname, "t3_rift") == 0 && level.gametype != GT_SINGLE_PLAYER)
 		{
 			int i2 = 0;
 			gentity_t* ent = NULL;
