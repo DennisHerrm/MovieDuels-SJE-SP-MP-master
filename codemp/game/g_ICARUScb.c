@@ -11958,7 +11958,7 @@ static qboolean G_MissionCreditsOn(void)
 }
 
 // (2026-12-17, as SJE: only in a SOLO game - a server, made in the menu or the launcher, or online, never shows a
-// cutscene or an intro, whatever g_missionCutscenes / g_missionSkipIntro say)
+// cutscene or an intro, whatever g_missionCutscenes / g_missionSoloSkipIntro say)
 qboolean G_MissionShowsCutscenes(void)
 {
 	return G_MissionSolo();
@@ -11969,9 +11969,13 @@ qboolean G_MissionShowsCutscenes(void)
 // with the skip key (G_CameraSkip): it runs on fast behind a black screen, its actors do not play it around the player. They
 // are still shown unless he switches them off (default 1; profiles with the old default 0: ui_main.c
 // UI_MissionCutscenesDefault).
+// (2026-12-22) So is an intro the intros file does not name, with "Skip Map Intros" on (G_MissionIntroCamera).
+static qboolean mission_intro_autoSkip; // the camera that is on belongs to such an intro
+
 qboolean G_MissionAutoSkip(void)
 {
-	return G_MissionSolo() && !g_missionCutscenes.integer && !G_MissionCreditsOn() ? qtrue : qfalse;
+	return G_MissionSolo() && (!g_missionCutscenes.integer || mission_intro_autoSkip) && !G_MissionCreditsOn()
+		? qtrue : qfalse;
 }
 
 /*
@@ -11979,7 +11983,7 @@ qboolean G_MissionAutoSkip(void)
 Missions: SOLO game only (DH 2026-12-10)
 
 The player's intro and cutscene settings count only in a SOLO game: started from the menu's SOLO GAME
-(ui_singlePlayerActive 1), not dedicated, no other human in it. Intros (g_missionSkipIntro 0) play the first time a map
+(ui_singlePlayerActive 1), not dedicated, no other human in it. Intros (g_missionSoloSkipIntro 0) play the first time a map
 starts, not again when it starts over after a death (G_MissionReplayBlocksScript); cutscenes (g_missionCutscenes 1)
 play when they trigger. Any other game - a server made in the menu or the launcher, a dedicated server, an online game,
 or a SOLO game another human joins - skips every intro and cutscene, whatever the settings.
@@ -12625,7 +12629,7 @@ static int mission_replay_restore; // when to look whether the skip script moved
 static vec3_t mission_replay_spot;
 static int mission_gather_time; // (below)
 static gentity_t* G_MissionLead(void);
-static void G_MissionIntroLevelStart(void); // (below: the map's intro, g_missionSkipIntro)
+static void G_MissionIntroLevelStart(void); // (below: the map's intro)
 static qboolean G_MissionIntroStarted(char* script, char* skip, int size); // (below: a watched intro)
 
 static qboolean mission_replay_start; // g_missionReplay as this map start found it (mission_replay: only with a first cutscene on record)
@@ -12695,7 +12699,7 @@ void G_MissionCutsceneNoteFirst(const int entID)
 
 /*
 -------------------------
-Missions: a map's intro is skipped from the start (DH 2026-11-03, g_missionSkipIntro 1, the default)
+Missions: a map's intro is skipped from the start (2026-11-03; a SOLO game only with g_missionSoloSkipIntro 1)
 
 ext_data/mission_intros.dat names each campaign map's intro: <map> <script> <skip script or -> [<script for the line>].
 That script never runs in a mission (a target_scriptrunner or a behaviour script about to run it is stopped, as a
@@ -12733,8 +12737,14 @@ static int mission_intro_ran = -1, mission_intro_ranTime; // the watched intro t
 
 static qboolean G_MissionSkipIntro(void)
 {
-	// (as SJE: not a SOLO game - every intro skipped, whatever g_missionSkipIntro says)
-	return G_MissionSkipsCutscenes() && (!G_MissionSolo() || g_missionSkipIntro.integer) ? qtrue : qfalse;
+	// not a SOLO game: every intro is skipped. A SOLO game: when the player wants it (2026-12-22: the menu's "Skip Map Intros"
+	// did nothing there - G_MissionSkipsCutscenes is never true in a solo game before a cutscene runs unseen. A setting of
+	// its own, default 0: every profile holds an archived g_missionSkipIntro 1 nobody chose)
+	if (G_MissionSolo())
+	{
+		return g_missionSoloSkipIntro.integer && !G_MissionCreditsOn() ? qtrue : qfalse;
+	}
+	return G_MissionSkipsCutscenes();
 }
 
 // the watched intro a camera that comes on now belongs to (G_MissionCutsceneNoteFirst): its script and its skip from
@@ -12805,6 +12815,7 @@ static void G_MissionIntroLevelStart(void)
 	mission_intro_numPending = 0;
 	mission_intro_firstPlayer = 0;
 	mission_intro_cameraChecked = qfalse;
+	mission_intro_autoSkip = qfalse;
 	mission_intro_stopEnt = -1;
 	mission_intro_stopSkip[0] = 0;
 	mission_intro_ran = -1;
@@ -12904,6 +12915,11 @@ void G_MissionIntroCamera(const int entID)
 	{
 		return; // (not an intro)
 	}
+	if (G_MissionSolo())
+	{
+		mission_intro_autoSkip = qtrue; // (a SOLO game: as with the skip key, G_MissionAutoSkip)
+		return;
+	}
 	const char* run = G_MissionScriptRunOn(entID);
 	G_MissionScriptKey(run, key, sizeof key);
 	mission_intro_stopSkip[0] = 0;
@@ -12977,7 +12993,7 @@ qboolean G_MissionReplayBlocksScript(const char* script)
 
 	if (G_MissionIntroBlocksScript(script))
 	{
-		return qtrue; // (Missions: the map's intro, g_missionSkipIntro)
+		return qtrue; // (Missions: the map's intro, G_MissionSkipIntro)
 	}
 	if (!mission_replay || !G_IsMission() || !script || !script[0])
 	{
@@ -13006,7 +13022,7 @@ static void G_MissionReplayThink(void)
 {
 	gentity_t* lead = NULL;
 
-	G_MissionIntroThink(); // (the map's intro: g_missionSkipIntro)
+	G_MissionIntroThink(); // (the map's intro: G_MissionSkipIntro)
 
 	if (mission_replay_skip[0])
 	{
@@ -13884,6 +13900,7 @@ void ICam_Disable(void)
 		G_MissionCutsceneSpotsEnd(); // (where its scripts put the players; the others come along if it moved the lead)
 	}
 	G_CameraSkipFFEnd(); // (a solo skip's fast-forward is over)
+	mission_intro_autoSkip = qfalse; // (its camera is off: the next cutscene is shown)
 
 	in_camera = qfalse;
 

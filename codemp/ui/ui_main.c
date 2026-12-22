@@ -12691,6 +12691,22 @@ static void UI_MissionCutscenesDefault(void)
 }
 
 /*
+The NPCs' difficulty (g_npcspskill) starts on medium now, as single player's mission menus do (2026-12-22). It was hard,
+and every profile holds that archived 2: taken out once. Any other value was chosen, and stays.
+*/
+static void UI_NPCSkillDefault(void)
+{
+	if (!trap->Cvar_VariableValue("ui_npcSkillDefault"))
+	{
+		if (trap->Cvar_VariableValue("g_npcspskill") == 2)
+		{
+			trap->Cvar_Set("g_npcspskill", "1");
+		}
+		trap->Cvar_Set("ui_npcSkillDefault", "1");
+	}
+}
+
+/*
 =================
 UI_Init
 =================
@@ -12711,6 +12727,7 @@ static void UI_Init(qboolean inGameLoad)
 
 	UI_RegisterCvars();
 	UI_MissionCutscenesDefault();
+	UI_NPCSkillDefault();
 	UI_InitMemory();
 
 	// cache redundant calulations
