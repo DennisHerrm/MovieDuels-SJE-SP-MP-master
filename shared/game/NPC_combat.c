@@ -4839,6 +4839,8 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 
 extern void npc_check_speak(gentity_t* speaker_npc); // NPC_AI_Stormtrooper.c (SP: idle combat chatter, g_Advancedaitalk)
 
+// (2026-12-22) the pauses between an NPC's shots are SP's (ChangeWeapon in the SP half): they were the base game's, up to
+// three times shorter
 void ChangeWeapon(const gentity_t* ent, int new_weapon)
 {
 	if (!ent || !ent->client || !ent->NPC)
@@ -4865,19 +4867,40 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 
 	switch (new_weapon)
 	{
-	case WP_BRYAR_PISTOL: //prifle
+	case WP_BRYAR_PISTOL: // SP's WP_BLASTER_PISTOL and the weapons MP shows as one (bg_saga.c, WPTable)
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000; //attackdebounce
+		if (ent->client->NPC_class == CLASS_JAWA || ent->client->NPC_class == CLASS_KYLE)
+		{
+			ent->NPC->burstSpacing = 1000; // (SP: WP_JAWA, WP_BRYAR_PISTOL)
+		}
+		else if (ent->client->NPC_class == CLASS_SABOTEUR)
+		{
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 900; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 700; //attack debounce
+			else
+				ent->NPC->burstSpacing = 500; //attack debounce
+		}
+		else
+		{
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 1000; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 800; //attack debounce
+			else
+				ent->NPC->burstSpacing = 600; //attack debounce
+		}
 		break;
 
-	case WP_BRYAR_OLD:
+	case WP_BRYAR_OLD: // SP's WP_SBD_BLASTER
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 1000; //attack debounce
+			ent->NPC->burstSpacing = 1200; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 750; //attack debounce
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 500; //attack debounce
+			ent->NPC->burstSpacing = 800; //attack debounce
 		break;
 
 	case WP_SABER:
@@ -4897,10 +4920,9 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			case 1:
 				ent->NPC->burstSpacing = 2000; //attackdebounce
 				break;
-			case 2:
-				ent->NPC->burstSpacing = 1500; //attackdebounce
+			default:
+				ent->NPC->burstSpacing = 1750; //attackdebounce
 				break;
-			default:;
 			}
 		}
 		else
@@ -4912,11 +4934,11 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 	case WP_BOWCASTER:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 1000; //attack debounce
+			ent->NPC->burstSpacing = 1500; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 750; //attack debounce
+			ent->NPC->burstSpacing = 1250; //attack debounce
 		else
-			ent->NPC->burstSpacing = 500; //attack debounce
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		break;
 
 	case WP_REPEATER:
@@ -4934,15 +4956,20 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			if (g_npcspskill.integer == 0)
 				ent->NPC->burstSpacing = 1500; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1250; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		break;
 
 	case WP_DEMP2:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000; //attackdebounce
+		if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 2500; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 2000; //attack debounce
+		else
+			ent->NPC->burstSpacing = 1750; //attack debounce
 		break;
 
 	case WP_FLECHETTE:
@@ -4953,48 +4980,51 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		}
 		else
 		{
-			ent->NPC->burstSpacing = 1000; //attackdebounce
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 1500; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 1250; //attack debounce
+			else
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		break;
 
 	case WP_ROCKET_LAUNCHER:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 2500;//attackdebounce
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 2500; //attack debounce
+			ent->NPC->burstSpacing = 6000; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 2000; //attack debounce
+			ent->NPC->burstSpacing = 5000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 1500; //attack debounce
+			ent->NPC->burstSpacing = 4000; //attack debounce
 		break;
 	case WP_CONCUSSION:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
 		{
 			//beam
-			ent->NPC->burstSpacing = 1200; //attackdebounce
+			ent->NPC->burstSpacing = 2500; //attackdebounce
 		}
 		else
 		{
 			//rocket
 			if (g_npcspskill.integer == 0)
-				ent->NPC->burstSpacing = 2300; //attack debounce
+				ent->NPC->burstSpacing = 3000; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1800; //attack debounce
+				ent->NPC->burstSpacing = 2500; //attack debounce
 			else
-				ent->NPC->burstSpacing = 1200; //attack debounce
+				ent->NPC->burstSpacing = 2000; //attack debounce
 		}
 		break;
 
 	case WP_THERMAL:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 3000;//attackdebounce
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 4500; //attack debounce
+			ent->NPC->burstSpacing = 6000; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 3000; //attack debounce
+			ent->NPC->burstSpacing = 5000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 2000; //attack debounce
+			ent->NPC->burstSpacing = 4000; //attack debounce
 		break;
 
 		/*
@@ -5013,7 +5043,14 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		ent->NPC->burstMin = 2;
 		ent->NPC->burstMean = 2;
 		ent->NPC->burstMax = 2;
-		ent->NPC->burstSpacing = ent->NPC->scriptFlags & SCF_ALT_FIRE ? 1000 : 600; //attack debounce
+		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
+			ent->NPC->burstSpacing = 1000; //attack debounce
+		else if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 1500; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 1250; //attack debounce
+		else
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		break;
 
 	case WP_BLASTER:
@@ -5026,20 +5063,19 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			if (g_npcspskill.integer == 0)
 				ent->NPC->burstSpacing = 1500; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1250; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		else
 		{
 			ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 			if (g_npcspskill.integer == 0)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1200; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 750; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
-			//	ent->NPC->burstSpacing = 1000;//attackdebounce
+				ent->NPC->burstSpacing = 800; //attack debounce
 		}
 		break;
 
@@ -5048,20 +5084,16 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		ent->NPC->burstSpacing = 1000; //attackdebounce
 		break;
 
-		/*
-		case WP_ATST_MAIN:
-		case WP_ATST_SIDE:
+	case WP_ATST_MAIN: // (MP has them since 2026-12-12)
+	case WP_ATST_SIDE:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 1000;//attackdebounce
-			if ( g_npcspskill.integer == 0 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
-			else if ( g_npcspskill.integer == 1 )
-				ent->NPC->burstSpacing = 750;//attack debounce
-			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+		if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 1000; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 750; //attack debounce
+		else
+			ent->NPC->burstSpacing = 600; //attack debounce
 		break;
-		*/
-		//rwwFIXMEFIXME: support for atst weaps
 
 	case WP_EMPLACED_GUN:
 		//FIXME: give some designer-control over this?
@@ -5196,6 +5228,7 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 	case WP_REBELBLASTER:
 	case WP_CLONERIFLE:
 	case WP_CLONECOMMANDO:
+	case WP_WRIST_BLASTER:
 	case WP_REBELRIFLE:
 	case WP_BOBA:
 		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
@@ -5389,6 +5422,22 @@ void ShootThink(void)
 	else
 	{
 		delay = NPCS.NPCInfo->burstSpacing + Q_irand(-150, 150);
+	}
+
+	if (NPCS.client->ps.eFlags & EF3_DUAL_WEAPONS
+		&& (NPCS.client->ps.weapon == WP_BRYAR_PISTOL || NPCS.client->ps.weapon == WP_REY
+			|| NPCS.client->ps.weapon == WP_JANGO || NPCS.client->ps.weapon == WP_CLONEPISTOL))
+	{
+		// two pistols fire both bolts at once here, SP's one after the other: twice the pause, so the same bolts in the
+		// same time (as for the players' two pistols in the missions, PM_Weapon; 2026-12-22)
+		delay *= 2;
+	}
+
+	if (!delay && NPCS.NPCInfo->aiFlags & NPCAI_BURST_WEAPON && !(NPCS.client->ps.eFlags & EF3_DUAL_WEAPONS))
+	{
+		// in a burst: the next shot after 50 ms, as in SP, where NPCs think that often (here every 100 ms, right for two
+		// pistols' two bolts; 2026-12-22)
+		NPCS.NPCInfo->nextBStateThink = level.time + FRAMETIME / 2;
 	}
 
 	NPCS.NPCInfo->shotTime = level.time + delay;
@@ -5697,7 +5746,9 @@ int NPC_AttackDebounceForWeapon(void)
 		return 0;
 	}
 	default:
-		return NPCS.NPCInfo->burstSpacing;
+		// as SP (2026-12-22): how long he holds the gun up after a shot, and the pause of the shots a script orders
+		// (SET_FIRE_WEAPON_NO_ANIM)
+		return NPCS.NPCInfo->burstSpacing + Q_irand(800, 1500);
 	}
 }
 
