@@ -853,6 +853,9 @@ qboolean G_JoltRagNow(gentity_t* ent)
 
 // a dead NPC: a ragdoll of the physics when his death animation has ended (or JRAG_DEATH_LONGEST after his death, or he
 // flies: thrown), till then his clients make none of their own
+// 2026-12-22: and at once when the game wants one (EF_RAG: the clients' own ragdoll begins with it) - held by a grip, thrown
+// by the blow that killed him -, as single player's does (G_RagDoll): killed in a grip he hung there as a plank, lying in
+// the air in his death animation, for up to two seconds
 static void JoltRag_Dead(gentity_t* ent)
 {
 	const int n = ent->s.number;
@@ -886,7 +889,7 @@ static void JoltRag_Dead(gentity_t* ent)
 		return;
 	}
 	JoltRag_LinkPose(&g_entities[r->pose], ent, ent->r.currentOrigin);
-	if (!JoltRag_DeathDone(ent) && level.time - r->deadSeen < JRAG_DEATH_LONGEST
+	if (!(ent->client->ps.eFlags & EF_RAG) && !JoltRag_DeathDone(ent) && level.time - r->deadSeen < JRAG_DEATH_LONGEST
 		&& !(ent->client->ps.groundEntityNum == ENTITYNUM_NONE && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 400.0f * 400.0f))
 	{
 		return;
