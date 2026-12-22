@@ -20580,8 +20580,45 @@ static void PM_GunTorsoAfterLegs(void)
 	}
 }
 
+#ifdef _GAME
+// (2026-12-22) as SP (PM_Weapon, fireDelay): an NPC aims his homing rocket for a while, ticking, before it leaves the
+// tube (g_local.h, fireDelay; the AI sets it). qtrue: it leaves now
+static qboolean PM_NPCFireDelay(void)
+{
+	gentity_t* shooter = &g_entities[pm->ps->clientNum];
+
+	if (pm->ps->clientNum < MAX_CLIENTS || !shooter->client || shooter->client->fireDelay <= 0)
+	{
+		return qfalse;
+	}
+	if (pm->ps->weapon != WP_ROCKET_LAUNCHER || pm->ps->stats[STAT_HEALTH] <= 0 || PM_InKnockDown(pm->ps))
+	{
+		shooter->client->fireDelay = 0; // he has another weapon in his hand now, lies on the ground or is dead
+		return qfalse;
+	}
+
+	pm->cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	shooter->client->fireDelay -= pml.msec;
+	if (shooter->client->fireDelay > 0)
+	{
+		if (Q_irand(0, 1))
+		{
+			G_SoundOnEnt(shooter, CHAN_WEAPON, "sound/weapons/rocket/tick.wav");
+		}
+		return qfalse;
+	}
+
+	shooter->client->fireDelay = 0;
+	G_SoundOnEnt(shooter, CHAN_WEAPON, "sound/weapons/rocket/lock.wav");
+	pm->cmd.buttons |= BUTTON_ALT_ATTACK;
+	pm->ps->eFlags |= EF_FIRING | EF_ALT_FIRING;
+	return qtrue;
+}
+#endif
+
 static void PM_Weapon(void)
 {
+	qboolean delayedFire = qfalse; // an NPC's delayed shot leaves now
 	int addTime = 0;
 	int amount = 0;
 	int killAfterItem = 0;
@@ -21173,6 +21210,10 @@ static void PM_Weapon(void)
 			}
 		}
 	}
+
+#ifdef _GAME
+	delayedFire = PM_NPCFireDelay();
+#endif
 
 	// don't allow attack until all buttons are up
 	if (pm->ps->pm_flags & PMF_RESPAWNED)
@@ -21857,7 +21898,7 @@ static void PM_Weapon(void)
 		}
 	}
 
-	if (PM_DoChargedWeapons(vehicleRocketLock, veh))
+	if (!delayedFire && PM_DoChargedWeapons(vehicleRocketLock, veh))
 	{
 		// In some cases the charged weapon code may want us to short circuit the rest of the firing code
 		return;
@@ -22438,6 +22479,19 @@ static void PM_Weapon(void)
 		// bolt per delay - so twice the delay, the same bolts in the same time
 		addTime *= 2;
 	}
+#ifdef _GAME
+	if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->weapon != WP_MELEE && pm->ps->weapon != WP_STUN_BATON)
+	{
+		// NPCs have their own refire logic, as in SP (2026-12-22): the weapon is ready again when ShootThink wants the next
+		// shot. A longer fire time swallowed shots of a burst, and whole shots where the pause is shorter than it
+		const gentity_t* shooter = &g_entities[pm->ps->clientNum];
+
+		if (shooter->NPC && shooter->NPC->shotTime >= level.time && addTime > shooter->NPC->shotTime - level.time)
+		{
+			addTime = shooter->NPC->shotTime - level.time;
+		}
+	}
+#endif
 	pm->ps->weaponTime += addTime;
 	// when we last fired our gun (bots hold the aim after it: PM_BotHoldsGunAim). Its lowest bit tells how: set by an alt
 	// shot, cleared by a primary one (PM_SPGunLastShotAlt) - the time is a millisecond early at most, never late

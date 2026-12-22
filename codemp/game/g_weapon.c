@@ -4000,9 +4000,12 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 	{
 		vel *= 0.5f;
 
-		//Shove us backwards for half a second
-		VectorMA(ent->client->ps.velocity, -200, forward, ent->client->ps.velocity);
-		ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		if (!ent->NPC) // (SP doesn't shove him, and NPCs fire this one again since 2026-12-22: they would go over the edge)
+		{
+			//Shove us backwards for half a second
+			VectorMA(ent->client->ps.velocity, -200, forward, ent->client->ps.velocity);
+			ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
 
 		if (ent->client->ps.BlasterAttackChainCount > BLASTERMISHAPLEVEL_HALF)
 		{
@@ -4012,7 +4015,23 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 
 	gentity_t* missile = CreateMissile(muzzle, forward, vel, 30000, ent, alt_fire);
 
-	if (ent->client && ent->client->ps.rocketLockIndex != ENTITYNUM_NONE)
+	if (alt_fire && ent->NPC && ent->client)
+	{
+		// (2026-12-22) as SP (wp_rocket_launcher.cpp): an NPC's homing rocket flies at his enemy, he needs no lock for it
+		if (ent->enemy && ent->enemy->inuse && ent->enemy->client && ent->enemy->health > 0 && !OnSameTeam(ent, ent->enemy))
+		{
+			missile->enemy = ent->enemy;
+			missile->angle = 0.5f;
+			missile->random = 1.0f;
+			VectorCopy(forward, missile->movedir);
+			missile->think = rocketThink;
+			missile->nextthink = level.time + ROCKET_ALT_THINK_TIME;
+		}
+		ent->client->ps.rocketLockIndex = ENTITYNUM_NONE;
+		ent->client->ps.rocketLockTime = 0;
+		ent->client->ps.rocketTargetTime = 0;
+	}
+	else if (ent->client && ent->client->ps.rocketLockIndex != ENTITYNUM_NONE)
 	{
 		const float lock_time_interval = (level.gametype == GT_SIEGE ? 2400.0f : 1200.0f) / 16.0f;
 		float r_time = ent->client->ps.rocketLockTime;
@@ -7980,6 +7999,10 @@ static void G_AddBlasterAttackChainCount(const gentity_t* ent, int amount)
 	{
 		return;
 	}
+	if (ent->NPC && !G_ViewEntityController(ent))
+	{
+		return; // (2026-12-22) as SP: an NPC's gun doesn't overheat (two or three misfires, and pain, every 28 shots)
+	}
 
 	if (!WalkCheck(ent))
 	{
@@ -8205,6 +8228,11 @@ static qboolean G_AIUsesClips(const gentity_t* ent)
 	default:
 		break;
 	}
+	if (ent->NPC && (ent->client->ps.weapon == WP_BOBA || ent->client->ps.weapon == WP_JANGO
+		|| ent->client->ps.weapon == WP_CLONEPISTOL && !(ent->client->ps.eFlags & EF3_DUAL_WEAPONS)))
+	{
+		return qfalse; // (2026-12-22) as SP: NPCs have no clip for these (Boba reloaded after every 5 shots); bots keep theirs
+	}
 	return G_AIWeaponClipShots(ent->client->ps.weapon) > 0 ? qtrue : qfalse;
 }
 
@@ -8252,6 +8280,12 @@ static void G_AIStartReload(gentity_t* ent)
 		return; // bots: the bot AI keeps strafing as it does
 	}
 	ent->NPC->shotTime = level.time + reload_time;
+	if (ent->NPC->shotTime < ent->attackDebounceTime)
+	{
+		// (2026-12-22) as SP, where the gun stays in WEAPON_RELOADING until he may attack again (PM_Weapon): a slow gun's
+		// pause isn't cut short by the reload
+		ent->NPC->shotTime = ent->attackDebounceTime;
+	}
 
 	// get down while reloading (the gunner AI crouches while this runs and it isn't moving)
 	TIMER_Set(ent, "duck", reload_time);

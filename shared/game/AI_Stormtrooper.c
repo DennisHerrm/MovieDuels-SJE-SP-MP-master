@@ -9798,7 +9798,7 @@ void NPC_BSST_Attack(void)
 		}
 	}
 
-	if (NPCS.NPC->client->ps.weaponTime && NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER)
+	if (NPCS.NPC->client->fireDelay && NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER)
 	{
 		doMove = qfalse;
 	}
@@ -10851,7 +10851,9 @@ void NPC_BSST_Attack(void)
 		}
 	}
 	//FIXME: don't shoot right away!
-	if (NPCS.NPC->client->ps.weaponTime)
+	// (2026-12-22) SP's fireDelay, not ps.weaponTime: that also runs after every normal rocket (each one was followed by
+	// "attackDelay" once more, 3-5 s), and set for the homing one it kept that one from being fired at all
+	if (NPCS.NPC->client->fireDelay)
 	{
 		if (NPCS.NPC->client->NPC_class == CLASS_SABOTEUR)
 		{
@@ -10863,7 +10865,7 @@ void NPC_BSST_Attack(void)
 			if (!enemyLOS || !enemyCS)
 			{
 				//cancel it
-				NPCS.NPC->client->ps.weaponTime = 0;
+				NPCS.NPC->client->fireDelay = 0;
 			}
 			else
 			{
@@ -10896,7 +10898,7 @@ void NPC_BSST_Attack(void)
 					//every now and then, shoot a homing rocket
 					NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
 					NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPCS.NPC->client->ps.weaponTime = Q_irand(1000, 2500);
+					NPCS.NPC->client->fireDelay = Q_irand(1000, 2500);
 				}
 			}
 		}

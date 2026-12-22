@@ -850,6 +850,8 @@ struct gclient_s
 
 	int tossableItemDebounce;
 
+	int fireDelay; // NPCs, as SP: ms until the shot they have begun leaves the gun (the homing rocket, bg_pmove.c PM_NPCFireDelay)
+
 	int bodyGrabTime;
 	int bodyGrabIndex;
 
