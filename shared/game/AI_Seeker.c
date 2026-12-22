@@ -212,6 +212,10 @@ extern qboolean in_camera;
 
 extern void NPC_BSST_Patrol(void);
 extern void Boba_FireDecide(void);
+#ifndef SP_GAME // (2026-12-22) AI_BobaFett.c: Boba, Jango and the mandalorians. Here only Boba flew as a fighter, a Jango in the
+// air hissed like a seeker drone and shot its small bolts, ten a second, instead of his pistols
+extern qboolean Boba_Class(const gentity_t* self);
+#endif
 extern gentity_t* CreateMissile(vec3_t org, vec3_t dir, float vel, int life, gentity_t* owner, qboolean alt_fire);
 
 void Seeker_Strafe(void);
@@ -384,7 +388,7 @@ static void Seeker_MaintainHeight(void)
 				currentOrigin[2];
 
 			float dif_factor = 1.0f;
-			if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+			if (Boba_Class(NPCS.NPC))
 			{
 				if (TIMER_Done(NPCS.NPC, "flameTime"))
 				{
@@ -402,7 +406,7 @@ static void Seeker_MaintainHeight(void)
 
 				NPCS.NPC->client->ps.velocity[2] = (NPCS.NPC->client->ps.velocity[2] + dif) / 2;
 			}
-			if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+			if (Boba_Class(NPCS.NPC))
 			{
 				NPCS.NPC->client->ps.velocity[2] *= Q_flrand(0.85f, 3.0f);
 			}
@@ -585,7 +589,7 @@ void Seeker_Strafe(void)
 		{
 			float vel = SEEKER_STRAFE_VEL;
 			float upPush = SEEKER_UPWARD_PUSH;
-			if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT)
+			if (!Boba_Class(NPCS.NPC))
 			{
 				G_Sound(NPCS.NPC, CHAN_AUTO, G_SoundIndex("sound/chars/seeker/misc/hiss"));
 			}
@@ -610,7 +614,7 @@ void Seeker_Strafe(void)
 		// Pick a random side
 		side = rand() & 1 ? -1 : 1;
 		float stDis = SEEKER_STRAFE_DIS;
-		if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+		if (Boba_Class(NPCS.NPC))
 		{
 			stDis *= 2.0f;
 		}
@@ -632,7 +636,7 @@ void Seeker_Strafe(void)
 			VectorMA(NPCS.NPC->client->ps.velocity, dis, dir, NPCS.NPC->client->ps.velocity);
 
 			float upPush = SEEKER_UPWARD_PUSH;
-			if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT)
+			if (!Boba_Class(NPCS.NPC))
 			{
 				G_Sound(NPCS.NPC, CHAN_AUTO, G_SoundIndex("sound/chars/seeker/misc/hiss"));
 			}
@@ -749,7 +753,7 @@ static void Seeker_Ranged(const qboolean visible, const qboolean advance)
 #else // MP keeps its own version of this function
 static void Seeker_Ranged(const qboolean visible, const qboolean advance)
 {
-	if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT)
+	if (!Boba_Class(NPCS.NPC))
 	{
 		if (NPCS.NPC->count > 0 || NPCS.NPC->count == -1)
 		{
@@ -841,7 +845,7 @@ static void Seeker_Attack(void)
 		return;
 	}
 
-	if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+	if (Boba_Class(NPCS.NPC))
 	{
 		advance = (qboolean)(distance > 200.0f * 200.0f);
 	}
@@ -1054,7 +1058,7 @@ static void Seeker_FollowPlayer(void)
 
 	float dis = DistanceHorizontalSquared(NPCS.NPC->r.currentOrigin, target->r.currentOrigin);
 
-	if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+	if (Boba_Class(NPCS.NPC))
 	{
 		if (TIMER_Done(NPCS.NPC, "flameTime"))
 		{
@@ -1067,7 +1071,7 @@ static void Seeker_FollowPlayer(void)
 		vec3_t dir = { 0 };
 		vec3_t pt = { 0 };
 		// generally circle the player closely till we take an enemy..this is our target point
-		if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+		if (Boba_Class(NPCS.NPC))
 		{
 			pt[0] = target->r.currentOrigin[0] + cos(level.time * 0.001f + NPCS.NPC->random) * 250;
 			pt[1] = target->r.currentOrigin[1] + sin(level.time * 0.001f + NPCS.NPC->random) * 250;
@@ -1092,7 +1096,7 @@ static void Seeker_FollowPlayer(void)
 	}
 	else
 	{
-		if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT)
+		if (!Boba_Class(NPCS.NPC))
 		{
 			if (TIMER_Done(NPCS.NPC, "seekerhiss"))
 			{
@@ -1280,7 +1284,7 @@ void NPC_BSSeeker_Default(void)
 {
 	if (in_camera)
 	{
-		if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT && NPCS.NPC->client->NPC_class != CLASS_MANDO)
+		if (!Boba_Class(NPCS.NPC))
 		{
 			// cameras make me commit suicide....
 			G_Damage(NPCS.NPC, NPCS.NPC, NPCS.NPC, NULL, NULL, 999, 0, MOD_UNKNOWN);
@@ -1288,7 +1292,7 @@ void NPC_BSSeeker_Default(void)
 		}
 	}
 
-	if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT && NPCS.NPC->client->NPC_class != CLASS_MANDO && NPCS.NPC->activator
+	if (!Boba_Class(NPCS.NPC) && NPCS.NPC->activator
 		&& NPCS.NPC->activator->health <= 0) // a remote / seeker spawned by a map or the npc command has no owner
 	{
 		G_Damage(NPCS.NPC, NPCS.NPC, NPCS.NPC, NULL, NULL, NPCS.NPC->health, 0, MOD_UNKNOWN);
@@ -1303,7 +1307,7 @@ void NPC_BSSeeker_Default(void)
 
 	if (NPCS.NPC->enemy && NPCS.NPC->enemy->health && NPCS.NPC->enemy->inuse)
 	{
-		if (NPCS.NPC->client->NPC_class != CLASS_BOBAFETT && NPCS.NPC->client->NPC_class != CLASS_MANDO
+		if (!Boba_Class(NPCS.NPC)
 			&& (NPCS.NPC->enemy == NPCS.NPC->activator || NPCS.NPC->enemy == NPCS.NPC->client->leader || !NPCS.NPC->
 				enemy->inuse || NPCS.NPC->health <= 0 ||
 				NPCS.NPC->enemy->client && NPCS.NPC->enemy->client->NPC_class == CLASS_SEEKER))
@@ -1314,7 +1318,7 @@ void NPC_BSSeeker_Default(void)
 		else
 		{
 			Seeker_Attack();
-			if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+			if (Boba_Class(NPCS.NPC))
 			{
 				Boba_FireDecide();
 			}
@@ -1323,7 +1327,7 @@ void NPC_BSSeeker_Default(void)
 				return;
 		}
 	}
-	else if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT)
+	else if (Boba_Class(NPCS.NPC))
 	{
 		//boba does a ST patrol if it doesn't have an enemy.
 		NPC_BSST_Patrol();
