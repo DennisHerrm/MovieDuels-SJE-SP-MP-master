@@ -248,7 +248,7 @@ qboolean G_PlayerHasCustomSkeleton(gentity_t* ent)
 	// the shared rule (bg_misc.c, cached): the glm's bone count is neither the master's nor 72 and its skeleton
 	// folder has an animation.cfg (without one the server would have no anim set for it); with the Classic animation
 	// style also every model whose glm names its own dedicated humanoid set (_humanoid_yoda...), as the clients load it
-	return BG_ModelUsesOwnAnimSet(Info_ValueForKey(userinfo, "model"));
+	return BG_ModelUsesOwnAnimSet(G_PlayerModelString(ent->s.number, userinfo));
 }
 
 /*

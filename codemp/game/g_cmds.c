@@ -4770,7 +4770,7 @@ qboolean G_SaberBlasterKyleModel(const gentity_t* ent)
 		// players and bots: the model they picked (MD only keeps client->modelname up to date for some models)
 		char userinfo[MAX_INFO_STRING] = { 0 };
 		trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
-		Q_strncpyz(model, Info_ValueForKey(userinfo, "model"), sizeof model);
+		Q_strncpyz(model, G_PlayerModelString(ent->s.number, userinfo), sizeof model);
 	}
 	else
 	{

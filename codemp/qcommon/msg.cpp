@@ -1122,7 +1122,7 @@ netField_t entityStateFields[] =
 	{ NETF(boneAngles4[2]), 0 },
 
 	//rww - for use by mod authors only
-	{ NETF(userInt1), 1 },
+	{ NETF(userInt1), 32 }, // was 1: an NPC's name for the crosshair (NPC_spawn.c NPC_NameUpdate), as SJE
 	{ NETF(userInt2), 8 }, // was 1: saber fatigue, for the bars over the heads (BG_PlayerStateToEntityState)
 	{ NETF(userInt3), 32 }, // was 1: MD's FLAG_* bits (q_shared.h, up to bit 22) go to the clients
 	{ NETF(userFloat1), 1 },
