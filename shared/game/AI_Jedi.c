@@ -16775,6 +16775,28 @@ qboolean NPC_MoveDirClear(const int forwardmove, const int rightmove, const qboo
 	return qfalse;
 }
 
+// (2026-12-22) does his step end over an edge, further down than he may drop? (NPC_MoveDirClear refuses walls too)
+static qboolean Jedi_StepsOverEdge(void)
+{
+	vec3_t forward = { 0 }, right = { 0 }, end = { 0 }, mins = { 0 };
+	vec3_t angles = { 0 };
+	trace_t trace = { 0 };
+
+	if (NPC_MoveDirClear(NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qfalse))
+	{
+		return qfalse;
+	}
+	VectorCopy(NPCS.NPC->r.mins, mins);
+	mins[2] += STEPSIZE;
+	angles[YAW] = NPCS.NPC->client->ps.viewangles[YAW];
+	AngleVectors(angles, forward, right, NULL);
+	VectorMA(NPCS.NPC->r.currentOrigin, NPCS.ucmd.forwardmove / 2.0f, forward, end);
+	VectorMA(end, NPCS.ucmd.rightmove / 2.0f, right, end);
+	trap->Trace(&trace, NPCS.NPC->r.currentOrigin, mins, NPCS.NPC->r.maxs, end, NPCS.NPC->s.number,
+		NPCS.NPC->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	return trace.allsolid || trace.startsolid || trace.fraction >= 0.6f ? qtrue : qfalse;
+}
+
 /*
 -------------------------
 Jedi_HoldPosition
@@ -19015,6 +19037,37 @@ static qboolean jedi_strafe(const int strafe_time_min, const int strafe_time_max
 	return qfalse;
 }
 
+// (2026-12-23) is there still floor under his way that far on? A wall run ends about a second later in the air, some 200
+// units on; less when a wall stops him. dir is level
+static qboolean Jedi_FloorAhead(const gentity_t* self, const vec3_t dir)
+{
+	const vec3_t mins = { -8, -8, 0 }, maxs = { 8, 8, 8 };
+	vec3_t start = { 0 }, end = { 0 };
+	trace_t trace = { 0 };
+
+	for (float dist = 64.0f; dist <= 256.0f; dist += 64.0f)
+	{
+		VectorMA(self->r.currentOrigin, dist, dir, start);
+		trap->Trace(&trace, self->r.currentOrigin, mins, maxs, start, self->s.number, MASK_SOLID | CONTENTS_MONSTERCLIP,
+			qfalse, 0, 0);
+		const qboolean wall = trace.fraction < 1.0f ? qtrue : qfalse;
+
+		VectorCopy(trace.endpos, start);
+		VectorCopy(start, end);
+		end[2] += self->r.mins[2] - 128.0f; // (as deep as he may fall)
+		trap->Trace(&trace, start, mins, maxs, end, self->s.number, MASK_SOLID | CONTENTS_MONSTERCLIP, qfalse, 0, 0);
+		if (trace.fraction >= 1.0f && !trace.startsolid)
+		{
+			return qfalse;
+		}
+		if (wall)
+		{
+			break;
+		}
+	}
+	return qtrue;
+}
+
 static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdot)
 {
 	if (!self)
@@ -19284,6 +19337,16 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 						{
 							allow_wall_runs = qfalse;
 						}
+					}
+
+					// (2026-12-23) not beside an edge: he parries there. SP does not look at the floor, but MP's duelists took
+					// to the wall twice as often there and many went over the edge from it
+					vec3_t way = { self->client->ps.velocity[0], self->client->ps.velocity[1], 0.0f };
+
+					if (allow_wall_runs && (!Jedi_FloorAhead(self, fwd)
+						|| VectorNormalize(way) > 50.0f && !Jedi_FloorAhead(self, way)))
+					{
+						allow_wall_runs = qfalse;
 					}
 
 					if (allow_wall_runs)
@@ -24738,12 +24801,35 @@ static void Jedi_Combat(void)
 			if (NPC_MoveToGoal(qfalse) == qfalse)
 			{
 				NPC_MoveToGoal(qtrue);
+
+				// nobody looks at this step again: none at all when it ends at a wall or over an edge (not the reset of
+				// NPC_MoveDirClear: over an edge that turns the step round, back to where it was refused before)
+				if (NPC_MoveDirClear(NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qfalse) == qfalse)
+				{
+					NPCS.ucmd.forwardmove = 0;
+					NPCS.ucmd.rightmove = 0;
+					VectorClear(NPCS.NPC->client->ps.moveDir);
+				}
 			}
 		}
 
 		// reset the timers
 		TIMER_Set(NPCS.NPC, "strafeLeft", 0);
 		TIMER_Set(NPCS.NPC, "strafeRight", 0);
+	}
+	else if (!VectorCompare(NPCS.NPC->client->ps.moveDir, vec3_origin))
+	{
+		// (2026-12-22) and not straight at him over an edge, as SP's steering: "the straight way is clear" means no wall
+		// (NAV_CheckAhead), so one whose enemy stood beyond a chasm ran into it. A way over the net may go down
+		navInfo_t info SHR_NAVINFO_INIT;
+		NAV_GetLastMove(&info);
+
+		if ((info.flags & NIF_MACRO_NAV) == 0 && Jedi_StepsOverEdge())
+		{
+			NPCS.ucmd.forwardmove = 0;
+			NPCS.ucmd.rightmove = 0;
+			VectorClear(NPCS.NPC->client->ps.moveDir);
+		}
 	}
 }
 
