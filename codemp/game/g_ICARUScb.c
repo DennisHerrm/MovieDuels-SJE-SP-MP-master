@@ -8924,20 +8924,61 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 	}
 
 	// ------------------------------------------------------------
-	// Toggle saber holster state
+	// Blades on / off
+	// (2026-12-22) set at once, as SP. It went through the player's key (Cmd_ToggleSaber_f), which does nothing while the
+	// weapon is busy (400 ms after every switching off as well), a hand is out, in water, in a saber lock - so a script's
+	// blade stayed on or off for the rest of the scene.
 	// ------------------------------------------------------------
-	const qboolean saberIsHolstered = (ent->client->ps.saberHolstered != 0) ? qtrue : qfalse;
-	const qboolean sabersOff = BG_SabersOff(&ent->client->ps);
+	playerState_t* ps = &ent->client->ps;
 
-	// If saber is out but should be holstered
-	if (saberIsHolstered == qfalse && active == qfalse)
+	if (level.intermissiontime || ent->client->sess.sessionTeam == TEAM_SPECTATOR || ent->client->tempSpectate >= level.time
+		|| ps->emplacedIndex || (active && ps->fd.forceGripCripple))
 	{
-		Cmd_ToggleSaber_f(ent);
+		return; // nobody there / no blade while gripped (WP_ForcePowersUpdate puts it out every frame)
 	}
-	// If saber is holstered/off but should be active
-	else if (sabersOff == qtrue && active == qtrue)
+	if (ps->m_iVehicleNum)
 	{
-		Cmd_ToggleSaber_f(ent);
+		const gentity_t* veh = &g_entities[ps->m_iVehicleNum];
+		if (veh->m_pVehicle && (veh->m_pVehicle->m_pVehicleInfo->type == VH_WALKER || veh->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER))
+		{
+			return;
+		}
+	}
+	if (ps->saberInFlight)
+	{
+		if (!active)
+		{
+			Cmd_ToggleSaber_f(ent); // thrown: called back
+		}
+		return;
+	}
+
+	if (active)
+	{
+		// (a player who fights with one of his two blades keeps it so)
+		if (ent->NPC ? ps->saberHolstered : BG_SabersOff(ps))
+		{
+			ps->saberHolstered = 0;
+			for (int i = 0; i < MAX_SABERS; i++)
+			{
+				if (ent->client->saber[i].soundOn && (i == 0 || ent->client->saber[i].model[0]))
+				{
+					G_Sound(ent, CHAN_AUTO, ent->client->saber[i].soundOn);
+				}
+			}
+		}
+	}
+	else if (ps->saberHolstered != 2)
+	{
+		ps->saberHolstered = 2;
+		for (int i = 0; i < MAX_SABERS; i++)
+		{
+			if (ent->client->saber[i].soundOff && (i == 0 || ent->client->saber[i].model[0]))
+			{
+				G_Sound(ent, CHAN_AUTO, ent->client->saber[i].soundOff);
+			}
+		}
+		ps->ManualBlockingFlags &= ~(1 << MBF_HOLDINGBLOCK | 1 << MBF_HOLDINGBLOCKANDATTACK);
 	}
 }
 
