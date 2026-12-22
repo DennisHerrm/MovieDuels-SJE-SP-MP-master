@@ -13511,7 +13511,9 @@ static void PM_GroundTraceMissed(void)
 		}
 	}
 
-	if (PM_InRollComplete(pm->ps, pm->ps->legsAnim))
+	// 2026-12-22: not over a roll that a script holds (timer -1): the actor of a cutscene hangs a step above the ground, went from his roll into the jump
+	// anim on his first frame and stood through the scene, where he rolls in SP
+	if (pm->ps->legsTimer != -1 && PM_InRollComplete(pm->ps, pm->ps->legsAnim))
 	{
 		//Client won't catch an animation restart because it only checks frame against incoming frame, so if you roll when you land after rolling
 		//off of something it won't replay the roll anim unless we switch it off in the air. This fixes that.
