@@ -52,6 +52,7 @@ struct mcCapeK_t {
 	float	lra = 1.005f;
 	float	rise = 0.3f;		// the one limit that is no physics: the sheet flies no higher over its attached edge than this times its way out from it
 	float	riseW = 60.0f;		// ... held there softly (1/s). A landing pose jerks the shoulders down: the cape would be left lying on the head
+	float	over = 1.0f;		// ... nor forward over the head: in front of its edge it stays under a plane that falls off at 45 degrees
 	float	seed = 0.0f;		// (test bench: another sequence of eddies)
 };
 #ifdef MC_BENCH
@@ -453,6 +454,21 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	const float bendDamp = CK.bendTau > 0.0f ? 1.0f - expf(-2.0f * h / CK.bendTau) : 1.0f;	// (every other substep)
 	const float push = CK.squeeze * CK.squeeze * h * h / (1.0f + CK.squeeze * CK.squeeze * h * h);
 	const float riseS = CK.riseW * CK.riseW * h * h / (1.0f + CK.riseW * CK.riseW * h * h);
+	// where a cape's front is: away from where the pose has the cloth (a poncho has none)
+	vec3_t front = { 0, 0, 0 };
+	if (CK.over > 0.0f && fl.half > 0.0f) {
+		vec3_t mean = { 0, 0, 0 };
+		int k = 0;
+		for (int p : m.pts) if (m.anchor[p] >= 0) { mcAdd(mean, &tgtTo[(size_t)p * 3], mean); k++; }
+		if (k) {
+			mcScale(mean, 1.0f / k, mean);
+			mcSub(fl.c, mean, front);
+			mcMA(front, -mcDot(front, in->up), in->up, front);
+			if (mcNorm(front) > 2.0f * fig) { mcAdd(front, in->up, front); mcNorm(front); }
+			else front[0] = front[1] = front[2] = 0.0f;
+		}
+	}
+	const bool overOn = mcDot(front, front) > 0.5f;
 	const float bend2 = CK.bend * CK.bend * 8.0f * h * h;	// (every other substep; 1 at 'bend 0.5')
 	const float added = CK.added * CK.rho * 3.14159265f * CK.width * 0.25f;
 	thread_local static std::vector<float> CQ, MU;
@@ -710,15 +726,17 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				const float l2 = mcDot(d, d);
 				if (l2 > L * L) mcMA(&in->p[(size_t)an * 3], L / sqrtf(l2), d, x);
 				const float up = mcDot(d, in->up);
-				if (up > 0.0f && CK.rise < 10.0f) {
-					const float over = up - 1.5f * fig - CK.rise * sqrtf((std::max)(0.0f, l2 - up * up));
-					if (over > 0.0f) {
-						const float c = over * riseS;
-						float vn = 0.0f;
-						for (int k = 0; k < 3; k++) vn += (x[k] - X0[(size_t)p * 3 + k]) * in->up[k];
-						mcMA(x, -c, in->up, x);
-						mcMA(&X0[(size_t)p * 3], -(c - (std::min)(c, (std::max)(0.0f, vn))), in->up, &X0[(size_t)p * 3]);	// (it only stops, it is not thrown down)
-					}
+				for (int side = 0; side < 2; side++) {
+					const float* n = side ? front : in->up;
+					float over;
+					if (side) over = overOn ? mcDot(d, front) - 1.5f * fig : 0.0f;
+					else over = up > 0.0f && CK.rise < 10.0f ? up - 1.5f * fig - CK.rise * sqrtf((std::max)(0.0f, l2 - up * up)) : 0.0f;
+					if (over <= 0.0f) continue;
+					const float c = over * riseS;
+					float vn = 0.0f;
+					for (int k = 0; k < 3; k++) vn += (x[k] - X0[(size_t)p * 3 + k]) * n[k];
+					mcMA(x, -c, n, x);
+					mcMA(&X0[(size_t)p * 3], -(c - (std::min)(c, (std::max)(0.0f, vn))), n, &X0[(size_t)p * 3]);	// (it only stops, it is not thrown back)
 				}
 			}
 			if (g->freedom[p] < 0.99f) {
