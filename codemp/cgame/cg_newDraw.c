@@ -1443,11 +1443,14 @@ static qboolean CG_DatapadHasWeapon(const int index)
 	return BG_HasWeapon(cg.snap->ps.stats, dpWeapons[index].weapon) ? qtrue : qfalse;
 }
 
+extern int CG_ForcePowerLevel(int fp, qboolean* known); // (cg_weapons.c)
+
+// (not by its level: the snapshots carry only levitation's, sight's and speed's - the others were missing, 2026-12-22)
 static qboolean CG_DatapadHasPower(const int index)
 {
 	const int power = dpPowers[index].power;
 
-	return cg.snap->ps.fd.forcePowersKnown & 1 << power && cg.snap->ps.fd.forcePowerLevel[power] > 0 ? qtrue : qfalse;
+	return cg.snap->ps.fd.forcePowersKnown & 1 << power ? qtrue : qfalse;
 }
 
 static qboolean CG_DatapadHasItem(const int index)
@@ -1715,7 +1718,7 @@ static void CG_DatapadForce(void)
 
 	if (dpPowers[dpForceSelect].desc)
 	{
-		const int level = Com_Clampi(1, 3, cg.snap->ps.fd.forcePowerLevel[dpPowers[dpForceSelect].power]);
+		const int level = Com_Clampi(1, 3, CG_ForcePowerLevel(dpPowers[dpForceSelect].power, NULL));
 
 		CG_DatapadDesc(va("%s_DESC", dpPowers[dpForceSelect].desc), text, sizeof text);
 		CG_DatapadDesc(va("%s_LVL%i_DESC", dpPowers[dpForceSelect].level, level), text2, sizeof text2);
@@ -1829,7 +1832,7 @@ qboolean CG_DatapadTrackPowers(void)
 	static int levels[NUM_FORCE_POWERS];
 	static int start, client = -1, map = -1;
 	const playerState_t* ps = cg.snap ? &cg.snap->ps : NULL;
-	qboolean news = qfalse;
+	qboolean news = qfalse, known = qfalse;
 
 	if (!ps || cgs.gametype != GT_SINGLE_PLAYER)
 	{
@@ -1844,7 +1847,8 @@ qboolean CG_DatapadTrackPowers(void)
 		memset(levels, 0, sizeof levels);
 		CG_DatapadClearNews();
 	}
-	if (ps->stats[STAT_HEALTH] <= 0 || ps->pm_type == PM_SPECTATOR || ps->persistant[PERS_TEAM] == TEAM_SPECTATOR)
+	CG_ForcePowerLevel(FP_LEVITATION, &known);
+	if (!known || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type == PM_SPECTATOR || ps->persistant[PERS_TEAM] == TEAM_SPECTATOR)
 	{
 		start = cg.time; // (he starts anew when he is in the game)
 		return qfalse;
@@ -1852,7 +1856,7 @@ qboolean CG_DatapadTrackPowers(void)
 	for (int i = 0; i < DP_NUM_POWERS; i++)
 	{
 		const int power = dpPowers[i].power;
-		const int level = ps->fd.forcePowersKnown & 1 << power ? ps->fd.forcePowerLevel[power] : 0;
+		const int level = ps->fd.forcePowersKnown & 1 << power ? CG_ForcePowerLevel(power, NULL) : 0;
 
 		if (cg.time - start > 8000 && level > levels[power] && !CG_DatapadPowerIsNew(power))
 		{
