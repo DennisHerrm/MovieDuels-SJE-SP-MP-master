@@ -393,6 +393,20 @@ static gentity_t* NPC_SpawnLeader(const gentity_t* ent)
 
 extern qboolean NPC_UseSPParms(void); // NPC_stats.c
 
+// (2026-12-22) who has a pistol in each hand, as SP (NPC_SetMiscDefaultData): "dualPistols" in the .npc file, and the commando
+// of the cult with his blaster pistols. MP's own file (no mission) has the four Fetts of SP's list without that key.
+qboolean NPC_IsPistolCommando(const gentity_t* ent)
+{
+	return ent->client->ps.weapon == WP_BRYAR_PISTOL && ent->client->NPC_class == CLASS_REBORN
+		&& ent->NPC->rank >= RANK_LT_COMM ? qtrue : qfalse;
+}
+
+static qboolean NPC_TwoPistols(const gentity_t* ent)
+{
+	return ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS || NPC_IsPistolCommando(ent)
+		|| ent->client->NPC_class == CLASS_BOBAFETT && !NPC_UseSPParms() ? qtrue : qfalse;
+}
+
 // (2026-12-22) SP's enemies that start with the second fire (its NPC_SetMiscDefaultData): only on Outcast's maps
 static qboolean NPC_OutcastAltFire(const gentity_t* ent)
 {
@@ -594,9 +608,10 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	}
 	if (ent->client->ps.weapon == WP_BRYAR_PISTOL || ent->client->ps.weapon == WP_BRYAR_OLD)
 	{
-		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_3;
+		// (2026-12-22) one pistol, as SP: at 3 every officer drew a second one (bg_pmove.c). Two: NPC_TwoPistols
+		ent->client->skillLevel[SK_PISTOL] = FORCE_LEVEL_2;
 	}
-	if (ent->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	if (NPC_TwoPistols(ent))
 	{
 		// its .npc file's "dualPistols" (as SP, 2026-12-16): its pistol in both hands - MP's dual pistols (bg_pmove.c
 		// keeps them over a weapon change with the pistol skill at 3)
