@@ -1824,6 +1824,12 @@ void NPC_Begin(gentity_t* ent)
 		//rwwFIXMEFIXME: Use this? Probably doesn't really matter for MP.
 	}
 
+	// (2026-12-22) as in SP, where a client frame is never longer than 200 ms: this one stamped 0 left his clock a second
+	// behind, and Pmove, which catches up with up to 1000 ms, let him run that second in his next frame - who had
+	// somewhere to go when he spawned jumped 150 to 235 units at once (prisoners of artus_topside: one over an edge)
+	ucmd.serverTime = level.time - 50; // (the stamp of an NPC's own commands, NPC_Think)
+	ent->client->ps.commandTime = ucmd.serverTime - 200;
+
 	ClientThink(ent->s.number, &ucmd);
 
 	trap->LinkEntity((sharedEntity_t*)ent);
