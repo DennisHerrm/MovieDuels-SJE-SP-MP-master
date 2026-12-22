@@ -1968,6 +1968,7 @@ extern qboolean G_CorpseSeenByPlayer(const gentity_t* ent);
 
 // (the parts as bodies: g_limbbody.h, included further down)
 static qboolean LimbBody_Think(gentity_t* ent);
+static int LimbBody_LookMs(const gentity_t* ent);
 static qboolean LimbBody_Kick(gentity_t* ent, const vec3_t add);
 static qboolean LimbBody_Has(const gentity_t* ent);
 
@@ -2727,12 +2728,12 @@ void LimbThink(gentity_t* ent)
 			// saber slice piece: stays as long as its body does and goes with it (corpse removal)
 			if (ent->owner && ent->owner->inuse && ent->owner->client && ent->owner->health <= 0)
 			{
-				ent->nextthink = level.time + 500;
+				ent->nextthink = level.time + LimbBody_LookMs(ent);
 				return;
 			}
 			if (G_CorpseSeenByPlayer(ent))
 			{
-				ent->nextthink = level.time + 500; // only removed out of the player's view
+				ent->nextthink = level.time + LimbBody_LookMs(ent); // only removed out of the player's view
 				return;
 			}
 			ent->e_ThinkFunc = thinkF_G_FreeEntity;
@@ -2748,7 +2749,7 @@ void LimbThink(gentity_t* ent)
 			}
 			if (level.time < ent->painDebounceTime || G_CorpseSeenByPlayer(ent))
 			{
-				ent->nextthink = level.time + 500;
+				ent->nextthink = level.time + LimbBody_LookMs(ent);
 				return;
 			}
 			ent->nextthink = level.time + FRAMETIME;
@@ -3371,7 +3372,7 @@ static qboolean G_Dismember(gentity_t* ent, vec3_t point,
 	gi.linkentity(limb);
 	//need size, contents, clipmask
 	limb->svFlags = SVF_USE_CURRENT_ORIGIN;
-	limb->clipmask = MASK_SOLID;
+	limb->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	limb->contents = CONTENTS_CORPSE;
 	VectorSet(limb->mins, -3.0f, -3.0f, -6.0f);
 	VectorSet(limb->maxs, 3.0f, 3.0f, 6.0f);
@@ -3808,7 +3809,7 @@ qboolean G_SaberSliceFleshAt(gentity_t* ent, const int model_index, const vec3_t
 	if (ent->client)
 	{
 		angles[YAW] = ent->client->ps.legsYaw;
-		VectorSubtract(point, ent->client->ps.origin, d);
+		VectorSubtract(point, ent->svFlags & SVF_USE_CURRENT_ORIGIN ? ent->currentOrigin : ent->client->ps.origin, d);
 	}
 	else
 	{
@@ -4185,7 +4186,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const int hit_loc)
 	piece->e_ThinkFunc = thinkF_LimbThink;
 	piece->nextthink = level.time + FRAMETIME;
 	piece->svFlags = SVF_USE_CURRENT_ORIGIN;
-	piece->clipmask = MASK_SOLID;
+	piece->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	piece->contents = CONTENTS_CORPSE;
 	const float box = SaberSlice_IsTorso(best_bone) ? 6.0f : 3.0f;
 	VectorSet(piece->mins, -box, -box, -box);
@@ -11066,7 +11067,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, const 
 					limb->enemy = targ->enemy;
 					limb->svFlags = SVF_USE_CURRENT_ORIGIN;
 					limb->playerModel = 0;
-					limb->clipmask = MASK_SOLID;
+					limb->clipmask = MASK_SOLID | CONTENTS_THINGBOX;
 					limb->contents = CONTENTS_CORPSE;
 					limb->e_clThinkFunc = clThinkF_CG_Limb;
 					limb->e_ThinkFunc = thinkF_LimbThink;

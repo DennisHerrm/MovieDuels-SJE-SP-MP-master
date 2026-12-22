@@ -378,6 +378,7 @@ CG_General
 extern qboolean CG_InFighter();
 
 extern qboolean WP_SaberBodyStuckDrawn(gentity_t * saber, vec3_t origin, vec3_t angles); // wp_saber.cpp
+extern qboolean WP_SaberIsStuckInBody(const gentity_t * saber);
 extern void G_LimbBodyDrawPose(gentity_t * ent, int draw_time); // g_combat.cpp (g_limbbody.h)
 
 static void CG_General(centity_t* cent)
@@ -421,8 +422,8 @@ static void CG_General(centity_t* cent)
 
 	if (cent->gent && cent->gent->activator)
 	{
-		// DH 2026-12-02: a thrown saber that is stuck in a body which has become a ragdoll is drawn by the body's bones
-		// of this frame (the game moves the saber's entity ten times a second only)
+		// 2026-12-02: a thrown saber that is stuck in a body is drawn by the body's bones of this frame (the game moves
+		// the saber's entity in its own frames only)
 		WP_SaberBodyStuckDrawn(cent->gent, cent->lerpOrigin, cent->lerpAngles);
 	}
 
@@ -3261,11 +3262,21 @@ void CG_AddPacketEntities(const qboolean isPortal)
 	//	CG_AddCEntity( cent );					//
 
 	// add each entity sent over by the server
+	centity_t* stuck_saber = nullptr;
 	for (num = 0; num < cg.snap->numEntities; num++)
 	{
 		cent = &cg_entities[cg.snap->entities[num].number];
 
+		if (!stuck_saber && cent->currentState.weapon == WP_SABER && WP_SaberIsStuckInBody(cent->gent))
+		{
+			stuck_saber = cent; // 2026-12-22: after its body, which it is drawn by (one at most: the player's thrown one)
+			continue;
+		}
 		CG_AddCEntity(cent);
+	}
+	if (stuck_saber)
+	{
+		CG_AddCEntity(stuck_saber);
 	}
 	CG_AddNewSlicePieces(); // (DH 2026-12-02: the pieces of saber cuts no snapshot has yet)
 

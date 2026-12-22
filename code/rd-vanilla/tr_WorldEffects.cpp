@@ -426,6 +426,9 @@ bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 {
 	WE_LOCK();
 	VectorCopy(mGlobalWindDirection.v, windVector);
+	// Rain or snow without wind is no wind (2026-12-22). The direction is (1, 0, 0) then, or that of the wind there was
+	// last: a crate thrown in the snow drifted off to +x, a light one by some 160 units in two seconds.
+	bool blows = mGlobalWindSpeed > 0.0f;
 	if (atpoint && mLocalWindZones.size())
 	{
 		for (int curLocalWindZone = 0; curLocalWindZone < mLocalWindZones.size(); curLocalWindZone++)
@@ -433,11 +436,12 @@ bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 			if (mLocalWindZones[curLocalWindZone]->mRBounds.In(atpoint))
 			{
 				VectorAdd(windVector, mLocalWindZones[curLocalWindZone]->mCurrentVelocity.v, windVector);
+				blows = true;
 			}
 		}
 		VectorNormalize(windVector);
 	}
-	return true;
+	return blows;
 }
 
 bool R_GetWindSpeed(float& windSpeed, vec3_t atpoint)

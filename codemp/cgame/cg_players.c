@@ -9626,6 +9626,14 @@ static int CG_SaberSliceOrderOf(const centity_t* piece)
 	return piece->currentState.frame > 0 && piece->currentState.frame <= MAX_SABER_SLICES ? piece->currentState.frame - 1 : -1;
 }
 
+// when the piece was cut (2026-12-22: s.time; from an older server 0: when this client first sees it, as before). One who
+// joins later or comes by later sees a cut that has cooled - it glowed and smoked afresh for each of them
+static int CG_SaberSliceTimeOf(const centity_t* piece)
+{
+	const int cut_time = piece->currentState.time;
+	return cut_time > 0 && cut_time < cg.time ? cut_time : cg.time;
+}
+
 static qboolean CG_SaberSliceHasOrder(const centity_t* cent, const int order)
 {
 	for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
@@ -9796,7 +9804,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 			// older server: not decided)
 			cent->saberSliceOwned[n][0] = cent->currentState.angles2[1];
 			cent->saberSliceOwned[n][1] = cent->currentState.angles2[2];
-			cent->saberSliceTime[n] = cg.time;
+			cent->saberSliceTime[n] = CG_SaberSliceTimeOf(cent);
 			cent->saberSliceInvert = 1 << n;
 		}
 		cent->saberSliceGhoul2 = cent->ghoul2;
@@ -9812,7 +9820,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 			body->saberSlicePlane[n][3] = cent->currentState.angles2[0];
 			body->saberSliceOwned[n][0] = cent->currentState.angles2[1];
 			body->saberSliceOwned[n][1] = cent->currentState.angles2[2];
-			body->saberSliceTime[n] = cg.time;
+			body->saberSliceTime[n] = CG_SaberSliceTimeOf(cent);
 			body->saberSliceGhoul2 = body->ghoul2;
 		}
 		cent->saberSliceSpawnTime = cg.time;
@@ -27237,6 +27245,9 @@ void CG_Player(centity_t* cent)
 			VectorCopy(legs.origin, cent->lerpOrigin);
 		}
 	}
+	VectorCopy(legs.origin, cent->drawnOrigin);
+	VectorCopy(root_angles, cent->drawnAngles);
+	cent->drawnTime = cg.time;
 
 	// the bars over the heads, as SP (CG_DrawHealthBars / CG_DrawBlockPointBars, cg_draw.c): the values are the
 	// server's, in the entity state (BG_PlayerStateToEntityState)

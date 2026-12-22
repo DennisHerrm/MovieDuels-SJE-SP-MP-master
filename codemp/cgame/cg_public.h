@@ -730,6 +730,9 @@ typedef struct cgameImport_s {
 	void (*R_WorldSurfacesApart)							(const int* surfaces, int count);
 	qboolean(*R_HideWorldSurface)							(int surface, qboolean hide);
 	void (*FS_VirtualFile)								(const char* qpath, const void* data, int len);
+	// the bolts of a model as it is drawn in this frame, the renderer's bone smoothing counted in: switched on around one
+	// G2API_GetBoltMatrix (2026-12-22). Kept last.
+	void (*G2API_BoltsAsDrawn)							(void* ghoul2, int modelIndex, qboolean on);
 } cgameImport_t;
 
 typedef struct cgameExport_s {

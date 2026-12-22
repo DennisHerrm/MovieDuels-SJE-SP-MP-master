@@ -1293,6 +1293,35 @@ public:
 			mFinalBones[i].touch = 0;
 		}
 	}
+
+	// 2026-12-22: the bone as the renderer draws it in this frame, its smoothing (SmoothLow) counted in; keeps nothing. A bolt
+	// has the pose without it: what is put by it (a saber stuck in a body) slid to and fro on a body that moves
+	mdxaBone_t EvalDrawn(const int index, const float factor)
+	{
+		Eval(index);
+		if (factor <= 0.0f)
+		{
+			return mFinalBones[index].boneMatrix;
+		}
+		if (mSmoothBones[index].touch == mCurrentTouch)
+		{
+			return mSmoothBones[index].boneMatrix;	// drawn, and nothing has changed since
+		}
+		const mdxaBone_t keptMatrix = mSmoothBones[index].boneMatrix;
+		const int keptTouch = mSmoothBones[index].touch;
+		const float keptFactor = mSmoothFactor;
+		const int keptLast = mLastTouch;
+		mSmoothFactor = factor;
+		mLastTouch = mLastLastTouch;	// the last drawn pose, as G2_TransformGhoulBones has it for the renderer
+		SmoothLow(index);
+		const mdxaBone_t drawn = mSmoothBones[index].boneMatrix;
+		mSmoothBones[index].boneMatrix = keptMatrix;
+		mSmoothBones[index].touch = keptTouch;
+		mSmoothFactor = keptFactor;
+		mLastTouch = keptLast;
+		return drawn;
+	}
+
 	const mdxaBone_t& EvalUnsmooth(const int index)
 	{
 		EvalLow(index);
@@ -3560,8 +3589,56 @@ static void G2_SetUpBolts(mdxaHeader_t* header, CGhoul2Info& ghoul2, const mdxaB
 
 //rww - RAGDOLL_BEGIN
 #define		GHOUL2_RAG_STARTED						0x0010
+#define		GHOUL2_RAG_FORCESOLVE					0x1000 // (G2_bones.cpp)
 //rww - RAGDOLL_END
 //rwwFIXMEFIXME: Move this into the stupid header or something.
+
+// how much of the pose drawn last the renderer keeps in the bones it draws (0: nothing, no smoothing)
+static float G2_SmoothFactor(const CGhoul2Info& ghoul2, const boneInfo_v& rootBoneList, const int time)
+{
+	float val = r_Ghoul2AnimSmooth->value;
+	if (!(val > 0.0f && val < 1.0f))
+	{
+		return 0.0f;
+	}
+	if (ghoul2.mFlags & GHOUL2_CRAZY_SMOOTH)
+	{
+		return 0.9f;
+	}
+	if (ghoul2.mFlags & GHOUL2_RAG_STARTED)
+	{
+		for (const boneInfo_t& bone : rootBoneList)
+		{
+			if (bone.flags & BONE_ANGLES_RAGDOLL)
+			{
+				// 2026-12-02: a ragdoll the game leads (G2API_RagForceSolve: held up by a grip, dragged) is drawn with the light
+				// smoothing of a body in the air all the time. The solver sets its "first collision" time anew every second while
+				// such a body moves, and for the 250 ms after it the drawn bones kept 0.9 of their old place - the held body stayed
+				// behind for a quarter of a second and was let go in one frame, a jerk once a second.
+				if (ghoul2.mFlags & GHOUL2_RAG_FORCESOLVE)
+				{
+					val = 0.2f;
+				}
+				else if (bone.firstCollisionTime &&
+					bone.firstCollisionTime > time - 250 &&
+					bone.firstCollisionTime < time)
+				{
+					val = 0.9f;
+				}
+				else if (bone.airTime > time)
+				{
+					val = 0.2f;
+				}
+				else
+				{
+					val = 0.8f;
+				}
+				break;
+			}
+		}
+	}
+	return val;
+}
 
 static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& rootMatrix, CGhoul2Info& ghoul2, const int time, const bool smooth = true)
 {
@@ -3624,41 +3701,9 @@ static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& r
 		*/
 
 		// master smoothing control
-		float val = r_Ghoul2AnimSmooth->value;
-		if (val > 0.0f && val < 1.0f)
+		const float val = G2_SmoothFactor(ghoul2, rootBoneList, time);
+		if (val > 0.0f)
 		{
-			//if (ghoul2.mFlags&GHOUL2_RESERVED_FOR_RAGDOLL)
-#if 1
-			if (ghoul2.mFlags & GHOUL2_CRAZY_SMOOTH)
-			{
-				val = 0.9f;
-			}
-			else if (ghoul2.mFlags & GHOUL2_RAG_STARTED)
-			{
-				for (const boneInfo_t& bone : rootBoneList)
-				{
-					if (bone.flags & BONE_ANGLES_RAGDOLL)
-					{
-						if (bone.firstCollisionTime &&
-							bone.firstCollisionTime > time - 250 &&
-							bone.firstCollisionTime < time)
-						{
-							val = 0.9f; //(val+0.8f)/2.0f;
-						}
-						else if (bone.airTime > time)
-						{
-							val = 0.2f;
-						}
-						else
-						{
-							val = 0.8f;
-						}
-						break;
-					}
-				}
-			}
-#endif
-
 			//			ghoul2.mBoneCache->mSmoothFactor=(val + 1.0f-pow(1.0f-val,50.0f/dif))/2.0f;  // meaningless formula
 			ghoul2.mBoneCache->mSmoothFactor = val; // meaningless formula
 			ghoul2.mBoneCache->mSmoothingActive = true;
@@ -4897,6 +4942,12 @@ void G2_GetBoltMatrixLow(CGhoul2Info& ghoul2, const int boltNum, const vec3_t sc
 		const auto skel = (mdxaSkel_t*)((byte*)boneCache.header + sizeof(mdxaHeader_t) + offsets->offsets[boltList[
 			boltNum]
 			.boneNumber]);
+		if (ghoul2.mFlags & GHOUL2_BOLTS_AS_DRAWN)
+		{
+			const mdxaBone_t drawn = boneCache.EvalDrawn(boltList[boltNum].boneNumber, G2_SmoothFactor(ghoul2, ghoul2.mBlist, boneCache.incomingTime));
+			Multiply_3x4Matrix(&retMatrix, &drawn, &skel->BasePoseMat);
+			return;
+		}
 		Multiply_3x4Matrix(&retMatrix, (mdxaBone_t*)&boneCache.EvalUnsmooth(boltList[boltNum].boneNumber),
 			&skel->BasePoseMat);
 	}

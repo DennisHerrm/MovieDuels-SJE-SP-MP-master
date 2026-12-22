@@ -404,6 +404,17 @@ static qboolean G_LiftDisintegratesNPC(gentity_t* pusher, gentity_t* check, cons
 	return qtrue;
 }
 
+extern qboolean G_JoltRagLies(const gentity_t* ent, vec3_t hips, vec3_t chest, vec3_t front);
+
+// Does he lie on this mover as a ragdoll of the physics (2026-12-22)? The physics has the lift too and takes him along. His
+// box takes in all his parts and a little more: it reaches into the lift he lies on, so he was always in its way - a body
+// vanished as the lift started, one with a key on it turned the lift back for good.
+static qboolean G_RagRidesMover(const gentity_t* check, const gentity_t* pusher, const vec3_t move)
+{
+	vec3_t hips = {}, chest = {}, front = {};
+	return G_JoltRagLies(check, hips, chest, front) && hips[2] > pusher->absmax[2] - move[2] - 6.0f ? qtrue : qfalse;
+}
+
 /*
 ============
 G_MoverPush
@@ -529,6 +540,11 @@ qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentity_t** o
 			check->maxs[2] - check->mins[2] <= 0)
 		{
 			//no size, don't push
+			continue;
+		}
+
+		if (G_RagRidesMover(check, pusher, move))
+		{
 			continue;
 		}
 

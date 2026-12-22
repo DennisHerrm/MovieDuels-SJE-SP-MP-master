@@ -286,6 +286,11 @@ static void JoltRag_End(const int n, const qboolean touch)
 			if (ent->client)
 			{
 				ent->client->ps.pm_flags &= ~PMF_RAG_LYING;
+				if (ent->svFlags & SVF_USE_CURRENT_ORIGIN)
+				{
+					ent->svFlags &= ~SVF_USE_CURRENT_ORIGIN; // (it was held: G_JoltRagLedPlace)
+					VectorCopy(ent->client->ps.origin, ent->currentOrigin);
+				}
 			}
 			if (ent->inuse && ent->linked)
 			{
@@ -389,6 +394,29 @@ qboolean G_JoltRagLeadBox(const gentity_t* ent, vec3_t mins, vec3_t maxs)
 		VectorClear(mins);
 		VectorClear(maxs);
 	}
+	return qtrue;
+}
+
+// the place of the model whose pelvis is where the physics has it
+static void JoltRag_ModelPlace(const joltRag_t& r, vec3_t place)
+{
+	vec3_t off = {}, pelvis = {};
+	JR_Rotate(r.turn[1][MDR_PELVIS], r.pelvisOff, off);
+	VectorAdd(r.at[1][MDR_PELVIS], off, pelvis);
+	VectorSubtract(pelvis, r.offset, place);
+}
+
+// 2026-12-22: a body held up by a grip has two places. ps.origin is where the grip leads it (by its head), currentOrigin
+// where it hangs and is drawn - swung left and right up to 80 units behind the first. It was hit and cut at the first: a
+// blade, a shot through the body one saw met nothing, a piece cut off it began beside it. SVF_USE_CURRENT_ORIGIN tells
+// the engine's trace (sv_world.cpp) to take the second. qfalse: not led, both are one.
+qboolean G_JoltRagLedPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!ent->client || !G_JoltRagLed(ent) || !s_jrag[ent->s.number].haveOffset)
+	{
+		return qfalse;
+	}
+	JoltRag_ModelPlace(s_jrag[ent->s.number], place);
 	return qtrue;
 }
 
@@ -773,13 +801,35 @@ constexpr float JRAG_BLOW_LEAST = 30.0f; // (units / s more than it had)
 constexpr float JRAG_BLOW_TAKEN = 0.5f;
 constexpr float JRAG_BLOW_MOST = 600.0f;
 
+// is 'v' only the speed 'was', braked? (some of its three parts gone, the others all by the same share)
+static qboolean JoltRag_Braked(const float* v, const float* was)
+{
+	float share = -1.0f;
+	for (int k = 0; k < 3; k++)
+	{
+		if (fabsf(v[k]) < 1.0f)
+		{
+			continue;
+		}
+		const float left = fabsf(was[k]) < 1.0f ? -1.0f : v[k] / was[k];
+		if (left < 0.0f || left > 1.0f || share >= 0.0f && fabsf(left - share) > 0.02f)
+		{
+			return qfalse;
+		}
+		share = left;
+	}
+	return qtrue;
+}
+
 static void JoltRag_Blows(const int n, joltRag_t& r, gentity_t* ent)
 {
 	float* v = ent->client->ps.velocity;
-	if (VectorLength(v) > VectorLength(r.velSet) + JRAG_BLOW_LEAST)
+	// 2026-12-22: by what was added, not by how much faster it is now - a push or a pull against the way a body flew made
+	// its speed smaller, and was not felt at all
+	vec3_t blow = {};
+	VectorSubtract(v, r.velSet, blow);
+	if (VectorLength(blow) > JRAG_BLOW_LEAST && !JoltRag_Braked(v, r.velSet))
 	{
-		vec3_t blow = {};
-		VectorSubtract(v, r.velSet, blow);
 		VectorScale(blow, JRAG_BLOW_TAKEN, blow);
 		const float size = VectorLength(blow);
 		if (size > JRAG_BLOW_MOST)
@@ -1284,14 +1334,17 @@ void G_JoltRagFrame()
 		}
 		if (r.led || !r.haveOffset)
 		{
+			if (G_JoltRagLedPlace(ent, ent->currentOrigin))
+			{
+				ent->svFlags |= SVF_USE_CURRENT_ORIGIN;
+			}
 			G_JoltRagBox(ent, qfalse);
 			gi.linkentity(ent);
-			continue; // (its origin is pmove's: the grip, the drag move it)
+			continue; // (its ps.origin is pmove's: the grip, the drag move it)
 		}
-		vec3_t pelvis = {}, off = {}, origin = {};
-		JR_Rotate(r.turn[1][MDR_PELVIS], r.pelvisOff, off);
-		VectorAdd(r.at[1][MDR_PELVIS], off, pelvis);
-		VectorSubtract(pelvis, r.offset, origin);
+		ent->svFlags &= ~SVF_USE_CURRENT_ORIGIN;
+		vec3_t origin = {};
+		JoltRag_ModelPlace(r, origin);
 		VectorCopy(origin, ent->client->ps.origin);
 		VectorCopy(origin, ent->currentOrigin);
 		VectorCopy(origin, ent->s.pos.trBase);

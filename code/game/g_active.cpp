@@ -11018,6 +11018,7 @@ static void G_NoCrouchTaunt(gentity_t* ent, const usercmd_t* ucmd)
 extern qboolean G_JoltRagLeadBox(const gentity_t * ent, vec3_t mins, vec3_t maxs);
 extern qboolean G_JoltRagged(const gentity_t * ent);
 extern qboolean G_JoltRagLed(const gentity_t * ent);
+extern qboolean G_JoltRagLedPlace(const gentity_t * ent, vec3_t place);
 extern void G_JoltRagBox(gentity_t * ent, qboolean fresh);
 extern void CG_ChangeWeapon(int num);
 
@@ -12584,6 +12585,7 @@ static void ClientThink_real(gentity_t* ent, usercmd_t* ucmd)
 #if 1
 	// use the precise origin for linking
 	VectorCopy(client->ps.origin, ent->currentOrigin);
+	G_JoltRagLedPlace(ent, ent->currentOrigin); // (a body that hangs in a grip: where it hangs, not where it is led)
 #else
 	//We don't use prediction anymore, so screw this
 	// use the snapped origin for linking so it matches client predicted versions

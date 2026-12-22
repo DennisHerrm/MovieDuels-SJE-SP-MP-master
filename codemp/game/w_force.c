@@ -2912,6 +2912,7 @@ static void DoGripCorpse(gentity_t* self, gentity_t* body, const forcePowers_t f
 			{
 				VectorCopy(tr.endpos, body->client->ps.origin);
 				VectorCopy(tr.endpos, body->r.currentOrigin);
+				G_JoltRagLedPlace(body, body->r.currentOrigin); // (a ragdoll of the physics: where it hangs)
 				trap->LinkEntity((sharedEntity_t*)body);
 			}
 		}
@@ -10369,6 +10370,18 @@ static void SJE_GraspRelease(gentity_t* self)
 	}
 }
 
+// his arm stays out while he holds someone. 2026-12-22: while his saber is thrown too, as in single player - its pull pose
+// (bg_saber.c PM_WeaponLightsaber) leaves a force pose alone as long as that has 300 ms or more to go
+static void SJE_GraspPose(gentity_t* self)
+{
+	const qboolean thrown = self->client->ps.weapon == WP_SABER && self->client->ps.saberInFlight ? qtrue : qfalse;
+	if (self->client->ps.torsoAnim != BOTH_FORCEGRIP_HOLD || self->client->ps.torsoTimer < (thrown ? 350 : 100))
+	{
+		G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+		self->client->ps.torsoTimer = thrown ? 450 : 300;
+	}
+}
+
 static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 {
 	const int lvl = SJE_Level(self, FP_GRASP);
@@ -10407,11 +10420,7 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 			self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
 			WP_ForcePowerDrain(&self->client->ps, FP_GRASP, 3);
 		}
-		if (self->client->ps.torsoAnim != BOTH_FORCEGRIP_HOLD || self->client->ps.torsoTimer < 100)
-		{
-			G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-			self->client->ps.torsoTimer = 300;
-		}
+		SJE_GraspPose(self);
 		if (G_LimbIsPartMP(target))
 		{
 			DoGripLimbMP(self, target, FP_GRASP);
@@ -10451,12 +10460,15 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
 		WP_ForcePowerDrain(&self->client->ps, FP_GRASP, 3);
 	}
-	if (self->client->ps.torsoAnim != BOTH_FORCEGRIP_HOLD || self->client->ps.torsoTimer < 100)
+	SJE_GraspPose(self);
+	if (cmd->buttons & BUTTON_ALT_ATTACK && !(cmd->buttons & BUTTON_ATTACK) && self->client->ps.weapon == WP_SABER
+		&& !self->client->ps.saberInFlight && self->client->ps.weaponTime <= 300)
 	{
-		G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-		self->client->ps.torsoTimer = 300;
+		// 2026-12-22: his saber can be thrown all the same - it flies into the one he holds (w_saber.c WP_SaberThrowGripAim),
+		// as in single player and with Force Grip. This block, set anew in every frame, kept it in his hand
+		self->client->ps.weaponTime = 0;
 	}
-	if (self->client->ps.weaponTime < 300)
+	else if (self->client->ps.weaponTime < 300)
 	{
 		self->client->ps.weaponTime = 300;
 	}

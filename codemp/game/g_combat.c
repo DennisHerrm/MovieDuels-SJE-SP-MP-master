@@ -5945,6 +5945,15 @@ static void G_GetDismemberLoc(const gentity_t* self, vec3_t bolt_point, const in
 	}
 }
 
+// where the server's traces have the body (one that hangs in a grip: not at ps.origin, g_ragphys.c)
+static void G_BodyModelPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!G_JoltRagLedPlace(ent, place))
+	{
+		VectorCopy(ent->client->ps.origin, place);
+	}
+}
+
 static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int limbType)
 {
 	vec3_t properOrigin = { 0 }, properAngles = { 0 }, add_vel = { 0 };
@@ -5991,7 +6000,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 
 	const int use_bolt = trap->G2API_AddBolt(self->ghoul2, 0, rotate_bone);
 
-	VectorCopy(self->client->ps.origin, properOrigin);
+	G_BodyModelPlace(self, properOrigin);
 	VectorCopy(self->client->ps.viewangles, properAngles);
 
 	//try to predict the origin based on velocity so it's more like what the client is seeing
@@ -6023,7 +6032,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 		f_v_speed += self->client->ps.velocity[2];
 	}
 
-	f_v_speed *= 0.08f;
+	f_v_speed *= G_JoltRagLed(self) ? 0.0f : 0.08f; // (a body that hangs in a grip is where it is)
 
 	properOrigin[0] += add_vel[0] * f_v_speed;
 	properOrigin[1] += add_vel[1] * f_v_speed;
@@ -7135,7 +7144,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->nextthink = level.time + FRAMETIME;
 
 	limb->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	limb->clipmask = MASK_SOLID;
+	limb->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	limb->r.contents = CONTENTS_TRIGGER;
 	limb->physicsObject = qtrue;
 
@@ -7366,7 +7375,7 @@ static int G_GetHitQuad(const gentity_t* self, vec3_t hitloc)
 
 	if (self->client)
 	{
-		VectorCopy(self->client->ps.origin, cl_eye);
+		G_BodyModelPlace(self, cl_eye);
 		cl_eye[2] += self->client->ps.viewheight;
 	}
 	else
@@ -7642,13 +7651,14 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surfName, int* hit_
 
 			if (ent->client->renderInfo.boltValidityTime != level.time)
 			{
-				vec3_t renderAng = { 0 };
+				vec3_t renderAng = { 0 }, place;
 
 				renderAng[0] = 0;
 				renderAng[1] = ent->client->ps.viewangles[YAW];
 				renderAng[2] = 0;
 
-				UpdateClientRenderBolts(ent, ent->client->ps.origin, renderAng);
+				G_BodyModelPlace(ent, place);
+				UpdateClientRenderBolts(ent, place, renderAng);
 			}
 
 			VectorSubtract(point, ent->client->renderInfo.torsoPoint, dirToImpact);
@@ -7953,10 +7963,11 @@ static struct
 	vec3_t point;
 	vec3_t swing;
 	vec3_t blade;
-} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 } };
+	float reach; // the point is on the blade, and the blade as wide as this for a hit
+} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 }, 0 };
 
 // w_saber.c: remember the blade of a saber hit, just before G_Damage
-void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir)
+void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, const float reach)
 {
 	if (!victim)
 	{
@@ -7967,6 +7978,7 @@ void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_
 	VectorCopy(point, s_saberSliceHit.point);
 	VectorCopy(swing_dir, s_saberSliceHit.swing);
 	VectorCopy(blade_dir, s_saberSliceHit.blade);
+	s_saberSliceHit.reach = reach;
 }
 
 // player_die: this victim was just hit by a saber that will cut it (G_SaberSlice), so its skeleton is not moved into
@@ -7986,7 +7998,7 @@ static qboolean G_SaberSliceBoltMatrix(const gentity_t* ent, const int bolt, mdx
 		return qfalse;
 	}
 	VectorSet(angles, 0, ent->client->ps.viewangles[YAW], 0);
-	VectorCopy(ent->client->ps.origin, origin);
+	G_BodyModelPlace(ent, origin);
 	trap->G2API_GetBoltMatrix(ent->ghoul2, 0, bolt, matrix, angles, origin, level.time, NULL, (float*)ent->modelScale);
 	return qtrue;
 }
@@ -8335,13 +8347,15 @@ static qboolean G_SaberSliceJointPos(void* ctx, const char* bone, vec3_t out)
 static void G_SaberSliceOwners(const gentity_t* ent, const int slot, const float* world_plane, float* two)
 {
 	char gla[MAX_QPATH] = { 0 };
+	vec3_t place;
 	two[0] = two[1] = 0.0f;
 	if (!g_saberSliceOwned.integer)
 	{
 		return;
 	}
 	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
-	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, ent->client->ps.origin,
+	G_BodyModelPlace(ent, place);
+	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, place,
 		ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f, G_SaberSliceJointPos, (void*)ent, two);
 }
 
@@ -8496,7 +8510,9 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 			VectorCopy(child, best_child);
 		}
 	}
-	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale)
+	// (the blade's hits are found nearly 10 units round it, and the point is on the blade: a fifth of the hits that kill
+	// was "too far" from every bone and cut nothing. 2026-12-22)
+	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale + s_saberSliceHit.reach)
 	{
 		if (g_DebugSaberCombat.integer)
 		{
@@ -8604,7 +8620,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->speed = level.time + Q_irand(8000, 16000);
 	piece->nextthink = level.time + FRAMETIME;
 	piece->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	piece->clipmask = MASK_SOLID;
+	piece->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	piece->r.contents = CONTENTS_TRIGGER;
 	piece->physicsObject = qtrue;
 	{
@@ -8622,6 +8638,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->s.generic1 = best_bone;
 	piece->s.frame = ent->saberSliceCount + 1; // which of the body's cuts this is (+1; a client that sees the pieces only later takes them in this order)
 	piece->startFrame = piece->endFrame = piece->s.frame; // (so G_Animate keeps it)
+	piece->s.time = level.time; // when it was cut, 2026-12-22: a client that sees it only later does not see it glow and smoke afresh
 	VectorCopy(bone_plane, piece->s.origin2);
 	piece->s.angles2[0] = bone_plane[3];
 	piece->s.angles2[1] = cut_owners[0];

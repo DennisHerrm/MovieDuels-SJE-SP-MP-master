@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
 extern qboolean BG_VehicleModern(const Vehicle_t* p_veh); // (2026-12-12) g_vehicleModernControls (SpeederNPC.c)
 extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bodyYaw); // (WalkerNPC.c)
-extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir);
+extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, float reach);
 #include <string.h>
 #include <qcommon\q_platform.h>
 #include <qcommon\q_shared.h>
@@ -7861,7 +7861,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 			{
 				VectorSubtract(self->client->lastSaberBase_Always, self->client->olderSaberBase, swing);
 			}
-			G_SaberSliceSetHit(victim, tr.endpos, swing, dir);
+			G_SaberSliceSetHit(victim, tr.endpos, swing, dir, (saber_tr_maxs[0] - saber_tr_mins[0]) * 0.5f);
 		}
 		// SP WP_SaberDamageTrace (no cap when victim->activator == ent): the wampa NPC that holds him takes his blade's
 		// damage uncapped - the first slash from its hand kills it (1731 measured in SP on its 450 health) and takes
@@ -11049,7 +11049,9 @@ static void WP_saberFirstThrown(gentity_t* saberent)
 			}
 			VectorCopy(saberent->r.currentOrigin, saberent->s.pos.trBase);
 			VectorScale(aim, speed, saberent->s.pos.trDelta);
-			saberent->s.pos.trTime = level.time;
+			// 2026-12-22: from here on since the last frame. With level.time it was where it is now, in every frame: the saber
+			// hung in the air beside the hand and never came to the one he holds
+			saberent->s.pos.trTime = level.previousTime;
 		}
 	}
 runMin:
@@ -19895,11 +19897,13 @@ qboolean WP_SaberBodyNoCut(const gentity_t* body)
 	for (int i = 0; i < MAX_CLIENTS; i++)
 	{
 		const gentity_t* owner = &g_entities[i];
-		if (!owner->inuse || !owner->client || !owner->client->ps.saberInFlight || !owner->client->ps.saberEntityNum)
+		// (2026-12-22: by saberStoredIndex - ps.saberEntityNum is 0 from the moment the saber sticks, thrownSaberBallistics: no
+		// body was ever found here, one with a saber in it was cut apart all the same)
+		if (!owner->inuse || !owner->client || !owner->client->ps.saberInFlight || !owner->client->saberStoredIndex)
 		{
 			continue;
 		}
-		const gentity_t* saberEnt = &g_entities[owner->client->ps.saberEntityNum];
+		const gentity_t* saberEnt = &g_entities[owner->client->saberStoredIndex];
 		if (WP_SaberStuckInBody(saberEnt) && saberEnt->s.otherentityNum2 == body->s.number)
 		{
 			return qtrue;
@@ -20088,8 +20092,18 @@ static void WP_SaberBallisticsThink(gentity_t* saberEnt)
 			WP_SaberFallFromBody(saberEnt, saber_owner);
 			return;
 		}
-		// the server keeps it at the body (pickup range); the clients draw it on the chest bone
-		G_SetOrigin(saberEnt, body->r.currentOrigin);
+		// the server keeps it at the body (pickup range); the clients draw it on the chest bone. 2026-12-22: at its chest,
+		// when the server's physics moves the body - one that a grip holds hangs up to 80 units behind its entity, and
+		// taken back or falling out the saber started there
+		{
+			vec3_t place = { 0 }, hips = { 0 }, chest = { 0 }, front = { 0 };
+			VectorCopy(body->r.currentOrigin, place);
+			if (G_JoltRagLies(body, hips, chest, front))
+			{
+				VectorCopy(chest, place);
+			}
+			G_SetOrigin(saberEnt, place);
+		}
 		trap->LinkEntity((sharedEntity_t*)saberEnt);
 		// Yoda's throw in a living target: keeps hurting it
 		WP_SaberBodyStuckDamage(saberEnt, saber_owner, body);

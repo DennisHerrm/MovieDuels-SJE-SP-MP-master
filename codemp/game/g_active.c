@@ -8478,6 +8478,7 @@ static void ClientThink_real(gentity_t* ent)
 
 	// use the snapped origin for linking so it matches client predicted versions
 	VectorCopy(ent->s.pos.trBase, ent->r.currentOrigin);
+	G_JoltRagLedPlace(ent, ent->r.currentOrigin); // (a body that hangs in a grip: where it hangs, not where it is led)
 
 	if (jolt_lead)
 	{
@@ -8544,6 +8545,7 @@ static void ClientThink_real(gentity_t* ent)
 
 	// NOTE: now copy the exact origin over otherwise clients can be snapped into solid
 	VectorCopy(ent->client->ps.origin, ent->r.currentOrigin);
+	G_JoltRagLedPlace(ent, ent->r.currentOrigin);
 
 	// touch other objects
 	ClientImpacts(ent, &pmove);

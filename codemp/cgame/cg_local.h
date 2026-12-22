@@ -564,8 +564,16 @@ typedef struct centity_s {
 	float			bodyShadowPlane;
 	int				bodyShadowRenderfx;
 
+	// 2026-12-22: where a player / NPC model was drawn last (the ragdoll's place, the held body's swing in it) and the
+	// cg.time of it: what sticks in the body goes by it (cg_ents.c CG_SaberBodyStickPlace)
+	vec3_t			drawnOrigin;
+	vec3_t			drawnAngles;
+	int				drawnTime;
+
 	// a thrown saber stuck in a body (CG_SaberBodyStickPlace): the hilt and the blade direction in the body's chest
 	// bone axes, taken on the first frame it is seen stuck
+	int				saberBodyStickIn;	// the body, and the throw (angles2), the two below were made for
+	vec3_t			saberBodyStickThrow;
 	qboolean		saberBodyStickSet;
 	vec3_t			saberBodyStickOfs;
 	vec3_t			saberBodyStickDir;

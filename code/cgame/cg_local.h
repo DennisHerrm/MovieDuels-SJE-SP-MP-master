@@ -181,6 +181,10 @@ struct centity_s
 	vec3_t lerpAngles;
 	vec3_t renderAngles;
 	//for ET_PLAYERS, the actual angles it was rendered at- should be used by any getboltmatrix calls after CG_Player
+	vec3_t renderOrigin;
+	int renderTime;
+	// 2026-12-22: ... and where its model was put, and the cg.time of it. A ragdoll, a held body that swings, a scaled
+	// one is not drawn at lerpOrigin (wp_saber.cpp WP_SaberBodyBoneFrame)
 
 	float rotValue; //rotation increment for repeater effect
 
