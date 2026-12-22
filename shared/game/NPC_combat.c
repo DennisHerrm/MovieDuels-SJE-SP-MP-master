@@ -5809,8 +5809,11 @@ qboolean G_ValidEnemy(const gentity_t* self, const gentity_t* enemy)
 		//don't go after spectators
 		return qfalse;
 	}
-	if (enemy->client && self->client->leader == enemy)
+	if (enemy->client && self->client->leader == enemy
+		&& (enemy->client->playerTeam != NPCTEAM_FREE || self->client->playerTeam == NPCTEAM_FREE || G_IsForceProjection(self)))
 	{
+		// (2026-12-22) not when a script has put the player on no team: then everyone attacks him, as in SP, also those who
+		// would follow him (md_slt_sith); one he has mind tricked and his Force Projection copy stay on his side
 		return qfalse;
 	}
 	if (enemy->client && self->client->leader && self->client->leader->client && enemy->s.number < MAX_CLIENTS
