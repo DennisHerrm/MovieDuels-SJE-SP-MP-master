@@ -423,6 +423,7 @@ void NPC_BSSleep(void)
 
 extern qboolean NPC_MoveDirClear(int forwardmove, int rightmove, qboolean reset);
 
+extern qboolean in_camera;
 static qboolean NPC_BSFollowLeader_UpdateLeader(void)
 {
 	//racc - checks the status of our leader.  If the leader is invalid, do some backup behavior.
@@ -796,6 +797,10 @@ void NPC_BSFollowLeader(void)
 			return;
 		}
 	}
+	else if (in_camera)
+	{
+		NPC_UpdateAngles(qtrue, qtrue); // (his leader is at the camera, see below)
+	}
 	else
 	{
 		NPC_BSFollowLeader_LookAtLeader();
@@ -822,7 +827,14 @@ void NPC_BSFollowLeader(void)
 		const float leaderDist = VectorLength(vec);
 		vec[2] = 0;
 		const float leaderHDist = VectorLength(vec);
-		if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
+		if (NPCS.NPC->client->leader->client && (in_camera || !NPCS.NPC->client->leader->client->ps.m_iVehicleNum
+			&& NPCS.NPC->client->leader->client->ps.groundEntityNum == ENTITYNUM_NONE))
+		{
+			// (2026-12-22) SP: he waits while his leader is in the air (not on a vehicle). And while a cutscene is shown, the
+			// players are held at its camera here (UpdatePlayerCameraPos): he ran to the camera, a prisoner of artus_topside
+			// over an edge
+		}
+		else if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
 		{
 			//We should close in?
 			NPCS.NPCInfo->goalEntity = NPCS.NPC->client->leader;
