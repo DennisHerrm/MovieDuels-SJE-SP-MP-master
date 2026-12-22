@@ -2018,24 +2018,24 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 		numGroup <= 1) && NPCS.NPC->health <= 10)
 	{
 		//IF either great danger OR I have no weapon OR I'm alone and low on health, THEN try to find a combat point out of PVS
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE | CP_NO_PVS, 128, -1);
 	}
 	//FIXME: still happens too often...
 	if (cp == -1)
 	{
 		//okay give up on the no PVS thing
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE, 128, -1);
 		if (cp == -1)
 		{
 			//okay give up on the avoid
-			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 				CP_COVER | CP_HAS_ROUTE, 128, -1);
 			if (cp == -1)
 			{
 				//okay give up on the cover
-				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 					CP_HAS_ROUTE, 128, -1);
 			}
 		}
@@ -2050,6 +2050,10 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 	}
 	else
 	{
+		if (NPCS.NPC->s.weapon != WP_NONE)
+		{
+			return; // (2026-12-22) as in SP: nowhere to go and armed, so he fights on (he stood there as if he fled, without shooting)
+		}
 		NPC_SetMoveGoal(NPCS.NPC, NPCS.NPC->r.currentOrigin, 0, qtrue, cp, NULL);
 	}
 

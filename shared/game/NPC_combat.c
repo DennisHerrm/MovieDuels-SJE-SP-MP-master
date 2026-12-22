@@ -4065,6 +4065,7 @@ void G_AimSet(const gentity_t* self, const int aim)
 //NPC_combat.cpp
 #include "game/b_local.h"
 #include "game/g_nav.h"
+#include "game/NPC_steer.h"
 #include "game/bg_public.h"
 #include "game/g_public.h"
 
@@ -7082,32 +7083,34 @@ typedef struct combatPt_s
 	int index;
 } combatPt_t;
 
+// (2026-12-22) as in SP: only the points that are what is asked for (a duck / flee point was left out when it was wanted, a
+// sniper spot not asked for at all), the nearest one first
 static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, combatPt_t* points,
 	const int flags)
 {
 	const float radiusSqr = radius * radius;
-	float distance = 0.0f;
-	float bestDistance = Q3_INFINITE;
 	int numPoints = 0;
 
 	//Collect all nearest
 	for (int i = 0; i < level.numCombatPoints; i++)
 	{
-		if (numPoints >= MAX_COMBAT_POINTS)
-		{
-			break;
-		}
+		float distance = 0.0f;
+		int slot = 0;
 
 		//Must be vacant
 		if (level.combatPoints[i].occupied == qtrue)
 			continue;
 
 		//If we want a duck space, make sure this is one
-		if (flags & CP_DUCK && level.combatPoints[i].flags & CPF_DUCK)
+		if (flags & CP_DUCK && !(level.combatPoints[i].flags & CPF_DUCK))
 			continue;
 
-		//If we want a duck space, make sure this is one
-		if (flags & CP_FLEE && level.combatPoints[i].flags & CPF_FLEE)
+		//If we want a flee point, make sure this is one
+		if (flags & CP_FLEE && !(level.combatPoints[i].flags & CPF_FLEE))
+			continue;
+
+		//If we want a snipe point, make sure this is one
+		if (flags & CP_SNIPE && !(level.combatPoints[i].flags & CPF_SNIPE))
 			continue;
 
 		///Make sure this is an investigate combat point
@@ -7118,6 +7121,19 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 		if (level.combatPoints[i].flags & CPF_SQUAD && (flags & CP_SQUAD) == qfalse)
 			continue;
 
+		if (flags & CP_HORZ_DIST_COLL)
+		{
+			distance = DistanceHorizontalSquared(origin, level.combatPoints[i].origin);
+		}
+		else
+		{
+			distance = DistanceSquared(origin, level.combatPoints[i].origin);
+		}
+		if (distance >= radiusSqr)
+		{
+			continue;
+		}
+
 		if (flags & CP_NO_PVS)
 		{
 			//must not be within PVS of mu current origin
@@ -7127,26 +7143,14 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 			}
 		}
 
-		if (flags & CP_HORZ_DIST_COLL)
+		//sort it in, nearest first
+		for (slot = numPoints; slot > 0 && points[slot - 1].dist > distance; slot--)
 		{
-			distance = DistanceHorizontalSquared(origin, level.combatPoints[i].origin);
+			points[slot] = points[slot - 1];
 		}
-		else
-		{
-			distance = DistanceSquared(origin, level.combatPoints[i].origin);
-		}
-
-		if (distance < radiusSqr)
-		{
-			if (distance < bestDistance)
-			{
-				bestDistance = distance;
-			}
-
-			points[numPoints].dist = distance;
-			points[numPoints].index = i;
-			numPoints++;
-		}
+		points[slot].dist = distance;
+		points[slot].index = i;
+		numPoints++;
 	}
 
 	return numPoints;
@@ -7155,10 +7159,14 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 /*
 -------------------------
 NPC_FindCombatPoint
+
+(2026-12-22) As in SP: dest_position is the place the points are looked for around (nearest first), and what "cover",
+"approach", "retreat", "flank" and "avoid the enemy" mean is measured against the enemy. It used to take dest_position for the
+enemy's place, but all callers pass what SP passes, mostly the NPC's own place: cover was a point out of sight of where he
+stood himself, "approach" found nothing at all, and the points came in the order of the map.
 -------------------------
 */
 
-#define	MIN_AVOID_DOT				0.75f
 #define MIN_AVOID_DISTANCE			128
 #define MIN_AVOID_DISTANCE_SQUARED	( MIN_AVOID_DISTANCE * MIN_AVOID_DISTANCE )
 #define	CP_COLLECT_RADIUS			512.0f
@@ -7166,23 +7174,33 @@ NPC_FindCombatPoint
 int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_t dest_position,
 	const int flags, const float avoidDist, const int ignorePoint)
 {
-	combatPt_t points[MAX_COMBAT_POINTS] = { 0 };
-	int best = -1, bestCost = Q3_INFINITE, waypoint = WAYPOINT_NONE;
-	float dist = 0.0f;
-	trace_t tr = { 0 };
+	static combatPt_t points[MAX_COMBAT_POINTS]; // (the game runs on one thread)
+	gentity_t* enemy = NPCS.NPC->enemy;
+	const float visRangeSq = NPCS.NPCInfo->stats.visrange * NPCS.NPCInfo->stats.visrange;
+	const qboolean horizDist = NPCS.NPC->s.weapon == WP_THERMAL || flags & CP_HORZ_DIST_COLL ? qtrue : qfalse;
+	const float avoidDistSq = avoidDist <= 0 ? MIN_AVOID_DISTANCE_SQUARED : avoidDist * avoidDist;
 	float collRad = CP_COLLECT_RADIUS;
-	float modifiedAvoidDist = avoidDist;
+	float npcToEnemySq = 0.0f, npcToEnemyCheck = 0.0f;
+	int waypoint = WAYPOINT_NONE;
+	vec3_t enemyPosition = { 0 };
+	trace_t tr = { 0 };
 
-	if (modifiedAvoidDist <= 0)
+	if (enemy)
 	{
-		modifiedAvoidDist = MIN_AVOID_DISTANCE_SQUARED;
+		VectorCopy(enemy->r.currentOrigin, enemyPosition);
+	}
+	else if (avoidPosition)
+	{
+		VectorCopy(avoidPosition, enemyPosition);
 	}
 	else
 	{
-		modifiedAvoidDist *= modifiedAvoidDist;
+		VectorCopy(dest_position, enemyPosition);
 	}
+	npcToEnemySq = DistanceSquared(NPCS.NPC->r.currentOrigin, enemyPosition);
+	npcToEnemyCheck = horizDist ? DistanceHorizontalSquared(NPCS.NPC->r.currentOrigin, enemyPosition) : npcToEnemySq;
 
-	if (flags & CP_HAS_ROUTE || flags & CP_NEAREST)
+	if (flags & CP_HAS_ROUTE)
 	{
 		//going to be doing macro nav tests
 		if (NPCS.NPC->waypoint == WAYPOINT_NONE)
@@ -7196,136 +7214,66 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 	}
 
 	//Collect our nearest points
-	if (flags & CP_NO_PVS)
+	if (flags & CP_NO_PVS || flags & CP_TRYFAR)
 	{
 		//much larger radius since most will be dropped?
 		collRad = CP_COLLECT_RADIUS * 4;
 	}
-	const int numPoints = NPC_CollectCombatPoints(dest_position, collRad, points, flags); //position
+	const int numPoints = NPC_CollectCombatPoints(dest_position, collRad, points, flags);
 
 	for (int j = 0; j < numPoints; j++)
 	{
-		//const int i = (*cpi).second;
 		const int i = points[j].index;
-		const float pdist = points[j].dist;
+		const float pointToEnemySq = DistanceSquared(level.combatPoints[i].origin, enemyPosition);
+		const float pointToEnemyCheck = horizDist ? DistanceHorizontalSquared(level.combatPoints[i].origin, enemyPosition) : pointToEnemySq;
 
 		//Must not be one we want to ignore
 		if (i == ignorePoint)
 			continue;
 
-		//FIXME: able to mark certain ones as too dangerous to go to for now?  Like a tripmine/thermal/detpack is near or something?
-		//If we need a cover point, check this point
-		if (flags & CP_COVER && NPC_ClearLOS(level.combatPoints[i].origin, dest_position) == qtrue)
-			//Used to use NPC->enemy
+		//Ignore points that are farther from the enemy than where we are
+		if (flags & CP_APPROACH_ENEMY && pointToEnemyCheck > npcToEnemyCheck)
 			continue;
 
-		//Need a clear LOS to our target... and be within shot range to enemy position (FIXME: make this a separate CS_ flag? and pass in a range?)
-		if (flags & CP_CLEAR)
-		{
-			if (NPC_ClearLOS3(level.combatPoints[i].origin, NPCS.NPC->enemy) == qfalse)
-			{
-				continue;
-			}
-			if (NPCS.NPC->s.weapon == WP_THERMAL)
-			{
-				//horizontal
-				dist = DistanceHorizontalSquared(level.combatPoints[i].origin,
-					NPCS.NPC->enemy->r.currentOrigin);
-			}
-			else
-			{
-				//actual
-				dist = DistanceSquared(level.combatPoints[i].origin, NPCS.NPC->enemy->r.currentOrigin);
-			}
-			if (dist > NPCS.NPCInfo->stats.visrange * NPCS.NPCInfo->stats.visrange)
-			{
-				continue;
-			}
-		}
+		//Ignore points that are closer to the enemy than where we are
+		if (flags & CP_RETREAT && pointToEnemyCheck < npcToEnemyCheck)
+			continue;
+
+		//Ignore points we could not shoot him from
+		if (flags & CP_CLEAR && pointToEnemyCheck > visRangeSq)
+			continue;
 
 		//Avoid this position?
-		if (flags & CP_AVOID && DistanceSquared(level.combatPoints[i].origin, position) <
-			modifiedAvoidDist)
-			//was using MIN_AVOID_DISTANCE_SQUARED, not passed in modifiedAvoidDist
+		if (avoidPosition && !(flags & CP_AVOID_ENEMY) && flags & CP_AVOID
+			&& DistanceSquared(level.combatPoints[i].origin, avoidPosition) < avoidDistSq)
 			continue;
-
-		//Try to find a point closer to the enemy than where we are
-		if (flags & CP_APPROACH_ENEMY)
-		{
-			if (flags & CP_HORZ_DIST_COLL)
-			{
-				if (pdist > DistanceHorizontalSquared(position, dest_position))
-				{
-					continue;
-				}
-			}
-			else
-			{
-				if (pdist > DistanceSquared(position, dest_position))
-				{
-					continue;
-				}
-			}
-		}
-		//Try to find a point farther from the enemy than where we are
-		if (flags & CP_RETREAT)
-		{
-			if (flags & CP_HORZ_DIST_COLL)
-			{
-				if (pdist < DistanceHorizontalSquared(position, dest_position))
-				{
-					//it's closer, don't use it
-					continue;
-				}
-			}
-			else
-			{
-				if (pdist < DistanceSquared(position, dest_position))
-				{
-					//it's closer, don't use it
-					continue;
-				}
-			}
-		}
 
 		//We want a point on other side of the enemy from current pos
 		if (flags & CP_FLANK)
 		{
 			vec3_t eDir2Me = { 0 }, eDir2CP = { 0 };
 
-			VectorSubtract(position, dest_position, eDir2Me);
+			VectorSubtract(position, enemyPosition, eDir2Me);
 			VectorNormalize(eDir2Me);
 
-			VectorSubtract(level.combatPoints[i].origin, dest_position, eDir2CP);
+			VectorSubtract(level.combatPoints[i].origin, enemyPosition, eDir2CP);
 			VectorNormalize(eDir2CP);
 
-			const float dot = DotProduct(eDir2Me, eDir2CP);
-
 			//Not far enough behind enemy from current pos
-			if (dot >= 0.4)
+			if (DotProduct(eDir2Me, eDir2CP) >= 0.4f)
 				continue;
 		}
 
 		//See if we're trying to avoid our enemy
 		if (flags & CP_AVOID_ENEMY)
 		{
-			vec3_t eDir = { 0 }, gDir = { 0 };
-			vec3_t wpOrg = { 0 };
-
-			VectorSubtract(position, dest_position, eDir);
-			VectorNormalize(eDir);
-			VectorCopy(level.combatPoints[i].origin, wpOrg);
-			VectorSubtract(position, wpOrg, gDir);
-			VectorNormalize(gDir);
-
-			const float dot = DotProduct(gDir, eDir);
-
-			//Don't want to run at enemy
-			if (dot >= MIN_AVOID_DOT)
+			//Can't be too close to the enemy
+			if (pointToEnemySq < avoidDistSq)
 				continue;
 
-			//Can't be too close to the enemy
-			if (DistanceSquared(wpOrg, dest_position) < modifiedAvoidDist)
+			// otherwise, if currently safe and the path is not safe, ignore this point
+			if (npcToEnemySq > avoidDistSq
+				&& !NAV_SafePathExists(position, level.combatPoints[i].origin, enemyPosition, sqrtf(avoidDistSq)))
 				continue;
 		}
 
@@ -7335,6 +7283,29 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 		if (tr.allsolid || tr.startsolid)
 		{
 			continue;
+		}
+
+		if (enemy)
+		{
+			//Need a clear shot at him from there
+			if (flags & CP_CLEAR)
+			{
+				vec3_t weaponOffset = { 0 };
+
+				CalcEntitySpot(NPCS.NPC, SPOT_WEAPON, weaponOffset);
+				VectorSubtract(weaponOffset, NPCS.NPC->r.currentOrigin, weaponOffset);
+				VectorAdd(weaponOffset, level.combatPoints[i].origin, weaponOffset);
+				if (NPC_ClearLOS3(weaponOffset, enemy) == qfalse)
+				{
+					continue;
+				}
+			}
+
+			//Need cover from him there
+			if (flags & CP_COVER && NPC_ClearLOS3(level.combatPoints[i].origin, enemy) == qtrue)
+			{
+				continue;
+			}
 		}
 
 		//we must have a route to the combat point
@@ -7355,26 +7326,11 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 			}
 		}
 
-		//We want the one with the shortest path from current pos
-		if (flags & CP_NEAREST && waypoint != WAYPOINT_NONE && level.combatPoints[i].waypoint !=
-			WAYPOINT_NONE)
-		{
-			const int cost = trap->Nav_GetPathCost(waypoint, level.combatPoints[i].waypoint);
-			if (cost < bestCost)
-			{
-				bestCost = cost;
-				best = i;
-			}
-			continue;
-		}
-
-		//we want the combat point closest to the enemy
-		//if ( flags & CP_CLOSEST )
-		//they are sorted by this distance, so the first one to get this far is the closest
+		//they are sorted by the distance, so the first one to get this far is the closest
 		return i;
 	}
 
-	return best;
+	return -1;
 }
 
 int NPC_FindCombatPointRetry(const vec3_t position,
