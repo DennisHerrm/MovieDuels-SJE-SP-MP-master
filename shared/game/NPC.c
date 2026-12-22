@@ -2222,45 +2222,7 @@ static void NPC_CheckAttackHold(void)
 		NPCS.NPCInfo->attackHoldTime = 0;
 	}
 }
-#ifndef SP_GAME // MP only
 
-static qboolean NPC_CanUseAdvancedFighting()
-{
-	// Evasion/Weapon Switching/etc...
-	switch (NPCS.NPC->client->NPC_class)
-	{
-	case CLASS_BESPIN_COP:
-	case CLASS_CLAW:
-	case CLASS_COMMANDO:
-	case CLASS_DESANN:
-	case CLASS_GALAK:
-	case CLASS_GRAN:
-	case CLASS_IMPERIAL:
-	case CLASS_JAN:
-	case CLASS_JEDI:
-	case CLASS_KYLE:
-	case CLASS_LANDO:
-	case CLASS_LUKE:
-	case CLASS_MORGANKATARN:
-	case CLASS_MURJJ:
-	case CLASS_REBEL:
-	case CLASS_REBORN:
-	case CLASS_REELO:
-	case CLASS_RODIAN:
-	case CLASS_SHADOWTROOPER:
-	case CLASS_TAVION:
-	case CLASS_TRANDOSHAN:
-	case CLASS_WEEQUAY:
-	case CLASS_BOBAFETT:
-	case CLASS_WOOKIE:
-		break;
-	default:
-		return qfalse;
-	}
-	return qtrue;
-}
-
-#endif
 /*
 void NPC_KeepCurrentFacing()
 
@@ -2313,7 +2275,6 @@ static void NPC_BehaviorSet_Charmed(const int b_state)
 		break;
 	}
 }
-#ifdef SP_GAME
 
 /*
 -------------------------
@@ -2321,6 +2282,9 @@ NPC_BehaviorSet_Default
 -------------------------
 */
 
+// (2026-12-22) One version for SP and MP. MP's own one sent every rebel, bespin cop, gran, rodian ... on the players' side who
+// had an enemy to the Jedi AI, whatever a script had told him to do (follow the leader, advance, flee): such a gunner hardly
+// shot at all.
 void NPC_BehaviorSet_Default(const int b_state)
 {
 	switch (b_state)
@@ -2368,69 +2332,6 @@ void NPC_BehaviorSet_Default(const int b_state)
 	}
 }
 
-#else // MP game
-
-/*
--------------------------
-NPC_BehaviorSet_Default
--------------------------
-*/
-
-void NPC_BehaviorSet_Default(const int b_state)
-{
-	if (NPCS.NPC->enemy && NPCS.NPC->enemy->inuse && NPCS.NPC->enemy->health > 0)
-	{
-		// Have an anemy... Check if we should use advanced fighting for this NPC...
-		if (NPC_CanUseAdvancedFighting())
-		{
-			// This NPC can use advanced tactics... Use them!!!
-			NPC_BSJedi_Default();
-			return;
-		}
-	}
-	switch (b_state)
-	{
-	case BS_ADVANCE_FIGHT: //head toward captureGoal, shoot anything that gets in the way
-		NPC_BSAdvanceFight();
-		break;
-	case BS_SLEEP: //Follow a path, looking for enemies
-		NPC_BSSleep();
-		break;
-	case BS_FOLLOW_LEADER: //# 40: Follow your leader and shoot any enemies you come across
-		NPC_BSFollowLeader();
-		break;
-	case BS_JUMP: //41: Face navgoal and jump to it.
-		NPC_BSJump();
-		break;
-	case BS_REMOVE:
-		NPC_BSRemove();
-		break;
-	case BS_SEARCH: //# 43: Using current waypoint as a base, search the immediate branches of waypoints for enemies
-		NPC_BSSearch();
-		break;
-	case BS_NOCLIP:
-		NPC_BSNoClip();
-		break;
-	case BS_WANDER: //# 46: Wander down random waypoint paths
-		NPC_BSWander();
-		break;
-	case BS_FLEE:
-		NPC_BSFlee();
-		break;
-	case BS_WAIT:
-		NPC_BSWait();
-		break;
-	case BS_CINEMATIC:
-		NPC_BSCinematic();
-		break;
-	default:
-	case BS_DEFAULT: //whatever
-		NPC_BSDefault();
-		break;
-	}
-}
-
-#endif
 /*
 -------------------------
 NPC_BehaviorSet_Interrogator
