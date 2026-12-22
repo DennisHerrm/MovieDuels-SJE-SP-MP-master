@@ -7561,6 +7561,80 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	return qtrue;
 }
 
+/*
+2026-12-22: the eyes of a figure that looks at someone or is looked at, from the head as it is drawn - after the bones
+are set, as SP's CG_Player fills renderInfo.eyePoint / eyeAngles.
+*/
+static void CG_KeepEyes(centity_t* cent)
+{
+	mdxaBone_t boltMatrix = { 0 };
+	vec3_t forward = { 0 };
+
+	if (!cent->ghoul2 || !BG_AnimSetIsHumanoidLike(cent->localAnimIndex)
+		|| !(cent->currentState.eType == ET_NPC && cent->currentState.hasLookTarget) && cent->eyeWantedTime < cg.time)
+	{
+		return;
+	}
+	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "*head_eyes");
+	if (bolt == -1
+		|| !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &boltMatrix, cent->turAngles, cent->lerpOrigin, cg.time,
+			cgs.game_models, cent->modelScale))
+	{
+		return;
+	}
+	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, cent->eyePoint);
+	BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_X, forward); // (SP: NEGATIVE_Y - MP's bolts are turned by 90 degrees)
+	vectoangles(forward, cent->eyeAngles);
+	cent->eyeTime = cg.time;
+}
+
+/*
+2026-12-22: the angles an NPC turns his head by to his look target, as SP's CG_CheckLookTarget: from his eyes to the
+other's eyes, up and down too, against where his head points in the animation. The line from one body's origin to the
+other's against the body's yaw is right for two who stand upright only: one who lies, sits or bends over turned his
+head somewhere else. qfalse = nothing known of his eyes yet.
+*/
+static qboolean CG_EyeLookAngles(centity_t* cent, vec3_t look_angles)
+{
+	centity_t* look = &cg_entities[cent->currentState.lookTarget];
+	vec3_t look_org = { 0 };
+
+	if (cent->currentState.eType != ET_NPC || cent->currentState.eFlags2 & EF2_HELD_BY_MONSTER)
+	{
+		return qfalse;
+	}
+	if (look->currentState.eType == ET_NPC || look->currentState.eType == ET_PLAYER)
+	{
+		look->eyeWantedTime = cg.time + 1000;
+	}
+	if (!cent->eyeTime || cg.time - cent->eyeTime > 200 || cg.time < cent->eyeTime)
+	{
+		return qfalse;
+	}
+
+	if (look->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson)
+	{
+		VectorCopy(cg.refdef.vieworg, look_org);
+	}
+	else if (look->eyeTime && look->eyeTime <= cg.time && cg.time - look->eyeTime <= 200)
+	{
+		VectorCopy(look->eyePoint, look_org);
+	}
+	else
+	{
+		VectorCopy(look->lerpOrigin, look_org);
+		if (look->currentState.eType == ET_NPC || look->currentState.eType == ET_PLAYER)
+		{ // not drawn (yet)
+			look_org[2] += DEFAULT_VIEWHEIGHT;
+		}
+	}
+
+	VectorSubtract(look_org, cent->eyePoint, look_angles);
+	vectoangles(look_angles, look_angles);
+	AnglesSubtract(look_angles, cent->eyeAngles, look_angles);
+	return qtrue;
+}
+
 static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angles)
 {
 	clientInfo_t* ci = NULL;
@@ -7610,17 +7684,24 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 		vec3_t look_angles = { 0 };
 		const entityState_t* emplaced = NULL;
 
-		if (cent->currentState.hasLookTarget)
+		if (cent->currentState.hasLookTarget && CG_EyeLookAngles(cent, look_angles))
+		{
+			// (BG_G2PlayerAngles takes the body's angles off again)
+			VectorAdd(look_angles, cent->lerpAngles, look_angles);
+			ci->lookTime = cg.time + 1000;
+		}
+		else if (cent->currentState.hasLookTarget)
 		{
 			VectorSubtract(cg_entities[cent->currentState.lookTarget].lerpOrigin, cent->lerpOrigin, look_angles);
 			vectoangles(look_angles, look_angles);
 			ci->lookTime = cg.time + 1000;
+			look_angles[PITCH] = 0;
 		}
 		else
 		{
 			VectorCopy(cent->lerpAngles, look_angles);
+			look_angles[PITCH] = 0;
 		}
-		look_angles[PITCH] = 0;
 
 		if (cent->currentState.otherentityNum2)
 		{
@@ -27322,6 +27403,7 @@ void CG_Player(centity_t* cent)
 		cgs.game_models, cent->modelScale);
 	got_l_hand_matrix = qtrue;
 
+	CG_KeepEyes(cent); // (for the head look)
 	CG_MapBreathPuffs(cent, ci); // (an SP map's cold breath / bubbles, as SP)
 	CG_SaberHolstersSP(cent, ci, legs.origin); // SP's saber holsters, on the body as it is drawn (2026-12-15)
 

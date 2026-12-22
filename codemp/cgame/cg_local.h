@@ -570,6 +570,13 @@ typedef struct centity_s {
 	vec3_t			drawnAngles;
 	int				drawnTime;
 
+	// 2026-12-22: his eyes and where they look, from the head as it was drawn last (SP's renderInfo.eyePoint and
+	// eyeAngles): kept for one who has a look target and for one who is looked at (CG_KeepEyes)
+	vec3_t			eyePoint;
+	vec3_t			eyeAngles;
+	int				eyeTime;		// cg.time they were taken, 0 = never
+	int				eyeWantedTime;	// someone looks at him until then
+
 	// a thrown saber stuck in a body (CG_SaberBodyStickPlace): the hilt and the blade direction in the body's chest
 	// bone axes, taken on the first frame it is seen stuck
 	int				saberBodyStickIn;	// the body, and the throw (angles2), the two below were made for
