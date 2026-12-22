@@ -10901,6 +10901,15 @@ void NPC_BSST_Attack(void)
 					NPCS.NPC->client->fireDelay = Q_irand(1000, 2500);
 				}
 			}
+			else if (NPCS.NPC->s.weapon == WP_NOGHRI_STICK
+				&& NPCS.ucmd.buttons & BUTTON_ATTACK
+				&& enemyDist < 48 * 48)
+			{
+				// (2026-12-22) as SP: this close he swings the stick and then waits a moment
+				NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
+				NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+				TIMER_Set(NPCS.NPC, "attackDelay", Q_irand(1500, 2000));
+			}
 		}
 	}
 	else
