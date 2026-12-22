@@ -10179,7 +10179,7 @@ static void PM_WaterJumpMove(void)
 	}
 }
 
-extern float BG_WaterDeathFrame(const playerState_t * ps, const animation_t * anims);
+extern float BG_WaterDeathFrame(const playerState_t* ps, const animation_t* anims);
 
 /*
 ===================

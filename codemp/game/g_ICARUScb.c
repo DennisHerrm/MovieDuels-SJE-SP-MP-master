@@ -5813,9 +5813,9 @@ static holdable_t G_HoldableForInvName(const char* name)
 		const char* inv;
 		holdable_t hi;
 	} map[] = {
-		{ "INV_ELECTROBINOCULARS", HI_BINOCULARS }, { "INV_LIGHTAMP_GOGGLES", HI_BINOCULARS },
-		{ "INV_BACTA_CANISTER", HI_MEDPAC }, { "INV_SEEKER", HI_SEEKER }, { "INV_SENTRY", HI_SENTRY_GUN },
-		{ "INV_CLOAK", HI_CLOAK }, { "INV_BARRIER", HI_SHIELD },
+		{ "INV_ELECTROBINOCULARS", HI_BINOCULARS },{ "INV_LIGHTAMP_GOGGLES", HI_BINOCULARS },
+		{ "INV_BACTA_CANISTER", HI_MEDPAC },{ "INV_SEEKER", HI_SEEKER },{ "INV_SENTRY", HI_SENTRY_GUN },
+		{ "INV_CLOAK", HI_CLOAK },{ "INV_BARRIER", HI_SHIELD },
 	};
 	for (int i = 0; i < (int)ARRAY_LEN(map); i++)
 	{
@@ -6915,7 +6915,7 @@ void Q3_SetBroadcast(const int entID, const qboolean broadcast)
 	}
 }
 
-extern void trigger_push_net(gentity_t * self);
+extern void trigger_push_net(gentity_t* self);
 
 /*
 ============
@@ -9929,7 +9929,7 @@ static void Q3_ConsoleCommandMP(const char* text)
 	}
 }
 
-extern void G_SoundOnEnt(gentity_t * ent, soundChannel_t channel, const char* sound_path);
+extern void G_SoundOnEnt(gentity_t* ent, soundChannel_t channel, const char* sound_path);
 
 // SET_BOBA_JET_PACK (SP's Q3_SetBobaJetPack): light or put out the jets of a Boba Fett, Mandalorian or Jango NPC - the
 // flames and their sounds only, he does not start to fly by it (a cutscene moves him itself). The clients draw them as
@@ -10021,7 +10021,7 @@ static void Q3_SetSkinMP(gentity_t* ent, const char* skinPath)
 
 qboolean G_MissionSolo(void);
 
-extern void WP_SetSaberOriginNPC(gentity_t * self, vec3_t new_org);
+extern void WP_SetSaberOriginNPC(gentity_t* self, vec3_t new_org);
 extern void G_MissionCampaignEnd(void);
 
 //returns qtrue if it got to the end, otherwise qfalse.
@@ -10140,7 +10140,6 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// players keep their own sabers. An NPC's saber drops there, as in SP (a cutscene's saber on the floor)
 		if (!Q_stricmp(type_name, "SET_SABER_ORIGIN"))
 		{
-
 			if (ent->s.eType == ET_NPC)
 			{
 				if (sscanf(data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2]) != 3)

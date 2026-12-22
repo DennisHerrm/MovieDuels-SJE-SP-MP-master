@@ -199,7 +199,6 @@ qboolean G_ClearViewEntity(gentity_t* ent)
 	return qtrue;
 }
 
-
 /*
 -------------------------
 The body of a player who steers an NPC (Jace 2026-12-17, doom_comm: the one who pressed the droid button stood frozen in
@@ -2155,7 +2154,7 @@ but any server game effects are handled here
 ================
 */
 
-extern void G_LimbFeet(const gentity_t * ent); // g_combat.c
+extern void G_LimbFeet(const gentity_t* ent); // g_combat.c
 
 static void ClientEvents(gentity_t* ent, int old_event_sequence)
 {
@@ -5328,10 +5327,10 @@ static void G_AllyCallout(gentity_t* caller)
 }
 
 extern qboolean G_MissionStoryGear(void);
-extern int WP_ThermalCookTime(const gentity_t * ent); // g_weapon.c (g_thermalCook)
-extern void WP_ThermalCookWarn(gentity_t * ent);
-extern void G_AdjustAnglesForBFKick(gentity_t * self);
-extern void G_UseHint(gentity_t * ent);
+extern int WP_ThermalCookTime(const gentity_t* ent); // g_weapon.c (g_thermalCook)
+extern void WP_ThermalCookWarn(gentity_t* ent);
+extern void G_AdjustAnglesForBFKick(gentity_t* self);
+extern void G_UseHint(gentity_t* ent);
 
 static void ClientThink_real(gentity_t* ent)
 {
@@ -7591,7 +7590,6 @@ static void ClientThink_real(gentity_t* ent)
 	G_NoJumpTaunt(ent, ucmd);
 
 	{
-
 		pmove.thermalCookTime = WP_ThermalCookTime(ent);
 		WP_ThermalCookWarn(ent);
 	}

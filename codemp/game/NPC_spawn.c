@@ -2035,8 +2035,8 @@ static qboolean NPC_SafeSpawn(const gentity_t* ent, const float safeRadius)
 	return qtrue;
 }
 
-extern qboolean G_MissionStateSpawnBlocked(const gentity_t * spawner);
-extern void G_MissionStateNPCSpawned(const gentity_t * spawner, gentity_t * npc);
+extern qboolean G_MissionStateSpawnBlocked(const gentity_t* spawner);
+extern void G_MissionStateNPCSpawned(const gentity_t* spawner, gentity_t* npc);
 
 gentity_t* NPC_Spawn_Do(gentity_t* ent)
 {

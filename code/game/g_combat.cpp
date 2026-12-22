@@ -3134,7 +3134,7 @@ static void G_RemoveWeaponsWithLimbs(gentity_t* ent, gentity_t* limb, const int 
 	}
 }
 
-extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place); // g_main.cpp
+extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place); // g_main.cpp
 
 // DH 2026-12-02: a held body that swings is drawn where its ragdoll was put, not where its entity is (g_main.cpp,
 // G_RagGripSwing) - in a swing up to a trunk's length or two from it -, and the game hits and cuts it where the entity
@@ -11873,9 +11873,9 @@ extern void CG_ClothMapBlast(const vec3_t origin, float damage, float radius, in
 // (CG_ClothBlast); the next G_RadiusDamage takes it back and leaves the cloth to the cgame (not blown twice)
 qboolean g_clothBlastByCgame = qfalse;
 
-extern void G_ThingBlast(gentity_t * ent, const vec3_t origin, float points);
+extern void G_ThingBlast(gentity_t* ent, const vec3_t origin, float points);
 extern void G_ThingStaticsBlast(const vec3_t origin, float radius);
-extern qboolean G_ThingBlastable(const gentity_t * ent);
+extern qboolean G_ThingBlastable(const gentity_t* ent);
 
 /*
 ============

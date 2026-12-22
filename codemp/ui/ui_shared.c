@@ -6296,7 +6296,11 @@ static void Item_TextScroll_Paint(itemDef_t* item)
 	scrollPtr->endPos = scrollPtr->startPos;
 
 	// draw scrollbar to right side of the window (not for the character description of the character menu, SP)
-	if (Q_stricmp(item->window.name, "char_desc"))
+	// SP's datapad: only when the text does not fit, as in SP (2026-12-22)
+	const menuDef_t* menu = item->parent;
+	const qboolean datapad_fits = menu && menu->window.name && !Q_stricmpn(menu->window.name, "datapad", 7)
+		&& count * scrollPtr->lineHeight <= item->window.rect.h - 2 ? qtrue : qfalse;
+	if (Q_stricmp(item->window.name, "char_desc") && !datapad_fits)
 	{
 		x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE - 1;
 		y = item->window.rect.y + 1;

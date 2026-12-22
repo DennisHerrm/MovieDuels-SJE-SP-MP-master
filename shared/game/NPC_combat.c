@@ -5770,7 +5770,7 @@ float NPC_MaxDistSquaredForWeapon(void)
 	}
 }
 
-extern qboolean G_IsForceProjection(const gentity_t * ent); // w_force.c
+extern qboolean G_IsForceProjection(const gentity_t* ent); // w_force.c
 
 //This replaces ValidEnemy.
 qboolean G_ValidEnemy(const gentity_t* self, const gentity_t* enemy)

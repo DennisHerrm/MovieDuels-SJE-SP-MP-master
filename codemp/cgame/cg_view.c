@@ -4121,7 +4121,7 @@ void CG_CinematicCrawlEnd(void)
 
 void CG_ClearHeadBarEnts(void);
 
-extern float BG_VehicleModernTurnRate(const Vehicle_t * p_veh, float speed);
+extern float BG_VehicleModernTurnRate(const Vehicle_t* p_veh, float speed);
 
 // (2026-12-21) g_aimConverge: the server rebuilds my camera to aim my guns at the middle of my screen (g_weapon.c
 // G_PlayerAimRay). It gets my view with a gun in hand (third or first person: with a saber or the fists it is always

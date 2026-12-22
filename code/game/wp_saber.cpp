@@ -13480,7 +13480,7 @@ static qboolean WP_SaberThrowerIsYoda(const gentity_t* owner)
 	return owner->client->NPC_class == CLASS_YODA || W_Animationstyletable(owner).isYoda == qtrue ? qtrue : qfalse;
 }
 
-extern qboolean G_RagGripSwingPlace(const gentity_t * ent, vec3_t place);
+extern qboolean G_RagGripSwingPlace(const gentity_t* ent, vec3_t place);
 
 static qboolean WP_SaberBodyBoneFrame(gentity_t* victim, vec3_t org_out, vec3_t axis_out[3])
 {

@@ -10831,7 +10831,6 @@ static void WP_SaberThrowPlayerEnd(gentity_t* saberent, gentity_t* saber_own)
 	}
 }
 
-
 static void WP_saberFirstThrown(gentity_t* saberent)
 {
 	vec3_t v_sub = { 0 };
@@ -13099,7 +13098,7 @@ static void G_GrabSomeMofos(gentity_t* self)
 	}
 }
 
-extern void G_LimbSaberSweep(const gentity_t * owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
+extern void G_LimbSaberSweep(const gentity_t* owner, const vec3_t base, const vec3_t tip, const vec3_t tip_old, float dt);
 
 void WP_SaberPositionUpdate(gentity_t* self, usercmd_t* ucmd)
 {

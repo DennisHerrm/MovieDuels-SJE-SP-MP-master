@@ -11488,11 +11488,18 @@ objective was shown, completed or failed, for 10 s or until the datapad opens (c
 =================
 */
 extern int cg_missionInfoUpdatedTime;
+extern qboolean CG_DatapadTrackPowers(void);
+extern void CG_DatapadClearNews(void);
 
 static void CG_DrawMissionInfoUpdated(void)
 {
 	char text[256] = { 0 };
 
+	// (a new force power too, as in SP; cg_newDraw.c)
+	if (CG_DatapadTrackPowers())
+	{
+		cg_missionInfoUpdatedTime = cg.time ? cg.time : 1;
+	}
 	if (!cg_missionInfoUpdatedTime)
 	{
 		return;
@@ -11500,6 +11507,7 @@ static void CG_DrawMissionInfoUpdated(void)
 	if (cg.time < cg_missionInfoUpdatedTime || cg.time - cg_missionInfoUpdatedTime > 10000)
 	{
 		cg_missionInfoUpdatedTime = 0; // time's up, they didn't read it (or a map restart)
+		CG_DatapadClearNews();
 		return;
 	}
 	if (cg.predictedPlayerState.pm_type == PM_DEAD || cg.predictedPlayerState.pm_type == PM_INTERMISSION)
@@ -14921,7 +14929,7 @@ static void CG_DrawRocketLocking(const int lock_ent_num)
 
 extern void CG_CalcVehMuzzle(Vehicle_t* p_veh, centity_t* ent, int muzzle_num);
 
-extern float CG_WalkerHeadYaw(const centity_t * veh);
+extern float CG_WalkerHeadYaw(const centity_t* veh);
 
 static qboolean CG_CalcVehiclemuzzlePoint(const int entityNum, vec3_t start, vec3_t d_f, vec3_t d_rt, vec3_t d_up)
 {

@@ -2653,7 +2653,7 @@ qboolean CheckforGoodSpawnPoint(vec3_t location, const qboolean playersolidcheck
 extern qboolean SPSpawnpointCheck(vec3_t spawnloc);
 static qboolean G_MissionPlayerUp(const gentity_t* ent);
 
-extern void G_MissionCheckpointReached(const gentity_t * autosave, const vec3_t spot, float yaw);
+extern void G_MissionCheckpointReached(const gentity_t* autosave, const vec3_t spot, float yaw);
 
 void Use_Autosave(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 {

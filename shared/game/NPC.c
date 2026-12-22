@@ -4634,7 +4634,7 @@ void NPC_ChatterReset(void)
 }
 #ifdef SP_GAME
 
-extern qboolean PM_GunStanceStanding(const gentity_t * ent, const usercmd_t * cmd, int* gun_class); // bg_pmove.cpp
+extern qboolean PM_GunStanceStanding(const gentity_t* ent, const usercmd_t* cmd, int* gun_class); // bg_pmove.cpp
 
 static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 {

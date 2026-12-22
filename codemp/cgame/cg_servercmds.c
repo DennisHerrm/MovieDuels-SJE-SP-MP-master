@@ -1615,7 +1615,7 @@ static void CG_SoundStop_f(void) {
 	trap->SendConsoleCommand("soundstop\n");
 }
 
-extern void CG_JoltRagUndraw(centity_t * cent);
+extern void CG_JoltRagUndraw(centity_t* cent);
 
 static void CG_RestoreClientGhoul_f(void) {
 	const int			argNum = trap->Cmd_Argc();
@@ -2077,8 +2077,23 @@ static void CG_MDScriptWeapon_f(void)
 }
 
 // the console commands "missionobjectives" and "datapad" (SP's datapad key): the objective list menu
+// the objective at this place of the list: its name and state (0 hidden, 1 shown, 2 done, 3 failed); -1 = no more
+int CG_MissionObjectiveAt(const int index, char* name, const int nameSize)
+{
+	if (index < 0 || index >= cgNumMissionObjectives)
+	{
+		return -1;
+	}
+	Q_strncpyz(name, cgMissionObjectives[index].name, nameSize);
+	return cgMissionObjectives[index].state;
+}
+
+extern void CG_DatapadOpened(void); // (cg_newDraw.c)
+
+// the UI opens SP's datapad (ui_main.c UI_DatapadOpen), or this list of objectives if SP's menus are not there
 void CG_MissionObjectives_f(void)
 {
+	CG_DatapadOpened();
 	cg_missionInfoUpdatedTime = 0; // (read: SP's notice goes, as when SP's datapad opens)
 	CG_MissionObjectivesToCvars();
 	trap->Cvar_Set("ui_menubrief", "MD_MP/missionobjectives"); // (the MP menu folder: ui/MD_MP/missionobjectives.menu)
