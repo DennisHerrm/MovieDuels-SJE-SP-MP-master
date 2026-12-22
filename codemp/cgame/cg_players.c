@@ -18596,6 +18596,12 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 		trap->G2API_InitGhoul2Model(&cent->ghoul2, modelName, 0, skinID, 0, 0, 0);
 		cent->npcSkinModelIndex = cent->currentState.modelIndex;
 
+		// a new instance has no animation yet: set it again. After a map_restart the same NPC stands in the snapshots
+		// before and after it, so his animation state is kept (no CG_ResetEntity), and one who has the same animation as
+		// before (sitting, lying: set by his spawn script) stood in the bind pose until he got another one (2026-12-22)
+		cent->pe.legs.animationNumber = -1;
+		cent->pe.torso.animationNumber = -1;
+
 		if (cent->ghoul2)
 		{
 			char GLAName[MAX_QPATH] = { 0 };
