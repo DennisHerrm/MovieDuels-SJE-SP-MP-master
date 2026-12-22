@@ -12238,13 +12238,12 @@ static void G_MissionCutsceneSpotsEnd(void)
 
 // a script's stand-in for the player: an NPC_Player (NPC_type "player", it takes the lead's look)
 // (Jace 2026-12-22: "in a non SOLO game the actor from the cutscene must also be removed": ns_streets' bar left a second
-// Kyle at the counter) On Jedi Outcast's maps also every Kyle - he is the player there - and every actor of a scene (their
-// names begin with "cinematic", they do nothing else). Not Desann at artus_topside's end, whom SP's player fights.
+// Kyle at the counter) On Jedi Outcast's maps also every Kyle: he is the player there.
+// (Jace, the same day: "we dont want all the actors out, just the one that replaces the player") The other actors stay, the
+// map's scripts take them away as in SP: ns_streets' bartender and patrons (cinematic15_*) are there from its start on.
 // Also asked for a spawner (NPC_spawn.c)
 qboolean G_MissionSceneActor(const gentity_t* ent)
 {
-	const char* name = NULL;
-
 	if (!ent || !ent->NPC_type)
 	{
 		return qfalse;
@@ -12253,16 +12252,7 @@ qboolean G_MissionSceneActor(const gentity_t* ent)
 	{
 		return qtrue;
 	}
-	if (!level.is_outcast_map)
-	{
-		return qfalse;
-	}
-	if (!Q_stricmpn(ent->NPC_type, "kyle", 4))
-	{
-		return qtrue;
-	}
-	name = ent->NPC_targetname && ent->NPC_targetname[0] ? ent->NPC_targetname : ent->script_targetname;
-	return name && !Q_stricmpn(name, "cinematic", 9) && Q_stricmp(name, "cinematic9_desann") ? qtrue : qfalse;
+	return level.is_outcast_map && !Q_stricmpn(ent->NPC_type, "kyle", 4) ? qtrue : qfalse;
 }
 
 static qboolean G_MissionStandIn(const gentity_t* ent)

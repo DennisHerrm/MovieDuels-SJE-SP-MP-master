@@ -1722,6 +1722,79 @@ static void UI_PauseNormalSpeed(void)
 	}
 }
 
+/*
+-------------------------
+The datapad (the missions' objective list) closes on its own key, as SP's (Jace 2026-12-22; SP: ui_shared.cpp
+Menu_HandleKey). The key only counts when it is pressed while the menu is open and then let go: held down it repeats, and
+would close the menu it has just opened, or open it again.
+-------------------------
+*/
+static qboolean ui_datapadKeyReady; // the key that opened it was let go
+static qboolean ui_datapadKeyDown; // ... and pressed again
+
+static qboolean UI_IsDatapadKey(int key)
+{
+	char bind[256] = { 0 };
+
+	if (key & K_CHAR_FLAG || key < 0 || key >= MAX_KEYS)
+	{
+		return qfalse;
+	}
+	if (key >= 'a' && key <= 'z')
+	{
+		key += 'A' - 'a'; // (binds are kept on the capital)
+	}
+	trap->Key_GetBindingBuf(key, bind, sizeof bind);
+	return !Q_stricmp(bind, "datapad") || !Q_stricmp(bind, "missionobjectives") ? qtrue : qfalse;
+}
+
+static void UI_DatapadOpened(void)
+{
+	ui_datapadKeyReady = qtrue;
+	ui_datapadKeyDown = qfalse;
+	for (int i = 0; i < MAX_KEYS; i++)
+	{
+		if (trap->Key_IsDown(i) && UI_IsDatapadKey(i))
+		{
+			ui_datapadKeyReady = qfalse;
+			break;
+		}
+	}
+}
+
+// qtrue: it was the datapad's key in the datapad
+static qboolean UI_DatapadKey(const int key, const qboolean down)
+{
+	const menuDef_t* menu = Menu_GetFocused();
+
+	if (!menu || !menu->window.name || !Q_stristr(menu->window.name, "/missionobjectives") || !UI_IsDatapadKey(key))
+	{
+		return qfalse;
+	}
+	if (down)
+	{
+		if (ui_datapadKeyReady)
+		{
+			ui_datapadKeyDown = qtrue;
+		}
+	}
+	else if (ui_datapadKeyDown)
+	{
+		// as the menu's own onESC (uiScript closeingame)
+		ui_datapadKeyDown = qfalse;
+		trap->S_StartLocalSound(trap->S_RegisterSound("sound/interface/button1.wav"), CHAN_LOCAL_SOUND);
+		trap->Key_SetCatcher(trap->Key_GetCatcher() & ~KEYCATCH_UI);
+		trap->Key_ClearStates();
+		trap->Cvar_Set("cl_paused", "0");
+		Menus_CloseAll();
+	}
+	else
+	{
+		ui_datapadKeyReady = qtrue;
+	}
+	return qtrue;
+}
+
 static void UI_SetActiveMenu(uiMenuCommand_t menu)
 {
 	// this should be the ONLY way the menu system is brought up
@@ -1841,6 +1914,7 @@ static void UI_SetActiveMenu(uiMenuCommand_t menu)
 			return;
 		case UIMENU_BRIEFING:
 			trap->Cvar_VariableStringBuffer("ui_menubrief", buf, sizeof buf);
+			UI_DatapadOpened(); // (before Key_SetCatcher: it forgets which keys are held)
 			trap->Key_SetCatcher(KEYCATCH_UI);
 			Menus_CloseAll();
 			if (!Menus_ActivateByName(buf))
@@ -13081,6 +13155,11 @@ static int UI_GamepadMenuKey(const int key)
 
 static void UI_KeyEvent(int key, qboolean down)
 {
+	if (UI_DatapadKey(key, down))
+	{
+		return; // the datapad's key again: it closes, as in SP
+	}
+
 	key = UI_GamepadMenuKey(key);
 
 	if (key == A_ESCAPE && down && UI_Pazaak_Active())
