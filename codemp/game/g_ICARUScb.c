@@ -4065,7 +4065,9 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		}
 		if (cur != held)
 		{
+			BG_KeepStyleAnim(held); // (the held anim itself, not its style version: G_ScriptSetAnim)
 			G_SetAnim(ent, NULL, part ? SETANIM_TORSO : SETANIM_LEGS, held, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+			BG_KeepStyleAnim(-1);
 		}
 		if (part)
 		{
@@ -4082,6 +4084,9 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 // PM_DEAD check of PM_SetAnim): the intro scenes kill an actor and lay him in a dead pose (kill("self"); SET_ANIM_BOTH
 // BOTH_DEADn). BG_SetAnim refuses every anim at PM_DEAD, so the corpse played its death anim in the scene instead (t1_fatal,
 // kejim_base, artus_mine). As player_die sets the death anim, the script's anim is set as PM_NORMAL.
+// (2026-12-22) The anim the script names is played, as in SP (Q3_SetAnimUpper / Lower), not the character's style version
+// BG_SetAnim takes for the game's own anims: md_ft_jedi's opening has Luke wait in BOTH_SABERFAST_STANCE_JKA and he stood in
+// BOTH_SABERFAST_STANCE_JKA_LUKE. The script did not wait for such an anim either (another anim than the one asked for).
 static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int animID)
 {
 	const int pmType = ent->client->ps.pm_type;
@@ -4090,7 +4095,9 @@ static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int an
 	{
 		ent->client->ps.pm_type = PM_NORMAL;
 	}
+	BG_KeepStyleAnim(animID);
 	G_SetAnim(ent, NULL, setAnimParts, animID, SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	BG_KeepStyleAnim(-1);
 	ent->client->ps.pm_type = pmType;
 }
 
