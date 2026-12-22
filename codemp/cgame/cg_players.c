@@ -24662,6 +24662,8 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	static vmCvar_t cg_offscreenPlayers;
 	static qboolean registered = qfalse;
 	vec3_t mid = { 0 };
+	float scale = 1.0f;
+	int i;
 
 	if (!registered)
 	{
@@ -24681,9 +24683,18 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	{
 		return qfalse;
 	}
+	// (2026-12-22: a giant, like the emperor's hologram at 12 times his size, is far bigger than that and stands with
+	// his feet out of the picture - scaled like the renderer's own test, R_GCullModel)
+	for (i = 0; i < 3; i++)
+	{
+		if (cent->modelScale[i] > scale)
+		{
+			scale = cent->modelScale[i];
+		}
+	}
 	VectorCopy(cent->lerpOrigin, mid);
-	mid[2] += 12;
-	return CG_CullPointAndRadius(mid, model_radius > 160.0f ? model_radius : 160.0f);
+	mid[2] += 12 * scale;
+	return CG_CullPointAndRadius(mid, (model_radius > 160.0f ? model_radius : 160.0f) * scale);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
