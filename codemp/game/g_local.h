@@ -100,7 +100,7 @@ extern vec3_t gPainPoint;
 #define	FL_BOUNCE				0x00100000		// for missiles
 #define	FL_BOUNCE_HALF			0x00200000		// for missiles
 #define	FL_BOUNCE_SHRAPNEL		0x00400000		// special shrapnel flag
-#define	FL_VEH_BOARDING			0x00800000		// special shrapnel flag
+#define	FL_VEH_BOARDING			0x00000080		// a rider who climbs off a vehicle. (a bit of its own, 2026-12-22: it was FL_DINDJARIN's, whoever wears that armour was thrown off a speeder at once)
 #define FL_DMG_BY_SABER_ONLY		0x00000100 //only take dmg from saber (a bit of its own, 2026-12-22: it was FL_BOBAFETT's: nothing but a saber could hurt Boba Fett. SP has a bit for each)
 #define FL_DMG_BY_HEAVY_WEAP_ONLY	0x02000000 //only take dmg from explosives
 #define FL_BBRUSH					0x04000000 //I am a breakable brush
