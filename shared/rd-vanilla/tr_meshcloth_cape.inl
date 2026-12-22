@@ -95,6 +95,7 @@ struct mcCapeMesh_t {
 	bool						worn = false;		// worn on the body, not hung from the shoulders (a kama, a poncho: 'free 3')
 	std::vector<unsigned char>	round;		// ... per triangle: a part that goes round the body
 	float						width = 0.0f;		// the sheet's width in bind units
+	float						start = 0.0f;		// 'start A' of its lines (the lowest)
 };
 
 static void CapeMeshBuild(const mcGroup_t* g) {
@@ -111,6 +112,7 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 	for (int p = 0; p < np; p++) {
 		const int si = g->partSurf[p];
 		if (si < 0 || si >= (int)g->defs.size() || !g->defs[si] || !g->defs[si]->sheetC) continue;
+		if (g->defs[si]->start > 0.0f && (m->start <= 0.0f || g->defs[si]->start < m->start)) m->start = g->defs[si]->start;
 		if (g->defs[si]->wornC) m->worn = true;
 		else if (worn && (g->wrap[p] || g->under[p])) continue;
 		m->mask[p] = 1;
@@ -142,18 +144,20 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 			const float r = sqrtf(x[0] * x[0] + x[1] * x[1]);
 			if (m->mask[p] && r > 1e-3f) out[p] = (nb[(size_t)p * 3] * x[0] + nb[(size_t)p * 3 + 1] * x[1]) / r;
 		}
+		std::vector<unsigned char> held;	// (when set: only triangles of these points)
 		auto over = [&](const int p, const float side, mcCapeLine_t& l) {	// side: the sign of 'out' of the layer looked for
 			const float* x = &g->bindPos[(size_t)p * 3];
 			float best = MC_LINING;
 			for (size_t t = 0; t + 2 < all.size(); t += 3) {
 				const int v[3] = { all[t], all[t + 1], all[t + 2] };
 				if (v[0] == p || v[1] == p || v[2] == p) continue;
-				if (out[v[0]] * side <= 0.25f || out[v[1]] * side <= 0.25f || out[v[2]] * side <= 0.25f) continue;
+				if (!held.empty() ? !held[v[0]] || !held[v[1]] || !held[v[2]]
+					: out[v[0]] * side <= 0.25f || out[v[1]] * side <= 0.25f || out[v[2]] * side <= 0.25f) continue;
 				const float* xa = &g->bindPos[(size_t)v[0] * 3], * xb = &g->bindPos[(size_t)v[1] * 3], * xc = &g->bindPos[(size_t)v[2] * 3];
 				vec3_t e1, e2, n, q;
 				mcSub(xb, xa, e1); mcSub(xc, xa, e2);
 				mcCross(e1, e2, n);
-				if (mcNorm(n) < 1e-6f || mcDot(n, &nb[(size_t)p * 3]) > -0.3f) continue;
+				if (mcNorm(n) < 1e-6f || (held.empty() && mcDot(n, &nb[(size_t)p * 3]) > -0.3f)) continue;
 				float bc[3];
 				ClosestPtTri(x, xa, xb, xc, bc);
 				for (int k = 0; k < 3; k++) q[k] = x[k] - (bc[0] * xa[k] + bc[1] * xb[k] + bc[2] * xc[k]);
@@ -199,6 +203,53 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 		int ni = 0, nf = 0;
 		for (int p = 0; p < np; p++) if (m->mask[p] && g->freedom[p] > 0.0f) { nf++; ni += inner[p]; }
 		if (ni * 5 < nf) std::fill(inner.begin(), inner.end(), 0);	// (a fold here and there is no lining)
+		// a point between points of the lining that counts as none itself (at a fold, a seam) hung on nothing: it dropped to the
+		// ground and stayed there, the cloth drawn out to it (Obi-Wan's robe). It goes with the outer layer too, however it
+		// faces; where there is none beside it, the whole piece is cloth of its own (half of it lining tears it: Shaak Ti's)
+		std::vector<std::vector<int>> next;
+		if (m->worn) {	// (a cape from the shoulders stays as it is)
+			next.resize((size_t)np);
+			for (size_t l2 = 0; l2 < g->linkA.size(); l2++) {
+				const int a = g->linkA[l2], b = g->linkB[l2];
+				if (g->linkBend[l2] || !m->mask[a] || !m->mask[b]) continue;
+				next[a].push_back(b); next[b].push_back(a);
+			}
+		}
+		auto hold = [&]() {	// the points that reach the attached edge over points that are no lining
+			std::vector<int> todo;
+			held.assign((size_t)np, 0);
+			for (int p = 0; p < np; p++) if (m->mask[p] && (g->freedom[p] <= 0.0f || (g->freedom[p] < 0.99f && !inner[p]))) { held[p] = 1; todo.push_back(p); }	// (one held in part holds its sheet too: the purge trooper's)
+			while (!todo.empty()) {
+				const int p = todo.back(); todo.pop_back();
+				for (int o : next[p]) if (!held[o] && !inner[o]) { held[o] = 1; todo.push_back(o); }
+			}
+		};
+		for (int turn = 0; m->worn && turn < np; turn++) {
+			hold();
+			int loose = -1;
+			for (int p = 0; p < np && loose < 0; p++) {
+				if (!m->mask[p] || held[p] || inner[p]) continue;
+				bool by = false;
+				for (int o : next[p]) by = by || inner[o];
+				if (by) loose = p;
+			}
+			if (loose < 0) break;
+			if (over(loose, outer, l)) {
+				const float hc = (std::max)(-CK.lining, (std::min)(CK.lining, l.h));
+				l.h += (hc - l.h) * Clamp01(g->freedom[loose]);
+				inner[loose] = 1; line[loose] = l;
+				continue;
+			}
+			std::vector<int> piece(1, loose);
+			std::vector<unsigned char> seen((size_t)np, 0);
+			seen[loose] = 1;
+			for (size_t q = 0; q < piece.size(); q++) for (int o : next[piece[q]]) if (!seen[o] && !held[o]) { seen[o] = 1; piece.push_back(o); }
+			for (int p : piece) inner[p] = 0;
+		}
+		if (m->worn) {	// what reaches no attached edge at all is no matter of this solver
+			hold();
+			for (int p = 0; p < np; p++) if (m->mask[p] && !held[p] && !inner[p]) m->mask[p] = 0;
+		}
 		for (int p = 0; p < np; p++) if (inner[p]) m->lining.push_back(line[p]);
 	}
 	m->live.assign((size_t)np, 0);
@@ -383,9 +434,10 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	}
 	for (int p : m.pts) {
 		const size_t i = (size_t)p * 3;
-		for (int k = 0; k < 3; k++) V[i + k] = (in->p[i + k] - in->prev[i + k]) / hOld;
+		for (int k = 0; k < 3; k++) V[i + k] = (in->p[i + k] - in->prev[i + k]) / hOld + in->capeKick[k];
 		if (in->impulse.size() == in->p.size()) mcAdd(&V[i], &in->impulse[i], &V[i]);
 	}
+	in->capeKick[0] = in->capeKick[1] = in->capeKick[2] = 0.0f;
 
 	// ---- the air round the wearer
 	mcCapeFlow_t fl;

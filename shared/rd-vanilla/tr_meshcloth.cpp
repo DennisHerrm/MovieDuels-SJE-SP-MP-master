@@ -128,6 +128,7 @@ namespace {
 		float			freeC = 0.0f;	// SJE 'free F': over 0 = a free cape (r_meshClothFree; see MC_CAPE_UMAX)
 		bool			sheetC = false;	// 2026-12-22 'free 1' or 'free 2': the physical cape may take it (r_meshClothFree 6); 'free 2' counts for nothing else
 		bool			wornC = false;	// 2026-12-22 'free 3': as 'free 2', for cloth that goes round the body too (a kama, a poncho)
+		float			start = 0.0f;	// 2026-12-22 'start A': the physical cape: over A units/s^2 of its wearer's starts and stops go to the cloth too (0 = none)
 		float			backstop = -1.0f;	// SJE 'backstop D': 0 or more = a point does not go further than D units behind its animated place (r_meshClothBackstop)
 		float			bell = 0.0f;		// 'bell B': 0..1 the free cloth's animated spot is its bind shape carried by the hip bone alone (a rigid bell), blended in by B x freedom
 		float			spring = 0.0f, springFade = 0.0f;	// 'spring S A': pull per 16 ms toward the animated spot, S x exp(-A x metres along the cloth from the attached edge)
@@ -324,6 +325,7 @@ namespace {
 		int					originTime = 0;
 		vec3_t				seenOrigin = {};		// where he was in the last frame, his speed and the time then: was he put elsewhere?
 		vec3_t				seenVel = {};
+		vec3_t				capeKick = {};		// 'start': speed the physical cape is given with its wearer's start or stop
 		int					seenTime = 0, seenReal = 0;	// ... and the real time: at few pictures a second a step is longer
 		std::vector<float>	p, prev, target, targetPrev;	// 3 per particle, world
 		std::vector<float>	simTarget;		// animated pose at the simulation's own clock (it trails the frame by 'accum')
@@ -6898,6 +6900,9 @@ namespace {
 					}
 				}
 				const mcCapeMesh_t* capePhys = CapeOn(g, prm);
+				// 2026-12-22 'start': a figure of the game is at full speed within a tenth of a second (5 g): a robe stayed
+				// behind and stood out level from the belt at every start. What is over the line's limit it gains with him.
+				if (capePhys && capePhys->start > 0.0f && aLen > capePhys->start) mcMA(in->capeKick, (1.0f - capePhys->start / aLen) * dt, acc, in->capeKick);
 				for (int p = 0; p < g->numParticles; p++) {
 					if (capePhys && capePhys->mask[p]) continue;	// 2026-12-22 the physical cape: his travel reaches it through its attached edge and the air
 					vec3_t shift;
@@ -7485,6 +7490,7 @@ int MC_LoadConfig(const char* text) {
 				d.wornC = f > 2.5f;
 				d.freeC = f > 1.5f ? 0.0f : Clamp01(f);
 			}
+			else if (!Q_stricmp(tok, "start")) { d.start = (float)atof(COM_ParseExt(&p, qfalse)); if (d.start < 0.0f) d.start = 0.0f; }
 			else if (!Q_stricmp(tok, "backstop")) { d.backstop = (float)atof(COM_ParseExt(&p, qfalse)); if (d.backstop < 0.0f) d.backstop = 0.0f; if (d.backstop > 20.0f) d.backstop = 20.0f; }	// SJE r_meshClothBackstop
 			else if (!Q_stricmp(tok, "spring")) {
 				d.spring = (float)atof(COM_ParseExt(&p, qfalse)); d.springFade = (float)atof(COM_ParseExt(&p, qfalse));
