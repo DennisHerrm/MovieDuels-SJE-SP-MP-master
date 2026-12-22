@@ -11049,7 +11049,9 @@ static void WP_saberFirstThrown(gentity_t* saberent)
 			}
 			VectorCopy(saberent->r.currentOrigin, saberent->s.pos.trBase);
 			VectorScale(aim, speed, saberent->s.pos.trDelta);
-			saberent->s.pos.trTime = level.time;
+			// 2026-12-22: from here on since the last frame. With level.time it was where it is now, in every frame: the saber
+			// hung in the air beside the hand and never came to the one he holds
+			saberent->s.pos.trTime = level.previousTime;
 		}
 	}
 runMin:

@@ -6727,8 +6727,11 @@ void PM_WeaponLightsaber(void)
 		else if (pm->ps->saberInFlight && pm->ps->saberEntityNum)
 		{
 			// Saber is already in flight, continue moving it with the force.
-			PM_SetAnim(SETANIM_TORSO, PM_ThrownSaberAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			pm->ps->torsoTimer = 1;
+			if (pm->ps->torsoAnim != BOTH_FORCEGRIP_HOLD || pm->ps->torsoTimer < 300)
+			{ // (2026-12-22: not over the pose of one who holds somebody with Force Grasp - w_force.c SJE_GraspPose)
+				PM_SetAnim(SETANIM_TORSO, PM_ThrownSaberAnim(), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				pm->ps->torsoTimer = 1;
+			}
 			return;
 		}
 		else if (((pm->cmd.buttons & BUTTON_ATTACK) && !pm->ps->saberInFlight) ||
