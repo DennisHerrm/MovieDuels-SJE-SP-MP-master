@@ -3065,7 +3065,7 @@ static gentity_t* Thing_StaticWake(const int i)
 	ent->s.modelIndex = G_model_index(drawn);
 	if (st->scale[0] != 1.0f && st->scale[0] == st->scale[1] && st->scale[1] == st->scale[2])
 	{
-		ent->s.iModelScale = (int)(st->scale[0] * 100.0f); // (the clients draw one scale for all three)
+		ent->s.iModelScale = BG_ModelScaleToNet((int)(st->scale[0] * 100.0f)); // (the clients draw one scale for all three)
 		VectorCopy(st->scale, ent->modelScale);
 	}
 	ent->spawnflags = 1; // (solid, as a misc_model_breakable that blocks)

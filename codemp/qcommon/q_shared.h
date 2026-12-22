@@ -52,11 +52,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NOTENOTE: Only change this to re-point ICARUS to a new script directory
 #define Q3_SCRIPT_DIR	"scriptsmp"
 
-// a figure's size in percent on the net (iModelScale). It was 10 bits, up to 1023: the emperor's hologram, 1200 percent
-// as in SP, arrived as 176 (2026-12-22)
-#define MODEL_SCALE_BITS	11
-#define MODEL_SCALE_MAX		((1 << MODEL_SCALE_BITS) - 1)
-
 #define MAX_TEAMNAME 32
 #define MAX_MASTER_SERVERS      5	// number of supported master servers
 

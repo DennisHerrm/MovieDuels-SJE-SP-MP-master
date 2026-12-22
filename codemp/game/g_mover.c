@@ -2721,14 +2721,7 @@ void SP_func_static(gentity_t* ent)
 	}
 
 	G_SpawnInt("model2scale", "0", &ent->s.iModelScale);
-	if (ent->s.iModelScale < 0)
-	{
-		ent->s.iModelScale = 0;
-	}
-	else if (ent->s.iModelScale > MODEL_SCALE_MAX)
-	{
-		ent->s.iModelScale = MODEL_SCALE_MAX;
-	}
+	ent->s.iModelScale = BG_ModelScaleToNet(ent->s.iModelScale);
 
 	G_SpawnInt("hyperspace", "0", &test);
 	if (test)
@@ -2897,14 +2890,7 @@ void SP_func_rotating(gentity_t* ent)
 	}
 
 	G_SpawnInt("model2scale", "0", &ent->s.iModelScale);
-	if (ent->s.iModelScale < 0)
-	{
-		ent->s.iModelScale = 0;
-	}
-	else if (ent->s.iModelScale > MODEL_SCALE_MAX)
-	{
-		ent->s.iModelScale = MODEL_SCALE_MAX;
-	}
+	ent->s.iModelScale = BG_ModelScaleToNet(ent->s.iModelScale);
 
 	if (G_SpawnVector("spinangles", "0 0 0", spinangles))
 	{

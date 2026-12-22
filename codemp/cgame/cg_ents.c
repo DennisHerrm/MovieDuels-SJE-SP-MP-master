@@ -1688,7 +1688,7 @@ static void CG_General(centity_t* cent)
 	if (cent->currentState.iModelScale)
 	{
 		//if the server says we have a custom scale then set it now.
-		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = cent->currentState.iModelScale / 100.0f;
+		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = BG_ModelScale(cent->currentState.iModelScale);
 		VectorCopy(cent->modelScale, ent.modelScale);
 		ScaleModelAxis(&ent);
 	}
@@ -3886,7 +3886,7 @@ static void CG_Mover(centity_t* cent)
 		if (s1->iModelScale)
 		{
 			//custom model2 scale
-			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = s1->iModelScale / 100.0f;
+			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = BG_ModelScale(s1->iModelScale);
 			ScaleModelAxis(&ent);
 		}
 	}

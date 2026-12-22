@@ -6448,7 +6448,7 @@ static qboolean PM_AdjustAngleForWallJump(playerState_t* ps, usercmd_t* ucmd, co
 //the bbox floor (origin - 24).  A point that is h above the origin on a normal size model therefore ends up
 //(h + 24) * scale - 24 above the origin, and a point d in front of it ends up d * scale in front of it.
 //The ledge offsets above are the hand position of the normal size model, so they are converted the same way.
-//The scale is ps->iModelScale (percent, 0 = normal; bots: botclass scale, NPCs: npc file "scale"), which is in the
+//The scale is ps->iModelScale (BG_ModelScale, 0 = normal; bots: botclass scale, NPCs: npc file "scale"), which is in the
 //playerState so the server and the client prediction compute the same positions.
 #define LEDGEMODELFEETOFFSET	24.0f
 
@@ -6461,7 +6461,7 @@ static float PM_LedgeModelScale(void)
 		//not scaled
 		return 1.0f;
 	}
-	scale = pm->ps->iModelScale / 100.0f;
+	scale = BG_ModelScale(pm->ps->iModelScale);
 
 	if (scale < 0.1f)
 	{

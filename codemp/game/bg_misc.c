@@ -5492,6 +5492,38 @@ qboolean BG_PlayerAimsGun(const int weapon)
 	}
 }
 
+// percent -> iModelScale (see bg_public.h); over 1000 percent the nearest half
+int BG_ModelScaleToNet(const int percent)
+{
+	if (percent <= 0)
+	{
+		return 0;
+	}
+	if (percent <= MODEL_SCALE_PERCENT_MAX)
+	{
+		return percent;
+	}
+	if (percent >= MODEL_SCALE_PERCENT_MAX + (MODEL_SCALE_NET_MAX - MODEL_SCALE_PERCENT_MAX) * 50)
+	{
+		return MODEL_SCALE_NET_MAX;
+	}
+	return MODEL_SCALE_PERCENT_MAX + (percent - MODEL_SCALE_PERCENT_MAX + 25) / 50;
+}
+
+// iModelScale -> how many times the normal size
+float BG_ModelScale(const int net)
+{
+	if (net <= 0)
+	{
+		return 1.0f;
+	}
+	if (net <= MODEL_SCALE_PERCENT_MAX)
+	{
+		return net / 100.0f;
+	}
+	return MODEL_SCALE_PERCENT_MAX / 100.0f + (net - MODEL_SCALE_PERCENT_MAX) * 0.5f;
+}
+
 // The aiming camera's sideways offset (viewaxis[1] points left, so negative = over the right shoulder): shoulder
 // (cg_aimShoulder) x AIM_CAMERA_SHOULDER, scaled by the player's size (bbox half width against a normal 15, stand
 // height against 40, model scale) so a big model gets a bigger shift. shoulder 0 = the old centred camera (normal).
@@ -5504,9 +5536,9 @@ float BG_AimShoulderOffset(const float normal, const float shoulder, const float
 	{
 		scale = standheight / (float)DEFAULT_MAXS_2;
 	}
-	if (model_scale > 0 && model_scale / 100.0f > scale)
+	if (model_scale > 0 && BG_ModelScale(model_scale) > scale)
 	{
-		scale = model_scale / 100.0f;
+		scale = BG_ModelScale(model_scale);
 	}
 	if (scale < 0.5f)
 	{

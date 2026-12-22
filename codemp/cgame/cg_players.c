@@ -25972,7 +25972,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 	}
 	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
 		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
-		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
+		? Com_Clamp(0.1f, 4.0f, BG_ModelScale(cent->currentState.iModelScale)) : 1.0f, &up, &fwd);
 	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
 	AngleVectors(yaw_angles, dir, NULL, NULL);
 	VectorMA(origin, fwd, dir, origin);
@@ -26053,7 +26053,7 @@ void CG_Player(centity_t* cent)
 	if (cent->currentState.iModelScale)
 	{
 		//if the server says we have a custom scale then set it now.
-		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = cent->currentState.iModelScale / 100.0f;
+		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = BG_ModelScale(cent->currentState.iModelScale);
 		if (cent->currentState.NPC_class != CLASS_VEHICLE)
 		{
 			if (cent->modelScale[2] && cent->modelScale[2] != 1.0f)
