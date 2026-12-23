@@ -22724,7 +22724,8 @@ static void CG_HolsterGunPlaces(const centity_t* cent, const clientInfo_t* ci, c
 #undef CG_HLS_HAS
 	for (int p = 0; p < CG_HLS_PLACES; p++)
 	{
-		out[p] = places[p] != in_hand && !(p == CG_HLS_BACK && back_blocked) ? places[p] : WP_NONE;
+		// (2026-12-23) no holstered guns in cutscenes, as SP (cg_holster.cpp): characters sit in chairs and so on
+		out[p] = places[p] != in_hand && !in_camera && !(p == CG_HLS_BACK && back_blocked) ? places[p] : WP_NONE;
 	}
 }
 
@@ -23530,7 +23531,8 @@ static void CG_VisualWeaponsUpdate(centity_t* cent, clientInfo_t* ci)
 		{
 			if (!(cent->currentState.weapon == WP_SABER && cent->currentState.fireflag == SS_BLASTER
 				&& cent->currentState.saberHolstered != 2) // SS_BLASTER (Jace 2026-10-29): saber off = on the hip
-				&& cent->currentState.weapon != WP_BRYAR_PISTOL) // (2026-10-31) the bryar in his hand is this one, as SP
+				&& cent->currentState.weapon != WP_BRYAR_PISTOL // (2026-10-31) the bryar in his hand is this one, as SP
+				&& !in_camera) // (2026-12-23) as SP: no holstered guns in cutscenes
 			{
 				blaster_hip_drawn = qtrue;
 				if (ci->holster_blaster2 != -1)
