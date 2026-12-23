@@ -5114,7 +5114,7 @@ void G_UpdateClientAnims(gentity_t* self, float animSpeedScale)
 	if (self->client->legsAnimExecute != legsAnim || self->client->legsLastFlip != self->client->ps.legsFlip)
 	{
 		animSpeed = 50.0f / G_EntAnims(self)[legsAnim].frameLerp;
-		lAnimSpeedScale = animSpeed *= animSpeedScale;
+		lAnimSpeedScale = animSpeed *= animSpeedScale * BG_LedgeAnimSpeed(self->client->ps.PlayerEffectFlags, legsAnim);
 		if (self->client->ps.userFloat3 > 0.0f)
 		{// a script's anim speed for the legs (SET_ANIM_SPEED_LOWER_FORCED), as the cgame plays it
 			lAnimSpeedScale = animSpeed *= self->client->ps.userFloat3;
@@ -5182,7 +5182,7 @@ tryTorso:
 		PM_SaberStartTransAnim(self->s.number, self->client->ps.fd.saberAnimLevel, self->client->ps.weapon, f, &animSpeedScale, self->client->ps.userInt3);
 
 		animSpeed = 50.0f / G_EntAnims(self)[f].frameLerp;
-		lAnimSpeedScale = animSpeed *= animSpeedScale;
+		lAnimSpeedScale = animSpeed *= animSpeedScale * BG_LedgeAnimSpeed(self->client->ps.PlayerEffectFlags, f);
 		if (self->client->ps.userFloat2 > 0.0f)
 		{// a script's anim speed for the torso (SET_ANIM_SPEED_UPPER_FORCED), as the cgame plays it
 			lAnimSpeedScale = animSpeed *= self->client->ps.userFloat2;

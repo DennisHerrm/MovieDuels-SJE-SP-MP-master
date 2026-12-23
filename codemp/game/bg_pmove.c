@@ -7212,6 +7212,55 @@ static float PM_LedgePullEndFwd(const int anim, const vec3_t hang, const vec3_t 
 	return LEDGE_CLIMB_END_FWD;
 }
 
+// (2026-12-23) A Force user with Force Jump 2 or more is quicker on a ledge: the grab, a step to the side and the pull
+// up play at LEDGE_FAST times their speed, the long climbs onto a ledge with no wall under it (3.9 s) at
+// LEDGE_FAST_FREE_CLIMB times it. The hang itself keeps its speed. The timers, the body's way and the clip all take
+// their speed from here;
+// every client knows who is quick by PEF_LEDGEFAST (PM_LedgeFastFlag).
+#define LEDGE_FAST				1.5f
+#define LEDGE_FAST_FREE_CLIMB	2.0f
+
+float BG_LedgeAnimSpeed(const int effectFlags, const int anim)
+{
+	if (!(effectFlags & 1 << PEF_LEDGEFAST) || !PM_InLedgeMove(anim))
+	{
+		return 1.0f;
+	}
+	switch (anim)
+	{
+	case BOTH_LEDGE_FREE_CLIMB1:
+	case BOTH_LEDGE_FREE_CLIMB2:
+		return LEDGE_FAST_FREE_CLIMB;
+	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_IDLE:
+	case BOTH_LEDGE_WALL_IDLE:
+	case BOTH_LEDGE_FREE_IDLE:
+		return 1.0f;
+	default:
+		return LEDGE_FAST;
+	}
+}
+
+static void PM_LedgeFastFlag(void)
+{
+	if (PM_LedgeModern() && pm->ps->fd.forcePowersKnown & 1 << FP_LEVITATION
+		&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] >= FORCE_LEVEL_2)
+	{
+		pm->ps->PlayerEffectFlags |= 1 << PEF_LEDGEFAST;
+	}
+	else
+	{
+		pm->ps->PlayerEffectFlags &= ~(1 << PEF_LEDGEFAST);
+	}
+}
+
+// the legs anim's length at the speed it plays: (frames - 1) * frame time
+static float PM_LedgeAnimDur(const playerState_t* ps)
+{
+	return (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp)
+		/ BG_LedgeAnimSpeed(ps->PlayerEffectFlags, ps->legsAnim);
+}
+
 // 0..1 through the legs anim (a held anim's timer counts down from (frames - 1) * frame time), msec later
 static float PM_LedgeAnimProgress(const playerState_t* ps, const int msec)
 {
@@ -7221,7 +7270,7 @@ static float PM_LedgeAnimProgress(const playerState_t* ps, const int msec)
 	{
 		return 1.0f;
 	}
-	dur = (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp);
+	dur = PM_LedgeAnimDur(ps);
 	if (dur <= 0.0f)
 	{
 		return 1.0f;
@@ -7236,8 +7285,8 @@ static qboolean PM_LedgeGrabFree(const playerState_t* ps, const ledgeGrab_t* gra
 	{
 		return qtrue;
 	}
-	return (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp)
-		- ps->legsTimer >= grab->free_ms ? qtrue : qfalse;
+	return PM_LedgeAnimDur(ps) - ps->legsTimer
+		>= grab->free_ms / BG_LedgeAnimSpeed(ps->PlayerEffectFlags, ps->legsAnim) ? qtrue : qfalse;
 }
 
 // the ledge of the wall a trace ahead has met ('wall'): its top lo..hi above the origin, deep and level enough to be held
@@ -7605,8 +7654,7 @@ static void PM_LedgeMoveModern(playerState_t* ps, usercmd_t* ucmd)
 	// hanging: the ledge again, every move (while the body still comes to the hang spot: a wider window)
 	if (anim == BOTH_LEDGE_GRAB || grab)
 	{
-		const float elapsed = PM_LedgeAnimProgress(ps, 0) * (pm->animations
-			? (pm->animations[ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[ps->legsAnim].frameLerp) : 0.0f);
+		const float elapsed = pm->animations ? PM_LedgeAnimProgress(ps, 0) * PM_LedgeAnimDur(ps) : 0.0f;
 		if (elapsed < LEDGE_ALIGN_MS)
 		{
 			aligned = qfalse;
@@ -9809,7 +9857,7 @@ static qboolean PM_CheckMantle(const vec3_t fwd)
 	PM_SetAnim(SETANIM_BOTH, BOTH_LEDGE_MERCPULL, SETANIM_FLAG_RESTART | SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 	pm->ps->pm_flags |= PMF_STUCK_TO_WALL;
 	// the rest of the clip (PM_LedgeAnimProgress reads the progress off the timer)
-	dur = (pm->animations[pm->ps->legsAnim].numFrames - 1) * fabs((float)pm->animations[pm->ps->legsAnim].frameLerp);
+	dur = PM_LedgeAnimDur(pm->ps);
 	pm->ps->legsTimer = pm->ps->torsoTimer = (int)(dur * (1.0f - q) + 0.5f);
 	pm->ps->weaponTime = pm->ps->legsTimer;
 	PM_AddEventWithParm(EV_LEDGE_MANTLE, (int)(q * 255.0f + 0.5f)); // (and the grab's sound, as EV_JUMP)
@@ -27186,6 +27234,7 @@ static void PmoveSingle(pmove_t* pmove)
 
 	gPMDoSlowFall = PM_DoSlowFall();
 
+	PM_LedgeFastFlag();
 	PM_SaberBlasterFilterCmd(); // SS_BLASTER
 	PM_CheckGunnerAimRelease(); // the aiming camera goes when walk + block are let go (2026-10-31)
 

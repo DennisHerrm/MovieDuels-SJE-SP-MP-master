@@ -4354,6 +4354,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 
 		PM_SaberStartTransAnim(cent->currentState.number, cent->currentState.fireflag, cent->currentState.weapon, new_animation, &animSpeed, cent->currentState.userInt3);
+		animSpeed *= BG_LedgeAnimSpeed(cent->currentState.PlayerEffectFlags, new_animation); // quicker with Force Jump 2 or more
 
 		if (cg_debugAnim.integer == 5 && cent->currentState.number == cg.predictedPlayerState.clientNum)
 		{// playback speed of the player's anims (SP prints the same with its debug build)
@@ -26122,10 +26123,10 @@ static void CG_LedgeMantleSync(centity_t* cent)
 		return;
 	}
 	anim = &CG_EntAnims(cent)[legs_anim];
-	step = abs(anim->frameLerp);
+	step = abs(anim->frameLerp) / BG_LedgeAnimSpeed(cent->currentState.PlayerEffectFlags, legs_anim);
 	first = anim->firstFrame;
 	last = anim->firstFrame + anim->numFrames;
-	if (anim->numFrames < 2 || step <= 0 || anim->frameLerp < 0)
+	if (anim->numFrames < 2 || step <= 0.0f || anim->frameLerp < 0)
 	{
 		cg_mantleTime[num] = 0;
 		return;

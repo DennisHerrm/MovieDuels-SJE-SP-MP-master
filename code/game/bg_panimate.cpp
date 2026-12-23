@@ -7020,6 +7020,7 @@ extern qboolean BG_InDeathAnim(int anim);
 extern qboolean BG_LedgePullAnim(int anim);
 extern qboolean BG_LedgeSetClimbAnim(int anim);
 extern int BG_LedgeSetBlend(int old_anim, int new_anim);
+extern float BG_LedgeAnimSpeed(const gentity_t* gent, int anim);
 
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
@@ -7103,6 +7104,8 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	//--------------------------------------------------------------------
 
 	PM_SaberStartTransAnim(gent->client->ps.saberAnimLevel, anim, &time_scale_mod, gent, gent->userInt3);
+
+	time_scale_mod *= BG_LedgeAnimSpeed(gent, anim); // quicker on a ledge with Force Jump 2 or more
 
 	// dying in water: the death anim plays 25% slower, then the body ragdolls and floats (DH 2026-10-25)
 	if (gent->health <= 0 && gent->waterlevel >= 2 && BG_InDeathAnim(anim))
