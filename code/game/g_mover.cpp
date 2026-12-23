@@ -1510,7 +1510,11 @@ void Blocked_Door(gentity_t* ent, gentity_t* other)
 {
 	if (G_DoorShuts(ent) && !other->client && other->s.eType != ET_ITEM && G_DoorMindsThings(ent))
 	{
-		Use_BinaryMover_Go(ent); // (2026-12-23) a crate in the doorway (G_DoorMeetsThing): it opens again, no more
+		if (ent->moverState != MOVER_POS2)
+		{// (one that starts open, its captain shut already and a part with a longer way held up: that part waits. Go only
+			// put off the way back there and fired target2 in every frame)
+			Use_BinaryMover_Go(ent); // (2026-12-23) a crate in the doorway (G_DoorMeetsThing): it opens again, no more
+		}
 		return;
 	}
 
