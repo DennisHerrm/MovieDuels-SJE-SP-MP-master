@@ -7068,6 +7068,38 @@ surfaces on the source ghoul2 model.
 - Uses enemy saber motion to bias limb velocity when available
 ==========================
 */
+// (2026-12-23) a cut has taken this limb, or the one it hangs on (SP G_Dismember: the surface's NODESCENDANTS flag, G_LimbLost).
+// Not asked for by "is the surface off": a skin has the surface itself off when the arm it shows is one of the parts under it
+// (anakin/ep2: r_arm off, r_arm_ep2 drawn), and such an arm could not be cut off at all
+static qboolean G_LimbGone(const gentity_t* ent, const int limb_type)
+{
+	static const char* const chain[][3] =
+	{
+		{ "head", "torso", NULL },{ "torso", NULL, NULL },{ "l_arm", "torso", NULL },{ "r_arm", "torso", NULL },
+		{ "r_hand", "r_arm", "torso" },{ "l_leg", NULL, NULL },{ "r_leg", NULL, NULL },{ "l_hand", "l_arm", "torso" },
+	};
+	const int limb = limb_type - G2_MODELPART_HEAD;
+
+	if (limb < 0 || limb >= (int)ARRAY_LEN(chain))
+	{
+		return qfalse;
+	}
+	for (int i = 0; i < 3 && chain[limb][i]; i++)
+	{
+		for (int variant = -1; variant < 8; variant++) // (as BG_GetRootSurfNameWithVariant: the name, then with a to h)
+		{
+			const int off = trap->G2API_GetSurfaceRenderStatus(ent->ghoul2, 0,
+				variant < 0 ? chain[limb][i] : va("%s%c", chain[limb][i], 'a' + variant));
+
+			if (off != -1 && off & 0x00000100) // G2SURFACEFLAG_NODESCENDANTS
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
 // DH 2026-12-03 (as single player 9782711): a held body that is cut through the trunk - whoever holds it (Force Grip,
 // Force Grasp) holds the cut-off upper half from then on, as a part in the grip (w_force.c DoGripLimbMP), and the body
 // - pelvis and legs - is let go and falls limp. (The pelvis side of a cut is the body's entity and the grip holds the
@@ -7207,9 +7239,8 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		Com_sprintf(stub_cap_name, sizeof(stub_cap_name), "%s_cap_r_leg", stub_name);
 	}
 
-	// If the limb surface is already off, don't spawn another limb
-	if (limb_name[0] &&
-		trap->G2API_GetSurfaceRenderStatus(ent->ghoul2, 0, limb_name))
+	// If the limb is already gone, don't spawn another
+	if (G_LimbGone(ent, limb_type) || trap->G2API_GetSurfaceRenderStatus(ent->ghoul2, 0, limb_name) == -1)
 	{
 		return;
 	}

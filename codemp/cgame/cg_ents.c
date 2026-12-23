@@ -1345,9 +1345,14 @@ static void CG_General(centity_t* cent)
 						trap->G2API_RemoveGhoul2Model(&cent->ghoul2, k);
 					}
 				}
-				if (cent->ghoul2)
+				if (cent->ghoul2 && trap->G2API_GetSurfaceRenderStatus(cent->ghoul2, 0, limb_name) == 0x00000100)
 				{
+					// (as his skin has it: it may have the surface itself off and show a part under it)
 					trap->G2API_SetSurfaceOnOff(cent->ghoul2, limb_name, 0);
+					if (cl_ent->npcClient && cl_ent->npcClient->torsoSkin > 0)
+					{
+						trap->G2API_SetSkin(cent->ghoul2, 0, cl_ent->npcClient->torsoSkin, cl_ent->npcClient->torsoSkin);
+					}
 				}
 			}
 			else if (cl_ent && cl_ent->ghoul2)
