@@ -7626,7 +7626,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		else if (real_trace_result == REALTRACE_SABERBLOCKHIT || real_trace_result == REALTRACE_HIT)
 		{
 			// Fake saber hit used for bounding-box saber blocking
-			if (wp_saber_must_block(blocker, self, qfalse, tr.endpos, -1, -1))
+			// (the script's sparks come whenever the blades cross, as SP: "cinematic saber anims always intersect")
+			if (scene_wanted || wp_saber_must_block(blocker, self, qfalse, tr.endpos, -1, -1))
 			{
 				if ((d_blockinfo.integer || g_DebugSaberCombat.integer) &&
 					!(blocker->r.svFlags & SVF_BOT))
