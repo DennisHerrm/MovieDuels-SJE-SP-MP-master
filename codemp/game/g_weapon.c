@@ -426,6 +426,7 @@ SP's numbers are its code defaults (code/game/weapons.h, g_weaponLoad.cpp) with 
 #define SPW_FLECHETTE_DAMAGE		15
 #define SPW_FLECHETTE_NPC_CUT		0.75f	// an NPC's pellet: this much of it (wp_flechette.cpp)
 #define SPW_FLECHETTE_VEL			3500
+#define SPW_FLECHETTE_NPC_VEL		1750	// an NPC's (wp_flechette.cpp: half of it at any difficulty)
 #define SPW_FLECHETTE_SPREAD		3.0f
 #define SPW_FLECHETTE_ALT_DAMAGE	20		// and its splash; the radius is the same (128)
 #define SPW_ROCKET_DAMAGE			100
@@ -476,6 +477,30 @@ static int WP_MissionBlasterDamage(const gentity_t* ent, const int damage, const
 	default:
 		return WP_SPSkillDamage(easy, normal, hard);
 	}
+}
+
+// SP's blaster family again: the bolt of an NPC nobody steers flies slower than a player's, so there is a chance to evade
+// it (SP's *_NPC_VEL_CUT: 0.5 of it, on hard 0.7); a mandalorian's or a steered one's does not (2026-12-23)
+#define SPW_NPC_VEL_CUT				0.5f
+#define SPW_NPC_HARD_VEL_CUT		0.7f
+
+static qboolean WP_WristShooterIsMando(const gentity_t* ent);
+
+static int WP_MissionBoltSpeed(const gentity_t* ent, const int velocity, const int spOwn, const float cut, const float hardCut)
+{
+	if (WP_MissionPlayerShot(ent))
+	{
+		return spOwn;
+	}
+	if (!WP_MissionNPCShot(ent))
+	{
+		return velocity;
+	}
+	if (!ent->client || G_ControlledByPlayer(ent) || WP_WristShooterIsMando(ent))
+	{
+		return spOwn;
+	}
+	return (int)(spOwn * (g_npcspskill.integer < 2 ? cut : hardCut));
 }
 
 extern qboolean G_BoxInBounds(vec3_t point, vec3_t mins, vec3_t maxs, vec3_t boundsMins, vec3_t boundsMaxs);
@@ -559,7 +584,7 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 {
 	int damage = WP_SPA(ent, BRYAR_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	const int velocity = WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL);
+	const int velocity = WP_SPA(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
@@ -671,7 +696,7 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 {
 	int damage = WP_SPA(ent, SBD_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL), 10000, ent, alt_fire);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPA(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL), 10000, ent, alt_fire);
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_BRYAR_OLD;
@@ -732,7 +757,7 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 {
 	int damage = WP_SPA(ent, REY_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	const int velocity = WP_SPW(ent, REY_VEL, SPW_PISTOL_VEL);
+	const int velocity = WP_SPA(ent, REY_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
@@ -844,7 +869,7 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 {
 	int damage = WP_SPA(ent, CLONEPISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
-	const int velocity = WP_SPW(ent, CLONEPISTOL_VEL, SPW_PISTOL_VEL);
+	const int velocity = WP_SPA(ent, CLONEPISTOL_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
@@ -1065,7 +1090,7 @@ BLASTER
 void WP_FireBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = BLASTER_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, BLASTER_VELOCITY, BLASTER_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	const int damage = BLASTER_DAMAGE;
 
 	gentity_t* missile = CreateMissile(start, dir, velocity, 10000, ent, alt_fire);
@@ -1090,7 +1115,7 @@ void WP_FireBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, const qbool
 static void WP_FireBattleDroidMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = BATTLEDROID_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, BATTLEDROID_VELOCITY, BATTLEDROID_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = BATTLEDROID_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1117,7 +1142,7 @@ static void WP_FireBattleDroidMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 static void WP_FireFirstOrderMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = THEFIRSTORDER_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, THEFIRSTORDER_VELOCITY, THEFIRSTORDER_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = THEFIRSTORDER_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1143,7 +1168,7 @@ static void WP_FireFirstOrderMissile(gentity_t* ent, vec3_t start, vec3_t dir, q
 static void WP_FireCloneCarbineMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = CLONECARBINE_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, CLONECARBINE_VELOCITY, CLONECARBINE_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = CLONECARBINE_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1170,7 +1195,7 @@ static void WP_FireCloneCarbineMissile(gentity_t* ent, vec3_t start, vec3_t dir,
 static void WP_FireRebelBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = WP_SPW(ent, REBELBLASTER_VELOCITY, SPW_REBELBLASTER_VEL);
+	const int velocity = WP_MissionBoltSpeed(ent, REBELBLASTER_VELOCITY, SPW_REBELBLASTER_VEL, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = REBELBLASTER_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1197,7 +1222,7 @@ static void WP_FireRebelBlasterMissile(gentity_t* ent, vec3_t start, vec3_t dir,
 static void WP_FireCloneRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = CLONERIFLE_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, CLONERIFLE_VELOCITY, CLONERIFLE_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = CLONERIFLE_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1224,7 +1249,7 @@ static void WP_FireCloneRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, q
 static void WP_FireCloneCommandoMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = CLONECOMMANDO_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, CLONECOMMANDO_VELOCITY, CLONECOMMANDO_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = CLONECOMMANDO_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1251,7 +1276,8 @@ static void WP_FireCloneCommandoMissile(gentity_t* ent, vec3_t start, vec3_t dir
 static void WP_FireZ6RotaryCannonMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = Z6_ROTARY_CANNON_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, Z6_ROTARY_CANNON_VELOCITY, Z6_ROTARY_CANNON_VELOCITY,
+		Z6_ROTARY_CANNON_NPC_VEL_CUT, Z6_ROTARY_CANNON_NPC_HARD_VEL_CUT); // (SP: this one slower on hard)
 	int	damage = Z6_ROTARY_CANNON_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1277,7 +1303,7 @@ static void WP_FireZ6RotaryCannonMissile(gentity_t* ent, vec3_t start, vec3_t di
 static void WP_FireRebelRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	const int velocity = REBELRIFLE_VELOCITY;
+	const int velocity = WP_MissionBoltSpeed(ent, REBELRIFLE_VELOCITY, REBELRIFLE_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	int	damage = REBELRIFLE_DAMAGE;
 
 	if (ent->s.eType == ET_NPC)
@@ -1314,11 +1340,12 @@ static void WP_FireJangoPistolMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 	damage = WP_MissionBlasterDamage(ent, damage, alt_fire ? SPW_JANGO_ALT : SPW_JANGO_DAMAGE, JANGO_NPC_DAMAGE_EASY, JANGO_NPC_DAMAGE_NORMAL,
 		JANGO_NPC_DAMAGE_HARD);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, JANGO_VELOCITY, SPW_JANGO_VEL), 10000, ent, alt_fire);
+	const int velocity = WP_MissionBoltSpeed(ent, JANGO_VELOCITY, SPW_JANGO_VEL, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
+	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-10: it was made with every shot - with one pistol an empty
 	// missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, forward, WP_SPW(ent, JANGO_VELOCITY, SPW_JANGO_VEL), 10000, ent, alt_fire) : NULL;
+		? CreateMissile(muzzle2, forward, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_JANGO;
@@ -1360,6 +1387,7 @@ static void WP_FireBobaRifleMissile(gentity_t* ent, vec3_t start, vec3_t dir, qb
 	{
 		velocity = Q_irand(1500, 3000);
 	}
+	velocity = WP_MissionBoltSpeed(ent, velocity, velocity, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 
 	if (ent->s.eType == ET_NPC)
 	{ //animent
@@ -2476,7 +2504,7 @@ static void WP_BowcasterAltFire(gentity_t* ent)
 		? WP_SPSkillDamage(BOWCASTER_NPC_DAMAGE_EASY, BOWCASTER_NPC_DAMAGE_NORMAL, BOWCASTER_NPC_DAMAGE_HARD)
 		: WP_SPW(ent, BOWCASTER_DAMAGE, SPW_BOWCASTER_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL), 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPA(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL), 10000, ent, qfalse);
 
 	missile->classname = "bowcaster_proj";
 	missile->s.weapon = WP_BOWCASTER;
@@ -2568,7 +2596,7 @@ static void WP_BowcasterMainFire(gentity_t* ent)
 		vec3_t dir = { 0 };
 
 		// create a range of different velocities
-		const float vel = WP_SPW(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL) *
+		const float vel = WP_SPA(ent, BOWCASTER_VELOCITY, SPW_BOWCASTER_VEL) *
 			(Q_flrand(-1.0f, 1.0f) * BOWCASTER_VEL_RANGE + 1.0f);
 
 		vectoangles(forward, angs);
@@ -2670,7 +2698,7 @@ static void WP_RepeaterMainFire(gentity_t* ent, vec3_t dir)
 		? WP_SPSkillDamage(REPEATER_NPC_DAMAGE_EASY, REPEATER_NPC_DAMAGE_NORMAL, REPEATER_NPC_DAMAGE_HARD)
 		: WP_SPW(ent, REPEATER_DAMAGE, SPW_REPEATER_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, dir, WP_SPW(ent, REPEATER_VELOCITY, SPW_REPEATER_VEL), 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, dir, WP_SPA(ent, REPEATER_VELOCITY, SPW_REPEATER_VEL), 10000, ent, qfalse);
 
 	missile->classname = "repeater_proj";
 	missile->s.weapon = WP_REPEATER;
@@ -3213,7 +3241,7 @@ static void WP_DEMP2_MainFire(gentity_t* ent)
 		? WP_SPSkillDamage(DEMP2_NPC_DAMAGE_EASY, DEMP2_NPC_DAMAGE_NORMAL, DEMP2_NPC_DAMAGE_HARD)
 		: WP_SPW(ent, DEMP2_DAMAGE, SPW_DEMP2_DAMAGE);
 
-	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, DEMP2_VELOCITY, SPW_DEMP2_VEL), 10000, ent, qfalse);
+	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPA(ent, DEMP2_VELOCITY, SPW_DEMP2_VEL), 10000, ent, qfalse);
 
 	missile->classname = "demp2_proj";
 	missile->s.weapon = WP_DEMP2;
@@ -3595,7 +3623,8 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 
 		AngleVectors(angs, fwd, NULL, NULL);
 
-		gentity_t* missile = CreateMissile(muzzle, fwd, WP_SPW(ent, FLECHETTE_VEL, SPW_FLECHETTE_VEL), 10000, ent, qfalse);
+		gentity_t* missile = CreateMissile(muzzle, fwd,
+			npc_shot ? SPW_FLECHETTE_NPC_VEL : WP_SPW(ent, FLECHETTE_VEL, SPW_FLECHETTE_VEL), 10000, ent, qfalse);
 
 		missile->classname = "flech_proj";
 		missile->s.weapon = WP_FLECHETTE;
@@ -3749,7 +3778,8 @@ void wp_stasis_missile_blow(gentity_t* ent)
 static void WP_CreateFlechetteBouncyThing(vec3_t start, vec3_t fwd, gentity_t* self)
 //------------------------------------------------------------------------------
 {
-	gentity_t* missile = CreateMissile(start, fwd, 700 + Q_flrand(0.0f, 1.0f) * 700,
+	// (Missions: an NPC's as fast as in SP, 2026-12-23)
+	gentity_t* missile = CreateMissile(start, fwd, (WP_MissionNPCShot(self) ? 950 : 700) + Q_flrand(0.0f, 1.0f) * 700,
 		1500 + Q_flrand(0.0f, 1.0f) * 2000,
 		self, qtrue);
 
@@ -3846,7 +3876,11 @@ static void rocketThink(gentity_t* ent)
 //---------------------------------------------------------
 {
 	const vec3_t rup = { 0, 0, 1 };
-	float vel = ent->spawnflags & 1 ? ent->speed : ROCKET_VELOCITY;
+	// missions (2026-12-23): an NPC's homing rocket keeps the speed it was fired with and turns as SP's (it was a third
+	// faster and turned harder)
+	const qboolean as_sp = WP_MissionNPCShot(&g_entities[ent->r.ownerNum]);
+	const float hard_turn = as_sp ? 0.3f : 0.4f;
+	float vel = ent->spawnflags & 1 ? ent->speed : as_sp ? SPW_ROCKET_VEL : ROCKET_VELOCITY;
 
 	if (ent->genericValue1 && ent->genericValue1 < level.time)
 	{
@@ -3931,19 +3965,22 @@ static void rocketThink(gentity_t* ent)
 			if (dot2 > 0)
 			{
 				// Turn 45 degrees right.
-				VectorMA(ent->movedir, 0.4f * new_dir_mult, right, newdir);
+				VectorMA(ent->movedir, hard_turn * new_dir_mult, right, newdir);
 			}
 			else
 			{
 				// Turn 45 degrees left.
-				VectorMA(ent->movedir, -0.4f * new_dir_mult, right, newdir);
+				VectorMA(ent->movedir, -hard_turn * new_dir_mult, right, newdir);
 			}
 
 			// Yeah we've adjusted horizontally, but let's split the difference vertically, so we kinda try to move towards it.
 			newdir[2] = (targetdir[2] * new_dir_mult + ent->movedir[2] * old_dir_mult) * 0.5;
 
-			// let's also slow down a lot
-			vel *= 0.5f;
+			// let's also slow down a lot (SP does not)
+			if (!as_sp)
+			{
+				vel *= 0.5f;
+			}
 		}
 		else if (dot < 0.70f)
 		{
@@ -4009,7 +4046,7 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
 	const int damage = WP_SPW(ent, ROCKET_DAMAGE, SPW_ROCKET_DAMAGE);
-	int vel = WP_SPW(ent, ROCKET_VELOCITY, SPW_ROCKET_VEL);
+	int vel = WP_SPA(ent, ROCKET_VELOCITY, SPW_ROCKET_VEL);
 
 	if (alt_fire)
 	{
@@ -6071,7 +6108,7 @@ static void WP_FireConcussion(gentity_t* ent)
 	const int damage = WP_MissionNPCShot(ent) // (Missions: SP's NPC damage, wp_concussion.cpp)
 		? WP_SPSkillDamage(CONC_NPC_DAMAGE_EASY, CONC_NPC_DAMAGE_NORMAL, CONC_NPC_DAMAGE_HARD)
 		: CONC_DAMAGE;
-	const float vel = WP_SPW(ent, CONC_VELOCITY, SPW_CONC_VEL);
+	const float vel = WP_SPA(ent, CONC_VELOCITY, SPW_CONC_VEL);
 
 	VectorCopy(muzzle, start);
 	WP_TraceSetStart(ent, start, vec3_origin, vec3_origin);
@@ -8154,7 +8191,8 @@ static void WP_FireDroideka(gentity_t* ent, const qboolean alt_fire)
 	VectorCopy(droideka_left_arm[ent->s.number] ? muzzle2 : muzzle, start);
 	WP_TraceSetStart(ent, start, vec3_origin, vec3_origin);
 
-	gentity_t* missile = CreateMissile(start, dir, BLASTER_VELOCITY, 10000, ent, alt_fire);
+	const int velocity = WP_MissionBoltSpeed(ent, BLASTER_VELOCITY, BLASTER_VELOCITY, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
+	gentity_t* missile = CreateMissile(start, dir, velocity, 10000, ent, alt_fire);
 
 	missile->classname = "blaster_proj";
 	missile->s.weapon = WP_DROIDEKA;
