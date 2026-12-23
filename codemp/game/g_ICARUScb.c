@@ -3984,6 +3984,7 @@ typedef struct
 {
 	int anim[2]; // the held legs [0] / torso [1] anim + 1, 0 = none
 	int bState; // the behaviour state when it was held
+	int forcedTorso; // SP's forced torso anim (SET_ANIM_UPPER / BOTH_FORCED) holds until this level.time
 	int freeTime; // (the entity slot's freetime: reset when the slot is reused)
 	qboolean told; // (developer print done)
 } scriptHeldAnim_t;
@@ -3999,6 +4000,25 @@ static scriptHeldAnim_t* G_ScriptHeldAnim(const gentity_t* ent)
 		h->freeTime = ent->freetime;
 	}
 	return h;
+}
+
+// (2026-12-23) a script's forced torso anim is on: as in SP (PmoveSingle, forceUpperAnimTimer) nothing plays over it, a
+// force power's arm pose neither (bg_pmove.c, PM_Weapon)
+qboolean G_ScriptForcesTorsoAnim(const int entNum)
+{
+	const gentity_t* ent = &g_entities[entNum];
+
+	return ent->client && ent->NPC && G_ScriptHeldAnim(ent)->forcedTorso > level.time ? qtrue : qfalse;
+}
+
+static void G_ScriptForceTorsoAnim(const int entID, const int holdTime)
+{
+	const gentity_t* ent = &g_entities[entID];
+
+	if (ent->client && ent->NPC)
+	{
+		G_ScriptHeldAnim(ent)->forcedTorso = holdTime == -1 ? INT_MAX : level.time + holdTime;
+	}
 }
 
 // a script sets an anim / a hold time on an NPC: part 0 legs, 1 torso
@@ -11766,10 +11786,12 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		break;
 	case SET_ANIM_HOLDTIME_UPPER_FORCED:
 		Q3_SetAnimHoldTime(entID, atoi(data), qfalse);
+		G_ScriptForceTorsoAnim(entID, atoi(data));
 		break;
 	case SET_ANIM_HOLDTIME_BOTH_FORCED:
 		Q3_SetAnimHoldTime(entID, atoi(data), qfalse);
 		Q3_SetAnimHoldTime(entID, atoi(data), qtrue);
+		G_ScriptForceTorsoAnim(entID, atoi(data));
 		break;
 	case SET_ANIM_SPEED_LOWER_FORCED:
 	case SET_ANIM_SPEED_UPPER_FORCED:

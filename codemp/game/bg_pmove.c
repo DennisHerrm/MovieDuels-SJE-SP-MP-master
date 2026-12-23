@@ -92,6 +92,9 @@ extern qboolean PM_InRoll(const playerState_t* ps);
 extern qboolean PM_InAirKickingAnim(int anim);
 extern qboolean PM_InCartwheel(int anim);
 extern qboolean PM_InButterfly(int anim);
+#ifdef _GAME
+extern qboolean G_ScriptForcesTorsoAnim(int entNum); // g_ICARUScb.c
+#endif
 extern vmCvar_t bg_fighterAltControl;
 extern vmCvar_t g_candojumpdash;
 extern vmCvar_t g_candodoublejump;
@@ -21293,7 +21296,16 @@ static void PM_Weapon(void)
 			break;
 		}
 
-		if (!seperateOnTorso)
+		// (2026-12-23) a script's forced torso anim stays over a force power's arm pose, as in SP: the emperor of
+		// md_ithote_sith raises his hands for the lightning as his script says
+		qboolean scriptPose = qfalse;
+#ifdef _GAME
+		scriptPose = (pm->ps->forceHandExtend == HANDEXTEND_FORCE_HOLD || pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH
+				|| pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+			&& pm_entSelf && G_ScriptForcesTorsoAnim(pm_entSelf->s.number) ? qtrue : qfalse;
+#endif
+
+		if (!seperateOnTorso && !scriptPose)
 		{
 			//of seperateOnTorso, handle it after setting the legs
 			const int torsoAnimBefore = pm->ps->torsoAnim;
