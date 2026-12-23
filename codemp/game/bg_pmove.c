@@ -15129,7 +15129,8 @@ static int BG_FrameCvarInt(const char* name, int* cacheTime, int* cacheValue, co
 static qboolean PM_FootIKStands(void)
 {
 	static int cacheTime = -1, cacheValue = 1;
-	if (BG_FrameCvarInt("bg_footIK", &cacheTime, &cacheValue, 1) <= 0)
+	// (2026-12-23) none in a cutscene (CG_FootIKMode), there he has the slope pose, as SP
+	if (in_camera || BG_FrameCvarInt("bg_footIK", &cacheTime, &cacheValue, 1) <= 0)
 	{
 		return qfalse;
 	}

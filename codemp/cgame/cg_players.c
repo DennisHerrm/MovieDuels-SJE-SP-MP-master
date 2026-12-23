@@ -25460,9 +25460,9 @@ static int CG_FootIKMode(const centity_t* cent, const cgFootIKFig_t* fig, const 
 	{
 		return 0;
 	}
-	if (es->eFlags & EF_DEAD || cent->isRagging || es->eFlags & EF_NODRAW)
+	if (in_camera || es->eFlags & EF_DEAD || cent->isRagging || es->eFlags & EF_NODRAW)
 	{
-		return 0; // the dead lie
+		return 0; // cutscenes pose their figures on purpose (as SP); the dead lie
 	}
 	if (fig->own && !cg.renderingThirdPerson)
 	{
