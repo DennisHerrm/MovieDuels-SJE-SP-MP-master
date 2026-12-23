@@ -14023,8 +14023,11 @@ static void G_MissionRespawnThink(void)
 	VectorCopy(lead->client->ps.origin, spot->s.origin);
 	VectorSet(spot->s.angles, 0.0f, lead->client->ps.viewangles[YAW], 0.0f);
 	G_MissionStateSpotMoved(spot->s.origin, spot->s.angles[YAW]); // (a checkpoint still waiting: there as well)
-	Com_Printf("Missions: who comes back starts from %.0f %.0f %.0f now\n", spot->s.origin[0], spot->s.origin[1],
-		spot->s.origin[2]);
+	if (developer.integer)
+	{
+		Com_Printf("Missions: who comes back starts from %.0f %.0f %.0f now\n", spot->s.origin[0], spot->s.origin[1],
+			spot->s.origin[2]);
+	}
 }
 
 /*

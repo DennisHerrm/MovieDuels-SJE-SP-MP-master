@@ -8286,6 +8286,8 @@ static qboolean PM_WallGoesOnUp(const vec3_t dir, const int contents)
 	return !tr.allsolid && !tr.startsolid && tr.fraction < 1.0f ? qtrue : qfalse;
 }
 
+#define ZERO_G_PUSH	(JUMP_VELOCITY * 0.5f) // the push off a surface without gravity (as SP)
+
 static qboolean pm_check_jump(void)
 {
 	qboolean allowFlips = qtrue;
@@ -8832,9 +8834,12 @@ static qboolean pm_check_jump(void)
 
 	if (pm->ps->gravity <= 0)
 	{
-		//in low grav, you push in the dir you're facing as long as there is something behind you to shove off of
+		// no gravity (JKO's doom_shields), as in SP: a jump pushes him the way he looks, as long as there is something
+		// behind him to shove off of. (2026-12-23) At SP's strength (it was four times that), once per press, and off the
+		// floor it always lifts him, also when he looks level or down: he could not leave the floor otherwise
 		vec3_t forward = { 0 }, back = { 0 };
 		trace_t trace = { 0 };
+		const qboolean onFloor = pm->ps->groundEntityNum != ENTITYNUM_NONE ? qtrue : qfalse;
 
 		// only who jumps, and only off something, as in SP (2026-12-22: this pushed everybody without gravity who was in
 		// the air, all the time - the scene actors a script lets hang there with SET_GRAVITY 0 shot out of the map)
@@ -8845,24 +8850,29 @@ static qboolean pm_check_jump(void)
 
 		AngleVectors(pm->ps->viewangles, forward, NULL, NULL);
 		VectorMA(pm->ps->origin, -8, forward, back);
-		pm->trace(&trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum, pm->tracemask);
+		pm->trace(&trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum,
+			pm->tracemask & ~(CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP));
 
-		if (trace.fraction < 1.0f)
+		if (trace.fraction >= 1.0f && !onFloor)
 		{
-			if (pm->ps->weapon == WP_SABER)
-			{
-				VectorMA(pm->ps->velocity, JUMP_VELOCITY * 2, forward, pm->ps->velocity);
-				PM_SetAnim(SETANIM_LEGS, BOTH_FORCEJUMP2,
-					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
-			}
-			else
-			{
-				VectorMA(pm->ps->velocity, JUMP_VELOCITY * 2, forward, pm->ps->velocity);
-				PM_SetAnim(SETANIM_LEGS, BOTH_FORCEJUMP1,
-					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
-			}
-		} //else no surf close enough to push off of
+			return qfalse; // no surface close enough to push off of (the jump key drifts him up, PM_ZeroGravityMove)
+		}
+		VectorMA(pm->ps->velocity, ZERO_G_PUSH, forward, pm->ps->velocity);
+		if (onFloor && pm->ps->velocity[2] < ZERO_G_PUSH)
+		{
+			pm->ps->velocity[2] = ZERO_G_PUSH;
+		}
+		PM_SetAnim(SETANIM_LEGS, pm->ps->weapon == WP_SABER ? BOTH_FORCEJUMP2 : BOTH_FORCEJUMP1,
+			SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 		pm->cmd.upmove = 0;
+		pml.groundPlane = qfalse;
+		pml.walking = qfalse;
+		pm->ps->pm_flags |= PMF_JUMPING | PMF_JUMP_HELD;
+		pm->ps->groundEntityNum = ENTITYNUM_NONE;
+		PM_SetForceJumpZStart(pm->ps->origin[2]);
+		PM_SPJumpZStart(pm->ps->origin[2]);
+		PM_AddEvent(EV_JUMP);
+		return qtrue;
 	}
 	else if (pm->cmd.upmove > 0 && pm->waterlevel < 2 &&
 		pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0 &&
@@ -10619,6 +10629,58 @@ static void PM_FlyMove(void)
 	PM_Accelerate(wishdir, wishspeed, pm_flyaccelerate);
 
 	PM_StepSlideMove(qfalse);
+}
+
+// (2026-12-23) a player on a map without gravity (JKO's doom_shields once the reactor is hit: target_gravity_change). Not
+// the charge of Force Repulse, which hovers without gravity too (PM_RepulseHover), nor the jetpack (PM_JETPACK)
+static qboolean PM_InZeroGravity(void)
+{
+	return pm->ps->gravity <= 0 && pm->ps->clientNum < MAX_CLIENTS && pm->ps->pm_type == PM_NORMAL
+		&& !(pm->ps->fd.forcePowersActive & 1 << FP_REPULSE) ? qtrue : qfalse;
+}
+
+// ... in the air there, SP's PM_FlyMove (low_grav_move): he floats on the way he goes, the move keys push him slowly along
+// his full view (looking up + forward climbs), jump / crouch up and down, and a jump shoves him off what is behind him.
+// MP had only the falling player's move: no way up or down but the push
+static void PM_ZeroGravityMove(void)
+{
+	vec3_t wishvel = { 0 }, wishdir = { 0 };
+	int max = 0;
+
+	pm_check_jump();
+	pm->ps->velocity[2] -= pm->ps->gravity * pml.frametime;
+	PM_SetForceJumpZStart(pm->ps->origin[2]); // (so he does not take a lot of damage when the gravity comes back on)
+	PM_SPJumpZStart(pm->ps->origin[2]);
+	PM_SetMovementDir();
+
+	// SP PM_CmdScale (counts upmove, unlike MP's)
+	max = abs(pm->cmd.forwardmove);
+	if (abs(pm->cmd.rightmove) > max)
+	{
+		max = abs(pm->cmd.rightmove);
+	}
+	if (abs(pm->cmd.upmove) > max)
+	{
+		max = abs(pm->cmd.upmove);
+	}
+	if (max)
+	{
+		const float total = sqrt((float)(pm->cmd.forwardmove * pm->cmd.forwardmove
+			+ pm->cmd.rightmove * pm->cmd.rightmove + pm->cmd.upmove * pm->cmd.upmove));
+		const float scale = pm->ps->speed * max / (127.0f * total);
+
+		for (int i = 0; i < 3; i++)
+		{
+			wishvel[i] = scale * pml.forward[i] * pm->cmd.forwardmove + scale * pml.right[i] * pm->cmd.rightmove;
+		}
+		wishvel[2] += scale * pm->cmd.upmove;
+		VectorScale(wishvel, 0.5f, wishvel);
+	}
+	VectorCopy(wishvel, wishdir);
+	const float wishspeed = VectorNormalize(wishdir);
+
+	PM_Accelerate(wishdir, wishspeed, 1.0f);
+	PM_StepSlideMove(qtrue);
 }
 
 // human players fly the jetpack SP style; the botclass "hold jump to jet" block in PmoveSingle is only for bots and NPCs
@@ -13402,7 +13464,8 @@ static void PM_GroundTraceMissed(void)
 					//Have to do this now because timeOfDeath is used by NPC_RemoveBody to debounce removal checks
 					&& !(self->client->ps.fd.forcePowersActive & 1 << FP_LEVITATION))
 				{
-					if (!FlyingCreature(self) && g_gravity.value > 0)
+					if (!FlyingCreature(self) && g_gravity.value > 0
+						&& pm->ps->gravity > 0) // (2026-12-23) nor on a mission map without gravity: he only floats
 					{
 						if (!(self->flags & FL_UNDYING) && !(self->flags & FL_GODMODE))
 						{
@@ -18253,6 +18316,22 @@ static void PM_Footsteps(void)
 			else
 			{//not on a ladder
 				PM_SwimFloatAnim();
+			}
+		}
+		else if (PM_InZeroGravity())
+		{// floating without gravity, as SP
+			if (pm->ps->pm_flags & PMF_DUCKED)
+			{
+				PM_SetAnim(SETANIM_LEGS, BOTH_CROUCH1, SETANIM_FLAG_NORMAL);
+			}
+			else if (pm->cmd.forwardmove || pm->cmd.rightmove || pm->cmd.upmove)
+			{
+				// (not PM_SwimFloatAnim: that one puts the saber out and the gun away, for the water)
+				PM_SetAnim(SETANIM_LEGS, BOTH_SWIMFORWARD, SETANIM_FLAG_NORMAL);
+			}
+			else if (pm->ps->legsAnim != BOTH_SWIMFORWARD || !pm->ps->legsTimer)
+			{
+				PM_SetAnim(SETANIM_LEGS, BOTH_SWIM_IDLE1, SETANIM_FLAG_NORMAL);
 			}
 		}
 		else if (!PM_JetpackFall())
@@ -28338,6 +28417,11 @@ static void PmoveSingle(pmove_t* pmove)
 			{
 				// walking on ground
 				PM_WalkMove();
+			}
+			else if (PM_InZeroGravity())
+			{
+				// floating
+				PM_ZeroGravityMove();
 			}
 			else
 			{

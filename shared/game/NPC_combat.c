@@ -5496,8 +5496,9 @@ void WeaponThink(void)
 		return;
 	}
 
-	// Assassin droid shield prevents firing (SP)
-	if (NPCS.NPC->flags & FL_SHIELDED && NPCS.NPC->client->NPC_class == CLASS_ASSASSIN_DROID)
+	// Assassin droid shield prevents firing (SP), and so does being electrified (SP's PW_SHOCKED)
+	if (NPCS.NPC->client->NPC_class == CLASS_ASSASSIN_DROID
+		&& (NPCS.NPC->flags & FL_SHIELDED || NPCS.NPC->client->ps.electrifyTime > level.time))
 	{
 		return;
 	}

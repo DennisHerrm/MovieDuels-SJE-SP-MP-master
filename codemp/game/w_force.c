@@ -1091,6 +1091,10 @@ int ForcePowerUsableOn(const gentity_t* attacker, const gentity_t* other, const 
 	if (WP_NPCNoForce(other, forcePower))
 		return 0; // (2026-12-16) immune to the Force, as SP
 
+	if (other->client && other->client->NPC_class == CLASS_ASSASSIN_DROID
+		&& (forcePower == FP_GRIP || forcePower == FP_GRASP || forcePower == FP_DRAIN))
+		return 0; // (2026-12-23) as SP: he cannot be gripped, grasped or drained
+
 	if (other->client && (other->client->repulseChargeStart || other->client->ps.fd.forcePowersActive & (1 << FP_DARK_STASIS | 1 << FP_PROJECTION)))
 		return 0; // charging Force Repulse (2026-10-12), Dark Stasis (2026-10-27) or Force Projection (2026-11-09) active: no power works on him, DH
 
@@ -4507,6 +4511,10 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 					}
 				}
 
+				if (traceEnt->client->NPC_class == CLASS_ASSASSIN_DROID && traceEnt->flags & FL_SHIELDED)
+				{
+					dmg = 0; // (2026-12-23) as SP: his shield stops it
+				}
 				const qboolean saber_lightning_blocked = saber_block_lightning(self, traceEnt);
 				const qboolean hand_lightning_blocked = melee_block_lightning(self, traceEnt);
 
@@ -4623,7 +4631,7 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 						npc_class == CLASS_R5D2 || npc_class == CLASS_PROTOCOL || npc_class == CLASS_MARK1 ||
 						npc_class == CLASS_SBD || npc_class == CLASS_BATTLEDROID || npc_class == CLASS_DROIDEKA ||
 						npc_class == CLASS_MARK2 || npc_class == CLASS_INTERROGATOR || npc_class == CLASS_ATST ||
-						npc_class == CLASS_SENTRY))
+						npc_class == CLASS_SENTRY || npc_class == CLASS_ASSASSIN_DROID))
 					{
 						// special droid only behaviors
 						traceEnt->client->ps.electrifyTime = level.time + 4000;

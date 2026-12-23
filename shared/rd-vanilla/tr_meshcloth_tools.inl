@@ -42,16 +42,16 @@ struct mcTool_t {
 	int		still = 2;	// pictures until its velocity is known
 	int		num = 0;
 	std::vector<float> dist, rest;	// how far the body's shapes are from its middle line: last picture, in a calm stand
-	vec3_t	hips;
-	vec3_t	pose[2], x[2];		// the upper end, the muzzle end: animated, moved
-	vec3_t	mean[2];			// the animated place in the frame of his hips (from their middle), smoothed: a long gun's own
-	vec3_t	hold[2];			// how far they are held away from there: to the side, up, to the front
-	vec3_t	at, vel, sw, swV;	// where the muzzle end hung in the last picture, its velocity (smoothed), its swing and that one's velocity
+	vec3_t	hips = {};
+	vec3_t	pose[2] = {}, x[2] = {};		// the upper end, the muzzle end: animated, moved
+	vec3_t	mean[2] = {};			// the animated place in the frame of his hips (from their middle), smoothed: a long gun's own
+	vec3_t	hold[2] = {};			// how far they are held away from there: to the side, up, to the front
+	vec3_t	at = {}, vel = {}, sw = {}, swV = {};	// where the muzzle end hung in the last picture, its velocity (smoothed), its swing and that one's velocity
 };
 static std::map<std::tuple<const void*, const void*, int>, mcTool_t> g_tools;	// by wearer, gun, and which of them if he has two
 
 // the wearer's fitted body and whether a kama hangs on him, as his cloth was last prepared
-struct mcToolBody_t { const void* skeleton; const void* fit; bool worn; int time; std::vector<float> rows; };	// (rows: mcInstance_t::toolRows)
+struct mcToolBody_t { const void* skeleton = nullptr; const void* fit = nullptr; bool worn = false; int time = 0; std::vector<float> rows; };	// (rows: mcInstance_t::toolRows)
 static std::map<const void*, mcToolBody_t> g_toolBodies;
 
 void MC_ToolBody(const void* wearer, const void* skeleton, const void* fit, const mcRun_t* run, const int timeMs) {

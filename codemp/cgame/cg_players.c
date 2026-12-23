@@ -8002,7 +8002,8 @@ static void CG_PlayerPowerups(centity_t* cent)
 
 	// Galak Mech shield bubble
 	//------------------------------------------------------
-	if (powerups & 1 << PW_GALAK_SHIELD)
+	// (2026-12-23) not the assassin droid: he has his own shield surface, as in SP
+	if (powerups & 1 << PW_GALAK_SHIELD && cent->currentState.NPC_class != CLASS_ASSASSIN_DROID)
 	{
 		refEntity_t tent = { 0 };
 
@@ -28376,7 +28377,7 @@ SkipTrueView:
 		}
 	}
 
-	if (cent->currentState.powerups & 1 << PW_GALAK_SHIELD)
+	if (cent->currentState.powerups & 1 << PW_GALAK_SHIELD && cent->currentState.NPC_class != CLASS_ASSASSIN_DROID)
 	{
 		CG_DrawPlayerSphere(cent, cent->lerpOrigin, 1.4f, cgs.media.galakShader);
 	}

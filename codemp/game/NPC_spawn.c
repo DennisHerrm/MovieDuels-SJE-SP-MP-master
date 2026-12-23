@@ -744,9 +744,9 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 
 	//***I'm not sure whether I should leave this as a TEAM_ switch, I think NPC_class may be more appropriate - dmv
 	const int ownAltFire = ent->NPC->scriptFlags & SCF_ALT_FIRE; // (his class's, set above)
-	switch ((team_t)ent->client->playerTeam)
+	switch (ent->client->playerTeam)
 	{
-	case (team_t)NPCTEAM_PLAYER:
+	case NPCTEAM_PLAYER:
 	{
 		if (ent->client->NPC_class == CLASS_SEEKER)
 		{
@@ -827,7 +827,7 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 	}
 	break;
 
-	case (team_t)NPCTEAM_NEUTRAL:
+	case NPCTEAM_NEUTRAL:
 
 		if (Q_stricmp(ent->NPC_type, "gonk") == 0)
 		{
@@ -851,7 +851,7 @@ static void NPC_SetMiscDefaultData(gentity_t* ent)
 		}
 		break;
 
-	case (team_t)NPCTEAM_ENEMY:
+	case NPCTEAM_ENEMY:
 	{
 		ent->NPC->defaultBehavior = BS_DEFAULT;
 

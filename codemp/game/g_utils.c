@@ -2180,7 +2180,7 @@ static qboolean G_IsLivingGonk(const gentity_t* ent)
 	return ent->s.eType == ET_NPC ? ent->client->NPC_class == CLASS_GONK : ent->s.botclass == BCLASS_GONK;
 }
 
-static void G_GonkGiveBacta(gentity_t* gonk, const gentity_t* user)
+static void G_GonkGiveBacta(gentity_t* gonk, gentity_t* user)
 {
 	if (gonkBactaTime[gonk->s.number] > level.time + 3600000)
 	{
@@ -2213,6 +2213,8 @@ static void G_GonkGiveBacta(gentity_t* gonk, const gentity_t* user)
 	VectorScale(dir, 80.0f, vel);
 	vel[2] = 120.0f;
 	LaunchItem(item, org, vel);
+	// (2026-12-23, as SP) he reaches out for it, as for a button
+	G_SetAnim(user, NULL, SETANIM_TORSO, BOTH_BUTTON_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 	G_Sound(gonk, CHAN_VOICE, G_SoundIndex("sound/chars/gonk/misc/gonktalk1"));
 	gonkBactaTime[gonk->s.number] = level.time + (int)((g_gonkBactaCooldown.value > 0.0f ? g_gonkBactaCooldown.value : 0.0f) * 1000.0f);
 }

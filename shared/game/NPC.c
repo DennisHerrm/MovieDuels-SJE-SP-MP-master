@@ -3687,10 +3687,11 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 			default:
 				break;
 			}
-			/*if (NPCS.NPC->client->NPC_class == CLASS_ASSASSIN_DROID)
+			// (2026-12-23) as SP: this was commented out, the assassin droid never raised his shield in MP
+			if (NPCS.NPC->client->NPC_class == CLASS_ASSASSIN_DROID)
 			{
-				BubbleShield_Update();
-			}*/
+				bubble_shield_update();
+			}
 
 			if (Droideka_IsNPC(NPCS.NPC))
 			{

@@ -1255,6 +1255,8 @@ them used.
 
 // the map's state at a checkpoint (g_missionstate.c)
 extern qboolean G_MissionStateDefer(const vec3_t spot, float yaw);
+extern void G_MissionStateWait(int msec);
+extern void G_Shop_Revived(gentity_t* reviver); // g_pazaak.c
 extern void G_MissionStateCancel(void);
 extern void G_MissionStateRestore(const char* campaign, int id);
 
@@ -1359,7 +1361,10 @@ static void G_MissionWriteSave(const char* map, const qboolean hasSpot, const ve
 	}
 	trap->FS_Write(buf, strlen(buf), f);
 	trap->FS_Close(f);
-	Com_Printf("Missions: checkpoint saved (missions/%s.sav, %s)\n", G_MissionCampaign(map), map);
+	if (developer.integer)
+	{
+		Com_Printf("Missions: checkpoint saved (missions/%s.sav, %s)\n", G_MissionCampaign(map), map);
+	}
 }
 
 // a checkpoint was reached (Use_Autosave): saved, so a restart / continue starts here
@@ -1373,6 +1378,15 @@ void G_MissionCheckpointReached(const gentity_t* autosave, const vec3_t spot, co
 	}
 	if (G_MissionStateDefer(spot, yaw))
 	{
+		trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
+		if (autosave && autosave->targetname && !Q_stricmp(autosave->targetname, "damage_level")
+			&& !Q_stricmp(mapname, "doom_shields"))
+		{
+			// (2026-12-23) Galak's death starts this checkpoint and the script that 6.3 s later takes the gravity away and
+			// opens the way out (doom_shields/damage_level). A running script is not in the state: a restart from in
+			// between left the players behind the shut door for good. So it is taken once the script is through
+			G_MissionStateWait(8000);
+		}
 		return; // (a little later, with the map's state: G_MissionCheckpointWrite)
 	}
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
@@ -1462,7 +1476,7 @@ qboolean G_MissionCheckpointLevelStart(void)
 			}
 		}
 	}
-	if (done)
+	if (done && developer.integer)
 	{
 		Com_Printf("Missions: %i checkpoint%s reached before stay%s done\n", done, done == 1 ? "" : "s",
 			done == 1 ? "s" : "");
@@ -3732,6 +3746,15 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		if (health < 1)
 		{
 			health = 1;
+		}
+		for (int i = 0; i < MAX_CLIENTS; i++)
+		{
+			// (2026-12-23, Jace) credits for the shop, for everyone who was at it
+			if (i == ent->s.number || td->reviverTime[i] && level.time >= td->reviverTime[i]
+				&& level.time - td->reviverTime[i] <= MISSION_REVIVER_ACTIVE)
+			{
+				G_Shop_Revived(&g_entities[i]);
+			}
 		}
 		G_MissionClearDown(target);
 		td->revives = revives; // (kept through the clear: it is this life's count)

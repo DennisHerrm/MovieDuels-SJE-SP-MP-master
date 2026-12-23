@@ -2295,6 +2295,8 @@ void TryUse(gentity_t* ent)
 
 	if (target != ent && G_GonkCanGiveBacta(target))
 	{
+		// (2026-12-23) he reaches out for it, as for a button or a pickup
+		NPC_SetAnim(ent, SETANIM_TORSO, BOTH_BUTTON_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		G_GonkGiveBacta(target, ent);
 		return;
 	}

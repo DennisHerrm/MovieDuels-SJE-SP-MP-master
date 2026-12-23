@@ -1326,6 +1326,8 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 	// Shielded targets (non‑heavy, non‑explosive types)
 	//
 	if ((other->flags & FL_SHIELDED) &&
+		// (2026-12-23) as SP: a DEMP2 shot never bounces, it takes the assassin droid's shield down
+		!(ent->s.weapon == WP_DEMP2 && other->client && other->client->NPC_class == CLASS_ASSASSIN_DROID) &&
 		ent->s.weapon != WP_ROCKET_LAUNCHER &&
 		ent->s.weapon != WP_THERMAL &&
 		ent->s.weapon != WP_TRIP_MINE &&

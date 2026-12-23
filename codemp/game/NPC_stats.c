@@ -508,7 +508,7 @@ void NPC_PrecacheAnimationCFG(const char* npc_type)
 
 extern int NPC_WeaponsForTeam(const npcteam_t team, const int spawnflags, const char* NPC_type);
 
-static void NPC_PrecacheWeapons(team_t playerTeam, int spawnflags, char* NPCtype)
+static void NPC_PrecacheWeapons(npcteam_t playerTeam, int spawnflags, char* NPCtype)
 {
 	int weapons = NPC_WeaponsForTeam(playerTeam, spawnflags, NPCtype);
 

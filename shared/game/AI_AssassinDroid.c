@@ -160,7 +160,7 @@ static void BubbleShield_TurnOn(gentity_t* self)
 	if (!BubbleShield_IsOn(self))
 	{
 		self->flags |= FL_SHIELDED;
-		NPCS.NPC->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE;
+		self->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE; // (2026-12-23) his own: this was the NPC thinking at the time
 		NPC_SetSurfaceOnOff(self, "force_shield", TURN_ON);
 	}
 }
@@ -185,7 +185,7 @@ void BubbleShield_TurnOff(gentity_t* self)
 	if (BubbleShield_IsOn(self))
 	{
 		self->flags &= ~FL_SHIELDED;
-		NPCS.NPC->client->ps.powerups[PW_GALAK_SHIELD] = 0;
+		self->client->ps.powerups[PW_GALAK_SHIELD] = 0; // (2026-12-23) his own: this was the NPC thinking at the time
 		NPC_SetSurfaceOnOff(self, "force_shield", TURN_OFF);
 	}
 }
@@ -475,62 +475,55 @@ void bubble_shield_update(void)
 #else // MP keeps its own version of this function
 void bubble_shield_update(void)
 {
-	// Shields Go When You Die
-	//-------------------------
-	if (NPCS.NPC->health <= 0)
+	// (2026-12-23) the cycle of MD9's SP (above): up 3-5 seconds with 100 armor when he sees his enemy, then 2 seconds down
+	gentity_t* self = NPCS.NPC;
+
+	// Turn shield off if NPC is dead
+	if (self->health <= 0)
 	{
-		BubbleShield_TurnOff(NPCS.NPC);
+		BubbleShield_TurnOff(self);
 		return;
 	}
 
-	// Recharge Shields
-	//------------------
-	NPCS.NPC->client->ps.stats[STAT_ARMOR] += 1;
-	if (NPCS.NPC->client->ps.stats[STAT_ARMOR] > 250)
+	// Turn shield off if NPC is stunned (SP's PW_STUNNED: here the DEMP2's stun)
+	if (!TIMER_Done(self, "DEMP2_StunTime"))
 	{
-		NPCS.NPC->client->ps.stats[STAT_ARMOR] = 250;
+		BubbleShield_TurnOff(self);
+		return;
 	}
 
-	// If We Have Enough Armor And Are Not Shooting Right Now, Kick The Shield On
-	//----------------------------------------------------------------------------
-	if (NPCS.NPC->client->ps.stats[STAT_ARMOR] > 100 && TIMER_Done(NPCS.NPC, "ShieldsDown"))
+	// Turn shield off if ShieldsUp timer is done, or if shield health is 0
+	if (BubbleShield_IsOn(self) && (TIMER_Done(self, "ShieldsUp") || self->client->ps.stats[STAT_ARMOR] <= 0))
 	{
-		// Check On Timers To Raise And Lower Shields
-		//--------------------------------------------
-		if (level.time - NPCS.NPCInfo->enemyLastSeenTime < 1000 && TIMER_Done(NPCS.NPC, "ShieldsUp"))
-		{
-			TIMER_Set(NPCS.NPC, "ShieldsDown", 2000); // Drop Shields
-			TIMER_Set(NPCS.NPC, "ShieldsUp", Q_irand(4000, 5000)); // Then Bring Them Back Up For At Least 3 sec
-		}
-
-		BubbleShield_TurnOn(NPCS.NPC);
-		if (BubbleShield_IsOn(NPCS.NPC))
-		{
-			// Update Our Shader Value
-			//-------------------------
-			NPCS.NPC->s.customRGBA[0] =
-				NPCS.NPC->s.customRGBA[1] =
-				NPCS.NPC->s.customRGBA[2] =
-				NPCS.NPC->s.customRGBA[3] = NPCS.NPC->client->ps.stats[STAT_ARMOR] - 100;
-
-			// If Touched By An Enemy, ALWAYS Shove Them
-			//-------------------------------------------
-			if (NPCS.NPC->enemy && NPCS.NPCInfo->touchedByPlayer == NPCS.NPC->enemy)
-			{
-				vec3_t dir = { 0 };
-				VectorSubtract(NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin, dir);
-				VectorNormalize(dir);
-				BubbleShield_PushEnt(NPCS.NPC->enemy, dir);
-			}
-
-			// Push Anybody Else Near
-			//------------------------
-			BubbleShield_PushRadiusEnts();
-		}
+		BubbleShield_TurnOff(self);
+		TIMER_Set(self, "ShieldsDown", 2000); // 2 second cooldown
+		return;
 	}
-	else
+
+	// Turn shield on at full health once ShieldsDown timer is done
+	if (!BubbleShield_IsOn(self) && TIMER_Done(self, "ShieldsDown") && level.time - NPCS.NPCInfo->enemyLastSeenTime < 1000)
 	{
-		BubbleShield_TurnOff(NPCS.NPC);
+		self->client->ps.stats[STAT_ARMOR] = 100;
+		BubbleShield_TurnOn(self);
+		TIMER_Set(self, "ShieldsUp", Q_irand(3000, 5000)); // Shield stays up for 3-5 seconds
+
+		// Update shader value
+		self->s.customRGBA[0] =
+			self->s.customRGBA[1] =
+			self->s.customRGBA[2] =
+			self->s.customRGBA[3] = self->client->ps.stats[STAT_ARMOR];
+
+		// If Touched By An Enemy, ALWAYS Shove Them
+		if (self->enemy && NPCS.NPCInfo->touchedByPlayer == self->enemy)
+		{
+			vec3_t dir = { 0 };
+			VectorSubtract(self->enemy->r.currentOrigin, self->r.currentOrigin, dir);
+			VectorNormalize(dir);
+			BubbleShield_PushEnt(self->enemy, dir);
+		}
+
+		// Push Anybody Else Near
+		BubbleShield_PushRadiusEnts();
 	}
 }
 #endif

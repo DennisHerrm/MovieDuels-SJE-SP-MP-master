@@ -529,7 +529,7 @@ qboolean NAVNEW_AvoidCollision(gentity_t* self, gentity_t* goal, navInfo_t* info
 		if (goal == info->blocker)
 			return qtrue;
 
-		if (setBlockedInfo)
+		if (setBlockedInfo && self->NPC)
 		{
 			if (self->NPC->consecutiveBlockedMoves > blockedMovesLimit)
 			{
@@ -565,7 +565,7 @@ qboolean NAVNEW_AvoidCollision(gentity_t* self, gentity_t* goal, navInfo_t* info
 
 		return qtrue;
 	}
-	if (setBlockedInfo)
+	if (setBlockedInfo && self->NPC)
 	{
 		self->NPC->consecutiveBlockedMoves = 0;
 	}

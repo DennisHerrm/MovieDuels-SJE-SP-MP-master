@@ -296,7 +296,7 @@ int AI_GetGroupSize2(gentity_t* ent, const int radius)
 	if (ent == NULL || ent->client == NULL)
 		return -1;
 
-	return AI_GetGroupSize(ent->SHR_currentOrigin, radius, ent->client->playerTeam, ent);
+	return AI_GetGroupSize(ent->SHR_currentOrigin, radius, (team_t)ent->client->playerTeam, ent);
 }
 
 static void AI_SetClosestBuddy(AIGroupInfo_t* group)
@@ -967,7 +967,7 @@ void AI_GetGroup(gentity_t* self)
 	memset(self->NPC->group, 0, sizeof(AIGroupInfo_t));
 
 	self->NPC->group->enemy = self->enemy;
-	self->NPC->group->team = self->client->playerTeam;
+	self->NPC->group->team = (team_t)self->client->playerTeam;
 	self->NPC->group->faction = self->client->friendlyfaction;
 	self->NPC->group->processed = qfalse;
 	self->NPC->group->commander = self;

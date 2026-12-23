@@ -852,7 +852,7 @@ static shopItem_t shopItems[SHOP_MAX_ITEMS + 1];
 static int shopNumItems = -1; // -1 = the file was not read yet
 static char shopFileBuf[SHOP_FILE_MAX + 1];
 
-static vmCvar_t g_shop, g_shopStartCredits, g_shopKillCredits, g_shopStreakTime, g_shopStreakMax, g_shopDeathLoss,
+static vmCvar_t g_shop, g_shopStartCredits, g_shopKillCredits, g_shopReviveCredits, g_shopStreakTime, g_shopStreakMax, g_shopDeathLoss,
 g_shopAmmoPrice, g_shopBactaPrice, g_npcTalk;
 static int shopTalkNPC[MAX_CLIENTS];    // entity number + 1 of the NPC of the open talk question
 static int shopIsOpen[MAX_CLIENTS];     // the shop menu is open (it closes when he is attacked)
@@ -896,6 +896,7 @@ static void G_Shop_Init(void)
 	trap->Cvar_Register(&g_shop, "g_shop", "1", CVAR_ARCHIVE);
 	trap->Cvar_Register(&g_shopStartCredits, "g_shopStartCredits", "1000", CVAR_ARCHIVE);
 	trap->Cvar_Register(&g_shopKillCredits, "g_shopKillCredits", "25", CVAR_ARCHIVE);
+	trap->Cvar_Register(&g_shopReviveCredits, "g_shopReviveCredits", "100", CVAR_ARCHIVE);
 	trap->Cvar_Register(&g_shopStreakTime, "g_shopStreakTime", "5000", CVAR_ARCHIVE);
 	trap->Cvar_Register(&g_shopStreakMax, "g_shopStreakMax", "5", CVAR_ARCHIVE);
 	trap->Cvar_Register(&g_shopDeathLoss, "g_shopDeathLoss", "10", CVAR_ARCHIVE);
@@ -1222,6 +1223,17 @@ void G_Shop_PlayerThink(gentity_t* ent)
 		shopOpenDamage[n] = ent->client->ps.damageEvent;
 	}
 	Shop_TalkHint(ent);
+}
+
+// g_target.c: he has revived a downed player, bot or mission NPC (2026-12-23, Jace: 100 credits, g_shopReviveCredits)
+void G_Shop_Revived(gentity_t* reviver)
+{
+	if (!Shop_Cvar(&g_shop) || !Shop_IsHuman(reviver) || Shop_Cvar(&g_shopReviveCredits) <= 0)
+	{
+		return;
+	}
+	Shop_AddCredits(reviver, g_shopReviveCredits.integer);
+	Pzk_Print(reviver->s.number, va("^3+%i credits^7 (revive)", g_shopReviveCredits.integer));
 }
 
 // g_combat.c player_die: credits for a player's kills, the loss when a player dies

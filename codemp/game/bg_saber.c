@@ -6537,7 +6537,7 @@ void PM_WeaponLightsaber(void)
 
 				if (en)
 				{
-					PM_SaberLockBreak(en, qfalse, 0);
+					PM_SaberLockBreak(en, LOCK_STALEMATE, 0);
 #ifdef _GAME
 					gentity_t* self = &g_entities[pm->ps->clientNum];
 					G_Sound(self, CHAN_BODY, G_SoundIndex("sound/weapons/saber/saberlockend.mp3"));

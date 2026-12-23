@@ -7480,7 +7480,7 @@ int MC_LoadConfig(const char* text) {
 // few round tubes. Fitted once per cloth group on the main thread, posed on any thread.
 // ---------------------------------------------------------------------------
 namespace {
-	struct mcFitShape_t { int bone; float a[3], b[3], r; bool part = false; };	// (part: a grip or a sight that stands off a held thing)
+	struct mcFitShape_t { int bone = 0; float a[3] = {}, b[3] = {}, r = 0.0f; bool part = false; };	// (part: a grip or a sight that stands off a held thing)
 	std::unordered_map<unsigned long long, std::vector<mcFitShape_t>> g_fits;	// per cloth group and set of switched-on surfaces (SJE r_meshClothShown)
 	const float MC_FIT_PCT = 0.95f;	// fitted shapes reach out to where this share of the mesh is inside them
 

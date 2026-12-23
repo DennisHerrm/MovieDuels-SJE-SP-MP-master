@@ -5431,17 +5431,20 @@ static int CheckArmor(const gentity_t* ent, const int damage, const int dflags, 
 	{
 		// The Assassin Always Completely Ignores These Damage Types
 		//-----------------------------------------------------------
-		if (mod == MOD_GAS || mod == MOD_BURNING || mod == MOD_LAVA || mod == MOD_SLIME || mod == MOD_WATER ||
+		// (2026-12-23) as MD9's SP: fire hurts him; the battle droid's, First Order and clone carbine guns are its MOD_BLASTER,
+		// FORCE_DARK its grip and drain
+		if (mod == MOD_GAS || mod == MOD_LAVA || mod == MOD_SLIME || mod == MOD_WATER ||
 			mod == MOD_SEEKER || mod == MOD_MELEE || mod == MOD_BOWCASTER || mod == MOD_BRYAR_PISTOL ||
 			mod == MOD_BRYAR_PISTOL_ALT || mod == MOD_BLASTER || mod == MOD_DISRUPTOR_SNIPER ||
-			mod == MOD_BOWCASTER || mod == MOD_REPEATER || mod == MOD_REPEATER_ALT)
+			mod == MOD_REPEATER || mod == MOD_REPEATER_ALT || mod == MOD_BATTLEDROID ||
+			mod == MOD_THEFIRSTORDER || mod == MOD_CLONECARBINE || mod == MOD_FORCE_DARK)
 		{
 			return damage;
 		}
 
 		// The Assassin Always Takes Half Of These Damage Types
 		//------------------------------------------------------
-		if (mod == MOD_GAS || mod == MOD_LAVA || mod == MOD_SLIME || mod == MOD_WATER || mod == MOD_BURNING)
+		if (mod == MOD_GAS || mod == MOD_LAVA || mod == MOD_SLIME || mod == MOD_WATER)
 		{
 			return damage / 2;
 		}
@@ -5468,7 +5471,7 @@ static int CheckArmor(const gentity_t* ent, const int damage, const int dflags, 
 
 		// The Demp Completely Destroys The Shield
 		//-----------------------------------------
-		if (mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT)
+		if (mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT || mod == MOD_FORCE_LIGHTNING) // (2026-12-23: Lightning Strike too, as SP; plain lightning stops at the shield, w_force.c)
 		{
 			client->ps.stats[STAT_ARMOR] = 0;
 			return 0;
