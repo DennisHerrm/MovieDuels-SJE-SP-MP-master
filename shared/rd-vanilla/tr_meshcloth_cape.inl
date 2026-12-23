@@ -62,6 +62,9 @@ struct mcCapeK_t {
 	float	robeBend = 25.0f;	// a robe ('free 3' with 'start'): softer than a kama, it falls in folds
 	float	robeAir = 0.25f;	// ... s: the air about it goes along with a start or stop of the game and comes to rest in this time
 	float	robeSigma = 4.0f;	// ... kg/m^2: the one sheet of the mesh stands for the robe, what is worn under it and the hems
+	float	robeLow = 0.6f;	// ... thrown up by a knee it is slowed from this far under level on (share of the way out)
+	float	robePull = 5.0f;	// ... and pulled down by so many times its weight more: no lift limit, a leg under it wins
+	float	robeCalm = 0.04f;	// ... s: its way up dies out in this time there
 	float	wornLay = 0.3f;		// ... and it is only pushed off the cloth below by this share at a time (the two moved each other)
 	float	vmax = 2500.0f;
 	float	grav = 1.0f;
@@ -99,22 +102,25 @@ struct mcCapeMesh_t {
 	std::vector<unsigned char>	round;		// ... per triangle: a part that goes round the body
 	float						width = 0.0f;		// the sheet's width in bind units
 	float						start = 0.0f;		// 'start A' of its lines (the lowest)
+	// 2026-12-23 a character with a cape from the shoulders and a robe ('free 3') has two of these: each has its own rules
+	std::shared_ptr<mcCapeMesh_t>	robe;			// the robe under this cape
+	std::vector<unsigned char>	maskAll;			// ... per particle: a point of either
+	std::vector<int>			ptsAll;				// ... the free points of both
 };
 
-static void CapeMeshBuild(const mcGroup_t* g) {
-	if (g->capeBuilt) return;
-	g->capeBuilt = true;
-	g->cape.reset();
+// which: 0 every line with 'free', 1 those hung from the shoulders, 2 those worn on the body
+static std::shared_ptr<mcCapeMesh_t> CapeMeshMake(const mcGroup_t* g, const int which) {
+	auto wanted = [which](const mcDef_t* d) { return d && d->sheetC && (which == 0 || d->wornC == (which == 2)); };
 	bool any = false;
-	for (const mcDef_t* d : g->defs) if (d && d->sheetC) any = true;
+	for (const mcDef_t* d : g->defs) if (wanted(d)) any = true;
 	const int np = g->numParticles;
-	if (!any || (int)g->partSurf.size() != np || (int)g->bindPos.size() < np * 3 || (int)g->rootS.size() != np) return;
+	if (!any || (int)g->partSurf.size() != np || (int)g->bindPos.size() < np * 3 || (int)g->rootS.size() != np) return nullptr;
 	auto m = std::make_shared<mcCapeMesh_t>();
 	const bool worn = (int)g->wrap.size() == np && (int)g->under.size() == np;
 	m->mask.assign((size_t)np, 0);
 	for (int p = 0; p < np; p++) {
 		const int si = g->partSurf[p];
-		if (si < 0 || si >= (int)g->defs.size() || !g->defs[si] || !g->defs[si]->sheetC) continue;
+		if (si < 0 || si >= (int)g->defs.size() || !wanted(g->defs[si])) continue;
 		if (g->defs[si]->start > 0.0f && (m->start <= 0.0f || g->defs[si]->start < m->start)) m->start = g->defs[si]->start;
 		if (g->defs[si]->wornC) m->worn = true;
 		else if (worn && (g->wrap[p] || g->under[p])) continue;
@@ -261,7 +267,7 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 		if (m->mask[p]) { if (!inner[p]) { m->pts.push_back(p); m->live[p] = 1; } }
 		else m->otherFree = true;
 	}
-	if (m->pts.empty()) return;
+	if (m->pts.empty()) return nullptr;
 	std::sort(m->pts.begin(), m->pts.end(), [&](int a, int b) { return g->rootDist[a] < g->rootDist[b]; });
 	auto isFree = [&](int p) { return m->live[p] != 0; };
 	for (size_t l = 0; l < g->linkA.size(); l++) {
@@ -340,7 +346,39 @@ static void CapeMeshBuild(const mcGroup_t* g) {
 	float lo = 1e9f, hi = -1e9f;
 	for (int p : m->pts) { lo = (std::min)(lo, g->bindPos[(size_t)p * 3 + 1]); hi = (std::max)(hi, g->bindPos[(size_t)p * 3 + 1]); }
 	m->width = hi - lo;
-	g->cape = m;
+	return m;
+}
+
+static void CapeMeshBuild(const mcGroup_t* g) {
+	if (g->capeBuilt) return;
+	g->capeBuilt = true;
+	bool hung = false, worn = false;
+	for (const mcDef_t* d : g->defs) if (d && d->sheetC) (d->wornC ? worn : hung) = true;
+	g->cape = CapeMeshMake(g, hung && worn ? 1 : 0);
+	if (!hung || !worn) return;
+	std::shared_ptr<mcCapeMesh_t> robe = CapeMeshMake(g, 2);
+	if (!robe || robe->pts.empty()) return;
+	if (!g->cape || g->cape->pts.empty()) { g->cape = robe; return; }
+	mcCapeMesh_t& m = *g->cape;
+	m.robe = robe;
+	// (the cape gives way to the robe, not the robe to it: pushing each other they jammed, the robe bunched up at the belt)
+	robe->layers.erase(std::remove_if(robe->layers.begin(), robe->layers.end(), [&](const mcLayerPair_t& lp) {
+		return m.mask[lp.p] || (m.mask[lp.a] && m.mask[lp.b] && m.mask[lp.c]); }), robe->layers.end());
+	m.maskAll = m.mask;
+	m.ptsAll = m.pts;
+	m.ptsAll.insert(m.ptsAll.end(), robe->pts.begin(), robe->pts.end());
+	m.otherFree = false;
+	for (int p = 0; p < g->numParticles; p++) {
+		if (robe->mask[p]) m.maskAll[p] = 1;
+		if (!m.maskAll[p] && g->freedom[p] > 0.0f) m.otherFree = true;
+	}
+}
+
+// what the solver keeps from step to step, once more for the robe under a cape
+static void CapeStateSwap(mcInstance_t* in) {
+	mcCapeState_t& s = in->robeState;
+	std::swap(in->capePhase, s.phase); std::swap(in->capeClock, s.clock); std::swap(in->capeBody, s.body);
+	in->capeSide.swap(s.side); in->toolOver.swap(s.toolOver); in->toolRows.swap(s.toolRows);
 }
 
 // is this group's cape simulated by the physical solver now?
@@ -986,6 +1024,15 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 					mcSub(x, fl.c, ro);
 					mcMA(ro, -mcDot(ro, fl.d), fl.d, ro);
 					if (mcNorm(ro) > 1e-3f) mcMA(v, CQ[p] * CK.pocket * POCK[p] * mcDot(n, ro) * h * keep, n, v);
+				}
+			}
+			if (m.start > 0.0f && m.anchor[p] >= 0) {
+				vec3_t d;
+				mcSub(x, &in->p[(size_t)m.anchor[p] * 3], d);
+				const float up = mcDot(d, in->up), over = up + CK.robeLow * sqrtf((std::max)(0.0f, mcDot(d, d) - up * up));
+				if (over > 0.0f) {
+					const float w = Clamp01(over / (6.0f * fig)), rise = mcDot(v, in->up) - mcDot(fl.body, in->up) - mcDot(in->robeCarry, in->up);
+					mcMA(v, -w * (gv * CK.robePull * h + (rise > 0.0f ? rise * (1.0f - expf(-h / CK.robeCalm)) : 0.0f)), in->up, v);
 				}
 			}
 			const float vl = mcLen(v);

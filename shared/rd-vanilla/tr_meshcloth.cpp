@@ -176,6 +176,7 @@ namespace {
 	const float MC_LIFT_CLOSE = 2.0f;	// SJE: when the air stops the opening closes by this much per second (no snap on landing)
 
 	struct mcCapeMesh_t;	// 2026-12-22 the physical cape (tr_meshcloth_cape.inl)
+	struct mcCapeState_t { float phase = 0.0f; double clock = 0.0; vec3_t body = {}; std::vector<float> side, toolOver, toolRows; };
 	struct mcGroup_t {
 		std::vector<const mdxmSurface_t*>	surfs;
 		std::vector<const mcDef_t*>		defs;
@@ -394,6 +395,7 @@ namespace {
 		std::vector<float>	freeP;					// ... per point: how free in this step (0 where the air presses it onto its wearer)
 		// 2026-12-22 the physical cape (r_meshClothFree 6): the wearer's size, the phase of the vortices he sheds, the eddies'
 		// clock, and which side of each body shape each triangle was on (4 floats: key, normal)
+		mcCapeState_t		robeState;	// 2026-12-23 the same of the robe under a cape (CapeStateSwap)
 		float				figScale = 1.0f, capePhase = 0.0f;
 		vec3_t				capeBody = {};		// ... his speed a moment ago (the air of his wake)
 		double				capeClock = 0.0;
@@ -4592,6 +4594,7 @@ namespace {
 		const mcCapeMesh_t* m = CapeOn(g, prm);
 		if (!m) { StepRules(g, in, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom); return; }
 		if (ncaps > MC_NEAR_CAPS) ncaps = MC_NEAR_CAPS;
+		const std::vector<int>& own = m->robe ? m->ptsAll : m->pts;
 		thread_local static std::vector<float> was;
 		if (m->otherFree) {
 			was.assign(in->p.begin(), in->p.end());
@@ -4600,19 +4603,24 @@ namespace {
 			std::vector<float> push;
 			push.swap(in->impulse);
 			if (push.size() == in->p.size()) in->impulse = push;
-			in->skipP = m->mask.data();
+			in->skipP = m->robe ? m->maskAll.data() : m->mask.data();
 			StepRules(g, in, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom);
 			in->skipP = nullptr;
 			push.swap(in->impulse);
-			for (int p : m->pts) {
+			for (int p : own) {
 				mcCopy(&in->capeHoldP[(size_t)p * 3], &in->p[(size_t)p * 3]);
 				mcCopy(&in->capeHoldV[(size_t)p * 3], &in->prev[(size_t)p * 3]);
 			}
 		}
 		else {
-			was.clear();
+			if (m->robe) was.assign(in->p.begin(), in->p.end()); else was.clear();
 			in->target.assign(tgtTo.begin(), tgtTo.end());
 			in->linkScale = in->figScale;
+		}
+		if (m->robe) {	// the robe first, then the cape over it
+			CapeStateSwap(in);
+			StepCape(g, in, *m->robe, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom, was);
+			CapeStateSwap(in);
 		}
 		StepCape(g, in, *m, tgtFrom, tgtTo, caps, ncaps, prm, capsFrom, was);
 		in->impulse.clear();
@@ -6905,7 +6913,7 @@ namespace {
 				}
 				const mcCapeMesh_t* capePhys = CapeOn(g, prm);
 				for (int p = 0; p < g->numParticles; p++) {
-					if (capePhys && capePhys->mask[p]) continue;	// 2026-12-22 the physical cape: his travel reaches it through its attached edge and the air
+					if (capePhys && (capePhys->robe ? capePhys->maskAll : capePhys->mask)[p]) continue;	// 2026-12-22 the physical cape: his travel reaches it through its attached edge and the air
 					vec3_t shift;
 					const float carry = 1.0f - Clamp01(g->inertia[p] >= 0.0f ? g->inertia[p] : prm->inertia);
 					mcScale(dO, carry, shift);
@@ -6967,7 +6975,7 @@ namespace {
 				in->capeHoldP.assign(in->p.begin(), in->p.end());
 				in->capeHoldV.assign(in->prev.begin(), in->prev.end());
 				SpinLimit(g, in, target, timeMs, MC_DEFAULT_SPIN, prm);
-				for (int p : cm->pts) {
+				for (int p : cm->robe ? cm->ptsAll : cm->pts) {
 					mcCopy(&in->capeHoldP[static_cast<size_t>(p) * 3], &in->p[static_cast<size_t>(p) * 3]);
 					mcCopy(&in->capeHoldV[static_cast<size_t>(p) * 3], &in->prev[static_cast<size_t>(p) * 3]);
 				}
@@ -7065,6 +7073,7 @@ namespace {
 			// 2026-12-23 'start': the jump clips pull the body down by up to 780 units/s before it lands while his travel says
 			// nothing of it: for some pictures a robe was drawn 12 to 25 units above its belt. It moves on with its attached edge.
 			const mcCapeMesh_t* robe = ok ? CapeOn(g, prm) : nullptr;
+			if (robe && robe->robe) robe = robe->robe.get();
 			vec3_t eNow = { 0.0f, 0.0f, 0.0f };
 			if (robe && robe->start > 0.0f) {
 				int n = 0;
