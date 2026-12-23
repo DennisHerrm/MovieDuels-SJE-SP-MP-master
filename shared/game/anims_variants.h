@@ -5698,3 +5698,8 @@ ANIM_VARIANT(BOTH_T1__R__L_LUKE)
 ANIM_VARIANT(BOTH_T5_BL_TR_OBI3)
 ANIM_VARIANT(BOTH_T7__L__R_MAUL)
 ANIM_VARIANT(BOTH_T7_TL_BR_MAUL)
+// (2026-12-23) transitions between two swings of a figure's own, the first three: Vader's medium style from the bottom left
+// on to bottom right and top left, Maul's staff from the bottom left on to bottom right
+ANIM_VARIANT(BOTH_T2_BL_BR_VADER)
+ANIM_VARIANT(BOTH_T2_BL_TL_VADER)
+ANIM_VARIANT(BOTH_T7_BL_BR_MAUL)
