@@ -1593,8 +1593,10 @@ void SP_waypoint_navgoal(gentity_t* ent)
 		assert(0);
 	}
 	// (as in SP a navgoal in solid stays out of the graph, SOLID_OK or not; the check above, without a clipmask, hits
-	// nothing)
+	// nothing. One that only stands a little in the floor is not in solid: kor1's "j6", one unit deep, was missing, and
+	// with it the jump down to it. 2026-12-23)
 	ent->clipmask = MASK_DEADSOLID;
+	ent->r.mins[2] += STEPSIZE;
 	if (!G_CheckInSolid(ent, qfalse))
 	{
 		NAV_StoreNavgoal(ent);
