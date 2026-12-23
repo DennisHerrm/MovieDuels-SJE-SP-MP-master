@@ -1932,6 +1932,12 @@ qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, int grip_level);
 void G_ForceCrushStart(gentity_t* droid);
 void G_ForceCrushEnd(gentity_t* droid);
 void G_ForceCrushForget(int num);
+gentity_t* G_ForceCrushGunAim(const gentity_t* self); // the guns: turrets, portable sentries
+qboolean G_ForceCrushGunSeen(const gentity_t* self, const gentity_t* gun);
+void G_ForceCrushGunStart(gentity_t* gun);
+qboolean G_ForceCrushingGun(const gentity_t* gun);
+qboolean G_ForceCrushGunThink(gentity_t* self, gentity_t* gun, int grip_level);
+void G_ForceCrushGunEnd(gentity_t* gun);
 // wampa / rancor players and bots grab, hold and eat like the SP AI (NPC_AI_Wampa.c)
 int G_MonsterPlayerClass(const gentity_t* ent);
 void G_MonsterPlayerThink(gentity_t* ent, usercmd_t* ucmd);

@@ -36798,6 +36798,29 @@ void ForceGrip(gentity_t* self)
 		self->client->ps.weaponTime = floor(self->client->ps.weaponTime * g_timescale->value);
 	}
 
+	// a gun he looks at is crushed where it hangs (2026-12-23, G_ForceCrushGunThink)
+	gentity_t* gun = self->client->ps.forcePowersForced & 1 << FP_GRIP ? nullptr : G_ForceCrushGunAim(self);
+	if (gun)
+	{
+		for (const forcePowers_t other : { FP_PROTECT, FP_PROJECTION, FP_ABSORB })
+		{
+			if (self->client->ps.forcePowersActive & 1 << other)
+			{
+				WP_ForcePowerStop(self, other);
+			}
+		}
+		WP_ForcePowerStart(self, FP_GRIP, 20);
+		self->client->ps.forceGripEntityNum = gun->s.number;
+		self->client->ps.forcePowerDebounce[FP_GRIP] = level.time + 1000;
+		if (self->client->ps.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2)
+		{
+			self->client->ps.forcePowerDuration[FP_GRIP] = level.time + 5000;
+		}
+		G_SoundOnEnt(self, CHAN_BODY, "sound/weapons/force/grip.wav");
+		G_ForceCrushGunStart(gun);
+		return;
+	}
+
 	AngleVectors(self->client->ps.viewangles, forward, nullptr, nullptr);
 	VectorNormalize(forward);
 	VectorMA(self->client->renderInfo.handLPoint, FORCE_GRIP_DIST, forward, end);
@@ -47360,7 +47383,11 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 				else
 				{
 					grip_ent->s.eFlags &= ~EF_FORCE_GRIPPED;
-					if (G_ThingGripEnd(grip_ent, self))
+					if (G_ForceCrushGunEnd(grip_ent))
+					{
+						// a gun (2026-12-23): it hangs where it hung, or it is gone
+					}
+					else if (G_ThingGripEnd(grip_ent, self))
 					{
 						// a thing (g_things.cpp, DH 2026-12-08): it flies on as it went and falls - or it is gone already
 						// (picked up, broken)
@@ -47994,6 +48021,31 @@ static void WP_ForceForceThrow(gentity_t* thrower)
 
 extern qboolean PM_ForceJumpingUp(const gentity_t* gent);
 
+// every frame the grip holds a gun (2026-12-23). qfalse: it is gone, out of his sight or behind him, or he strikes
+static qboolean WP_GripGun(gentity_t* self, gentity_t* gun)
+{
+	if (gun->health <= 0 || PM_SaberInAttack(self->client->ps.saberMove) || PM_SaberInStart(self->client->ps.saberMove)
+		|| !InFront(gun->currentOrigin, self->client->renderInfo.eyePoint, self->client->ps.viewangles, 0.3f)
+		|| !G_ForceCrushGunSeen(self, gun))
+	{
+		return qfalse;
+	}
+	if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_1)
+	{
+		NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		if (self->client->ps.torsoAnimTimer < 100)
+		{
+			self->client->ps.torsoAnimTimer = 100;
+		}
+	}
+	if (self->client->ps.forcePowerDebounce[FP_GRIP] < level.time)
+	{
+		self->client->ps.forcePowerDebounce[FP_GRIP] = level.time + 500;
+		WP_ForcePowerDrain(self, FP_GRIP, 3);
+	}
+	return G_ForceCrushGunThink(self, gun, self->client->ps.forcePowerLevel[FP_GRIP]);
+}
+
 static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, usercmd_t* cmd)
 {
 	float speed = 0.0f, new_speed = 0.0f;
@@ -48162,6 +48214,14 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//invalid or freed ent
 				WP_ForcePowerStop(self, FP_GRIP);
+				return;
+			}
+			if (G_ForceCrushingGun(grip_ent))
+			{
+				if (!WP_GripGun(self, grip_ent))
+				{
+					WP_ForcePowerStop(self, FP_GRIP);
+				}
 				return;
 			}
 			// a thing in the grip (g_things.cpp, DH 2026-12-08): what is neither somebody nor a cut-off body part

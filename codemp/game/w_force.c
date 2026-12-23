@@ -3309,6 +3309,18 @@ void ForceGrip(const gentity_t* self)
 	// (2026-12-22) a grip a script orders is choreography, as SP (scripted_grip): it takes his enemy when he is there and in
 	// sight, and the one gripped does not resist it
 	const qboolean scripted = self->client->forcePowersForced & 1 << FP_GRIP ? qtrue : qfalse;
+	gentity_t* gun = scripted ? NULL : G_ForceCrushGunAim(self);
+	if (gun)
+	{
+		// (2026-12-23) as SP, a gun he looks at is crushed where it hangs (G_ForceCrushGunThink)
+		self->client->ps.fd.forceGripentity_num = gun->s.number;
+		self->client->gripTargetSpawn = 0;
+		self->client->ps.fd.forceGripDamageDebounceTime = 0;
+		self->client->ps.forceHandExtend = HANDEXTEND_FORCE_HOLD;
+		self->client->ps.forceHandExtendTime = level.time + 5000;
+		G_ForceCrushGunStart(gun);
+		return;
+	}
 	if (scripted && self->enemy && self->enemy->inuse && self->enemy->client
 		&& Distance(tfrom, self->enemy->r.currentOrigin) < MAX_GRIP_DISTANCE
 		&& InFront(self->enemy->r.currentOrigin, self->client->ps.origin, self->client->ps.viewangles, 0.5f))
@@ -11003,6 +11015,10 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t forcePower)
 			self->client->ps.forceHandExtendTime = 0;
 		}
 
+		if (self->client->ps.fd.forceGripentity_num < ENTITYNUM_WORLD)
+		{
+			G_ForceCrushGunEnd(&g_entities[self->client->ps.fd.forceGripentity_num]); // (2026-12-23)
+		}
 		if (self->client->ps.fd.forceGripentity_num < ENTITYNUM_WORLD
 			&& !G_ThingGripEnd(&g_entities[self->client->ps.fd.forceGripentity_num], self)) // a held thing flies on (DH 2026-12-08)
 		{
@@ -11116,6 +11132,17 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 	self->client->invulnerableTimer = 0;
 
 	gentity_t* gripEnt = &g_entities[self->client->ps.fd.forceGripentity_num];
+
+	if (G_ForceCrushingGun(gripEnt))
+	{// (2026-12-23) a gun: until it is gone, out of his sight or behind him
+		if (!InFront(gripEnt->r.currentOrigin, self->client->ps.origin, self->client->ps.viewangles, 0.3f)
+			|| !G_ForceCrushGunSeen(self, gripEnt)
+			|| !G_ForceCrushGunThink(self, gripEnt, self->client->ps.fd.forcePowerLevel[FP_GRIP]))
+		{
+			WP_ForcePowerStop(self, forcePower);
+		}
+		return;
+	}
 
 	if (G_LimbIsPartMP(gripEnt))
 	{// a cut-off body part (DH 2026-12-03)

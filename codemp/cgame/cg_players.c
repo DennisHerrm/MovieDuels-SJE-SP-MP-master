@@ -19392,6 +19392,22 @@ its yaw. qtrue: this NPC is one of these.
 */
 static void CG_DroidWreckFx(centity_t* cent, const refEntity_t* ent);
 
+// Force Crush (2026-12-23): how many times something gave way on it, as the game sent it
+int CG_ForceCrushSnaps(const centity_t* cent)
+{
+	const entityState_t* const s = &cent->currentState;
+	const int bones[4] = { s->boneIndex1, s->boneIndex2, s->boneIndex3, s->boneIndex4 };
+	const float snaps[4] = { s->boneAngles1[0], s->boneAngles2[0], s->boneAngles3[0], s->boneAngles4[0] };
+	for (int i = 0; i < 4; i++)
+	{
+		if (bones[i] && !strcmp(CG_ConfigString(CS_G2BONES + bones[i]), FORCECRUSH_BONE))
+		{
+			return (int)snaps[i];
+		}
+	}
+	return 0;
+}
+
 static qboolean CG_NPCOnePieceModel(centity_t* cent)
 {
 	const char* modelName = CG_ConfigString(CS_MODELS + cent->currentState.modelIndex);
@@ -19431,18 +19447,7 @@ static qboolean CG_NPCOnePieceModel(centity_t* cent)
 	AnglesToAxis(angles, ent.axis);
 
 	// (2026-12-23) dented by the Force like the droids with a skeleton, and its wreck smokes like theirs
-	const entityState_t* const s = &cent->currentState;
-	const int bones[4] = { s->boneIndex1, s->boneIndex2, s->boneIndex3, s->boneIndex4 };
-	const float snaps[4] = { s->boneAngles1[0], s->boneAngles2[0], s->boneAngles3[0], s->boneAngles4[0] };
-	int crushed = 0;
-	for (int i = 0; i < 4; i++)
-	{
-		if (bones[i] && !strcmp(CG_ConfigString(CS_G2BONES + bones[i]), FORCECRUSH_BONE))
-		{
-			crushed = (int)snaps[i];
-		}
-	}
-	CG_ForceCrushPose(cent, crushed);
+	CG_ForceCrushPose(cent, CG_ForceCrushSnaps(cent));
 	CG_ForceCrushBox(cent, angles, &ent);
 	CG_DroidWreckFx(cent, &ent);
 

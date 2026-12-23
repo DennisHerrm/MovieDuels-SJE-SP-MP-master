@@ -589,6 +589,12 @@ qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, int grip_level);
 void G_ForceCrushStart(gentity_t* droid);
 void G_ForceCrushEnd(gentity_t* droid);
 void G_ForceCrushForget(int num);
+gentity_t* G_ForceCrushGunAim(const gentity_t* self); // the guns: turrets, portable sentries
+qboolean G_ForceCrushGunSeen(const gentity_t* self, const gentity_t* gun);
+void G_ForceCrushGunStart(gentity_t* gun);
+qboolean G_ForceCrushingGun(const gentity_t* gun);
+qboolean G_ForceCrushGunThink(gentity_t* self, gentity_t* gun, int grip_level);
+qboolean G_ForceCrushGunEnd(gentity_t* gun);
 void G_RemoveHolsterModels(gentity_t* ent);
 
 //

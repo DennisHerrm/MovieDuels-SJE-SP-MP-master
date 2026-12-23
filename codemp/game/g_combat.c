@@ -8190,6 +8190,7 @@ typedef struct
 	int snaps; // so many of its limbs gave way
 	int next; // when the next one does
 	int health; // what it had when it was taken
+	qboolean gun; // no droid, a turret or a portable sentry (G_ForceCrushGun)
 } forceCrush_t;
 static forceCrush_t s_forceCrush[MAX_GENTITIES];
 
@@ -8395,6 +8396,192 @@ qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, const int grip_lev
 	}
 	G_Damage(droid, self, self, out, spot, damage, DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_FORCE_DARK);
 	return droid->inuse && droid->health > 0 ? qtrue : qfalse;
+}
+
+// --- The guns (as SP): the grip wrenches a turret or a portable sentry around where it is until it blows up. ---
+extern qboolean G_ForceCrushTurret(const gentity_t* self, const gentity_t* gun); // g_turret_G2.c
+extern void G_ForceCrushTurretPose(gentity_t* gun, int snaps);
+extern qboolean G_ForceCrushSentry(const gentity_t* self, const gentity_t* gun); // g_items.c
+
+// players only
+static qboolean G_ForceCrushGun(const gentity_t* self, const gentity_t* gun)
+{
+	return gun->inuse && !gun->client && gun->die && gun->health > 0 && gun->takedamage && self->s.number < MAX_CLIENTS
+		&& (G_ForceCrushTurret(self, gun) || G_ForceCrushSentry(self, gun)) ? qtrue : qfalse;
+}
+
+static void ForceCrush_GunMiddle(const gentity_t* gun, vec3_t middle)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		middle[i] = gun->r.currentOrigin[i] + (gun->r.mins[i] + gun->r.maxs[i]) * 0.5f;
+	}
+}
+
+static void ForceCrush_Eye(const gentity_t* self, vec3_t eye)
+{
+	VectorCopy(self->client->ps.origin, eye);
+	eye[2] += self->client->ps.viewheight;
+}
+
+// is it in his reach, with nothing in between?
+qboolean G_ForceCrushGunSeen(const gentity_t* self, const gentity_t* gun)
+{
+	vec3_t eye = { 0 }, middle = { 0 };
+	trace_t tr = { 0 };
+	ForceCrush_Eye(self, eye);
+	ForceCrush_GunMiddle(gun, middle);
+	if (Distance(eye, middle) > FORCECRUSH_GUN_DIST)
+	{
+		return qfalse;
+	}
+	trap->Trace(&tr, eye, NULL, NULL, middle, self->s.number, MASK_SHOT, qfalse, 0, 0);
+	return tr.fraction == 1.0f || tr.entityNum == gun->s.number ? qtrue : qfalse;
+}
+
+// the gun he looks at, or the one nearest to his aim as long as there is nobody straight ahead
+gentity_t* G_ForceCrushGunAim(const gentity_t* self)
+{
+	vec3_t eye = { 0 }, forward = { 0 }, end = { 0 }, dir = { 0 };
+	trace_t tr = { 0 };
+	gentity_t* best = NULL;
+	float best_dot = FORCECRUSH_GUN_AIM;
+
+	if (self->s.number >= MAX_CLIENTS)
+	{
+		return NULL;
+	}
+	ForceCrush_Eye(self, eye);
+	AngleVectors(self->client->ps.viewangles, forward, NULL, NULL);
+	VectorMA(eye, FORCECRUSH_GUN_DIST, forward, end);
+	trap->Trace(&tr, eye, NULL, NULL, end, self->s.number, MASK_SHOT, qfalse, 0, 0);
+	if (tr.fraction < 1.0f && tr.entityNum < ENTITYNUM_WORLD)
+	{
+		if (g_entities[tr.entityNum].client)
+		{
+			return NULL;
+		}
+		if (G_ForceCrushGun(self, &g_entities[tr.entityNum]))
+		{
+			return &g_entities[tr.entityNum];
+		}
+	}
+	for (int i = MAX_CLIENTS; i < level.num_entities; i++)
+	{
+		gentity_t* ent = &g_entities[i];
+		if (!G_ForceCrushGun(self, ent))
+		{
+			continue;
+		}
+		ForceCrush_GunMiddle(ent, dir);
+		VectorSubtract(dir, eye, dir);
+		VectorNormalize(dir);
+		if (DotProduct(dir, forward) > best_dot && G_ForceCrushGunSeen(self, ent))
+		{
+			best_dot = DotProduct(dir, forward);
+			best = ent;
+		}
+	}
+	return best;
+}
+
+static void G_ForceCrushGunPose(gentity_t* gun, const int snaps)
+{
+	if (gun->s.bolt1)
+	{
+		G_ForceCrushSend(gun, snaps); // a sentry: the clients aim it, they wrench it too (cg_turret.c)
+	}
+	else
+	{
+		G_ForceCrushTurretPose(gun, snaps);
+	}
+}
+
+void G_ForceCrushGunStart(gentity_t* gun)
+{
+	forceCrush_t* c = &s_forceCrush[gun->s.number];
+	memset(c, 0, sizeof *c);
+	c->gun = qtrue;
+	c->next = level.time + FORCECRUSH_LIFT;
+	c->health = gun->health;
+	if (!gun->s.bolt1)
+	{
+		// it stops turning
+		BG_EvaluateTrajectory(&gun->s.apos, level.time, gun->r.currentAngles);
+		G_SetAngles(gun, gun->r.currentAngles);
+	}
+	gun->s.loopSound = 0;
+	G_Sound(gun, CHAN_BODY, G_SoundIndex("sound/movers/objects/walkway_creak.mp3"));
+}
+
+qboolean G_ForceCrushingGun(const gentity_t* gun)
+{
+	return s_forceCrush[gun->s.number].gun;
+}
+
+// let go: one that is still whole aims again
+void G_ForceCrushGunEnd(gentity_t* gun)
+{
+	if (G_ForceCrushingGun(gun))
+	{
+		G_ForceCrushForget(gun->s.number);
+		if (gun->inuse && gun->health > 0)
+		{
+			G_ForceCrushGunPose(gun, 0);
+		}
+	}
+}
+
+// every frame it is held. qfalse: it is gone
+qboolean G_ForceCrushGunThink(gentity_t* self, gentity_t* gun, const int grip_level)
+{
+	forceCrush_t* c = &s_forceCrush[gun->s.number];
+	vec3_t spot = { 0 }, out = { 0 };
+
+	if (!gun->inuse || gun->health <= 0)
+	{
+		return qfalse;
+	}
+	if (gun->nextthink > 0 && gun->nextthink < level.time + 200)
+	{
+		gun->nextthink = level.time + 200; // it does not aim and shoot meanwhile
+	}
+	if (gun->s.bolt1)
+	{
+		gun->s.fireflag = 0;
+	}
+	if (level.time < c->next)
+	{
+		return qtrue;
+	}
+	c->next = level.time + ForceCrush_Time(grip_level);
+	c->snaps++;
+
+	ForceCrush_GunMiddle(gun, spot);
+	for (int i = 0; i < 3; i++)
+	{
+		spot[i] += Q_flrand(-0.4f, 0.4f) * (gun->r.maxs[i] - gun->r.mins[i]);
+	}
+	ForceCrush_Eye(self, out);
+	VectorSubtract(out, spot, out);
+	VectorNormalize(out);
+	if (grip_level > FORCE_LEVEL_1)
+	{
+		G_PlayEffectID(G_EffectIndex("force/crush_snap"), spot, out);
+		G_ForceCrushGunPose(gun, c->snaps);
+	}
+	G_PlayEffectID(G_EffectIndex("sparks/spark_exp_nosnd"), spot, out);
+	G_Sound(gun, CHAN_BODY, G_SoundIndex(c->snaps & 1 ? "sound/movers/platforms/garbage_crush.mp3"
+		: "sound/movers/objects/beamcreak.mp3"));
+
+	int damage = ForceCrush_Damage(c->health, grip_level);
+	if (grip_level > FORCE_LEVEL_1 && c->snaps >= ForceCrush_Snaps(grip_level) && c->health <= FORCECRUSH_STRONG)
+	{
+		gun->health = 1; // the last one, as for the droids
+		damage = 20;
+	}
+	G_Damage(gun, self, self, out, spot, damage, DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_FORCE_DARK);
+	return gun->inuse && gun->health > 0 ? qtrue : qfalse;
 }
 
 /*

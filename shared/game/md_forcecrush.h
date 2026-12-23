@@ -189,3 +189,36 @@ static inline qboolean ForceCrush_Bend(const int i, const int snaps, vec3_t bend
 	bend[2] = joint->bend[2] * by;
 	return snaps > 0 && snaps >= joint->when ? qtrue : qfalse;
 }
+
+// --- The guns (2026-12-23): the turrets on a ceiling, a wall or the floor and the portable sentries. They hang or stand where
+// they are; the grip wrenches them around in their mount, further each time, and with the last one they blow up as if shot. ---
+#define FORCECRUSH_GUN_DIST	512.0f	// as far as single player's grip
+#define FORCECRUSH_GUN_AIM	0.985f	// taken this near the aim (cosine), when nobody is straight ahead
+
+typedef struct
+{
+	qboolean sentry;	// the portable one's skeleton, or the turret's
+	const char* bone;
+	vec3_t bend[FORCECRUSH_LIMBS];	// after so many times, about the axes their aim uses
+} forceCrushGun_t;
+
+static const forceCrushGun_t forceCrushGuns[] = {
+	{ qfalse, "Bone_body", { { 18.0f, 9.0f, -14.0f }, { -16.0f, -14.0f, 22.0f }, { 28.0f, 16.0f, 30.0f }, { 44.0f, -12.0f, -38.0f } } },
+	{ qfalse, "Bone_barrel", { { 0.0f, 0.0f, 0.0f }, { 14.0f, 12.0f, 0.0f }, { 24.0f, -20.0f, 10.0f }, { 38.0f, 26.0f, -14.0f } } },
+	{ qtrue, "bone_hinge", { { 12.0f, -8.0f, 14.0f }, { -10.0f, 16.0f, -20.0f }, { 20.0f, 20.0f, 34.0f }, { 28.0f, -26.0f, -42.0f } } },
+	{ qtrue, "Bone_barrel", { { 0.0f, 0.0f, 0.0f }, { 22.0f, 10.0f, 0.0f }, { 30.0f, -24.0f, 0.0f }, { 48.0f, 30.0f, 0.0f } } },
+	{ qtrue, "Bone_foot", { { 16.0f, 0.0f, 0.0f }, { 16.0f, 0.0f, 12.0f }, { 30.0f, 0.0f, 12.0f }, { 38.0f, 10.0f, 20.0f } } },
+	{ qtrue, "Bone_foot3", { { 0.0f, 0.0f, 0.0f }, { -18.0f, 0.0f, 14.0f }, { -18.0f, 12.0f, 14.0f }, { -34.0f, 12.0f, 24.0f } } },
+};
+#define FORCECRUSH_GUN_BONES	((int)(sizeof(forceCrushGuns) / sizeof(forceCrushGuns[0])))
+
+// how far bone i of a gun is wrenched out of line once 'snaps' times (0: not at all)
+static inline void ForceCrush_GunBend(const int i, const int snaps, vec3_t bend)
+{
+	if (snaps < 1)
+	{
+		VectorClear(bend);
+		return;
+	}
+	VectorCopy(forceCrushGuns[i].bend[(snaps > FORCECRUSH_LIMBS ? FORCECRUSH_LIMBS : snaps) - 1], bend);
+}
