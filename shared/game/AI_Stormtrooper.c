@@ -6756,6 +6756,16 @@ static void ST_Commander(void)
 	RestoreNPCGlobals();
 }
 #else // MP keeps its own version of this function
+// (2026-12-23) Does this enemy hold a lit saber? MP's server never sets blade[].length, only the client does, for the
+// drawing: a trooper never kept away from a lit saber, as SP's do.
+static qboolean ST_SaberLit(const gentity_t* enemy)
+{
+	const playerState_t* ps = &enemy->client->ps;
+
+	return ps->weapon == WP_SABER && SHR_SaberActive(ps)
+		&& !(ps->saberInFlight && !ps->saberEntityNum) ? qtrue : qfalse; // (knocked out of his hand)
+}
+
 static void ST_Commander(void)
 {
 	// Basic safety: no NPCS.NPC, no info, or no group → nothing to do
@@ -7059,7 +7069,7 @@ static void ST_Commander(void)
 						switch (group->enemy->client->ps.weapon)
 						{
 						case WP_SABER:
-							if (group->enemy->client->saber[0].blade[0].length > 0.0f)
+							if (ST_SaberLit(group->enemy))
 							{
 								if (DistanceSquared(group->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) < 65536.0f)
 								{
@@ -7401,8 +7411,7 @@ static void ST_Commander(void)
 		if (cp_flags != 0)
 		{
 			// Adjust avoidance and flags based on enemy saber usage
-			if (group->enemy->client->ps.weapon == WP_SABER &&
-				group->enemy->client->saber[0].blade[0].length > 0.0f)
+			if (ST_SaberLit(group->enemy))
 			{
 				cp_flags |= CP_AVOID_ENEMY;
 				avoid_dist = 256.0f;
