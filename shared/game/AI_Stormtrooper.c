@@ -7846,6 +7846,7 @@ static int ST_GunRange(const int weapon)
 	case WP_REBELBLASTER:
 	case WP_REY:
 	case WP_JANGO:
+	case WP_WRIST_BLASTER: // (as SP, 2026-12-23: MP has it since 2026-12-15)
 	case WP_FLECHETTE:
 		return 0;
 	case WP_BLASTER:
