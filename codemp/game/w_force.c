@@ -1064,9 +1064,9 @@ qboolean WP_NPCNoForce(const gentity_t* ent, const forcePowers_t forcePower)
 	{
 	case FP_PUSH:
 	case FP_PULL:
-	case FP_LIGHTNING:
 	case FP_STASIS:
 		return in_camera ? qfalse : qtrue;
+	case FP_LIGHTNING: // (2026-12-23) in a cutscene too, as SP's ForceLightningDamage: only his reaction is left out there
 	case FP_GRIP:
 	case FP_DRAIN:
 	case FP_TELEPATHY:
@@ -4386,9 +4386,10 @@ static void WP_NoForceLightningReact(const gentity_t* self, gentity_t* traceEnt,
 {
 	playerState_t* ps = &traceEnt->client->ps;
 
-	if (traceEnt->health <= 0 || ps->eFlags & EF_DEAD || ps->pm_type == PM_DEAD)
+	if (in_camera || ps->torsoTimer == -1 || traceEnt->health <= 0 || ps->eFlags & EF_DEAD || ps->pm_type == PM_DEAD)
 	{
-		return; // (a body: MP's NPC corpses keep a few points of health)
+		return; // (as SP: a cutscene's script has his body - it holds his torso a frame before the camera is on; a body: MP's
+				// NPC corpses keep a few points of health)
 	}
 	const qboolean master = WP_NoForceMaster(traceEnt);
 	vec3_t from, at;
@@ -4552,6 +4553,10 @@ static void force_lightning_damage(gentity_t* self, gentity_t* traceEnt, vec3_t 
 			{
 				WP_NoForceLightningReact(self, traceEnt, dir); // (2026-12-16) immune to the Force, as SP
 				return;
+			}
+			if (traceEnt->NPC && traceEnt->flags & FL_NOTARGET)
+			{
+				return; // (2026-12-23, as SP) a script's SET_NOTARGET: the lightning leaves him alone
 			}
 			if (ForcePowerUsableOn(self, traceEnt, FP_LIGHTNING))
 			{
