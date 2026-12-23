@@ -84,7 +84,7 @@ static const mcCapeK_t CK;
 // what does not change with the motion; built once per group on the main thread (MC_Prepare)
 struct mcCapeLink_t { int a, b; float wa, wb, bind; bool pin; };
 struct mcCapeSt_t { int v[4]; float w[4], f[4], rest, k, den; };
-struct mcCapeLine_t { int p, v[3]; float bc[3], h; };	// a point of the lining: over a triangle of the outer layer, h off it
+struct mcCapeLine_t { int p, v[3]; float bc[3], h; bool lid; };	// a point of the lining: over a triangle of the outer layer, h off it (lid: of the lining itself)
 struct mcCapeMesh_t {
 	std::vector<unsigned char>	mask;		// per particle: a point of a free cape's sheet
 	std::vector<int>			pts;		// its free points, from the attached edge down
@@ -224,14 +224,44 @@ static std::shared_ptr<mcCapeMesh_t> CapeMeshMake(const mcGroup_t* g, const int 
 				next[a].push_back(b); next[b].push_back(a);
 			}
 		}
+		auto lone = [&](const int p) {	// all its neighbours are lining: no edge of the sheet leads to it
+			for (int o : next[p]) if (!inner[o]) return false;
+			return !next[p].empty();
+		};
 		auto hold = [&]() {	// the points that reach the attached edge over points that are no lining
 			std::vector<int> todo;
 			held.assign((size_t)np, 0);
-			for (int p = 0; p < np; p++) if (m->mask[p] && (g->freedom[p] <= 0.0f || (g->freedom[p] < 0.99f && !inner[p]))) { held[p] = 1; todo.push_back(p); }	// (one held in part holds its sheet too: the purge trooper's)
+			for (int p = 0; p < np; p++) if (m->mask[p] && (g->freedom[p] <= 0.0f || (g->freedom[p] < 0.99f && !inner[p] && !lone(p)))) { held[p] = 1; todo.push_back(p); }	// (one held in part holds its sheet too: the purge trooper's)
 			while (!todo.empty()) {
 				const int p = todo.back(); todo.pop_back();
 				for (int o : next[p]) if (!held[o] && !inner[o]) { held[o] = 1; todo.push_back(o); }
 			}
+		};
+		// (2026-12-23) the middle of a lid that closes a coat inside (its rim is lining, the middle near the body's axis has no
+		// outer layer beside it) hung on nothing and stayed behind when he ran, the lid drawn out to a spike: it goes with
+		// three points of its rim, those that stand widest round it
+		std::vector<int> lids;
+		auto onRim = [&](const int p, mcCapeLine_t& l) {
+			const std::vector<int>& R = next[p];
+			const float* x = &g->bindPos[(size_t)p * 3];
+			float best = 0.0f;
+			for (size_t a = 0; a < R.size() && a < 24; a++) for (size_t b = a + 1; b < R.size() && b < 24; b++) for (size_t c = b + 1; c < R.size() && c < 24; c++) {
+				const float* xa = &g->bindPos[(size_t)R[a] * 3], * xb = &g->bindPos[(size_t)R[b] * 3], * xc = &g->bindPos[(size_t)R[c] * 3];
+				vec3_t e1, e2, n, q;
+				mcSub(xb, xa, e1); mcSub(xc, xa, e2);
+				mcCross(e1, e2, n);
+				float bc[3];
+				if (mcNorm(n) < 1e-6f) continue;
+				ClosestPtTri(x, xa, xb, xc, bc);
+				const float in = 1e-3f + (std::min)(bc[0], (std::min)(bc[1], bc[2]));	// 1/3: right in the middle of the three
+				if (in <= best) continue;
+				best = in;
+				for (int k = 0; k < 3; k++) q[k] = x[k] - (bc[0] * xa[k] + bc[1] * xb[k] + bc[2] * xc[k]);
+				l.p = p; l.h = mcDot(q, n); l.lid = true;
+				for (int k = 0; k < 3; k++) l.bc[k] = bc[k];
+				l.v[0] = R[a]; l.v[1] = R[b]; l.v[2] = R[c];
+			}
+			return best > 0.0f;
 		};
 		for (int turn = 0; m->worn && turn < np; turn++) {
 			hold();
@@ -243,6 +273,11 @@ static std::shared_ptr<mcCapeMesh_t> CapeMeshMake(const mcGroup_t* g, const int 
 				if (by) loose = p;
 			}
 			if (loose < 0) break;
+			if (g->freedom[loose] < 0.99f && lone(loose) && onRim(loose, l)) {
+				inner[loose] = 1; line[loose] = l; lids.push_back(loose);
+				l.lid = false;
+				continue;
+			}
 			if (over(loose, outer, l)) {
 				const float hc = (std::max)(-CK.lining, (std::min)(CK.lining, l.h));
 				l.h += (hc - l.h) * Clamp01(g->freedom[loose]);
@@ -259,7 +294,8 @@ static std::shared_ptr<mcCapeMesh_t> CapeMeshMake(const mcGroup_t* g, const int 
 			hold();
 			for (int p = 0; p < np; p++) if (m->mask[p] && !held[p] && !inner[p]) m->mask[p] = 0;
 		}
-		for (int p = 0; p < np; p++) if (inner[p]) m->lining.push_back(line[p]);
+		for (int p = 0; p < np; p++) if (inner[p] && !line[p].lid) m->lining.push_back(line[p]);
+		for (int p : lids) if (inner[p] && line[p].lid) m->lining.push_back(line[p]);	// (after the rim it goes with)
 	}
 	m->live.assign((size_t)np, 0);
 	for (int p = 0; p < np; p++) {
@@ -313,7 +349,7 @@ static std::shared_ptr<mcCapeMesh_t> CapeMeshMake(const mcGroup_t* g, const int 
 	}
 	// how far in the lining hangs at every point of the outer layer: a triangle of the lining spans the ones beside its corners'
 	std::vector<float> deepAt((size_t)np, 0.0f);
-	for (const mcCapeLine_t& l : m->lining) for (int k = 0; k < 3; k++) deepAt[l.v[k]] = (std::max)(deepAt[l.v[k]], fabsf(l.h));
+	for (const mcCapeLine_t& l : m->lining) for (int k = 0; k < 3 && !l.lid; k++) deepAt[l.v[k]] = (std::max)(deepAt[l.v[k]], fabsf(l.h));
 	for (size_t t = 0; t + 2 < all.size(); t += 3) {
 		const int a = all[t], b = all[t + 1], c = all[t + 2];
 		if (!(isFree(a) || isFree(b) || isFree(c)) || inner[a] || inner[b] || inner[c]) continue;
@@ -1251,7 +1287,8 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		for (int k = 0; k < 3; k++) {
 			const float x = l.bc[0] * xa[k] + l.bc[1] * xb[k] + l.bc[2] * xc[k] + l.h * fig * n[k];
 			float v = 0.0f;
-			for (int q = 0; q < 3; q++) v += l.bc[q] * (g->freedom[l.v[q]] > 0.0f ? V[(size_t)l.v[q] * 3 + k] : (pinB[(size_t)l.v[q] * 3 + k] - pinA[(size_t)l.v[q] * 3 + k]) * (1.0f / MC_DT));
+			for (int q = 0; q < 3; q++) if (l.lid) v += l.bc[q] * (in->p[(size_t)l.v[q] * 3 + k] - in->prev[(size_t)l.v[q] * 3 + k]) * (1.0f / hOld);
+			else v += l.bc[q] * (g->freedom[l.v[q]] > 0.0f ? V[(size_t)l.v[q] * 3 + k] : (pinB[(size_t)l.v[q] * 3 + k] - pinA[(size_t)l.v[q] * 3 + k]) * (1.0f / MC_DT));
 			in->p[i + k] = x;
 			in->prev[i + k] = x - v * hOld;
 		}
