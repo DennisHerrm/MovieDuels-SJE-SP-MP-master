@@ -147,8 +147,11 @@ void SP_target_delay(gentity_t* ent)
 
 The activator is given this many points.
 */
-void Use_Target_Score(const gentity_t* ent, gentity_t* other, const gentity_t* activator)
+void Use_Target_Score(gentity_t* ent, gentity_t* other, const gentity_t* activator)
 {
+	// (2026-12-23) as SP: its script (md_am_sith: "ani1_door1" opens the door once the first droids are dead)
+	G_ActivateBehavior(ent, BSET_USE);
+
 	AddScore(activator, ent->count);
 }
 
