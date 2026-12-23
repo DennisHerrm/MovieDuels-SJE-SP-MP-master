@@ -4941,6 +4941,91 @@ static qboolean G_VaderBreathWatching(const gentity_t* ent)
 		|| client->ps.pm_type == PM_SPECTATOR) ? qtrue : qfalse;
 }
 
+extern const char* G_PlayerModelString(int clientNum, const char* userinfo);
+
+/*
+===========================
+Starkiller's breath behind a closed helmet or mask (2026-12-23)
+
+The Sith Stalker armor, Lord Starkiller, Lord Starkiller on Tatooine and Deak Starkiller breathe as Vader does (the
+same setting, the same rules when not), each with the breath of his mask: slow and deep at rest, quicker on the run,
+heavy in a fight or a sprint, hurt when a third of his health or less is left. Not the outfits with only a hood, nor
+the skins without the mask. The breath has its own channel: it cuts off no word of his, and no word cuts it off.
+===========================
+*/
+static qboolean G_MaskedStarkiller(const gentity_t* ent)
+{
+	static const char* masked[] = { "sithstalker", "lord_stk", "lord_stk_tat", "starkiller_mcquarrie" };
+	char model[MAX_QPATH] = { 0 }; // "folder/skin" (a player), "models/players/folder/model.glm*skin" (an NPC)
+	char* folder = model;
+	char* rest = NULL;
+
+	if (ent->s.number < MAX_CLIENTS)
+	{
+		char userinfo[MAX_INFO_STRING] = { 0 };
+
+		trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+		Q_strncpyz(model, G_PlayerModelString(ent->s.number, userinfo), sizeof model);
+	}
+	else
+	{
+		trap->GetConfigstring(CS_MODELS + ent->s.modelIndex, model, sizeof model);
+		if (Q_stricmpn(model, "models/players/", 15))
+		{
+			return qfalse;
+		}
+		folder = model + 15;
+	}
+	rest = strchr(folder, '/');
+	if (rest)
+	{
+		*rest++ = 0;
+	}
+	{
+		const int len = (int)strlen(folder);
+
+		if (len > 3 && !Q_stricmp(folder + len - 3, "_mp"))
+		{// (an MP copy of the model)
+			folder[len - 3] = 0;
+		}
+	}
+	for (size_t i = 0; i < ARRAY_LEN(masked); i++)
+	{
+		if (!Q_stricmp(folder, masked[i]))
+		{
+			return rest && strstr(rest, "nomask") ? qfalse : qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void G_StarkillerBreath(gentity_t* ent)
+{
+	gclient_t* client = ent->client;
+
+	if (ent->health <= client->ps.stats[STAT_MAX_HEALTH] / 3)
+	{
+		G_Sound(ent, CHAN_AUTO, G_SoundIndex("sound/chars/starkiller/breath/hurt1.wav"));
+		client->VaderBreathTime = level.time + 2300;
+	}
+	else if (PM_SaberInAttack(client->ps.saberMove)
+		|| client->ps.PlayerEffectFlags & (1 << PEF_SPRINTING | 1 << PEF_WEAPONSPRINTING))
+	{
+		G_Sound(ent, CHAN_AUTO, G_SoundIndex(va("sound/chars/starkiller/breath/heavy%d.wav", Q_irand(1, 2))));
+		client->VaderBreathTime = level.time + 2700;
+	}
+	else if (PM_RunningAnim(client->ps.legsAnim))
+	{
+		G_Sound(ent, CHAN_AUTO, G_SoundIndex(va("sound/chars/starkiller/breath/run%d.wav", Q_irand(1, 4))));
+		client->VaderBreathTime = level.time + 2700;
+	}
+	else
+	{
+		G_Sound(ent, CHAN_AUTO, G_SoundIndex(va("sound/chars/starkiller/breath/slow%d.wav", Q_irand(1, 4))));
+		client->VaderBreathTime = level.time + 4300;
+	}
+}
+
 static void CG_BreathPuffsVader(gentity_t* ent)
 {
 	gclient_t* client = ent->client;
@@ -4970,6 +5055,12 @@ static void CG_BreathPuffsVader(gentity_t* ent)
 		PM_LungeAnim(client->ps.torsoAnim) ||
 		PM_RollingAnim(client->ps.legsAnim))
 	{
+		return;
+	}
+
+	if (G_MaskedStarkiller(ent))
+	{
+		G_StarkillerBreath(ent);
 		return;
 	}
 
