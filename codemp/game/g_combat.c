@@ -8387,9 +8387,11 @@ qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, const int grip_lev
 
 	int damage = ForceCrush_Damage(c->health, grip_level);
 	if (grip_level > FORCE_LEVEL_1 && c->snaps >= ForceCrush_Snaps(grip_level) && c->health <= FORCECRUSH_STRONG
-		&& damage < droid->health)
+		&& !(droid->flags & (FL_GODMODE | FL_UNDYING)))
 	{
-		damage = droid->health; // (the difficulty takes a part of the damage away)
+		// the last one: a wreck, whatever the difficulty and the place it hits take off the damage
+		droid->health = 1;
+		damage = 20;
 	}
 	G_Damage(droid, self, self, out, spot, damage, DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_FORCE_DARK);
 	return droid->inuse && droid->health > 0 ? qtrue : qfalse;
