@@ -5271,6 +5271,21 @@ qboolean NPC_IsOversized(const gentity_t* self)
 extern void NPC_WPPatrol_Think(gentity_t* self); // codemp/game/NPC_AI_Path.c
 extern void NPC_WPAfterBehavior(gentity_t* self, usercmd_t* cmd); // codemp/game/NPC_AI_Path.c
 extern void NPC_MissionCloserEnemy(void); // NPC_utils.c
+extern qboolean G_IsMission(void); // g_ICARUScb.c
+
+// missions: SP's tusken rifle shoots with the alt fire and hits with the butt with the main one, MP's the other way round
+// (FireWeapon). The AI is SP's: its sniper swung the butt at an enemy across the map and never shot (2026-12-23)
+static void NPC_TuskenRifleButtons(usercmd_t* cmd)
+{
+	const int fire = cmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+
+	if (fire && NPCS.NPC->client->ps.weapon == WP_TUSKEN_RIFLE && G_IsMission())
+	{
+		// (the alt fire comes with both buttons, NPC_ApplyScriptFlags)
+		cmd->buttons ^= fire;
+		cmd->buttons |= fire & BUTTON_ALT_ATTACK ? BUTTON_ATTACK : BUTTON_ALT_ATTACK;
+	}
+}
 
 static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 {
@@ -5422,6 +5437,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 	}
 	//============================================================================
 	NPC_CheckAttackScript();
+	NPC_TuskenRifleButtons(&NPCS.NPCInfo->last_ucmd);
+	NPC_TuskenRifleButtons(&NPCS.ucmd);
 	NPC_KeepCurrentFacing();
 
 	if (!NPCS.NPC->next_roff_time || NPCS.NPC->next_roff_time < level.time)
