@@ -7042,6 +7042,88 @@ static int G_GetAttackDamageMD(const gentity_t* self, const int min_dmg, const i
 	return total_damage;
 }
 
+/*
+Missions: a player's thrown saber does to an NPC without a saber what one throw does in SP (2026-12-23). There the blade stays
+in the body and cuts every 50 ms, a hundred each time: two or three cuts before a man reels out of it, ten to thirteen on a
+hazard trooper or a rancor (measured). MP's saber drops at the first touch, so that one does them all, whether the blade finds
+him first (CheckSaberDamage, it was 50) or the saber itself (WP_CheckThrownSaberDamaged, 30). Saber users parry it in both
+games. How it flies stays MP's.
+*/
+#define SABER_THROWN_CUT_DAMAGE		100
+
+static int WP_ThrownSaberCuts(const gentity_t* saber_owner, const gentity_t* victim)
+{
+	if (!G_IsMission() || saber_owner->s.number >= MAX_CLIENTS || saber_owner->r.svFlags & SVF_BOT
+		|| !victim->client || victim->s.eType != ET_NPC || victim->s.weapon == WP_SABER || victim->health <= 0)
+	{
+		return 0;
+	}
+	switch (victim->client->NPC_class)
+	{
+	case CLASS_VEHICLE:
+		return 0;
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+		return 10;
+	default:
+		return 2;
+	}
+}
+
+static void WP_ThrownSaberCutBody(gentity_t* saber_owner, gentity_t* victim, vec3_t dir, vec3_t point, const int cuts, int dflags)
+{
+	if (!(dflags & (DAMAGE_SABER_KNOCKBACK1 | DAMAGE_SABER_KNOCKBACK1_B2)))
+	{
+		dflags |= DAMAGE_NO_KNOCKBACK; // (as SP's)
+	}
+	for (int cut = 0; cut < cuts && victim->inuse && victim->client && victim->health > 0; cut++)
+	{
+		if (cut || cuts > 2)
+		{
+			// only the first cut can meet an arm or a hand, the others go through the body (and SP knows no places on the
+			// big ones): no less damage for the place
+			victim->client->g2LastSurfaceTime = 0;
+		}
+		G_Damage(victim, saber_owner, saber_owner, dir, point, SABER_THROWN_CUT_DAMAGE, dflags, MOD_SABER);
+	}
+	saber_owner->client->ps.saberAttackWound = level.time + 500; // (this throw is done with him)
+}
+
+// where on the model it hits: along its way, and if that passes beside the body, towards its middle at the saber's height.
+// (The box trace to his origin found the hip or a leg, whatever was hit.) qfalse: the box it is
+static qboolean WP_ThrownSaberModelPoint(const gentity_t* saberent, const gentity_t* victim, trace_t* tr)
+{
+	vec3_t blade_mins = { -8.0f, -8.0f, -8.0f };
+	vec3_t blade_maxs = { 8.0f, 8.0f, 8.0f };
+	vec3_t way = { 0 }, from = { 0 }, to = { 0 };
+	trace_t model = *tr;
+
+	VectorCopy(saberent->s.pos.trDelta, way);
+	if (VectorNormalize(way) > 0.0f)
+	{
+		VectorMA(saberent->r.currentOrigin, -32.0f, way, from);
+		VectorMA(saberent->r.currentOrigin, 96.0f, way, to);
+		model.entityNum = victim->s.number;
+		if (G_G2TraceCollide(&model, from, to, blade_mins, blade_maxs))
+		{
+			*tr = model;
+			return qtrue;
+		}
+	}
+	VectorCopy(saberent->r.currentOrigin, from);
+	VectorCopy(victim->client->ps.origin, to);
+	to[2] = Com_Clamp(victim->r.absmin[2] + 8.0f, victim->r.absmax[2] - 8.0f, from[2]);
+	model = *tr;
+	model.entityNum = victim->s.number;
+	if (G_G2TraceCollide(&model, from, to, blade_mins, blade_maxs))
+	{
+		*tr = model;
+		return qtrue;
+	}
+	return qfalse;
+}
+
 // SP's damage range (realistic 0 / 1 / 2: min, max) for the special attack self is doing, on MP's scale
 static int G_SPSpecialAttackDamage(const gentity_t* self)
 {
@@ -8028,7 +8110,17 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		{
 			dmg = 1731;
 		}
-		G_Damage(victim, self, self, dir, tr.endpos, dmg, dflags, MOD_SABER);
+		const int cuts = self->client->ps.saberInFlight && rSaberNum == 0 && !(dflags & DAMAGE_NO_DAMAGE)
+			&& self->client->ps.saberAttackWound < level.time ? WP_ThrownSaberCuts(self, victim) : 0; // (missions)
+		if (cuts)
+		{
+			dmg = SABER_THROWN_CUT_DAMAGE;
+			WP_ThrownSaberCutBody(self, victim, dir, tr.endpos, cuts, dflags);
+		}
+		else
+		{
+			G_Damage(victim, self, self, dir, tr.endpos, dmg, dflags, MOD_SABER);
+		}
 
 		if (vic_was_alive && rSaberNum == 0 && self->client->ps.saberInFlight && self->client->ps.saberEntityNum
 			&& (victim->health <= 0 || (victim->health < vic_health_before && WP_SaberThrowerIsYoda(self))))
@@ -9366,6 +9458,12 @@ static QINLINE qboolean WP_CheckThrownSaberDamaged(gentity_t* saberent,
 					// Good hit
 					vec3_t dir = { 0 };
 					int    dflags = 0;
+					const int cuts = returning ? 0 : WP_ThrownSaberCuts(saber_owner, ent); // (missions)
+
+					if (cuts)
+					{
+						WP_ThrownSaberModelPoint(saberent, ent, &tr);
+					}
 
 					VectorSubtract(tr.endpos, saberent->r.currentOrigin, dir);
 					VectorNormalize(dir);
@@ -9379,7 +9477,8 @@ static QINLINE qboolean WP_CheckThrownSaberDamaged(gentity_t* saberent,
 					if (saber_owner->client->saber[0].knockbackScale > 0.0f)
 						dflags |= DAMAGE_SABER_KNOCKBACK1;
 
-					const int dmg = (saber_owner->client->ps.isJediMaster)
+					const int dmg = cuts ? SABER_THROWN_CUT_DAMAGE
+						: (saber_owner->client->ps.isJediMaster)
 						? saberent->damage * 2
 						: saberent->damage;
 
@@ -9389,7 +9488,14 @@ static QINLINE qboolean WP_CheckThrownSaberDamaged(gentity_t* saberent,
 					{// the throw sticks in the body if this hit kills: a normal death, no saber cut or ragdoll (DH 2026-11-01)
 						WP_SaberBodyNoCutThisHit(ent);
 					}
-					G_Damage(ent, saber_owner, saber_owner, dir, tr.endpos, dmg, dflags, MOD_SABER);
+					if (cuts)
+					{
+						WP_ThrownSaberCutBody(saber_owner, ent, dir, tr.endpos, cuts, dflags);
+					}
+					else
+					{
+						G_Damage(ent, saber_owner, saber_owner, dir, tr.endpos, dmg, dflags, MOD_SABER);
+					}
 					// the throw killed (or Yoda's throw did damage): the saber sticks in the body (and doesn't go back to the owner below)
 					const qboolean stuck_in_body = vic_was_alive && !returning
 						&& (ent->health <= 0 || (ent->health < vic_health_before && WP_SaberThrowerIsYoda(saber_owner)))

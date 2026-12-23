@@ -9727,8 +9727,9 @@ static int G_MissionHitPlace(gentity_t* targ, const gentity_t* inflictor, vec3_t
 	}
 	if (targ->client->g2LastSurfaceTime != level.time)
 	{
-		// (a thrown saber hits the box, not the model)
-		return mod == MOD_SABER ? G_GetHitLocation(targ, point) : HL_NONE;
+		// (a thrown saber that found the box, not the model: no place and all of its damage, as in SP. By the height of
+		// the point a wampa was hit in the foot, a quarter)
+		return HL_NONE;
 	}
 	trap->G2API_GetSurfaceName(targ->ghoul2, targ->client->g2LastSurfaceHit, targ->client->g2LastSurfaceModel, hit_surface);
 	if (hit_surface[0])
