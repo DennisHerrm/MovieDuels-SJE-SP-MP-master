@@ -6940,6 +6940,16 @@ static qboolean G_WeaponMuzzle(const gentity_t* ent, const qboolean left, vec3_t
 #define AIM_CONVERGE_RANGE		8192.0f
 #define AIM_CONVERGE_MIN_AHEAD	48.0f	// a target nearer than this ahead of the muzzle: the view direction as before
 #define AIM_CONVERGE_MIN_DOT	0.819f	// the muzzle's line to the target more than 35 degrees off the view: as before
+
+#define CAMERAWALL_NO_PICTURE
+#include "../../shared/game/md_camerawall.h"
+
+static void G_CameraTrace(trace_t* result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
+	const int skip_number, const int mask)
+{
+	trap->Trace(result, start, mins, maxs, end, skip_number, mask, qfalse, 0, 0);
+}
+
 #define AIM_CAMERA_CLIP			(MASK_SOLID | CONTENTS_PLAYERCLIP)	// cg_view.c MASK_CAMERACLIP
 #define AIM_CAMERA_BOX			4.0f	// cg_view.c CAMERA_SIZE
 
@@ -7101,15 +7111,13 @@ qboolean G_PlayerAimRay(const gentity_t* ent, vec3_t start, vec3_t dir)
 	{
 		VectorCopy(tr.endpos, loc);
 	}
-	// moved sideways (the view's left is -right): the aiming camera's shift stops at a wall, as in cg_view.c
-	VectorMA(loc, -horz, cam_right, cam_org);
-	if (blend > 0.0f)
+	// moved sideways (the view's left is -right): the shift stops at a wall, as in cg_view.c (2026-12-23: the preset's too)
+	VectorCopy(loc, cam_org);
+	if (horz != 0.0f)
 	{
-		trap->Trace(&tr, loc, box_mins, box_maxs, cam_org, ent->s.number, AIM_CAMERA_CLIP, qfalse, 0, 0);
-		if (tr.fraction < 1.0f && !tr.startsolid)
-		{
-			VectorCopy(tr.endpos, cam_org);
-		}
+		vec3_t cam_left = { 0 };
+		VectorNegate(cam_right, cam_left);
+		CameraWall_SideStep(G_CameraTrace, target, cam_org, cam_left, horz, ent->s.number, AIM_CAMERA_CLIP);
 	}
 
 	if (BG_AimRayFromCamera(eye, view_dir, cam_org, cam_fwd, start, dir) == 2)
@@ -7664,7 +7672,8 @@ static void G_EstimateCamPos(vec3_t view_angles, vec3_t camera_focus_loc, const 
 	{
 		matrix3_t viewaxis = { 0 };
 		AnglesToAxis(cam_angles, viewaxis);
-		VectorMA(camera_cur_loc, third_person_horz_offset, viewaxis[1], camera_cur_loc);
+		CameraWall_SideStep(G_CameraTrace, camera_cur_target, camera_cur_loc, viewaxis[1], third_person_horz_offset,
+			ignore_ent_num, MASK_CAMERACLIP); // (2026-12-23) as cg_view.c
 	}
 
 	VectorCopy(camera_cur_loc, cam_pos);
