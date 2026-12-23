@@ -5903,6 +5903,16 @@ static void ClientThink_real(gentity_t* ent)
 		G_ScriptVaderBreath(ent, qtrue);
 	}
 
+	// (2026-12-23) an NPC that is frozen or dead thinks with an empty command. Its time, 0, was always behind his own
+	// clock, so he was given 100 ms for every 50 that passed. His clock then stayed ahead of every later command too: once
+	// a script had frozen him he walked, struck and fell twice as fast from then on. Now an empty command gets the time
+	// the others have (NPC_Think), and a clock that is ahead is set back, as in SP. Vehicles go by their rider's clock.
+	const qboolean npc_own_clock = isNPC && client->NPC_class != CLASS_VEHICLE ? qtrue : qfalse;
+	if (npc_own_clock && !ucmd->serverTime)
+	{
+		ucmd->serverTime = level.time - 50;
+	}
+
 	// sanity check the command time to prevent speedup cheating
 	if (ucmd->serverTime > level.time + 200)
 	{
@@ -5915,7 +5925,14 @@ static void ClientThink_real(gentity_t* ent)
 
 	if (isNPC && ucmd->serverTime - client->ps.commandTime < 1)
 	{
-		ucmd->serverTime = client->ps.commandTime + 100;
+		if (npc_own_clock)
+		{
+			client->ps.commandTime = ucmd->serverTime - 1;
+		}
+		else
+		{
+			ucmd->serverTime = client->ps.commandTime + 100;
+		}
 	}
 
 	msec = ucmd->serverTime - client->ps.commandTime;
