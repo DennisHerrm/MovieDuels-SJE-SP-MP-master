@@ -1795,6 +1795,7 @@ static void CG_InitG2SaberData(const int saberNum, clientInfo_t* ci)
 }
 
 void WP_SetSaber(int entNum, saberInfo_t* sabers, int saberNum, const char* saber_name);
+void WP_RemoveSaber(saberInfo_t* sabers, int saberNum);
 
 // (2026-12-16) An NPC's saber from its configstring (without the '@'): "name" or "name|c0,c1,..." - its blade colours
 // (hex, one per blade) as the server has them (NPC_stats.c NPC_SaberConfigIndex), drawn as SP draws them.
@@ -1806,6 +1807,11 @@ static qboolean CG_NPCSetSaber(const int entNum, saberInfo_t* sabers, const int 
 	const int len = bar ? (int)(bar - cs) : (int)strlen(cs);
 
 	Q_strncpyz(name, cs, len + 1 < (int)sizeof name ? len + 1 : (int)sizeof name);
+	if (!Q_stricmp(name, "none"))
+	{
+		WP_RemoveSaber(sabers, saberNum); // (2026-12-23) a script took it from him (WP_SetSaber keeps the first one)
+		return qfalse;
+	}
 	WP_SetSaber(entNum, sabers, saberNum, name);
 	if (!bar)
 	{
@@ -1896,8 +1902,39 @@ static void CG_NPCSaberRefresh(centity_t* cent)
 			CG_InitG2SaberData(j, ci);
 		}
 	}
+	for (int j = 1; j <= MAX_SABERS && cent->ghoul2; j++)
+	{
+		// (2026-12-23) the old hilts out of his hands: the refresh puts in what he has, but takes nothing out
+		if (trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, j))
+		{
+			trap->G2API_RemoveGhoul2Model(&cent->ghoul2, j);
+		}
+	}
 	cent->weapon = 0;
 	cent->ghoul2weapon = NULL; //force a refresh
+}
+
+// (2026-12-23) An NPC whose first saber a script took away (SET_SABER1 none, as SP): drawn as one whose saber was knocked
+// out of his hand - no hilt, no blade - and with the second one, if he has it, in his left hand. MP's game knows no NPC
+// without a first saber, so only the client does this, from the saber's configstring
+static void CG_NPCFirstSaberGone(centity_t* cent)
+{
+	const saberInfo_t* saber = cent->npcClient->saber;
+
+	if (saber[0].model[0] || Q_stricmp(saber[0].name, "none"))
+	{
+		return;
+	}
+	cent->currentState.saberEntityNum = 0; // (nor one at his belt)
+	if (cent->currentState.weapon != WP_SABER)
+	{
+		return;
+	}
+	cent->currentState.saberInFlight = qtrue;
+	if (cent->currentState.saberHolstered == 1)
+	{
+		cent->currentState.saberHolstered = 2; // (the second one is off)
+	}
 }
 
 /*
@@ -26560,6 +26597,7 @@ void CG_Player(centity_t* cent)
 		assert(cent->npcClient);
 
 		CG_NPCSaberRefresh(cent); // breakable saber staffs: the broken pieces
+		CG_NPCFirstSaberGone(cent);
 
 		if (cent->npcClient->ghoul2Model != cent->ghoul2 && cent->ghoul2)
 		{

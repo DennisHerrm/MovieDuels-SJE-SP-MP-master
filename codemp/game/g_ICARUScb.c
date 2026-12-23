@@ -9226,6 +9226,23 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 	}
 }
 
+// (2026-12-23) SET_SABER1 none: SP takes the first saber out of his hand (WP_RemoveSaber), MP's game can't be without one
+// and kept it - the dead Barriss at the end of md_twj_jedi lay there with a lit one. The cgame alone knows (from the
+// saber's configstring) and draws no first saber then
+#define NPC_SABER_NONE "@none"
+
+static qboolean Q3_NPCFirstSaberGone(const gentity_t* ent)
+{
+	char s[MAX_STRING_CHARS] = { 0 };
+
+	if (ent->s.number < MAX_CLIENTS || ent->s.eType != ET_NPC || !ent->s.npcSaber1)
+	{
+		return qfalse;
+	}
+	trap->GetConfigstring(CS_MODELS + ent->s.npcSaber1, s, sizeof s);
+	return !strcmp(s, NPC_SABER_NONE) ? qtrue : qfalse;
+}
+
 // SP's SET_SABER1BLADEON / OFF and SET_SABER2BLADEON / OFF (not in MP's set list, 2026-11-19: the JA scripts turn NPC
 // sabers on and off with them, yavin1, taspir2, t2_rogue, kor2). MP has no per-blade state, only ps.saberHolstered (0
 // all on, 1 the second blade or the second saber off, 2 all off): the first blade of the first saber is the whole saber,
@@ -9249,6 +9266,15 @@ static void Q3_SetSaberBladeActive(const int entID, const int saberNum, const in
 	cl = ent->client;
 
 	second = saberNum == 1 || bladeNum > 0 ? qtrue : qfalse;
+	if (Q3_NPCFirstSaberGone(ent))
+	{
+		// the second saber is all he has: it alone goes on and off
+		if (saberNum == 1 && cl->saber[1].model[0] && cl->ps.weapon == WP_SABER)
+		{
+			Q3_SetSaberActive(entID, active);
+		}
+		return;
+	}
 	if (!second)
 	{
 		Q3_SetSaberActive(entID, active);
@@ -9985,7 +10011,11 @@ static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saber
 		return; // (a player's sabers are his own in Missions: G_MissionKeepsPlayer)
 	}
 	WP_SetSaber(ent->s.number, client->saber, saberNum, saberName);
-	if (client->saber[0].model[0])
+	if (saberNum == 0 && (!Q_stricmp("none", saberName) || !Q_stricmp("remove", saberName)))
+	{
+		ent->s.npcSaber1 = G_model_index(NPC_SABER_NONE);
+	}
+	else if (client->saber[0].model[0] && (saberNum == 0 || !Q3_NPCFirstSaberGone(ent)))
 	{
 		ent->s.npcSaber1 = NPC_SaberConfigIndex(ent, 0);
 	}
@@ -10013,6 +10043,10 @@ static void Q3_SetNPCSaber(gentity_t* ent, const int saberNum, const char* saber
 static void Q3_SetNPCSaberColor(gentity_t* ent, const int saberNum, const int second, const char* colorName)
 {
 	if (!ent->client || ent->s.number < MAX_CLIENTS || !colorName || !colorName[0])
+	{
+		return;
+	}
+	if (!saberNum && Q3_NPCFirstSaberGone(ent))
 	{
 		return;
 	}
