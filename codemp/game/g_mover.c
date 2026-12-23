@@ -4114,6 +4114,67 @@ WALL
 ===============================================================================
 */
 
+/*
+(2026-12-23) A wall that is switched on waits while a living player stands in it: he was held fast in it for good. It
+comes (its picture, its contents, its area portal) as soon as he is out, looked at every 50 ms; until then others can go
+through as well. Asked for its brushes, not for its box: a clip wall round a pillar has a box over the whole walkway. With
+nobody in it, it comes at once as before; an NPC in it does not make it wait.
+In the missions only.
+*/
+static qboolean G_PlayerInWall(const gentity_t* wall)
+{
+	for (int i = 0; i < level.maxclients; i++)
+	{
+		const gentity_t* pl = &g_entities[i];
+		vec3_t mins = { 0 }, maxs = { 0 };
+		trace_t tr = { 0 };
+
+		if (!pl->inuse || !pl->client || pl->client->pers.connected != CON_CONNECTED || pl->health <= 0
+			|| pl->client->sess.sessionTeam == TEAM_SPECTATOR || pl->client->tempSpectate >= level.time
+			|| pl->client->ps.pm_type == PM_DEAD || pl->client->ps.pm_type == PM_SPECTATOR)
+		{
+			continue;
+		}
+		VectorAdd(pl->client->ps.origin, pl->r.mins, mins);
+		VectorAdd(pl->client->ps.origin, pl->r.maxs, maxs);
+		if (!trap->EntityContact(mins, maxs, (const sharedEntity_t*)wall, qfalse))
+		{
+			continue;
+		}
+		// is it solid for him? (the wall is there just now, func_wall_comes)
+		trap->Trace(&tr, pl->client->ps.origin, pl->r.mins, pl->r.maxs, pl->client->ps.origin, i, pl->clipmask, qfalse, 0, 0);
+		if (tr.startsolid)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+void func_wall_comes(gentity_t* self)
+{
+	//NOTE: reset the brush model because we need to get *all* the contents back
+	trap->SetBrushModel((sharedEntity_t*)self, self->model);
+	if (!self->think || self->think == func_wall_comes) // (not a move of a script)
+	{
+		self->think = NULL;
+		if (level.gametype == GT_SINGLE_PLAYER && G_PlayerInWall(self))
+		{
+			self->r.contents = 0;
+			self->think = func_wall_comes;
+			self->nextthink = level.time + FRAMETIME / 2;
+			return;
+		}
+	}
+	self->r.svFlags &= ~SVF_NOCLIENT;
+	self->s.eFlags &= ~EF_NODRAW;
+	if (!(self->spawnflags & 1))
+	{
+		//START_OFF doesn't effect area portals
+		trap->AdjustAreaPortalState((sharedEntity_t*)self, qfalse);
+	}
+}
+
 //static -slc
 static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
@@ -4124,16 +4185,15 @@ static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	// does not have, so the use that takes such a wall away left it standing: t3_stamp, taspir2, t3_bounty, md_rt ...)
 	if (!ent->count) // off
 	{
-		ent->r.svFlags &= ~SVF_NOCLIENT;
-		ent->s.eFlags &= ~EF_NODRAW;
 		ent->count = 1;
-		//NOTE: reset the brush model because we need to get *all* the contents back
-		trap->SetBrushModel((sharedEntity_t*)ent, ent->model);
-		if (!(ent->spawnflags & 1))
-		{
-			//START_OFF doesn't effect area portals
-			trap->AdjustAreaPortalState((sharedEntity_t*)ent, qfalse);
-		}
+		func_wall_comes(ent);
+	}
+	else if (ent->think == func_wall_comes)
+	{
+		// switched off again before it came: it stays away (its area portal is still open)
+		ent->think = NULL;
+		ent->nextthink = 0;
+		ent->count = 0; // off
 	}
 	// Make it go away
 	else

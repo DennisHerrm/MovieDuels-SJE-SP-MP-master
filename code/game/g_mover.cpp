@@ -2876,6 +2876,59 @@ WALL
 ===============================================================================
 */
 
+/*
+(2026-12-23) A wall that is switched on waits while a living player stands in it: he was held fast in it for good. It
+comes (its picture, its contents, its area portal) as soon as he is out, looked at every 50 ms; until then others can go
+through as well. Asked for its brushes, not for its box: a clip wall round a pillar has a box over the whole walkway. With
+nobody in it, it comes at once as before; an NPC in it does not make it wait.
+*/
+static qboolean G_PlayerInWall(const gentity_t* wall)
+{
+	const gentity_t* pl = &g_entities[0];
+	vec3_t mins = {}, maxs = {};
+	trace_t tr;
+
+	if (!pl->inuse || !pl->client || pl->health <= 0)
+	{
+		return qfalse;
+	}
+	VectorAdd(pl->client->ps.origin, pl->mins, mins);
+	VectorAdd(pl->client->ps.origin, pl->maxs, maxs);
+	if (!gi.EntityContact(mins, maxs, wall))
+	{
+		return qfalse;
+	}
+	// is it solid for him? (the wall is there just now, func_wall_comes)
+	gi.trace(&tr, pl->client->ps.origin, pl->mins, pl->maxs, pl->client->ps.origin, pl->s.number, pl->clipmask,
+		G2_NOCOLLIDE, 0);
+	return tr.startsolid;
+}
+
+void func_wall_comes(gentity_t* self)
+{
+	//NOTE: reset the brush model because we need to get *all* the contents back
+	//ent->contents |= CONTENTS_SOLID;
+	gi.SetBrushModel(self, self->model);
+	if (self->e_ThinkFunc == thinkF_NULL || self->e_ThinkFunc == thinkF_func_wall_comes) // (not a move of a script)
+	{
+		self->e_ThinkFunc = thinkF_NULL;
+		if (G_PlayerInWall(self))
+		{
+			self->contents = 0;
+			self->e_ThinkFunc = thinkF_func_wall_comes;
+			self->nextthink = level.time + FRAMETIME / 2;
+			return;
+		}
+	}
+	self->svFlags &= ~SVF_NOCLIENT;
+	self->s.eFlags &= ~EF_NODRAW;
+	if (!(self->spawnflags & 1))
+	{
+		//START_OFF doesn't effect area portals
+		gi.AdjustAreaPortalState(self, qfalse);
+	}
+}
+
 //static -slc
 void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
@@ -2885,17 +2938,15 @@ void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	//if (!(ent->contents & CONTENTS_SOLID))
 	if (!ent->count) // off
 	{
-		ent->svFlags &= ~SVF_NOCLIENT;
-		ent->s.eFlags &= ~EF_NODRAW;
 		ent->count = 1;
-		//NOTE: reset the brush model because we need to get *all* the contents back
-		//ent->contents |= CONTENTS_SOLID;
-		gi.SetBrushModel(ent, ent->model);
-		if (!(ent->spawnflags & 1))
-		{
-			//START_OFF doesn't effect area portals
-			gi.AdjustAreaPortalState(ent, qfalse);
-		}
+		func_wall_comes(ent);
+	}
+	else if (ent->e_ThinkFunc == thinkF_func_wall_comes)
+	{
+		// switched off again before it came: it stays away (its area portal is still open)
+		ent->e_ThinkFunc = thinkF_NULL;
+		ent->nextthink = -1;
+		ent->count = 0; // off
 	}
 	// Make it go away
 	else

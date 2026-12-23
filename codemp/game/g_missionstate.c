@@ -128,6 +128,7 @@ typedef struct
 #define MS_PEND_NPCSHY		4	// ... when no player sees it (NPC_ShySpawn)
 #define MS_PEND_VEHICLE		5	// a vehicle spawner spawns (G_VehicleSpawn)
 #define MS_PEND_BBRUSH		6	// a breakable brush breaks (funcBBrushDieGo: its "delay")
+#define MS_PEND_WALL		7	// a func_wall comes when no player stands in it any more (func_wall_comes)
 
 // an NPC alive at the checkpoint (version 2, its "n" line)
 typedef struct
@@ -408,6 +409,10 @@ static void MS_Record(const gentity_t* ent, msRec_t* r)
 	else if (G_MissionBBrushDying(ent))
 	{
 		r->pk = MS_PEND_BBRUSH;
+	}
+	else if (ent->think == func_wall_comes && ent->nextthink > level.time)
+	{
+		r->pk = MS_PEND_WALL;
 	}
 	if (r->pk)
 	{
@@ -1231,6 +1236,12 @@ static qboolean MS_ApplyEntity(gentity_t* ent, const msRec_t* r, const qboolean 
 	else if (r->pk == MS_PEND_BBRUSH && !settle && ms_fileVersion >= 2)
 	{
 		G_MissionBBrushResume(ent, pr);
+		changed = qtrue;
+	}
+	else if (r->pk == MS_PEND_WALL && MS_ClassIs(ent, "func_wall") && ent->count && !ent->r.contents)
+	{
+		ent->think = func_wall_comes; // (both times: the second one takes away again what came after the first)
+		ent->nextthink = level.time + pr;
 		changed = qtrue;
 	}
 	return changed;
