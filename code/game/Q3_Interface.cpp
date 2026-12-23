@@ -6889,6 +6889,7 @@ Q3_SetSaberActive
   Argument		: qboolean shields
 ============
 */
+extern void WP_GripBladeForget(const gentity_t* ent); // wp_saber.cpp
 static void Q3_SetSaberActive(const int entID, const qboolean active)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -6934,6 +6935,7 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 		}
 	}
 
+	WP_GripBladeForget(ent); // (2026-12-23) the script has the say now, not the end of a grip
 	if (active)
 	{
 		ent->client->ps.SaberActivate();
@@ -7003,6 +7005,7 @@ static void Q3_SetSaberBladeActive(const int entID, const int iSaber, const int 
 	}
 
 	// Activate the Blade.
+	WP_GripBladeForget(ent); // (2026-12-23)
 	ent->client->ps.SaberBladeActivate(iSaber, iBlade, bActive);
 }
 

@@ -49783,6 +49783,57 @@ static void WP_CheckForcedPowers(gentity_t* self, usercmd_t* ucmd)
 	}
 }
 
+// (2026-12-23) A grip or a grasp puts an NPC's blade out, and nothing lit it again: the AI only does so on its way to the
+// enemy or to strike. Set down close to him it does neither, it keeps its distance - unarmed, up to 16 s and more.
+static int gripBladeLit[MAX_GENTITIES]; // when his blade was last on while nobody held him
+static int gripBladeOut[MAX_GENTITIES]; // the last moment he was held, his blade put out by it; 0 = no
+
+// a script has the say about his blade now (Q3_Interface.cpp)
+void WP_GripBladeForget(const gentity_t* ent)
+{
+	gripBladeLit[ent->s.number] = gripBladeOut[ent->s.number] = 0;
+}
+
+// every frame of an NPC: free again and with his enemy still there he lights the blade the grip has put out
+static void WP_GripBladeAgain(gentity_t* self)
+{
+	int* lit = &gripBladeLit[self->s.number];
+	int* out = &gripBladeOut[self->s.number];
+	const playerState_t* ps = &self->client->ps;
+
+	// held, or still with his hands at his throat (the first second of a grip has only the pose, not the flag)
+	if (ps->eFlags & (EF_FORCE_GRIPPED | EF_FORCE_GRASPED) || ps->torsoAnimTimer > 0
+		&& (ps->torsoAnim == BOTH_CHOKE1 || ps->torsoAnim == BOTH_CHOKE3 || ps->torsoAnim == BOTH_CHOKE4))
+	{
+		if (*out || *lit && level.time >= *lit && level.time - *lit < 500)
+		{
+			*out = level.time;
+		}
+		return;
+	}
+	if (self->client->ps.SaberActive())
+	{
+		*lit = level.time;
+		*out = 0;
+		return;
+	}
+	if (!*out)
+	{
+		return;
+	}
+	if (level.time < *out || level.time - *out > 3000 // (too long ago, another level, another NPC)
+		|| ps->weapon != WP_SABER || ps->saberInFlight || in_camera || self->NPC->behaviorState == BS_CINEMATIC)
+	{
+		*out = 0;
+		return;
+	}
+	if (self->enemy && self->enemy->inuse && self->enemy->health > 0) // (he may see who held him only a moment later)
+	{
+		*out = 0;
+		self->client->ps.SaberActivate();
+	}
+}
+
 void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 {
 	qboolean using_force = qfalse;
@@ -49810,6 +49861,11 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 			}
 		}
 		return;
+	}
+
+	if (self->NPC)
+	{
+		WP_GripBladeAgain(self);
 	}
 
 	WP_CheckForcedPowers(self, ucmd);
