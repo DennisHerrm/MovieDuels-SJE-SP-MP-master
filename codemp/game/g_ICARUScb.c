@@ -5155,6 +5155,10 @@ void G_PosedEyePoint(const gentity_t* ent, vec3_t point)
 	if (ent->ghoul2 && ent->ghoul2 == ri->lastG2 && ri->headBolt >= 0)
 	{
 		G_GetBoltPosition((gentity_t*)ent, ri->headBolt, point, 0);
+		if (ent->modelScale[2] > 0.0f)
+		{// the model of a small or big figure is drawn lower or higher, its feet stay on the ground (cg_players.c)
+			point[2] += 24.0f * (ent->modelScale[2] - 1.0f);
+		}
 	}
 }
 
