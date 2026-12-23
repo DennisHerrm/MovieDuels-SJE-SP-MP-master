@@ -14393,6 +14393,7 @@ void NPC_BSJedi_Default()
 #include "game/w_saber.h"
 
 extern qboolean BG_SabersOff(const playerState_t* ps);
+extern void G_PosedEyePoint(const gentity_t* ent, vec3_t point); // g_ICARUScb.c
 
 extern void CG_DrawAlert(vec3_t origin, float rating);
 extern void G_AddVoiceEvent(const gentity_t* self, int event, int speak_debounce_time);
@@ -19720,13 +19721,16 @@ evasionType_t jedi_saber_block_go(gentity_t* self, usercmd_t* cmd, vec3_t p_hitl
 		VectorNormalize2(incoming->s.pos.trDelta, hitdir);
 	}
 
-	VectorSubtract(hitloc, self->client->renderInfo.eyePoint, diff);
+	// (2026-12-23) from his eyes in the pose he plays, as SP: MP's renderInfo.eyePoint is always at standing height
+	vec3_t eyes = { 0 };
+	G_PosedEyePoint(self, eyes);
+	VectorSubtract(hitloc, eyes, diff);
 	diff[2] = 0;
 	fwdangles[1] = self->client->ps.viewangles[1];
 	AngleVectors(fwdangles, NULL, right, NULL);
 
 	const float rightdot = DotProduct(right, diff);
-	const float zdiff = hitloc[2] - self->client->renderInfo.eyePoint[2];
+	const float zdiff = hitloc[2] - eyes[2];
 
 	qboolean do_dodge = qfalse;
 	qboolean always_dodge_or_roll = qfalse;
