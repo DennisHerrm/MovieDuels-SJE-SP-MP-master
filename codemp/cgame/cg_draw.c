@@ -10266,9 +10266,16 @@ static float cg_draw_radar(float y)
 				color[0] = color[1] = color[2] = color[3] = 1.0f;
 
 				// generic enemy index specifies a shader to use for the radar entity.
-				if (cent->currentState.genericenemyindex)
+				if (cent->currentState.genericenemyindex > 0 && cent->currentState.genericenemyindex < MAX_ICONS)
 				{
 					shader = cgs.gameIcons[cent->currentState.genericenemyindex];
+				}
+				else if (cent->currentState.genericenemyindex)
+				{
+					// (2026-12-23) not an icon: a homing missile has its owner's number + MAX_GENTITIES here, and is a general
+					// entity from its hit on. Read as an icon that was far behind the list, in the players' saber data
+					// ("R_GetShaderByHandle: out of range hShader '1076677837'" = a blade radius of 2.7). It has no icon
+					shader = 0;
 				}
 				else
 				{
