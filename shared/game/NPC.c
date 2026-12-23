@@ -811,12 +811,40 @@ qboolean NPC_IsOversized(const gentity_t* self)
 // (a gap means a new body in the slot)
 static int droidDeadSince[MAX_GENTITIES], droidDeadLast[MAX_GENTITIES];
 
+extern void G_JoltRagBox(gentity_t* ent, qboolean fresh); // g_ragphys.c
+extern void G_GetBoltPosition(gentity_t* self, int bolt_index, vec3_t pos, int modelIndex);
+
+// (2026-12-23) as SP: a body's box ends 4 above the eyes, where they lie, but never below -8. renderInfo.eyePoint is here
+// always the eye height of somebody who stands (w_saber.c) and Pmove gives a dead NPC the standing box, so an unseen box as
+// high as he had stood was left over every body: whoever aimed across it aimed at the box, and a gun in it did not shoot
+// from its muzzle
+static float NPC_BodyTop(gentity_t* ent)
+{
+	const renderInfo_t* ri = &ent->client->renderInfo;
+	float eyes = ri->eyePoint[2];
+
+	if (ent->ghoul2 && ri->lastG2 == ent->ghoul2 && ri->headBolt >= 0)
+	{
+		vec3_t head = { 0 };
+
+		G_GetBoltPosition(ent, ri->headBolt, head, 0);
+		if (head[2] < eyes)
+		{
+			eyes = head[2];
+		}
+	}
+	const float top = eyes - ent->r.currentOrigin[2] + 4.0f;
+	return top < -8.0f ? -8.0f : top;
+}
+
 static void CorpsePhysics(gentity_t* self)
 {
 	// run the bot through the server like it was a real client
 	memset(&NPCS.ucmd, 0, sizeof NPCS.ucmd);
 	ClientThink(self->s.number, &NPCS.ucmd);
 	VectorCopy(self->s.origin, self->s.origin2);
+	self->r.maxs[2] = NPC_BodyTop(self); // (Pmove: the standing box again)
+	G_JoltRagBox(self, qtrue); // (a ragdoll of the physics: and its parts)
 
 	if (self->client->NPC_class == CLASS_GALAKMECH)
 	{
@@ -1000,11 +1028,7 @@ void NPC_RemoveBody(gentity_t* ent)
 			G_FreeEntity(ent);
 			return;
 		}
-		ent->r.maxs[2] = ent->client->renderInfo.eyePoint[2] - ent->r.currentOrigin[2] + 4;
-		if (ent->r.maxs[2] < -8)
-		{
-			ent->r.maxs[2] = -8;
-		}
+		ent->r.maxs[2] = NPC_BodyTop(ent);
 
 		if (ent->NPC->aiFlags & NPCAI_HEAL_ROSH)
 		{
@@ -1608,11 +1632,7 @@ static void DeadThink(void)
 
 	const float oldMaxs2 = NPCS.NPC->r.maxs[2];
 
-	NPCS.NPC->r.maxs[2] = NPCS.NPC->client->renderInfo.eyePoint[2] - NPCS.NPC->r.currentOrigin[2] + 4;
-	if (NPCS.NPC->r.maxs[2] < -8)
-	{
-		NPCS.NPC->r.maxs[2] = -8;
-	}
+	NPCS.NPC->r.maxs[2] = NPC_BodyTop(NPCS.NPC);
 
 	if (NPCS.NPC->r.maxs[2] > oldMaxs2)
 	{
