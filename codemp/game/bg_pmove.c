@@ -18668,6 +18668,16 @@ static void PM_Footsteps(void)
 					anim = backwards ? BOTH_WALKBACK1 : BOTH_WALK1;
 				}
 				PM_RemoveSprintFlag(qtrue);
+				const int ready = WeaponReadyAnim[pm->ps->weapon];
+				if (pm->ps->clientNum >= MAX_CLIENTS && (ready == TORSO_WEAPONREADY2 || ready == TORSO_WEAPONREADY3))
+				{// (2026-12-23) SP: an NPC holds his gun up over the walk and the run; here both arms swung with the legs
+					torsoFollows = qfalse;
+					if (pm->ps->weaponstate == WEAPON_READY && pm->ps->weaponTime <= 0 && pm->ps->torsoTimer <= 0
+						&& BG_UnstyleAnim(pm->ps->torsoAnim) != ready)
+					{
+						PM_StartGunTorsoPose(ready);
+					}
+				}
 			}
 			else if (running && PM_MoveClass(CLASS_WAMPA, BCLASS_WAMPA))
 			{
