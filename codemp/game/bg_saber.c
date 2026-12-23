@@ -5158,7 +5158,11 @@ static qboolean PM_SaberBlocking(void)
 				//an actual bounce?  Other bounces before this are actually transitions?
 				pm->ps->saberBlocked = BLOCKED_NONE;
 			}
-			else if (pm->ps->userInt3 & 1 << FLAG_SLOWBOUNCE
+			else if (
+#ifdef _GAME
+				pm_entSelf->s.eType != ET_NPC && // (2026-12-23) as SP: his small bounce starts with the bounce clip too
+#endif
+				pm->ps->userInt3 & 1 << FLAG_SLOWBOUNCE
 				&& !(pm->ps->userInt3 & 1 << FLAG_OLDSLOWBOUNCE)
 				|| !PM_SaberInAttack(pm->ps->saberMove) && !PM_SaberInStart(pm->ps->saberMove))
 			{

@@ -292,6 +292,12 @@ static qboolean sab_beh_ai_controlled(const gentity_t* ent)
 	return ent->r.svFlags & SVF_BOT || ent->s.eType == ET_NPC ? qtrue : qfalse;
 }
 
+// (2026-12-23) Only an NPC his own AI moves: bots keep MP's reactions, NPCs get SP's
+static qboolean sab_beh_npc_only(const gentity_t* ent)
+{
+	return ent->NPC && !G_ControlledByPlayer(ent) ? qtrue : qfalse;
+}
+
 // SP sab_beh_add_mishap_attacker: on a mishap roll, a stagger or a disarm (an AI attacker: 20% stagger, 80% disarm)
 static void sab_beh_add_mishap_attacker(gentity_t* attacker, const gentity_t* blocker)
 {
@@ -416,7 +422,16 @@ static void sab_beh_animate_small_bounce(gentity_t* attacker)
 		attacker->health <= 0)
 		return;
 
-	// NPC version
+	if (sab_beh_npc_only(attacker))
+	{
+		// (2026-12-23) SP SabBeh_AnimateSmallBounce: he bounces off out of his own swing
+		attacker->client->ps.userInt3 |= (1 << FLAG_SLOWBOUNCE);
+		attacker->client->ps.saberBounceMove = PM_SaberBounceForAttack(attacker->client->ps.saberMove);
+		attacker->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
+		return;
+	}
+
+	// bot version
 	if (attacker->r.svFlags & SVF_BOT)
 	{
 		attacker->client->ps.userInt3 |= (1 << FLAG_SLOWBOUNCE);
@@ -441,6 +456,19 @@ static void sab_beh_animate_small_bounce(gentity_t* attacker)
 		LS_D1_BR + (quad - Q_BR);
 
 	attacker->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
+}
+
+// (2026-12-23) Two swings that meet: an NPC plays a bounce clip and stands ready again, as SP (sab_beh_animate_attack_bounce)
+static void sab_beh_animate_clash_bounce(gentity_t* ent)
+{
+	if (!sab_beh_npc_only(ent))
+	{
+		sab_beh_animate_small_bounce(ent);
+	}
+	else if (!ent->client->ps.saberInFlight && ent->health > 0)
+	{
+		G_BounceAttacker(ent);
+	}
 }
 
 //
@@ -556,7 +584,7 @@ static qboolean sab_beh_attack_blocked(gentity_t* attacker, gentity_t* blocker, 
 	//
 	if (attacker->client->ps.saberFatigueChainCount >= MISHAPLEVEL_HUDFLASH)
 	{
-		if (!(attacker->r.svFlags & SVF_BOT))
+		if (!sab_beh_ai_controlled(attacker)) // NPC / bot, as SP (an NPC staggered every time: 2026-12-23)
 		{
 			sab_beh_animate_heavy_slow_bounce_attacker(attacker);
 		}
@@ -597,8 +625,8 @@ static qboolean sab_beh_attack_blocked(gentity_t* attacker, gentity_t* blocker, 
 	//
 	if (force_mishap)
 	{
-		sab_beh_animate_small_bounce(attacker);
-		sab_beh_animate_small_bounce(blocker);
+		sab_beh_animate_clash_bounce(attacker);
+		sab_beh_animate_clash_bounce(blocker);
 
 		if (d_attackinfo.integer || g_DebugSaberCombat.integer)
 		{
@@ -2067,7 +2095,7 @@ qboolean sab_beh_block_vs_attack(
 
 					blocker->client->ps.userInt3 |= (1 << FLAG_PERFECTBLOCK);
 
-					if (blocker->r.svFlags & SVF_BOT)
+					if (sab_beh_ai_controlled(blocker))
 					{
 						g_do_m_block_response(blocker);
 					}
@@ -2133,7 +2161,7 @@ qboolean sab_beh_block_vs_attack(
 						WP_SaberBlockNonRandom_MD(blocker, hit_loc, qfalse); // SP WP_SaberParry (MD modes)
 					}
 
-					if (attacker->r.svFlags & SVF_BOT)
+					if (sab_beh_ai_controlled(attacker))
 					{
 						sab_beh_add_balance(attacker, MPCOST_MBLOCKED); //SAC Punish attacker
 					}
@@ -2181,7 +2209,7 @@ qboolean sab_beh_block_vs_attack(
 					CGCam_BlockShakeMP(blocker->s.origin, blocker, 0.45f, 100);
 				}
 
-				if (!(blocker->r.svFlags & SVF_BOT))
+				if (!sab_beh_ai_controlled(blocker))
 				{
 					WP_SaberBlockerBlockPoints(blocker, WP_ClassBlockPointCost(blocker, BLOCKPOINTS_FIVE, qfalse));
 				}
@@ -2272,7 +2300,7 @@ qboolean sab_beh_block_vs_attack(
 				{
 					WP_SaberMBlockDirectionNPC(blocker, hit_loc, qfalse); // SP WP_SaberNPCMBlock
 
-					if (blocker->r.svFlags & SVF_BOT)
+					if (sab_beh_ai_controlled(blocker))
 					{
 						g_do_m_block_response(blocker);
 					}
@@ -2320,7 +2348,7 @@ qboolean sab_beh_block_vs_attack(
 			{
 				sab_beh_add_mishap_blocker(blocker, attacker);
 
-				if (!(blocker->r.svFlags & SVF_BOT))
+				if (!sab_beh_ai_controlled(blocker))
 				{
 					WP_SaberBlockerBlockPoints(blocker, WP_ClassBlockPointCost(blocker, BLOCKPOINTS_TEN, qfalse));
 				}

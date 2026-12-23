@@ -1936,7 +1936,7 @@ static void ClientTimerActions(gentity_t* ent, const int msec)
 					else
 						WP_SaberFatigueRegenerate(&client->ps, 1);
 			}
-			else if (isBot)
+			else if (isBot || ent->NPC) // (2026-12-23) NPCs too, as SP: they never recovered and staggered at every parry
 			{
 				// half speed: this runs once a second (ClientTimerActions), so regenerate every 2nd second.
 				// 2026-11-10 (audit): was (level.time & 1), but level.time moves in whole frames, so it was always
