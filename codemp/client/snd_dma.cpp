@@ -797,6 +797,40 @@ static long S_HashSFXName(const char* name)
 	return hash;
 }
 
+// 2026-12-23: MAX_SFX names are in use and none of them is a sound that could not be found: the one that nobody asked for
+// the longest makes room, if it is from before this map (every map registers its sounds anew, menus and effects too) and
+// no channel plays it. A client that had gone through some 70 maps in one session ended with "out of sfx_t" here.
+// Returns its number, or MAX_SFX when there is none.
+static int s_registrationTime = 0;	// when this map began to register its sounds
+
+static int S_OldestUnusedSfx()
+{
+	int oldest = s_registrationTime;
+	int found = MAX_SFX;
+
+	for (int i = 1; i < s_numSfx; i++) // start @ 1 to keep the default sound
+	{
+		const sfx_t* sfx = &s_knownSfx[i];
+
+		if (sfx->iLastTimeUsed >= oldest)
+		{
+			continue;
+		}
+
+		bool playing = false;
+		for (const channel_t& ch : s_channels)
+		{
+			playing = playing || ch.thesfx == sfx;
+		}
+		if (!playing)
+		{
+			oldest = sfx->iLastTimeUsed;
+			found = i;
+		}
+	}
+	return found;
+}
+
 /*
 ==================
 S_FindName
@@ -855,6 +889,15 @@ sfx_t* S_FindName(const char* name)
 			if (s_knownSfx[i].bDefaultSound)
 			{
 				break;
+			}
+		}
+
+		if (i == s_numSfx)
+		{
+			i = S_OldestUnusedSfx();
+			if (i < s_numSfx)
+			{
+				SND_FreeSFXMem(&s_knownSfx[i]);
 			}
 		}
 
@@ -941,6 +984,8 @@ S_BeginRegistration
 void S_BeginRegistration(void)
 {
 	s_soundMuted = qfalse; // we can play again
+	s_registrationTime = Com_Milliseconds();
+	AS_FreePartial();
 
 #ifdef USE_OPENAL
 	// Find name of level so we can load in the appropriate EAL file
