@@ -205,6 +205,8 @@ namespace
 
 	// everything that moves runs on one timer while something moves
 	constexpr UINT_PTR kAnimTimer = 1;
+	constexpr UINT kFastTick = 15; // ms between frames while something fades or scrolls (one step of Windows' own timer)
+	constexpr UINT kSlowTick = 33; // for what goes on all the time (the emblem's pulse, NEWS flashing)
 
 	// the bars either side of the emblem (the fill while new files are checked), and a news card with its gap
 	constexpr float kBarLeft = 132.0f, kBarLeftEnd = 505.0f, kBarRight = 583.0f, kBarRightEnd = 956.0f;
@@ -468,6 +470,11 @@ namespace
 		Gdiplus::Rect bar_rect;     // the bars' pixels
 		std::unique_ptr<Gdiplus::Bitmap> icon[5], icon_big[5]; // ModDB, Nexus, Discord, YouTube, JKHub
 		Glow icon_glow[5];
+		Glow icon_small[5];            // the icons as the top bar shows them
+		std::vector<BYTE> backdrop;    // the art of the last frame, copied while nothing fades
+		float backdrop_key[4] = {};
+		std::map<std::wstring, Glow> card_backs;
+		std::map<std::wstring, std::unique_ptr<Gdiplus::Bitmap>> scaled; // pictures at the size they are drawn at
 		std::map<std::wstring, Glow> text_glows;
 		std::unique_ptr<Gdiplus::PrivateFontCollection> fonts; // Albertus, from the exe
 		std::unique_ptr<Gdiplus::FontFamily> label_family, ui_family, ui_semi_family;
@@ -584,6 +591,7 @@ namespace
 		// the delayed things (WPF's DispatcherTimers)
 		std::vector<std::pair<ULONGLONG, std::function<void()>>> later;
 		bool timer_on = false;
+		UINT tick = 0; // the timer's pace now: kFastTick or kSlowTick
 		ULONGLONG last_tick = 0;
 
 		// a short message
@@ -2443,7 +2451,9 @@ namespace
 		g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 		g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 		g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-		g.SetCompositingQuality(Gdiplus::CompositingQualityHighQuality);
+		// plain alpha blending, as WPF does it: "high quality" blends every pixel with gamma correction, which takes about
+		// seven times as long and makes the half transparent parts of the art too bright
+		g.SetCompositingQuality(Gdiplus::CompositingQualityDefault);
 		g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
 	}
 
@@ -2506,6 +2516,38 @@ namespace
 	void DrawLayer(Gdiplus::Graphics& g, const Glow& layer, const float opacity = 1.0f)
 	{
 		DrawPixels(g, layer.bitmap.get(), layer.x, layer.y, opacity);
+	}
+
+	// Draws a part of a picture over dest (units): scaled once, then copied.
+	void DrawScaled(Gdiplus::Graphics& g, Gdiplus::Bitmap* image, const RectF& dest, const float sx, const float sy,
+		const float sw, const float sh, const float opacity, const bool still = false)
+	{
+		if (!image || opacity <= 0.0f)
+		{
+			return;
+		}
+		const float s = g_launcher.scale;
+		const int w = (std::max)(1, static_cast<int>(dest.Width * s + 0.5f)), h = (std::max)(1, static_cast<int>(dest.Height * s + 0.5f));
+		// still: a picture that does not scroll keeps its place between two pixels (in quarters, so few copies are kept)
+		const float left = still ? std::floor(dest.X * s * 4.0f + 0.5f) / 4.0f : std::floor(dest.X * s + 0.5f);
+		const float top = still ? std::floor(dest.Y * s * 4.0f + 0.5f) / 4.0f : std::floor(dest.Y * s + 0.5f);
+		const float fx = left - std::floor(left), fy = top - std::floor(top);
+		const int edge = still ? 2 : 0;
+		const std::wstring key = std::to_wstring(reinterpret_cast<uintptr_t>(image)) + L"|" + std::to_wstring(w) + L"x" + std::to_wstring(h)
+			+ L"|" + std::to_wstring(sx) + L"," + std::to_wstring(sy)
+			+ L"|" + std::to_wstring(fx) + L"," + std::to_wstring(fy);
+		std::unique_ptr<Gdiplus::Bitmap>& copy = g_launcher.scaled[key];
+		if (!copy)
+		{
+			copy = NewSurface(w + edge * 2, h + edge * 2);
+			Gdiplus::Graphics c(copy.get());
+			SetQuality(c);
+			c.Clear(Color(0, 0, 0, 0));
+			Gdiplus::ImageAttributes attributes;
+			attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+			c.DrawImage(image, RectF(edge + fx, edge + fy, static_cast<float>(w), static_cast<float>(h)), sx, sy, sw, sh, Gdiplus::UnitPixel, &attributes);
+		}
+		DrawPixels(g, copy.get(), static_cast<int>(std::floor(left)) - edge, static_cast<int>(std::floor(top)) - edge, opacity);
 	}
 
 	// One pass of a box blur along rows (step 1) or columns (step = width); outside the image counts as 0.
@@ -2613,41 +2655,48 @@ namespace
 	{
 		Glow layer;
 		const std::unique_ptr<Gdiplus::Bitmap> image = LoadImageResource(resource);
-		std::unique_ptr<Gdiplus::Bitmap> full = NewSurface(g_launcher.width, g_launcher.height);
+		if (!image)
 		{
-			Gdiplus::Graphics g(full.get());
-			SetQuality(g);
-			g.Clear(Color(0, 0, 0, 0));
-			DrawStretched(g, image.get(), RectF(0.0f, 0.0f, static_cast<float>(g_launcher.width), static_cast<float>(g_launcher.height)));
+			return layer;
 		}
-		Gdiplus::Rect rect(0, 0, g_launcher.width, g_launcher.height);
+		// the part that shows something: most layers are nearly empty, and scaling the empty rest costs as much
+		const int iw = static_cast<int>(image->GetWidth()), ih = static_cast<int>(image->GetHeight());
+		Gdiplus::Rect rect(0, 0, iw, ih);
 		Gdiplus::BitmapData data = {};
-		int x0 = g_launcher.width, y0 = g_launcher.height, x1 = -1, y1 = -1;
-		if (full->LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) == Gdiplus::Ok)
+		int x0 = iw, y0 = ih, x1 = -1, y1 = -1;
+		if (image->LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) == Gdiplus::Ok)
 		{
-			for (int y = 0; data.Scan0 && y < g_launcher.height; y++)
+			for (int y = 0; data.Scan0 && y < ih; y++)
 			{
 				const BYTE* row = static_cast<const BYTE*>(data.Scan0) + static_cast<ptrdiff_t>(y) * data.Stride;
-				for (int x = 0; x < g_launcher.width; x++)
+				for (int x = 0; x < iw; x++)
 				{
 					if (row[x * 4 + 3])
 					{
 						x0 = (std::min)(x0, x);
 						x1 = (std::max)(x1, x);
 						y0 = (std::min)(y0, y);
-						y1 = (std::max)(y1, y);
+						y1 = y;
 					}
 				}
 			}
-			full->UnlockBits(&data);
+			image->UnlockBits(&data);
 		}
 		if (x1 < x0)
 		{
 			return layer;
 		}
-		layer.x = x0;
-		layer.y = y0;
-		layer.bitmap.reset(full->Clone(x0, y0, x1 - x0 + 1, y1 - y0 + 1, PixelFormat32bppPARGB));
+		const float kx = static_cast<float>(g_launcher.width) / iw, ky = static_cast<float>(g_launcher.height) / ih;
+		layer.x = (std::max)(0, static_cast<int>(std::floor(x0 * kx)) - 3);
+		layer.y = (std::max)(0, static_cast<int>(std::floor(y0 * ky)) - 3);
+		const int right = (std::min)(g_launcher.width, static_cast<int>(std::ceil((x1 + 1) * kx)) + 3);
+		const int bottom = (std::min)(g_launcher.height, static_cast<int>(std::ceil((y1 + 1) * ky)) + 3);
+		layer.bitmap = NewSurface(right - layer.x, bottom - layer.y);
+		Gdiplus::Graphics g(layer.bitmap.get());
+		SetQuality(g);
+		g.Clear(Color(0, 0, 0, 0));
+		DrawStretched(g, image.get(), RectF(static_cast<float>(-layer.x), static_cast<float>(-layer.y), static_cast<float>(g_launcher.width),
+			static_cast<float>(g_launcher.height)));
 		return layer;
 	}
 
@@ -2659,6 +2708,16 @@ namespace
 		const int h = l.height;
 		const float s = l.scale;
 		const RectF full(0.0f, 0.0f, static_cast<Gdiplus::REAL>(w), static_cast<Gdiplus::REAL>(h));
+
+		// the layers side by side with the rest (each has its own bitmaps): the window opens sooner
+		const struct { Glow* layer; int resource; } layers[] = { { &l.art, IDR_IMG_PLAY_BACKGROUND },
+			{ &l.glow_single, IDR_IMG_SINGLEPLAYER_GLOW },{ &l.glow_multi, IDR_IMG_MULTIPLAYER_GLOW },{ &l.play_panel, IDR_IMG_PLAY_PANEL },
+			{ &l.logo, IDR_IMG_LOGO_GLOW },{ &l.red_emblem, IDR_IMG_DOWNLOAD },{ &l.teal_emblem, IDR_IMG_DOWNLOAD_READY } };
+		std::vector<std::thread> workers;
+		for (const auto& job : layers)
+		{
+			workers.emplace_back([job]() { *job.layer = WindowLayer(job.resource); });
+		}
 
 		// base: the black backing (the team's Background Panel is glass, 81% opaque: the backing in the same rounded
 		// shape, just inside the gold outline, makes the window solid) and the background panel
@@ -2682,13 +2741,10 @@ namespace
 			const std::unique_ptr<Gdiplus::Bitmap> background = LoadImageResource(IDR_IMG_BACKGROUND_PANEL);
 			DrawStretched(g, background.get(), full);
 		}
-		l.art = WindowLayer(IDR_IMG_PLAY_BACKGROUND);
-		l.glow_single = WindowLayer(IDR_IMG_SINGLEPLAYER_GLOW);
-		l.glow_multi = WindowLayer(IDR_IMG_MULTIPLAYER_GLOW);
-		l.play_panel = WindowLayer(IDR_IMG_PLAY_PANEL);
-		l.logo = WindowLayer(IDR_IMG_LOGO_GLOW);
-		l.red_emblem = WindowLayer(IDR_IMG_DOWNLOAD);
-		l.teal_emblem = WindowLayer(IDR_IMG_DOWNLOAD_READY);
+		for (std::thread& worker : workers)
+		{
+			worker.join();
+		}
 
 		// the play panel's alpha over the bars: the fill is cut to the bars' own shape, without the emblem's circle
 		l.bar_rect = Gdiplus::Rect(static_cast<int>(kBarLeft * s), static_cast<int>(kBarTop * s),
@@ -2726,6 +2782,19 @@ namespace
 			const float cx = (32.0f + 30.0f * i + 15.0f) * s;
 			const float cy = 27.0f * s;
 			const int px = static_cast<int>(24.0f * 1.14f * s + 0.5f);
+			{
+				// scaled once (from 512 px), at the place in the pixel grid the top bar draws it at
+				const float left = (35.0f + 30.0f * i) * s, top = 15.0f * s, size = 24.0f * s;
+				Glow& small_icon = l.icon_small[i];
+				small_icon.x = static_cast<int>(std::floor(left)) - 1;
+				small_icon.y = static_cast<int>(std::floor(top)) - 1;
+				const int side = static_cast<int>(std::ceil(size)) + 3;
+				small_icon.bitmap = NewSurface(side, side);
+				Gdiplus::Graphics g(small_icon.bitmap.get());
+				SetQuality(g);
+				g.Clear(Color(0, 0, 0, 0));
+				DrawStretched(g, l.icon[i].get(), RectF(left - small_icon.x, top - small_icon.y, size, size), 0.85f);
+			}
 			l.icon_big[i] = NewSurface(px, px);
 			{
 				Gdiplus::Graphics g(l.icon_big[i].get());
@@ -2759,7 +2828,10 @@ namespace
 			l.icon[i].reset();
 			l.icon_big[i].reset();
 			l.icon_glow[i].bitmap.reset();
+			l.icon_small[i].bitmap.reset();
 		}
+		l.card_backs.clear();
+		l.scaled.clear();
 		l.pictures.clear();
 		l.text_glows.clear();
 		l.font_cache.clear();
@@ -3151,6 +3223,41 @@ namespace
 	// a page's card: dark glass, a thin edge and a shadow
 	void DrawCardBack(Gdiplus::Graphics& g, const RectF& r, const float radius = 24.0f)
 	{
+		if (g_dx == 0.0f)
+		{
+			// drawn once, then copied (the shadow's six rings over the whole card are most of a page's frame)
+			const float s = g_launcher.scale;
+			std::wstring key;
+			for (const float v : { r.X, r.Y, r.Width, r.Height, radius })
+			{
+				key += std::to_wstring(v) + L"|";
+			}
+			Glow& card = g_launcher.card_backs[key];
+			if (!card.bitmap)
+			{
+				const float blur = 30.0f, down = 10.0f;
+				card.x = (std::max)(0, static_cast<int>((r.X - blur) * s) - 1);
+				card.y = (std::max)(0, static_cast<int>((r.Y - blur) * s) - 1);
+				const int x1 = (std::min)(g_launcher.width, static_cast<int>((r.X + r.Width + blur) * s) + 2);
+				const int y1 = (std::min)(g_launcher.height, static_cast<int>((r.Y + r.Height + blur + down) * s) + 2);
+				card.bitmap = NewSurface(x1 - card.x, y1 - card.y);
+				Gdiplus::Graphics c(card.bitmap.get());
+				SetQuality(c);
+				c.Clear(Color(0, 0, 0, 0));
+				c.TranslateTransform(static_cast<Gdiplus::REAL>(-card.x), static_cast<Gdiplus::REAL>(-card.y));
+				c.ScaleTransform(s, s);
+				const float alpha = g_alpha, dy = g_dy;
+				g_alpha = 1.0f;
+				g_dy = 0.0f;
+				SoftRound(c, r, radius, Color(115, 0, 0, 0), blur, down);
+				FillRound(c, r, radius, kCardBrush);
+				StrokeRound(c, r, radius, kLine);
+				g_alpha = alpha;
+				g_dy = dy;
+			}
+			DrawPixels(g, card.bitmap.get(), card.x, card.y + static_cast<int>(std::floor(g_dy * s + 0.5f)), g_alpha);
+			return;
+		}
 		SoftRound(g, r, radius, Color(115, 0, 0, 0), 30.0f, 10.0f);
 		FillRound(g, r, radius, kCardBrush);
 		StrokeRound(g, r, radius, kLine);
@@ -4588,6 +4695,7 @@ namespace
 	{
 		Launcher& l = g_launcher;
 		l.pictures[result->path] = DecodePicture(result->bytes);
+		l.scaled.clear(); // its keys are the pictures' addresses
 		delete result;
 		if (!l.article_blocks.empty())
 		{
@@ -4786,16 +4894,7 @@ namespace
 		const float k = (std::max)(r.Width / iw, r.Height / ih);
 		const float sw = r.Width / k, sh = r.Height / k;
 		const float sx = (iw - sw) / 2.0f, sy = top ? 0.0f : (ih - sh) / 2.0f;
-		Gdiplus::ColorMatrix cm = {
-			1, 0, 0, 0, 0,
-			0, 1, 0, 0, 0,
-			0, 0, 1, 0, 0,
-			0, 0, 0, opacity * g_alpha, 0,
-			0, 0, 0, 0, 1 };
-		Gdiplus::ImageAttributes attributes;
-		attributes.SetColorMatrix(&cm);
-		attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
-		g.DrawImage(image, r, sx, sy, sw, sh, Gdiplus::UnitPixel, &attributes);
+		DrawScaled(g, image, r, sx, sy, sw, sh, opacity * g_alpha);
 	}
 
 	// the fill of the bars while the new files are checked: a lightsaber blade from the emblem outwards, cut to the
@@ -5096,7 +5195,7 @@ namespace
 			}
 			else
 			{
-				DrawStretched(g, l.icon[i].get(), RectF(r.X + 3.0f, r.Y + 3.0f, 24.0f, 24.0f), 0.85f);
+				DrawLayer(g, l.icon_small[i]);
 			}
 		}
 	}
@@ -5471,7 +5570,9 @@ namespace
 				FillRound(g, r, 10.0f, Color(20, 255, 204, 102));
 				StrokeRound(g, r, 10.0f, Color(82, 255, 204, 102));
 			}
-			DrawStretched(g, l.icon[link.icon].get(), Moved(RectF(r.X + 10.0f, r.Y + 10.5f, 32.0f, 32.0f)), g_alpha);
+			Gdiplus::Bitmap* icon = l.icon[link.icon].get();
+			DrawScaled(g, icon, Moved(RectF(r.X + 10.0f, r.Y + 10.5f, 32.0f, 32.0f)), 0.0f, 0.0f, static_cast<float>(icon->GetWidth()),
+				static_cast<float>(icon->GetHeight()), g_alpha, true);
 			DrawLine(g, link.name, kFontUISemi, 14.0f, kWhiteText, RectF(r.X + 53.0f, r.Y + 7.0f, w - 63.0f, 20.0f));
 			DrawLine(g, link.sub, kFontUI, 12.0f, kDimText, RectF(r.X + 53.0f, r.Y + 27.0f, w - 63.0f, 18.0f));
 			y += 56.0f;
@@ -7559,18 +7660,31 @@ namespace
 		g_clip = RectF(0.0f, 0.0f, kUnitW, kUnitH);
 		g_alpha = 1.0f;
 		{
+			// the art only changes while something fades: otherwise it is copied from the last frame
+			const float play = l.play_fade.value;
+			const float key[4] = { l.art_fade.value, l.glow_single_fade.value * play, l.glow_multi_fade.value * play, play };
+			const size_t bytes = static_cast<size_t>(l.width) * l.height * 4;
+			const bool same_art = l.backdrop.size() == bytes && std::equal(key, key + 4, l.backdrop_key);
+			if (same_art)
+			{
+				memcpy(l.bits, l.backdrop.data(), bytes);
+			}
 			Gdiplus::Bitmap canvas(l.width, l.height, l.width * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(l.bits));
 			Gdiplus::Graphics g(&canvas);
 			SetQuality(g);
-			g.Clear(Color(0, 0, 0, 0));
-
-			// the art, bottom layer first
-			const float play = l.play_fade.value;
-			DrawPixels(g, l.base.get(), 0, 0);
-			DrawLayer(g, l.art, l.art_fade.value);
-			DrawLayer(g, l.glow_single, l.glow_single_fade.value * play);
-			DrawLayer(g, l.glow_multi, l.glow_multi_fade.value * play);
-			DrawLayer(g, l.play_panel, play);
+			if (!same_art)
+			{
+				// the art, bottom layer first
+				g.Clear(Color(0, 0, 0, 0));
+				DrawPixels(g, l.base.get(), 0, 0);
+				DrawLayer(g, l.art, key[0]);
+				DrawLayer(g, l.glow_single, key[1]);
+				DrawLayer(g, l.glow_multi, key[2]);
+				DrawLayer(g, l.play_panel, key[3]);
+				g.Flush(Gdiplus::FlushIntentionSync);
+				l.backdrop.assign(static_cast<const BYTE*>(l.bits), static_cast<const BYTE*>(l.bits) + bytes);
+				std::copy(key, key + 4, l.backdrop_key);
+			}
 			g.ScaleTransform(l.scale, l.scale);
 			DrawFill(g, l.fill_fade.value * play);
 			DrawLayer(g, l.red_emblem, l.red_fade.value * play);
@@ -7727,12 +7841,13 @@ namespace
 		{
 			l.timer_on = true;
 			l.last_tick = Now();
-			SetTimer(l.hwnd, kAnimTimer, 33, nullptr);
+			l.tick = kFastTick;
+			SetTimer(l.hwnd, kAnimTimer, l.tick, nullptr);
 		}
 	}
 
-	// whether the next frame looks different
-	bool Animating()
+	// whether a fader is on its way
+	bool Fading()
 	{
 		Launcher& l = g_launcher;
 		for (const Fader* f : { &l.art_fade, &l.play_fade, &l.page_fade, &l.glow_single_fade, &l.glow_multi_fade, &l.sheet_fade,
@@ -7743,6 +7858,17 @@ namespace
 				return true;
 			}
 		}
+		return false;
+	}
+
+	// whether the next frame looks different
+	bool Animating()
+	{
+		if (Fading())
+		{
+			return true;
+		}
+		const Launcher& l = g_launcher;
 		const ULONGLONG now = Now();
 		const bool play = l.page == Page::Play;
 		return (play && (l.emblem == Emblem::Checking || l.emblem == Emblem::Available || l.emblem == Emblem::Warning
@@ -7791,6 +7917,16 @@ namespace
 		for (auto& action : due)
 		{
 			action();
+		}
+
+		// quick frames only for movements: the endless pulses don't need them, and the launcher may stay open for long
+		const bool moving = scrolling || Fading() || l.news_animating || l.checking_files || l.emblem == Emblem::Checking
+			|| (l.shock_start && now - l.shock_start < 1000);
+		const UINT tick = moving ? kFastTick : kSlowTick;
+		if (l.tick != tick)
+		{
+			l.tick = tick;
+			SetTimer(l.hwnd, kAnimTimer, tick, nullptr);
 		}
 
 		const bool animating = Animating() || scrolling || !due.empty();
