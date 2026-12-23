@@ -615,6 +615,30 @@ static float CG_ThirdPersonStepHold(void)
 	return cg_thirdPersonStepSmooth.integer & 1 ? hold : 0.0f;
 }
 
+// The camera at the player's own dead body, when the physics moves it (a Jolt ragdoll): over its hips. The body's origin
+// is no measure there: it is where the model has to be drawn for its pelvis to lie on the hips, which can be under the
+// floor, and the dead's view height is 12 (MP 16) below it. The camera started inside the floor and came out under the map.
+// qfalse: no such body, 'focus' stays.
+extern qboolean CG_JoltRagHips(const centity_t* cent, vec3_t hips); // cg_joltrag.c
+#define CAMERA_BODY_RISE	12.0f
+
+static qboolean CG_BodyFocus(vec3_t focus)
+{
+	vec3_t hips = { 0 }, up = { 0 };
+	trace_t trace;
+	const int num = cg.snap->ps.clientNum;
+	if (cg.snap->ps.stats[STAT_HEALTH] > 0 || num < 0 || num >= MAX_CLIENTS || !CG_JoltRagHips(&cg_entities[num], hips))
+	{
+		return qfalse;
+	}
+	VectorCopy(hips, up);
+	up[2] += CAMERA_BODY_RISE + CAMERA_SIZE;
+	CG_Trace(&trace, hips, vec3_origin, vec3_origin, up, num, MASK_CAMERACLIP);
+	VectorCopy(trace.startsolid ? up : trace.endpos, focus);
+	focus[2] -= CAMERA_SIZE;
+	return qtrue;
+}
+
 // (2026-12-08) The sand creature that has the local player in its mouth, or NULL. SP has camera rules of its own for
 // this victim (cg_view.cpp, EF_HELD_BY_SAND_CREATURE): the view from in front of the creature, high above the sand,
 // measured from the creature - its victim is pulled under the ground. MP had the rancor's rules only, so the camera
@@ -971,6 +995,7 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 	if (gCGHasFallVector == qfalse)
 	{
 		cameraFocusLoc[2] -= CG_ThirdPersonStepHold(); // a step up comes into the picture smoothly (SP)
+		CG_BodyFocus(cameraFocusLoc);
 	}
 
 	// Base ideal target starts at focus location
@@ -1824,6 +1849,7 @@ static void CG_OffsetFirstPersonView(void)
 		angles[PITCH] = -15;
 		angles[YAW] = cg.snap->ps.stats[STAT_DEAD_YAW];
 		origin[2] += cg.predictedPlayerState.viewheight;
+		CG_BodyFocus(origin);
 		return;
 	}
 

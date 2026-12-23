@@ -1159,3 +1159,248 @@ qboolean turret_base_spawn_top(gentity_t* base)
 	trap->LinkEntity((sharedEntity_t*)top);
 	return qtrue;
 }
+
+void laser_arm_fire(gentity_t* ent)
+{
+	vec3_t start = { 0 }, end = { 0 }, fwd = { 0 };
+	trace_t trace = { 0 };
+
+	if (ent->attackDebounceTime < level.time && ent->alt_fire)
+	{
+		// If I'm firing the laser and it's time to quit....then quit!
+		ent->alt_fire = qfalse;
+	}
+
+	ent->nextthink = level.time + FRAMETIME;
+
+	// If a fool gets in the laser path, fry 'em
+	AngleVectors(ent->r.currentAngles, fwd, NULL, NULL);
+
+	VectorMA(ent->r.currentOrigin, 20, fwd, start);
+	VectorMA(start, 4096, fwd, end);
+
+	trap->Trace(&trace, start, NULL, NULL, end, ENTITYNUM_NONE, MASK_SHOT, qfalse, 0, 0); //ignore
+	ent->fly_sound_debounce_time = level.time; //used as lastShotTime
+
+	// Only deal damage when in alt-fire mode
+	if (trace.fraction < 1.0 && ent->alt_fire)
+	{
+		if (trace.entityNum < ENTITYNUM_WORLD)
+		{
+			gentity_t* hapless_victim = &g_entities[trace.entityNum];
+			if (hapless_victim && hapless_victim->takedamage && ent->damage)
+			{
+				G_Damage(hapless_victim, ent, ent->nextTrain->activator, fwd, trace.endpos, ent->damage,
+					DAMAGE_IGNORE_TEAM, MOD_UNKNOWN);
+			}
+		}
+	}
+
+	if (ent->alt_fire)
+	{
+		//		CG_FireLaser( start, trace.endpos, trace.plane.normal, ent->nextTrain->startRGBA, qfalse );
+	}
+	else
+	{
+		//		CG_AimLaser( start, trace.endpos, trace.plane.normal );
+	}
+}
+
+void laser_arm_use(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	vec3_t new_angles = { 0 };
+
+	self->activator = activator;
+	switch (self->count)
+	{
+	case 0:
+	default:
+		//For 3 seconds
+		self->lastEnemy->lastEnemy->alt_fire = qtrue; // Let 'er rip!
+		self->lastEnemy->lastEnemy->attackDebounceTime = level.time + self->lastEnemy->lastEnemy->wait;
+		G_Sound(self->lastEnemy->lastEnemy, CHAN_AUTO, G_SoundIndex("sound/chars/l_arm/fire.wav"));
+		break;
+	case 1:
+		//Yaw left
+		VectorCopy(self->lastEnemy->r.currentAngles, new_angles);
+		new_angles[1] += self->speed;
+		G_SetAngles(self->lastEnemy, new_angles);
+		G_Sound(self->lastEnemy, CHAN_AUTO, G_SoundIndex("sound/chars/l_arm/move.wav"));
+		break;
+	case 2:
+		//Yaw right
+		//gi.Printf("RIGHT...\n");
+		VectorCopy(self->lastEnemy->r.currentAngles, new_angles);
+		new_angles[1] -= self->speed;
+		G_SetAngles(self->lastEnemy, new_angles);
+		G_Sound(self->lastEnemy, CHAN_AUTO, G_SoundIndex("sound/chars/l_arm/move.wav"));
+		break;
+	case 3:
+		//pitch up
+		VectorCopy(self->lastEnemy->lastEnemy->r.currentAngles, new_angles);
+		new_angles[0] -= self->speed;
+		if (new_angles[0] < -45)
+		{
+			new_angles[0] = -45;
+		}
+		G_SetAngles(self->lastEnemy->lastEnemy, new_angles);
+		G_Sound(self->lastEnemy->lastEnemy, CHAN_AUTO, G_SoundIndex("sound/chars/l_arm/move.wav"));
+		break;
+	case 4:
+		//pitch down
+		VectorCopy(self->lastEnemy->lastEnemy->r.currentAngles, new_angles);
+		new_angles[0] += self->speed;
+		if (new_angles[0] > 90)
+		{
+			new_angles[0] = 90;
+		}
+		G_SetAngles(self->lastEnemy->lastEnemy, new_angles);
+		G_Sound(self->lastEnemy->lastEnemy, CHAN_AUTO, G_SoundIndex("sound/chars/l_arm/move.wav"));
+		break;
+	}
+}
+
+/*QUAKED misc_laser_arm (1 0 0) (-8 -8 -8) (8 8 8)
+
+What it does when used depends on it's "count" (can be set by a script)
+	count:
+		0 (default) - Fire in direction facing
+		1 turn left
+		2 turn right
+		3 aim up
+		4 aim down
+
+  speed - How fast it turns (degrees per second, default 30)
+  dmg	- How much damage the laser does 10 times a second (default 5 = 50 points per second)
+  wait  - How long the beam lasts, in seconds (default is 3)
+
+  targetname - to use it
+  target - What thing for it to be pointing at to start with
+
+*/
+void laser_arm_start(gentity_t* base)
+{
+	vec3_t arm_angles = { 0 };
+	vec3_t head_angles = { 0 };
+
+	base->think = NULL;
+	//We're the base, spawn the arm and head
+	gentity_t* arm = G_Spawn();
+	gentity_t* head = G_Spawn();
+
+	VectorCopy(base->s.angles, arm_angles);
+	VectorCopy(base->s.angles, head_angles);
+	if (base->target && base->target[0])
+	{
+		//Start out pointing at something
+		const gentity_t* targ = G_Find(NULL, FOFS(targetname), base->target);
+		if (!targ)
+		{
+			//couldn't find it!
+			Com_Printf(S_COLOR_RED "ERROR : laser_arm can't find target %s!\n", base->target);
+		}
+		else
+		{
+			//point at it
+			vec3_t dir = { 0 }, angles = { 0 };
+
+			VectorSubtract(targ->r.currentOrigin, base->s.origin, dir);
+			vectoangles(dir, angles);
+			arm_angles[1] = angles[1];
+			head_angles[0] = angles[0];
+			head_angles[1] = angles[1];
+		}
+	}
+
+	//Base
+	//Base does the looking for enemies and pointing the arm and head
+	G_SetAngles(base, base->s.angles);
+	//base->s.origin[2] += 4;
+	G_SetOrigin(base, base->s.origin);
+	trap->LinkEntity((sharedEntity_t*)base);
+	//FIXME: need an actual model
+	base->s.modelIndex = G_model_index("models/mapobjects/dn/laser_base.md3");
+	base->s.eType = ET_GENERAL;
+	//anglespeed - how fast it can track the player, entered in degrees per second, so we divide by FRAMETIME/1000
+	if (!base->speed)
+	{
+		base->speed = 3.0f;
+	}
+	else
+	{
+		base->speed *= FRAMETIME / 1000.0f;
+	}
+	base->use = laser_arm_use;
+	base->nextthink = level.time + FRAMETIME;
+
+	//Arm
+	//Does nothing, not solid, gets removed when head explodes
+	G_SetOrigin(arm, base->s.origin);
+	trap->LinkEntity((sharedEntity_t*)arm);
+	G_SetAngles(arm, arm_angles);
+	//	bolt_head_to_arm( arm, head, LARM_FOFS, LARM_ROFS, LARM_UOFS );
+	arm->s.modelIndex = G_model_index("models/mapobjects/dn/laser_arm.md3");
+
+	//Head
+	//Fires when enemy detected, animates, can be blown up
+	//Need to normalize the headAngles pitch for the clamping later
+	if (head_angles[0] < -180)
+	{
+		head_angles[0] += 360;
+	}
+	else if (head_angles[0] > 180)
+	{
+		head_angles[0] -= 360;
+	}
+	G_SetAngles(head, head_angles);
+	head->s.modelIndex = G_model_index("models/mapobjects/dn/laser_head.md3");
+	head->s.eType = ET_GENERAL;
+	//	head->svFlags |= SVF_BROADCAST;// Broadcast to all clients
+	VectorSet(head->r.mins, -8, -8, -8);
+	VectorSet(head->r.maxs, 8, 8, 8);
+	head->r.contents = CONTENTS_BODY;
+	head->fullName = "Surgical Laser";
+	trap->LinkEntity((sharedEntity_t*)head);
+
+	//dmg
+	if (!base->damage)
+	{
+		head->damage = 5;
+	}
+	else
+	{
+		head->damage = base->damage;
+	}
+	base->damage = 0;
+	//lifespan of beam
+	if (!base->wait)
+	{
+		head->wait = 3000;
+	}
+	else
+	{
+		head->wait = base->wait * 1000;
+	}
+	base->wait = 0;
+
+	//Precache firing and explode sounds
+	G_SoundIndex("sound/weapons/explosions/cargoexplode.wav");
+	G_SoundIndex("sound/chars/l_arm/fire.wav");
+	G_SoundIndex("sound/chars/l_arm/move.wav");
+
+	//Link them up
+	base->lastEnemy = arm;
+	arm->lastEnemy = head;
+	arm->nextTrain = head->nextTrain = base;
+
+	// The head should always think, since it will be either firing a damage laser or just a target laser
+	head->think = laser_arm_fire;
+	head->nextthink = level.time + FRAMETIME;
+	head->alt_fire = qfalse; // Don't do damage until told to
+}
+
+void SP_laser_arm(gentity_t* base)
+{
+	base->think = laser_arm_start;
+	base->nextthink = level.time + START_TIME_LINK_ENTS;
+}

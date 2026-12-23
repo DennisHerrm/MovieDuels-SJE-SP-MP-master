@@ -5275,7 +5275,7 @@ static void PM_Friction(void)
 {
 	vec3_t vec = { 0 };
 	float control = 0.0f;
-	float friction = pm_friction;
+	float friction = PS_FRICTION_GET(pm->ps->friction); // (as SP: a script or target_friction_change sets it)
 	const bgEntity_t* pEnt = NULL;
 
 	float* vel = pm->ps->velocity;

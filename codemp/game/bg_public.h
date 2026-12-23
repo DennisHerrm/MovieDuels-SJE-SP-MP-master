@@ -190,6 +190,11 @@ animFlags_t BG_AnimStyleFlags(int animStyle);
 #define CROUCH_VIEWHEIGHT	(CROUCH_MAXS_2+STANDARD_VIEWHEIGHT_OFFSET)//12
 #define	DEAD_VIEWHEIGHT		-16
 
+// ps.friction: 0 is "nobody set one" (6, as SP starts with), so no friction at all has a value of its own
+#define PS_FRICTION_NONE 255
+#define PS_FRICTION_SET(value) ((value) > 0 ? (value) : PS_FRICTION_NONE)
+#define PS_FRICTION_GET(value) ((value) == 0 ? 6 : (value) == PS_FRICTION_NONE ? 0 : (value))
+
 #define MAX_CLIENT_SCORE_SEND 20
 
 #define DODGE_PARTIAL		.5

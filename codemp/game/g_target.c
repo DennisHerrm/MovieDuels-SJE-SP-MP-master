@@ -3805,3 +3805,64 @@ void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd)
 		ent->client->ps.torsoTimer = 200;
 	}
 }
+
+/*QUAKED target_friction_change (1 0 0) (-4 -4 -4) (4 4 4)
+
+"friction" Normal = 6, Valid range 0 - 10
+
+*/
+void target_friction_change_use(gentity_t* self, gentity_t* other, const gentity_t* activator)
+{
+	G_ActivateBehavior(self, BSET_USE);
+
+	if (self->spawnflags & 1)
+	{
+		//FIXME - make a global?
+		//gi.Cvar_Set("g_friction", va("%d", self->health));
+	}
+	else if (activator && activator->client)
+	{
+		activator->client->ps.friction = PS_FRICTION_SET(self->health);
+	}
+}
+
+void SP_target_friction_change(gentity_t* self)
+{
+	G_SpawnInt("friction", "0", &self->health);
+	G_SetOrigin(self, self->s.origin);
+	self->use = target_friction_change_use;
+}
+
+/*QUAKED target_change_parm (1 0 0) (-4 -4 -4) (4 4 4)
+Copies any parms set on this ent to the entity that  fired the trigger/button/whatever that uses this
+parm1 - parm16
+*/
+void Q3_SetParm(int entID, int parmNum, const char* parmValue);
+
+void target_change_parm_use(const gentity_t* self, gentity_t* other, const gentity_t* activator)
+{
+	if (!activator || !self || !self->parms)
+	{
+		return;
+	}
+
+	//FIXME: call capyparms
+	for (int parmNum = 0; parmNum < MAX_PARMS; parmNum++)
+	{
+		if (self->parms->parm[parmNum][0])
+		{
+			Q3_SetParm(activator->s.number, parmNum, self->parms->parm[parmNum]);
+		}
+	}
+}
+
+void SP_target_change_parm(gentity_t* self)
+{
+	if (!self->parms)
+	{
+		//ERROR!
+		return;
+	}
+	G_SetOrigin(self, self->s.origin);
+	self->use = target_change_parm_use;
+}

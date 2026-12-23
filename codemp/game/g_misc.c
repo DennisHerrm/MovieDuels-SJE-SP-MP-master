@@ -166,9 +166,16 @@ static void misc_lightstyle_set(const gentity_t* ent)
 	}
 }
 
+static void misc_dlight_toggle(gentity_t* ent);
 static void misc_dlight_use(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
 	G_ActivateBehavior(ent, BSET_USE);
+
+	if (!Q_stricmp(ent->classname, "misc_dlight"))
+	{
+		misc_dlight_toggle(ent);
+		return;
+	}
 
 	ent->alt_fire = !ent->alt_fire; //toggle
 	misc_lightstyle_set(ent);
@@ -2195,6 +2202,12 @@ static void Use_Shooter(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
 	vec3_t dir = { 0 };
 	vec3_t up = { 0 }, right = { 0 };
+
+	if (ent->s.weapon != WP_BLASTER)
+	{	// shooter_plasma: as SP, whose shooters fire nothing - using one runs its script
+		G_ActivateBehavior(ent, BSET_USE);
+		return;
+	}
 
 	// see if we have a target
 	if (ent->enemy)
@@ -7211,4 +7224,536 @@ void SP_misc_atst_drivable(gentity_t* self)
 	self->classname = "NPC_Vehicle";
 	self->NPC_type = "atst_vehicle";
 	SP_NPC_Vehicle(self);
+}
+
+// SP's map entities MP had no spawn function for (2026-12-23)
+
+void teleporter_touch(const gentity_t* self, gentity_t* other, trace_t* trace)
+{
+	if (!other->client)
+		return;
+	if (other->client->ps.pm_type == PM_DEAD)
+		return;
+	const gentity_t* dest = G_PickTarget(self->target);
+	if (!dest)
+	{
+		trap->Print("Couldn't find teleporter destination\n");
+		return;
+	}
+
+	TeleportPlayer(other, (float*)dest->s.origin, (float*)dest->s.angles);
+}
+
+/*QUAK-D misc_teleporter (1 0 0) (-32 -32 -24) (32 32 -16)
+Stepping onto this disc will teleport players to the targeted misc_teleporter_dest object.
+*/
+void SP_misc_teleporter(gentity_t* ent)
+{
+	if (!ent->target)
+	{
+		trap->Print("teleporter without a target.\n");
+		G_FreeEntity(ent);
+		return;
+	}
+
+	ent->s.modelIndex = G_model_index("models/objects/dmspot.md3");
+	ent->r.contents = CONTENTS_SOLID;
+
+	G_SetOrigin(ent, ent->s.origin);
+
+	VectorSet(ent->r.mins, -32, -32, -24);
+	VectorSet(ent->r.maxs, 32, 32, -16);
+	trap->LinkEntity((sharedEntity_t*)ent);
+
+	gentity_t* trig = G_Spawn();
+	trig->touch = teleporter_touch;
+	trig->r.contents = CONTENTS_TRIGGER;
+	trig->target = ent->target;
+	trig->classname = "misc_teleporter_trigger";
+	trig->r.ownerNum = ent->s.number;
+	trig->r.svFlags |= SVF_NOCLIENT;
+	G_SetOrigin(trig, ent->s.origin);
+	VectorSet(trig->r.mins, -8, -8, 8);
+	VectorSet(trig->r.maxs, 8, 8, 24);
+	trap->LinkEntity((sharedEntity_t*)trig);
+}
+
+/*QUAK-ED shooter_rocket (1 0 0) (-16 -16 -16) (16 16 16)
+Fires at either the target or the current direction.
+"random" the number of degrees of deviance from the taget. (1.0 default)
+*/
+void SP_shooter_rocket(gentity_t* ent)
+{
+	//	InitShooter( ent, WP_TETRION_DISRUPTOR );
+}
+
+/*QUAK-ED shooter_plasma (1 0 0) (-16 -16 -16) (16 16 16)
+Fires at either the target or the current direction.
+"random" is the number of degrees of deviance from the taget. (1.0 default)
+*/
+void SP_shooter_plasma(gentity_t* ent)
+{
+	InitShooter(ent, WP_BRYAR_PISTOL);
+}
+
+/*QUAK-ED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)
+Fires at either the target or the current direction.
+"random" is the number of degrees of deviance from the taget. (1.0 default)
+*/
+void SP_shooter_grenade(gentity_t* ent)
+{
+	//	InitShooter( ent, WP_GRENADE_LAUNCHER);
+}
+
+extern void ExplodeDeath_Wait(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int meansOfDeath);
+extern void GoExplodeDeath(gentity_t* self, gentity_t* other, gentity_t* activator);
+
+/*QUAKED object_cargo_barrel1 (1 0 0) (-16 -16 -16) (16 16 29) SMALLER KLINGON NO_SMOKE POWDERKEG
+Cargo Barrel
+if given a targetname, using it makes it explode
+
+SMALLER - (-8, -8, -16) (8, 8, 8)
+KLINGON - klingon style barrel
+NO_SMOKE - will not leave lingering smoke cloud when killed
+POWDERKEG - wooden explosive barrel
+
+health		 default = 20
+splashDamage default = 100
+splashRadius default = 200
+*/
+void SP_object_cargo_barrel1(gentity_t* ent)
+{
+	if (ent->spawnflags & 8)
+	{
+		ent->fullName = "Wood Cargo Barrel";
+		ent->s.modelIndex = G_model_index("/models/mapobjects/cargo/barrel_wood2.md3");
+	}
+	else if (ent->spawnflags & 2)
+	{
+		ent->fullName = "scavenger Cargo Barrel";
+		ent->s.modelIndex = G_model_index("/models/mapobjects/scavenger/k_barrel.md3");
+	}
+	else
+	{
+		ent->fullName = "cargo Cargo Barrel";
+		ent->s.modelIndex = G_model_index(va("/models/mapobjects/cargo/barrel%i.md3", Q_irand(0, 2)));
+	}
+
+	ent->r.contents = CONTENTS_SOLID | CONTENTS_OPAQUE;
+
+	if (ent->spawnflags & 1)
+	{
+		VectorSet(ent->r.mins, -8, -8, -16);
+		VectorSet(ent->r.maxs, 8, 8, 8);
+	}
+	else
+	{
+		VectorSet(ent->r.mins, -16, -16, -16);
+		VectorSet(ent->r.maxs, 16, 16, 29);
+	}
+
+	G_SetOrigin(ent, ent->s.origin);
+	VectorCopy(ent->s.angles, ent->s.apos.trBase);
+
+	if (!ent->health)
+		ent->health = 20;
+
+	if (!ent->splashDamage)
+		ent->splashDamage = 100;
+
+	if (!ent->splashRadius)
+		ent->splashRadius = 200;
+
+	ent->takedamage = qtrue;
+
+	ent->die = ExplodeDeath_Wait;
+
+	if (ent->targetname)
+		ent->use = GoExplodeDeath;
+
+	trap->LinkEntity((sharedEntity_t*)ent);
+}
+
+/*QUAKED misc_dlight (0.2 0.8 0.2) (-4 -4 -4) (4 4 4) STARTOFF FADEON FADEOFF PULSE
+Dynamic light, toggles on and off when used
+
+STARTOFF - Starts off
+FADEON - Fades from 0 Radius to start Radius
+FADEOFF - Fades from current Radius to 0 Radius before turning off
+PULSE - This flag must be checked if you want it to fade/switch between start and final RGBA, otherwise it will just sit at startRGBA
+
+ownername - Will display the light at the origin of the entity with this targetname
+
+startRGBA - Red Green Blue Radius to start with - This MUST be set or your light won't do anything
+
+These next values are used only if you want to fade/switch between 2 values (PULSE flag on)
+finalRGBA - Red Green Blue Radius to end with
+speed - how long to take to fade from start to final and final to start.  Also how long to fade on and off if appropriate flags are checked (seconds)
+finaltime - how long to hold at final (seconds)
+starttime - how long to hold at start (seconds)
+
+TODO: Add random to speed/radius?
+*/
+// The light is the entity's own constantLight, as func_breakable's "light" / "color" (2026-12-23). SP's misc_dlight had lost
+// its light: using it switched light style 0, the whole map's, dark and back.
+#define DLIGHT_ON(ent)		((ent)->alt_fire)
+#define DLIGHT_PHASE(ent)	((ent)->genericValue1)
+#define DLIGHT_FRAME		50
+
+enum
+{
+	DLIGHT_TO_FINAL,	// from start to final (or it stays at start: no PULSE)
+	DLIGHT_TO_START,	// from final to start
+	DLIGHT_FADE_ON,		// from nothing to start
+	DLIGHT_FADE_OFF		// from start to nothing
+};
+
+// pos1 / random: the start's color and radius, pos2 / mass: the final's
+static void misc_dlight_show(gentity_t* ent)
+{
+	const float length = ent->speed > 1.0f ? ent->speed : 1.0f;
+	const float gone = (float)(level.time - ent->painDebounceTime);
+	float f = gone / length, radius = 0.0f;
+	unsigned int light = 0;
+
+	if (f >= 1.0f)
+	{
+		f = 1.0f;
+		switch (DLIGHT_PHASE(ent))
+		{
+		case DLIGHT_TO_FINAL:
+			if (ent->spawnflags & 8 && gone - length >= ent->wait)
+			{	// PULSE: held long enough at final
+				ent->painDebounceTime = level.time;
+				DLIGHT_PHASE(ent) = DLIGHT_TO_START;
+				f = 0.0f;
+			}
+			break;
+		case DLIGHT_TO_START:
+			if (gone - length >= ent->radius)
+			{
+				ent->painDebounceTime = level.time;
+				DLIGHT_PHASE(ent) = DLIGHT_TO_FINAL;
+				f = 0.0f;
+			}
+			break;
+		case DLIGHT_FADE_ON:
+			ent->painDebounceTime = level.time;
+			DLIGHT_PHASE(ent) = DLIGHT_TO_FINAL;
+			f = 0.0f;
+			break;
+		default: // faded away
+			DLIGHT_ON(ent) = qfalse;
+			break;
+		}
+	}
+	if (DLIGHT_PHASE(ent) == DLIGHT_TO_START)
+	{
+		f = 1.0f - f;
+	}
+	else if (DLIGHT_PHASE(ent) == DLIGHT_TO_FINAL && !(ent->spawnflags & 8))
+	{
+		f = 0.0f; // it stays at start
+	}
+
+	if (DLIGHT_ON(ent))
+	{
+		const qboolean fades = DLIGHT_PHASE(ent) == DLIGHT_FADE_ON || DLIGHT_PHASE(ent) == DLIGHT_FADE_OFF ? qtrue : qfalse;
+		for (int i = 0; i < 3; i++)
+		{
+			const float c = fades ? ent->pos1[i] : ent->pos1[i] + (ent->pos2[i] - ent->pos1[i]) * f;
+			light |= (unsigned int)(Com_Clamp(0.0f, 1.0f, c) * 255.0f) << (8 * i);
+		}
+		radius = fades ? ent->random * (DLIGHT_PHASE(ent) == DLIGHT_FADE_ON ? f : 1.0f - f)
+			: ent->random + (ent->mass - ent->random) * f;
+		light |= (unsigned int)Com_Clamp(0.0f, 255.0f, radius / 4.0f) << 24;
+	}
+	if (radius >= 4.0f)
+	{
+		ent->s.constantLight = (int)light;
+		ent->r.svFlags |= SVF_BROADCAST;
+	}
+	else
+	{
+		ent->s.constantLight = 0;
+		ent->r.svFlags &= ~SVF_BROADCAST;
+	}
+}
+
+void misc_dlight_think(gentity_t* ent)
+{
+	//Stay Attached to owner
+	if (ent->ownername)
+	{
+		ent->activator = G_Find(NULL, FOFS(targetname), ent->ownername);
+		ent->ownername = NULL;
+	}
+	if (ent->activator && ent->activator->inuse)
+	{
+		G_SetOrigin(ent, ent->activator->r.currentOrigin);
+		trap->LinkEntity((sharedEntity_t*)ent);
+	}
+	if (DLIGHT_ON(ent))
+	{
+		misc_dlight_show(ent);
+	}
+	ent->nextthink = level.time + DLIGHT_FRAME;
+}
+
+static void misc_dlight_toggle(gentity_t* ent)
+{
+	if (DLIGHT_ON(ent) && DLIGHT_PHASE(ent) != DLIGHT_FADE_OFF)
+	{
+		if (ent->spawnflags & 4)
+		{
+			DLIGHT_PHASE(ent) = DLIGHT_FADE_OFF;
+		}
+		else
+		{
+			DLIGHT_ON(ent) = qfalse;
+		}
+	}
+	else
+	{
+		//Start at start regardless of when we were turned off
+		DLIGHT_ON(ent) = qtrue;
+		DLIGHT_PHASE(ent) = ent->spawnflags & 2 ? DLIGHT_FADE_ON : DLIGHT_TO_FINAL;
+	}
+	ent->painDebounceTime = level.time;
+	misc_dlight_show(ent);
+}
+
+static void misc_dlight_color(const char* key, vec3_t rgb, float* radius)
+{
+	char* s = NULL;
+	G_SpawnString(key, "0 0 0 0", &s);
+	if (sscanf(s, "%f %f %f %f", &rgb[0], &rgb[1], &rgb[2], radius) != 4)
+	{
+		trap->Print("misc_dlight: %s \"%s\" is not four numbers\n", key, s);
+		VectorClear(rgb);
+		*radius = 0.0f;
+	}
+}
+
+void SP_misc_dlight(gentity_t* ent)
+{
+	float hold_final = 0.0f, hold_start = 0.0f;
+
+	misc_dlight_color("startRGBA", ent->pos1, &ent->random);
+	misc_dlight_color("finalRGBA", ent->pos2, &ent->mass);
+	G_SpawnFloat("finaltime", "0", &hold_final);
+	G_SpawnFloat("starttime", "0", &hold_start);
+	ent->speed *= 1000;
+	ent->wait = hold_final * 1000;
+	ent->radius = hold_start * 1000;
+
+	G_SetOrigin(ent, ent->s.origin);
+	ent->s.eType = ET_GENERAL;
+	trap->LinkEntity((sharedEntity_t*)ent);
+
+	ent->use = misc_dlight_use;
+	ent->think = misc_dlight_think;
+	//Delay first think so we can find owner
+	ent->nextthink = level.time + START_TIME_LINK_ENTS;
+
+	DLIGHT_ON(ent) = qfalse;
+	if (!(ent->spawnflags & 1))
+	{
+		//Turn myself on now
+		misc_dlight_toggle(ent);
+	}
+}
+
+void misc_replicator_item_spawn(gentity_t* self, gentity_t* other, gentity_t* activator);
+
+#define REPLICATOR_ITEMS	6
+
+// where the model of its item 'n' is kept
+static int* misc_replicator_model(gentity_t* self, const int n)
+{
+	switch (n)
+	{
+	case 0:
+		return &self->bounceCount;
+	case 1:
+		return &self->fly_sound_debounce_time;
+	case 2:
+		return &self->painDebounceTime;
+	case 4:
+		return &self->attackDebounceTime;
+	case 3:
+		return &self->genericValue1;
+	default:
+		return &self->genericValue2;
+	}
+}
+
+void misc_replicator_item_remove(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	self->s.eFlags |= EF_NODRAW;
+	self->s.modelIndex = 0;
+	self->use = misc_replicator_item_spawn;
+	//FIXME: pickup sound?
+	if (activator && activator->client)
+	{
+		activator->health += 5;
+		if (activator->health > activator->client->ps.stats[STAT_MAX_HEALTH]) // Past max health
+		{
+			activator->health = activator->client->ps.stats[STAT_MAX_HEALTH];
+		}
+	}
+}
+
+void misc_replicator_item_finish_spawn(gentity_t* self)
+{
+	//FIXME: blinks out for a couple frames when transporter effect is done?
+	self->use = misc_replicator_item_remove;
+}
+
+void misc_replicator_item_spawn(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	if (self->count < 1)
+	{
+		return; // (no model given)
+	}
+	self->s.modelIndex = *misc_replicator_model(self, Q_irand(1, self->count) - 1);
+	self->s.eFlags &= ~EF_NODRAW;
+	self->think = misc_replicator_item_finish_spawn;
+	self->nextthink = level.time + 4000; //shorter?
+	self->use = NULL;
+
+}
+
+/*QUAK-ED misc_replicator_item (0.2 0.8 0.2) (-4 -4 0) (4 4 8)
+When used. this will "spawn" an entity with a random model from the ones provided below...
+
+Using it again removes the item as if it were picked up.
+
+model  - first random model key
+model2  - second random model key
+model3  - third random model key
+model4  - fourth random model key
+model5  - fifth random model key
+model6  - sixth random model key
+
+NOTE: do not skip one of these model names, start with the lowest and fill in each next highest one with a value.  A gap will cause the item to not work correctly.
+
+NOTE: if you use an invalid model, it will still try to use it and show the NULL axis model (or nothing at all)
+
+targetname - how you refer to it for using it
+*/
+void SP_misc_replicator_item(gentity_t* self)
+{
+	self->count = 0;
+	for (int i = 0; i < REPLICATOR_ITEMS; i++)
+	{
+		char* s = NULL;
+		G_SpawnString(i ? va("model%d", i + 1) : "model", "", &s);
+		if (!s || !s[0])
+		{
+			break;
+		}
+		*misc_replicator_model(self, i) = G_model_index(s);
+		self->count++;
+	}
+	//	G_SoundIndex( "sound/movers/switches/replicator.wav" );
+	self->use = misc_replicator_item_spawn;
+
+	self->s.eFlags |= EF_NODRAW;
+
+	VectorSet(self->r.mins, -4, -4, 0);
+	VectorSet(self->r.maxs, 4, 4, 8);
+	G_SetOrigin(self, self->s.origin);
+	G_SetAngles(self, self->s.angles);
+
+	trap->LinkEntity((sharedEntity_t*)self);
+}
+
+/*QUAKED misc_radar_icon (0 0.5 0) (-4 -4 -4) (4 4 4) STARTOFF
+Draws a radar icon
+
+STARTOFF - Starts off
+icon - which icon to display
+
+toggles on and off when targeted
+*/
+#define RADAR_FLAGS(ent)	((ent)->s.eFlags)
+#define RADAR_OBJECT		EF_RADAROBJECT
+
+void radar_icon_use(gentity_t* ent, gentity_t* other, gentity_t* activator)
+{
+	G_ActivateBehavior(ent, BSET_USE);
+
+	if (!(RADAR_FLAGS(ent) & RADAR_OBJECT))
+	{
+		ent->r.svFlags |= SVF_BROADCAST;
+		RADAR_FLAGS(ent) |= RADAR_OBJECT;
+	}
+	else
+	{
+		ent->r.svFlags &= ~SVF_BROADCAST;
+		RADAR_FLAGS(ent) &= ~RADAR_OBJECT;
+	}
+}
+
+void SP_misc_radar_icon(gentity_t* self)
+{
+	char* icon = NULL;
+
+	G_SetOrigin(self, self->s.origin);
+	G_SetAngles(self, self->s.angles);
+	G_SpawnString("icon", "", &icon);
+	if (icon && icon[0])
+	{
+		self->s.genericenemyindex = G_IconIndex(icon);
+	}
+	self->use = radar_icon_use;
+	if (!(self->spawnflags & 1))
+	{
+		//Turn myself on now
+		radar_icon_use(self, self, self);
+	}
+	trap->LinkEntity((sharedEntity_t*)self);
+}
+
+// The scripts' cameras find these two by their script name.
+static void misc_camera_marker(gentity_t* self)
+{
+	if (!self->targetname || !self->targetname[0])
+	{
+		trap->Print(S_COLOR_RED"ERROR: %s with no targetname\n", self->classname);
+		G_FreeEntity(self);
+		return;
+	}
+	self->script_targetname = G_NewString(self->targetname);
+}
+
+void SP_misc_camera_focus(gentity_t* self)
+{
+	self->speed = 0;
+	misc_camera_marker(self);
+}
+
+/*QUAK-ED misc_camera_track (0 0 1) (-4 -4 -4) (4 4 4)
+
+The track for a camera to stay on
+
+"targetname" - Use it to get it started on it's path
+
+"target" - First point on it's path - if misc_camera_focus is on a path, it will pick the point on it's path closest to the above calced point
+use "path_corner"s - path it should stay on- if that path_corner has a speed value, it will use this as it's speed to the next path_corner
+
+"speed" - How quickly to move, 0 by default
+
+"radius" - How far camera should try to stay from it's subject, default is 0 (dist doesn't matter), can pick this up from a path_corner too
+*/
+void SP_misc_camera_track(gentity_t* self)
+{
+	misc_camera_marker(self);
+}
+
+// fx_puff: no renderer has the puffs SP asks for, in either game
+void SP_CreatePuffSystem(gentity_t* ent)
+{
+	G_FreeEntity(ent);
 }

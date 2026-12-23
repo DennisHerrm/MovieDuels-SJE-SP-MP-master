@@ -422,6 +422,23 @@ void ExplodeDeath(gentity_t* self)
 	ObjectDie(self, self);
 }
 
+void ExplodeDeath_Wait(gentity_t* self, gentity_t* inflictor, gentity_t* attacker, int damage, int meansOfDeath)
+{
+	self->die = NULL;
+	self->takedamage = qfalse;
+	self->nextthink = level.time + Q_irand(100, 500);
+	self->think = ExplodeDeath;
+}
+
+void GoExplodeDeath(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	G_ActivateBehavior(self, BSET_USE);
+
+	self->targetname = NULL; //Make sure this entity cannot be told to explode again (recursive death fix)
+
+	ExplodeDeath(self);
+}
+
 /*
 ============
 ScorePlum

@@ -2631,7 +2631,7 @@ int Q3_GetFloat(const int entID, int type, const char* name, float* value)
 			G_DebugPrint(WL_WARNING, "GetFloat: SET_FRICTION, %s not a client\n", ent->targetname);
 			return 0;
 		}
-		*value = ent->client->ps.friction;
+		*value = PS_FRICTION_GET(ent->client->ps.friction);
 		break;
 	case SET_SHOOTDIST: //## %d="0" # How far the ent can shoot - 0 uses weapon
 		if (ent->NPC == NULL)
@@ -6122,7 +6122,7 @@ static void Q3_SetFriction(const int entID, const int int_data)
 		return;
 	}
 
-	self->client->ps.friction = int_data;
+	self->client->ps.friction = PS_FRICTION_SET(int_data);
 }
 
 /*

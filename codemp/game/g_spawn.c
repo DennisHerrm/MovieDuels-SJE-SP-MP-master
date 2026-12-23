@@ -240,6 +240,23 @@ typedef struct spawn_s
 } spawn_t;
 
 void SP_info_player_start(gentity_t* ent);
+void SP_trigger_bidirectional(gentity_t* ent);
+void SP_trigger_entdist(gentity_t* self);
+void SP_target_friction_change(gentity_t* self);
+void SP_target_change_parm(gentity_t* self);
+void SP_misc_teleporter(gentity_t* self);
+void SP_misc_ns_turret(gentity_t* base);
+void SP_laser_arm(gentity_t* base);
+void SP_misc_camera_focus(gentity_t* self);
+void SP_misc_camera_track(gentity_t* self);
+void SP_misc_dlight(gentity_t* ent);
+void SP_shooter_rocket(gentity_t* ent);
+void SP_shooter_plasma(gentity_t* ent);
+void SP_shooter_grenade(gentity_t* ent);
+void SP_misc_replicator_item(gentity_t* ent);
+void SP_CreatePuffSystem(gentity_t* ent);
+void SP_object_cargo_barrel1(gentity_t* ent);
+void SP_misc_radar_icon(gentity_t* self);
 void SP_info_player_duel(gentity_t* ent);
 void SP_info_player_duel1(gentity_t* ent);
 void SP_info_player_duel2(gentity_t* ent);
@@ -851,6 +868,25 @@ spawn_t spawns[] = {
 	{ "waypoint_small", SP_waypoint_small },
 	{ "emplaced_eweb", SP_emplaced_eweb },
 	{ "fx_weather", SP_CreateWeather },
+
+	// SP's entities MP had no spawn function for (2026-12-23)
+	{ "fx_puff", SP_CreatePuffSystem },
+	{ "misc_camera_focus", SP_misc_camera_focus },
+	{ "misc_camera_track", SP_misc_camera_track },
+	{ "misc_dlight", SP_misc_dlight },
+	{ "misc_laser_arm", SP_laser_arm },
+	{ "misc_ns_turret", SP_misc_ns_turret },
+	{ "misc_radar_icon", SP_misc_radar_icon },
+	{ "misc_replicator_item", SP_misc_replicator_item },
+	{ "misc_teleporter", SP_misc_teleporter },
+	{ "object_cargo_barrel1", SP_object_cargo_barrel1 },
+	{ "shooter_grenade", SP_shooter_grenade },
+	{ "shooter_plasma", SP_shooter_plasma },
+	{ "shooter_rocket", SP_shooter_rocket },
+	{ "target_change_parm", SP_target_change_parm },
+	{ "target_friction_change", SP_target_friction_change },
+	{ "trigger_bidirectional", SP_trigger_bidirectional },
+	{ "trigger_entdist", SP_trigger_entdist },
 };
 
 /*

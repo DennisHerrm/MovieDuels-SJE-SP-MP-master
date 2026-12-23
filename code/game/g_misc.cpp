@@ -192,9 +192,17 @@ void SP_light(gentity_t* self)
 	misc_lightstyle_set(self);
 }
 
+static void misc_dlight_toggle(gentity_t* ent);
+
 void misc_dlight_use(gentity_t* ent, gentity_t* other, gentity_t* activator)
 {
 	G_ActivateBehavior(ent, BSET_USE);
+
+	if (!Q_stricmp(ent->classname, "misc_dlight"))
+	{
+		misc_dlight_toggle(ent);
+		return;
+	}
 
 	ent->misc_dlight_active = static_cast<qboolean>(!ent->misc_dlight_active); //toggle
 	misc_lightstyle_set(ent);
@@ -1209,98 +1217,174 @@ starttime - how long to hold at start (seconds)
 
 TODO: Add random to speed/radius?
 */
-void SP_misc_dlight(gentity_t* ent)
+// The light is the entity's own constantLight, as func_breakable's "light" / "color" (2026-12-23). SP's misc_dlight had lost
+// its light: using it switched light style 0, the whole map's, dark and back.
+#define DLIGHT_ON(ent)		((ent)->misc_dlight_active)
+#define DLIGHT_PHASE(ent)	((ent)->pushDebounceTime)
+#define DLIGHT_FRAME		50
+
+enum
 {
-	G_SetOrigin(ent, ent->s.origin);
-	gi.linkentity(ent);
+	DLIGHT_TO_FINAL,	// from start to final (or it stays at start: no PULSE)
+	DLIGHT_TO_START,	// from final to start
+	DLIGHT_FADE_ON,		// from nothing to start
+	DLIGHT_FADE_OFF		// from start to nothing
+};
 
-	ent->speed *= 1000;
-	ent->wait *= 1000;
-	ent->radius *= 1000;
+// pos1 / random: the start's color and radius, pos2 / mass: the final's
+static void misc_dlight_show(gentity_t* ent)
+{
+	const float length = ent->speed > 1.0f ? ent->speed : 1.0f;
+	const float gone = (float)(level.time - ent->painDebounceTime);
+	float f = gone / length, radius = 0.0f;
+	unsigned int light = 0;
 
-	//FIXME: attach self to a train or something?
-	ent->e_UseFunc = useF_misc_dlight_use;
-
-	ent->misc_dlight_active = qfalse;
-	ent->e_clThinkFunc = clThinkF_NULL;
-
-	ent->s.eType = ET_GENERAL;
-	//Delay first think so we can find owner
-	if (ent->ownername)
+	if (f >= 1.0f)
 	{
-		ent->e_ThinkFunc = thinkF_misc_dlight_think;
-		ent->nextthink = level.time + START_TIME_LINK_ENTS;
+		f = 1.0f;
+		switch (DLIGHT_PHASE(ent))
+		{
+		case DLIGHT_TO_FINAL:
+			if (ent->spawnflags & 8 && gone - length >= ent->wait)
+			{	// PULSE: held long enough at final
+				ent->painDebounceTime = level.time;
+				DLIGHT_PHASE(ent) = DLIGHT_TO_START;
+				f = 0.0f;
+			}
+			break;
+		case DLIGHT_TO_START:
+			if (gone - length >= ent->radius)
+			{
+				ent->painDebounceTime = level.time;
+				DLIGHT_PHASE(ent) = DLIGHT_TO_FINAL;
+				f = 0.0f;
+			}
+			break;
+		case DLIGHT_FADE_ON:
+			ent->painDebounceTime = level.time;
+			DLIGHT_PHASE(ent) = DLIGHT_TO_FINAL;
+			f = 0.0f;
+			break;
+		default: // faded away
+			DLIGHT_ON(ent) = qfalse;
+			break;
+		}
+	}
+	if (DLIGHT_PHASE(ent) == DLIGHT_TO_START)
+	{
+		f = 1.0f - f;
+	}
+	else if (DLIGHT_PHASE(ent) == DLIGHT_TO_FINAL && !(ent->spawnflags & 8))
+	{
+		f = 0.0f; // it stays at start
 	}
 
-	if (!(ent->spawnflags & 1))
+	if (DLIGHT_ON(ent))
 	{
-		//Turn myself on now
-		GEntity_UseFunc(ent, ent, ent);
+		const qboolean fades = DLIGHT_PHASE(ent) == DLIGHT_FADE_ON || DLIGHT_PHASE(ent) == DLIGHT_FADE_OFF ? qtrue : qfalse;
+		for (int i = 0; i < 3; i++)
+		{
+			const float c = fades ? ent->pos1[i] : ent->pos1[i] + (ent->pos2[i] - ent->pos1[i]) * f;
+			light |= (unsigned int)(Com_Clamp(0.0f, 1.0f, c) * 255.0f) << (8 * i);
+		}
+		radius = fades ? ent->random * (DLIGHT_PHASE(ent) == DLIGHT_FADE_ON ? f : 1.0f - f)
+			: ent->random + (ent->mass - ent->random) * f;
+		light |= (unsigned int)Com_Clamp(0.0f, 255.0f, radius / 4.0f) << 24;
 	}
-}
-
-static void misc_dlight_use_old(gentity_t* ent, gentity_t* other, gentity_t* activator)
-{
-	G_ActivateBehavior(ent, BSET_USE);
-
-	if (ent->misc_dlight_active)
+	if (radius >= 4.0f)
 	{
-		//We're on, turn off
-		if (ent->spawnflags & 4)
-		{
-			//fade off
-			ent->pushDebounceTime = 3;
-		}
-		else
-		{
-			ent->misc_dlight_active = qfalse;
-			ent->e_clThinkFunc = clThinkF_NULL;
-
-			ent->s.eType = ET_GENERAL;
-			ent->svFlags &= ~SVF_BROADCAST;
-		}
+		ent->s.constantLight = (int)light;
+		ent->svFlags |= SVF_BROADCAST;
 	}
 	else
 	{
-		//Start at start regardless of when we were turned off
-		if (ent->spawnflags & 4)
-		{
-			//fade on
-			ent->pushDebounceTime = 2;
-		}
-		else
-		{
-			//Just start on
-			ent->pushDebounceTime = 0;
-		}
-		ent->painDebounceTime = level.time;
-
-		ent->misc_dlight_active = qtrue;
-
-		ent->e_ThinkFunc = thinkF_misc_dlight_think;
-		ent->nextthink = level.time + FRAMETIME;
-
-		ent->e_clThinkFunc = clThinkF_CG_DLightThink;
-
-		ent->s.eType = ET_THINKER;
-		ent->svFlags |= SVF_BROADCAST; // Broadcast to all clients
+		ent->s.constantLight = 0;
+		ent->svFlags &= ~SVF_BROADCAST;
 	}
 }
 
 void misc_dlight_think(gentity_t* ent)
 {
 	//Stay Attached to owner
-	if (ent->owner)
+	if (ent->ownername)
 	{
-		G_SetOrigin(ent, ent->owner->currentOrigin);
+		ent->activator = G_Find(NULL, FOFS(targetname), ent->ownername);
+		ent->ownername = NULL;
+	}
+	if (ent->activator && ent->activator->inuse)
+	{
+		G_SetOrigin(ent, ent->activator->currentOrigin);
 		gi.linkentity(ent);
 	}
-	else if (ent->ownername)
+	if (DLIGHT_ON(ent))
 	{
-		ent->owner = G_Find(nullptr, FOFS(targetname), ent->ownername);
-		ent->ownername = nullptr;
+		misc_dlight_show(ent);
 	}
-	ent->nextthink = level.time + FRAMETIME;
+	ent->nextthink = level.time + DLIGHT_FRAME;
+}
+
+static void misc_dlight_toggle(gentity_t* ent)
+{
+	if (DLIGHT_ON(ent) && DLIGHT_PHASE(ent) != DLIGHT_FADE_OFF)
+	{
+		if (ent->spawnflags & 4)
+		{
+			DLIGHT_PHASE(ent) = DLIGHT_FADE_OFF;
+		}
+		else
+		{
+			DLIGHT_ON(ent) = qfalse;
+		}
+	}
+	else
+	{
+		//Start at start regardless of when we were turned off
+		DLIGHT_ON(ent) = qtrue;
+		DLIGHT_PHASE(ent) = ent->spawnflags & 2 ? DLIGHT_FADE_ON : DLIGHT_TO_FINAL;
+	}
+	ent->painDebounceTime = level.time;
+	misc_dlight_show(ent);
+}
+
+static void misc_dlight_color(const char* key, vec3_t rgb, float* radius)
+{
+	char* s = NULL;
+	G_SpawnString(key, "0 0 0 0", &s);
+	if (sscanf(s, "%f %f %f %f", &rgb[0], &rgb[1], &rgb[2], radius) != 4)
+	{
+		gi.Printf("misc_dlight: %s \"%s\" is not four numbers\n", key, s);
+		VectorClear(rgb);
+		*radius = 0.0f;
+	}
+}
+
+void SP_misc_dlight(gentity_t* ent)
+{
+	float hold_final = 0.0f, hold_start = 0.0f;
+
+	misc_dlight_color("startRGBA", ent->pos1, &ent->random);
+	misc_dlight_color("finalRGBA", ent->pos2, &ent->mass);
+	G_SpawnFloat("finaltime", "0", &hold_final);
+	G_SpawnFloat("starttime", "0", &hold_start);
+	ent->speed *= 1000;
+	ent->wait = hold_final * 1000;
+	ent->radius = hold_start * 1000;
+
+	G_SetOrigin(ent, ent->s.origin);
+	ent->s.eType = ET_GENERAL;
+	gi.linkentity(ent);
+
+	ent->e_UseFunc = useF_misc_dlight_use;
+	ent->e_ThinkFunc = thinkF_misc_dlight_think;
+	//Delay first think so we can find owner
+	ent->nextthink = level.time + START_TIME_LINK_ENTS;
+
+	DLIGHT_ON(ent) = qfalse;
+	if (!(ent->spawnflags & 1))
+	{
+		//Turn myself on now
+		misc_dlight_toggle(ent);
+	}
 }
 
 void station_pain(gentity_t* self, gentity_t* inflictor, gentity_t* other, const vec3_t point, int damage, int mod, int hit_loc)

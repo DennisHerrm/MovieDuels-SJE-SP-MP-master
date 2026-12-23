@@ -2783,3 +2783,127 @@ void SP_trigger_airspace(gentity_t* self)
 	init_trigger(self);
 	trap->LinkEntity((sharedEntity_t*)self);
 }
+
+/*QUAKED trigger_bidirectional (.1 .5 .1) ? PLAYER_ONLY x x x x x x INACTIVE
+NOT IMPLEMENTED
+INACTIVE - Start off, has to be activated to be touchable/usable
+
+set "angle" for forward direction
+Fires "target" when someone moves through it in direction of angle
+Fires "backwardstarget" when someone moves through it in the opposite direction of angle
+
+"NPC_targetname" - If set, only an NPC with a matching NPC_targetname will trip this trigger
+
+"wait" - how long to wait between triggerings
+
+	count
+*/
+void SP_trigger_bidirectional(gentity_t* ent)
+{
+	G_FreeEntity(ent);
+}
+
+/*QUAKED trigger_entdist (.1 .5 .1) (-8 -8 -8) (8 8 8) PLAYER NPC
+fires if the given entity is within the given distance.  Sets itself inactive after one use.
+----- KEYS -----
+distance - radius entity can be away to fire trigger
+target - fired if entity is within distance
+target2 - fired if entity not within distance
+
+NPC_target - NPC_types to look for
+ownername - If any, who to calc the distance from- default is the trigger_entdist himself
+example: target "biessman telsia" will look for the biessman and telsia NPC
+if it finds either of these within distance it will fire.
+
+  todo -
+  add delay, count
+  add monster classnames?????
+  add LOS to it???
+*/
+
+#define ENTDIST_PLAYER	1
+#define ENTDIST_NPC		2
+
+static qboolean trigger_entdist_near(const gentity_t* self, const gentity_t* owner, const gentity_t* found)
+{
+	vec3_t diff = { 0 };
+	VectorSubtract(owner->r.currentOrigin, found->r.currentOrigin, diff);
+	return VectorLength(diff) < self->count ? qtrue : qfalse;
+}
+
+void trigger_entdist_use(gentity_t* self, gentity_t* other, gentity_t* activator)
+{
+	const gentity_t* owner = NULL;
+	qboolean useflag = qfalse;
+
+	if (self->flags & FL_INACTIVE)
+		return;
+
+	G_ActivateBehavior(self, BSET_USE);
+
+	if (self->ownername && self->ownername[0])
+	{
+		owner = G_Find(NULL, FOFS(targetname), self->ownername);
+	}
+
+	if (owner == NULL)
+	{
+		owner = self;
+	}
+
+	self->activator = activator;
+
+	// Make it inactive after one use
+	self->flags |= FL_INACTIVE;
+
+	if (self->spawnflags & ENTDIST_PLAYER) // Look for player???
+	{
+		// (any player who plays)
+		for (int i = 0; i < MAX_CLIENTS && !useflag; i++)
+		{
+			const gentity_t* found = &g_entities[i];
+			if (found->inuse && found->client && found->health > 0 && found->client->sess.sessionTeam != TEAM_SPECTATOR)
+			{
+				useflag = trigger_entdist_near(self, owner, found);
+			}
+		}
+	}
+
+	if (self->spawnflags & ENTDIST_NPC && !useflag)
+	{
+		const char* hold_string = self->NPC_target;
+
+		while (hold_string)
+		{
+			const gentity_t* found = NULL;
+			const char* token = COM_Parse(&hold_string);
+			if (!token || !token[0]) // Nothing left to look at
+			{
+				break;
+			}
+
+			// Look for the specified NPC: any of that name
+			while (!useflag && (found = G_Find((gentity_t*)found, FOFS(targetname), token)) != NULL)
+			{
+				useflag = trigger_entdist_near(self, owner, found);
+			}
+		}
+	}
+
+	if (useflag)
+	{
+		G_UseTargets2(self, self->activator, self->target);
+	}
+	else if (self->target2)
+	{
+		// This is the negative target
+		G_UseTargets2(self, self->activator, self->target2);
+	}
+}
+
+void SP_trigger_entdist(gentity_t* self)
+{
+	G_SpawnInt("distance", "0", &self->count);
+
+	self->use = trigger_entdist_use;
+}

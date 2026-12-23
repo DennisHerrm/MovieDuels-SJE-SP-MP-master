@@ -1361,6 +1361,28 @@ void G_JoltRagReset()
 	memset(s_jrag, 0, sizeof s_jrag);
 }
 
+// The middle of his hips at 'time', between the last two steps as G_JoltRagDraw draws him (the camera at the player's own
+// body, cg_view CG_BodyFocus). qfalse: he is no ragdoll of the physics.
+qboolean G_JoltRagHips(const gentity_t* ent, const int time, vec3_t hips)
+{
+	if (!G_JoltRagged(ent) || !MDP_RagHas(ent->s.number))
+	{
+		return qfalse;
+	}
+	const joltRag_t& r = s_jrag[ent->s.number];
+	float f = 1.0f;
+	if (r.time[1] > r.time[0])
+	{
+		f = (time - r.time[0]) / static_cast<float>(r.time[1] - r.time[0]);
+		f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+	}
+	for (int k = 0; k < 3; k++)
+	{
+		hips[k] = r.at[0][MDR_PELVIS][k] + f * (r.at[1][MDR_PELVIS][k] - r.at[0][MDR_PELVIS][k]);
+	}
+	return qtrue;
+}
+
 /*
 G_JoltRagDraw - the cgame, as it draws a body (CG_Player): its bones are turned as its parts lie now - between the last
 two steps, as far as the drawn time is between them -, and 'origin' (cent->lerpOrigin) becomes the place the model is
