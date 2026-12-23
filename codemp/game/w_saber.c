@@ -108,6 +108,7 @@ qboolean G_HeavyMelee(const gentity_t* attacker);
 qboolean PM_RunningAnim(int anim);
 extern void Boba_FlyStart(gentity_t* self);
 extern qboolean in_camera;
+qboolean WP_NPCCinematicNoBlock(const gentity_t* ent);
 extern qboolean PM_InGetUp(const playerState_t* ps);
 extern qboolean PM_InRoll(const playerState_t* ps);
 extern qboolean jedi_dodge_evasion(gentity_t* self, const gentity_t* shooter, trace_t* tr, int hit_loc);
@@ -7446,6 +7447,26 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		dmg *= 2;
 	}
 
+	// The blade of a cutscene's actor who is not striking touches another one and nothing happens, as SP (WP_SaberDamageTrace:
+	// contact counts only in WEAPON_FIRING). Two actors who hold their blades crossed were thrown out of the script's
+	// animation into a broken parry, with a clash flare over the whole picture (2026-12-22). The same for the blade of a
+	// player whom the scene keeps out of the picture: he stands where an actor stands, and touches him a moment before the
+	// camera is on. Sparks, sound and flare, but still no parry, when the script asks for them (SP G_InCinematicSaberAnim:
+	// SET_SABERCOLLISIONS, BOTH_CIN_16 / 17)
+	const gentity_t* touched = tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD ? &g_entities[tr.entityNum] : NULL;
+	if (touched && !touched->client && touched->r.contents & CONTENTS_LIGHTSABER && touched->r.ownerNum >= 0
+		&& touched->r.ownerNum < ENTITYNUM_WORLD)
+	{
+		touched = &g_entities[touched->r.ownerNum]; // (the blade's own entity)
+	}
+	// An actor who is struck does not parry either (SP: G_NPCCinematicNoBlock in the parries), but the blow sparks.
+	const qboolean scene_touch = idle_damage && (in_camera || WP_NPCCinematicNoBlock(self))
+		|| WP_NPCCinematicNoBlock(touched) ? qtrue : qfalse;
+	const qboolean scene_wanted = scene_touch && self->NPC && self->NPC->behaviorState == BS_CINEMATIC
+		&& (self->client->saberCollisions || self->client->ps.torsoAnim == BOTH_CIN_16
+			|| self->client->ps.torsoAnim == BOTH_CIN_17) ? qtrue : qfalse;
+	const qboolean scene_sparks = scene_wanted || !idle_damage ? qtrue : qfalse;
+
 	// ------------------------------------------------------------
 	// Direction vector for knockback and damage application
 	// ------------------------------------------------------------
@@ -7546,11 +7567,18 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 			// Defender blocks → attacker is parried
 			did_hit = qfalse;
 
-			// Blocker performs parry behaviour
-			sab_beh_block_vs_attack(blocker, self, rSaberNum, rBladeNum, tr.endpos);
+			if (!scene_touch)
+			{
+				// Blocker performs parry behaviour
+				sab_beh_block_vs_attack(blocker, self, rSaberNum, rBladeNum, tr.endpos);
 
-			// Attacker bounces off the block
-			sab_beh_attack_vs_block(self, blocker, rSaberNum, rBladeNum, tr.endpos);
+				// Attacker bounces off the block
+				sab_beh_attack_vs_block(self, blocker, rSaberNum, rBladeNum, tr.endpos);
+			}
+			else if (!scene_sparks)
+			{
+				blocker = NULL;
+			}
 		}
 		else
 		{
@@ -7608,11 +7636,18 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 
 				did_hit = qfalse;
 
-				// Blocker parries
-				sab_beh_block_vs_attack(blocker, self, rSaberNum, rBladeNum, tr.endpos);
+				if (!scene_touch)
+				{
+					// Blocker parries
+					sab_beh_block_vs_attack(blocker, self, rSaberNum, rBladeNum, tr.endpos);
 
-				// Attacker bounces
-				sab_beh_attack_vs_block(self, blocker, rSaberNum, rBladeNum, tr.endpos);
+					// Attacker bounces
+					sab_beh_attack_vs_block(self, blocker, rSaberNum, rBladeNum, tr.endpos);
+				}
+				else if (!scene_sparks)
+				{
+					blocker = NULL;
+				}
 			}
 			else
 			{

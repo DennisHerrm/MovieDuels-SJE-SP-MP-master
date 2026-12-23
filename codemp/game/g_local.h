@@ -1111,6 +1111,7 @@ struct gclient_s
 	int lastBladeCollided;
 
 	sabimpact_t sabimpact[MAX_SABERS][MAX_BLADES];
+	qboolean saberCollisions; // a script's SET_SABERCOLLISIONS: his blade sparks on others in a cutscene (w_saber.c, 2026-12-22)
 
 	//racc - used to debounce saber projectile blocks.
 	int DodgeDebounce;

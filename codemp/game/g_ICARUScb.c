@@ -11891,6 +11891,13 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		}
 		break;
 
+	case SET_SABERCOLLISIONS: // the blades of a cutscene's actors spark on each other (2026-12-22: did nothing), as SP
+		if (ent->client)
+		{
+			ent->client->saberCollisions = Q_stricmp("true", data) ? qfalse : qtrue;
+		}
+		break;
+
 	case SET_CONSOLE_COMMAND:
 		Q3_ConsoleCommandMP(data);
 		break;
@@ -11937,7 +11944,6 @@ qboolean Q3_Set(const int taskID, const int entID, const char* type_name, const 
 		// cutscene duel clash instead of cutting): MP blades that cross clash anyway - measured in the md_afif2 intro
 		// duel, a clash about every 1.7 s in MP and every 1.6 s in SP. SET_AUTOBLOCKING_OFF (SP: an NPC in a cutscene takes
 		// no block stance, parries and dodges nothing): that is the NPC's AI in MP, which does not run in BS_CINEMATIC
-	case SET_SABERCOLLISIONS:
 	case SET_AUTOBLOCKING_OFF:
 		break;
 
