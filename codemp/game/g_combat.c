@@ -1899,6 +1899,16 @@ static int G_PickDeathAnim(gentity_t* self, vec3_t point, const int damage, int 
 		default:
 			break;
 		}
+		if (death_anim == -1 && cl->NPC_class == CLASS_MARK1)
+		{
+			// (2026-12-23) as SP (Mark1_die): one of the two in which it goes down at once. It has others, there it staggers
+			// about for up to six seconds
+			return Q_irand(1, 10) > 5 ? BOTH_DEATH2 : BOTH_DEATH1;
+		}
+		if (death_anim == -1 && cl->NPC_class == CLASS_DROIDEKA)
+		{
+			return BOTH_DEATH1; // (2026-12-23) as SP
+		}
 	}
 
 	// Not currently playing a death animation, so try and get an appropriate one now.
@@ -5032,6 +5042,11 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		// normal death
 
 		int anim = G_PickDeathAnim(self, self->pos1, damage, HL_NONE);
+
+		if (anim >= 1 && self->client->NPC_class == CLASS_MARK1)
+		{
+			G_Sound(self, CHAN_AUTO, G_SoundIndex(va("sound/chars/mark1/misc/death%d.wav", Q_irand(1, 2)))); // (as SP)
+		}
 
 		if (anim >= 1 && self->waterlevel >= 2 && BG_HasAnimation(self->localAnimIndex, BOTH_DEATH19))
 		{	// dying in water: BOTH_DEATH19, then float and ragdoll (BG_WaterDeathFrame) (DH 2026-10-25)
