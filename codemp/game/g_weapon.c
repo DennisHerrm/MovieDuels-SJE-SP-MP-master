@@ -424,6 +424,7 @@ SP's numbers are its code defaults (code/game/weapons.h, g_weaponLoad.cpp) with 
 #define SPW_DEMP2_ALT_DAMAGE		15		// the blast's damage to everyone it reaches, whatever the charge (wp_demp2.cpp)
 #define SPW_FLECHETTE_SHOTS			6
 #define SPW_FLECHETTE_DAMAGE		15
+#define SPW_FLECHETTE_NPC_CUT		0.75f	// an NPC's pellet: this much of it (wp_flechette.cpp)
 #define SPW_FLECHETTE_VEL			3500
 #define SPW_FLECHETTE_SPREAD		3.0f
 #define SPW_FLECHETTE_ALT_DAMAGE	20		// and its splash; the radius is the same (128)
@@ -443,6 +444,9 @@ static qboolean WP_MissionPlayerShot(const gentity_t* ent)
 
 // MP's number, in a mission SP's for a player's shot
 #define WP_SPW(ent, mp, sp)	(WP_MissionPlayerShot(ent) ? (sp) : (mp))
+
+// the same for an NPC's shot too, where SP makes no difference between the two (2026-12-23)
+#define WP_SPA(ent, mp, sp)	(WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent) ? (sp) : (mp))
 
 // SP's blaster family (wp_blaster_rifle.cpp, wp_clone.cpp): an NPC nobody steers shoots the NPC damage of the
 // difficulty, a mandalorian (SP NPC_IsMando) or a steered one the weapon's own SP damage. Outside missions: as before.
@@ -553,7 +557,7 @@ BRYAR PISTOL
 static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = WP_SPW(ent, BRYAR_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
+	int damage = WP_SPA(ent, BRYAR_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
 	const int velocity = WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
@@ -665,7 +669,7 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = WP_SPW(ent, SBD_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
+	int damage = WP_SPA(ent, SBD_PISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
 	gentity_t* missile = CreateMissile(muzzle, forward, WP_SPW(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL), 10000, ent, alt_fire);
 
@@ -685,7 +689,7 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 			count = 5;
 		}
 
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
 			damage *= count; // (SP: the damage times the charge)
 		}
@@ -726,7 +730,7 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = WP_SPW(ent, REY_DAMAGE, SPW_PISTOL_DAMAGE);
+	int damage = WP_SPA(ent, REY_DAMAGE, SPW_PISTOL_DAMAGE);
 
 	const int velocity = WP_SPW(ent, REY_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
@@ -838,7 +842,7 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 //---------------------------------------------------------
 {
-	int damage = WP_SPW(ent, CLONEPISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
+	int damage = WP_SPA(ent, CLONEPISTOL_DAMAGE, SPW_PISTOL_DAMAGE);
 
 	const int velocity = WP_SPW(ent, CLONEPISTOL_VEL, SPW_PISTOL_VEL);
 	gentity_t* missile = CreateMissile(muzzle, forward, velocity, 10000, ent, alt_fire);
@@ -3515,15 +3519,25 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 		return;
 	}
 
-	const int shots = WP_SPW(ent, FLECHETTE_SHOTS, SPW_FLECHETTE_SHOTS);
+	const qboolean npc_shot = WP_MissionNPCShot(ent);
+	const int shots = WP_SPA(ent, FLECHETTE_SHOTS, SPW_FLECHETTE_SHOTS);
 
 	for (int i = 0; i < shots; i++)
 	{
 		vec3_t fwd = { 0 };
 		vectoangles(forward, angs);
 
+		if (npc_shot)
+		{
+			// Missions, as SP: every pellet of an NPC scatters, the first one too (2026-12-23)
+			if (ent->client->NPC_class != CLASS_VEHICLE && NPC_IsNotHavingEnoughForceSight(ent))
+			{
+				angs[PITCH] += Q_flrand(-1.0f, 1.0f) * SPW_FLECHETTE_SPREAD;
+				angs[YAW] += Q_flrand(-1.0f, 1.0f) * SPW_FLECHETTE_SPREAD;
+			}
+		}
 		// add some slop to the alt-fire direction
-		if (i != 0)
+		else if (i != 0)
 		{
 			// do nothing on the first shot, it will hit the crosshairs
 			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * WP_SPW(ent, FLECHETTE_SPREAD, SPW_FLECHETTE_SPREAD);
@@ -3589,13 +3603,14 @@ static void WP_FlechetteMainFire(gentity_t* ent)
 		VectorSet(missile->r.maxs, FLECHETTE_SIZE, FLECHETTE_SIZE, FLECHETTE_SIZE);
 		VectorScale(missile->r.maxs, -1, missile->r.mins);
 
-		missile->damage = WP_SPW(ent, FLECHETTE_DAMAGE, SPW_FLECHETTE_DAMAGE);
+		missile->damage = npc_shot ? (int)(SPW_FLECHETTE_DAMAGE * SPW_FLECHETTE_NPC_CUT)
+			: WP_SPW(ent, FLECHETTE_DAMAGE, SPW_FLECHETTE_DAMAGE);
 		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
 		missile->methodOfDeath = MOD_FLECHETTE;
 		missile->clipmask = MASK_SHOT;
 
 		// we don't want it to bounce forever
-		missile->bounceCount = Q_irand(5, 8);
+		missile->bounceCount = npc_shot ? Q_irand(1, 2) : Q_irand(5, 8); // (SP: 1 or 2)
 
 		missile->flags |= FL_BOUNCE_SHRAPNEL;
 	}
@@ -3761,9 +3776,9 @@ static void WP_CreateFlechetteBouncyThing(vec3_t start, vec3_t fwd, gentity_t* s
 
 	missile->bounceCount = 50;
 
-	missile->damage = WP_SPW(self, FLECHETTE_ALT_DAMAGE, SPW_FLECHETTE_ALT_DAMAGE);
+	missile->damage = WP_SPA(self, FLECHETTE_ALT_DAMAGE, SPW_FLECHETTE_ALT_DAMAGE);
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-	missile->splashDamage = WP_SPW(self, FLECHETTE_ALT_SPLASH_DAM, SPW_FLECHETTE_ALT_DAMAGE);
+	missile->splashDamage = WP_SPA(self, FLECHETTE_ALT_SPLASH_DAM, SPW_FLECHETTE_ALT_DAMAGE);
 	missile->splashRadius = FLECHETTE_ALT_SPLASH_RAD;
 
 	missile->r.svFlags = SVF_USE_CURRENT_ORIGIN;
@@ -6151,7 +6166,7 @@ static void WP_FireStunBaton(gentity_t* ent, const qboolean alt_fire)
 			G_PlayEffect(EFFECT_STUNHIT, tr.endpos, tr.plane.normal);
 
 			G_Sound(tr_ent, CHAN_WEAPON, G_SoundIndex(va("sound/weapons/melee/punch%d", Q_irand(1, 4))));
-			G_Damage(tr_ent, ent, ent, forward, tr.endpos, WP_SPW(ent, STUN_BATON_DAMAGE, SPW_STUN_BATON_DAMAGE), DAMAGE_NO_KNOCKBACK | DAMAGE_HALF_ABSORB,
+			G_Damage(tr_ent, ent, ent, forward, tr.endpos, WP_SPA(ent, STUN_BATON_DAMAGE, SPW_STUN_BATON_DAMAGE), DAMAGE_NO_KNOCKBACK | DAMAGE_HALF_ABSORB,
 				MOD_STUN_BATON);
 
 			if (tr_ent->client)
