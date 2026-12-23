@@ -292,6 +292,20 @@ static void NPC_CinematicMoveToGoal(void)
 	}
 }
 
+void G_PosedEyePoint(const gentity_t* ent, vec3_t point); // g_ICARUScb.c
+
+// the point an actor looks from or at: over the middle of his body, at the height of his eyes in the pose he plays (as SP)
+static void NPC_ActorEyes(const gentity_t* ent, vec3_t point)
+{
+	CalcEntitySpot(ent, SPOT_HEAD_LEAN, point);
+	if (ent->client && ent->client->NPC_class != CLASS_ATST)
+	{
+		vec3_t eyes = { 0 };
+		G_PosedEyePoint(ent, eyes);
+		point[2] = eyes[2];
+	}
+}
+
 void NPC_BSCinematic(void)
 {
 	if (NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON)
@@ -321,8 +335,8 @@ void NPC_BSCinematic(void)
 		//NOTE: this will override any angles set by NPC_MoveToGoal
 		vec3_t eyes = { 0 }, viewSpot = { 0 }, viewvec = { 0 }, viewangles = { 0 };
 
-		CalcEntitySpot(NPCS.NPC, SPOT_HEAD_LEAN, eyes);
-		CalcEntitySpot(NPCS.NPCInfo->watchTarget, SPOT_HEAD_LEAN, viewSpot);
+		NPC_ActorEyes(NPCS.NPC, eyes);
+		NPC_ActorEyes(NPCS.NPCInfo->watchTarget, viewSpot);
 
 		VectorSubtract(viewSpot, eyes, viewvec);
 

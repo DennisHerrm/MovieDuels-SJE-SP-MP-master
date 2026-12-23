@@ -5144,6 +5144,20 @@ static void Q3_SetGreetAllies(const int entID, const qboolean greet)
 	}
 }
 
+// (2026-12-23) Where a figure's eyes are in the pose it plays, as SP (the client knows it there from drawing the head).
+// renderInfo.eyePoint is the body's origin and the standing height, wrong for one who sits, lies or kneels.
+extern void G_GetBoltPosition(gentity_t* self, int boltIndex, vec3_t pos, int modelIndex); // NPC_utils.c
+void G_PosedEyePoint(const gentity_t* ent, vec3_t point)
+{
+	const renderInfo_t* ri = &ent->client->renderInfo;
+
+	VectorCopy(ri->eyePoint, point);
+	if (ent->ghoul2 && ent->ghoul2 == ri->lastG2 && ri->headBolt >= 0)
+	{
+		G_GetBoltPosition((gentity_t*)ent, ri->headBolt, point, 0);
+	}
+}
+
 /*
 ============
 Q3_SetViewTarget
@@ -5195,7 +5209,7 @@ static void Q3_SetViewTarget(const int entID, const char* name)
 
 	if (viewtarget->client && !skippingCutscene)
 	{
-		VectorCopy(viewtarget->client->renderInfo.eyePoint, viewspot);
+		G_PosedEyePoint(viewtarget, viewspot);
 	}
 	else
 	{
