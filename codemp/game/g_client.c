@@ -8791,6 +8791,8 @@ void G_ClearTeamVote(const gentity_t* ent, const int team)
 
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
+extern void G_PlayerLeavesCamera(int clientNum);
+
 void ClientDisconnect(const int clientNum)
 {
 	// cleanup if we are kicking a bot that
@@ -8809,6 +8811,7 @@ void ClientDisconnect(const int clientNum)
 		return;
 	}
 
+	G_PlayerLeavesCamera(clientNum); // (a cutscene: g_camera.c)
 	G_ClearViewEntity(ent); // (a droid he steered goes on by itself)
 	G_ForgetAlertOwner(ent); // JA:R fix: drop this client's alerts before the slot is reused
 	{

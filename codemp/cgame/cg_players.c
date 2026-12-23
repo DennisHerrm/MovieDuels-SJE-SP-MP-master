@@ -5333,6 +5333,7 @@ static int CG_RagGoneEffectors(const centity_t* cent)
 	if (cent->torsoBolt & 1 << (G2_MODELPART_RARM - 10)) gone |= arm_r | RE_RHUMEROUS;
 	if (cent->torsoBolt & 1 << (G2_MODELPART_LARM - 10)) gone |= arm_l | RE_LHUMEROUS;
 	if (cent->torsoBolt & 1 << (G2_MODELPART_RHAND - 10)) gone |= RE_RHAND;
+	if (cent->torsoBolt & 1 << (G2_MODELPART_LHAND - 10)) gone |= RE_LHAND;
 	if (cent->torsoBolt & 1 << (G2_MODELPART_RLEG - 10)) gone |= leg_r | RE_RFEMURX | RE_RFEMURYZ;
 	if (cent->torsoBolt & 1 << (G2_MODELPART_LLEG - 10)) gone |= leg_l | RE_LFEMURX | RE_LFEMURYZ;
 	return gone;

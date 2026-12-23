@@ -568,6 +568,15 @@ qboolean G_PlayerAtCamera(const gentity_t* ent)
 	return in_camera && ent->client && ent->s.number < MAX_CLIENTS && playerCamPos[ent->s.number].inuse ? qtrue : qfalse;
 }
 
+// (2026-12-23) a player who leaves during a scene: the next one in his slot has a place of his own (UpdatePlayerCameraPos)
+void G_PlayerLeavesCamera(const int clientNum)
+{
+	if (clientNum >= 0 && clientNum < MAX_CLIENTS)
+	{
+		playerCamPos[clientNum].inuse = qfalse;
+	}
+}
+
 // what a held player is made of once the scene is over (SET_SOLID in its script)
 void UpdatePlayerCameraContents(const gentity_t* ent, const int contents)
 {
