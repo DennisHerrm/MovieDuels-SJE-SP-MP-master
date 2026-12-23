@@ -5589,6 +5589,14 @@ void NPC_Think(gentity_t* self)
 		VectorClear(self->client->ps.moveDir);
 	}
 
+	if (self->NPC && self->client && self->NPC->charmedTime && self->NPC->charmedTime < level.time
+		&& (self->client->ps.weapon == WP_SABER || self->client->NPC_class == CLASS_REBORN))
+	{
+		// (2026-12-23) the charm of force insanity (level 3) is over. NPC_RunBehavior does not ask this for the saber users:
+		// they fought for the other side for good. Only for them, whom the mind trick cannot charm: it stays as it was
+		G_CheckCharmed(self);
+	}
+
 	// (2026-12-17) a mission NPC that is down lies there until revived (g_target.c G_MissionDownNPCThink)
 	if (d_npcfreeze.value || NPCS.NPC->r.svFlags & SVF_ICARUS_FREEZE || G_MissionDownNPCThink(self))
 	{
