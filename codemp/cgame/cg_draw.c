@@ -19014,7 +19014,7 @@ static void CG_DrawMiscStaticModels(void)
 			cgs.miscStaticModels[i].hidden = qtrue; // (its entity is drawn now)
 			cgs.miscStaticModels[i].hideFor = 0;
 		}
-		if (cgs.miscStaticModels[i].hidden)
+		if (cgs.miscStaticModels[i].hidden || !cgs.miscStaticModels[i].model) // (no model: cg_spawn.c, misc_model_static)
 		{
 			continue; // (a thing now: its entity is drawn)
 		}
