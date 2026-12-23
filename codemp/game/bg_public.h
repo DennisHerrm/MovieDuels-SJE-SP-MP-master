@@ -295,6 +295,10 @@ Ghoul2 Insert End
 #define MAX_NPC_NAMES			96
 #define NPC_NAME_INDEX			0xff	// s.userInt1 of an NPC: 1 + the number of his name, 0 none
 #define NPC_NAME_OWN			0x100	// ... it is a name of his own (fullName), not that of his class
+// (2026-12-23) ... and the limbs a cutscene's script cut off him (SET_DISMEMBER_LIMB, g_ICARUScb.c Q3_DismemberLimbMP), for as long
+// as he is there: bit (G2_MODELPART_* - G2_MODELPART_HEAD) of these eight
+#define NPC_LIMBS_CUT_SHIFT		16
+#define NPC_LIMBS_CUT_MASK		(0xff << NPC_LIMBS_CUT_SHIFT)
 #define CS_MAX					(CS_NPC_NAMES + MAX_NPC_NAMES)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
@@ -309,6 +313,7 @@ typedef enum {
 	G2_MODELPART_RHAND,
 	G2_MODELPART_LLEG,
 	G2_MODELPART_RLEG,
+	G2_MODELPART_LHAND, // (2026-12-23) only a cutscene's script cuts it off, as SP's HL_HAND_LT (g_ICARUScb.c Q3_DismemberLimbMP)
 	G2_MODELPART_SLICE = 20 // saber slice piece (g_combat.c G_SaberSlice): generic1 = bone, origin2 + angles2[0] = cut plane in that bone's space, angles2[1] + [2] = who goes with its cut-away side, frame = which of the body's cuts it is (+1)
 } g2ModelParts_t;
 

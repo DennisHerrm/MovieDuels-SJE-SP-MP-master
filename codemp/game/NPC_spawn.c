@@ -2200,7 +2200,7 @@ void NPC_NameUpdate(gentity_t* ent)
 	{
 		return;
 	}
-	ent->s.userInt1 = 0;
+	ent->s.userInt1 &= NPC_LIMBS_CUT_MASK;
 	if (ent->fullName && ent->fullName[0] && Q_stricmp(ent->fullName, NPC_DEFAULT_FULLNAME))
 	{
 		name = ent->fullName;
@@ -2227,7 +2227,7 @@ void NPC_NameUpdate(gentity_t* ent)
 		{
 			continue;
 		}
-		ent->s.userInt1 = i + 1 | own;
+		ent->s.userInt1 |= i + 1 | own;
 		return;
 	}
 }

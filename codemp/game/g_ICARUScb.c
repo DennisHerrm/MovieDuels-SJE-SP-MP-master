@@ -10068,7 +10068,10 @@ static void Q3_SetNPCSaberColor(gentity_t* ent, const int saberNum, const int se
 	}
 }
 
-// SET_DISMEMBER_LIMB (as SP's Q3_DismemberLimb): SP's hit location names to MP's model parts, the cut at the limb's height
+extern void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, int limbType); // g_combat.c
+
+// SET_DISMEMBER_LIMB (as SP's Q3_DismemberLimb): SP's hit location names to MP's model parts, the cut at the limb's joint
+// (one whose skeleton is not a man's: at the limb's height)
 static void Q3_DismemberLimbMP(gentity_t* ent, const char* hitLocName)
 {
 	static const struct
@@ -10081,7 +10084,7 @@ static void Q3_DismemberLimbMP(gentity_t* ent, const char* hitLocName)
 		{ "HL_HEAD", G2_MODELPART_HEAD, 0.9f },
 		{ "HL_WAIST", G2_MODELPART_WAIST, 0.5f },{ "HL_BACK", G2_MODELPART_WAIST, 0.5f },{ "HL_CHEST", G2_MODELPART_WAIST, 0.5f },
 		{ "HL_ARM_LT", G2_MODELPART_LARM, 0.7f },{ "HL_CHEST_LT", G2_MODELPART_LARM, 0.7f },{ "HL_BACK_RT", G2_MODELPART_LARM, 0.7f },
-		{ "HL_HAND_LT", G2_MODELPART_LARM, 0.55f }, // (MP has no left hand part)
+		{ "HL_HAND_LT", G2_MODELPART_LHAND, 0.55f },
 		{ "HL_ARM_RT", G2_MODELPART_RARM, 0.7f },{ "HL_CHEST_RT", G2_MODELPART_RARM, 0.7f },{ "HL_BACK_LT", G2_MODELPART_RARM, 0.7f },
 		{ "HL_HAND_RT", G2_MODELPART_RHAND, 0.55f },
 		{ "HL_LEG_LT", G2_MODELPART_LLEG, 0.25f },{ "HL_FOOT_LT", G2_MODELPART_LLEG, 0.1f },
@@ -10100,6 +10103,23 @@ static void Q3_DismemberLimbMP(gentity_t* ent, const char* hitLocName)
 		{
 			VectorCopy(ent->r.currentOrigin, point);
 			point[2] += ent->r.mins[2] + (ent->r.maxs[2] - ent->r.mins[2]) * limbs[i].height;
+			if (ent->s.eType == ET_NPC && (BG_AnimSetIsHumanoidLike(ent->localAnimIndex)
+				|| ent->client->NPC_class == CLASS_PROTOCOL || ent->client->NPC_class == CLASS_WAMPA)) // (those G_Dismember cuts)
+			{
+				// (2026-12-23) off for good, he may live on: the clients put a living one's limb back otherwise
+				// (cg_players.c CG_NPCLimbsCut)
+				const int bit = 1 << (limbs[i].part - G2_MODELPART_HEAD + NPC_LIMBS_CUT_SHIFT);
+
+				if (ent->s.userInt1 & bit)
+				{
+					return; // (SP G_Dismember: already lost this limb)
+				}
+				ent->s.userInt1 |= bit;
+				if (BG_AnimSetIsHumanoidLike(ent->localAnimIndex))
+				{
+					G_GetDismemberBolt(ent, point, limbs[i].part); // (it flew up out of the middle of his body)
+				}
+			}
 			G_Dismember(ent, ent, point, limbs[i].part);
 			return;
 		}

@@ -6029,7 +6029,7 @@ static void G_BodyModelPlace(const gentity_t* ent, vec3_t place)
 	}
 }
 
-static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int limbType)
+void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int limbType) // (also g_ICARUScb.c)
 {
 	vec3_t properOrigin = { 0 }, properAngles = { 0 }, add_vel = { 0 };
 	//matrix3_t legAxis;
@@ -6061,6 +6061,9 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 		break;
 	case G2_MODELPART_RHAND:
 		rotate_bone = "rhand";
+		break;
+	case G2_MODELPART_LHAND:
+		rotate_bone = "lhand";
 		break;
 	case G2_MODELPART_LLEG:
 		rotate_bone = "ltibia";
@@ -7184,6 +7187,12 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		BG_GetRootSurfNameWithVariant(ent->ghoul2, "r_arm", stub_name, sizeof(stub_name));
 		Com_sprintf(stub_cap_name, sizeof(stub_cap_name), "%s_cap_r_hand", stub_name);
 	}
+	else if (limb_type == G2_MODELPART_LHAND)
+	{
+		BG_GetRootSurfNameWithVariant(ent->ghoul2, "l_hand", limb_name, sizeof(limb_name));
+		BG_GetRootSurfNameWithVariant(ent->ghoul2, "l_arm", stub_name, sizeof(stub_name));
+		Com_sprintf(stub_cap_name, sizeof(stub_cap_name), "%s_cap_l_hand", stub_name);
+	}
 	else if (limb_type == G2_MODELPART_LLEG)
 	{
 		BG_GetRootSurfNameWithVariant(ent->ghoul2, "l_leg", limb_name, sizeof(limb_name));
@@ -7280,7 +7289,14 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		VectorCopy(ent->s.pos.trDelta, vel);
 	}
 
-	VectorMA(vel, 80.0f, dir, limb->epVelocity);
+	// (2026-12-23) one a cutscene's script cut off flies as far as in single player (G_Dismember: 200 units/s a hand, 150 an arm
+	// or the head, 100 the rest; twice this): the camera looks where it comes to lie there
+	const qboolean by_script = ent->client != NULL && ent->s.eType == ET_NPC
+		&& ent->s.userInt1 & 1 << (limb_type - G2_MODELPART_HEAD + NPC_LIMBS_CUT_SHIFT) ? qtrue : qfalse;
+	const float fly = !by_script ? 80.0f : limb_type == G2_MODELPART_RHAND || limb_type == G2_MODELPART_LHAND ? 100.0f
+		: limb_type == G2_MODELPART_HEAD || limb_type == G2_MODELPART_LARM || limb_type == G2_MODELPART_RARM ? 75.0f : 50.0f;
+
+	VectorMA(vel, fly, dir, limb->epVelocity);
 
 	// (2026-12-20, Jace: "FP_BLAST at an NPC") the part of a body that is under way - knocked back or thrown by the blow
 	// that killed him (G_DeathImpulse), falling - moves from its first frame on, as single player's part does (TR_GRAVITY
@@ -7292,8 +7308,8 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	}
 
 	// Add some vertical velocity for head/waist
-	if (limb_type == G2_MODELPART_HEAD ||
-		limb_type == G2_MODELPART_WAIST)
+	if (!by_script && (limb_type == G2_MODELPART_HEAD ||
+		limb_type == G2_MODELPART_WAIST))
 	{
 		limb->epVelocity[2] += 10.0f;
 	}

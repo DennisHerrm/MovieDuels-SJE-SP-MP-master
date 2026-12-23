@@ -19553,7 +19553,7 @@ void CG_G2Animated(centity_t* cent)
 		cent->npcLocalSurfOn = cent->currentState.surfacesOn;
 	}
 
-	if (cent->torsoBolt && !(cent->currentState.eFlags & EF_DEAD))
+	if (cent->torsoBolt & ~CG_NPCLimbsCut(cent) && !(cent->currentState.eFlags & EF_DEAD))
 	{
 		//he's alive and has a limb missing still, reattach it and reset the weapon
 		CG_ReattachLimb(cent);
@@ -20231,6 +20231,84 @@ void CG_CleanJetpackGhoul2(void)
 #define RARMBIT			(1 << (G2_MODELPART_RARM-10))
 #define RHANDBIT		(1 << (G2_MODELPART_RHAND-10))
 #define WAISTBIT		(1 << (G2_MODELPART_WAIST-10))
+#define LARMBIT			(1 << (G2_MODELPART_LARM-10))
+#define LHANDBIT		(1 << (G2_MODELPART_LHAND-10))
+
+// (2026-12-23) SET_DISMEMBER_LIMB: in single player a cutscene's script cuts the limb off its actor while he lives, and it stays
+// off (Q3_DismemberLimb -> G_DoDismembermentcin: the surfaces are his own there). Here a limb came off a dead body in its death
+// animation only and was put back on a living one, so the hand never fell. The server says in his state which limbs those are:
+// bits as torsoBolt has them.
+int CG_NPCLimbsCut(const centity_t* cent)
+{
+	return cent && cent->currentState.eType == ET_NPC
+		? (cent->currentState.userInt1 & NPC_LIMBS_CUT_MASK) >> NPC_LIMBS_CUT_SHIFT & 0xff : 0;
+}
+
+extern qboolean BG_GetRootSurfNameWithVariant(void* ghoul2, const char* rootSurfName, char* return_surf_name,
+	int return_size);
+
+// They are off his model each frame (it may have been loaded anew, and a client may come later than the cut). A limb that lies
+// there but is not made yet: CG_General cuts it off him itself, with what he held in that hand still on it.
+static void CG_NPCLimbsCutOff(centity_t* cent)
+{
+	static const struct
+	{
+		int part;
+		const char* limb;
+		const char* stub;
+	} parts[] =
+	{
+		{ G2_MODELPART_HEAD, "head", "torso" },{ G2_MODELPART_WAIST, "torso", "hips" },
+		{ G2_MODELPART_LARM, "l_arm", "torso" },{ G2_MODELPART_RARM, "r_arm", "torso" },
+		{ G2_MODELPART_RHAND, "r_hand", "r_arm" },{ G2_MODELPART_LHAND, "l_hand", "l_arm" },
+		{ G2_MODELPART_LLEG, "l_leg", "hips" },{ G2_MODELPART_RLEG, "r_leg", "hips" },
+	};
+	const int cut = CG_NPCLimbsCut(cent);
+
+	if (!cut || !cent->ghoul2)
+	{
+		return;
+	}
+	for (int i = 0; i < (int)ARRAY_LEN(parts); i++)
+	{
+		const int bit = 1 << (parts[i].part - G2_MODELPART_HEAD);
+		char limb[MAX_QPATH] = { 0 }, stub[MAX_QPATH] = { 0 };
+		qboolean waits = qfalse;
+
+		if (!(cut & bit))
+		{
+			continue;
+		}
+		for (int n = 0; !(cent->torsoBolt & bit) && cg.snap && n < cg.snap->numEntities && !waits; n++)
+		{
+			const entityState_t* es = &cg.snap->entities[n];
+
+			waits = es->eType == ET_GENERAL && es->weapon == G2_MODEL_PART && es->modelGhoul2 == parts[i].part
+				&& es->modelIndex == cent->currentState.number && !cg_entities[es->number].ghoul2 ? qtrue : qfalse;
+		}
+		if (waits)
+		{
+			continue;
+		}
+		if (parts[i].part == G2_MODELPART_HEAD || parts[i].part == G2_MODELPART_WAIST)
+		{
+			Q_strncpyz(limb, parts[i].limb, sizeof limb); // (as CG_General)
+			Q_strncpyz(stub, parts[i].stub, sizeof stub);
+		}
+		else
+		{
+			BG_GetRootSurfNameWithVariant(cent->ghoul2, parts[i].limb, limb, sizeof limb);
+			BG_GetRootSurfNameWithVariant(cent->ghoul2, parts[i].stub, stub, sizeof stub);
+		}
+		trap->G2API_SetSurfaceOnOff(cent->ghoul2, limb, 0x00000100); // G2SURFACEFLAG_NODESCENDANTS
+		trap->G2API_SetSurfaceOnOff(cent->ghoul2, va("%s_cap_%s", stub, parts[i].limb), 0);
+		cent->torsoBolt |= bit;
+	}
+	if (cent->torsoBolt & (LARMBIT | LHANDBIT) && trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2))
+	{
+		trap->G2API_RemoveGhoul2Model(&cent->ghoul2, 2); // (what the left hand held: SP G_RemoveWeaponsWithLimbs)
+	}
+}
 
 #if 0
 static void CG_VehicleHeatEffect(vec3_t org, centity_t* cent)
@@ -26950,11 +27028,12 @@ void CG_Player(centity_t* cent)
 		cent->weapon = 0;
 	}
 
-	if (cent->torsoBolt && !(cent->currentState.eFlags & EF_DEAD))
+	if (cent->torsoBolt & ~CG_NPCLimbsCut(cent) && !(cent->currentState.eFlags & EF_DEAD))
 	{
 		//he's alive and has a limb missing still, reattach it and reset the weapon
 		CG_ReattachLimb(cent);
 	}
+	CG_NPCLimbsCutOff(cent);
 
 	if (cent->isRagging && !(cent->currentState.eFlags & EF_DEAD) && !(cent->currentState.eFlags & EF_RAG))
 	{
@@ -27126,7 +27205,7 @@ void CG_Player(centity_t* cent)
 				cent->currentState.NPC_class != CLASS_REMOTE &&
 				cent->currentState.NPC_class != CLASS_SEEKER)) &&
 		!(cent->currentState.eFlags & EF_DEAD) &&
-		!cent->torsoBolt &&
+		!(cent->torsoBolt & (RARMBIT | RHANDBIT | WAISTBIT)) && // (alive with another limb off: CG_NPCLimbsCut)
 		(cent->currentState.number != cg.snap->ps.clientNum ||
 			(cg.snap->ps.pm_flags & PMF_FOLLOW)))
 	{
@@ -27157,7 +27236,8 @@ void CG_Player(centity_t* cent)
 			// If anything changed, update the ghoul2 weapon models
 			// ---------------------------------------------------------
 			if (cent->ghoul2weapon != desiredWeap ||
-				cent->ghoul2weapon2 != desiredWeap2)
+				cent->ghoul2weapon2 != desiredWeap2 ||
+				!desiredWeap && g2_has_weapon && cent->torsoBolt) // (none wanted, but his limb's cut had made us forget the one there)
 			{
 				// Attach/copy weapon models into the player ghoul2
 				CG_CopyG2WeaponInstance(cent, weapon, cent->ghoul2);
