@@ -8567,6 +8567,10 @@ static void PM_HoldTorsoAimPose(pmove_t* pm, const int anim)
 	{
 		return; // (it would keep the torso timer up)
 	}
+	if (pm->ps->torsoAnimTimer == -1)
+	{
+		return; // (2026-12-23) a script holds this pose until it says otherwise (SET_ANIM_HOLDTIME -1)
+	}
 	if (pm->ps->torsoAnim != anim)
 	{
 		PM_SetAnim(pm, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
