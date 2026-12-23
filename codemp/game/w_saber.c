@@ -4421,7 +4421,10 @@ int g_real_trace(
 		}
 
 		// Update closest trace
-		if (!VectorCompare(start, current_start))
+		// (2026-12-23) the box was hit, but not the model in it (G_G2TraceCollide: "nothing", fraction 1): that is no hit,
+		// for the second body on the way as for the first. It got the fraction of its box and so was a hit on nothing: a
+		// bolt ended in the air over two bodies lying together, and nothing behind them could be hit.
+		if (tr->entityNum != ENTITYNUM_NONE && !VectorCompare(start, current_start))
 		{
 			tr->fraction = calc_trace_fraction(start, end, tr->endpos);
 		}

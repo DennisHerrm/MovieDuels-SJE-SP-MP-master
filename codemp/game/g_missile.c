@@ -2123,6 +2123,13 @@ void G_RunMissile(gentity_t* ent)
 	// trace a line from the previous position to the current position
 	g_real_trace(ent, &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, passent, ent->clipmask, -1, -1);
 
+	if (tr.entityNum == ENTITYNUM_NONE && tr.fraction == 1.0f)
+	{
+		// (2026-12-23) nothing hit, but the trace ends at the box of a body whose model it missed: the bolt is past it. It
+		// stayed there for the rest of its flight, so a push or a block looked for it in the wrong place.
+		VectorCopy(origin, tr.endpos);
+	}
+
 	if (tr.startsolid || tr.allsolid)
 	{
 		// make sure the tr.entityNum is set to the entity we're stuck in
