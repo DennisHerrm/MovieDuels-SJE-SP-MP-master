@@ -10161,10 +10161,17 @@ void CQuake3GameInterface::Set(int taskID, int entID, const char* type_name, con
 		break;
 
 	case SET_PLAYERMODEL:
+	{
+		extern qboolean G_KeepsOwnCharacter(const gentity_t* ent, const char* new_model);
+		if (G_KeepsOwnCharacter(&g_entities[entID], data))
+		{
+			break; // (Kyle's clothes for this level: not for a character picked in the game, 2026-12-23)
+		}
 		WP_RemoveSaber(&g_entities[entID], 0);
 		WP_RemoveSecondSaber(&g_entities[entID], 1);
 		G_ChangePlayerModel(&g_entities[entID], data);
 		break;
+	}
 
 	case SET_VEHICLE:
 		Use(entID, data);
@@ -10300,7 +10307,12 @@ void CQuake3GameInterface::Set(int taskID, int entID, const char* type_name, con
 			extern cvar_t* g_char_skin_torso;
 			extern cvar_t* g_char_skin_head;
 			extern cvar_t* g_char_model;
+			extern qboolean G_PlayerHasOwnCharacter();
 			char strSkin[MAX_QPATH] = {};
+			if (G_PlayerHasOwnCharacter())
+			{
+				break; // (a character picked in the game has no winter clothes, and not the new game's skins)
+			}
 			// Set the Winter Gear Skin if true, otherwise set back to normal configuration.
 			if (Q_stricmp("true", data) == 0)
 			{
