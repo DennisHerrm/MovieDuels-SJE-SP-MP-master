@@ -3373,6 +3373,79 @@ static qboolean WP_SaberAINoParryShown(const gentity_t* self, const gentity_t* a
 	return qtrue;
 }
 
+// (2026-12-23) Does the blade that strikes meet a blade of the one it strikes? SP's rule for an NPC's parry
+// (WP_SaberDamageForTrace with WP_SabersIntersect and WP_SabersDistance): the two cross on their way since the last frame,
+// or they are close. MP's server never sets blade[].length: lengthMax, and the check whether the blade is on.
+#define SABER_EXTRAPOLATE_DIST 16.0f // (as SP)
+#define SABER_SP_FRAME_MS 50
+extern qboolean tri_tri_intersect(vec3_t V0, vec3_t V1, vec3_t V2, vec3_t U0, vec3_t U1, vec3_t U2);
+extern float ShortestLineSegBewteen2LineSegs(vec3_t start1, vec3_t end1, vec3_t start2, vec3_t end2, vec3_t close_pnt1, vec3_t close_pnt2);
+
+static void WP_SaberBladeSweep(const bladeInfo_t* blade, vec3_t base, vec3_t tip, vec3_t base_next, vec3_t tip_next)
+{
+	// the way it went in one frame of SP (sv_fps 20): MP's frames are shorter (40)
+	const int frame_ms = level.time - level.previousTime;
+	const float frames = frame_ms > 0 && frame_ms < SABER_SP_FRAME_MS ? (float)SABER_SP_FRAME_MS / frame_ms : 1.0f;
+	vec3_t dir = { 0 }, dir_old = { 0 };
+
+	VectorSubtract(blade->muzzlePointOld, blade->muzzlePoint, dir);
+	VectorMA(blade->muzzlePoint, frames, dir, base);
+	VectorNegate(dir, dir);
+	VectorNormalize(dir);
+	VectorMA(blade->muzzlePoint, SABER_EXTRAPOLATE_DIST, dir, base_next);
+
+	VectorSubtract(blade->muzzleDirOld, blade->muzzleDir, dir);
+	VectorMA(blade->muzzleDir, frames, dir, dir_old);
+	VectorNormalize(dir_old);
+	VectorMA(base, blade->lengthMax, dir_old, tip);
+	VectorMA(base_next, blade->lengthMax, blade->muzzleDir, tip_next);
+	VectorSubtract(tip_next, tip, dir);
+	VectorNormalize(dir);
+	VectorMA(tip_next, SABER_EXTRAPOLATE_DIST, dir, tip_next);
+}
+
+static qboolean WP_SaberBladesMeet(const gentity_t* atk, const int rSaberNum, const int rBladeNum, const gentity_t* def)
+{
+	const bladeInfo_t* a = &atk->client->saber[0].blade[0];
+	const bladeInfo_t* d = &def->client->saber[0].blade[0];
+	const float close_dist = g_saberRealisticCombat.integer ? 6.0f : 12.0f + g_npcspskill.integer * 4.0f;
+	vec3_t base1, tip1, base_next1, tip_next1, base2, tip2, base_next2, tip_next2, point1, point2;
+
+	VectorCopy(a->muzzlePoint, base1);
+	VectorMA(base1, a->lengthMax, a->muzzleDir, tip1);
+	VectorCopy(d->muzzlePoint, base2);
+	VectorMA(base2, d->lengthMax, d->muzzleDir, tip2);
+	if (ShortestLineSegBewteen2LineSegs(base1, tip1, base2, tip2, point1, point2) <= close_dist)
+	{
+		return qtrue;
+	}
+
+	WP_SaberBladeSweep(&atk->client->saber[rSaberNum].blade[rBladeNum], base1, tip1, base_next1, tip_next1);
+	for (int i = 0; i < MAX_SABERS; i++)
+	{
+		if (!def->client->saber[i].model[0] || WP_SaberIsOff(def, i))
+		{
+			continue;
+		}
+		for (int j = 0; j < def->client->saber[i].numBlades; j++)
+		{
+			if (WP_BladeIsOff(def, i, j))
+			{
+				continue;
+			}
+			WP_SaberBladeSweep(&def->client->saber[i].blade[j], base2, tip2, base_next2, tip_next2);
+			if (tri_tri_intersect(base1, tip1, base_next1, base2, tip2, base_next2)
+				|| tri_tri_intersect(base1, tip1, base_next1, base2, tip2, tip_next2)
+				|| tri_tri_intersect(base1, tip1, tip_next1, base2, tip2, base_next2)
+				|| tri_tri_intersect(base1, tip1, tip_next1, base2, tip2, tip_next2))
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
 static int wp_saber_must_block(gentity_t* self, const gentity_t* atk, const qboolean check_b_box_block, vec3_t point, const int rSaberNum, const int rBladeNum)
 {
 	if (!self || !self->client || !atk)
@@ -3432,6 +3505,14 @@ static int wp_saber_must_block(gentity_t* self, const gentity_t* atk, const qboo
 				|| PM_SaberInBrokenParry(self->client->ps.saberMove)
 				|| PM_KickMove(self->client->ps.saberMove)
 				|| BG_FullBodyTauntAnim(self->client->ps.torsoAnim))
+			{
+				return 0;
+			}
+			// (2026-12-23) and only where the blades meet, as SP: a blow that reaches him elsewhere goes on to his body. MP
+			// let him parry whatever touched his collision box, wherever his own blade was
+			if (rSaberNum >= 0 && rBladeNum >= 0 && atk->client && atk->client->ps.weapon == WP_SABER
+				&& !atk->client->ps.saberInFlight && self->client->ps.saberHolstered < 2 && !in_camera
+				&& !WP_SaberBladesMeet(atk, rSaberNum, rBladeNum, self))
 			{
 				return 0;
 			}
@@ -7555,7 +7636,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		}
 
 		// Check if the defender must block this attack
-		if (wp_saber_must_block(blocker, self, qfalse, tr.endpos, -1, -1))
+		if (wp_saber_must_block(blocker, self, qfalse, tr.endpos, rSaberNum, rBladeNum))
 		{
 			// Debug print (unchanged behaviour)
 			if ((d_blockinfo.integer || g_DebugSaberCombat.integer) &&
