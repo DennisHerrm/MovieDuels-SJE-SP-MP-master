@@ -701,7 +701,7 @@ static void P_WorldEffects(gentity_t* ent)
 	}
 
 	//
-	// acid rain / lava weather while standing outside (g_weather.c; as SP's WE_IsOutsideCausingPain check)
+	// acid rain while standing outside (g_weather.c; as SP's WE_IsOutsideCausingPain check)
 	// (2026-12-14) an NPC's is done in G_RunFrame. The rest - poison, stun, the amputation bleed, space - counts for
 	// NPCs too, as in SP (G_NPCWorldEffects)
 	//
