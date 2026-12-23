@@ -5060,7 +5060,9 @@ static evasionType_t jedi_check_flip_evasions(gentity_t* self, const float right
 				if (DotProduct(self->client->ps.velocity, fwd) < 200.0f)
 				{
 					// not running forward very fast
-					if (trace.fraction * check_dist <= 32.0f)
+					// (2026-12-23: the distance without its sign; to the left it is negative and was always under 32, so he hopped off
+					// without a wall beside him)
+					if (trace.fraction * fabsf(check_dist) <= 32.0f)
 					{
 						best_check_dist = check_dist;
 					}
@@ -5074,7 +5076,8 @@ static evasionType_t jedi_check_flip_evasions(gentity_t* self, const float right
 							CONTENTS_SOLID | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP,
 							static_cast<EG2_Collision>(0), 0);
 
-						if (trace.fraction * check_dist <= 32.0f)
+						// (2026-12-23: without its sign, as above)
+						if (trace.fraction * fabsf(check_dist) <= 32.0f)
 						{
 							best_check_dist = check_dist;
 						}
@@ -19297,7 +19300,9 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 				if (DotProduct(self->client->ps.velocity, fwd) < 200.0f)
 				{
 					// not running forward very fast
-					if (trace.fraction * check_dist <= 32.0f)
+					// (2026-12-23: the distance without its sign; to the left it is negative and was always under 32, so he hopped off
+					// without a wall beside him)
+					if (trace.fraction * fabsf(check_dist) <= 32.0f)
 					{
 						best_check_dist = check_dist;
 					}
@@ -19309,7 +19314,8 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 
 						trap->Trace(&trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP, qfalse, 0, 0);
 
-						if (trace.fraction * check_dist <= 32.0f)
+						// (2026-12-23: without its sign, as above)
+						if (trace.fraction * fabsf(check_dist) <= 32.0f)
 						{
 							best_check_dist = check_dist;
 						}
