@@ -5535,6 +5535,40 @@ static void G_DroidSounds(gentity_t* self)
 }
 
 /*
+Missions, as SP (NPC_HandleAIFlags, SCF_FLY_WITH_JET): jets a jump has lit go off near the ground, right after a take-off
+too, so the jump comes down where it should. He has no weight with them on and went on into the sky. Every frame, as SP's
+NPCs think that often: at MP's next think, 100 ms later, he is too high already. (2026-12-23)
+*/
+extern qboolean JET_Flying(const gentity_t* self);
+extern void jet_fly_stop(gentity_t* self);
+
+static void NPC_JetJumpThink(void)
+{
+	vec3_t ground = { 0 };
+	trace_t trace = { 0 };
+
+	if (!NPCS.NPCInfo->jetJump || NPCS.NPCInfo->aiFlags & NPCAI_FLY)
+	{
+		return; // (NPCAI_FLY: a rocket trooper flies on)
+	}
+	if (!JET_Flying(NPCS.NPC))
+	{
+		NPCS.NPCInfo->jetJump = qfalse;
+		return;
+	}
+	VectorCopy(NPCS.NPC->r.currentOrigin, ground);
+	ground[2] -= 60.0f;
+	trap->Trace(&trace, NPCS.NPC->r.currentOrigin, vec3_origin, vec3_origin, ground, NPCS.NPC->s.number,
+		NPCS.NPC->clipmask, qfalse, 0, 0);
+	if (NPCS.NPC->client->ps.groundEntityNum != ENTITYNUM_NONE
+		|| trace.allsolid || trace.startsolid || trace.fraction <= 0.9f)
+	{
+		NPCS.NPCInfo->jetJump = qfalse;
+		jet_fly_stop(NPCS.NPC);
+	}
+}
+
+/*
 ===============
 NPC_Think
 
@@ -5691,6 +5725,8 @@ void NPC_Think(gentity_t* self)
 		VectorCopy(self->s.origin, self->s.origin2);
 		return;
 	}
+
+	NPC_JetJumpThink();
 
 	if (NPCS.NPCInfo->nextBStateThink <= level.time)
 	{

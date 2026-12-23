@@ -636,6 +636,7 @@ void NPC_JumpAnimation()
 //make sound for jump
 extern void G_SoundOnEnt(gentity_t* ent, soundChannel_t channel, const char* sound_path);
 extern void JET_FlyStart(gentity_t* self);
+extern qboolean JET_Flying(const gentity_t* self);
 
 void NPC_JumpSound()
 {
@@ -649,6 +650,7 @@ void NPC_JumpSound()
 		|| NPCS.NPC->client->NPC_class == CLASS_ROCKETTROOPER)
 	{
 		JET_FlyStart(NPCS.NPC);
+		NPCS.NPCInfo->jetJump = level.gametype == GT_SINGLE_PLAYER && JET_Flying(NPCS.NPC) ? qtrue : qfalse;
 	}
 	else
 	{

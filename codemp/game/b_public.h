@@ -381,6 +381,7 @@ typedef struct
 	int missionEnemyCheck; // the next look for a closer one
 	int scriptEnemy; // the enemy a script's SET_ENEMY gave him (entity number + 1) ...
 	qboolean scriptEnemyAnyPlayer; // ... as "player" / "kyle": SP's one player, MP takes the first one there is
+	qboolean jetJump; // MP missions: a jump lit his jets, they go off near the ground (NPC_JetJumpThink, 2026-12-23)
 } gNPC_t;
 
 void NPC_InitGame(void);
