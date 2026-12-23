@@ -6310,7 +6310,10 @@ static void ClientThink_real(gentity_t* ent)
 
 					client->ps.speed = ent->NPC->currentSpeed;
 
-					if (1)
+					// (2026-12-23) not a cutscene's actor who goes straight to his mark (NPC_SceneStraightWay): SP has this rule
+					// only for an NPC in a vehicle. He stood till he had turned to within 45 degrees, and walked slower after
+					if (!(level.gametype == GT_SINGLE_PLAYER && ent->NPC->behaviorState == BS_CINEMATIC
+						&& !VectorCompare(client->ps.moveDir, vec3_origin)))
 					{
 						//Slow down on turns - don't orbit!!!
 						float turndelta = 0;
