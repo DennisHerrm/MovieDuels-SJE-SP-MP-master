@@ -6283,3 +6283,6 @@ ANIM_VARIANT(BOTH_T5_TL__L_YODA)
 ANIM_VARIANT(BOTH_T5_TL__R_YODA)
 ANIM_VARIANT(BOTH_T5_TR__R_YODA)
 ANIM_VARIANT(BOTH_T5__L_TL_YODA)
+
+// (2026-12-23) Anakin, blue: the turn between two swings from the lower left to the upper right
+ANIM_VARIANT(BOTH_T1_TR_BL_ANI)
