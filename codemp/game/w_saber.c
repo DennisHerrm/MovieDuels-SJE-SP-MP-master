@@ -11674,6 +11674,12 @@ static gentity_t* G_KickTrace(gentity_t* ent, vec3_t kick_dir, const float kick_
 		//this makes the trace flat
 		VectorSet(trace_org, ent->r.currentOrigin[0], ent->r.currentOrigin[1], kick_end[2]);
 		VectorCopy(kick_end, trace_end);
+		// (2026-12-23) a sweep goes along the floor: its box began in the floor and hit nothing else (SP too)
+		const float lowest = ent->r.currentOrigin[2] + ent->r.mins[2] - kick_mins[2] + 1.0f;
+		if (trace_end[2] < lowest)
+		{
+			trace_org[2] = trace_end[2] = lowest;
+		}
 	}
 	else
 	{
