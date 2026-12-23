@@ -763,6 +763,7 @@ extern qboolean Boba_Flying(const gentity_t* self);
 extern void Boba_Update(void);
 extern qboolean Boba_Flee(void);
 extern qboolean Boba_TacticsLocked(void);
+extern qboolean BG_SabersOff(const playerState_t* ps);
 
 //Local Variables
 npcStatic_t NPCS;
@@ -5739,9 +5740,12 @@ void NPC_Think(gentity_t* self)
 			return;
 		}
 
-		if (NPCS.NPC->s.weapon == WP_SABER && g_npcspskill.integer >= 2 && NPCS.NPCInfo->rank > RANK_LT_JG)
+		// (2026-12-23) whoever has his saber lit decides at every think (50 ms) on every skill and rank, as in SP. At every
+		// second one he had no attack button in between (last_ucmd): his next swing was often due just then and did not come
+		if (NPCS.NPC->s.weapon == WP_SABER && NPCS.NPC->client
+			&& (!BG_SabersOff(&NPCS.NPC->client->ps) || g_npcspskill.integer >= 2 && NPCS.NPCInfo->rank > RANK_LT_JG))
 		{
-			//Jedi think faster on hard difficulty, except low-rank (reborn)
+			//Jedi think faster
 			NPCS.NPCInfo->nextBStateThink = level.time + FRAMETIME / 2;
 		}
 		else
