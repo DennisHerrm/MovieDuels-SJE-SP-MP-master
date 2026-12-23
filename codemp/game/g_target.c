@@ -2376,6 +2376,8 @@ static qboolean G_MissionLevelChange(const gentity_t* self, const qboolean newCa
 	return qtrue;
 }
 
+extern qboolean G_MissionSolo(void); // g_ICARUScb.c
+
 void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activator)
 {
 	vmCvar_t mapname = { 0 };
@@ -2393,6 +2395,14 @@ void target_level_change_use(gentity_t* self, gentity_t* other, gentity_t* activ
 		// (devmap, setforceall 0) - so here too: nothing goes along, as a new campaign (2026-12-15)
 		if (!G_MissionLevelChange(self, self->message && !Q_stricmp(self->message, "+creditsingame") ? qtrue : qfalse))
 		{
+			if (G_MissionSolo())
+			{
+				// (2026-12-23) the last mission of its series, played alone: SP opens its end menu here, so back to the
+				// main menu. With no next map set, the map cycle started the same mission again. A server goes on.
+				Com_Printf("Missions: the last mission of this series, back to the main menu\n");
+				trap->SendConsoleCommand(EXEC_APPEND, "disconnect\n");
+				return;
+			}
 			ExitLevel();
 		}
 		return;
