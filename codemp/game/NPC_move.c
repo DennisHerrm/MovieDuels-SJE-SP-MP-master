@@ -1795,6 +1795,7 @@ typedef struct jumpRoute_s
 	int eta; // he should be at the next point by then, else he is planned anew
 	int wait; // since when he stands at a jump, 0 = he does not
 	int tries; // how often he took off for it
+	int gaveUp; // until then he does not try the jump again he could not do
 	int num; // points of the way, 0 = none
 	int at; // the point he goes to
 	int straight; // until then he keeps to his straight way, though it is not clear any more
@@ -2326,6 +2327,18 @@ static void NPC_JumpRoute_Plan(const gentity_t* self, const gentity_t* goal, jum
 	}
 }
 
+// he stands at a jump of the net and tries it, or gave it up a moment ago
+static qboolean NPC_JumpRoute_AtJump(const gentity_t* self)
+{
+	const jumpRoute_t* route = &jump_route[self->s.number];
+
+	if (route->levelStart != level.startTime)
+	{
+		return qfalse;
+	}
+	return route->num && route->jump[route->at] && level.time <= route->eta || route->gaveUp > level.time ? qtrue : qfalse;
+}
+
 static int NPC_JumpRoute_Direction(gentity_t* self, gentity_t* goal, navInfo_t* info)
 {
 	if (!NPC_JumpRoute_Uses(self) || !goal || !goal->inuse || self->client->ps.groundEntityNum == ENTITYNUM_NONE)
@@ -2342,6 +2355,7 @@ static int NPC_JumpRoute_Direction(gentity_t* self, gentity_t* goal, navInfo_t* 
 		route->nextPlan = 0;
 		route->wait = 0;
 		route->tries = 0;
+		route->gaveUp = 0;
 	}
 
 	// the points he has reached
@@ -2416,7 +2430,7 @@ static int NPC_JumpRoute_Direction(gentity_t* self, gentity_t* goal, navInfo_t* 
 			route->wait = 0;
 			route->tries = 0;
 			route->num = 0;
-			route->nextPlan = level.time + JUMPNET_GIVEN_UP;
+			route->nextPlan = route->gaveUp = level.time + JUMPNET_GIVEN_UP;
 			return 0;
 		}
 		return -1;
@@ -2559,6 +2573,150 @@ static qboolean NPC_GetMoveDirectionAltRoute(vec3_t out, float* distance, const 
 	*distance = frameNavInfo.distance;
 
 	return qtrue;
+}
+
+/*
+-------------------------
+NPC_BlockedJump
+
+Missions, as SP (g_navigator.cpp, STEER::DeActivate): who can jump (SCF_NAV_CAN_JUMP) and has not got on for 2 s - the net
+has no way to his goal, or somebody stands in his way whom he cannot get around - jumps to where he wants to go: next to his
+goal, or to the next point of his way if he has one. After 8 s without a point of the net near him he tries the last one he
+had, and after 15 s, if no player can see him or that point, he is put there. He only stood and faced his goal, for good.
+Who flies (SCF_NAV_CAN_FLY) does not jump, he is only put there.
+(An actor in a cutscene has his own: NPC_CinematicMoveToGoal.) (2026-12-23)
+Returns qtrue = he took off, or walks backwards first (NPC_JumpBackingUp).
+-------------------------
+*/
+#define NPC_BLOCKED_JUMP	2000
+#define NPC_BLOCKED_LAST	8000
+#define NPC_BLOCKED_PUT		15000
+#define NPC_BLOCKED_TRIES	3 // (jumps that did not get him on: he does not hop on the spot for good)
+
+static qboolean NPC_PlayersPVS(const vec3_t point)
+{
+	for (int i = 0; i < MAX_CLIENTS; i++)
+	{
+		const gentity_t* player = &g_entities[i];
+
+		if (player->inuse && player->client && player->client->pers.connected == CON_CONNECTED
+			&& trap->InPVS(player->client->ps.origin, point))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// SP G_CheckInSolidTeleport
+static qboolean NPC_FitsAt(const gentity_t* self, const vec3_t point)
+{
+	vec3_t mins = { 0 }, end = { 0 };
+	trace_t tr = { 0 };
+
+	VectorCopy(point, end);
+	end[2] += self->r.mins[2];
+	VectorCopy(self->r.mins, mins);
+	mins[2] = 0.0f;
+	trap->Trace(&tr, point, mins, self->r.maxs, end, self->s.number, self->clipmask, qfalse, 0, 0);
+	return tr.allsolid || tr.startsolid ? qfalse : qtrue;
+}
+
+// he is at that point of the net already: to jump there would only be a hop on the spot
+static qboolean NPC_IsAt(const gentity_t* self, const vec3_t point)
+{
+	return DistanceHorizontal(point, self->r.currentOrigin) <= 2.0f * self->r.maxs[0]
+		&& fabsf(point[2] - self->r.currentOrigin[2]) <= self->r.maxs[2] - self->r.mins[2] ? qtrue : qfalse;
+}
+
+static qboolean NPC_BlockedJump(const qboolean blocked)
+{
+	gentity_t* self = NPCS.NPC;
+	gNPC_t* info = NPCS.NPCInfo;
+	gentity_t* goal = info->goalEntity;
+
+	if (level.gametype != GT_SINGLE_PLAYER)
+	{
+		return qfalse;
+	}
+	if (!blocked || !goal || (info->tempBehavior ? info->tempBehavior : info->behaviorState) == BS_CINEMATIC
+		|| Distance(self->r.currentOrigin, goal->r.currentOrigin) < info->goalRadius) // (SP STEER::Reached)
+	{
+		info->blockedSince = 0;
+		return qfalse;
+	}
+	if (!info->blockedSince || level.time - info->blockedLast > 1000)
+	{
+		info->blockedSince = level.time; // (or he did something else in between, a fight: from the start again)
+		info->blockedJumps = 0;
+	}
+	info->blockedLast = level.time;
+
+	const int blocked_for = level.time - info->blockedSince;
+
+	if (blocked_for <= NPC_BLOCKED_JUMP || !(info->scriptFlags & (SCF_NAV_CAN_JUMP | SCF_NAV_CAN_FLY)))
+	{
+		return qfalse;
+	}
+
+	vec3_t point = { 0 };
+	qboolean back = qfalse, going;
+
+	if (blocked_for > NPC_BLOCKED_LAST && self->lastWaypoint != WAYPOINT_NONE)
+	{
+		if (self->waypoint != WAYPOINT_NONE)
+		{
+			trap->Nav_GetNodePosition(self->waypoint, point);
+		}
+		if (self->waypoint == WAYPOINT_NONE || Distance(point, self->r.currentOrigin) > 150.0f)
+		{
+			trap->Nav_GetNodePosition(self->lastWaypoint, point);
+			back = !NPC_IsAt(self, point);
+		}
+	}
+	if (back)
+	{
+		if (blocked_for > NPC_BLOCKED_PUT && !NPC_PlayersPVS(point) && !NPC_PlayersPVS(self->r.currentOrigin)
+			&& NPC_FitsAt(self, point))
+		{
+			trap->UnlinkEntity((sharedEntity_t*)self);
+			VectorCopy(point, self->client->ps.origin);
+			VectorCopy(point, self->r.currentOrigin);
+			VectorClear(self->client->ps.velocity);
+			self->client->ps.eFlags ^= EF_TELEPORT_BIT;
+			trap->LinkEntity((sharedEntity_t*)self);
+			self->waypoint = self->lastWaypoint = WAYPOINT_NONE;
+			self->noWaypointTime = 0;
+			G_SoundOnEnt(self, CHAN_BODY, "sound/weapons/force/jumpsmall.wav");
+			return qfalse;
+		}
+	}
+	if (info->blockedJumps >= NPC_BLOCKED_TRIES || NPC_JumpRoute_AtJump(self))
+	{
+		return qfalse; // (at a jump of the net he has his own tries: one more from there, and he turned round in the air and fell)
+	}
+	if (back)
+	{
+		going = NPC_TryJump_Pos(point, 0, 0);
+	}
+	else if (info->aiFlags & NPCAI_BLOCKED && !NPC_IsAt(self, info->blockedDest))
+	{
+		going = NPC_TryJump_Pos(info->blockedDest, 0, 0); // (the point of the net he could not get to)
+	}
+	else
+	{
+		going = NPC_TryJump_Gent(goal, 0, 0);
+	}
+	if (going)
+	{
+		info->aiFlags |= NPCAI_JUMP; // (nobody steers him in the air: NPC_MoveToGoal)
+		if (info->jumpTime)
+		{
+			info->blockedJumps++;
+			self->client->ps.groundEntityNum = ENTITYNUM_NONE; // (NPC_Jumping takes the ground for the landing)
+		}
+	}
+	return going;
 }
 
 extern qboolean NPC_MoveDirClear(int forwardmove, int rightmove, qboolean reset);
@@ -2848,11 +3006,18 @@ qboolean NPC_MoveToGoal(const qboolean tryStraight)
 
 	//Get our movement direction
 #if 1
-	if (NPC_GetMoveDirectionAltRoute(dir, &distance, tryStraight) == qfalse)
+	const qboolean moving = NPC_GetMoveDirectionAltRoute(dir, &distance, tryStraight);
 #else
-	if (NPC_GetMoveDirection(dir, &distance) == qfalse)
+	const qboolean moving = NPC_GetMoveDirection(dir, &distance);
 #endif
+	if (NPC_BlockedJump(!moving))
+	{
+		return qtrue;
+	}
+	if (!moving)
+	{
 		return qfalse;
+	}
 
 	NPCS.NPCInfo->distToGoal = distance;
 

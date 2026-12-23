@@ -321,6 +321,9 @@ typedef struct
 	int jumpTime; // When The Last Jump Started
 	int jumpBackupTime; // If Active, Then The Guy Should Backup Before Jumping
 	int jumpNextCheckTime; // The Minimal Next Time To Check For A Jump
+	int blockedSince; // missions: since when he does not get on (NPC_BlockedJump), 0 = he does
+	int blockedLast; // ... and when he tried last
+	int blockedJumps; // ... and how often he jumped since
 
 	short genericBolt1; // For bolts special to an entity
 	short genericBolt2;
