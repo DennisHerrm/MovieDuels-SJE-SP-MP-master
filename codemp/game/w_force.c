@@ -11170,6 +11170,14 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		{
 			WP_ForcePowerStop(self, forcePower);
 		}
+		else if (gripEnt->NPC && gripEnt->health > 0 && gripEnt->client->NPC_class != CLASS_VEHICLE
+			&& (gripEnt->client->ps.weapon != WP_SABER || gripEnt->client->ps.saberHolstered)) // (his blade goes out first)
+		{
+			// (2026-12-23) as SP, an NPC held with both feet on the ground reaches for his throat, on the torso only. Not a
+			// player: the pose would take his weapon out of his hands as long as he is held.
+			gripEnt->client->ps.forceHandExtend = HANDEXTEND_CHOKE;
+			gripEnt->client->ps.forceHandExtendTime = level.time + 200;
+		}
 		return;
 	}
 
