@@ -724,6 +724,106 @@ public:
 	}
 
 	////////////////////////////////////////////////////////////////////////////////////
+	// ScanBox - moves a box over some columns of cells straight up or down: how far until it meets an inside / outside
+	// brush? False if there is none. start: it began in one, nothing is known about the others then.
+	////////////////////////////////////////////////////////////////////////////////////
+	static bool ScanBox(const SWeatherZone& wz, const int x, const int y, const int width, const int height, const bool down, bool& start, float& where)
+	{
+		const float low = wz.mExtents.mMins[2] - 2.0f;
+		const float high = wz.mExtents.mMins[2] + wz.mDepth * 32 * POINTCACHE_CELL_SIZE + 2.0f;
+		const vec3_t from = { wz.mExtents.mMins[0] + x * POINTCACHE_CELL_SIZE, wz.mExtents.mMins[1] + y * POINTCACHE_CELL_SIZE, down ? high : low };
+		const vec3_t to = { from[0], from[1], down ? low : high };
+		const vec3_t mins = { -1.0f, -1.0f, -1.0f };
+		const vec3_t maxs = { width * POINTCACHE_CELL_SIZE + 1.0f, height * POINTCACHE_CELL_SIZE + 1.0f, 1.0f };
+		trace_t trace;
+
+		ri.SV_Trace(&trace, from, mins, maxs, to, ENTITYNUM_NONE, CONTENTS_INSIDE | CONTENTS_OUTSIDE, G2_NOCOLLIDE, 0);
+
+		start = trace.startsolid || trace.allsolid;
+		where = trace.endpos[2];
+		return start || trace.fraction < 1.0f;
+	}
+
+	////////////////////////////////////////////////////////////////////////////////////
+	// ScanColumns - Marks the cells in these columns that lie in an inside / outside brush
+	//
+	// 2026-12-23: every cell of the zone was tested, without zones the whole map: 456 million in duel_crait, the game stood
+	// still for minutes. Now two box traces tell whether these columns have such a brush at all and between which heights;
+	// then each quarter of them is looked at, and only what is left is tested cell by cell. The marks are the same.
+	////////////////////////////////////////////////////////////////////////////////////
+	void ScanColumns(const SWeatherZone& wz, const int x, const int y, const int width, const int height)
+	{
+		bool inHigh, inLow;
+		float high, low;
+
+		if (width <= 0 || height <= 0 || !ScanBox(wz, x, y, width, height, true, inHigh, high))
+		{
+			return;
+		}
+		if (width > 8 || height > 8)
+		{
+			const int halfWidth = (width + 1) / 2;
+			const int halfHeight = (height + 1) / 2;
+			ScanColumns(wz, x, y, halfWidth, halfHeight);
+			ScanColumns(wz, x + halfWidth, y, width - halfWidth, halfHeight);
+			ScanColumns(wz, x, y + halfHeight, halfWidth, height - halfHeight);
+			ScanColumns(wz, x + halfWidth, y + halfHeight, width - halfWidth, height - halfHeight);
+			return;
+		}
+
+		int first = 0;
+		int last = wz.mDepth * 32 - 1;
+		if (!inHigh)
+		{
+			last = Q_min(last, static_cast<int>((high - wz.mExtents.mMins[2]) / POINTCACHE_CELL_SIZE) + 1);
+		}
+		if (ScanBox(wz, x, y, width, height, false, inLow, low) && !inLow)
+		{
+			first = Q_max(first, static_cast<int>((low - wz.mExtents.mMins[2]) / POINTCACHE_CELL_SIZE) - 1);
+		}
+
+		for (int cell = first; cell <= last; cell++)
+		{
+			const int z = cell >> 5;
+			const uint32_t bit = 1u << (cell & 31);
+
+			for (int i = x; i < x + width; i++)
+			{
+				for (int j = y; j < y + height; j++)
+				{
+					// Make Sure Point Contents Checks Occur At The CENTER Of The Cell
+					//-----------------------------------------------------------------
+					const vec3_t pos = {
+						wz.mExtents.mMins[0] + i * POINTCACHE_CELL_SIZE + POINTCACHE_CELL_SIZE / 2,
+						wz.mExtents.mMins[1] + j * POINTCACHE_CELL_SIZE + POINTCACHE_CELL_SIZE / 2,
+						wz.mExtents.mMins[2] + cell * POINTCACHE_CELL_SIZE + POINTCACHE_CELL_SIZE / 2 };
+
+					const uint32_t contents = ri.CM_PointContents(pos, 0);
+					if (contents & CONTENTS_INSIDE || contents & CONTENTS_OUTSIDE)
+					{
+						const bool curPosOutside = (contents & CONTENTS_OUTSIDE) != 0;
+						if (!mCacheInit)
+						{
+							mCacheInit = true;
+							SWeatherZone::mMarkedOutside = curPosOutside;
+						}
+						else if (SWeatherZone::mMarkedOutside != curPosOutside)
+						{
+							assert(0);
+							Com_Error(ERR_DROP,
+								"Weather Effect: Both Indoor and Outdoor brushs encountered in map.\n");
+						}
+
+						// Mark The Point
+						//----------------
+						wz.mPointCache[z * wz.mWidth * wz.mHeight + j * wz.mWidth + i] |= bit;
+					}
+				}
+			}
+		}
+	}
+
+	////////////////////////////////////////////////////////////////////////////////////
 	// Cache - Will Scan the World, Creating The Cache
 	////////////////////////////////////////////////////////////////////////////////////
 	void			Cache()
@@ -731,17 +831,6 @@ public:
 		if (!tr.world || mCacheInit)
 		{
 			return;
-		}
-
-		// Record The Extents Of The World Incase No Other Weather Zones Exist
-		//---------------------------------------------------------------------
-		if (!mWeatherZones.size())
-		{
-			if (ri.Cvar_VariableIntegerValue("developer")) // DH 2026-10-31: developer only
-			{
-				Com_Printf("WARNING: No Weather Zones Encountered\n");
-			}
-			AddWeatherZone(tr.world->bmodels[0].bounds[0], tr.world->bmodels[0].bounds[1]);
 		}
 
 		// all this piece of code does really is fill in the bool "SWeatherZone::mMarkedOutside", plus the mPointCache[] for each zone,
@@ -769,6 +858,17 @@ public:
 			}
 		}
 
+		// Record The Extents Of The World Incase No Other Weather Zones Exist
+		//---------------------------------------------------------------------
+		if (!mWeatherZones.size())
+		{
+			if (ri.Cvar_VariableIntegerValue("developer")) // 2026-10-31: developer only
+			{
+				Com_Printf("WARNING: No Weather Zones Encountered\n");
+			}
+			AddWeatherZone(tr.world->bmodels[0].bounds[0], tr.world->bmodels[0].bounds[1]);
+		}
+
 		fileHandle_t f = ReadCachedWeatherFile();
 		if (f)
 		{
@@ -782,9 +882,6 @@ public:
 		}
 		else
 		{
-			CVec3		CurPos{};
-			int			x = 0;
-
 			f = WriteCachedWeatherFile();
 
 			// Iterate Over All Weather Zones
@@ -793,55 +890,7 @@ public:
 			{
 				const SWeatherZone	wz = mWeatherZones[zone];
 
-				// Make Sure Point Contents Checks Occur At The CENTER Of The Cell
-				//-----------------------------------------------------------------
-				CVec3 Mins = wz.mExtents.mMins;
-				for (x = 0; x < 3; x++)
-				{
-					Mins[x] += POINTCACHE_CELL_SIZE / 2;
-				}
-
-				// Start Scanning
-				//----------------
-				for (int z = 0; z < wz.mDepth; z++)
-				{
-					for (int q = 0; q < 32; q++)
-					{
-						const uint32_t bit = 1 << q;
-						const int zbase = z << 5;
-
-						for (x = 0; x < wz.mWidth; x++)
-						{
-							for (int y = 0; y < wz.mHeight; y++)
-							{
-								CurPos[0] = x * POINTCACHE_CELL_SIZE;
-								CurPos[1] = y * POINTCACHE_CELL_SIZE;
-								CurPos[2] = (zbase + q) * POINTCACHE_CELL_SIZE;
-								CurPos += Mins;
-
-								const uint32_t contents = ri.CM_PointContents(CurPos.v, 0);
-								if (contents & CONTENTS_INSIDE || contents & CONTENTS_OUTSIDE)
-								{
-									const bool curPosOutside = (contents & CONTENTS_OUTSIDE) != 0;
-									if (!mCacheInit)
-									{
-										mCacheInit = true;
-										SWeatherZone::mMarkedOutside = curPosOutside;
-									}
-									else if (SWeatherZone::mMarkedOutside != curPosOutside)
-									{
-										assert(0);
-										Com_Error(ERR_DROP, "Weather Effect: Both Indoor and Outdoor brushs encountered in map.\n");
-									}
-
-									// Mark The Point
-									//----------------
-									wz.mPointCache[(z * wz.mWidth * wz.mHeight + y * wz.mWidth + x)] |= bit;
-								}
-							}// for (y)
-						}// for (x)
-					}// for (q)
-				}// for (z)
+				ScanColumns(wz, 0, 0, wz.mWidth, wz.mHeight);
 
 				if (f)
 				{
