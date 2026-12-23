@@ -9056,7 +9056,9 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					// (2026-12-23) one of the two: the thousand anims between them in anims.h are no kicks (he sat down, danced, played
+					// a cutscene's anim). The same for the other kicks and punches below
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick2.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -9075,7 +9077,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -9146,7 +9148,7 @@ void NPC_BSST_Attack(void)
 					int swing_anim = 0;
 					if (NPCS.NPC->health > 50)
 					{
-						swing_anim = Q_irand(BOTH_MELEEUP, BOTH_MELEE3); //kick
+						swing_anim = Q_irand(0, 1) ? BOTH_MELEEUP : BOTH_MELEE3; //kick
 					}
 					else
 					{
@@ -9221,7 +9223,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick3.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -9240,7 +9242,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -9308,7 +9310,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick3.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -9327,7 +9329,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					SHR_Sound(NPCS.NPC->enemy, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.SHR_torsoAnimTimer + Q_irand(15000, 20000));
@@ -10518,7 +10520,9 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					// (2026-12-23) one of the two: the thousand anims between them in anims.h are no kicks (he sat down, danced, played
+					// a cutscene's anim). The same for the other kicks and punches below
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick2.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));
@@ -10537,7 +10541,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));
@@ -10608,7 +10612,7 @@ void NPC_BSST_Attack(void)
 					int swing_anim = 0;
 					if (NPCS.NPC->health > 50)
 					{
-						swing_anim = Q_irand(BOTH_MELEEUP, BOTH_MELEE3); //kick
+						swing_anim = Q_irand(0, 1) ? BOTH_MELEEUP : BOTH_MELEE3; //kick
 					}
 					else
 					{
@@ -10683,7 +10687,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick3.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));
@@ -10702,7 +10706,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));
@@ -10770,7 +10774,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_F, BOTH_A7_KICK_F2);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_F : BOTH_A7_KICK_F2;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick3.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));
@@ -10789,7 +10793,7 @@ void NPC_BSST_Attack(void)
 				if (TIMER_Done(NPCS.NPC, "attackDelay"))
 				{
 					//animate me
-					const int swing_anim = Q_irand(BOTH_A7_KICK_B2, BOTH_A7_KICK_B);
+					const int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B2 : BOTH_A7_KICK_B;
 					G_Sound(NPCS.NPC->enemy, CHAN_AUTO, G_SoundIndex("sound/weapons/melee/kick1.mp3"));
 					NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, swing_anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPC->client->ps.torsoTimer + Q_irand(15000, 20000));

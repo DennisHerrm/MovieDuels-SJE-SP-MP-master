@@ -2757,7 +2757,8 @@ static qboolean NPC_HandleSlapMelee(gentity_t* NPC, gentity_t* enemy, int enemyD
 	{
 		if (TIMER_Done(NPC, "attackDelay") == qtrue)
 		{
-			int swing_anim = Q_irand(BOTH_A7_KICK_B, BOTH_SWEEP_KICK);
+			// (2026-12-23) one of the two: the 1500 anims between them in anims.h are no kicks
+			int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B : BOTH_SWEEP_KICK;
 			swing_anim = Jedi_GalenAnim(NPC, swing_anim);
 
 			G_Sound(enemy, G_SoundIndex(va("sound/weapons/melee/punch%d", Q_irand(1, 4))));
@@ -17702,7 +17703,8 @@ static qboolean NPC_HandleSlapMelee(gentity_t* NPC, gentity_t* enemy, int enemyD
 	{
 		if (TIMER_Done(NPC, "attackDelay") == qtrue)
 		{
-			int swing_anim = Q_irand(BOTH_A7_KICK_B, BOTH_SWEEP_KICK);
+			// (2026-12-23) one of the two: the 1500 anims between them in anims.h are no kicks
+			int swing_anim = Q_irand(0, 1) ? BOTH_A7_KICK_B : BOTH_SWEEP_KICK;
 			swing_anim = Jedi_GalenAnim(NPC, swing_anim);
 
 			G_Sound(enemy, CHAN_AUTO, G_SoundIndex(va("sound/weapons/melee/punch%d", Q_irand(1, 4))));
