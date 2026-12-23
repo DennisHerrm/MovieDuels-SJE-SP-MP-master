@@ -4037,6 +4037,9 @@ static void G_ScriptHeldAnimSet(const gentity_t* ent, const int part, const qboo
 }
 
 extern void BG_SetTorsoAnimTimer(playerState_t* ps, int time);
+extern qboolean PM_HeldStanceGivesWay(int anim); // bg_pmove.c
+extern qboolean PM_WalkingAnim(int anim);
+extern qboolean PM_RunningAnim(int anim);
 
 // after the NPC's think: the held anims put back, or the hold ended
 void G_ScriptHeldAnimThink(gentity_t* ent)
@@ -4091,6 +4094,11 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 		const int timer = part ? ps->torsoTimer : ps->legsTimer;
 		if (cur == held && timer == -1)
 		{
+			continue;
+		}
+		if (!part && cur != held && PM_HeldStanceGivesWay(held) && (PM_WalkingAnim(cur) || PM_RunningAnim(cur)))
+		{// (2026-12-23) he walks out of the stance, as in SP: the hold of the legs is over
+			h->anim[part] = 0;
 			continue;
 		}
 		if (cur != held && timer > 0)

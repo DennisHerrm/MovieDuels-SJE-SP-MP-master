@@ -18272,6 +18272,18 @@ static void PM_JumpIntoAirLoop(void)
 	PM_SetAnim(parts, loop_base, SETANIM_FLAG_OVERRIDE);
 }
 
+// (2026-12-23) The stances whose legs give way to a walk or a run in single player even when a script holds them with a hold time of
+// -1 (PM_Footsteps there, its PM_SaberStanceAnim): the list here lacked the blocking and the saber-on stances, so a temple guard who
+// walks up with his blade raised (md_tfoaj) slid over the floor on standing legs.
+qboolean PM_HeldStanceGivesWay(const int anim)
+{
+	extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
+
+	return PM_SaberStanceAnim(anim) || anim == BOTH_STAND9 || anim == BOTH_STANDYODA_STICK
+		|| anim >= 0 && anim < MAX_ANIMATIONS && animTable[anim].name && (!strncmp(animTable[anim].name, "BOTH_STAND_BLOCKING_ON", 22)
+			|| !strncmp(animTable[anim].name, "BOTH_STAND_SABER_ON", 19)) ? qtrue : qfalse;
+}
+
 static int pm_rollCmdAnim = -1; // the roll clip whose move command PmoveSingle put into pm->cmd in this move, or -1
 
 static void PM_Footsteps(void)
@@ -18532,6 +18544,11 @@ static void PM_Footsteps(void)
 			}
 		}
 		return;
+	}
+
+	if (pm->ps->legsTimer == -1 && PM_HeldStanceGivesWay(pm->ps->legsAnim))
+	{
+		setAnimFlags |= SETANIM_FLAG_OVERRIDE; // (he moves out of a stance a script holds)
 	}
 
 	if (pm->ps->pm_flags & PMF_DUCKED)
