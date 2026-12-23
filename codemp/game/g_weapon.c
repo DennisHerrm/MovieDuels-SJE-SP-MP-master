@@ -52,7 +52,7 @@ extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bo
 static vec3_t forward, vright, up;
 static vec3_t muzzle;
 static vec3_t muzzle2;
-static vec3_t forward2; // where the second pistol points: as the first, but for an NPC (2026-12-23)
+static vec3_t forward2; // where the second pistol (the droideka's left arm) points: as the first, but for an NPC (2026-12-23)
 
 extern qboolean PM_InKnockDown(const playerState_t* ps);
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, const qboolean breakSaberLock);
@@ -8255,7 +8255,8 @@ static void WP_FireDroideka(gentity_t* ent, const qboolean alt_fire)
 	vec3_t angs = { 0 }, dir = { 0 }, start = { 0 };
 	int damage = BLASTER_DAMAGE;
 
-	vectoangles(forward, angs);
+	droideka_left_arm[ent->s.number] = droideka_left_arm[ent->s.number] ? qfalse : qtrue;
+	vectoangles(droideka_left_arm[ent->s.number] ? forward2 : forward, angs);
 
 	if (ent->s.eType == ET_NPC || ent->r.svFlags & SVF_BOT)
 	{// a little spread, and the NPC blaster damage (Missions: SP's droideka hits where it aims, 2026-12-23)
@@ -8280,7 +8281,6 @@ static void WP_FireDroideka(gentity_t* ent, const qboolean alt_fire)
 
 	AngleVectors(angs, dir, NULL, NULL);
 
-	droideka_left_arm[ent->s.number] = droideka_left_arm[ent->s.number] ? qfalse : qtrue;
 	VectorCopy(droideka_left_arm[ent->s.number] ? muzzle2 : muzzle, start);
 	WP_TraceSetStart(ent, start, vec3_origin, vec3_origin);
 
@@ -8877,10 +8877,11 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 	}
 	G_NPCAimAtEnemy(ent, muzzle);
 	VectorCopy(forward, forward2);
-	if (ent->NPC && WP_MissionNPCShot(ent) && ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
+	if (ent->NPC && WP_MissionNPCShot(ent)
+		&& (ent->client->ps.eFlags & EF3_DUAL_WEAPONS || ent->s.weapon == WP_DROIDEKA))
 	{
-		// missions: an NPC's second pistol aims at his enemy from its own muzzle (2026-12-23): its bolt flew beside the
-		// first one's, so past him - every second bolt
+		// missions: an NPC's second pistol (the droideka's left arm) aims at his enemy from its own muzzle (2026-12-23): its
+		// bolt flew beside the first one's, so past him - every second bolt
 		vec3_t first[3] = { { 0 } };
 
 		VectorCopy(forward, first[0]);
