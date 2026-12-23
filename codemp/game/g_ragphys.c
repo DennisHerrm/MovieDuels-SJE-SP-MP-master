@@ -681,6 +681,15 @@ static qboolean JoltRag_DeathDone(gentity_t* ent)
 {
 	float frame = 0.0f, speed = 0.0f;
 	int first = 0, last = 0, flags = 0;
+	// (2026-12-23) his model takes the death animation a frame after his death (G_UpdateClientAnims). Till then it plays what he
+	// did before, and the ready pose of a saber, one frame that does not loop, looked like a death that has ended: his body
+	// folded up on the spot where he stood, without his death animation, and stayed crouched
+	const int legs = ent->localAnimIndex > 0 ? BG_ResolveOwnSkelAnim(G_EntAnims(ent), ent->client->ps.legsAnim, qtrue)
+		: ent->client->ps.legsAnim;
+	if (ent->client->legsAnimExecute != legs)
+	{
+		return qfalse;
+	}
 	if (!trap->G2API_GetBoneAnim(ent->ghoul2, "model_root", level.time, &frame, &first, &last, &flags, &speed, NULL, 0))
 	{
 		return qtrue;
