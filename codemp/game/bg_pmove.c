@@ -86,6 +86,8 @@ extern qboolean PM_ForceAnim(int anim);
 extern qboolean BG_SprintAnim(int anim);
 qboolean PM_CrouchAnim(const int anim);
 extern qboolean in_camera;
+extern qboolean PM_SuperBreakLoseAnim(int anim); // bg_panimate.c
+extern qboolean PM_SuperBreakWinAnim(int anim);
 extern qboolean PM_InRoll(const playerState_t* ps);
 extern qboolean PM_InAirKickingAnim(int anim);
 extern qboolean PM_InCartwheel(int anim);
@@ -27189,6 +27191,10 @@ static void PmoveSingle(pmove_t* pmove)
 		}
 	}
 
+	// (2026-12-23) an actor of a cutscene goes where his script sends him, whatever animation it gives him, as SP: there only
+	// the end of a super break holds him. He stood still through a step back from a saber lock and through a leap
+	const qboolean sceneActor = in_camera && pm->ps->clientNum >= MAX_CLIENTS ? qtrue : qfalse;
+
 	if (pm->ps->pm_type == PM_FLOAT)
 	{
 		//You get no control over where you go in grip movement
@@ -27198,8 +27204,9 @@ static void PmoveSingle(pmove_t* pmove)
 	{
 		stiffenedUp = qtrue;
 	}
-	else if (PM_SaberLockBreakAnim(pm->ps->legsAnim)
-		|| PM_SaberLockBreakAnim(pm->ps->torsoAnim)
+	else if (!sceneActor && (PM_SaberLockBreakAnim(pm->ps->legsAnim)
+		|| PM_SaberLockBreakAnim(pm->ps->torsoAnim))
+		|| sceneActor && (PM_SuperBreakLoseAnim(pm->ps->torsoAnim) || PM_SuperBreakWinAnim(pm->ps->torsoAnim))
 		|| pm->ps->saberLockTime >= pm->cmd.serverTime)
 	{
 		//can't move or turn
@@ -27240,14 +27247,14 @@ static void PmoveSingle(pmove_t* pmove)
 		}
 		stiffenedUp = qtrue;
 	}
-	else if (pm->ps->legsAnim == BOTH_A2_STABBACK1 ||
+	else if (!sceneActor && (pm->ps->legsAnim == BOTH_A2_STABBACK1 ||
 		pm->ps->legsAnim == BOTH_A2_STABBACK1B ||
 		pm->ps->legsAnim == BOTH_ATTACK_BACK ||
 		pm->ps->legsAnim == BOTH_CROUCHATTACKBACK1 ||
 		BG_StyleSaberAnimToBase(pm->ps->legsAnim, SS_DESANN) == BOTH_FORCELEAP2_T__B_ ||
 		pm->ps->legsAnim == BOTH_FORCELEAP_PALP ||
 		pm->ps->legsAnim == BOTH_JUMPFLIPSTABDOWN ||
-		pm->ps->legsAnim == BOTH_JUMPFLIPSLASHDOWN1)
+		pm->ps->legsAnim == BOTH_JUMPFLIPSLASHDOWN1))
 	{
 		stiffenedUp = qtrue;
 	}

@@ -3441,6 +3441,17 @@ Q3_SetOrigin
 Sets the origin of an entity directly
 =============
 */
+// (2026-12-23) a script's order counts from the next frame on, as in SP: there an NPC thinks in every frame of 50 ms, here every
+// 100 ms, and in between he goes on with his last step. An actor who was set down on his mark ran up to 16 units past it.
+static void Q3_ActorThinksAnew(const gentity_t* ent)
+{
+	if (ent->NPC && ent->health > 0 && ent->NPC->nextBStateThink > level.time
+		&& ent->NPC->nextBStateThink <= level.time + FRAMETIME)
+	{
+		ent->NPC->nextBStateThink = level.time;
+	}
+}
+
 static void Q3_SetOrigin(const int entID, vec3_t origin)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -3472,6 +3483,7 @@ static void Q3_SetOrigin(const int entID, vec3_t origin)
 
 		ent->client->ps.eFlags ^= EF_TELEPORT_BIT;
 		G_MissionPlayerMoved(ent, before, origin);
+		Q3_ActorThinksAnew(ent);
 	}
 	else
 	{
@@ -3909,6 +3921,7 @@ static qboolean Q3_SetNavGoal(const int entID, const char* name)
 			ent->script_targetname);
 		return qfalse;
 	}
+	Q3_ActorThinksAnew(ent);
 	if (Q_stricmp("null", name) == 0
 		|| Q_stricmp("NULL", name) == 0)
 	{
