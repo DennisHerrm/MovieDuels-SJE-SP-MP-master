@@ -29146,7 +29146,7 @@ static int Boba_OwnGun(const gentity_t* self)
 {
 	if (self->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
 	{
-		return self->client->NPC_class == CLASS_MANDO ? WP_CLONEPISTOL : WP_BRYAR_PISTOL;
+		return self->client->NPC_class == CLASS_MANDO ? WP_CLONEPISTOL : WP_JANGO; // (2026-12-23: Jango's Westars, as SP)
 	}
 	if (self->client->NPC_class == CLASS_MANDO && self->NPC_type)
 	{
@@ -29185,12 +29185,12 @@ static int Boba_TacticGun(const gentity_t* self, const int tactic)
 			return own;
 		}
 		return self->client->NPC_class == CLASS_BOBAFETT ? WP_BOBA
-			: self->client->NPC_class == CLASS_JANGO ? WP_JANGO : WP_BRYAR_PISTOL;
+			: self->client->NPC_class == CLASS_JANGO || self->client->NPC_class == CLASS_JANGODUAL ? WP_JANGO : WP_BRYAR_PISTOL;
 	case BTS_MISSILE:
 		return own != WP_NONE ? own : WP_ROCKET_LAUNCHER;
 	case BTS_SNIPER:
 		return own != WP_NONE ? own
-			: sp && self->client->NPC_class == CLASS_JANGODUAL ? WP_BRYAR_PISTOL : WP_DISRUPTOR;
+			: sp && self->client->NPC_class == CLASS_JANGODUAL ? WP_JANGO : WP_DISRUPTOR;
 	default: // flame thrower, ambush
 		return own != WP_NONE ? WP_MELEE : WP_NONE;
 	}
