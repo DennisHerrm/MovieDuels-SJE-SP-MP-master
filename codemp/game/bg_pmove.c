@@ -6457,7 +6457,7 @@ static qboolean PM_AdjustAngleForWallJump(playerState_t* ps, usercmd_t* ucmd, co
 //the bbox floor (origin - 24).  A point that is h above the origin on a normal size model therefore ends up
 //(h + 24) * scale - 24 above the origin, and a point d in front of it ends up d * scale in front of it.
 //The ledge offsets above are the hand position of the normal size model, so they are converted the same way.
-//The scale is ps->iModelScale (percent, 0 = normal; bots: botclass scale, NPCs: npc file "scale"), which is in the
+//The scale is ps->iModelScale (BG_ModelScale, 0 = normal; bots: botclass scale, NPCs: npc file "scale"), which is in the
 //playerState so the server and the client prediction compute the same positions.
 #define LEDGEMODELFEETOFFSET	24.0f
 
@@ -6470,7 +6470,7 @@ static float PM_LedgeModelScale(void)
 		//not scaled
 		return 1.0f;
 	}
-	scale = pm->ps->iModelScale / 100.0f;
+	scale = BG_ModelScale(pm->ps->iModelScale);
 
 	if (scale < 0.1f)
 	{
@@ -8836,11 +8836,18 @@ static qboolean pm_check_jump(void)
 		vec3_t forward = { 0 }, back = { 0 };
 		trace_t trace = { 0 };
 
+		// only who jumps, and only off something, as in SP (2026-12-22: this pushed everybody without gravity who was in
+		// the air, all the time - the scene actors a script lets hang there with SET_GRAVITY 0 shot out of the map)
+		if (pm->cmd.upmove < 10)
+		{
+			return qfalse;
+		}
+
 		AngleVectors(pm->ps->viewangles, forward, NULL, NULL);
 		VectorMA(pm->ps->origin, -8, forward, back);
 		pm->trace(&trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum, pm->tracemask);
 
-		if (trace.fraction <= 1.0f)
+		if (trace.fraction < 1.0f)
 		{
 			if (pm->ps->weapon == WP_SABER)
 			{
@@ -11790,6 +11797,20 @@ PM_WalkMove
 
 ===================
 */
+// (2026-12-22) an NPC, not a vehicle, that walks along a move direction
+static qboolean PM_NPCWalks(void)
+{
+	return pm->ps->clientNum >= MAX_CLIENTS && pm->cmd.buttons & BUTTON_WALKING && !VectorCompare(pm->ps->moveDir, vec3_origin)
+		&& pm_entSelf && pm_entSelf->s.NPC_class != CLASS_VEHICLE;
+}
+
+// (2026-12-22) an NPC, not a vehicle, in the air whose gravity is hardly more than a unit a move
+static qboolean PM_NPCSinks(void)
+{
+	return pm->ps->clientNum >= MAX_CLIENTS && pm->ps->gravity > 0 && pm->ps->gravity < 50
+		&& pm_entSelf && pm_entSelf->s.NPC_class != CLASS_VEHICLE;
+}
+
 static void PM_WalkMove(void)
 {
 	int i = 0;
@@ -11912,7 +11933,19 @@ static void PM_WalkMove(void)
 
 		VectorCopy(wishvel, wishdir);
 		wishspeed = VectorNormalize(wishdir);
-		wishspeed *= scale;
+		if (PM_NPCWalks())
+		{
+			// (2026-12-22) as SP: an NPC walks at its full speed whichever way it looks. Its keys are the parts of one
+			// direction (G_UcmdMoveForDir, together 127), PM_CmdScale takes the larger part for the speed: 25 degrees off
+			// cost a tenth, and a walk at 51 then stuck at 28 against the friction. In md_roc_sith's opening Anakin and
+			// Obi-Wan came down to Dooku at half speed. (Not for one who runs: MP's NPCs run faster than SP's as it is,
+			// NPC_GetRunSpeed)
+			wishspeed = pm->ps->speed * (wishspeed < 127.0f ? wishspeed / 127.0f : 1.0f);
+		}
+		else
+		{
+			wishspeed *= scale;
+		}
 	}
 
 	// clamp the speed lower if ducking
@@ -13256,6 +13289,13 @@ static qboolean PM_NPCNoFallDeath(const gentity_t* self)
 }
 #endif
 
+// (2026-12-22) gripped in a cutscene, as SP (wp_saber.cpp, FP_GRIP): one hand at the throat, both when he holds no weapon;
+// his health does not matter there
+static int PM_SceneChokeAnim(void)
+{
+	return pm->ps->weapon == WP_NONE || pm->ps->weapon == WP_MELEE ? BOTH_CHOKE1 : BOTH_CHOKE3;
+}
+
 static void PM_GroundTraceMissed(void)
 {
 	trace_t trace = { 0 };
@@ -13267,7 +13307,11 @@ static void PM_GroundTraceMissed(void)
 		//we're assuming this is because you're being choked
 		const int parts = SETANIM_LEGS;
 
-		if (pm->ps->stats[STAT_HEALTH] > 50)
+		if (in_camera)
+		{
+			PM_SetAnim(parts, PM_SceneChokeAnim(), SETANIM_FLAG_OVERRIDE);
+		}
+		else if (pm->ps->stats[STAT_HEALTH] > 50)
 		{
 			PM_SetAnim(parts, BOTH_CHOKE4, SETANIM_FLAG_OVERRIDE);
 		}
@@ -13504,7 +13548,9 @@ static void PM_GroundTraceMissed(void)
 		}
 	}
 
-	if (PM_InRollComplete(pm->ps, pm->ps->legsAnim))
+	// 2026-12-22: not over a roll that a script holds (timer -1): the actor of a cutscene hangs a step above the ground, went from his roll into the jump
+	// anim on his first frame and stood through the scene, where he rolls in SP
+	if (pm->ps->legsTimer != -1 && PM_InRollComplete(pm->ps, pm->ps->legsAnim))
 	{
 		//Client won't catch an animation restart because it only checks frame against incoming frame, so if you roll when you land after rolling
 		//off of something it won't replay the roll anim unless we switch it off in the air. This fixes that.
@@ -17550,6 +17596,18 @@ static int PM_SPRunBackAnim(void)
 	return BOTH_RUNBACK1;
 }
 
+static qboolean PM_SPStyleHasOwnVersion(int anim); // (below)
+
+// SP PM_DookuStaff (2026-12-22): Count Dooku moves with a staff - two blades on one hilt - as with his one saber, once the
+// animation data has his walk back for it (BOTH_WALKBACK_STAFF_DOOKU). Any other staff style moves as before.
+static qboolean PM_DookuStaff(void)
+{
+	const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
+
+	return PM_ANIMSTYLE_ACTIVE && PM_Animationstyletable().isCountDooku && pm->ps->fd.saberAnimLevel == SS_STAFF
+		&& !(saberTwo && saberTwo->model[0]) && PM_SPStyleHasOwnVersion(BOTH_WALKBACK_STAFF) ? qtrue : qfalse;
+}
+
 // SP: walking backwards, AMD mode
 static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 {
@@ -17567,7 +17625,10 @@ static int PM_SPWalkBackAnim(const qboolean is_holding_block_button)
 		}
 		if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 		{
-			return is_holding_block_button ? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
+			// (2026-12-22) as SP: Starkiller as a player goes back in the staff's own way, too (an NPC of him does not)
+			return is_holding_block_button || PM_DookuStaff()
+				|| pm->ps->clientNum < MAX_CLIENTS && (PM_MoveClass(CLASS_GALEN, -1) || PM_Animationstyletable().isGalenMarek)
+				? BOTH_WALKBACK_STAFF : BOTH_WALKBACK1;
 		}
 		return BOTH_WALKBACK2;
 	}
@@ -17815,12 +17876,12 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 		{
 			// (DH 2026-12-06, as SP) ONE blade in a staff / dual style whose style has its own saber side steps takes them
 			// (Starkiller: style 7 with one blade, BOTH_STRAFE_LEFT2_GALEN ...); (DH 2026-12-07) two ONE-bladed sabers too (the
-			// dual Starkillers: galenmarek + galenmarek, style 6); a staff as before
+			// dual Starkillers: galenmarek + galenmarek, style 6); a staff as before, but for Dooku's (PM_DookuStaff)
 			const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
 			const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
 			const int saberStep = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
-			if (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
-				|| !PM_SPStyleHasOwnVersion(saberStep))
+			if (!PM_DookuStaff() && (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
+				|| !PM_SPStyleHasOwnVersion(saberStep)))
 			{
 				return -1;
 			}
@@ -20561,8 +20622,73 @@ static void PM_GunTorsoAfterLegs(void)
 	}
 }
 
+#ifdef _GAME
+// (2026-12-22) as SP (PM_Weapon, fireDelay): an NPC aims his homing rocket for a while, ticking, before it leaves the
+// tube (g_local.h, fireDelay; the AI sets it). qtrue: it leaves now
+static qboolean PM_NPCFireDelay(void)
+{
+	gentity_t* shooter = &g_entities[pm->ps->clientNum];
+
+	if (pm->ps->clientNum < MAX_CLIENTS || !shooter->client || shooter->client->fireDelay <= 0)
+	{
+		return qfalse;
+	}
+	if (pm->ps->weapon != WP_ROCKET_LAUNCHER || pm->ps->stats[STAT_HEALTH] <= 0 || PM_InKnockDown(pm->ps))
+	{
+		shooter->client->fireDelay = 0; // he has another weapon in his hand now, lies on the ground or is dead
+		return qfalse;
+	}
+
+	pm->cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	shooter->client->fireDelay -= pml.msec;
+	if (shooter->client->fireDelay > 0)
+	{
+		if (Q_irand(0, 1))
+		{
+			G_SoundOnEnt(shooter, CHAN_WEAPON, "sound/weapons/rocket/tick.wav");
+		}
+		return qfalse;
+	}
+
+	shooter->client->fireDelay = 0;
+	G_SoundOnEnt(shooter, CHAN_WEAPON, "sound/weapons/rocket/lock.wav");
+	pm->cmd.buttons |= BUTTON_ALT_ATTACK;
+	pm->ps->eFlags |= EF_FIRING | EF_ALT_FIRING;
+	return qtrue;
+}
+#endif
+
+// (2026-12-22) SP (PM_TorsoAnimation): the upper body of one without a weapon goes with the legs as soon as its own anim is
+// over. MP's torso poses are the weapons' poses, so an NPC with empty hands kept the last frame of the anim before: the
+// Emperor stood with his arms stretched out after the lightning (md_ithote_sith), Yoda with his head down after a nod
+// (md_toaj_jedi).
+static void PM_UnarmedNPCTorso(void)
+{
+#ifdef _GAME
+	if (pm->ps->clientNum < MAX_CLIENTS || pm->ps->weapon != WP_NONE
+		|| pm->ps->torsoTimer != 0 || pm->ps->torsoAnim == pm->ps->legsAnim
+		|| pm->ps->pm_type == PM_DEAD || pm->ps->forceHandExtend != HANDEXTEND_NONE
+		|| pm->ps->torsoAnim == BOTH_WIND // (PM_TorsoAgainstWind)
+		|| pm->ps->fd.forcePowersActive & (1 << FP_GRIP | 1 << FP_LIGHTNING | 1 << FP_DRAIN)
+		|| PM_InKnockDown(pm->ps) || PM_InRoll(pm->ps)
+		|| !pm_entSelf || !BG_AnimSetIsHumanoidLike(pm_entSelf->localAnimIndex))
+	{
+		return;
+	}
+	const gentity_t* self = &g_entities[pm->ps->clientNum];
+	if (self->NPC && self->NPC->scriptFlags & SCF_FORCED_MARCH)
+	{
+		return; // (his hands stay up)
+	}
+	BG_KeepStyleAnim(pm->ps->legsAnim); // (the legs' anim itself: its style is decided)
+	PM_SetAnim(SETANIM_TORSO, pm->ps->legsAnim, SETANIM_FLAG_NORMAL);
+	BG_KeepStyleAnim(-1);
+#endif
+}
+
 static void PM_Weapon(void)
 {
+	qboolean delayedFire = qfalse; // an NPC's delayed shot leaves now
 	int addTime = 0;
 	int amount = 0;
 	int killAfterItem = 0;
@@ -20863,7 +20989,11 @@ static void PM_Weapon(void)
 			}
 			break;
 		case HANDEXTEND_CHOKE:
-			if (pm->ps->stats[STAT_HEALTH] > 50)
+			if (in_camera)
+			{
+				desiredAnim = PM_SceneChokeAnim();
+			}
+			else if (pm->ps->stats[STAT_HEALTH] > 50)
 			{
 				desiredAnim = BOTH_CHOKE4;
 			}
@@ -21154,6 +21284,10 @@ static void PM_Weapon(void)
 			}
 		}
 	}
+
+#ifdef _GAME
+	delayedFire = PM_NPCFireDelay();
+#endif
 
 	// don't allow attack until all buttons are up
 	if (pm->ps->pm_flags & PMF_RESPAWNED)
@@ -21838,7 +21972,7 @@ static void PM_Weapon(void)
 		}
 	}
 
-	if (PM_DoChargedWeapons(vehicleRocketLock, veh))
+	if (!delayedFire && PM_DoChargedWeapons(vehicleRocketLock, veh))
 	{
 		// In some cases the charged weapon code may want us to short circuit the rest of the firing code
 		return;
@@ -22419,6 +22553,19 @@ static void PM_Weapon(void)
 		// bolt per delay - so twice the delay, the same bolts in the same time
 		addTime *= 2;
 	}
+#ifdef _GAME
+	if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->weapon != WP_MELEE && pm->ps->weapon != WP_STUN_BATON)
+	{
+		// NPCs have their own refire logic, as in SP (2026-12-22): the weapon is ready again when ShootThink wants the next
+		// shot. A longer fire time swallowed shots of a burst, and whole shots where the pause is shorter than it
+		const gentity_t* shooter = &g_entities[pm->ps->clientNum];
+
+		if (shooter->NPC && shooter->NPC->shotTime >= level.time && addTime > shooter->NPC->shotTime - level.time)
+		{
+			addTime = shooter->NPC->shotTime - level.time;
+		}
+	}
+#endif
 	pm->ps->weaponTime += addTime;
 	// when we last fired our gun (bots hold the aim after it: PM_BotHoldsGunAim). Its lowest bit tells how: set by an alt
 	// shot, cleared by a primary one (PM_SPGunLastShotAlt) - the time is a millisecond early at most, never late
@@ -23888,6 +24035,11 @@ extern qboolean PM_SaberInTransition(int move);
 static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const int svTime)
 {
 	saberInfo_t* saber = NULL;
+	// (2026-12-23) an NPC that walks. SP has the rules for few health and the saber's moveSpeedScale for the player only
+	// (ClientAlterSpeed), an NPC walks at the walkSpeed of its file. That is 55 for most, and below 50 the ground's friction
+	// takes more than a step gives: with either of the two he crept at half speed. (Backwards stays: SP's steering slows an
+	// NPC there as well, by 0.75. Nor is this for one who runs: MP's NPCs run faster than SP's as it is, NPC_GetRunSpeed)
+	const qboolean npc_walks = ps->clientNum >= MAX_CLIENTS && cmd->buttons & BUTTON_WALKING ? qtrue : qfalse;
 
 	if (ps->clientNum >= MAX_CLIENTS)
 	{
@@ -23972,14 +24124,15 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 			ps->speed *= 0.2f;
 	}
 
-	if ((pm->ps->stats[STAT_HEALTH] <= 25 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
-		(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 3) && pm->ps->stats[STAT_MAX_HEALTH] < 100))
+	// (a wounded NPC that walks goes on to the rules below, as a healthy one does)
+	if (!npc_walks && ((pm->ps->stats[STAT_HEALTH] <= 25 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
+			(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 3) && pm->ps->stats[STAT_MAX_HEALTH] < 100)))
 	{
 		//move slower when low on health
 		ps->speed *= 0.85f;
 	}
-	else if ((pm->ps->stats[STAT_HEALTH] <= 40 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
-		(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 2) && pm->ps->stats[STAT_MAX_HEALTH] < 100))
+	else if (!npc_walks && ((pm->ps->stats[STAT_HEALTH] <= 40 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
+			(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 2) && pm->ps->stats[STAT_MAX_HEALTH] < 100)))
 	{
 		//move slower when low on health
 		ps->speed *= 0.90f;
@@ -24140,6 +24293,12 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 			}
 			//Automatically slow down as the roll ends.
 		}
+	}
+
+	if (npc_walks)
+	{
+		// (Vader's sabers have 0.8)
+		return;
 	}
 
 	saber = BG_MySaber(ps->clientNum, 0);
@@ -25261,6 +25420,12 @@ void BG_G2PlayerAngles(void* ghoul2, const int motionBolt, entityState_t* cent, 
 		if (dif > 60)
 		{
 			dif = 60;
+		}
+		// 2026-12-22, as SP's CG_RunLegsYaw: a running player's legs go no farther than 30 degrees off his view. In a quick
+		// turn of the view the move lags behind it, and he was seen running sideways for as long as he turned
+		if (dif > 30 && cent->number >= 0 && cent->number < MAX_CLIENTS && !cent->m_iVehicleNum && !PM_WalkingAnim(cent->legsAnim))
+		{
+			dif = 30;
 		}
 
 		//Slight hack for when playing is running backward
@@ -28297,6 +28462,7 @@ static void PmoveSingle(pmove_t* pmove)
 			PM_Footsteps();
 			pm_gunStanceLock = qfalse;
 			PM_GunTorsoAfterLegs(); // SP order: a gun figure's torso pose by the legs anim of this move
+			PM_UnarmedNPCTorso(); // (and that of an NPC with empty hands)
 			PM_JetpackLandingTorsoFollow();
 			PM_GunStance(); // the stance / its idle / the shot of the weapon set, both halves (bg_gunStance)
 		}
@@ -28322,7 +28488,11 @@ static void PmoveSingle(pmove_t* pmove)
 	}
 
 	// snap velocity to integer coordinates to save network bandwidth
-	if (!pm->pmove_float)
+	// (2026-12-22) Not that of an NPC that walks on the ground, as in SP: at a walk's speed the acceleration is hardly more than the
+	// friction, half a unit a move. Rounded off, he stayed at two thirds of his speed on a way across the axes
+	// (2026-12-22) Nor of one whom a script lets sink with a small gravity (SET_GRAVITY 7): it is less than half a unit a
+	// move, rounded off he hung in the air. In md_ft_jedi's last scene Luke floated a hand over his rock
+	if (!pm->pmove_float && (pm->ps->groundEntityNum == ENTITYNUM_NONE ? !PM_NPCSinks() : !PM_NPCWalks()))
 		trap->SnapVector(pm->ps->velocity);
 
 	if (pm->ps->pm_type == PM_JETPACK || gPMDoSlowFall || slowMoFallGravity)

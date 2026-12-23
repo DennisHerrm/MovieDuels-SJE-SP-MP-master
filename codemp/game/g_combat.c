@@ -3106,6 +3106,7 @@ extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern void AI_DeleteSelfFromGroup(const gentity_t* self);
 extern void AI_GroupMemberKilled(const gentity_t* self);
 extern void Boba_FlyStop(gentity_t* self);
+extern qboolean Boba_Class(const gentity_t* self); // AI_BobaFett.c
 extern void RT_FlyStop(gentity_t* self);
 extern qboolean Jedi_WaitingAmbush(const gentity_t* self);
 void CheckExitRules(void);
@@ -4390,7 +4391,7 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 				self->client->leader->client->ps.stats[STAT_HOLDABLE_ITEMS] &= ~(1 << HI_SEEKER);
 			}
 		}
-		if (self->client->NPC_class == CLASS_BOBAFETT && self->client->ps.eFlags2 & EF2_FLYING)
+		if (Boba_Class(self) && self->client->ps.eFlags2 & EF2_FLYING)
 		{
 			Boba_FlyStop(self);
 		}
@@ -5013,8 +5014,6 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 	{
 		// normal death
 
-		static int death_anim;
-
 		int anim = G_PickDeathAnim(self, self->pos1, damage, HL_NONE);
 
 		if (anim >= 1 && self->waterlevel >= 2 && BG_HasAnimation(self->localAnimIndex, BOTH_DEATH19))
@@ -5116,13 +5115,15 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 			}
 		}
 
+		// one of the three death cries, as in SP (2026-12-22: a counter of 0 - 2 was added on top. One death in three was
+		// then no cry but the next event: the obituary, which told everyone that the first player had killed himself)
 		if (was_jedi_master)
 		{
-			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3) + death_anim, 1);
+			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3), 1);
 		}
 		else
 		{
-			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3) + death_anim, 0);
+			G_AddEvent(self, Q_irand(EV_DEATH1, EV_DEATH3), 0);
 		}
 
 		if (self != attacker)
@@ -5142,9 +5143,6 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		self->takedamage = qtrue;
 
 		G_JoltRagDied(self); // (2026-12-22: his clients make no ragdoll of their own for him - g_ragphys.c)
-
-		// globally cycle through the different death animations
-		death_anim = (death_anim + 1) % 3;
 	}
 
 	if (self->NPC)
@@ -5977,6 +5975,15 @@ static void G_GetDismemberLoc(const gentity_t* self, vec3_t bolt_point, const in
 	}
 }
 
+// where the server's traces have the body (one that hangs in a grip: not at ps.origin, g_ragphys.c)
+static void G_BodyModelPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!G_JoltRagLedPlace(ent, place))
+	{
+		VectorCopy(ent->client->ps.origin, place);
+	}
+}
+
 static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int limbType)
 {
 	vec3_t properOrigin = { 0 }, properAngles = { 0 }, add_vel = { 0 };
@@ -6023,7 +6030,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 
 	const int use_bolt = trap->G2API_AddBolt(self->ghoul2, 0, rotate_bone);
 
-	VectorCopy(self->client->ps.origin, properOrigin);
+	G_BodyModelPlace(self, properOrigin);
 	VectorCopy(self->client->ps.viewangles, properAngles);
 
 	//try to predict the origin based on velocity so it's more like what the client is seeing
@@ -6055,7 +6062,7 @@ static void G_GetDismemberBolt(gentity_t* self, vec3_t bolt_point, const int lim
 		f_v_speed += self->client->ps.velocity[2];
 	}
 
-	f_v_speed *= 0.08f;
+	f_v_speed *= G_JoltRagLed(self) ? 0.0f : 0.08f; // (a body that hangs in a grip is where it is)
 
 	properOrigin[0] += add_vel[0] * f_v_speed;
 	properOrigin[1] += add_vel[1] * f_v_speed;
@@ -7087,6 +7094,15 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 		return;
 	}
 
+	// (2026-12-22) as SP (G_DoDismemberment) and as a saber hit here (G_CheckForDismemberment): only a humanoid loses a limb, and the
+	// wampa his arm. A wampa or rancor that killed a howler or a tauntaun tore a limb off it as well: such a skeleton has not the
+	// bone the limb turns around, and every client dropped to the menu ("Bad boltindex (-1) trying to SetNewOrigin")
+	if (ent->client != NULL && !BG_AnimSetIsHumanoidLike(ent->localAnimIndex)
+		&& ent->client->NPC_class != CLASS_PROTOCOL && ent->client->NPC_class != CLASS_WAMPA)
+	{
+		return;
+	}
+
 	if (ent->client != NULL)
 	{
 		old_team = ent->client->sess.sessionTeam;
@@ -7167,7 +7183,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->nextthink = level.time + FRAMETIME;
 
 	limb->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	limb->clipmask = MASK_SOLID;
+	limb->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	limb->r.contents = CONTENTS_TRIGGER;
 	limb->physicsObject = qtrue;
 
@@ -7179,6 +7195,7 @@ void G_Dismember(const gentity_t* ent, const gentity_t* enemy, vec3_t point, con
 	limb->s.weapon = G2_MODEL_PART;
 	limb->s.modelGhoul2 = limb_type;
 	limb->s.modelIndex = ent->s.number;
+	limb->s.iModelScale = ent->s.iModelScale; // (2026-12-22, as SP: a youngling's arm grew to a grown-up's the moment it was cut off)
 	limb->enemy = ent->enemy; // its sight event (LimbThink): whoever killed one of theirs
 
 	if (ent->client == NULL)
@@ -7398,7 +7415,7 @@ static int G_GetHitQuad(const gentity_t* self, vec3_t hitloc)
 
 	if (self->client)
 	{
-		VectorCopy(self->client->ps.origin, cl_eye);
+		G_BodyModelPlace(self, cl_eye);
 		cl_eye[2] += self->client->ps.viewheight;
 	}
 	else
@@ -7674,13 +7691,14 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surfName, int* hit_
 
 			if (ent->client->renderInfo.boltValidityTime != level.time)
 			{
-				vec3_t renderAng = { 0 };
+				vec3_t renderAng = { 0 }, place;
 
 				renderAng[0] = 0;
 				renderAng[1] = ent->client->ps.viewangles[YAW];
 				renderAng[2] = 0;
 
-				UpdateClientRenderBolts(ent, ent->client->ps.origin, renderAng);
+				G_BodyModelPlace(ent, place);
+				UpdateClientRenderBolts(ent, place, renderAng);
 			}
 
 			VectorSubtract(point, ent->client->renderInfo.torsoPoint, dirToImpact);
@@ -7985,10 +8003,11 @@ static struct
 	vec3_t point;
 	vec3_t swing;
 	vec3_t blade;
-} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 } };
+	float reach; // the point is on the blade, and the blade as wide as this for a hit
+} s_saberSliceHit = { ENTITYNUM_NONE, 0,{ 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 }, 0 };
 
 // w_saber.c: remember the blade of a saber hit, just before G_Damage
-void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir)
+void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, const float reach)
 {
 	if (!victim)
 	{
@@ -7999,6 +8018,7 @@ void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_
 	VectorCopy(point, s_saberSliceHit.point);
 	VectorCopy(swing_dir, s_saberSliceHit.swing);
 	VectorCopy(blade_dir, s_saberSliceHit.blade);
+	s_saberSliceHit.reach = reach;
 }
 
 // player_die: this victim was just hit by a saber that will cut it (G_SaberSlice), so its skeleton is not moved into
@@ -8018,7 +8038,7 @@ static qboolean G_SaberSliceBoltMatrix(const gentity_t* ent, const int bolt, mdx
 		return qfalse;
 	}
 	VectorSet(angles, 0, ent->client->ps.viewangles[YAW], 0);
-	VectorCopy(ent->client->ps.origin, origin);
+	G_BodyModelPlace(ent, origin);
 	trap->G2API_GetBoltMatrix(ent->ghoul2, 0, bolt, matrix, angles, origin, level.time, NULL, (float*)ent->modelScale);
 	return qtrue;
 }
@@ -8367,13 +8387,15 @@ static qboolean G_SaberSliceJointPos(void* ctx, const char* bone, vec3_t out)
 static void G_SaberSliceOwners(const gentity_t* ent, const int slot, const float* world_plane, float* two)
 {
 	char gla[MAX_QPATH] = { 0 };
+	vec3_t place;
 	two[0] = two[1] = 0.0f;
 	if (!g_saberSliceOwned.integer)
 	{
 		return;
 	}
 	trap->G2API_GetGLAName(ent->ghoul2, 0, gla);
-	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, ent->client->ps.origin,
+	G_BodyModelPlace(ent, place);
+	BG_SliceOwnersDecide(gla, G_SaberSliceReadFile, slot, world_plane, place,
 		ent->modelScale[2] > 0.0f ? ent->modelScale[2] : 1.0f, G_SaberSliceJointPos, (void*)ent, two);
 }
 
@@ -8528,7 +8550,9 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 			VectorCopy(child, best_child);
 		}
 	}
-	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale)
+	// (the blade's hits are found nearly 10 units round it, and the point is on the blade: a fifth of the hits that kill
+	// was "too far" from every bone and cut nothing. 2026-12-22)
+	if (best_bone < 0 || !best_seg || best_score > 8.0f * scale + s_saberSliceHit.reach)
 	{
 		if (g_DebugSaberCombat.integer)
 		{
@@ -8636,7 +8660,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->speed = level.time + Q_irand(8000, 16000);
 	piece->nextthink = level.time + FRAMETIME;
 	piece->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	piece->clipmask = MASK_SOLID;
+	piece->clipmask = MASK_SOLID | CONTENTS_THINGBOX; // (CONTENTS_THINGBOX, 2026-12-22: it lies on a crate as a body does, it fell through)
 	piece->r.contents = CONTENTS_TRIGGER;
 	piece->physicsObject = qtrue;
 	{
@@ -8654,6 +8678,7 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	piece->s.generic1 = best_bone;
 	piece->s.frame = ent->saberSliceCount + 1; // which of the body's cuts this is (+1; a client that sees the pieces only later takes them in this order)
 	piece->startFrame = piece->endFrame = piece->s.frame; // (so G_Animate keeps it)
+	piece->s.time = level.time; // when it was cut, 2026-12-22: a client that sees it only later does not see it glow and smoke afresh
 	VectorCopy(bone_plane, piece->s.origin2);
 	piece->s.angles2[0] = bone_plane[3];
 	piece->s.angles2[1] = cut_owners[0];
@@ -11048,7 +11073,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 					client->jetPackToggleTime = level.time + Q_irand(3000, 10000);
 				}
 
-				if (client->NPC_class == CLASS_BOBAFETT)
+				if (Boba_Class(targ))
 				{
 					// DEMP2 also disables npc jetpack
 					Boba_FlyStop(targ);

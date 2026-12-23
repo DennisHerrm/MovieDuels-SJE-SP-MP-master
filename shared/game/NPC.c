@@ -199,6 +199,24 @@ static void NPC_AvoidDetPacks(void)
 	G_DetPackAvoidMove(NPCS.NPC, &NPCS.ucmd);
 }
 
+// (2026-12-22) A script hides the actors of a later scene (SET_INVISIBLE) but leaves them on the map. Who had picked such
+// an actor as his enemy while he was still seen went on fighting him: md_egg2_jedi's Grievous struck and shot at an
+// Obi-Wan nobody saw instead of the player. A hidden figure is no enemy any more: pick another one. Left alone: an enemy
+// a script has locked, who rides hidden inside a vehicle, creatures with a victim in their mouth, the scenes' actors.
+static void NPC_DropHiddenEnemy(void)
+{
+	const gentity_t* enemy = NPCS.NPC ? NPCS.NPC->enemy : NULL;
+
+	if (!enemy || !enemy->inuse || !enemy->client || enemy->s.number < MAX_CLIENTS || !(enemy->s.eFlags & EF_NODRAW)
+		|| enemy->s.m_iVehicleNum || !NPCS.NPC->client || !NPCS.NPCInfo || NPCS.NPCInfo->behaviorState == BS_CINEMATIC
+		|| NPCS.NPC->SHR_svFlags & SVF_LOCKEDENEMY || NPCS.NPC->client->NPC_class == CLASS_RANCOR
+		|| NPCS.NPC->client->NPC_class == CLASS_WAMPA || NPCS.NPC->client->NPC_class == CLASS_SAND_CREATURE)
+	{
+		return;
+	}
+	G_ClearEnemy(NPCS.NPC);
+}
+
 #ifdef SP_GAME
 
 //
@@ -2007,33 +2025,17 @@ static void NPC_ApplyScriptFlags(void)
 		if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR && NPCS.NPC->client->ps.zoomMode != 0 && NPCS.NPCInfo->
 			attackHold == 0)
 		{
-			// snipers can use charged shot
+			// snipers can use charged shot (SP's take aim for 2 s too: AI_Sniper.c, fly_sound_debounce_time)
 			NPCS.NPCInfo->attackHold = 2000;
 		}
-		else if (NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER)
-		{
-			// npcs can use homing missiles properly now
-			NPCS.NPCInfo->attackHold = 2000;
-		}
-		else if ((NPCS.NPC->client->ps.weapon == WP_BRYAR_PISTOL ||
-			NPCS.NPC->client->ps.weapon == WP_REY ||
-			NPCS.NPC->client->ps.weapon == WP_CLONEPISTOL) &&
-			NPCS.ucmd.buttons & BUTTON_ALT_ATTACK && !Q_irand(0, 1))
-		{
-			// npcs can use charged pistol
-			NPCS.NPCInfo->attackHold = 2000;
-		}
+		// (2026-12-22) as SP: the other guns aren't charged by NPCs, a press is a shot. They held the trigger for 2 s
+		// (pistols' alt fire, bowcaster: 5 bolts at once every 3 s; the homing rocket finds its target without: WP_FireRocket)
 	}
 	else if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR && !(NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && NPCS.NPC->
 		client->ps.zoomMode != 0)
 	{
 		// reset sniper zoomMode when switching back to primary fire
 		NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-	}
-	else if (NPCS.NPC->client->ps.weapon == WP_BOWCASTER && NPCS.ucmd.buttons & BUTTON_ATTACK && !Q_irand(0, 1))
-	{
-		// npcs can use charged bowcaster
-		NPCS.NPCInfo->attackHold = 2000;
 	}
 	// only removes NPC when it's safe too (Player is out of PVS)
 	if (NPCS.NPCInfo->scriptFlags & SCF_SAFE_REMOVE)
@@ -2222,45 +2224,7 @@ static void NPC_CheckAttackHold(void)
 		NPCS.NPCInfo->attackHoldTime = 0;
 	}
 }
-#ifndef SP_GAME // MP only
 
-static qboolean NPC_CanUseAdvancedFighting()
-{
-	// Evasion/Weapon Switching/etc...
-	switch (NPCS.NPC->client->NPC_class)
-	{
-	case CLASS_BESPIN_COP:
-	case CLASS_CLAW:
-	case CLASS_COMMANDO:
-	case CLASS_DESANN:
-	case CLASS_GALAK:
-	case CLASS_GRAN:
-	case CLASS_IMPERIAL:
-	case CLASS_JAN:
-	case CLASS_JEDI:
-	case CLASS_KYLE:
-	case CLASS_LANDO:
-	case CLASS_LUKE:
-	case CLASS_MORGANKATARN:
-	case CLASS_MURJJ:
-	case CLASS_REBEL:
-	case CLASS_REBORN:
-	case CLASS_REELO:
-	case CLASS_RODIAN:
-	case CLASS_SHADOWTROOPER:
-	case CLASS_TAVION:
-	case CLASS_TRANDOSHAN:
-	case CLASS_WEEQUAY:
-	case CLASS_BOBAFETT:
-	case CLASS_WOOKIE:
-		break;
-	default:
-		return qfalse;
-	}
-	return qtrue;
-}
-
-#endif
 /*
 void NPC_KeepCurrentFacing()
 
@@ -2313,7 +2277,6 @@ static void NPC_BehaviorSet_Charmed(const int b_state)
 		break;
 	}
 }
-#ifdef SP_GAME
 
 /*
 -------------------------
@@ -2321,6 +2284,9 @@ NPC_BehaviorSet_Default
 -------------------------
 */
 
+// (2026-12-22) One version for SP and MP. MP's own one sent every rebel, bespin cop, gran, rodian ... on the players' side who
+// had an enemy to the Jedi AI, whatever a script had told him to do (follow the leader, advance, flee): such a gunner hardly
+// shot at all.
 void NPC_BehaviorSet_Default(const int b_state)
 {
 	switch (b_state)
@@ -2368,69 +2334,6 @@ void NPC_BehaviorSet_Default(const int b_state)
 	}
 }
 
-#else // MP game
-
-/*
--------------------------
-NPC_BehaviorSet_Default
--------------------------
-*/
-
-void NPC_BehaviorSet_Default(const int b_state)
-{
-	if (NPCS.NPC->enemy && NPCS.NPC->enemy->inuse && NPCS.NPC->enemy->health > 0)
-	{
-		// Have an anemy... Check if we should use advanced fighting for this NPC...
-		if (NPC_CanUseAdvancedFighting())
-		{
-			// This NPC can use advanced tactics... Use them!!!
-			NPC_BSJedi_Default();
-			return;
-		}
-	}
-	switch (b_state)
-	{
-	case BS_ADVANCE_FIGHT: //head toward captureGoal, shoot anything that gets in the way
-		NPC_BSAdvanceFight();
-		break;
-	case BS_SLEEP: //Follow a path, looking for enemies
-		NPC_BSSleep();
-		break;
-	case BS_FOLLOW_LEADER: //# 40: Follow your leader and shoot any enemies you come across
-		NPC_BSFollowLeader();
-		break;
-	case BS_JUMP: //41: Face navgoal and jump to it.
-		NPC_BSJump();
-		break;
-	case BS_REMOVE:
-		NPC_BSRemove();
-		break;
-	case BS_SEARCH: //# 43: Using current waypoint as a base, search the immediate branches of waypoints for enemies
-		NPC_BSSearch();
-		break;
-	case BS_NOCLIP:
-		NPC_BSNoClip();
-		break;
-	case BS_WANDER: //# 46: Wander down random waypoint paths
-		NPC_BSWander();
-		break;
-	case BS_FLEE:
-		NPC_BSFlee();
-		break;
-	case BS_WAIT:
-		NPC_BSWait();
-		break;
-	case BS_CINEMATIC:
-		NPC_BSCinematic();
-		break;
-	default:
-	case BS_DEFAULT: //whatever
-		NPC_BSDefault();
-		break;
-	}
-}
-
-#endif
 /*
 -------------------------
 NPC_BehaviorSet_Interrogator
@@ -3247,6 +3150,21 @@ static void NPC_RunBehavior(const int team, const int b_state)
 			// not sure if TEAM_ENEMY is appropriate here, I think I should be using NPC_class to check for behavior - dmv
 		case TEAM_PROJECTION:
 		case TEAM_ENEMY:
+			// (2026-12-22) charmed by a player who fights on this side: he follows him and turns back in the end, as for a
+			// player on the other side (below). He ran this side's own AI here, and nobody looked at the time
+			if (NPCInfo->charmedTime && NPCInfo->charmedTime < Q3_INFINITE)
+			{
+				if (NPCInfo->charmedTime > level.time)
+				{
+					NPC_BehaviorSet_Charmed(b_state);
+				}
+				else
+				{
+					NPC_BehaviorSet_Default(b_state);
+				}
+				G_CheckCharmed(NPC);
+				return;
+			}
 			// special cases for enemy droids
 			switch (NPC->client->NPC_class)
 			{
@@ -3490,6 +3408,8 @@ extern void NPC_BSCivilian_Default(int b_state);
 extern qboolean NPC_FighterAI(void);
 extern qboolean Pilot_MasterUpdate(void); // AI_Vehicle.c
 
+extern qboolean NPC_UseSPParms(void); // codemp/game/NPC_stats.c
+
 static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 {
 	qboolean dontSetAim = qfalse;
@@ -3565,12 +3485,12 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 		NPC_BehaviorSet_Grogu(b_state);
 		dontSetAim = qtrue;
 	}
-	else if (NPCS.NPC->client->NPC_class == CLASS_JEDI ||
+	else if ((NPCS.NPC->client->NPC_class == CLASS_JEDI ||
 		NPCS.NPC->client->NPC_class == CLASS_REBORN ||
-		NPCS.NPC->client->NPC_class == CLASS_TAVION ||
-		NPCS.NPC->client->ps.weapon == WP_SABER)
+		NPCS.NPC->client->NPC_class == CLASS_TAVION) && NPCS.NPC->client->ps.weapon <= WP_SABER)
 	{
-		//jedi
+		//jedi (2026-12-22: not with a gun in his hand, as SP: this AI has no shot in it, so a cultist with a blaster or
+		// the commando with his pistols walked up to his enemy and just stood there)
 		NPC_BehaviorSet_Jedi(b_state);
 	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_RANCOR)
@@ -3597,9 +3517,11 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_BOBAFETT
 		|| NPCS.NPC->client->NPC_class == CLASS_JANGO
-		|| NPCS.NPC->client->NPC_class == CLASS_JANGODUAL)
+		|| NPCS.NPC->client->NPC_class == CLASS_JANGODUAL
+		|| NPCS.NPC->client->NPC_class == CLASS_MANDO && NPC_UseSPParms())
 	{
 		//bounty hunter: as SP, update / flee / tactics first (NPC_AI_BobaFett.c)
+		// (2026-12-22: in a mission the mandalorians too - SP's CLASS_MANDALORIAN is CLASS_MANDO here)
 		Boba_Update();
 		if (NPCS.NPCInfo->surrenderTime)
 		{
@@ -3659,6 +3581,12 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 		NPC_BehaviorSet_Tusken(b_state);
 		G_CheckCharmed(NPCS.NPC);
 	}
+	else if (NPCS.NPC->client->ps.weapon == WP_NOGHRI_STICK)
+	{
+		// (2026-12-22) as SP: a noghri is on nobody's team, so the switch below gave him the idle AI, which forgot its enemy
+		NPC_BehaviorSet_Stormtrooper(b_state);
+		G_CheckCharmed(NPCS.NPC);
+	}
 	else if (NPCS.NPC->client->NPC_class == CLASS_GONK || NPCS.NPC->client->NPC_class == CLASS_MOUSE
 		|| NPCS.NPC->client->NPC_class == CLASS_R2D2 || NPCS.NPC->client->NPC_class == CLASS_R5D2)
 	{
@@ -3672,6 +3600,20 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 		switch (team)
 		{
 		case (npcteam_t)NPCTEAM_ENEMY:
+			// (2026-12-22) charmed by a player of a mission on this side: as in SP (above)
+			if (NPCS.NPCInfo->charmedTime && NPCS.NPCInfo->charmedTime < Q3_INFINITE)
+			{
+				if (NPCS.NPCInfo->charmedTime > level.time)
+				{
+					NPC_BehaviorSet_Charmed(b_state);
+				}
+				else
+				{
+					NPC_BehaviorSet_Default(b_state);
+				}
+				G_CheckCharmed(NPCS.NPC);
+				return;
+			}
 			// special cases for enemy droids
 			switch (NPCS.NPC->client->NPC_class)
 			{
@@ -4652,6 +4594,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 	//Execute our b_state
 	const bState_t b_state = G_CurrentBState(NPCInfo);
 
+	NPC_DropHiddenEnemy(); // (a later scene's actor whom a script has hidden, 2026-12-22)
+
 	//Pick the proper bstate for us and run it
 	NPC_RunBehavior(self->client->playerTeam, b_state);
 	NPC_BurnRoll(NPCS.NPC, &NPCS.ucmd); // on fire: roll it out
@@ -5357,6 +5301,8 @@ static void NPC_ExecuteBState(const gentity_t* self) //, int msec )
 		NPC_WPPatrol_Think(NPCS.NPC);
 	}
 
+	NPC_DropHiddenEnemy(); // (a later scene's actor whom a script has hidden, 2026-12-22)
+
 	// missions: now and then a clearly closer enemy instead of the first one he saw (NPC_utils.c)
 	NPC_MissionCloserEnemy();
 
@@ -5558,6 +5504,7 @@ Main NPC AI - called once per frame
 extern int AITime;
 #endif//	AI_TIMERS
 extern void G_ScriptHeldAnimThink(gentity_t* ent);
+extern qboolean in_camera;
 
 void NPC_Think(gentity_t* self)
 {
@@ -5749,6 +5696,14 @@ void NPC_Think(gentity_t* self)
 		{
 			//If we were following a roff, we don't do normal pmoves.
 			NPC_UpdateAngles(qtrue, qtrue);
+			// (2026-12-22) SP's NPCs run their behaviour every 50 ms, MP's every 100, and only then the turn counted: an actor
+			// turned at half SP's speed, in md_ft_jedi's last scene Kylo still had his back to the camera that shows his
+			// face. In a scene he turns in between too
+			if (in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC)
+			{
+				NPCS.NPCInfo->last_ucmd.angles[PITCH] = NPCS.ucmd.angles[PITCH];
+				NPCS.NPCInfo->last_ucmd.angles[YAW] = NPCS.ucmd.angles[YAW];
+			}
 			memcpy(&NPCS.ucmd, &NPCS.NPCInfo->last_ucmd, sizeof(usercmd_t));
 			ClientThink(NPCS.NPC->s.number, &NPCS.ucmd);
 		}

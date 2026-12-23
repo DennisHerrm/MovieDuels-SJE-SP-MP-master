@@ -1661,14 +1661,10 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				}
 				if (n != 100)
 				{
-					npc->client->ps.iModelScale = n; //so the client knows
-					if (n >= 1024)
-					{
-						Com_Printf("WARNING: MP does not support scaling up to or over 1024%\n");
-						n = 1023;
-					}
+					npc->client->ps.iModelScale = BG_ModelScaleToNet(n); //so the client knows
 
-					npc->modelScale[0] = npc->modelScale[1] = npc->modelScale[2] = n / 100.0f;
+					// (n 0: no size, as before; else the size the client draws, 2026-12-22)
+					npc->modelScale[0] = npc->modelScale[1] = npc->modelScale[2] = n ? BG_ModelScale(npc->client->ps.iModelScale) : 0.0f;
 				}
 				continue;
 			}

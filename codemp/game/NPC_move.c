@@ -1325,7 +1325,7 @@ static int NPC_BreakerTrace(const vec3_t from, const vec3_t to, const int ignore
 }
 
 // SP's G_EntIsBreakable( entityNum, breaker ): a breakable with an NPC_targetname is only that NPC's to break.
-static qboolean NPC_BreakerCanBreak(const gentity_t* self, const int entNum)
+qboolean NPC_BreakerCanBreak(const gentity_t* self, const int entNum)
 {
 	if (!G_EntIsBreakable(entNum))
 	{
@@ -2223,6 +2223,7 @@ NPC_ApplyRoff
 
 void NPC_ApplyRoff(void)
 {
+	G_NPCLoopSound(NPCS.NPC);
 	BG_PlayerStateToEntityState(&NPCS.NPC->client->ps, &NPCS.NPC->s, qfalse);
 	// that call marks the entity as a player's (MP only; SP's has no entity type to set). ClientThink_real puts the
 	// type back after it, this did not: an NPC that follows a ROFF went to the clients as a player with its entity

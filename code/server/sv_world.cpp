@@ -897,7 +897,7 @@ static void SV_ClipMoveToEntities(moveclip_t* clip)
 					clip->trace.G2CollisionMap,
 					touch->ghoul2,
 					world_angles,
-					touch->client->origin,
+					touch->svFlags & SVF_USE_CURRENT_ORIGIN ? touch->currentOrigin : touch->client->origin, // (a held body hangs elsewhere)
 					sv.time,
 					touch->s.number,
 					clip->start,

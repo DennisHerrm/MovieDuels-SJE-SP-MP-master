@@ -7026,6 +7026,13 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 	}
 	else
 	{
+		scriptFace_t* script = &cg_scriptFace[cent->currentState.number]; // (2026-12-22) what a script set, as SP
+		if (script->eyes)
+		{
+			ci->facial_blink = script->eyes == 1 ? 1 : script->eyes == 2 ? -1 : cg.time + flrand(3000.0, 5000.0);
+			script->eyes = 0;
+		}
+
 		if (!ci->facial_blink)
 		{
 			// set the timers
@@ -7123,6 +7130,11 @@ static qboolean CG_G2PlayerHeadAnims(const centity_t* cent)
 						ci->facial_frown = -(cg.time + 2000.0);
 					}
 				}
+			}
+
+			if (script->faceUntil > cg.time)
+			{
+				anim = script->face;
 			}
 		} //talking
 	} //dead
@@ -7332,6 +7344,8 @@ static float CG_TurnCurve(const int dir, const float frame)
 	return (curve[i] + (curve[j] - curve[i]) * (f - (float)i)) / curve[count - 1];
 }
 
+extern qboolean in_camera; // cg_camera.c
+
 // Called from BG_G2PlayerAngles (bg_pmove.c) in the cgame, once the legs' yaw is found. qtrue: the figure stands and
 // its legs are held - '*legsYaw' is where they stand
 qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, const float viewYaw, float* legsYaw, const int animIndex)
@@ -7375,7 +7389,8 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	}
 
 	const qboolean own = cg.snap && num == cg.snap->ps.clientNum ? qtrue : qfalse;
-	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !(es->eFlags & EF_DEAD)
+	// (not in a cutscene, as SP: an actor whom the script turns stood there twisted, his legs where they had been, 2026-12-22)
+	const qboolean stands = cg_turnInPlace.integer && (cg_turnInPlace.integer != 2 || own) && !in_camera && !(es->eFlags & EF_DEAD)
 		&& es->groundEntityNum != ENTITYNUM_NONE && fabsf(es->pos.trDelta[0]) < 1.0f && fabsf(es->pos.trDelta[1]) < 1.0f
 		&& !es->forceFrame && !es->heldByClient && es->weapon != WP_EMPLACED_GUN && CG_TurnClips(es, animIndex, st) ? qtrue : qfalse;
 	if (!stands)
@@ -7549,6 +7564,80 @@ qboolean CG_TurnInPlace(void* ghoul2, const entityState_t* es, const int time, c
 	return qtrue;
 }
 
+/*
+2026-12-22: the eyes of a figure that looks at someone or is looked at, from the head as it is drawn - after the bones
+are set, as SP's CG_Player fills renderInfo.eyePoint / eyeAngles.
+*/
+static void CG_KeepEyes(centity_t* cent)
+{
+	mdxaBone_t boltMatrix = { 0 };
+	vec3_t forward = { 0 };
+
+	if (!cent->ghoul2 || !BG_AnimSetIsHumanoidLike(cent->localAnimIndex)
+		|| !(cent->currentState.eType == ET_NPC && cent->currentState.hasLookTarget) && cent->eyeWantedTime < cg.time)
+	{
+		return;
+	}
+	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "*head_eyes");
+	if (bolt == -1
+		|| !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &boltMatrix, cent->turAngles, cent->lerpOrigin, cg.time,
+			cgs.game_models, cent->modelScale))
+	{
+		return;
+	}
+	BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, cent->eyePoint);
+	BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_X, forward); // (SP: NEGATIVE_Y - MP's bolts are turned by 90 degrees)
+	vectoangles(forward, cent->eyeAngles);
+	cent->eyeTime = cg.time;
+}
+
+/*
+2026-12-22: the angles an NPC turns his head by to his look target, as SP's CG_CheckLookTarget: from his eyes to the
+other's eyes, up and down too, against where his head points in the animation. The line from one body's origin to the
+other's against the body's yaw is right for two who stand upright only: one who lies, sits or bends over turned his
+head somewhere else. qfalse = nothing known of his eyes yet.
+*/
+static qboolean CG_EyeLookAngles(centity_t* cent, vec3_t look_angles)
+{
+	centity_t* look = &cg_entities[cent->currentState.lookTarget];
+	vec3_t look_org = { 0 };
+
+	if (cent->currentState.eType != ET_NPC || cent->currentState.eFlags2 & EF2_HELD_BY_MONSTER)
+	{
+		return qfalse;
+	}
+	if (look->currentState.eType == ET_NPC || look->currentState.eType == ET_PLAYER)
+	{
+		look->eyeWantedTime = cg.time + 1000;
+	}
+	if (!cent->eyeTime || cg.time - cent->eyeTime > 200 || cg.time < cent->eyeTime)
+	{
+		return qfalse;
+	}
+
+	if (look->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson)
+	{
+		VectorCopy(cg.refdef.vieworg, look_org);
+	}
+	else if (look->eyeTime && look->eyeTime <= cg.time && cg.time - look->eyeTime <= 200)
+	{
+		VectorCopy(look->eyePoint, look_org);
+	}
+	else
+	{
+		VectorCopy(look->lerpOrigin, look_org);
+		if (look->currentState.eType == ET_NPC || look->currentState.eType == ET_PLAYER)
+		{ // not drawn (yet)
+			look_org[2] += DEFAULT_VIEWHEIGHT;
+		}
+	}
+
+	VectorSubtract(look_org, cent->eyePoint, look_angles);
+	vectoangles(look_angles, look_angles);
+	AnglesSubtract(look_angles, cent->eyeAngles, look_angles);
+	return qtrue;
+}
+
 static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angles)
 {
 	clientInfo_t* ci = NULL;
@@ -7598,17 +7687,24 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 		vec3_t look_angles = { 0 };
 		const entityState_t* emplaced = NULL;
 
-		if (cent->currentState.hasLookTarget)
+		if (cent->currentState.hasLookTarget && CG_EyeLookAngles(cent, look_angles))
+		{
+			// (BG_G2PlayerAngles takes the body's angles off again)
+			VectorAdd(look_angles, cent->lerpAngles, look_angles);
+			ci->lookTime = cg.time + 1000;
+		}
+		else if (cent->currentState.hasLookTarget)
 		{
 			VectorSubtract(cg_entities[cent->currentState.lookTarget].lerpOrigin, cent->lerpOrigin, look_angles);
 			vectoangles(look_angles, look_angles);
 			ci->lookTime = cg.time + 1000;
+			look_angles[PITCH] = 0;
 		}
 		else
 		{
 			VectorCopy(cent->lerpAngles, look_angles);
+			look_angles[PITCH] = 0;
 		}
-		look_angles[PITCH] = 0;
 
 		if (cent->currentState.otherentityNum2)
 		{
@@ -9636,6 +9732,14 @@ static int CG_SaberSliceOrderOf(const centity_t* piece)
 	return piece->currentState.frame > 0 && piece->currentState.frame <= MAX_SABER_SLICES ? piece->currentState.frame - 1 : -1;
 }
 
+// when the piece was cut (2026-12-22: s.time; from an older server 0: when this client first sees it, as before). One who
+// joins later or comes by later sees a cut that has cooled - it glowed and smoked afresh for each of them
+static int CG_SaberSliceTimeOf(const centity_t* piece)
+{
+	const int cut_time = piece->currentState.time;
+	return cut_time > 0 && cut_time < cg.time ? cut_time : cg.time;
+}
+
 static qboolean CG_SaberSliceHasOrder(const centity_t* cent, const int order)
 {
 	for (int i = 0; i < cent->saberSliceCount && i < MAX_SABER_SLICES; i++)
@@ -9806,7 +9910,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 			// older server: not decided)
 			cent->saberSliceOwned[n][0] = cent->currentState.angles2[1];
 			cent->saberSliceOwned[n][1] = cent->currentState.angles2[2];
-			cent->saberSliceTime[n] = cg.time;
+			cent->saberSliceTime[n] = CG_SaberSliceTimeOf(cent);
 			cent->saberSliceInvert = 1 << n;
 		}
 		cent->saberSliceGhoul2 = cent->ghoul2;
@@ -9822,7 +9926,7 @@ qboolean CG_SaberSlicePiece(centity_t* cent)
 			body->saberSlicePlane[n][3] = cent->currentState.angles2[0];
 			body->saberSliceOwned[n][0] = cent->currentState.angles2[1];
 			body->saberSliceOwned[n][1] = cent->currentState.angles2[2];
-			body->saberSliceTime[n] = cg.time;
+			body->saberSliceTime[n] = CG_SaberSliceTimeOf(cent);
 			body->saberSliceGhoul2 = body->ghoul2;
 		}
 		cent->saberSliceSpawnTime = cg.time;
@@ -18699,6 +18803,12 @@ static void CG_G2AnimEntModelLoad(centity_t* cent)
 		trap->G2API_InitGhoul2Model(&cent->ghoul2, modelName, 0, skinID, 0, 0, 0);
 		cent->npcSkinModelIndex = cent->currentState.modelIndex;
 
+		// a new instance has no animation yet: set it again. After a map_restart the same NPC stands in the snapshots
+		// before and after it, so his animation state is kept (no CG_ResetEntity), and one who has the same animation as
+		// before (sitting, lying: set by his spawn script) stood in the bind pose until he got another one (2026-12-22)
+		cent->pe.legs.animationNumber = -1;
+		cent->pe.torso.animationNumber = -1;
+
 		if (cent->ghoul2)
 		{
 			char GLAName[MAX_QPATH] = { 0 };
@@ -24765,6 +24875,8 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	static vmCvar_t cg_offscreenPlayers;
 	static qboolean registered = qfalse;
 	vec3_t mid = { 0 };
+	float scale = 1.0f;
+	int i;
 
 	if (!registered)
 	{
@@ -24784,9 +24896,18 @@ static qboolean CG_PlayerOutsideView(const centity_t* cent, const float model_ra
 	{
 		return qfalse;
 	}
+	// (2026-12-22: a giant, like the emperor's hologram at 12 times his size, is far bigger than that and stands with
+	// his feet out of the picture - scaled like the renderer's own test, R_GCullModel)
+	for (i = 0; i < 3; i++)
+	{
+		if (cent->modelScale[i] > scale)
+		{
+			scale = cent->modelScale[i];
+		}
+	}
 	VectorCopy(cent->lerpOrigin, mid);
-	mid[2] += 12;
-	return CG_CullPointAndRadius(mid, model_radius > 160.0f ? model_radius : 160.0f);
+	mid[2] += 12 * scale;
+	return CG_CullPointAndRadius(mid, (model_radius > 160.0f ? model_radius : 160.0f) * scale);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -26058,7 +26179,7 @@ static void CG_LedgeClimbOffset(const centity_t* cent, vec3_t origin)
 	}
 	BG_LedgeClimbDrawOffset(legs_anim, Com_Clamp(0.0f, 1.0f, (frame - anim->firstFrame) / (anim->numFrames - 1)),
 		cent->currentState.iModelScale > 0 && cent->currentState.iModelScale != 100
-		? Com_Clamp(0.1f, 4.0f, cent->currentState.iModelScale / 100.0f) : 1.0f, &up, &fwd);
+		? Com_Clamp(0.1f, 4.0f, BG_ModelScale(cent->currentState.iModelScale)) : 1.0f, &up, &fwd);
 	VectorSet(yaw_angles, 0, cent->lerpAngles[YAW], 0);
 	AngleVectors(yaw_angles, dir, NULL, NULL);
 	VectorMA(origin, fwd, dir, origin);
@@ -26139,7 +26260,7 @@ void CG_Player(centity_t* cent)
 	if (cent->currentState.iModelScale)
 	{
 		//if the server says we have a custom scale then set it now.
-		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = cent->currentState.iModelScale / 100.0f;
+		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = BG_ModelScale(cent->currentState.iModelScale);
 		if (cent->currentState.NPC_class != CLASS_VEHICLE)
 		{
 			if (cent->modelScale[2] && cent->modelScale[2] != 1.0f)
@@ -27166,6 +27287,10 @@ void CG_Player(centity_t* cent)
 		renderfx |= RF_SHADOW_PLANE;
 	}
 	renderfx |= RF_LIGHTING_ORIGIN; // use the same origin for all
+	if (cent->currentState.eFlags & EF_MORELIGHT)
+	{
+		renderfx |= RF_MINLIGHT; // 2026-12-22 (as single player): a script lights the actors of its scene, bigger than the normal min light
+	}
 
 	// if we've been hit, display proper fullscreen fx
 	//CG_PlayerHitFX(cent);
@@ -27247,6 +27372,9 @@ void CG_Player(centity_t* cent)
 			VectorCopy(legs.origin, cent->lerpOrigin);
 		}
 	}
+	VectorCopy(legs.origin, cent->drawnOrigin);
+	VectorCopy(root_angles, cent->drawnAngles);
+	cent->drawnTime = cg.time;
 
 	// the bars over the heads, as SP (CG_DrawHealthBars / CG_DrawBlockPointBars, cg_draw.c): the values are the
 	// server's, in the entity state (BG_PlayerStateToEntityState)
@@ -27278,6 +27406,7 @@ void CG_Player(centity_t* cent)
 		cgs.game_models, cent->modelScale);
 	got_l_hand_matrix = qtrue;
 
+	CG_KeepEyes(cent); // (for the head look)
 	CG_MapBreathPuffs(cent, ci); // (an SP map's cold breath / bubbles, as SP)
 	CG_SaberHolstersSP(cent, ci, legs.origin); // SP's saber holsters, on the body as it is drawn (2026-12-15)
 

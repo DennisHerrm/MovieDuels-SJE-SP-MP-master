@@ -564,8 +564,23 @@ typedef struct centity_s {
 	float			bodyShadowPlane;
 	int				bodyShadowRenderfx;
 
+	// 2026-12-22: where a player / NPC model was drawn last (the ragdoll's place, the held body's swing in it) and the
+	// cg.time of it: what sticks in the body goes by it (cg_ents.c CG_SaberBodyStickPlace)
+	vec3_t			drawnOrigin;
+	vec3_t			drawnAngles;
+	int				drawnTime;
+
+	// 2026-12-22: his eyes and where they look, from the head as it was drawn last (SP's renderInfo.eyePoint and
+	// eyeAngles): kept for one who has a look target and for one who is looked at (CG_KeepEyes)
+	vec3_t			eyePoint;
+	vec3_t			eyeAngles;
+	int				eyeTime;		// cg.time they were taken, 0 = never
+	int				eyeWantedTime;	// someone looks at him until then
+
 	// a thrown saber stuck in a body (CG_SaberBodyStickPlace): the hilt and the blade direction in the body's chest
 	// bone axes, taken on the first frame it is seen stuck
+	int				saberBodyStickIn;	// the body, and the throw (angles2), the two below were made for
+	vec3_t			saberBodyStickThrow;
 	qboolean		saberBodyStickSet;
 	vec3_t			saberBodyStickOfs;
 	vec3_t			saberBodyStickDir;
@@ -2641,6 +2656,16 @@ void* CG_G2WeaponInstance(const centity_t* cent, int weapon);
 void CG_CheckPlayerG2Weapons(const playerState_t* ps, centity_t* cent);
 
 void CG_SetSiegeTimerCvar(int msec);
+
+typedef struct scriptFace_s
+{
+	int eyes; // to do: 1 shut until told otherwise, 2 open, 3 blink as usual again
+	int face; // the face to show ...
+	int faceUntil; // ... until then
+} scriptFace_t;
+extern scriptFace_t cg_scriptFace[MAX_GENTITIES]; // cg_servercmds.c: the faces a script gave the figures (2026-12-22)
+void CG_Subtitle_f(void); // cg_draw.c: the text of a script's voice line (2026-12-22)
+void CG_SubtitleStop(void);
 
 void	CG_ClearLightStyles(void);
 void	CG_RunLightStyles(void);

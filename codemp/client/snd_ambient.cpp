@@ -1026,7 +1026,9 @@ void AS_Free(void)
 	}
 }
 
-static void AS_FreePartial(void)
+// 2026-12-23: called when a map begins to register its sounds. Nobody called it, so the sets of earlier maps stayed, with
+// sound numbers that can belong to another sound by now (S_OldestUnusedSfx). The cgame reads the sets of this map anew.
+void AS_FreePartial(void)
 {
 	if (aSets)
 	{

@@ -322,7 +322,7 @@ extern qboolean IsHoldingReloadableGun(const gentity_t* ent);
 #define ATST_SIDE_ALT_ROCKET_SPLASH_SCALE	0.5f	// scales splash for NPC's
 
 // Missions (DH 2026-12-10): an NPC's shot deals SP's NPC damage for the difficulty (code/game/weapons.h, wp_*.cpp) -
-// g_npcspskill is SP's g_spskill there, 2 (hard) in both games by default - not a player's. SP's numbers:
+// g_npcspskill is SP's g_spskill there (medium in both games unless changed, 2026-12-22) - not a player's. SP's numbers:
 #define	REBELBLASTER_NPC_DAMAGE_EASY	8
 #define	REBELBLASTER_NPC_DAMAGE_NORMAL	12
 #define	REBELBLASTER_NPC_DAMAGE_HARD	16
@@ -586,9 +586,9 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -613,9 +613,9 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
@@ -759,9 +759,9 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -786,9 +786,9 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
@@ -871,9 +871,9 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 		damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 			BRYAR_PISTOL_ALT_DPDAMAGE);
-		if (WP_MissionPlayerShot(ent))
+		if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 		{
-			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+			damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 		}
 
 		missile->s.generic1 = count; // The missile will then render according to the charge level.
@@ -898,9 +898,9 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 
 			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
 				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent))
+			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
 			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge)
+				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
 			}
 
 			missile2->s.generic1 = count;
@@ -4000,9 +4000,12 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 	{
 		vel *= 0.5f;
 
-		//Shove us backwards for half a second
-		VectorMA(ent->client->ps.velocity, -200, forward, ent->client->ps.velocity);
-		ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		if (!ent->NPC) // (SP doesn't shove him, and NPCs fire this one again since 2026-12-22: they would go over the edge)
+		{
+			//Shove us backwards for half a second
+			VectorMA(ent->client->ps.velocity, -200, forward, ent->client->ps.velocity);
+			ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
 
 		if (ent->client->ps.BlasterAttackChainCount > BLASTERMISHAPLEVEL_HALF)
 		{
@@ -4012,7 +4015,23 @@ static void WP_FireRocket(gentity_t* ent, const qboolean alt_fire)
 
 	gentity_t* missile = CreateMissile(muzzle, forward, vel, 30000, ent, alt_fire);
 
-	if (ent->client && ent->client->ps.rocketLockIndex != ENTITYNUM_NONE)
+	if (alt_fire && ent->NPC && ent->client)
+	{
+		// (2026-12-22) as SP (wp_rocket_launcher.cpp): an NPC's homing rocket flies at his enemy, he needs no lock for it
+		if (ent->enemy && ent->enemy->inuse && ent->enemy->client && ent->enemy->health > 0 && !OnSameTeam(ent, ent->enemy))
+		{
+			missile->enemy = ent->enemy;
+			missile->angle = 0.5f;
+			missile->random = 1.0f;
+			VectorCopy(forward, missile->movedir);
+			missile->think = rocketThink;
+			missile->nextthink = level.time + ROCKET_ALT_THINK_TIME;
+		}
+		ent->client->ps.rocketLockIndex = ENTITYNUM_NONE;
+		ent->client->ps.rocketLockTime = 0;
+		ent->client->ps.rocketTargetTime = 0;
+	}
+	else if (ent->client && ent->client->ps.rocketLockIndex != ENTITYNUM_NONE)
 	{
 		const float lock_time_interval = (level.gametype == GT_SIEGE ? 2400.0f : 1200.0f) / 16.0f;
 		float r_time = ent->client->ps.rocketLockTime;
@@ -4152,8 +4171,8 @@ static void thermalDetonatorExplode(gentity_t* ent)
 
 		g_clothBlastByCgame = G_ClothBlastByCgame(ent);	// not a map explosion: its EV_MISSILE_MISS blows the cloth
 		g_radiusNoDodge = ent->count == 2 ? ent->parent : NULL; // cooked off in his hand (WP_FireThermalDetonator): no dodging that
-		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius, ent, ent,
-			ent->splashMethodOfDeath);
+		const qboolean splashHit = g_radius_damage(ent->r.currentOrigin, ent->parent, ent->splashDamage, ent->splashRadius,
+			ent->enemy ? ent->enemy : ent, ent, ent->splashMethodOfDeath); // (enemy: whom it hit, NPCThermalTouch)
 		g_radiusNoDodge = NULL;
 		g_clothBlastByCgame = qfalse;
 		if (splashHit)
@@ -4327,6 +4346,25 @@ void WP_ThermalCookWarn(gentity_t* ent)
 	}
 }
 
+qboolean WP_LobFire(const gentity_t* self, vec3_t start, vec3_t target, vec3_t mins, vec3_t maxs, const int clipmask,
+	vec3_t velocity, const qboolean trace_path, const int ignore_ent_num, const int enemy_num,
+	float min_speed, float max_speed, float ideal_speed, const qboolean must_hit);
+
+// (2026-12-22) missions: an NPC's detonator that hits somebody goes off, as SP's (its G_MissileImpact): the hit for him, the
+// splash for the others
+static void NPCThermalTouch(gentity_t* ent, gentity_t* other, trace_t* trace)
+{
+	if (!other || !other->takedamage || other == ent->parent)
+	{
+		return;
+	}
+	ent->touch = touch_NULL;
+	G_Damage(other, ent, ent->parent, ent->s.pos.trDelta, ent->r.currentOrigin, ent->damage, 0, ent->methodOfDeath);
+	ent->enemy = other;
+	ent->count = 1; // (no warning)
+	ent->genericValue5 = 0;
+}
+
 //---------------------------------------------------------
 static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fire)
 //---------------------------------------------------------
@@ -4400,6 +4438,28 @@ static gentity_t* WP_FireThermalDetonator(gentity_t* ent, const qboolean alt_fir
 	if (ent->health >= 0)
 	{
 		bolt->s.pos.trDelta[2] += 120;
+	}
+
+	if (WP_MissionNPCShot(ent) && ent->NPC && ent->client)
+	{
+		// (2026-12-22) missions: an NPC throws it as SP's does (wp_thermal.cpp), to where his enemy stands, less exact the
+		// worse he aims, with SP's fuse. It flew straight on at full speed, far past the player. (SP's falls a little short
+		// and rolls into him; here it stays where it lands)
+		bolt->genericValue5 = level.time + SPW_TD_TIME;
+		bolt->touch = NPCThermalTouch;
+		if (ent->enemy && ent->health > 0)
+		{
+			vec3_t target;
+			const float aimError = (6 - ent->NPC->currentAim) * 2;
+
+			VectorCopy(ent->enemy->r.currentOrigin, target);
+			for (int i = 0; i < 3; i++)
+			{
+				target[i] += flrand(-5.0f, 5.0f) + flrand(-1.0f, 1.0f) * aimError;
+			}
+			WP_LobFire(ent, start, target, bolt->r.mins, bolt->r.maxs, bolt->clipmask, bolt->s.pos.trDelta, qtrue,
+				ent->s.number, ent->enemy->s.number, 0, 0, 0, qfalse);
+		}
 	}
 
 	if (WP_ThermalCookTime(ent) > 0)
@@ -6973,6 +7033,84 @@ static void G_AimFromMuzzle(const gentity_t* ent, const vec3_t muzzlePoint)
 	}
 }
 
+// (2026-12-22) as SP (g_weapon.cpp WP_NPCAimAtEnemy): an NPC's gun shoots from its muzzle at his enemy's chest, off by an
+// angle that depends on how well he aims now (currentAim: bad when he has just seen an enemy, better the longer he keeps
+// him in sight, up to his "aim" stat) and on the difficulty. Until now each shot went exactly where his eyes looked and
+// currentAim was not used at all, so he hit with the first shot as well as later. The weapon's own spread comes on top.
+#define NPC_AIM_ERROR_BASE		0.4f	// degrees, with the best aim
+#define NPC_AIM_ERROR_PER_POINT	0.3f	// degrees more for every point of aim below 6
+#define NPC_AIM_ERROR_MAX		5.0f	// degrees
+#define NPC_AIM_CORRECT_YAW		20.0f	// only when he already faces the enemy this closely
+#define NPC_AIM_CORRECT_PITCH	45.0f
+
+static qboolean G_NPCFacesLine(const vec3_t from, const vec3_t target, const vec3_t view_angles, vec3_t line_angles)
+{
+	vec3_t line = { 0 };
+
+	VectorSubtract(target, from, line);
+	vectoangles(line, line_angles);
+	return fabs(AngleDelta(line_angles[YAW], view_angles[YAW])) <= NPC_AIM_CORRECT_YAW
+		&& fabs(AngleDelta(line_angles[PITCH], view_angles[PITCH])) <= NPC_AIM_CORRECT_PITCH ? qtrue : qfalse;
+}
+
+// Call after the muzzle point is known: turns forward (and vright, up)
+static void G_NPCAimAtEnemy(const gentity_t* ent, const vec3_t muzzlePoint)
+{
+	vec3_t target = { 0 }, eye = { 0 }, aim_angles = { 0 }, eye_angles = { 0 };
+
+	if (!ent->NPC || !ent->enemy || !ent->enemy->inuse || ent->s.number < MAX_CLIENTS || G_ControlledByPlayer(ent)
+		|| !BG_PlayerAimsGun(ent->s.weapon) || ent->s.weapon == WP_DISRUPTOR || ent->s.weapon == WP_ROCKET_LAUNCHER
+		|| ent->s.weapon == WP_CONCUSSION) // (snipers and these two have their own aiming)
+	{
+		return;
+	}
+	const gentity_t* enemy = ent->enemy;
+	if (enemy->client)
+	{
+		// chest height: about two thirds up the body
+		VectorCopy(enemy->r.currentOrigin, target);
+		target[2] += enemy->r.mins[2] + (enemy->r.maxs[2] - enemy->r.mins[2]) * 0.65f;
+	}
+	else
+	{
+		VectorAdd(enemy->r.absmin, enemy->r.absmax, target);
+		VectorScale(target, 0.5f, target);
+	}
+	if (Distance(target, muzzlePoint) < 1.0f)
+	{
+		return;
+	}
+	VectorCopy(ent->client->ps.origin, eye);
+	eye[2] += ent->client->ps.viewheight;
+	// (he does not hit what he is not looking at: judged from his eyes or from the gun)
+	const qboolean faces = G_NPCFacesLine(muzzlePoint, target, ent->client->ps.viewangles, aim_angles);
+	if (!faces && !G_NPCFacesLine(eye, target, ent->client->ps.viewangles, eye_angles))
+	{
+		return;
+	}
+
+	float error = NPC_AIM_ERROR_BASE + (float)(6 - ent->NPC->currentAim) * NPC_AIM_ERROR_PER_POINT;
+	if (g_npcspskill.integer <= 0)
+	{
+		error *= 1.5f;
+	}
+	else if (g_npcspskill.integer >= 2)
+	{
+		error *= 0.75f;
+	}
+	if (error < NPC_AIM_ERROR_BASE * 0.75f)
+	{
+		error = NPC_AIM_ERROR_BASE * 0.75f;
+	}
+	else if (error > NPC_AIM_ERROR_MAX)
+	{
+		error = NPC_AIM_ERROR_MAX;
+	}
+	aim_angles[PITCH] += Q_flrand(-1.0f, 1.0f) * error;
+	aim_angles[YAW] += Q_flrand(-1.0f, 1.0f) * error;
+	AngleVectors(aim_angles, forward, vright, up);
+}
+
 extern qboolean G_MissileImpact(gentity_t* ent, trace_t* trace);
 
 static void WP_TouchVehMissile(gentity_t* ent, const gentity_t* other, const trace_t* trace)
@@ -7902,6 +8040,10 @@ static void G_AddBlasterAttackChainCount(const gentity_t* ent, int amount)
 	{
 		return;
 	}
+	if (ent->NPC && !G_ViewEntityController(ent))
+	{
+		return; // (2026-12-22) as SP: an NPC's gun doesn't overheat (two or three misfires, and pain, every 28 shots)
+	}
 
 	if (!WalkCheck(ent))
 	{
@@ -8127,6 +8269,11 @@ static qboolean G_AIUsesClips(const gentity_t* ent)
 	default:
 		break;
 	}
+	if (ent->NPC && (ent->client->ps.weapon == WP_BOBA || ent->client->ps.weapon == WP_JANGO
+		|| ent->client->ps.weapon == WP_CLONEPISTOL && !(ent->client->ps.eFlags & EF3_DUAL_WEAPONS)))
+	{
+		return qfalse; // (2026-12-22) as SP: NPCs have no clip for these (Boba reloaded after every 5 shots); bots keep theirs
+	}
 	return G_AIWeaponClipShots(ent->client->ps.weapon) > 0 ? qtrue : qfalse;
 }
 
@@ -8174,12 +8321,20 @@ static void G_AIStartReload(gentity_t* ent)
 		return; // bots: the bot AI keeps strafing as it does
 	}
 	ent->NPC->shotTime = level.time + reload_time;
+	if (ent->NPC->shotTime < ent->attackDebounceTime)
+	{
+		// (2026-12-22) as SP, where the gun stays in WEAPON_RELOADING until he may attack again (PM_Weapon): a slow gun's
+		// pause isn't cut short by the reload
+		ent->NPC->shotTime = ent->attackDebounceTime;
+	}
 
 	// get down while reloading (the gunner AI crouches while this runs and it isn't moving)
 	TIMER_Set(ent, "duck", reload_time);
 
 	// cover close by (maps with combat points): run there while reloading
-	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1)
+	// (2026-12-22) not who a script told not to chase (SET_CHASE_ENEMIES false: a guard who is to stay at his post): like all
+	// combat points it is not for him, and he never came back from there. He gets down where he is.
+	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1 && ent->NPC->scriptFlags & SCF_CHASE_ENEMIES)
 	{
 		vec3_t here = { 0 };
 		int cp = 0;
@@ -8574,6 +8729,7 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 	{
 		G_AimAtCrosshair(ent, muzzle); // from the old muzzle point too, as SP (2026-12-21)
 	}
+	G_NPCAimAtEnemy(ent, muzzle);
 
 	if (!doesnot_drain_mishap(ent) && ent->client->ps.BlasterAttackChainCount <= BLASTERMISHAPLEVEL_FULL)
 	{

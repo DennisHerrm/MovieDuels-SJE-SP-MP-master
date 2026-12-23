@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_things.h"
 
 /*
 ===============================================================================
@@ -306,6 +307,15 @@ static qboolean G_TryPushingEntity(gentity_t* check, gentity_t* pusher, vec3_t m
 
 void g_explode_missile(gentity_t* ent);
 
+// Does he lie on this mover as a ragdoll of the physics (2026-12-22)? The physics has the lift too and takes him along. His
+// box takes in all his parts and a little more: it reaches into the lift he lies on, so he was always in its way - the
+// body vanished as the lift started.
+static qboolean G_RagRidesMover(const gentity_t* check, const gentity_t* pusher, const vec3_t move)
+{
+	vec3_t hips, chest, front;
+	return G_JoltRagLies(check, hips, chest, front) && hips[2] > pusher->r.absmax[2] - move[2] - 6.0f ? qtrue : qfalse;
+}
+
 /*
 ============
 G_MoverPush
@@ -505,6 +515,11 @@ static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentit
 		if (check->s.eType != ET_PLAYER &&
 			check->s.eType != ET_NPC &&
 			!check->physicsObject)
+		{
+			continue;
+		}
+
+		if (G_RagRidesMover(check, pusher, move))
 		{
 			continue;
 		}
@@ -2721,14 +2736,7 @@ void SP_func_static(gentity_t* ent)
 	}
 
 	G_SpawnInt("model2scale", "0", &ent->s.iModelScale);
-	if (ent->s.iModelScale < 0)
-	{
-		ent->s.iModelScale = 0;
-	}
-	else if (ent->s.iModelScale > 1023)
-	{
-		ent->s.iModelScale = 1023;
-	}
+	ent->s.iModelScale = BG_ModelScaleToNet(ent->s.iModelScale);
 
 	G_SpawnInt("hyperspace", "0", &test);
 	if (test)
@@ -2897,14 +2905,7 @@ void SP_func_rotating(gentity_t* ent)
 	}
 
 	G_SpawnInt("model2scale", "0", &ent->s.iModelScale);
-	if (ent->s.iModelScale < 0)
-	{
-		ent->s.iModelScale = 0;
-	}
-	else if (ent->s.iModelScale > 1023)
-	{
-		ent->s.iModelScale = 1023;
-	}
+	ent->s.iModelScale = BG_ModelScaleToNet(ent->s.iModelScale);
 
 	if (G_SpawnVector("spinangles", "0 0 0", spinangles))
 	{
@@ -4119,11 +4120,15 @@ static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	G_ActivateBehavior(ent, BSET_USE);
 
 	// Not there so make it there
-	if (!(ent->r.contents & CONTENTS_SOLID))
+	// (count is the on/off switch, as SP, 2026-12-22: the test was for CONTENTS_SOLID, which a wall of clip brushes only
+	// does not have, so the use that takes such a wall away left it standing: t3_stamp, taspir2, t3_bounty, md_rt ...)
+	if (!ent->count) // off
 	{
 		ent->r.svFlags &= ~SVF_NOCLIENT;
 		ent->s.eFlags &= ~EF_NODRAW;
-		ent->r.contents = CONTENTS_SOLID;
+		ent->count = 1;
+		//NOTE: reset the brush model because we need to get *all* the contents back
+		trap->SetBrushModel((sharedEntity_t*)ent, ent->model);
 		if (!(ent->spawnflags & 1))
 		{
 			//START_OFF doesn't effect area portals
@@ -4133,14 +4138,16 @@ static void use_wall(gentity_t* ent, gentity_t* other, gentity_t* activator)
 	// Make it go away
 	else
 	{
-		ent->r.contents = 0;
-		ent->r.svFlags |= SVF_NOCLIENT;
-		ent->s.eFlags |= EF_NODRAW;
+		//NOTE: MUST do this BEFORE clearing contents, or you may not open the area portal!!!
 		if (!(ent->spawnflags & 1))
 		{
 			//START_OFF doesn't effect area portals
 			trap->AdjustAreaPortalState((sharedEntity_t*)ent, qtrue);
 		}
+		ent->r.contents = 0;
+		ent->r.svFlags |= SVF_NOCLIENT;
+		ent->s.eFlags |= EF_NODRAW;
+		ent->count = 0; // off
 	}
 }
 
@@ -4168,12 +4175,17 @@ void SP_func_wall(gentity_t* ent)
 	VectorCopy(ent->s.origin, ent->s.pos.trBase);
 	VectorCopy(ent->s.origin, ent->r.currentOrigin);
 
+	// count is used as an on/off switch (start it on)
+	ent->count = 1;
+
 	// it must be START_OFF
 	if (ent->spawnflags & FUNC_WALL_OFF)
 	{
 		ent->r.contents = 0;
 		ent->r.svFlags |= SVF_NOCLIENT;
 		ent->s.eFlags |= EF_NODRAW;
+		// turn it off
+		ent->count = 0;
 	}
 
 	ent->use = use_wall;

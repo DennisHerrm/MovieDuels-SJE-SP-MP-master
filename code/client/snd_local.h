@@ -55,6 +55,7 @@ void S_AL_MuteAllSounds(qboolean bMute);
 //from SND_AMBIENT
 extern void AS_Init();
 extern void AS_Free();
+extern void AS_FreePartial();
 
 constexpr auto PAINTBUFFER_SIZE = 1024;
 

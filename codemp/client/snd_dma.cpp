@@ -797,6 +797,40 @@ static long S_HashSFXName(const char* name)
 	return hash;
 }
 
+// 2026-12-23: MAX_SFX names are in use and none of them is a sound that could not be found: the one that nobody asked for
+// the longest makes room, if it is from before this map (every map registers its sounds anew, menus and effects too) and
+// no channel plays it. A client that had gone through some 70 maps in one session ended with "out of sfx_t" here.
+// Returns its number, or MAX_SFX when there is none.
+static int s_registrationTime = 0;	// when this map began to register its sounds
+
+static int S_OldestUnusedSfx()
+{
+	int oldest = s_registrationTime;
+	int found = MAX_SFX;
+
+	for (int i = 1; i < s_numSfx; i++) // start @ 1 to keep the default sound
+	{
+		const sfx_t* sfx = &s_knownSfx[i];
+
+		if (sfx->iLastTimeUsed >= oldest)
+		{
+			continue;
+		}
+
+		bool playing = false;
+		for (const channel_t& ch : s_channels)
+		{
+			playing = playing || ch.thesfx == sfx;
+		}
+		if (!playing)
+		{
+			oldest = sfx->iLastTimeUsed;
+			found = i;
+		}
+	}
+	return found;
+}
+
 /*
 ==================
 S_FindName
@@ -860,6 +894,15 @@ sfx_t* S_FindName(const char* name)
 
 		if (i == s_numSfx)
 		{
+			i = S_OldestUnusedSfx();
+			if (i < s_numSfx)
+			{
+				SND_FreeSFXMem(&s_knownSfx[i]);
+			}
+		}
+
+		if (i == s_numSfx)
+		{
 			// genuinely out of handles...
 
 			// if we ever reach this, let me know and I'll either boost the array or put in a map-used-on
@@ -869,6 +912,19 @@ sfx_t* S_FindName(const char* name)
 			//
 
 			Com_Error(ERR_FATAL, "S_FindName: out of sfx_t");
+		}
+
+		// The slot used again is still in the hash chain of its OLD name: out of it first, or the chain runs in a circle
+		// and the next look for a new sound never ends (a hang while a map loads, once a game has seen MAX_SFX sound names;
+		// as SP, 2026-12-23)
+		sfx_t* recycled = &s_knownSfx[i];
+		for (sfx_t** link = &sfxHash[S_HashSFXName(recycled->sSoundName)]; *link; link = &(*link)->next)
+		{
+			if (*link == recycled)
+			{
+				*link = recycled->next;
+				break;
+			}
 		}
 	}
 	else
@@ -928,6 +984,8 @@ S_BeginRegistration
 void S_BeginRegistration(void)
 {
 	s_soundMuted = qfalse; // we can play again
+	s_registrationTime = Com_Milliseconds();
+	AS_FreePartial();
 
 #ifdef USE_OPENAL
 	// Find name of level so we can load in the appropriate EAL file
@@ -2745,7 +2803,9 @@ void S_Respatialize(const int entityNum, const vec3_t head, matrix3_t axis, cons
 			}
 
 			// anything coming from the view entity will always be full volume
-			if (ch->entnum == listener_number)
+			// (2026-12-22) and a global voice, as in SP: it was weighted by the speaker's direction, so a line of a scene had
+			// half the volume with the speaker in front of the camera, and was in one ear only with him at the side
+			if (ch->entnum == listener_number || ch->entchannel == CHAN_VOICE_GLOBAL || ch->entchannel == CHAN_ANNOUNCER)
 			{
 				ch->leftvol = ch->master_vol;
 				ch->rightvol = ch->master_vol;

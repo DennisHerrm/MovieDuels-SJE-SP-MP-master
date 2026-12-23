@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #ifdef _GAME
 #include "g_local.h"
+#define SFB_STARTINSOLID 128 // an NPC's spawnflag (as b_local.h)
 #elif _CGAME
 #include "cgame/cg_local.h"
 #elif UI_BUILD
@@ -1017,6 +1018,15 @@ void PM_StepSlideMove(qboolean gravity)
 		}
 		return; // can't step up
 	}
+#ifdef _GAME
+	if (trace.startsolid && pm->ps->clientNum >= MAX_CLIENTS && pm_entSelf->s.eType == ET_NPC
+		&& g_entities[pm->ps->clientNum].spawnflags & SFB_STARTINSOLID)
+	{
+		// (2026-12-22) as SP: one the map puts into a solid on purpose stays in it. The step up lifted him out of it:
+		// md_toaj_jedi's Luke sat 16 units too high on his crate in the opening, his head out of the picture
+		return;
+	}
+#endif //_GAME
 
 	const float step_size = trace.endpos[2] - start_o[2];
 	// try slidemove from this position

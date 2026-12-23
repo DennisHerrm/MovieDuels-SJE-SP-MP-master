@@ -1409,7 +1409,15 @@ static void CG_General(centity_t* cent)
 
 			trap->G2API_SetRootSurface(cent->ghoul2, 0, limb_name);
 
-			trap->G2API_SetNewOrigin(cent->ghoul2, trap->G2API_AddBolt(cent->ghoul2, 0, rotate_bone));
+			{
+				// (2026-12-22) a skeleton without that bone (a howler): the engine drops the game for a bolt of -1
+				const int pivot = trap->G2API_AddBolt(cent->ghoul2, 0, rotate_bone);
+
+				if (pivot >= 0)
+				{
+					trap->G2API_SetNewOrigin(cent->ghoul2, pivot);
+				}
+			}
 
 			trap->G2API_SetSurfaceOnOff(cent->ghoul2, limb_cap_name, 0);
 
@@ -1688,7 +1696,7 @@ static void CG_General(centity_t* cent)
 	if (cent->currentState.iModelScale)
 	{
 		//if the server says we have a custom scale then set it now.
-		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = cent->currentState.iModelScale / 100.0f;
+		cent->modelScale[0] = cent->modelScale[1] = cent->modelScale[2] = BG_ModelScale(cent->currentState.iModelScale);
 		VectorCopy(cent->modelScale, ent.modelScale);
 		ScaleModelAxis(&ent);
 	}
@@ -2370,6 +2378,59 @@ static qboolean CG_GreyItem(const int type, const int tag, const int pl_side)
 	return qfalse;
 }
 
+// (2026-12-22) the first player's hilt for a saber the map laid down (CG_Item). An instance of its own: his ghoul2Weapons are
+// bolted to a hand and are not drawn on their own. It is freed with the item's other models (CG_DestroyAllGhoul2)
+static void* CG_LaidSaberHilt(itemInfo_t* info)
+{
+	static char model[MAX_QPATH];
+	const clientInfo_t* ci = &cgs.clientinfo[0];
+
+	if (!ci->infoValid || !ci->saber[0].model[0])
+	{
+		return info->g2Models[0];
+	}
+	if (info->g2Models[1] && Q_stricmp(model, ci->saber[0].model) != 0)
+	{
+		trap->G2API_CleanGhoul2Models(&info->g2Models[1]); // (he took another)
+		info->g2Models[1] = NULL;
+	}
+	if (!info->g2Models[1])
+	{
+		Q_strncpyz(model, ci->saber[0].model, sizeof model);
+		if (trap->G2API_InitGhoul2Model(&info->g2Models[1], model, 0, ci->saber[0].skin, 0, 0, 0) < 0)
+		{
+			info->g2Models[1] = NULL;
+		}
+		else if (ci->saber[0].skin)
+		{
+			trap->G2API_SetSkin(info->g2Models[1], 0, ci->saber[0].skin, ci->saber[0].skin);
+		}
+	}
+	return info->g2Models[1] ? info->g2Models[1] : info->g2Models[0];
+}
+
+// a soft glow around a small thing on the ground or in the air, slowly pulsing, and its light on what is near it
+// (2026-12-22: red on a thrown thermal detonator, green on a shadowtrooper's force crystal)
+#define FORCE_CRYSTAL_MIDDLE	3.0f	// its middle over its origin, which is at its foot
+#define GLOW_PULSE_SPEED	0.006f	// of cg.time: about one pulse a second
+
+static void CG_AddPulsingGlow(const vec3_t origin, const float radius, const float light, const qhandle_t shader,
+	const float r, const float g, const float b)
+{
+	refEntity_t glow = { 0 };
+	const float pulse = 0.8f + 0.2f * sin(cg.time * GLOW_PULSE_SPEED);
+	const byte bright = (byte)(255.0f * pulse);
+
+	VectorCopy(origin, glow.origin);
+	glow.reType = RT_SPRITE;
+	glow.radius = radius * pulse;
+	glow.customShader = shader;
+	glow.shaderRGBA[0] = glow.shaderRGBA[1] = glow.shaderRGBA[2] = bright;
+	glow.shaderRGBA[3] = 255;
+	trap->R_AddRefEntityToScene(&glow);
+	trap->R_AddLightToScene(origin, light * pulse, r, g, b);
+}
+
 /*
 ==================
 CG_Item
@@ -2404,6 +2465,28 @@ static void CG_Item(centity_t* cent)
 	}
 
 	item = &bg_itemlist[es->modelIndex];
+
+	if (item->giType == IT_WEAPON && es->generic1 == 1 && !es->powerups && cgs.gametype == GT_SINGLE_PLAYER)
+	{
+		// (2026-12-22) an SP map's item without a glow (ITMSF_NOGLOW) is scenery: it lies as the map laid it, in its own
+		// size, a saber with the hilt of the first player's (sabertype "player"), as in SP. In MP's show - light cone,
+		// turning, half as big again - the hilt on the seat next to Jaden stood in the picture through all of yavin1's opening
+		if (es->eFlags & EF_NODRAW)
+		{
+			return;
+		}
+		memset(&ent, 0, sizeof ent);
+		VectorCopy(es->angles, cent->lerpAngles);
+		AnglesToAxis(cent->lerpAngles, ent.axis);
+		VectorCopy(cent->lerpAngles, ent.angles);
+		VectorCopy(cent->lerpOrigin, ent.origin);
+		VectorCopy(cent->lerpOrigin, ent.oldorigin);
+		ent.hModel = cg_items[es->modelIndex].models[0];
+		ent.ghoul2 = item->giTag == WP_SABER ? CG_LaidSaberHilt(&cg_items[es->modelIndex]) : cg_items[es->modelIndex].g2Models[0];
+		ent.radius = cg_items[es->modelIndex].radius[0];
+		trap->R_AddRefEntityToScene(&ent);
+		return;
+	}
 
 	if ((item->giType == IT_WEAPON || item->giType == IT_POWERUP) &&
 		!(cent->currentState.eFlags & EF_DROPPEDWEAPON) &&
@@ -2772,6 +2855,16 @@ static void CG_Item(centity_t* cent)
 		trap->R_AddRefEntityToScene(&ent);
 	}
 
+	if (item->giType == IT_AMMO && item->giTag == AMMO_FORCE && !(es->eFlags & EF_ITEMPLACEHOLDER))
+	{
+		// the force crystal
+		vec3_t middle = { 0 };
+
+		VectorCopy(ent.origin, middle);
+		middle[2] += FORCE_CRYSTAL_MIDDLE;
+		CG_AddPulsingGlow(middle, 12.0f, 90.0f, cgs.media.greenSaberGlowShader, 0.2f, 1.0f, 0.2f);
+	}
+
 	if (item->giType == IT_WEAPON && wi->barrelModel)
 	{
 		refEntity_t	barrel = { 0 };
@@ -2925,6 +3018,15 @@ static clientInfo_t* CG_SaberOwnerClientInfo(const int owner)
 	return NULL;
 }
 
+// is it a thrown saber that is stuck in a body? (2026-12-22) CG_AddPacketEntities draws it after all the others - after
+// its body, which it is placed by: with the lower number it was drawn first, one picture behind
+static qboolean CG_SaberIsStuckInBody(const centity_t* cent)
+{
+	const entityState_t* s1 = &cent->currentState;
+	return s1->eType == ET_MISSILE && s1->weapon == WP_SABER && s1->eFlags & EF_MISSILE_STICK
+		&& !VectorCompare(s1->angles2, vec3_origin) && s1->otherentityNum2 >= 0 && s1->otherentityNum2 < ENTITYNUM_WORLD ? qtrue : qfalse;
+}
+
 // a thrown saber stuck in the body of the enemy it killed (server: EF_MISSILE_STICK, otherentityNum2 = the body,
 // angles2 = the throw direction): put it on the body's chest bone every frame, so it follows the ragdoll - the hilt
 // at the entry wound, the blade the way it flew, out the back
@@ -2956,14 +3058,31 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			return;
 		}
 	}
-	// the same angles and origin the ragdoll and the player model use (CG_RagDoll; a held body that swings is drawn
-	// where its ragdoll was put, CG_RagGripSwingPlace - DH 2026-12-03, as single player 02b2c22)
+	// 2026-12-22: by the body as it was drawn in this frame, where it was drawn (CG_Player), its bones with the renderer's
+	// smoothing. It went by the entity's place: a body of the physics that a grip holds hangs behind that (it is where the
+	// grip leads its head to), the saber flew along beside it when it was swung left and right
 	{
-		vec3_t body_org = { 0 };
-		VectorCopy(body->lerpOrigin, body_org);
-		CG_RagGripSwingPlace(body, body_org);
-		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body->turAngles, body_org, cg.time,
+		vec3_t body_org = { 0 }, body_ang = { 0 };
+		const qboolean as_drawn = body->drawnTime == cg.time ? qtrue : qfalse;
+		if (as_drawn)
+		{
+			VectorCopy(body->drawnOrigin, body_org);
+			VectorCopy(body->drawnAngles, body_ang);
+			trap->G2API_BoltsAsDrawn(body->ghoul2, 0, qtrue);
+		}
+		else
+		{// not drawn (out of sight): the angles and origin the ragdoll and the player model would use
+			VectorCopy(body->lerpOrigin, body_org);
+			CG_RagGripSwingPlace(body, body_org);
+			CG_JoltRagPlace(body, body_org);
+			VectorCopy(body->turAngles, body_ang);
+		}
+		trap->G2API_GetBoltMatrix(body->ghoul2, 0, bolt, &matrix, body_ang, body_org, cg.time,
 			cgs.game_models, body->modelScale);
+		if (as_drawn)
+		{
+			trap->G2API_BoltsAsDrawn(body->ghoul2, 0, qfalse);
+		}
 	}
 	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, org);
 	BG_GiveMeVectorFromMatrix(&matrix, POSITIVE_X, axis[0]);
@@ -2974,7 +3093,8 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 		VectorNormalize(axis[i]);
 	}
 
-	if (!cent->saberBodyStickSet)
+	if (!cent->saberBodyStickSet || cent->saberBodyStickIn != s1->otherentityNum2
+		|| !VectorCompare(cent->saberBodyStickThrow, s1->angles2)) // (thrown again while it was out of sight)
 	{
 		vec3_t rel = { 0 };
 		VectorNormalize2(s1->angles2, dir);
@@ -2985,6 +3105,8 @@ static void CG_SaberBodyStickPlace(centity_t* cent)
 			cent->saberBodyStickOfs[i] = DotProduct(rel, axis[i]);
 			cent->saberBodyStickDir[i] = DotProduct(dir, axis[i]);
 		}
+		cent->saberBodyStickIn = s1->otherentityNum2;
+		VectorCopy(s1->angles2, cent->saberBodyStickThrow);
 		cent->saberBodyStickSet = qtrue;
 	}
 
@@ -3467,6 +3589,11 @@ static void CG_Missile(centity_t* cent)
 	VectorCopy(cent->lerpOrigin, ent.oldorigin);
 	CG_SetGhoul2Info(&ent, cent);
 
+	if (s1->weapon == WP_THERMAL)
+	{
+		CG_AddPulsingGlow(ent.origin, 12.0f, 90.0f, cgs.media.redSaberGlowShader, 1.0f, 0.15f, 0.1f);
+	}
+
 	// flicker between two skins
 	ent.skinNum = cg.clientFrame & 1;
 	ent.renderfx = RF_NOSHADOW;
@@ -3886,7 +4013,7 @@ static void CG_Mover(centity_t* cent)
 		if (s1->iModelScale)
 		{
 			//custom model2 scale
-			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = s1->iModelScale / 100.0f;
+			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = BG_ModelScale(s1->iModelScale);
 			ScaleModelAxis(&ent);
 		}
 	}
@@ -4642,12 +4769,18 @@ void CG_AddPacketEntities(const qboolean is_portal)
 	//No longer have to do this.
 
 	// add each entity sent over by the server
+	int stuck_sabers = 0;
 	for (num = 0; num < cg.snap->numEntities; num++)
 	{
 		// Don't re-add ents that have been predicted.
 		if (cg.snap->entities[num].number != cg.snap->ps.clientNum)
 		{
 			cent = &cg_entities[cg.snap->entities[num].number];
+			if (CG_SaberIsStuckInBody(cent))
+			{
+				stuck_sabers++;
+				continue; // (below)
+			}
 			if (cent->currentState.eType == ET_PLAYER &&
 				cent->currentState.m_iVehicleNum)
 			{
@@ -4677,6 +4810,15 @@ void CG_AddPacketEntities(const qboolean is_portal)
 				continue;
 			}
 			CG_AddCEntity(cent);
+		}
+	}
+	for (num = 0; stuck_sabers && num < cg.snap->numEntities; num++)
+	{
+		cent = &cg_entities[cg.snap->entities[num].number];
+		if (CG_SaberIsStuckInBody(cent))
+		{
+			CG_AddCEntity(cent);
+			stuck_sabers--;
 		}
 	}
 

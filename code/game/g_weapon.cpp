@@ -1887,7 +1887,9 @@ static void G_AIStartReload(gentity_t* ent)
 	TIMER_Set(ent, "duck", reload_time);
 
 	// cover close by (maps with combat points): run there while reloading
-	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1)
+	// (2026-12-22) not who a script told not to chase (SET_CHASE_ENEMIES false: a guard who is to stay at his post): like all
+	// combat points it is not for him, and he never came back from there. He gets down where he is.
+	if (ent->enemy && level.numCombatPoints > 0 && ent->NPC->combatPoint == -1 && ent->NPC->scriptFlags & SCF_CHASE_ENEMIES)
 	{
 		vec3_t here = {};
 

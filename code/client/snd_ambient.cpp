@@ -1063,6 +1063,23 @@ void AS_Free()
 	}
 }
 
+// 2026-12-23: called when a map begins to register its sounds: the sets of earlier maps stayed, with sound numbers that can
+// belong to another sound by now (S_OldestUnusedSfx). The cgame reads the sets of this map anew.
+void AS_FreePartial()
+{
+	if (aSets)
+	{
+		aSets->Free();
+		currentSet = -1;
+		oldSet = -1;
+
+		currentSetTime = 0;
+		oldSetTime = 0;
+
+		numSets = 0;
+	}
+}
+
 /*
 ===============================================
 

@@ -1241,8 +1241,7 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 	//
 	// Beskar / Boba special bounce flags
 	//
-	//only clients: FL_DINDJARIN and FL_BOBAFETT share their bits with FL_VEH_BOARDING and
-	//FL_DMG_BY_SABER_ONLY (saber-only func_breakable), and the bounce code below uses other->client
+	//only clients: the bounce code below uses other->client
 	qboolean beskar =
 		(other->client && (other->flags & FL_DINDJARIN) &&
 			!ent->splashDamage &&

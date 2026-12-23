@@ -1605,6 +1605,23 @@ qboolean G2API_StopBoneAngles(CGhoul2Info* ghlInfo, const char* boneName)
 	return qfalse;
 }
 
+// the bolts of this model as the renderer draws them in this frame, or as always (GHOUL2_BOLTS_AS_DRAWN; 2026-12-22)
+void G2API_BoltsAsDrawn(CGhoul2Info_v& ghoul2, const int modelIndex, const qboolean on)
+{
+	if (modelIndex < 0 || modelIndex >= ghoul2.size())
+	{
+		return;
+	}
+	if (on)
+	{
+		ghoul2[modelIndex].mFlags |= GHOUL2_BOLTS_AS_DRAWN;
+	}
+	else
+	{
+		ghoul2[modelIndex].mFlags &= ~GHOUL2_BOLTS_AS_DRAWN;
+	}
+}
+
 void G2API_AbsurdSmoothing(CGhoul2Info_v& ghoul2, const qboolean status)
 {
 	assert(ghoul2.size());
@@ -2320,7 +2337,7 @@ void G2API_CollisionDetectCache(CollisionRecord_t* collRecMap, CGhoul2Info_v& gh
 					//reworked so we only alloc once!
 					//if we have a pointer, but not a ghoul2_zonetransalloc flag, then that means
 					//it is a miniheap pointer. Just stomp over it.
-					const int iSize = g2.currentModel->mdxm->numSurfaces * 4;
+					const int iSize = g2.currentModel->mdxm->numSurfaces * sizeof(size_t); // (2026-12-22: 4 was half of it, 64 bit)
 					g2.mTransformedVertsArray = static_cast<size_t*>(Z_Malloc(iSize, TAG_GHOUL2, qtrue));
 				}
 

@@ -1336,6 +1336,8 @@ void NPC_Touch(gentity_t* self, gentity_t* other, trace_t* trace)
 	RestoreNPCGlobals();
 }
 #else // MP keeps its own version of this function
+extern qboolean NPC_BreakerCanBreak(const gentity_t* self, int entNum); // NPC_move.c
+
 void NPC_Touch(gentity_t* self, gentity_t* other, trace_t* trace)
 {
 	if (!self->NPC)
@@ -1459,7 +1461,14 @@ void NPC_Touch(gentity_t* self, gentity_t* other, trace_t* trace)
 	if (NPCS.NPC->client->NPC_class == CLASS_RANCOR)
 	{
 		//rancor
-		if (NPCS.NPCInfo->blockedEntity != other && TIMER_Done(NPCS.NPC, "blockedEntityIgnore"))
+		// ... but what he can break stays his over a thing he cannot (2026-12-22): in t3_stamp a crate that only he breaks
+		// has an invisible wall above it, and the wall goes away with the crate. MP's step-up touches that wall in the
+		// same move, after the crate (SP does not step up when the move was stopped dead), so the wall took the crate's
+		// place each time and he walked against the crate for good.
+		if (NPCS.NPCInfo->blockedEntity != other && TIMER_Done(NPCS.NPC, "blockedEntityIgnore")
+			&& (!NPCS.NPCInfo->blockedEntity
+				|| !NPC_BreakerCanBreak(NPCS.NPC, NPCS.NPCInfo->blockedEntity->s.number)
+				|| other && (other->client || NPC_BreakerCanBreak(NPCS.NPC, other->s.number))))
 		{//bumped into another breakable, so take that one instead?
 			NPCS.NPCInfo->blockedEntity = other; //???
 		}

@@ -637,7 +637,7 @@ void RT_FireDecide(void)
 		}
 
 		//FIXME: don't shoot right away!
-		if (NPCS.NPC->client->ps.weaponTime > 0)
+		if (NPCS.NPC->client->fireDelay) // (2026-12-22) as SP; ps.weaponTime also runs after every normal rocket
 		{
 			if (NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER
 				|| NPCS.NPC->s.weapon == WP_CONCUSSION && !(NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE))
@@ -645,12 +645,12 @@ void RT_FireDecide(void)
 				if (!enemyLOS || !enemyCS)
 				{
 					//cancel it
-					NPCS.NPC->client->ps.weaponTime = 0;
+					NPCS.NPC->client->fireDelay = 0;
 				}
 				else
 				{
 					//delay our next attempt
-					TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(500, 1000));
+					TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 3000)); //FIXME: base on g_spskill
 				}
 			}
 		}
@@ -666,12 +666,12 @@ void RT_FireDecide(void)
 				//NASTY
 				if (NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER
 					&& NPCS.ucmd.buttons & BUTTON_ATTACK
-					&& !Q_irand(0, 3))
+					&& !Q_irand(0, 6))
 				{
 					//every now and then, shoot a homing rocket
 					NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
 					NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPCS.NPC->client->ps.weaponTime = Q_irand(500, 1500);
+					NPCS.NPC->client->fireDelay = Q_irand(1000, 3000); //FIXME: base on g_spskill
 				}
 				else if (NPCS.NPC->s.weapon == WP_CONCUSSION)
 				{

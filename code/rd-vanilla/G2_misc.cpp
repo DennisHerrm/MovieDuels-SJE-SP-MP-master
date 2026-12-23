@@ -1264,6 +1264,34 @@ static bool G2_TracePolys(const mdxmSurface_t* surface, const mdxmSurfHierarchy_
 	return false;
 }
 
+// Where the ray of a trace with a thickness meets a triangle, as a part of its way ('side' / 'side2': its start against the
+// triangle's plane, its way through it). 2026-12-22: the ray's point on the triangle's PLANE was taken as it was - for a
+// triangle that only lies within the trace's thickness, nearly along the ray, a point far before or behind it (up to 150
+// units; with side2 0 no number at all), and the records are sorted by it: a blade's hit was often not on the body. No
+// further along the ray than the triangle itself, and not off the ray's ends.
+static float G2_RayMeetsTriangle(const float* A, const float* B, const float* C, const vec3_t start, const vec3_t way,
+	const float side, const float side2)
+{
+	const float* const corner[3] = { A, B, C };
+	const float len = DotProduct(way, way);
+	float low = 1.0f, high = 0.0f;
+	if (len <= 0.0f)
+	{
+		return 0.0f;
+	}
+	for (int k = 0; k < 3; k++)
+	{
+		vec3_t off;
+		VectorSubtract(corner[k], start, off);
+		const float at = DotProduct(off, way) / len;
+		low = k == 0 || at < low ? at : low;
+		high = k == 0 || at > high ? at : high;
+	}
+	float along = fabsf(side2) > 1E-8f ? -side / side2 : low;
+	along = along < low ? low : along > high ? high : along;
+	return along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+}
+
 // now we're at poly level, check each model space transformed poly against the model world transfomed ray
 static bool G2_RadiusTracePolys(
 	const mdxmSurface_t* surface,
@@ -1437,25 +1465,12 @@ static bool G2_RadiusTracePolys(
 					//yeah, I want the collision point. Let's work out the impact point on the triangle. -rww
 					vec3_t hitPoint;
 					float side = 0.0f, side2 = 0.0f;
-					float dist = 0.0f;
 					float third = -(A[0] * (B[1] * C[2] - C[1] * B[2]) + B[0] * (C[1] * A[2] - A[1] * C[2]) + C[0] * (A[1] * B[2] - B[1] * A[2]));
 
 					VectorSubtract(TS.rayEnd, TS.rayStart, distVect);
 					side = normal[0] * TS.rayStart[0] + normal[1] * TS.rayStart[1] + normal[2] * TS.rayStart[2] + third;
 					side2 = normal[0] * distVect[0] + normal[1] * distVect[1] + normal[2] * distVect[2];
-					if (fabsf(side2) < 1E-8f)
-					{
-						//i don't know the hitPoint, but let's just assume it's the first vert for now...
-						VectorSubtract(A, TS.rayStart, distVect);
-						dist = VectorLength(distVect);
-						VectorSubtract(TS.rayEnd, TS.rayStart, distVect);
-						VectorMA(TS.rayStart, dist / VectorLength(distVect), distVect, hitPoint);
-					}
-					else
-					{
-						dist = side / side2;
-						VectorMA(TS.rayStart, -dist, distVect, hitPoint);
-					}
+					VectorMA(TS.rayStart, G2_RayMeetsTriangle(A, B, C, TS.rayStart, distVect, side, side2), distVect, hitPoint);
 #endif
 
 					VectorSubtract(hitPoint, TS.rayStart, distVect);

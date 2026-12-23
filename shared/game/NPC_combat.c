@@ -4065,6 +4065,7 @@ void G_AimSet(const gentity_t* self, const int aim)
 //NPC_combat.cpp
 #include "game/b_local.h"
 #include "game/g_nav.h"
+#include "game/NPC_steer.h"
 #include "game/bg_public.h"
 #include "game/g_public.h"
 
@@ -4739,10 +4740,22 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 			}
 		}
 
+		// (2026-12-22: the guns, classes and numbers of SP - MP's were JKA's old ones, up to twice as much, for four guns)
 		if (self->s.weapon == WP_BLASTER ||
 			self->s.weapon == WP_REPEATER ||
 			self->s.weapon == WP_THERMAL ||
-			self->s.weapon == WP_BOWCASTER)
+			self->s.weapon == WP_BRYAR_PISTOL ||
+			self->s.weapon == WP_CLONEPISTOL && self->client && self->client->ps.eFlags & EF3_DUAL_WEAPONS ||
+			self->s.weapon == WP_DROIDEKA ||
+			self->s.weapon == WP_BOWCASTER ||
+			self->s.weapon == WP_BATTLEDROID ||
+			self->s.weapon == WP_CLONECARBINE ||
+			self->s.weapon == WP_REBELBLASTER ||
+			self->s.weapon == WP_CLONERIFLE ||
+			self->s.weapon == WP_CLONECOMMANDO ||
+			self->s.weapon == WP_Z6_ROTARY_CANNON ||
+			self->s.weapon == WP_REBELRIFLE ||
+			self->s.weapon == WP_BOBA)
 		{
 			// When first get mad, aim is bad
 			if (self->client && self->NPC)
@@ -4754,36 +4767,18 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 				}
 				else
 				{
-					int minErr = 3;
-					int maxErr = 12;
+					int minErr = 2;
+					int maxErr = 6;
 
 					if (self->client->NPC_class == CLASS_IMPWORKER)
 					{
-						minErr = 15;
-						maxErr = 30;
-					}
-					else if (self->client->NPC_class == CLASS_STORMTROOPER && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
-					{
 						minErr = 5;
-						maxErr = 15;
+						maxErr = 10;
 					}
-					else if (self->client->NPC_class == CLASS_CLONETROOPER && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
+					else if (self->client->NPC_class == CLASS_STORMTROOPER && self->NPC->rank <= RANK_CREWMAN)
 					{
-						minErr = 5;
-						maxErr = 15;
-					}
-					else if (self->client->NPC_class == CLASS_STORMCOMMANDO && self->NPC && self->NPC->rank <=
-						RANK_CREWMAN)
-					{
-						minErr = 5;
-						maxErr = 15;
-					}
-					else if (self->client->NPC_class == CLASS_SBD && self->NPC && self->NPC->rank <= RANK_CREWMAN)
-					{
-						minErr = 5;
-						maxErr = 15;
+						minErr = 3;
+						maxErr = 9;
 					}
 
 					G_AimSet(self, Q_irand(self->NPC->stats.aim - maxErr * (3 - G_DynSkill(g_npcspskill.integer)),
@@ -4849,6 +4844,10 @@ void G_SetEnemy(gentity_t* self, gentity_t* enemy)
 
 extern void npc_check_speak(gentity_t* speaker_npc); // NPC_AI_Stormtrooper.c (SP: idle combat chatter, g_Advancedaitalk)
 
+extern qboolean NPC_IsPistolCommando(const gentity_t* ent); // codemp/game/NPC_spawn.c
+
+// (2026-12-22) the pauses between an NPC's shots are SP's (ChangeWeapon in the SP half): they were the base game's, up to
+// three times shorter
 void ChangeWeapon(const gentity_t* ent, int new_weapon)
 {
 	if (!ent || !ent->client || !ent->NPC)
@@ -4875,19 +4874,54 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 
 	switch (new_weapon)
 	{
-	case WP_BRYAR_PISTOL: //prifle
+	case WP_BRYAR_PISTOL: // SP's WP_BLASTER_PISTOL and the weapons MP shows as one (bg_saga.c, WPTable)
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000; //attackdebounce
+		if (ent->client->NPC_class == CLASS_JAWA || ent->client->NPC_class == CLASS_KYLE)
+		{
+			ent->NPC->burstSpacing = 1000; // (SP: WP_JAWA, WP_BRYAR_PISTOL)
+		}
+		else if (NPC_IsPistolCommando(ent))
+		{
+			//commando: SP's bursts of 4 to 8 bolts, here two with every shot (and ShootThink doubles the pause for that)
+			ent->NPC->aiFlags |= NPCAI_BURST_WEAPON;
+			ent->NPC->burstMin = 2;
+			ent->NPC->burstMean = 3;
+			ent->NPC->burstMax = 4;
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 700 / 2; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 550 / 2; //attack debounce
+			else
+				ent->NPC->burstSpacing = 400 / 2; //attack debounce
+		}
+		else if (ent->client->NPC_class == CLASS_SABOTEUR)
+		{
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 900; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 700; //attack debounce
+			else
+				ent->NPC->burstSpacing = 500; //attack debounce
+		}
+		else
+		{
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 1000; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 800; //attack debounce
+			else
+				ent->NPC->burstSpacing = 600; //attack debounce
+		}
 		break;
 
-	case WP_BRYAR_OLD:
+	case WP_BRYAR_OLD: // SP's WP_SBD_BLASTER
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 1000; //attack debounce
+			ent->NPC->burstSpacing = 1200; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 750; //attack debounce
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 500; //attack debounce
+			ent->NPC->burstSpacing = 800; //attack debounce
 		break;
 
 	case WP_SABER:
@@ -4907,10 +4941,9 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			case 1:
 				ent->NPC->burstSpacing = 2000; //attackdebounce
 				break;
-			case 2:
-				ent->NPC->burstSpacing = 1500; //attackdebounce
+			default:
+				ent->NPC->burstSpacing = 1750; //attackdebounce
 				break;
-			default:;
 			}
 		}
 		else
@@ -4922,11 +4955,11 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 	case WP_BOWCASTER:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 1000; //attack debounce
+			ent->NPC->burstSpacing = 1500; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 750; //attack debounce
+			ent->NPC->burstSpacing = 1250; //attack debounce
 		else
-			ent->NPC->burstSpacing = 500; //attack debounce
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		break;
 
 	case WP_REPEATER:
@@ -4944,15 +4977,20 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			if (g_npcspskill.integer == 0)
 				ent->NPC->burstSpacing = 1500; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1250; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		break;
 
 	case WP_DEMP2:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000; //attackdebounce
+		if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 2500; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 2000; //attack debounce
+		else
+			ent->NPC->burstSpacing = 1750; //attack debounce
 		break;
 
 	case WP_FLECHETTE:
@@ -4963,48 +5001,51 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		}
 		else
 		{
-			ent->NPC->burstSpacing = 1000; //attackdebounce
+			if (g_npcspskill.integer == 0)
+				ent->NPC->burstSpacing = 1500; //attack debounce
+			else if (g_npcspskill.integer == 1)
+				ent->NPC->burstSpacing = 1250; //attack debounce
+			else
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		break;
 
 	case WP_ROCKET_LAUNCHER:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 2500;//attackdebounce
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 2500; //attack debounce
+			ent->NPC->burstSpacing = 6000; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 2000; //attack debounce
+			ent->NPC->burstSpacing = 5000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 1500; //attack debounce
+			ent->NPC->burstSpacing = 4000; //attack debounce
 		break;
 	case WP_CONCUSSION:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
 		{
 			//beam
-			ent->NPC->burstSpacing = 1200; //attackdebounce
+			ent->NPC->burstSpacing = 2500; //attackdebounce
 		}
 		else
 		{
 			//rocket
 			if (g_npcspskill.integer == 0)
-				ent->NPC->burstSpacing = 2300; //attack debounce
+				ent->NPC->burstSpacing = 3000; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1800; //attack debounce
+				ent->NPC->burstSpacing = 2500; //attack debounce
 			else
-				ent->NPC->burstSpacing = 1200; //attack debounce
+				ent->NPC->burstSpacing = 2000; //attack debounce
 		}
 		break;
 
 	case WP_THERMAL:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 3000;//attackdebounce
 		if (g_npcspskill.integer == 0)
-			ent->NPC->burstSpacing = 4500; //attack debounce
+			ent->NPC->burstSpacing = 6000; //attack debounce
 		else if (g_npcspskill.integer == 1)
-			ent->NPC->burstSpacing = 3000; //attack debounce
+			ent->NPC->burstSpacing = 5000; //attack debounce
 		else
-			ent->NPC->burstSpacing = 2000; //attack debounce
+			ent->NPC->burstSpacing = 4000; //attack debounce
 		break;
 
 		/*
@@ -5023,7 +5064,14 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		ent->NPC->burstMin = 2;
 		ent->NPC->burstMean = 2;
 		ent->NPC->burstMax = 2;
-		ent->NPC->burstSpacing = ent->NPC->scriptFlags & SCF_ALT_FIRE ? 1000 : 600; //attack debounce
+		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
+			ent->NPC->burstSpacing = 1000; //attack debounce
+		else if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 1500; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 1250; //attack debounce
+		else
+			ent->NPC->burstSpacing = 1000; //attack debounce
 		break;
 
 	case WP_BLASTER:
@@ -5036,20 +5084,19 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 			if (g_npcspskill.integer == 0)
 				ent->NPC->burstSpacing = 1500; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1250; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 		}
 		else
 		{
 			ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 			if (g_npcspskill.integer == 0)
-				ent->NPC->burstSpacing = 1000; //attack debounce
+				ent->NPC->burstSpacing = 1200; //attack debounce
 			else if (g_npcspskill.integer == 1)
-				ent->NPC->burstSpacing = 750; //attack debounce
+				ent->NPC->burstSpacing = 1000; //attack debounce
 			else
-				ent->NPC->burstSpacing = 500; //attack debounce
-			//	ent->NPC->burstSpacing = 1000;//attackdebounce
+				ent->NPC->burstSpacing = 800; //attack debounce
 		}
 		break;
 
@@ -5058,20 +5105,16 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 		ent->NPC->burstSpacing = 1000; //attackdebounce
 		break;
 
-		/*
-		case WP_ATST_MAIN:
-		case WP_ATST_SIDE:
+	case WP_ATST_MAIN: // (MP has them since 2026-12-12)
+	case WP_ATST_SIDE:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		//	ent->NPC->burstSpacing = 1000;//attackdebounce
-			if ( g_npcspskill.integer == 0 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
-			else if ( g_npcspskill.integer == 1 )
-				ent->NPC->burstSpacing = 750;//attack debounce
-			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+		if (g_npcspskill.integer == 0)
+			ent->NPC->burstSpacing = 1000; //attack debounce
+		else if (g_npcspskill.integer == 1)
+			ent->NPC->burstSpacing = 750; //attack debounce
+		else
+			ent->NPC->burstSpacing = 600; //attack debounce
 		break;
-		*/
-		//rwwFIXMEFIXME: support for atst weaps
 
 	case WP_EMPLACED_GUN:
 		//FIXME: give some designer-control over this?
@@ -5206,6 +5249,7 @@ void ChangeWeapon(const gentity_t* ent, int new_weapon)
 	case WP_REBELBLASTER:
 	case WP_CLONERIFLE:
 	case WP_CLONECOMMANDO:
+	case WP_WRIST_BLASTER:
 	case WP_REBELRIFLE:
 	case WP_BOBA:
 		if (ent->NPC->scriptFlags & SCF_ALT_FIRE)
@@ -5399,6 +5443,22 @@ void ShootThink(void)
 	else
 	{
 		delay = NPCS.NPCInfo->burstSpacing + Q_irand(-150, 150);
+	}
+
+	if (NPCS.client->ps.eFlags & EF3_DUAL_WEAPONS
+		&& (NPCS.client->ps.weapon == WP_BRYAR_PISTOL || NPCS.client->ps.weapon == WP_REY
+			|| NPCS.client->ps.weapon == WP_JANGO || NPCS.client->ps.weapon == WP_CLONEPISTOL))
+	{
+		// two pistols fire both bolts at once here, SP's one after the other: twice the pause, so the same bolts in the
+		// same time (as for the players' two pistols in the missions, PM_Weapon; 2026-12-22)
+		delay *= 2;
+	}
+
+	if (!delay && NPCS.NPCInfo->aiFlags & NPCAI_BURST_WEAPON && !(NPCS.client->ps.eFlags & EF3_DUAL_WEAPONS))
+	{
+		// in a burst: the next shot after 50 ms, as in SP, where NPCs think that often (here every 100 ms, right for two
+		// pistols' two bolts; 2026-12-22)
+		NPCS.NPCInfo->nextBStateThink = level.time + FRAMETIME / 2;
 	}
 
 	NPCS.NPCInfo->shotTime = level.time + delay;
@@ -5707,7 +5767,9 @@ int NPC_AttackDebounceForWeapon(void)
 		return 0;
 	}
 	default:
-		return NPCS.NPCInfo->burstSpacing;
+		// as SP (2026-12-22): how long he holds the gun up after a shot, and the pause of the shots a script orders
+		// (SET_FIRE_WEAPON_NO_ANIM)
+		return NPCS.NPCInfo->burstSpacing + Q_irand(800, 1500);
 	}
 }
 
@@ -5814,8 +5876,11 @@ qboolean G_ValidEnemy(const gentity_t* self, const gentity_t* enemy)
 		//don't go after spectators
 		return qfalse;
 	}
-	if (enemy->client && self->client->leader == enemy)
+	if (enemy->client && self->client->leader == enemy
+		&& (enemy->client->playerTeam != NPCTEAM_FREE || self->client->playerTeam == NPCTEAM_FREE || G_IsForceProjection(self)))
 	{
+		// (2026-12-22) not when a script has put the player on no team: then everyone attacks him, as in SP, also those who
+		// would follow him (md_slt_sith); one he has mind tricked and his Force Projection copy stay on his side
 		return qfalse;
 	}
 	if (enemy->client && self->client->leader && self->client->leader->client && enemy->s.number < MAX_CLIENTS
@@ -5931,7 +5996,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	gentity_t* closestEnemy = NULL;
 	vec3_t diff = { 0 };
 	float relDist = 0.0f;
-	float bestDist = 2048.0f;
+	float bestDist = Q3_INFINITE; // a squared distance, as in SP (2026-12-22: 2048 was 45 units, nobody was found farther off)
 	qboolean failed = qfalse;
 	int visChecks = CHECK_360 | CHECK_FOV | CHECK_VISRANGE;
 	int minVis = VIS_FOV;
@@ -6109,7 +6174,7 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 	}
 
 	num_choices = 0;
-	bestDist = 2048.0f;
+	bestDist = Q3_INFINITE;
 	closestEnemy = NULL;
 
 	for (int entNum = 0; entNum < level.num_entities; entNum++)
@@ -6205,7 +6270,8 @@ gentity_t* NPC_PickEnemy(const gentity_t* closestTo, const int enemyTeam, const 
 
 						if (findClosest)
 						{
-							if (relDist < bestDist)
+							if (relDist < bestDist
+								&& (newenemy->client || relDist < 2048.0f)) // (who is no figure: only right next to him, as before)
 							{
 								if (!NPC_EnemyTooFar(newenemy, relDist, qfalse))
 								{
@@ -6421,6 +6487,7 @@ gentity_t* NPC_CheckEnemy(const qboolean find_new, const qboolean too_far_ok, co
 			}
 		}
 		NPCS.NPC->NPC->aiFlags2 &= ~NPCAI2_LOCKEDENEMY;
+		NPCS.NPC->r.svFlags &= ~SVF_LOCKEDENEMY;
 	}
 
 	if (NPCS.NPC->enemy)
@@ -7088,32 +7155,34 @@ typedef struct combatPt_s
 	int index;
 } combatPt_t;
 
+// (2026-12-22) as in SP: only the points that are what is asked for (a duck / flee point was left out when it was wanted, a
+// sniper spot not asked for at all), the nearest one first
 static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, combatPt_t* points,
 	const int flags)
 {
 	const float radiusSqr = radius * radius;
-	float distance = 0.0f;
-	float bestDistance = Q3_INFINITE;
 	int numPoints = 0;
 
 	//Collect all nearest
 	for (int i = 0; i < level.numCombatPoints; i++)
 	{
-		if (numPoints >= MAX_COMBAT_POINTS)
-		{
-			break;
-		}
+		float distance = 0.0f;
+		int slot = 0;
 
 		//Must be vacant
 		if (level.combatPoints[i].occupied == qtrue)
 			continue;
 
 		//If we want a duck space, make sure this is one
-		if (flags & CP_DUCK && level.combatPoints[i].flags & CPF_DUCK)
+		if (flags & CP_DUCK && !(level.combatPoints[i].flags & CPF_DUCK))
 			continue;
 
-		//If we want a duck space, make sure this is one
-		if (flags & CP_FLEE && level.combatPoints[i].flags & CPF_FLEE)
+		//If we want a flee point, make sure this is one
+		if (flags & CP_FLEE && !(level.combatPoints[i].flags & CPF_FLEE))
+			continue;
+
+		//If we want a snipe point, make sure this is one
+		if (flags & CP_SNIPE && !(level.combatPoints[i].flags & CPF_SNIPE))
 			continue;
 
 		///Make sure this is an investigate combat point
@@ -7124,6 +7193,19 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 		if (level.combatPoints[i].flags & CPF_SQUAD && (flags & CP_SQUAD) == qfalse)
 			continue;
 
+		if (flags & CP_HORZ_DIST_COLL)
+		{
+			distance = DistanceHorizontalSquared(origin, level.combatPoints[i].origin);
+		}
+		else
+		{
+			distance = DistanceSquared(origin, level.combatPoints[i].origin);
+		}
+		if (distance >= radiusSqr)
+		{
+			continue;
+		}
+
 		if (flags & CP_NO_PVS)
 		{
 			//must not be within PVS of mu current origin
@@ -7133,26 +7215,14 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 			}
 		}
 
-		if (flags & CP_HORZ_DIST_COLL)
+		//sort it in, nearest first
+		for (slot = numPoints; slot > 0 && points[slot - 1].dist > distance; slot--)
 		{
-			distance = DistanceHorizontalSquared(origin, level.combatPoints[i].origin);
+			points[slot] = points[slot - 1];
 		}
-		else
-		{
-			distance = DistanceSquared(origin, level.combatPoints[i].origin);
-		}
-
-		if (distance < radiusSqr)
-		{
-			if (distance < bestDistance)
-			{
-				bestDistance = distance;
-			}
-
-			points[numPoints].dist = distance;
-			points[numPoints].index = i;
-			numPoints++;
-		}
+		points[slot].dist = distance;
+		points[slot].index = i;
+		numPoints++;
 	}
 
 	return numPoints;
@@ -7161,10 +7231,14 @@ static int NPC_CollectCombatPoints(const vec3_t origin, const float radius, comb
 /*
 -------------------------
 NPC_FindCombatPoint
+
+(2026-12-22) As in SP: dest_position is the place the points are looked for around (nearest first), and what "cover",
+"approach", "retreat", "flank" and "avoid the enemy" mean is measured against the enemy. It used to take dest_position for the
+enemy's place, but all callers pass what SP passes, mostly the NPC's own place: cover was a point out of sight of where he
+stood himself, "approach" found nothing at all, and the points came in the order of the map.
 -------------------------
 */
 
-#define	MIN_AVOID_DOT				0.75f
 #define MIN_AVOID_DISTANCE			128
 #define MIN_AVOID_DISTANCE_SQUARED	( MIN_AVOID_DISTANCE * MIN_AVOID_DISTANCE )
 #define	CP_COLLECT_RADIUS			512.0f
@@ -7172,23 +7246,33 @@ NPC_FindCombatPoint
 int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_t dest_position,
 	const int flags, const float avoidDist, const int ignorePoint)
 {
-	combatPt_t points[MAX_COMBAT_POINTS] = { 0 };
-	int best = -1, bestCost = Q3_INFINITE, waypoint = WAYPOINT_NONE;
-	float dist = 0.0f;
-	trace_t tr = { 0 };
+	static combatPt_t points[MAX_COMBAT_POINTS]; // (the game runs on one thread)
+	gentity_t* enemy = NPCS.NPC->enemy;
+	const float visRangeSq = NPCS.NPCInfo->stats.visrange * NPCS.NPCInfo->stats.visrange;
+	const qboolean horizDist = NPCS.NPC->s.weapon == WP_THERMAL || flags & CP_HORZ_DIST_COLL ? qtrue : qfalse;
+	const float avoidDistSq = avoidDist <= 0 ? MIN_AVOID_DISTANCE_SQUARED : avoidDist * avoidDist;
 	float collRad = CP_COLLECT_RADIUS;
-	float modifiedAvoidDist = avoidDist;
+	float npcToEnemySq = 0.0f, npcToEnemyCheck = 0.0f;
+	int waypoint = WAYPOINT_NONE;
+	vec3_t enemyPosition = { 0 };
+	trace_t tr = { 0 };
 
-	if (modifiedAvoidDist <= 0)
+	if (enemy)
 	{
-		modifiedAvoidDist = MIN_AVOID_DISTANCE_SQUARED;
+		VectorCopy(enemy->r.currentOrigin, enemyPosition);
+	}
+	else if (avoidPosition)
+	{
+		VectorCopy(avoidPosition, enemyPosition);
 	}
 	else
 	{
-		modifiedAvoidDist *= modifiedAvoidDist;
+		VectorCopy(dest_position, enemyPosition);
 	}
+	npcToEnemySq = DistanceSquared(NPCS.NPC->r.currentOrigin, enemyPosition);
+	npcToEnemyCheck = horizDist ? DistanceHorizontalSquared(NPCS.NPC->r.currentOrigin, enemyPosition) : npcToEnemySq;
 
-	if (flags & CP_HAS_ROUTE || flags & CP_NEAREST)
+	if (flags & CP_HAS_ROUTE)
 	{
 		//going to be doing macro nav tests
 		if (NPCS.NPC->waypoint == WAYPOINT_NONE)
@@ -7202,136 +7286,66 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 	}
 
 	//Collect our nearest points
-	if (flags & CP_NO_PVS)
+	if (flags & CP_NO_PVS || flags & CP_TRYFAR)
 	{
 		//much larger radius since most will be dropped?
 		collRad = CP_COLLECT_RADIUS * 4;
 	}
-	const int numPoints = NPC_CollectCombatPoints(dest_position, collRad, points, flags); //position
+	const int numPoints = NPC_CollectCombatPoints(dest_position, collRad, points, flags);
 
 	for (int j = 0; j < numPoints; j++)
 	{
-		//const int i = (*cpi).second;
 		const int i = points[j].index;
-		const float pdist = points[j].dist;
+		const float pointToEnemySq = DistanceSquared(level.combatPoints[i].origin, enemyPosition);
+		const float pointToEnemyCheck = horizDist ? DistanceHorizontalSquared(level.combatPoints[i].origin, enemyPosition) : pointToEnemySq;
 
 		//Must not be one we want to ignore
 		if (i == ignorePoint)
 			continue;
 
-		//FIXME: able to mark certain ones as too dangerous to go to for now?  Like a tripmine/thermal/detpack is near or something?
-		//If we need a cover point, check this point
-		if (flags & CP_COVER && NPC_ClearLOS(level.combatPoints[i].origin, dest_position) == qtrue)
-			//Used to use NPC->enemy
+		//Ignore points that are farther from the enemy than where we are
+		if (flags & CP_APPROACH_ENEMY && pointToEnemyCheck > npcToEnemyCheck)
 			continue;
 
-		//Need a clear LOS to our target... and be within shot range to enemy position (FIXME: make this a separate CS_ flag? and pass in a range?)
-		if (flags & CP_CLEAR)
-		{
-			if (NPC_ClearLOS3(level.combatPoints[i].origin, NPCS.NPC->enemy) == qfalse)
-			{
-				continue;
-			}
-			if (NPCS.NPC->s.weapon == WP_THERMAL)
-			{
-				//horizontal
-				dist = DistanceHorizontalSquared(level.combatPoints[i].origin,
-					NPCS.NPC->enemy->r.currentOrigin);
-			}
-			else
-			{
-				//actual
-				dist = DistanceSquared(level.combatPoints[i].origin, NPCS.NPC->enemy->r.currentOrigin);
-			}
-			if (dist > NPCS.NPCInfo->stats.visrange * NPCS.NPCInfo->stats.visrange)
-			{
-				continue;
-			}
-		}
+		//Ignore points that are closer to the enemy than where we are
+		if (flags & CP_RETREAT && pointToEnemyCheck < npcToEnemyCheck)
+			continue;
+
+		//Ignore points we could not shoot him from
+		if (flags & CP_CLEAR && pointToEnemyCheck > visRangeSq)
+			continue;
 
 		//Avoid this position?
-		if (flags & CP_AVOID && DistanceSquared(level.combatPoints[i].origin, position) <
-			modifiedAvoidDist)
-			//was using MIN_AVOID_DISTANCE_SQUARED, not passed in modifiedAvoidDist
+		if (avoidPosition && !(flags & CP_AVOID_ENEMY) && flags & CP_AVOID
+			&& DistanceSquared(level.combatPoints[i].origin, avoidPosition) < avoidDistSq)
 			continue;
-
-		//Try to find a point closer to the enemy than where we are
-		if (flags & CP_APPROACH_ENEMY)
-		{
-			if (flags & CP_HORZ_DIST_COLL)
-			{
-				if (pdist > DistanceHorizontalSquared(position, dest_position))
-				{
-					continue;
-				}
-			}
-			else
-			{
-				if (pdist > DistanceSquared(position, dest_position))
-				{
-					continue;
-				}
-			}
-		}
-		//Try to find a point farther from the enemy than where we are
-		if (flags & CP_RETREAT)
-		{
-			if (flags & CP_HORZ_DIST_COLL)
-			{
-				if (pdist < DistanceHorizontalSquared(position, dest_position))
-				{
-					//it's closer, don't use it
-					continue;
-				}
-			}
-			else
-			{
-				if (pdist < DistanceSquared(position, dest_position))
-				{
-					//it's closer, don't use it
-					continue;
-				}
-			}
-		}
 
 		//We want a point on other side of the enemy from current pos
 		if (flags & CP_FLANK)
 		{
 			vec3_t eDir2Me = { 0 }, eDir2CP = { 0 };
 
-			VectorSubtract(position, dest_position, eDir2Me);
+			VectorSubtract(position, enemyPosition, eDir2Me);
 			VectorNormalize(eDir2Me);
 
-			VectorSubtract(level.combatPoints[i].origin, dest_position, eDir2CP);
+			VectorSubtract(level.combatPoints[i].origin, enemyPosition, eDir2CP);
 			VectorNormalize(eDir2CP);
 
-			const float dot = DotProduct(eDir2Me, eDir2CP);
-
 			//Not far enough behind enemy from current pos
-			if (dot >= 0.4)
+			if (DotProduct(eDir2Me, eDir2CP) >= 0.4f)
 				continue;
 		}
 
 		//See if we're trying to avoid our enemy
 		if (flags & CP_AVOID_ENEMY)
 		{
-			vec3_t eDir = { 0 }, gDir = { 0 };
-			vec3_t wpOrg = { 0 };
-
-			VectorSubtract(position, dest_position, eDir);
-			VectorNormalize(eDir);
-			VectorCopy(level.combatPoints[i].origin, wpOrg);
-			VectorSubtract(position, wpOrg, gDir);
-			VectorNormalize(gDir);
-
-			const float dot = DotProduct(gDir, eDir);
-
-			//Don't want to run at enemy
-			if (dot >= MIN_AVOID_DOT)
+			//Can't be too close to the enemy
+			if (pointToEnemySq < avoidDistSq)
 				continue;
 
-			//Can't be too close to the enemy
-			if (DistanceSquared(wpOrg, dest_position) < modifiedAvoidDist)
+			// otherwise, if currently safe and the path is not safe, ignore this point
+			if (npcToEnemySq > avoidDistSq
+				&& !NAV_SafePathExists(position, level.combatPoints[i].origin, enemyPosition, sqrtf(avoidDistSq)))
 				continue;
 		}
 
@@ -7341,6 +7355,29 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 		if (tr.allsolid || tr.startsolid)
 		{
 			continue;
+		}
+
+		if (enemy)
+		{
+			//Need a clear shot at him from there
+			if (flags & CP_CLEAR)
+			{
+				vec3_t weaponOffset = { 0 };
+
+				CalcEntitySpot(NPCS.NPC, SPOT_WEAPON, weaponOffset);
+				VectorSubtract(weaponOffset, NPCS.NPC->r.currentOrigin, weaponOffset);
+				VectorAdd(weaponOffset, level.combatPoints[i].origin, weaponOffset);
+				if (NPC_ClearLOS3(weaponOffset, enemy) == qfalse)
+				{
+					continue;
+				}
+			}
+
+			//Need cover from him there
+			if (flags & CP_COVER && NPC_ClearLOS3(level.combatPoints[i].origin, enemy) == qtrue)
+			{
+				continue;
+			}
 		}
 
 		//we must have a route to the combat point
@@ -7361,26 +7398,11 @@ int NPC_FindCombatPoint(const vec3_t position, const vec3_t avoidPosition, vec3_
 			}
 		}
 
-		//We want the one with the shortest path from current pos
-		if (flags & CP_NEAREST && waypoint != WAYPOINT_NONE && level.combatPoints[i].waypoint !=
-			WAYPOINT_NONE)
-		{
-			const int cost = trap->Nav_GetPathCost(waypoint, level.combatPoints[i].waypoint);
-			if (cost < bestCost)
-			{
-				bestCost = cost;
-				best = i;
-			}
-			continue;
-		}
-
-		//we want the combat point closest to the enemy
-		//if ( flags & CP_CLOSEST )
-		//they are sorted by this distance, so the first one to get this far is the closest
+		//they are sorted by the distance, so the first one to get this far is the closest
 		return i;
 	}
 
-	return best;
+	return -1;
 }
 
 int NPC_FindCombatPointRetry(const vec3_t position,

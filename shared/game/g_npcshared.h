@@ -170,6 +170,7 @@ extern int PM_AnimLength(int index, animNumber_t anim);
 
 #include "game/b_local.h"
 #include "game/g_nav.h"
+#include "game/NPC_steer.h"
 #include <stdbool.h>	// SP code uses C++ bool; C99 has it too
 
 #define SHR_currentOrigin	r.currentOrigin
@@ -211,8 +212,11 @@ extern qboolean PM_InOnGroundAnims(const playerState_t* ps, const animation_t* a
 #define SHR_InOnGroundAnims(ent)	PM_InOnGroundAnims(&(ent)->client->ps, G_EntAnims(ent))	// MP bg_panimate.c takes the playerState + the entity's anim table (AI runs outside Pmove: no pm)
 #define SHR_SABERSTYLE(ps)	((ps)->fd.saberAnimLevel)	// MP: the saber stance
 
+// as in SP: nearer than the radius, or the place lies inside his box (2026-12-22: NAV_HitNavGoal let him stop as soon as
+// his box touched a box of 12 units around the place, so a scripted figure stood up to 17 units short of his mark; and
+// with a radius of the goal's own, often 2 to 8 units, his box did not count and he ran to and fro over the place)
 #define SHR_ReachedEnt(actor, target, radius, flying) \
-	NAV_HitNavGoal((actor)->r.currentOrigin, (actor)->r.mins, (actor)->r.maxs, (target)->r.currentOrigin, (radius), (flying))
+	STEER_ReachedGoal((actor), (target)->r.currentOrigin, (float)((radius) & ~NAVGOAL_USE_RADIUS))
 #define SHR_TaskIDPending(ent, tid)	trap->ICARUS_TaskIDPending((sharedEntity_t*)(ent), (tid))
 #define SHR_TaskIDComplete(ent, tid)	trap->ICARUS_TaskIDComplete((sharedEntity_t*)(ent), (tid))
 #define SHR_TEAM_PLAYER				NPCTEAM_PLAYER

@@ -292,6 +292,10 @@ using refexport_t = struct refexport_s
 	// client draws them as models. NULL in a renderer that cannot (dedicated). Kept last.
 	void (*WorldSurfacesApart)(const int* surfaces, int count);
 	void (*HideWorldSurface)(int surface, qboolean hide);
+
+	// 2026-12-22: the bolts of a model as it is drawn in this frame, the renderer's bone smoothing counted in - switched on
+	// around one G2API_GetBoltMatrix (GHOUL2_BOLTS_AS_DRAWN). NULL in a renderer that draws nothing (dedicated). Kept last.
+	void (*G2API_BoltsAsDrawn)(CGhoul2Info_v& ghoul2, int modelIndex, qboolean on);
 };
 
 //

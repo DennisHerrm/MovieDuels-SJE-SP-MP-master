@@ -464,6 +464,9 @@ constexpr auto GHOUL2_NOCOLLIDE = 0x001;
 constexpr auto GHOUL2_NORENDER = 0x002;
 constexpr auto GHOUL2_NOMODEL = 0x004;
 constexpr auto GHOUL2_NEWORIGIN = 0x008;
+// 2026-12-22: the bolts of this model are asked for as the renderer draws them in this frame, its bone smoothing counted in
+// (tr_ghoul2.cpp CBoneCache::EvalDrawn). Set for the one question only, never kept
+constexpr auto GHOUL2_BOLTS_AS_DRAWN = 0x4000;
 
 // NOTE order in here matters. We save out from mModelindex to mFlags, but not the STL vectors that are at the top or the bottom.
 class CBoneCache;
