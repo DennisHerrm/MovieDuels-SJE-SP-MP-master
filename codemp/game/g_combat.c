@@ -726,7 +726,13 @@ void TossClientItems(gentity_t* self)
 		}
 	}
 
-	self->s.bolt2 = weapon;
+	// For the body a respawning player leaves behind (CopyToBodyQue). Not on an NPC: his bolt2 is the model a script put in his
+	// hand (Q3_SetHandModel), and until he counts as dead the clients took his weapon's number for a model's and hung whatever
+	// model had that number in his hand. (2026-12-23)
+	if (self->s.eType != ET_NPC)
+	{
+		self->s.bolt2 = weapon;
+	}
 
 	if (weapon == WP_SABER || weapon == WP_STUN_BATON || weapon == WP_MELEE || weapon == WP_BRYAR_PISTOL)
 	{
