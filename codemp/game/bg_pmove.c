@@ -24035,6 +24035,11 @@ extern qboolean PM_SaberInTransition(int move);
 static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const int svTime)
 {
 	saberInfo_t* saber = NULL;
+	// (2026-12-23) an NPC that walks. SP has the rules for few health and the saber's moveSpeedScale for the player only
+	// (ClientAlterSpeed), an NPC walks at the walkSpeed of its file. That is 55 for most, and below 50 the ground's friction
+	// takes more than a step gives: with either of the two he crept at half speed. (Backwards stays: SP's steering slows an
+	// NPC there as well, by 0.75. Nor is this for one who runs: MP's NPCs run faster than SP's as it is, NPC_GetRunSpeed)
+	const qboolean npc_walks = ps->clientNum >= MAX_CLIENTS && cmd->buttons & BUTTON_WALKING ? qtrue : qfalse;
 
 	if (ps->clientNum >= MAX_CLIENTS)
 	{
@@ -24119,14 +24124,15 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 			ps->speed *= 0.2f;
 	}
 
-	if ((pm->ps->stats[STAT_HEALTH] <= 25 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
-		(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 3) && pm->ps->stats[STAT_MAX_HEALTH] < 100))
+	// (a wounded NPC that walks goes on to the rules below, as a healthy one does)
+	if (!npc_walks && ((pm->ps->stats[STAT_HEALTH] <= 25 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
+			(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 3) && pm->ps->stats[STAT_MAX_HEALTH] < 100)))
 	{
 		//move slower when low on health
 		ps->speed *= 0.85f;
 	}
-	else if ((pm->ps->stats[STAT_HEALTH] <= 40 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
-		(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 2) && pm->ps->stats[STAT_MAX_HEALTH] < 100))
+	else if (!npc_walks && ((pm->ps->stats[STAT_HEALTH] <= 40 && pm->ps->stats[STAT_MAX_HEALTH] >= 100) ||
+			(pm->ps->stats[STAT_HEALTH] <= (pm->ps->stats[STAT_MAX_HEALTH] / 2) && pm->ps->stats[STAT_MAX_HEALTH] < 100)))
 	{
 		//move slower when low on health
 		ps->speed *= 0.90f;
@@ -24289,12 +24295,9 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 		}
 	}
 
-	if (ps->clientNum >= MAX_CLIENTS && cmd->buttons & BUTTON_WALKING)
+	if (npc_walks)
 	{
-		// (2026-12-23) as SP, where a saber's moveSpeedScale is for the player only (ClientAlterSpeed): an NPC walks at the
-		// walkSpeed of its file. Vader's sabers have 0.8: from 55 to 44, and below 50 the ground's friction takes more than
-		// a step gives, so he walked at 26 in every scene and came to half of his way. (Not for one who runs: MP's NPCs
-		// run faster than SP's as it is, NPC_GetRunSpeed)
+		// (Vader's sabers have 0.8)
 		return;
 	}
 
