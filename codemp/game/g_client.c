@@ -5139,8 +5139,9 @@ void G_UpdateClientAnims(gentity_t* self, float animSpeedScale)
 		else
 		{
 			firstFrame = G_EntAnims(self)[legsAnim].firstFrame;
-			lastFrame = G_EntAnims(self)[legsAnim].firstFrame + bgAllAnims[self->localAnimIndex].
-				anims[legsAnim].numFrames;
+			// (2026-12-23) its own number of frames too, as the torso below: a style's clip took the common one's, ended too early
+			// or ran on into the next clip
+			lastFrame = G_EntAnims(self)[legsAnim].firstFrame + G_EntAnims(self)[legsAnim].numFrames;
 		}
 
 		aFlags |= BONE_ANIM_BLEND;
