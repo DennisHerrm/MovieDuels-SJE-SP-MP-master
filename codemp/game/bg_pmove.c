@@ -24289,6 +24289,15 @@ static void BG_AdjustClientSpeed(playerState_t* ps, const usercmd_t* cmd, const 
 		}
 	}
 
+	if (ps->clientNum >= MAX_CLIENTS && cmd->buttons & BUTTON_WALKING)
+	{
+		// (2026-12-23) as SP, where a saber's moveSpeedScale is for the player only (ClientAlterSpeed): an NPC walks at the
+		// walkSpeed of its file. Vader's sabers have 0.8: from 55 to 44, and below 50 the ground's friction takes more than
+		// a step gives, so he walked at 26 in every scene and came to half of his way. (Not for one who runs: MP's NPCs
+		// run faster than SP's as it is, NPC_GetRunSpeed)
+		return;
+	}
+
 	saber = BG_MySaber(ps->clientNum, 0);
 
 	if (saber && saber->moveSpeedScale != 1.0f)
