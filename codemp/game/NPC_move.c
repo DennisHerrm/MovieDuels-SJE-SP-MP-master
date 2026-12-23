@@ -1968,7 +1968,8 @@ static qboolean NPC_JumpRoute_Net(void)
 	jumpnet_level = level.startTime;
 	jumpnet_nodes = num_nodes;
 	jumpnet_all = 0;
-	if (num_nodes < 1 || num_nodes > MAX_STORED_WAYPOINTS || num_links > MAX_NAV_JUMP_LINKS)
+	// (md_toaj_jedi has no waypoints at all, only navgoals with jump links: its howlers have a way too, 2026-12-23)
+	if (num_nodes < 0 || num_nodes > MAX_STORED_WAYPOINTS || num_links > MAX_NAV_JUMP_LINKS)
 	{
 		return qfalse;
 	}
