@@ -9031,6 +9031,7 @@ Q3_SetSaberActive
 // depending on the 'active' parameter.
 // Behaviour preserved exactly as original, but made safe.
 // ------------------------------------------------------------
+extern void WP_GripPutOut(const gentity_t* ent, qboolean byGrip); // w_force.c
 static void Q3_SetSaberActive(const int entID, const qboolean active)
 {
 	// Validate entity index
@@ -9100,6 +9101,8 @@ static void Q3_SetSaberActive(const int entID, const qboolean active)
 	// blade stayed on or off for the rest of the scene.
 	// ------------------------------------------------------------
 	playerState_t* ps = &ent->client->ps;
+
+	WP_GripPutOut(ent, qfalse); // (2026-12-23) the script has the say now, not the end of a grip
 
 	if (level.intermissiontime || ent->client->sess.sessionTeam == TEAM_SPECTATOR || ent->client->tempSpectate >= level.time
 		|| ps->emplacedIndex || (active && ps->fd.forceGripCripple))

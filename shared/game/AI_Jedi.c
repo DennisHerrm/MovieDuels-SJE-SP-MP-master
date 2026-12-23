@@ -24723,6 +24723,7 @@ static void Jedi_Combat(void)
 								Distance(NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) > 128 &&
 								Distance(NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) < 256 &&
 								NPCS.NPC->client->ps.groundEntityNum != ENTITYNUM_NONE &&
+								!NPCS.NPC->client->ps.fd.forceGripCripple && // (2026-12-23) not with the grip still at his throat: SP's does not think then
 								PM_InKnockDown(&NPCS.NPC->client->ps) == qfalse)
 							{//try to dash to TargetPosition
 								JediDirectionalDashAttack(NPCS.NPC, NPCS.NPC->enemy);

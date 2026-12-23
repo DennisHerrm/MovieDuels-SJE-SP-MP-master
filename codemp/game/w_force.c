@@ -2455,6 +2455,15 @@ static qboolean WP_ForceArcUser(const gentity_t* self, const forcePowers_t power
 		&& self->client->ps.fd.forcePowerLevel[power] >= FORCE_LEVEL_3 ? qtrue : qfalse;
 }
 
+// (2026-12-23) NPCs whose blade a grip or a grasp has put out: lit again when he is free (WP_ForcePowersUpdate). Forgotten when
+// a script puts the blade out itself (Q3_SetSaberActive).
+static int gripPutOut[MAX_GENTITIES]; // the time, 0 = not by a grip
+
+void WP_GripPutOut(const gentity_t* ent, const qboolean byGrip)
+{
+	gripPutOut[ent->s.number] = byGrip && ent->NPC ? level.time : 0;
+}
+
 static void WP_ForceArcLetGo(const gentity_t* self, const int slot)
 {
 	const int num = forceArcVictim[self->s.number][slot] - 1;
@@ -2585,6 +2594,7 @@ static void WP_ForceArcGrab(const gentity_t* self, const gentity_t* main, const 
 		if (best->client->ps.weapon == WP_SABER && !best->client->ps.saberHolstered)
 		{
 			best->client->ps.saberHolstered = 2;
+			WP_GripPutOut(best, qtrue);
 			G_Sound(best, CHAN_WEAPON, G_SoundIndex("sound/weapons/saber/saberoffquick.mp3"));
 		}
 		if (best->s.eType == ET_NPC)
@@ -2654,6 +2664,7 @@ static void WP_ForceArcHold(const gentity_t* self, const forcePowers_t power)
 		if (ent->client->ps.weapon == WP_SABER && !ent->client->ps.saberHolstered)
 		{
 			ent->client->ps.saberHolstered = 2;
+			WP_GripPutOut(ent, qtrue);
 		}
 		if (power == FP_GRASP)
 		{
@@ -10375,6 +10386,7 @@ static void ForceGrasp(gentity_t* self)
 		if (target->client->ps.weapon == WP_SABER && !target->client->ps.saberHolstered)
 		{
 			target->client->ps.saberHolstered = 2;
+			WP_GripPutOut(target, qtrue);
 			G_Sound(target, CHAN_WEAPON, G_SoundIndex("sound/weapons/saber/saberoffquick.mp3"));
 		}
 	}
@@ -12875,11 +12887,29 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 		if (self->client->ps.weapon == WP_SABER && !self->client->ps.saberHolstered)
 		{
 			Cmd_ToggleSaber_f(self);
+			if (self->client->ps.saberHolstered)
+			{
+				WP_GripPutOut(self, qtrue);
+			}
 		}
 	}
 	else
 	{
+		const qboolean freed = self->client->ps.fd.forceGripCripple && gripPutOut[self->s.number] ? qtrue : qfalse;
+		if (self->client->ps.fd.forceGripCripple || gripPutOut[self->s.number] < level.time - 500)
+		{
+			// (the level 3 arc and the grasp put the blade out a frame before he counts as gripped)
+			WP_GripPutOut(self, qfalse);
+		}
 		self->client->ps.fd.forceGripCripple = 0;
+
+		// (2026-12-23) free again, and his enemy is still there: he lights the blade the grip had put out. The AI only lights it
+		// on its way to the enemy or to strike; within 128 units it did neither and kept its distance unarmed, up to 18 s
+		if (freed && self->NPC && self->health > 0 && self->enemy && self->enemy->inuse && self->enemy->health > 0
+			&& !in_camera && self->NPC->behaviorState != BS_CINEMATIC)
+		{
+			WP_ActivateSaber(self);
+		}
 	}
 
 	if (self->client->ps.fd.forceJumpSound)
