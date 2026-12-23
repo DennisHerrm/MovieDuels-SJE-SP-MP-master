@@ -1778,6 +1778,7 @@ the net as before); -1 = he stands at the jump and cannot take off yet, or someb
 #define JUMPNET_NO_WAY		1.0e12f
 #define JUMPNET_RANGE		550.0f	// SP: VIEW_RANGE
 #define JUMPNET_STRAIGHT	400.0f	// SP: SafeToGoTo
+#define JUMPNET_KEEP		2000	// SP: SafeToGoToDURATION
 #define JUMPNET_SAME_FLOOR	60.0f	// SP: Z_CULL_OFFSET, MAX_EDGE_FLOOR_DIST
 #define JUMPNET_AUTO_LEN	500.0f	// SP: MAX_EDGE_AUTO_LEN
 #define JUMPNET_AUTO_NUM	4		// SP: MIN_WAY_NEIGHBORS
@@ -1796,6 +1797,10 @@ typedef struct jumpRoute_s
 	int tries; // how often he took off for it
 	int num; // points of the way, 0 = none
 	int at; // the point he goes to
+	int straight; // until then he keeps to his straight way, though it is not clear any more
+	int lostTime; // when it was not clear any more, 0 = no such thing
+	float lost; // how far his goal was then
+	vec3_t straightGoal; // where his goal was
 	vec3_t goal; // where his goal was
 	short node[JUMPNET_MAX_PATH];
 	byte jump[JUMPNET_MAX_PATH]; // he gets there by a jump from the point before
@@ -1902,6 +1907,51 @@ static qboolean NPC_JumpRoute_NotStraight(const gentity_t* self, const gentity_t
 	return NPC_JumpRoute_Uses(self) && goal
 		&& (Distance(self->r.currentOrigin, goal->r.currentOrigin) > JUMPNET_STRAIGHT
 			|| !NPC_JumpRoute_Ground(self->r.currentOrigin, goal->r.currentOrigin, JUMPNET_STRAIGHT)) ? qtrue : qfalse;
+}
+
+// Should he look for a way with a jump? Not while his straight way is clear, and as in SP (STEER::SafeToGoTo) not for 2 s
+// after that: at the edge of a rise the rise itself cuts the line to a goal below. And a straight way that did not go on
+// is no straight way again until he is nearer than he was: he walked back to the jump's start, had a clear line there,
+// came on to the edge, walked back again ... (md_ladder_votj's spire, 2026-12-23)
+static qboolean NPC_JumpRoute_Wanted(const gentity_t* self, const gentity_t* goal, const qboolean straight)
+{
+	if (!NPC_JumpRoute_Uses(self) || !goal)
+	{
+		return qfalse;
+	}
+
+	jumpRoute_t* route = &jump_route[self->s.number];
+	const float dist = Distance(self->r.currentOrigin, goal->r.currentOrigin);
+	const qboolean clear = straight && !NPC_JumpRoute_NotStraight(self, goal) ? qtrue : qfalse;
+
+	if (Distance(route->straightGoal, goal->r.currentOrigin) > 64.0f || route->straight > level.time + JUMPNET_KEEP
+		|| route->lostTime > level.time || route->lostTime && level.time - route->lostTime > 2 * JUMPNET_GIVEN_UP)
+	{
+		// (another goal, another map start, or long ago)
+		route->straight = 0;
+		route->lostTime = 0;
+	}
+	if (clear)
+	{
+		if (route->lostTime && dist > route->lost - 16.0f)
+		{
+			return qtrue;
+		}
+		route->straight = level.time + JUMPNET_KEEP;
+		route->lostTime = 0;
+		VectorCopy(goal->r.currentOrigin, route->straightGoal);
+		return qfalse;
+	}
+	if (level.time < route->straight)
+	{
+		if (!route->lostTime)
+		{
+			route->lostTime = level.time;
+			route->lost = dist;
+		}
+		return qfalse;
+	}
+	return qtrue;
 }
 
 // The nodes next to a point, the nearest first, with SP's distance (GetNearestNode: one that is higher or lower counts
@@ -2419,7 +2469,7 @@ static qboolean NPC_GetMoveDirectionAltRoute(vec3_t out, float* distance, const 
 	//(missions: for a jumper, a clear line over a gap or to somebody far away is no straight way if there is a jump in
 	//his way over the net)
 	const qboolean straight = tryStraight && NPC_ClearPathToGoal(NPCS.NPCInfo->goalEntity) ? qtrue : qfalse;
-	const int jumper = !straight || NPC_JumpRoute_NotStraight(NPCS.NPC, NPCS.NPCInfo->goalEntity)
+	const int jumper = NPC_JumpRoute_Wanted(NPCS.NPC, NPCS.NPCInfo->goalEntity, straight)
 		? NPC_JumpRoute_Direction(NPCS.NPC, NPCS.NPCInfo->goalEntity, &frameNavInfo) : 0;
 
 	if (!straight || jumper)
