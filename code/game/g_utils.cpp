@@ -812,6 +812,7 @@ void G_InitGentity(gentity_t* e, const qboolean b_free_g2)
 	e->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
 	e->classname = "noclass";
 	e->s.number = e - g_entities;
+	G_ForceCrushForget(e->s.number);
 
 	// remove any ghoul2 models here in case we're reusing
 	if (b_free_g2 && e->ghoul2.IsValid())

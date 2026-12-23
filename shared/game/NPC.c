@@ -392,7 +392,7 @@ static void CorpsePhysics(gentity_t* self)
 		sloped = qtrue;
 	}
 
-	if (self->client->NPC_class == CLASS_PROBE && self->health <= 0)
+	if (self->client->NPC_class == CLASS_PROBE && self->health <= 0 && !G_ForceCrushed(self)) // (crushed: G_ForceCrushBox)
 	{
 		// a dead probe droid has no death anim: it tips over onto its side over 0.7 s (DH 2026-11-16)
 		float t = static_cast<float>(level.time - self->s.time) / 700.0f;
@@ -651,7 +651,7 @@ static qboolean G_DroidCutStays(const gentity_t* ent)
 	{
 		droid_cut_stays = gi.cvar("g_droidCutStays", "1", CVAR_ARCHIVE);
 	}
-	return static_cast<qboolean>(ent && droid_cut_stays->integer && ent->saberSliceCount > 0);
+	return static_cast<qboolean>(ent && (droid_cut_stays->integer && ent->saberSliceCount > 0 || G_ForceCrushed(ent)));
 }
 
 static int BodyRemovalPadTime(const gentity_t* ent)
@@ -1085,7 +1085,7 @@ static int BodyRemovalPadTime(const gentity_t* ent)
 	if (!ent || !ent->client)
 		return 0;
 
-	if (g_droidCutStays.integer && ent->saberSliceCount > 0)
+	if (g_droidCutStays.integer && ent->saberSliceCount > 0 || G_ForceCrushed(ent))
 	{
 		// a droid that a saber has cut apart stays lying like any cut body (a mouse, a gonk, an astromech: their body's
 		// time is 0 below) - DH 2026-12-02, as SP
@@ -1572,7 +1572,7 @@ static int G_DroidCorpseDisintegrate(gentity_t* ent)
 	{
 		return DROID_CORPSE_NONE;
 	}
-	if (g_droidCutStays.integer && ent->saberSliceCount > 0 && !(ent->client->ps.eFlags & EF_DISINTEGRATION))
+	if ((g_droidCutStays.integer && ent->saberSliceCount > 0 || G_ForceCrushed(ent)) && !(ent->client->ps.eFlags & EF_DISINTEGRATION))
 	{
 		return DROID_CORPSE_NONE; // cut apart by a saber: its halves lie, it is removed like any other body (DH 2026-12-02)
 	}

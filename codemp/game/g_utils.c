@@ -964,6 +964,7 @@ void G_InitGentity(gentity_t* e)
 	e->inuse = qtrue;
 	e->classname = "noclass";
 	e->s.number = e - g_entities;
+	G_ForceCrushForget(e->s.number);
 	e->r.ownerNum = ENTITYNUM_NONE;
 	e->s.modelGhoul2 = 0;
 

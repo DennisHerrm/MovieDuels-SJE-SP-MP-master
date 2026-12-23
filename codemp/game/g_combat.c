@@ -2914,6 +2914,10 @@ static void G_DeathFXForGametype(gentity_t* ent)
 // as before.
 static qboolean G_DroidCutStays(const gentity_t* ent)
 {
+	if (G_ForceCrushed(ent))
+	{
+		return qtrue; // (crushed by the Force: a wreck, 2026-12-23)
+	}
 	if (!g_droidCutStays.integer || !ent->client || ent->saberSliceCount <= 0)
 	{
 		return qfalse;
@@ -5221,7 +5225,7 @@ void player_die(gentity_t* self, const gentity_t* inflictor, gentity_t* attacker
 		}
 	}
 
-	if (self->s.eType == ET_NPC && self->client->NPC_class == CLASS_PROBE && !self->message)
+	if (self->s.eType == ET_NPC && self->client->NPC_class == CLASS_PROBE && !self->message && !G_ForceCrushed(self))
 	{	// probe wreck (SJE port, DH 2026-11-16): a probe NPC's own body goes behind its explosion, its burnt wreck
 		// model (G_SpawnProbeWreck) lies on the floor; DeadThink frees the hidden body. A probe holding a key stays.
 		self->takedamage = qfalse;
@@ -8145,6 +8149,11 @@ static qboolean G_SaberSliceExcluded(const gentity_t* ent)
 	{
 		return qtrue;
 	}
+	// a droid without limbs that the Force crushed is drawn dented, on its side: a cut would not be where the blade was
+	if (G_ForceCrushed(ent) && ForceCrush_BoxSide(ent->client->NPC_class))
+	{
+		return qtrue;
+	}
 	// as SP (DH 2026-11-11): no saber slice while a wampa or rancor holds someone - not on the one holding, not on the
 	// one held; they get the classic limb cuts (2026-12-16)
 	if (ent->client->monsterHold || ent->client->ps.eFlags2 & EF2_HELD_BY_MONSTER
@@ -8165,6 +8174,225 @@ static qboolean G_SaberSliceExcluded(const gentity_t* ent)
 static int G_SaberSliceHasBone(void* ctx, const char* name)
 {
 	return trap->G2API_AddBolt(((gentity_t*)ctx)->ghoul2, 0, name) >= 0;
+}
+
+/*
+==============================================================================
+Force Crush (2026-12-23, shared/game/md_forcecrush.h): the force grip crushes a droid instead of choking it, as SP
+(g_combat.cpp). The clients bend its joints (cg_players.c CG_ForceCrushPose), the server's own model here as well.
+==============================================================================
+*/
+#include "../../shared/game/md_forcecrush.h"
+
+typedef struct
+{
+	qboolean held; // in the grip of one who crushes it, or it died of that
+	int snaps; // so many of its limbs gave way
+	int next; // when the next one does
+	int health; // what it had when it was taken
+} forceCrush_t;
+static forceCrush_t s_forceCrush[MAX_GENTITIES];
+
+void G_ForceCrushForget(const int num)
+{
+	if (num >= 0 && num < MAX_GENTITIES)
+	{
+		memset(&s_forceCrush[num], 0, sizeof s_forceCrush[num]);
+	}
+}
+
+qboolean G_ForceCrushing(const gentity_t* droid)
+{
+	return droid && droid->client && s_forceCrush[droid->s.number].held;
+}
+
+// died of it: it stays lying as the wreck it is, no explosion on top
+qboolean G_ForceCrushed(const gentity_t* droid)
+{
+	return G_ForceCrushing(droid) && droid->health <= 0 ? qtrue : qfalse;
+}
+
+// may self crush this one? As SP: the droids the grip took there before by everyone, the other droids by players. Never a
+// player, not behind its shield (the Mark I's flag only means that blaster shots bounce off), not the seeker that flies with
+// him. A droid of his own side: by the grip's own rule, as people (ForceGrip: g_friendlyFire).
+qboolean G_ForceCrushable(const gentity_t* self, const gentity_t* droid)
+{
+	if (!droid->client || !droid->NPC || droid->s.number < MAX_CLIENTS || droid->health <= 0
+		|| droid->flags & FL_SHIELDED && droid->client->NPC_class != CLASS_MARK1
+		|| droid->client->ps.powerups[PW_GALAK_SHIELD]
+		|| droid->client->NPC_class == CLASS_PROBE && g_standard_humanoid((gentity_t*)droid)) // (VjunGuard: a man)
+	{
+		return qfalse;
+	}
+	if (droid->client->playerTeam == self->client->playerTeam && droid->client->playerTeam != NPCTEAM_FREE
+		&& (droid->client->NPC_class == CLASS_SEEKER || droid->client->NPC_class == CLASS_REMOTE))
+	{
+		return qfalse;
+	}
+	switch (droid->client->NPC_class)
+	{
+	case CLASS_BATTLEDROID:
+	case CLASS_SBD:
+		return qtrue;
+	case CLASS_GONK:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROTOCOL:
+	case CLASS_SABER_DROID:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_PROBE:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_SENTRY:
+	case CLASS_INTERROGATOR:
+		return self->s.number < MAX_CLIENTS ? qtrue : qfalse;
+	default:
+		return ForceCrush_DroidModel(droid->client->modelname);
+	}
+}
+
+// tells the clients how many of its limbs gave way: the angles of the bone that no skeleton has
+static void G_ForceCrushSend(gentity_t* droid, const int snaps)
+{
+	int* const bones[4] = { &droid->s.boneIndex1, &droid->s.boneIndex2, &droid->s.boneIndex3, &droid->s.boneIndex4 };
+	vec3_t* const angles[4] = { &droid->s.boneAngles1, &droid->s.boneAngles2, &droid->s.boneAngles3, &droid->s.boneAngles4 };
+	const int index = G_BoneIndex(FORCECRUSH_BONE);
+	int use = -1;
+
+	for (int i = 0; i < 4; i++)
+	{
+		if (*bones[i] == index)
+		{
+			use = i;
+			break;
+		}
+		if (!*bones[i] && use < 0)
+		{
+			use = i;
+		}
+	}
+	if (use < 0)
+	{
+		use = 3; // (all four taken: an arm of it stops moving)
+	}
+	*bones[use] = index;
+	VectorSet(*angles[use], (float)snaps, 0.0f, 0.0f);
+	if (!droid->s.boneOrient)
+	{
+		droid->s.boneOrient = NEGATIVE_Z | NEGATIVE_Y << 3 | POSITIVE_X << 6;
+	}
+}
+
+// bends the joints that give way with number 'snap' (back: every joint to how it was)
+static void G_ForceCrushPose(gentity_t* droid, const int snap, const qboolean back)
+{
+	G_ForceCrushSend(droid, back ? 0 : snap);
+	if (!droid->ghoul2)
+	{
+		return;
+	}
+	const qboolean limbs = SaberSlice_FindSeg(SABERSLICE_BONE_RTIBIA, G_SaberSliceHasBone, droid)
+		|| SaberSlice_FindSeg(SABERSLICE_BONE_EXTRA1, G_SaberSliceHasBone, droid) ? qtrue : qfalse;
+	const qboolean box = ForceCrush_BoxSide(droid->client->NPC_class) ? qtrue : qfalse;
+	for (int i = 0; i < FORCECRUSH_JOINTS; i++)
+	{
+		const saberSliceSeg_t* seg = SaberSlice_FindSeg(forceCrushJoints[i].slot, G_SaberSliceHasBone, droid);
+		vec3_t bend = { 0 };
+		if (!seg || (forceCrushJoints[i].when ? box : limbs) || !ForceCrush_Bend(i, snap, bend)
+			|| !back && forceCrushJoints[i].when && forceCrushJoints[i].when != snap)
+		{
+			continue;
+		}
+		if (back)
+		{
+			VectorClear(bend);
+		}
+		trap->G2API_SetBoneAngles(droid->ghoul2, 0, seg->bone, bend, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z,
+			NULL, FORCECRUSH_BLEND, level.time);
+	}
+}
+
+void G_ForceCrushStart(gentity_t* droid)
+{
+	forceCrush_t* c = &s_forceCrush[droid->s.number];
+	c->held = qtrue;
+	c->snaps = 0;
+	c->next = level.time + FORCECRUSH_LIFT;
+	c->health = droid->health;
+	G_Sound(droid, CHAN_BODY, G_SoundIndex("sound/movers/objects/walkway_creak.mp3"));
+}
+
+// let go: one that still lives gets its limbs straight again
+void G_ForceCrushEnd(gentity_t* droid)
+{
+	if (G_ForceCrushing(droid) && droid->health > 0)
+	{
+		G_ForceCrushPose(droid, FORCECRUSH_LIMBS, qtrue);
+		G_ForceCrushForget(droid->s.number);
+	}
+}
+
+// every frame it is held. qfalse: it is a wreck now
+qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, const int grip_level)
+{
+	forceCrush_t* c = &s_forceCrush[droid->s.number];
+	vec3_t spot = { 0 }, out = { 0 };
+	const saberSliceSeg_t* seg = NULL;
+
+	if (droid->health <= 0)
+	{
+		return qfalse;
+	}
+	droid->pain_debounce_time = level.time + 2000;
+	if (g_standard_humanoid(droid) && grip_level > FORCE_LEVEL_1)
+	{
+		G_SetAnim(droid, NULL, SETANIM_BOTH, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0); // limp
+	}
+	if (level.time < c->next)
+	{
+		return qtrue;
+	}
+	c->next = level.time + ForceCrush_Time(grip_level);
+	c->snaps++;
+
+	// where: at the joint that gives way, on a droid without limbs anywhere on its body
+	for (int i = 0; i < FORCECRUSH_JOINTS && !seg && droid->ghoul2; i++)
+	{
+		if (forceCrushJoints[i].when == (c->snaps - 1) % FORCECRUSH_LIMBS + 1)
+		{
+			seg = SaberSlice_FindSeg(forceCrushJoints[i].slot, G_SaberSliceHasBone, droid);
+		}
+	}
+	if (!seg || !G_SaberSliceBonePos(droid, seg->bone, spot))
+	{
+		VectorCopy(droid->r.currentOrigin, spot);
+		spot[0] += Q_flrand(-0.6f, 0.6f) * droid->r.maxs[0];
+		spot[1] += Q_flrand(-0.6f, 0.6f) * droid->r.maxs[1];
+		spot[2] += Q_flrand(-0.3f, 0.6f) * droid->r.maxs[2];
+	}
+	VectorSubtract(spot, droid->r.currentOrigin, out);
+	VectorNormalize(out);
+	if (grip_level > FORCE_LEVEL_1)
+	{
+		G_PlayEffectID(G_EffectIndex("force/crush_snap"), spot, out);
+		G_ForceCrushPose(droid, c->snaps, qfalse);
+	}
+	G_PlayEffectID(G_EffectIndex("sparks/spark_exp_nosnd"), spot, out);
+	G_Sound(droid, CHAN_BODY, G_SoundIndex(c->snaps & 1 ? "sound/movers/platforms/garbage_crush.mp3"
+		: "sound/movers/objects/beamcreak.mp3"));
+
+	int damage = ForceCrush_Damage(c->health, grip_level);
+	if (grip_level > FORCE_LEVEL_1 && c->snaps >= ForceCrush_Snaps(grip_level) && c->health <= FORCECRUSH_STRONG
+		&& damage < droid->health)
+	{
+		damage = droid->health; // (the difficulty takes a part of the damage away)
+	}
+	G_Damage(droid, self, self, out, spot, damage, DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_FORCE_DARK);
+	return droid->inuse && droid->health > 0 ? qtrue : qfalse;
 }
 
 /*

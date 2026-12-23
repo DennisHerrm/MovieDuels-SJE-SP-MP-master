@@ -1922,6 +1922,15 @@ void func_wall_comes(gentity_t* self); // (g_mover.c: a func_wall waits for the 
 int G_MissionDownRevives(int entNum);	// (the checkpoint, g_missionstate.c: how often he was revived)
 void G_MissionDownRestore(gentity_t* ent, qboolean down, int revives); // (... back as he was)
 void G_DroidVanishThink(gentity_t* ent);
+
+// Force Crush, the force grip on a droid (2026-12-23, g_combat)
+qboolean G_ForceCrushable(const gentity_t* self, const gentity_t* droid);
+qboolean G_ForceCrushing(const gentity_t* droid);
+qboolean G_ForceCrushed(const gentity_t* droid);
+qboolean G_ForceCrushThink(gentity_t* self, gentity_t* droid, int grip_level);
+void G_ForceCrushStart(gentity_t* droid);
+void G_ForceCrushEnd(gentity_t* droid);
+void G_ForceCrushForget(int num);
 // wampa / rancor players and bots grab, hold and eat like the SP AI (NPC_AI_Wampa.c)
 int G_MonsterPlayerClass(const gentity_t* ent);
 void G_MonsterPlayerThink(gentity_t* ent, usercmd_t* ucmd);

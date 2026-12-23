@@ -1181,6 +1181,10 @@ static void InitGame(const char* mapname, const char* spawntarget, const int che
 	giMapChecksum = checkSum;
 	g_eSavedGameJustLoaded = e_saved_game_just_loaded;
 	G_ForgetPlayerStandIns();
+	for (int i = 0; i < MAX_GENTITIES; i++)
+	{
+		G_ForceCrushForget(i); // (g_combat.cpp: the last level's)
+	}
 	g_qbLoadTransition = qbLoadTransition;
 
 	gi.Printf("------- Game Initialization -------\n");

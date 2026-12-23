@@ -2481,6 +2481,7 @@ static void WP_ForceArcLetGo(const gentity_t* self, const int slot)
 	{
 		return;
 	}
+	G_ForceCrushEnd(ent);
 	ent->client->ps.forceGripChangeMovetype = PM_NORMAL;
 	ent->client->ps.fd.forceGripBeingGripped = 0;
 	if (VectorLength(ent->client->ps.velocity) > 500)
@@ -2595,6 +2596,10 @@ static void WP_ForceArcGrab(const gentity_t* self, const gentity_t* main, const 
 		}
 		used++;
 		best->client->ps.fd.forceGripStarted = level.time;
+		if (power == FP_GRIP && G_ForceCrushable(self, best))
+		{
+			G_ForceCrushStart(best); // a droid is crushed (2026-12-23)
+		}
 		if (best->client->ps.weapon == WP_SABER && !best->client->ps.saberHolstered)
 		{
 			best->client->ps.saberHolstered = 2;
@@ -2625,7 +2630,7 @@ static void WP_GraspChokeAnim(gentity_t* ent, const int parts)
 }
 
 // every frame of the grip / grasp: hold the arc victims up (grasp: choking)
-static void WP_ForceArcHold(const gentity_t* self, const forcePowers_t power)
+static void WP_ForceArcHold(gentity_t* self, const forcePowers_t power)
 {
 	if (!self || self->s.number < 0 || self->s.number >= MAX_GENTITIES)
 	{
@@ -2674,6 +2679,11 @@ static void WP_ForceArcHold(const gentity_t* self, const forcePowers_t power)
 		{
 			WP_GraspChokeAnim(ent, SETANIM_BOTH);
 		}
+		else if (G_ForceCrushing(ent) && !G_ForceCrushThink(self, ent, FORCE_LEVEL_3))
+		{
+			WP_ForceArcLetGo(self, k); // a wreck
+			continue;
+		}
 		if (ent->client->ps.forceGripMoveInterval < level.time)
 		{
 			// to his carried spot (only every 300 ms: bandwidth, as the grip's own move)
@@ -2715,6 +2725,10 @@ static void WP_ForceArcDamage(gentity_t* self, const int dmg, const qboolean cra
 		{
 			WP_ForceArcLetGo(self, k);
 			continue;
+		}
+		if (G_ForceCrushing(ent))
+		{
+			continue; // (WP_ForceArcHold crushes it)
 		}
 		G_Damage(ent, self, self, NULL, NULL, dmg, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
 		if (crack && ent->inuse && ent->client && ent->health > 0)
@@ -3297,6 +3311,10 @@ void ForceGrip(const gentity_t* self)
 		self->client->gripTargetSpawn = g_entities[tr.entityNum].client->ps.persistant[PERS_SPAWN_COUNT] + 1;
 		WP_ForceArcGrab(self, &g_entities[tr.entityNum], FP_GRIP); // level 3: the others in the arc too
 		g_entities[tr.entityNum].client->ps.fd.forceGripStarted = level.time;
+		if (!scripted && G_ForceCrushable(self, &g_entities[tr.entityNum]))
+		{
+			G_ForceCrushStart(&g_entities[tr.entityNum]); // a droid is crushed (2026-12-23)
+		}
 		self->client->ps.fd.forceGripDamageDebounceTime = 0;
 
 		self->client->ps.forceHandExtend = HANDEXTEND_FORCE_HOLD;
@@ -10942,6 +10960,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t forcePower)
 		if (g_entities[self->client->ps.fd.forceGripentity_num].client &&
 			g_entities[self->client->ps.fd.forceGripentity_num].inuse)
 		{
+			G_ForceCrushEnd(&g_entities[self->client->ps.fd.forceGripentity_num]);
 			g_entities[self->client->ps.fd.forceGripentity_num].client->ps.forceGripChangeMovetype = PM_NORMAL;
 		}
 
@@ -11153,13 +11172,18 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		return;
 	}
 
+	const qboolean crush = G_ForceCrushing(gripEnt); // (2026-12-23) a droid is not choked, its limbs give way
+
 	if (self->client->ps.fd.forcePowerDebounce[FP_GRIP] < level.time)
 	{
 		//2 damage per second while choking, resulting in 10 damage total (not including The Squeeze<tm>)
 		self->client->ps.fd.forcePowerDebounce[FP_GRIP] = level.time + 1000;
 		gripEnt->client->ps.fd.forceGripBeingGripped = level.time + 1000; // (2026-12-22: before the first damage. NPC_Pain
 		// asks for it, so an NPC flinched for a second before he reached for his throat; in SP he does that at once)
-		G_Damage(gripEnt, self, self, NULL, NULL, 2, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
+		if (!crush)
+		{
+			G_Damage(gripEnt, self, self, NULL, NULL, 2, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
+		}
 		WP_ForceArcDamage(self, 2, qfalse); // the level 3 arc's others: the same
 	}
 
@@ -11170,6 +11194,13 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		Boba_FlyStop(gripEnt);
 	}
 
+	if (crush && !G_ForceCrushThink(self, gripEnt, grip_level))
+	{
+		gripEnt->client->ps.fd.forceGripBeingGripped = 0;
+		WP_ForcePowerStop(self, forcePower); // a wreck: it drops
+		return;
+	}
+
 	if (grip_level == FORCE_LEVEL_1)
 	{
 		gripEnt->client->ps.fd.forceGripBeingGripped = level.time + 1000;
@@ -11178,7 +11209,7 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		{
 			WP_ForcePowerStop(self, forcePower);
 		}
-		else if (gripEnt->NPC && gripEnt->health > 0 && gripEnt->client->NPC_class != CLASS_VEHICLE
+		else if (!crush && gripEnt->NPC && gripEnt->health > 0 && gripEnt->client->NPC_class != CLASS_VEHICLE
 			&& (gripEnt->client->ps.weapon != WP_SABER || gripEnt->client->ps.saberHolstered)) // (his blade goes out first)
 		{
 			// (2026-12-23) as SP, an NPC held with both feet on the ground reaches for his throat, on the torso only. Not a
@@ -11215,6 +11246,10 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		{
 			//if we managed to lift him into the air for 2 seconds, give him a crack
 			self->client->ps.fd.forceGripDamageDebounceTime = 1;
+			if (crush)
+			{
+				return;
+			}
 			G_Damage(gripEnt, self, self, NULL, NULL, 20, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
 
 			//Must play custom sounds on the actual entity. Don't use G_Sound (it creates a temp entity for the sound)
@@ -11313,8 +11348,12 @@ static void DoGripAction(gentity_t* self, const forcePowers_t forcePower)
 		{
 			//if we managed to lift him into the air for 2 seconds, give him a crack
 			self->client->ps.fd.forceGripDamageDebounceTime = 1;
-			G_Damage(gripEnt, self, self, NULL, NULL, 40, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
 			WP_ForceArcDamage(self, 40, qtrue); // the level 3 arc's others: the same squeeze
+			if (crush)
+			{
+				return;
+			}
+			G_Damage(gripEnt, self, self, NULL, NULL, 40, DAMAGE_NO_ARMOR, MOD_FORCE_DARK);
 
 			//Must play custom sounds on the actual entity. Don't use G_Sound (it creates a temp entity for the sound)
 			G_EntitySound(gripEnt, CHAN_VOICE, G_SoundIndex(va("*choke%d.wav", Q_irand(1, 3))));

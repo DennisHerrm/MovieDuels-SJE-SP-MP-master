@@ -6841,6 +6841,116 @@ qboolean CG_RagDoll(centity_t* cent, vec3_t forced_angles)
 	return qtrue;
 }
 
+#include "../../shared/game/md_forcecrush.h"
+static const saberSliceSeg_t* CG_SaberSliceSeg(void* ghoul2, int slot);
+
+// Force Crush (2026-12-23, md_forcecrush.h): so many limbs of this droid gave way (0: none, it was let go). As the game
+// bends its own model (g_combat.c G_ForceCrushPose), once for each change
+typedef struct
+{
+	const void* ghoul2;
+	int snaps; // bent so far
+	int from; // and before that
+	int since; // when the last one gave way
+	int dead; // when it was first seen dead, 0: it lives
+} forceCrushDone_t;
+static forceCrushDone_t cg_forceCrushDone[MAX_GENTITIES];
+
+// its back gives way with its limbs: after BG_G2PlayerAngles, which sets these bones every frame
+static void CG_ForceCrushBack(const centity_t* cent)
+{
+	const forceCrushDone_t* done = &cg_forceCrushDone[cent->currentState.number];
+	vec3_t back = { 0 }, head = { 0 };
+	if (cent->currentState.eType != ET_NPC || !done->snaps || done->ghoul2 != cent->ghoul2)
+	{
+		return;
+	}
+	ForceCrush_Back(done->snaps, cg.time - done->since, back, head);
+	trap->G2API_SetBoneAngles(cent->ghoul2, 0, "lower_lumbar", back, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z,
+		cgs.game_models, 0, cg.time);
+	trap->G2API_SetBoneAngles(cent->ghoul2, 0, "upper_lumbar", back, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z,
+		cgs.game_models, 0, cg.time);
+	trap->G2API_SetBoneAngles(cent->ghoul2, 0, "cranium", head, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z,
+		cgs.game_models, 0, cg.time);
+}
+
+// a droid without limbs, crushed by the Force: drawn dented, and as a wreck on its side
+static void CG_ForceCrushBox(const centity_t* cent, const vec3_t body, refEntity_t* ent)
+{
+	forceCrushDone_t* done = &cg_forceCrushDone[cent->currentState.number];
+	const float size = ent->modelScale[2] ? ent->modelScale[2] : 1.0f;
+	vec3_t lean = { 0 }, dent = { 0 };
+	float up;
+
+	if (cent->currentState.eType != ET_NPC || !done->since || done->ghoul2 != cent->ghoul2
+		|| !done->snaps && cg.time - done->since > FORCECRUSH_BLEND || !ForceCrush_BoxSide(cent->currentState.NPC_class))
+	{
+		return;
+	}
+	if (!(cent->currentState.eFlags & EF_DEAD))
+	{
+		done->dead = 0;
+	}
+	else if (!done->dead)
+	{
+		done->dead = cg.time;
+	}
+	up = ForceCrush_Box(cent->currentState.NPC_class, done->from, done->snaps, cg.time - done->since,
+		done->dead ? cg.time - done->dead : -1, lean, dent);
+	VectorAdd(lean, body, lean);
+	AnglesToAxis(lean, ent->axis);
+	ScaleModelAxis(ent);
+	for (int i = 0; i < 3; i++)
+	{
+		VectorScale(ent->axis[i], dent[i], ent->axis[i]);
+	}
+	ent->nonNormalizedAxes = qtrue;
+	ent->origin[0] += ForceCrush_BoxMiddle(cent->currentState.NPC_class) * ent->axis[2][0];
+	ent->origin[1] += ForceCrush_BoxMiddle(cent->currentState.NPC_class) * ent->axis[2][1];
+	ent->origin[2] += up * size;
+	VectorCopy(ent->origin, ent->oldorigin);
+}
+
+static void CG_ForceCrushPose(const centity_t* cent, const int snaps)
+{
+	forceCrushDone_t* const done = cg_forceCrushDone;
+	const int num = cent->currentState.number;
+
+	if (num < 0 || num >= MAX_GENTITIES || done[num].ghoul2 == cent->ghoul2 && done[num].snaps == snaps)
+	{
+		return;
+	}
+	const qboolean limbs = CG_SaberSliceSeg(cent->ghoul2, SABERSLICE_BONE_RTIBIA)
+		|| CG_SaberSliceSeg(cent->ghoul2, SABERSLICE_BONE_EXTRA1) ? qtrue : qfalse;
+	const qboolean box = ForceCrush_BoxSide(cent->currentState.NPC_class) ? qtrue : qfalse;
+	for (int i = 0; i < FORCECRUSH_JOINTS && cent->ghoul2; i++) // (none: CG_NPCOnePieceModel)
+	{
+		const saberSliceSeg_t* seg = CG_SaberSliceSeg(cent->ghoul2, forceCrushJoints[i].slot);
+		vec3_t bend = { 0 };
+		const qboolean bent = ForceCrush_Bend(i, snaps, bend);
+		if (!seg || (forceCrushJoints[i].when ? box : limbs) || !bent && snaps
+			|| snaps && done[num].ghoul2 == cent->ghoul2 && done[num].snaps < snaps && forceCrushJoints[i].when
+				&& forceCrushJoints[i].when <= done[num].snaps) // (bent already)
+		{
+			continue;
+		}
+		if (!bent)
+		{
+			VectorClear(bend);
+		}
+		trap->G2API_SetBoneAngles(cent->ghoul2, 0, seg->bone, bend, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z,
+			cgs.game_models, FORCECRUSH_BLEND, cg.time);
+	}
+	if (done[num].ghoul2 != cent->ghoul2)
+	{
+		done[num].from = done[num].snaps = done[num].dead = 0;
+	}
+	done[num].from = done[num].snaps;
+	done[num].since = cg.time;
+	done[num].ghoul2 = cent->ghoul2;
+	done[num].snaps = snaps;
+}
+
 //set the bone angles of this client entity based on data from the server -rww
 void CG_G2ServerBoneAngles(const centity_t* cent)
 {
@@ -6858,7 +6968,11 @@ void CG_G2ServerBoneAngles(const centity_t* cent)
 			//if it's non-0 then it could have something in it.
 			const char* boneName = CG_ConfigString(CS_G2BONES + bone);
 
-			if (boneName && boneName[0])
+			if (boneName && !strcmp(boneName, FORCECRUSH_BONE))
+			{
+				CG_ForceCrushPose(cent, (int)bone_angles[0]);
+			}
+			else if (boneName && boneName[0])
 			{
 				//got the bone, now set the angles from the corresponding entitystate boneangles value.
 				const int flags = BONE_ANGLES_POSTMULT;
@@ -7720,6 +7834,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t legs_angle
 			cg.frametime, cent->turAngles, cent->modelScale, ci->legsAnim, ci->torsoAnim, &ci->corrTime,
 			look_angles, ci->lastHeadAngles, ci->lookTime, emplaced, &ci->superSmoothTime,
 			cent->currentState.ManualBlockingFlags, cent->localAnimIndex);
+		CG_ForceCrushBack(cent); // (a droid crushed by the Force, 2026-12-23)
 
 		if (cent->currentState.heldByClient && cent->currentState.heldByClient <= MAX_CLIENTS)
 		{
@@ -19275,6 +19390,8 @@ was drawn of it here (which is why SJE's own "mouse" is a Reborn). It is drawn a
 its yaw. qtrue: this NPC is one of these.
 -------------------------
 */
+static void CG_DroidWreckFx(centity_t* cent, const refEntity_t* ent);
+
 static qboolean CG_NPCOnePieceModel(centity_t* cent)
 {
 	const char* modelName = CG_ConfigString(CS_MODELS + cent->currentState.modelIndex);
@@ -19312,6 +19429,23 @@ static qboolean CG_NPCOnePieceModel(centity_t* cent)
 	}
 	angles[YAW] = cent->lerpAngles[YAW];
 	AnglesToAxis(angles, ent.axis);
+
+	// (2026-12-23) dented by the Force like the droids with a skeleton, and its wreck smokes like theirs
+	const entityState_t* const s = &cent->currentState;
+	const int bones[4] = { s->boneIndex1, s->boneIndex2, s->boneIndex3, s->boneIndex4 };
+	const float snaps[4] = { s->boneAngles1[0], s->boneAngles2[0], s->boneAngles3[0], s->boneAngles4[0] };
+	int crushed = 0;
+	for (int i = 0; i < 4; i++)
+	{
+		if (bones[i] && !strcmp(CG_ConfigString(CS_G2BONES + bones[i]), FORCECRUSH_BONE))
+		{
+			crushed = (int)snaps[i];
+		}
+	}
+	CG_ForceCrushPose(cent, crushed);
+	CG_ForceCrushBox(cent, angles, &ent);
+	CG_DroidWreckFx(cent, &ent);
+
 	trap->R_AddRefEntityToScene(&ent);
 	return qtrue;
 }
@@ -24633,7 +24767,8 @@ static void CG_ProbeCorpseTip(const centity_t* cent, vec3_t angles, matrix3_t ax
 		return;
 	}
 	if (cent->currentState.eType != ET_NPC || cent->currentState.NPC_class != CLASS_PROBE
-		|| !(cent->currentState.eFlags & EF_DEAD))
+		|| !(cent->currentState.eFlags & EF_DEAD)
+		|| cg_forceCrushDone[num].snaps && cg_forceCrushDone[num].ghoul2 == cent->ghoul2) // (crushed: CG_ForceCrushBox)
 	{
 		deadSince[num] = 0;
 		return;
@@ -26106,8 +26241,8 @@ static void CG_LedgeMantleSync(centity_t* cent)
 	const int num = cent->currentState.number;
 	const int legs_anim = cent->currentState.legsAnim;
 	const animation_t* anim;
-	float frame = 0.0f, want;
-	int step, first, last;
+	float frame = 0.0f, want, step;
+	int first, last;
 
 	if (num < 0 || num >= MAX_GENTITIES || !cg_mantleTime[num])
 	{
@@ -26145,7 +26280,7 @@ static void CG_LedgeMantleSync(centity_t* cent)
 	// both halves to that frame (the clip plays on the whole body), blending from the pose he came in
 	{
 		const int flags = BONE_ANIM_OVERRIDE_FREEZE | (cg_animBlend.integer ? BONE_ANIM_BLEND : 0);
-		const float speed = 50.0f / anim->frameLerp;
+		const float speed = 50.0f / step;
 
 		trap->G2API_SetBoneAnim(cent->ghoul2, 0, "model_root", first, last, flags, speed, cg.time, want, 100);
 		if (!cent->noLumbar && cent->currentState.torsoAnim == legs_anim)
@@ -27532,6 +27667,7 @@ SkipTrueView:
 	}
 
 	ScaleModelAxis(&legs);
+	CG_ForceCrushBox(cent, root_angles, &legs);
 	CG_FootIK(cent, root_angles); // the feet on the ground under them (cg_footIK, SP CG_FootIK)
 	CG_JoltRagAfterFootIK(cent); // (DH 2026-12-12: it lets go of the pelvis and the ankles of one who falls)
 	CG_SaberSliceApply(cent, &legs); // saber cuts (g_combat.c G_SaberSlice)
