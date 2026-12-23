@@ -3171,6 +3171,36 @@ void G_MissionClearDown(const int clientNum)
 	memset(&missionDown[clientNum], 0, sizeof missionDown[clientNum]);
 }
 
+// a mission NPC for the checkpoint state (g_missionstate.c, 2026-12-23): how often he was revived in this life
+int G_MissionDownRevives(const int entNum)
+{
+	return entNum >= MAX_CLIENTS && entNum < MAX_GENTITIES && missionDownLevel == level.startTime
+		? missionDown[entNum].revives : 0;
+}
+
+// ... and back as he was at the checkpoint. Down again with the whole time: with the rest of it every return could be his
+// death before anybody is with him
+void G_MissionDownRestore(gentity_t* ent, const qboolean down, const int revives)
+{
+	if (level.gametype != GT_SINGLE_PLAYER || !ent || !ent->client || !ent->NPC || ent->s.number < MAX_CLIENTS)
+	{
+		return;
+	}
+	G_MissionDownInit();
+	missionDown_t* d = &missionDown[ent->s.number];
+	d->revives = revives > 0 ? revives : 0;
+	if (!down)
+	{
+		return;
+	}
+	d->downTime = level.time;
+	d->nextNote = 0;
+	ent->health = 1;
+	ent->client->ps.stats[STAT_HEALTH] = 1;
+	ent->flags |= FL_NOTARGET;
+	ent->enemy = NULL;
+}
+
 // a player in the game who is up (alive and not down)
 static qboolean G_MissionPlayerUp(const gentity_t* ent)
 {

@@ -12488,6 +12488,57 @@ void G_NPCForgetDown(const int entNum)
 	}
 }
 
+/*
+(2026-12-23) The saved game: who is down was only in s_npcDown, which is not saved. Saved while he lay there, he came
+back on his feet with his 1 health and FL_NOTARGET, for good. WriteLevel puts it into two free bytes of his client,
+ReadLevel takes it from there: he lies there again, with the seconds he had left.
+*/
+void G_NPCDownSave()
+{
+	for (int i = 1; i < globals.num_entities && i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		if (!ent->inuse || !ent->NPC || !ent->client)
+		{
+			continue;
+		}
+		const npcDown_t* d = &s_npcDown[i];
+		const qboolean his = d->npc == ent->NPC ? qtrue : qfalse;
+		int seconds = 0;
+		if (G_NPCDownedTime(i))
+		{
+			seconds = (NPC_DOWN_BLEED - (level.time - d->downTime) + 999) / 1000;
+			seconds = seconds < 1 ? 1 : seconds;
+		}
+		ent->client->downSeconds = seconds;
+		ent->client->downRevives = !his ? 0 : d->revives > 100 ? 100 : d->revives;
+	}
+}
+
+void G_NPCDownLoad()
+{
+	memset(s_npcDown, 0, sizeof s_npcDown);
+	for (int i = 1; i < globals.num_entities && i < MAX_GENTITIES; i++)
+	{
+		const gentity_t* ent = &g_entities[i];
+		if (!ent->inuse || !ent->NPC || !ent->client || ent->client->downSeconds <= 0 && ent->client->downRevives <= 0)
+		{
+			continue;
+		}
+		npcDown_t* d = G_NPCDownSlot(ent);
+		if (!d)
+		{
+			continue;
+		}
+		d->revives = ent->client->downRevives > 0 ? ent->client->downRevives : 0;
+		if (ent->client->downSeconds > 0 && ent->health > 0)
+		{
+			d->downTime = level.time - (NPC_DOWN_BLEED - ent->client->downSeconds * 1000);
+			d->downTime = d->downTime ? d->downTime : 1;
+		}
+	}
+}
+
 // G_Damage, when a hit would kill targ: qtrue = it is down at 1 health instead
 qboolean G_NPCDownInstead(gentity_t* targ, const int mod)
 {

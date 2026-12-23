@@ -143,6 +143,8 @@ typedef struct
 	int lp;			// its leader was a player
 	int scf;		// NPC->scriptFlags
 	int fl;			// flags (MS_NPC_FLAGS)
+	int down;		// a mission NPC that lay there (g_target.c), its "nd" line
+	int revives;	// ... how often it was revived
 } msNpc_t;
 
 // the flags a script gives an NPC
@@ -628,6 +630,13 @@ static int MS_Write(const char* campaign)
 			ent->NPC->behaviorState, ent->NPC->defaultBehavior,
 			leader && leader->inuse && leader->s.number < MAX_CLIENTS ? 1 : 0, ent->NPC->scriptFlags,
 			ent->flags & MS_NPC_FLAGS));
+		// down or revived before (2026-12-23): its own line, programs from before skip it. Without it who lay there came
+		// back on his feet with his 1 health and FL_NOTARGET
+		const int down = G_MissionIsDowned(i) ? 1 : 0, revives = G_MissionDownRevives(i);
+		if (begun && (down || revives))
+		{
+			MS_Out(f, va("nd %i %i %i\n", npcs, down, revives));
+		}
 		npcs++;
 	}
 
@@ -900,7 +909,17 @@ static const char* MS_Read(const char* campaign, const int id)
 				npc->lp = MS_Int(&p);
 				npc->scf = MS_Int(&p);
 				npc->fl = MS_Int(&p);
+				npc->down = npc->revives = 0;
 				ms_npcsOf[sp]++;
+			}
+		}
+		else if (!Q_stricmp(token, "nd"))
+		{
+			const int k = MS_Int(&p);
+			if (k >= 0 && k < ms_numNpcs)
+			{
+				ms_npcs[k].down = MS_Int(&p);
+				ms_npcs[k].revives = MS_Int(&p);
 			}
 		}
 		else if (!Q_stricmp(token, "v"))
@@ -1587,6 +1606,10 @@ static void MS_FixNPC(gentity_t* ent, const msNpc_t* n)
 		ent->s.teamowner = n->pteam;
 	}
 	ent->flags = (ent->flags & ~MS_NPC_FLAGS) | (n->fl & MS_NPC_FLAGS);
+	if (n->down || n->revives)
+	{
+		G_MissionDownRestore(ent, n->down ? qtrue : qfalse, n->revives);
+	}
 	ent->NPC->scriptFlags = n->scf;
 	if (n->scf & SCF_MORELIGHT)
 	{// (what the client sees of it)

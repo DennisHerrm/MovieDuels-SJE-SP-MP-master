@@ -1918,6 +1918,8 @@ void G_MissionClearDown(int clientNum);
 void G_MissionDownThink(gentity_t* ent, usercmd_t* ucmd);
 void G_MissionForgetDown(int entNum); // (G_FreeEntity: a mission NPC that goes, 2026-12-17)
 qboolean G_MissionDownNPCThink(gentity_t* self); // (NPC_Think: a downed mission NPC lies there)
+int G_MissionDownRevives(int entNum);	// (the checkpoint, g_missionstate.c: how often he was revived)
+void G_MissionDownRestore(gentity_t* ent, qboolean down, int revives); // (... back as he was)
 void G_DroidVanishThink(gentity_t* ent);
 // wampa / rancor players and bots grab, hold and eat like the SP AI (NPC_AI_Wampa.c)
 int G_MonsterPlayerClass(const gentity_t* ent);
