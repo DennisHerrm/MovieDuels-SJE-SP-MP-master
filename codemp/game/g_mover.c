@@ -451,6 +451,8 @@ static qboolean G_LiftDisintegratesNPC(gentity_t* pusher, gentity_t* check, cons
 	return qtrue;
 }
 
+extern qboolean G_PlayerAtCamera(const gentity_t* ent); // g_camera.c
+
 static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentity_t** obstacle)
 {
 	int i = 0;
@@ -522,6 +524,11 @@ static qboolean G_MoverPush(gentity_t* pusher, vec3_t move, vec3_t amove, gentit
 		if (G_RagRidesMover(check, pusher, move))
 		{
 			continue;
+		}
+
+		if (G_PlayerAtCamera(check))
+		{
+			continue; // (held at a cutscene's camera, no body there: a door that opens past the camera is not stopped, 2026-12-23)
 		}
 
 		if (check->s.groundEntityNum != pusher->s.number)

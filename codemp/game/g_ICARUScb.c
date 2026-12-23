@@ -8086,6 +8086,9 @@ Q3_SetSolid
 ?
 ============
 */
+extern qboolean G_PlayerAtCamera(const gentity_t* ent); // g_camera.c
+extern void UpdatePlayerCameraContents(const gentity_t* ent, int contents);
+
 static qboolean Q3_SetSolid(const int entID, const qboolean solid)
 {
 	gentity_t* ent = &g_entities[entID];
@@ -8093,6 +8096,13 @@ static qboolean Q3_SetSolid(const int entID, const qboolean solid)
 	if (!ent || !ent->inuse)
 	{
 		G_DebugPrint(WL_WARNING, "Q3_SetSolid: invalid entID %d\n", entID);
+		return qtrue;
+	}
+
+	if (G_PlayerAtCamera(ent))
+	{
+		// a player held at the camera of a cutscene is no body there: from its end on (2026-12-23)
+		UpdatePlayerCameraContents(ent, solid ? CONTENTS_BODY : CONTENTS_CORPSE);
 		return qtrue;
 	}
 
