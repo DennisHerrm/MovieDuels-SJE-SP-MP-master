@@ -1168,6 +1168,7 @@ Marks the entity as free
 extern void G_ForgetAlertOwner(const gentity_t* owner);
 
 extern void G_NPCForgetDown(int entNum); // g_combat.cpp (2026-12-17)
+extern void NPC_LeaveTroop(const gentity_t* actor); // AI_HazardTrooper.c
 
 void G_FreeEntity(gentity_t* ent)
 {
@@ -1214,6 +1215,12 @@ void G_FreeEntity(gentity_t* ent)
 	//free this stuff now, rather than waiting until the level ends.
 	if (ent->NPC)
 	{
+		// (2026-12-23) a living squad trooper who is taken away (a script's remove) leaves his squad first, as one who
+		// dies does (player_die): the squad's next order went to the freed NPC and crashed the game
+		if (ent->NPC->troop && ent->client)
+		{
+			NPC_LeaveTroop(ent);
+		}
 		gi.Free(ent->NPC);
 
 		if (ent->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(
