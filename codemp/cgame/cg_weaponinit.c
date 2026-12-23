@@ -606,6 +606,10 @@ void CG_RegisterWeapon(const int weapon_num)
 		cgs.effects.ewebWallImpactEffect = trap->FX_RegisterEffect("eweb/wall_impact");
 		cgs.effects.ewebFleshImpactEffect = trap->FX_RegisterEffect("eweb/flesh_impact");
 		cgs.effects.ewebDroidImpactEffect = trap->FX_RegisterEffect("eweb/droid_impact");
+		if (!cgs.effects.ewebDroidImpactEffect)
+		{
+			cgs.effects.ewebDroidImpactEffect = cgs.effects.ewebFleshImpactEffect; // (2026-12-23) in no pak: SP shows this one on droids too
+		}
 		break;
 
 	case WP_DISRUPTOR:

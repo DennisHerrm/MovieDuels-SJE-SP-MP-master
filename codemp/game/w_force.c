@@ -4054,7 +4054,7 @@ void ForceRage(gentity_t* self)
 	G_Sound(self, TRACK_CHANNEL_4, G_SoundIndex("sound/weapons/force/rage.mp3"));
 	G_Sound(self, TRACK_CHANNEL_3, rageLoopSound);
 
-	G_PlayBoltedEffect(G_EffectIndex("misc/breathSith.efx"), self, "*head_front");
+	G_PlayBoltedEffect(G_EffectIndex("misc/breath.efx"), self, "*head_front"); // as SP ("misc/breathSith" is in no pak)
 }
 
 static qboolean ForceLightningCheckattack(const gentity_t* self)

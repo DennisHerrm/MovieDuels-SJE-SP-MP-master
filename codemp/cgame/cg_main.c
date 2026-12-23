@@ -1512,7 +1512,6 @@ static void CG_RegisterEffects(void)
 	cgs.effects.lavaSplash = trap->FX_RegisterEffect("env/lava_splash");
 	cgs.effects.acidSplash = trap->FX_RegisterEffect("env/acid_splash");
 	cgs.effects.breath = trap->FX_RegisterEffect("misc/breath");
-	cgs.effects.breath = trap->FX_RegisterEffect("misc/breathSith");
 	cgs.effects.mapBreath = trap->FX_RegisterEffect("misc/breath");
 	cgs.effects.mapWaterBreath = trap->FX_RegisterEffect("misc/waterbreath");
 }
@@ -1703,6 +1702,11 @@ static void CG_RegisterGraphics(void)
 	cgs.effects.mJediSpawn = trap->FX_RegisterEffect("mp/jedispawn.efx");
 	cgs.effects.mBlasterDeflect = trap->FX_RegisterEffect("blaster/deflect.efx");
 	cgs.effects.mBlasterDeflectpassthrough = trap->FX_RegisterEffect("blaster/deflect_passthrough.efx");
+	if (!cgs.effects.mBlasterDeflectpassthrough)
+	{
+		// (2026-12-23) no pak has this effect: every other bolt a saber turned away went without sparks, SP always shows them
+		cgs.effects.mBlasterDeflectpassthrough = trap->FX_RegisterEffect("blaster/deflect.efx");
+	}
 	cgs.effects.mBlasterSmoke = trap->FX_RegisterEffect("blaster/smoke_bolton");
 	cgs.effects.mForceConfustionOld = trap->FX_RegisterEffect("force/confusion_old.efx");
 	cgs.effects.mSaberFriction = trap->FX_RegisterEffect("saber/saber_friction.efx");
