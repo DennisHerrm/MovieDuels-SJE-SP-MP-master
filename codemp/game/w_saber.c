@@ -11708,7 +11708,10 @@ static gentity_t* G_KickTrace(gentity_t* ent, vec3_t kick_dir, const float kick_
 								hit_ent->client->otherKillerWeaponType = WP_NONE;
 								hit_ent->client->ps.saberMove = LS_READY;
 							}
-							G_Kick_Throw(hit_ent, kick_dir, 70);
+							// a hilt bash only shoves him, as SP (2026-10-29: 20, a kick throws harder), where an NPC gives or takes it.
+							// Between two players it throws as it always did here (2026-12-23)
+							G_Kick_Throw(hit_ent, kick_dir, ent->client->ps.torsoAnim == BOTH_A7_HILT
+								&& (ent->s.eType == ET_NPC || hit_ent->s.eType == ET_NPC) ? 20 : 70);
 							// Each kick counts once, as SP (g_active.cpp G_KickTrace, 2026-12-22): this path never set kickedDebounce.
 							// The kicker's own memory (jediKickIndex) is lost as soon as his trace hits something else in between,
 							// then the same kick hit again and each hit added to the throw.
