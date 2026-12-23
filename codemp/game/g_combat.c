@@ -9613,6 +9613,194 @@ static void G_LocationBasedDamageModifier(gentity_t* ent, vec3_t point, const in
 }
 
 /*
+Missions: a hit does what SP's does to that part of the body (2026-12-23). SP has two rules, both after the armor and for
+everybody who is hit, by a blade too: the part of the model that was hit (damageModifier: G_MissionBodyPartDamage) and, for
+humanoids, how high the hit is (G_LocationDamage). MP's own rule (G_LocationBasedDamageModifier: other factors, before the
+armor, explosives too) stays for the other game types.
+*/
+extern qboolean G_IsMission(void); // g_ICARUScb.c
+
+// SP G_NonLocationSpecificDamage: what does not care where it hits
+static qboolean G_MissionNoHitPlace(const gentity_t* inflictor, const int mod)
+{
+	switch (mod)
+	{
+	case MOD_MELEE:
+	case MOD_REPEATER_ALT:
+	case MOD_REPEATER_ALT_SPLASH:
+	case MOD_FLECHETTE_ALT_SPLASH:
+	case MOD_ROCKET:
+	case MOD_ROCKET_SPLASH:
+	case MOD_ROCKET_HOMING:
+	case MOD_ROCKET_HOMING_SPLASH:
+	case MOD_THERMAL:
+	case MOD_THERMAL_SPLASH:
+	case MOD_TRIP_MINE_SPLASH:
+	case MOD_TIMED_MINE_SPLASH:
+	case MOD_DET_PACK_SPLASH:
+	case MOD_CONC:
+	case MOD_CRUSH:
+	case MOD_VEH_EXPLOSION:
+		return qtrue;
+	case MOD_VEHICLE:
+		// (a ship's rockets: MOD_ROCKET in SP, its guns count as emplaced ones)
+		return inflictor && inflictor->s.weapon == WP_ROCKET_LAUNCHER ? qtrue : qfalse;
+	default:
+		return qfalse;
+	}
+}
+
+// the place on the model this hit's trace found, HL_NONE for all damage SP gives no place: splash, fire, falls, ...
+static int G_MissionHitPlace(gentity_t* targ, const gentity_t* inflictor, vec3_t point, const int dflags, const int mod)
+{
+	int hit_loc = HL_NONE;
+	char hit_surface[MAX_QPATH] = { 0 };
+
+	if (!targ->client || !point || dflags & DAMAGE_RADIUS)
+	{
+		return HL_NONE;
+	}
+	if (mod != MOD_SABER && mod != MOD_DISRUPTOR && mod != MOD_DISRUPTOR_SNIPER && mod != MOD_CONC_ALT
+		&& (!inflictor || inflictor->s.eType != ET_MISSILE))
+	{
+		return HL_NONE;
+	}
+	// SP G_GetHitLocFromSurfName knows no places on these
+	if (targ->client->NPC_class == CLASS_PROJECTION
+		|| targ->NPC_type && (!Q_stricmp("md_grie_egg", targ->NPC_type)
+			|| !Q_stricmp("md_grie2_egg", targ->NPC_type)
+			|| !Q_stricmp("md_grie3_egg", targ->NPC_type)
+			|| !Q_stricmp("md_grie4_egg", targ->NPC_type)
+			|| !Q_stricmp("md_grievous", targ->NPC_type)
+			|| !Q_stricmp("md_grievous4", targ->NPC_type)
+			|| !Q_stricmp("md_grievous_robed", targ->NPC_type)
+			|| !Q_stricmp("md_dro_am", targ->NPC_type)))
+	{
+		return HL_NONE;
+	}
+	if (targ->client->g2LastSurfaceTime != level.time)
+	{
+		// (a thrown saber hits the box, not the model)
+		return mod == MOD_SABER ? G_GetHitLocation(targ, point) : HL_NONE;
+	}
+	trap->G2API_GetSurfaceName(targ->ghoul2, targ->client->g2LastSurfaceHit, targ->client->g2LastSurfaceModel, hit_surface);
+	if (hit_surface[0])
+	{
+		G_GetHitLocFromSurfName(targ, hit_surface, &hit_loc, point, vec3_origin, vec3_origin, MOD_UNKNOWN);
+	}
+	return hit_loc;
+}
+
+// SP's damageModifier
+static int G_MissionBodyPartDamage(gentity_t* targ, const gentity_t* inflictor, vec3_t point, const int dflags, const int mod,
+	const int take)
+{
+	float part = 1.0f;
+
+	if (take <= 0 || G_MissionNoHitPlace(inflictor, mod))
+	{
+		return take;
+	}
+	switch (G_MissionHitPlace(targ, inflictor, point, dflags, mod))
+	{
+	case HL_FOOT_RT:
+	case HL_FOOT_LT:
+	case HL_HAND_RT:
+	case HL_HAND_LT:
+		part = 0.25f;
+		break;
+	case HL_ARM_RT:
+	case HL_ARM_LT:
+		part = 0.5f;
+		break;
+	case HL_LEG_RT:
+	case HL_LEG_LT:
+		part = 0.75f;
+		break;
+	default:
+		break;
+	}
+	return (int)ceilf((float)take * part);
+}
+
+// SP NPC_IsNotDismemberable: for these the height of the hit counts nothing
+static qboolean G_MissionNoHeightDamage(const gentity_t* targ)
+{
+	switch (targ->client->NPC_class)
+	{
+	case CLASS_ATST:
+	case CLASS_HOWLER:
+	case CLASS_RANCOR:
+	case CLASS_SAND_CREATURE:
+	case CLASS_WAMPA:
+	case CLASS_INTERROGATOR:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_GALAKMECH:
+	case CLASS_MINEMONSTER:
+	case CLASS_MOUSE:
+	case CLASS_PROBE:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_REMOTE:
+	case CLASS_SEEKER:
+	case CLASS_SENTRY:
+	case CLASS_ROCKETTROOPER:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_VEHICLE:
+	case CLASS_DROIDEKA:
+	case CLASS_SBD:
+	case CLASS_PROJECTION:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// SP G_LocationDamage's factors, with lasthurt_location set (by G_LocationDamage below); like there the menu's "weapon
+// dismemberment" turns them off
+static int G_MissionHeightDamage(const gentity_t* targ, int take)
+{
+	const int location = targ->client->lasthurt_location;
+
+	if (g_gundismemberment.integer <= 0)
+	{
+		return take;
+	}
+	switch (location & ~(LOCATION_BACK | LOCATION_LEFT | LOCATION_RIGHT | LOCATION_FRONT))
+	{
+	case LOCATION_HEAD:
+		take *= 1.8f;
+		break;
+	case LOCATION_FACE:
+		take *= location & LOCATION_FRONT ? 2.0f : 1.6f;
+		break;
+	case LOCATION_SHOULDER:
+		take *= location & (LOCATION_FRONT | LOCATION_BACK) ? 1.1f : 1.0f;
+		break;
+	case LOCATION_CHEST:
+		take *= location & (LOCATION_FRONT | LOCATION_BACK) ? 1.2f : 1.1f;
+		break;
+	case LOCATION_STOMACH:
+		take *= 1.1f;
+		break;
+	case LOCATION_GROIN:
+		take *= location & LOCATION_FRONT ? 1.1f : 1.0f;
+		break;
+	case LOCATION_LEG:
+		take *= 0.8f;
+		break;
+	case LOCATION_FOOT:
+		take *= 0.7f;
+		break;
+	default:
+		break;
+	}
+	return take;
+}
+
+/*
 ===================================
 rww - end dismemberment/lbd
 ===================================
@@ -10022,6 +10210,11 @@ static int G_LocationDamage(vec3_t point, const gentity_t* targ, int take)
 		// so we check for every other parts RELATIVE location, and
 		// whats left over must be the leg.
 		targ->client->lasthurt_location |= LOCATION_LEG;
+	}
+
+	if (G_IsMission())
+	{
+		return G_MissionHeightDamage(targ, take);
 	}
 
 	// Check the location ignoring the rotation info
@@ -10777,7 +10970,7 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		damage = damage * max / 100;
 	}
 
-	if (!(dflags & DAMAGE_NO_HIT_LOC))
+	if (!(dflags & DAMAGE_NO_HIT_LOC) && !G_IsMission()) // (missions: SP's rules, below the armor)
 	{
 		//see if we should modify it by damage location
 		if (targ->inuse && (targ->client || targ->s.eType == ET_NPC) &&
@@ -11604,6 +11797,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		// Doing them here would also fizz liquid slime damage, and the old port set a big poison on every hit.
 	}
 
+	if (G_IsMission())
+	{
+		take = G_MissionBodyPartDamage(targ, inflictor, point, dflags, mod, take);
+	}
+
 	if (g_debugDamage.integer)
 	{
 		trap->Print("%i: client:%i health:%i damage:%i armor:%i\n", level.time, targ->s.number, targ->health, take,
@@ -11660,7 +11858,9 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		targ->client->lasthurt_mod = mod;
 		// Modify the damage for location damage. 2026-11-10: this block never ran in MP (g_standard_humanoid was always
 		// false, g_client.c), so MP damage was tuned without it: g_spLocationDamage 1 turns on the SP multipliers (on top of g_locationBasedDamage)
-		if (g_spLocationDamage.integer && point && targ && targ->health > 0 && attacker && take)
+		// (2026-12-23) missions: always, with SP's present factors and exceptions (G_MissionHeightDamage)
+		if ((G_IsMission() ? !G_MissionNoHeightDamage(targ) : g_spLocationDamage.integer)
+			&& point && targ && targ->health > 0 && attacker && take)
 		{
 			take = G_LocationDamage(point, targ, take);
 		}
