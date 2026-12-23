@@ -1809,6 +1809,9 @@ static float jumpnet_cost[JUMPNET_MAX_NODES];
 static short jumpnet_next[JUMPNET_MAX_NODES];
 static byte jumpnet_jump[JUMPNET_MAX_NODES]; // the way on from here is a jump
 static byte jumpnet_done[JUMPNET_MAX_NODES];
+static short jumpnet_heap[JUMPNET_MAX_NODES]; // the points with a way, not done yet, the one with the shortest on top
+static short jumpnet_heapAt[JUMPNET_MAX_NODES]; // the place of a point in it, -1: not in it
+static int jumpnet_heapNum = 0;
 static int jumpnet_ends[MAX_NAV_JUMP_LINKS][2]; // the jump links as numbers of the nodes above
 static int jumpnet_walk[JUMPNET_AUTO_MAX][2]; // walking links of the navgoals the net does not have
 static int jumpnet_walks = 0;
@@ -2060,6 +2063,67 @@ static void NPC_JumpRoute_NextPoint(const gentity_t* self, jumpRoute_t* route)
 	route->eta = level.time + (time > 3000 ? time : 3000);
 }
 
+// (2026-12-23: a heap, as going through all points for each of them took 0.25 ms a plan with 494 of them)
+static qboolean NPC_JumpRoute_Shorter(const int a, const int b)
+{
+	return jumpnet_cost[a] < jumpnet_cost[b] || jumpnet_cost[a] == jumpnet_cost[b] && a < b ? qtrue : qfalse;
+}
+
+static void NPC_JumpRoute_HeapSet(const int at, const int node)
+{
+	jumpnet_heap[at] = (short)node;
+	jumpnet_heapAt[node] = (short)at;
+}
+
+// a point that is new in it, or whose way got shorter
+static void NPC_JumpRoute_HeapUp(const int node)
+{
+	int at = jumpnet_heapAt[node] >= 0 ? jumpnet_heapAt[node] : jumpnet_heapNum++;
+
+	while (at > 0 && NPC_JumpRoute_Shorter(node, jumpnet_heap[(at - 1) / 2]))
+	{
+		NPC_JumpRoute_HeapSet(at, jumpnet_heap[(at - 1) / 2]);
+		at = (at - 1) / 2;
+	}
+	NPC_JumpRoute_HeapSet(at, node);
+}
+
+// takes the point with the shortest way out of it
+static int NPC_JumpRoute_HeapTop(void)
+{
+	if (jumpnet_heapNum <= 0)
+	{
+		return WAYPOINT_NONE;
+	}
+
+	const int top = jumpnet_heap[0];
+	const int last = jumpnet_heap[--jumpnet_heapNum];
+
+	jumpnet_heapAt[top] = -1;
+	if (jumpnet_heapNum > 0)
+	{
+		int at = 0;
+
+		for (;;)
+		{
+			int child = at * 2 + 1;
+
+			if (child + 1 < jumpnet_heapNum && NPC_JumpRoute_Shorter(jumpnet_heap[child + 1], jumpnet_heap[child]))
+			{
+				child++;
+			}
+			if (child >= jumpnet_heapNum || !NPC_JumpRoute_Shorter(jumpnet_heap[child], last))
+			{
+				break;
+			}
+			NPC_JumpRoute_HeapSet(at, jumpnet_heap[child]);
+			at = child;
+		}
+		NPC_JumpRoute_HeapSet(at, last);
+	}
+	return top;
+}
+
 // the way from <to> over the neighbouring point <at>, if it is shorter than the one it has
 static void NPC_JumpRoute_Link(const int at, const int to, const qboolean jump)
 {
@@ -2078,6 +2142,7 @@ static void NPC_JumpRoute_Link(const int at, const int to, const qboolean jump)
 			jumpnet_cost[to] = cost;
 			jumpnet_next[to] = (short)at;
 			jumpnet_jump[to] = jump ? 1 : 0;
+			NPC_JumpRoute_HeapUp(to);
 		}
 	}
 }
@@ -2126,24 +2191,13 @@ static void NPC_JumpRoute_Plan(const gentity_t* self, const gentity_t* goal, jum
 		jumpnet_done[i] = 0;
 		jumpnet_next[i] = WAYPOINT_NONE;
 		jumpnet_jump[i] = 0;
+		jumpnet_heapAt[i] = -1;
 	}
 	jumpnet_cost[goal_node] = 0.0f;
-	for (;;)
+	jumpnet_heapNum = 0;
+	NPC_JumpRoute_HeapUp(goal_node);
+	for (int at = NPC_JumpRoute_HeapTop(); at != WAYPOINT_NONE; at = NPC_JumpRoute_HeapTop())
 	{
-		int at = WAYPOINT_NONE;
-
-		for (int i = 0; i < jumpnet_all; i++)
-		{
-			if (!jumpnet_done[i] && jumpnet_cost[i] < JUMPNET_NO_WAY
-				&& (at == WAYPOINT_NONE || jumpnet_cost[i] < jumpnet_cost[at]))
-			{
-				at = i;
-			}
-		}
-		if (at == WAYPOINT_NONE)
-		{
-			break;
-		}
 		jumpnet_done[at] = 1;
 
 		int num_edges = at < jumpnet_nodes ? trap->Nav_GetNodeNumEdges(at) : 0;
