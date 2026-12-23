@@ -8297,7 +8297,10 @@ static void wp_saber_start_missile_block_check_npc(gentity_t* self)
 			//only care about thrown sabers
 			continue;
 		}
-		if (ent->s.eType != ET_MISSILE && !(ent->s.eFlags & EF_MISSILE_STICK) && !wp_npc_thrown_saber(ent, owner))
+		// (2026-12-23) a saber knocked out of a hand is a missile too (WP_saberKnockDown), also while it lies on the floor:
+		// the duelists around it parried it like a shot, three times a second. SP reacts to a saber in flight only
+		if ((ent->s.eType != ET_MISSILE && !(ent->s.eFlags & EF_MISSILE_STICK) || ent->s.weapon == WP_SABER)
+			&& !wp_npc_thrown_saber(ent, owner))
 		{
 			//not a normal projectile, not a lightsaber flying at me
 			continue;
@@ -8714,7 +8717,8 @@ void wp_saber_start_missile_block_check(gentity_t* self, usercmd_t* ucmd)
 			continue;
 		if (!ent->inuse)
 			continue;
-		if (ent->s.eType != ET_MISSILE && !(ent->s.eFlags & EF_MISSILE_STICK))
+		if (ent->s.eType != ET_MISSILE && !(ent->s.eFlags & EF_MISSILE_STICK)
+			|| ent->s.weapon == WP_SABER) // (2026-12-23: one knocked out of a hand is a missile, but not flying at him)
 		{
 			//not a normal projectile
 			gentity_t* p_owner = NULL;
