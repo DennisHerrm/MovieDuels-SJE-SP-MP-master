@@ -3508,6 +3508,14 @@ static int wp_saber_must_block(gentity_t* self, const gentity_t* atk, const qboo
 			{
 				return 0;
 			}
+			// (2026-12-23) only a blow (SP: ent_attacking, and the players' check below): a blade that rests on him or swings
+			// into the next blow cost him block points and made both of them bounce
+			if (atk->client && atk->client->ps.weapon == WP_SABER && !atk->client->ps.saberInFlight
+				&& !in_camera && !(atk->NPC && atk->NPC->behaviorState == BS_CINEMATIC) // (a scene's own sparks: scene_wanted)
+				&& !PM_SaberInNonIdleDamageMove(&atk->client->ps, atk->localAnimIndex))
+			{
+				return 0;
+			}
 			// (2026-12-23) and only where the blades meet, as SP: a blow that reaches him elsewhere goes on to his body. MP
 			// let him parry whatever touched his collision box, wherever his own blade was
 			if (rSaberNum >= 0 && rBladeNum >= 0 && atk->client && atk->client->ps.weapon == WP_SABER
