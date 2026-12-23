@@ -325,7 +325,9 @@ namespace {
 		int					originTime = 0;
 		vec3_t				seenOrigin = {};		// where he was in the last frame, his speed and the time then: was he put elsewhere?
 		vec3_t				seenVel = {};
-		vec3_t				capeKick = {};		// 'start': speed the physical cape is given with its wearer's start or stop
+		vec3_t				capeEdge = {};		// 'start': the speed of the physical cape's attached edge in its last step
+		vec3_t				robeCarry = {};		// ... and what the air about the robe has of such starts and stops, fading
+		bool				capeEdgeOn = false;
 		int					seenTime = 0, seenReal = 0;	// ... and the real time: at few pictures a second a step is longer
 		std::vector<float>	p, prev, target, targetPrev;	// 3 per particle, world
 		std::vector<float>	simTarget;		// animated pose at the simulation's own clock (it trails the frame by 'accum')
@@ -3895,6 +3897,8 @@ namespace {
 		in->lastOrigin[0] = in->lastOrigin[1] = in->lastOrigin[2] = 0.0f;
 		in->originVel[0] = in->originVel[1] = in->originVel[2] = 0.0f;
 		in->originTime = time;
+		in->capeEdgeOn = false;
+		in->robeCarry[0] = in->robeCarry[1] = in->robeCarry[2] = 0.0f;
 		in->pinPrev.clear();
 		in->side[0] = 1.0f; in->side[1] = in->side[2] = 0.0f;
 		in->pinTime = time;
@@ -6900,9 +6904,6 @@ namespace {
 					}
 				}
 				const mcCapeMesh_t* capePhys = CapeOn(g, prm);
-				// 2026-12-22 'start': a figure of the game is at full speed within a tenth of a second (5 g): a robe stayed
-				// behind and stood out level from the belt at every start. What is over the line's limit it gains with him.
-				if (capePhys && capePhys->start > 0.0f && aLen > capePhys->start) mcMA(in->capeKick, (1.0f - capePhys->start / aLen) * dt, acc, in->capeKick);
 				for (int p = 0; p < g->numParticles; p++) {
 					if (capePhys && capePhys->mask[p]) continue;	// 2026-12-22 the physical cape: his travel reaches it through its attached edge and the air
 					vec3_t shift;
@@ -7061,6 +7062,25 @@ namespace {
 			//    would otherwise teleport the whole cape to the new pose.
 			vec3_t oNow;
 			for (int k = 0; k < 3; k++) oNow[k] = origin[k] - (in->oPrevStep[k] + (in->oCurStep[k] - in->oPrevStep[k]) * a);
+			// 2026-12-23 'start': the jump clips pull the body down by up to 780 units/s before it lands while his travel says
+			// nothing of it: for some pictures a robe was drawn 12 to 25 units above its belt. It moves on with its attached edge.
+			const mcCapeMesh_t* robe = ok ? CapeOn(g, prm) : nullptr;
+			vec3_t eNow = { 0.0f, 0.0f, 0.0f };
+			if (robe && robe->start > 0.0f) {
+				int n = 0;
+				for (int p = 0; p < g->numParticles; p++) if (g->freedom[p] <= 0.0f && robe->mask[p]) {
+					for (int k = 0; k < 3; k++) {
+						const size_t i = static_cast<size_t>(p) * 3 + k;
+						eNow[k] += target[i] - (in->pPrevStep[i] + (in->pCurStep[i] - in->pPrevStep[i]) * a);
+					}
+					n++;
+				}
+				if (n) mcScale(eNow, 1.0f / n, eNow);
+				vec3_t clip;
+				mcSub(eNow, oNow, clip);
+				if (!n || mcLen(clip) > 48.0f) robe = nullptr;	// (put into another pose: as before)
+			}
+			else robe = nullptr;
 			for (int p = 0; p < g->numParticles; p++) {
 				float w = g->freedom[p] <= 0.0f ? 0.0f : (g->freedom[p] >= 1.0f ? 1.0f : g->freedom[p]);
 				if (!g->hangs[p] || MCDBG_OFF("OFFDRAW")) w = 0.0f;	// sleeves and hoods follow their limb exactly
@@ -7068,7 +7088,7 @@ namespace {
 					const size_t i = static_cast<size_t>(p) * 3 + k;
 					if (!ok) { off[i] = in->p[i] - target[i]; continue; }
 					const float offA = in->offPrev[i] + (in->offCur[i] - in->offPrev[i]) * a;
-					const float world = in->pPrevStep[i] + (in->pCurStep[i] - in->pPrevStep[i]) * a + oNow[k];
+					const float world = in->pPrevStep[i] + (in->pCurStep[i] - in->pPrevStep[i]) * a + (robe && robe->mask[p] ? eNow[k] : oNow[k]);
 					off[i] = (1.0f - w) * offA + w * (world - target[i]);
 				}
 				if (g->freedom[p] <= 0.0f) off[static_cast<size_t>(p) * 3] = off[static_cast<size_t>(p) * 3 + 1] = off[static_cast<size_t>(p) * 3 + 2] = 0.0f;

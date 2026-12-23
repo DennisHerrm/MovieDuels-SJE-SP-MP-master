@@ -59,6 +59,9 @@ struct mcCapeK_t {
 	float	wornBack = 1.0f;	// ... it presses cloth that got behind it back by up to this in a substep, units
 	float	wornBend = 60.0f;	// ... and it is stiffer than a cape (leather, lined)
 	float	wornTau = 0.01f;	// ... its folds die out sooner (a short hem swung on by itself with the cape's 0.05)
+	float	robeBend = 25.0f;	// a robe ('free 3' with 'start'): softer than a kama, it falls in folds
+	float	robeAir = 0.25f;	// ... s: the air about it goes along with a start or stop of the game and comes to rest in this time
+	float	robeSigma = 4.0f;	// ... kg/m^2: the one sheet of the mesh stands for the robe, what is worn under it and the hems
 	float	wornLay = 0.3f;		// ... and it is only pushed off the cloth below by this share at a time (the two moved each other)
 	float	vmax = 2500.0f;
 	float	grav = 1.0f;
@@ -432,12 +435,34 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		if (g->freedom[p] <= 0.0f) { mcCopy(&tgtFrom[(size_t)p * 3], &pinA[(size_t)p * 3]); mcCopy(&tgtTo[(size_t)p * 3], &pinB[(size_t)p * 3]); }
 		else if (!m.mask[p] && otherFrom.size() == in->p.size()) mcCopy(&otherFrom[(size_t)p * 3], &pinA[(size_t)p * 3]);
 	}
+	// 'start': a figure of the game is at full speed within a tenth of a second (5 g), and its jump clips carry it far over the
+	// place where it stands and pull it back down before it lands. A robe stayed behind: it stood out level from the belt at a
+	// start and turned inside out over the chest at a landing. What its attached edge gains over the line's limit it gains too.
+	vec3_t kick = { 0.0f, 0.0f, 0.0f };
+	if (m.start > 0.0f) {
+		vec3_t v = { 0.0f, 0.0f, 0.0f };
+		int n = 0;
+		for (int p = 0; p < np; p++) if (g->freedom[p] <= 0.0f && m.mask[p]) {
+			for (int k = 0; k < 3; k++) v[k] += pinB[(size_t)p * 3 + k] - pinA[(size_t)p * 3 + k];
+			n++;
+		}
+		if (n) {
+			mcScale(v, 1.0f / (n * MC_DT), v);
+			mcSub(v, in->capeEdge, kick);
+			const float dv = mcLen(kick), most = m.start * MC_DT;
+			mcScale(kick, in->capeEdgeOn && dv > most && dv < 1500.0f ? 1.0f - most / dv : 0.0f, kick);
+			mcCopy(v, in->capeEdge);
+			in->capeEdgeOn = true;
+			// the air in and about the robe goes along too, or a clip that pulls the body down at 20 m/s opens it like a parachute
+			const float keep = CK.robeAir > 0.0f ? expf(-MC_DT / CK.robeAir) : 0.0f;
+			for (int k = 0; k < 3; k++) in->robeCarry[k] = (in->robeCarry[k] + kick[k]) * keep;
+		}
+	}
 	for (int p : m.pts) {
 		const size_t i = (size_t)p * 3;
-		for (int k = 0; k < 3; k++) V[i + k] = (in->p[i + k] - in->prev[i + k]) / hOld + in->capeKick[k];
+		for (int k = 0; k < 3; k++) V[i + k] = (in->p[i + k] - in->prev[i + k]) / hOld + kick[k];
 		if (in->impulse.size() == in->p.size()) mcAdd(&V[i], &in->impulse[i], &V[i]);
 	}
-	in->capeKick[0] = in->capeKick[1] = in->capeKick[2] = 0.0f;
 
 	// ---- the air round the wearer
 	mcCapeFlow_t fl;
@@ -499,6 +524,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 		const float* x = &in->p[(size_t)p * 3];
 		float* a = &AIR[(size_t)p * 3];
 		CapeFlowAt(fl, x, a);
+		if (m.start > 0.0f) mcAdd(a, in->robeCarry, a);
 		// turbulence: three slow waves across and along the sheet, each cloth its own
 		if (us > 5.0f && CK.eddy > 0.0f) {
 			const float q = (float)in->capeClock, s0 = (float)(in->turbSeed & 1023) * 0.0061f + CK.seed, L = 1.0f / (1.6f * fl.r);
@@ -523,7 +549,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 
 	// ---- constants of the step
 	const float gv = prm->gravity * CK.grav;
-	const float bendTau = m.worn ? CK.wornTau : CK.bendTau, bendW = m.worn ? CK.wornBend : CK.bend, bendRest = CK.bendRest;
+	const float bendTau = m.worn ? CK.wornTau : CK.bendTau, bendW = m.start > 0.0f ? CK.robeBend : m.worn ? CK.wornBend : CK.bend, bendRest = CK.bendRest;
 	const float bendDamp = bendTau > 0.0f ? 1.0f - expf(-2.0f * h / bendTau) : 1.0f;	// (every other substep)
 	const float push = CK.squeeze * CK.squeeze * h * h / (1.0f + CK.squeeze * CK.squeeze * h * h);
 	const float riseS = CK.riseW * CK.riseW * h * h / (1.0f + CK.riseW * CK.riseW * h * h);
@@ -547,7 +573,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 	thread_local static std::vector<float> CQ, MU;
 	CQ.resize((size_t)np); MU.resize((size_t)np);
 	for (int p : m.pts) {
-		const float sig = CK.sigma * (std::max)(1.5f, g->weight[p]) * (1.0f + Clamp01(prm->wet));	// (cape cloth is never lighter)
+		const float sig = (std::max)(m.start > 0.0f ? CK.robeSigma : 0.0f, CK.sigma * (std::max)(1.5f, g->weight[p])) * (1.0f + Clamp01(prm->wet));	// (cape cloth is never lighter)
 		CQ[p] = 0.5f * CK.rho / (sig * unit);	// 1/unit: acceleration = CQ C u^2
 		const float mu = added / sig;
 		MU[p] = mu / (1.0f + mu);				// the share the air takes of any push across the sheet
@@ -951,6 +977,7 @@ static void StepCape(const mcGroup_t* g, mcInstance_t* in, const mcCapeMesh_t& m
 				if (CK.viscOwn > 0.0f) {	// (the cloth's own damping: against its wearer, so a steady wind does not push through it)
 					vec3_t own;
 					mcSub(v, fl.body, own);
+					if (m.start > 0.0f) mcSub(own, in->robeCarry, own);
 					mcMA(v, -CK.visc * h / (1.0f + (fabsf(un) + ut) * (1.0f / 30.0f)), own, v);
 				}
 				else mcMA(v, -CK.visc * h / (1.0f + (fabsf(un) + ut) * (1.0f / 30.0f)), rel, v);
