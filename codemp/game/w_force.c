@@ -2613,9 +2613,45 @@ static void WP_ForceArcGrab(const gentity_t* self, const gentity_t* main, const 
 	}
 }
 
-// Force Grasp: the held one chokes, BOTH_CHOKE4 over and over as long as he is held (Jace 2026-10-29)
-static void WP_GraspChokeAnim(gentity_t* ent, const int parts)
+// (2026-12-23) as SP, a droid that the grasp did not take before: it is held and carried like people, but it has no throat to
+// reach for, and no limb gives way (that is the grip's, G_ForceCrushThink)
+static qboolean WP_GraspDroid(const gentity_t* self, const gentity_t* ent)
 {
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_GONK:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROTOCOL:
+	case CLASS_SABER_DROID:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_PROBE:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_SENTRY:
+	case CLASS_INTERROGATOR:
+		return G_ForceCrushable(self, ent);
+	default:
+		return qfalse;
+	}
+}
+
+// Force Grasp: the held one chokes, BOTH_CHOKE4 over and over as long as he is held (Jace 2026-10-29)
+static void WP_GraspChokeAnim(const gentity_t* self, gentity_t* ent, const int parts)
+{
+	if (WP_GraspDroid(self, ent))
+	{
+		ent->client->ps.powerups[PW_GRASPED] = level.time + 300;
+		if (g_standard_humanoid(ent) && parts == SETANIM_BOTH)
+		{
+			G_SetAnim(ent, NULL, SETANIM_BOTH, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0); // limp
+		}
+		return;
+	}
 	const qboolean torso = parts == SETANIM_TORSO ? qtrue : qfalse;
 	const int anim = torso ? ent->client->ps.torsoAnim : ent->client->ps.legsAnim;
 	const int timer = torso ? ent->client->ps.torsoTimer : ent->client->ps.legsTimer;
@@ -2677,7 +2713,7 @@ static void WP_ForceArcHold(gentity_t* self, const forcePowers_t power)
 		}
 		if (power == FP_GRASP)
 		{
-			WP_GraspChokeAnim(ent, SETANIM_BOTH);
+			WP_GraspChokeAnim(self, ent, SETANIM_BOTH);
 		}
 		else if (G_ForceCrushing(ent) && !G_ForceCrushThink(self, ent, FORCE_LEVEL_3))
 		{
@@ -10386,8 +10422,8 @@ static void ForceGrasp(gentity_t* self)
 			return;
 		}
 	}
-	if (!target || !target->client || SJE_MindImmune(target) || !SJE_ValidEnemy(self, target, FP_GRASP)
-		|| SJE_Absorbed(target, FP_GRASP, lvl))
+	if (!target || !target->client || SJE_MindImmune(target) && !G_ForceCrushable(self, target) // (2026-12-23) droids too
+		|| !SJE_ValidEnemy(self, target, FP_GRASP) || SJE_Absorbed(target, FP_GRASP, lvl))
 	{
 		return;
 	}
@@ -10403,6 +10439,7 @@ static void ForceGrasp(gentity_t* self)
 	self->client->graspTargetSpawn = target->client ? target->client->ps.persistant[PERS_SPAWN_COUNT] + 1 : 0;
 	WP_ForceArcGrab(self, target, FP_GRASP); // level 3: the others in the arc too
 	self->client->graspStartTime = level.time;
+	self->client->graspLiftZ = target->client->ps.origin[2] + 48;
 	self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
 	G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 	G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
@@ -10564,7 +10601,7 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		target->client->ps.weaponTime = 300;
 	}
 	// BOTH_CHOKE4 over and over while held (Jace 2026-10-29; was BOTH_PULLED_INAIR_F at levels 2 / 3)
-	WP_GraspChokeAnim(target, lvl > FORCE_LEVEL_1 ? SETANIM_BOTH : SETANIM_TORSO);
+	WP_GraspChokeAnim(self, target, lvl > FORCE_LEVEL_1 ? SETANIM_BOTH : SETANIM_TORSO);
 	if (lvl == FORCE_LEVEL_1)
 	{
 		return; // held where he is (grip 1's movement)
@@ -10577,10 +10614,7 @@ static void SJE_GraspRun(gentity_t* self, const usercmd_t* cmd)
 		if (lvl == FORCE_LEVEL_2)
 		{
 			VectorCopy(target->client->ps.origin, goal);
-			if (level.time - self->client->graspStartTime < 1000)
-			{
-				goal[2] += 48; // lifted up (SP: to the head height + 48)
-			}
+			goal[2] = self->client->graspLiftZ; // lifted up, as high as in SP (2026-12-23: 48 above where he just was, so it was 160)
 		}
 		else
 		{

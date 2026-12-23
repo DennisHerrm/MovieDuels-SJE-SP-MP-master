@@ -1217,6 +1217,7 @@ struct gclient_s
 	// the SJE SP force powers ported to MP (w_force.c, 2026-10-12)
 	int graspEntityNum;			// FP_GRASP: who we hold + 1 (0 = nobody; the client struct is zeroed on spawn)
 	int graspStartTime;
+	float graspLiftZ;			// level 2: the height he is lifted to
 	int gripTargetSpawn;		// DH 2026-12-04: Force Grip's target, one with a client: its PERS_SPAWN_COUNT + 1 when he took it (0: a part)
 	int graspTargetSpawn;		// ... the same for Force Grasp
 	int scriptLoopSound;		// a player's loop sound from a script (SET_LOOPSOUND), G_SetClientSound

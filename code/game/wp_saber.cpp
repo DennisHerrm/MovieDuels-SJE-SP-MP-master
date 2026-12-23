@@ -36028,7 +36028,7 @@ static qboolean WP_ForceArcCanHold(const gentity_t* self, gentity_t* ent)
 	}
 	if (G_ForceCrushable(self, ent))
 	{
-		return qtrue; // (2026-12-23) a droid is crushed
+		return qtrue; // (2026-12-23) a droid: the grip crushes it, the grasp only holds it
 	}
 	switch (ent->client->NPC_class)
 	{
@@ -36222,9 +36222,44 @@ static void WP_ForceArcGrab(gentity_t* self, const gentity_t* main, const forceP
 	}
 }
 
-// Force Grasp: the held one chokes, BOTH_CHOKE4 over and over as long as he is held (Jace 2026-10-29)
-static void WP_GraspChokeAnim(gentity_t* ent, const int parts)
+// (2026-12-23) a droid that the grasp did not take before: it is held and carried like people, but it has no throat to reach
+// for, nothing hurts it and no limb gives way (that is the grip's, G_ForceCrushThink)
+static qboolean WP_GraspDroid(const gentity_t* self, const gentity_t* ent)
 {
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_GONK:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROTOCOL:
+	case CLASS_SABER_DROID:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_DROIDEKA:
+	case CLASS_PROBE:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_SENTRY:
+	case CLASS_INTERROGATOR:
+		return G_ForceCrushable(self, ent);
+	default:
+		return qfalse;
+	}
+}
+
+// Force Grasp: the held one chokes, BOTH_CHOKE4 over and over as long as he is held (Jace 2026-10-29)
+static void WP_GraspChokeAnim(const gentity_t* self, gentity_t* ent, const int parts)
+{
+	if (WP_GraspDroid(self, ent))
+	{
+		if (g_standard_humanoid(ent) && parts == SETANIM_BOTH)
+		{
+			NPC_SetAnim(ent, SETANIM_BOTH, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD); // limp
+		}
+		return;
+	}
 	const qboolean torso = parts == SETANIM_TORSO ? qtrue : qfalse;
 	const int anim = torso ? ent->client->ps.torsoAnim : ent->client->ps.legsAnim;
 	const int timer = torso ? ent->client->ps.torsoAnimTimer : ent->client->ps.legsAnimTimer;
@@ -36308,7 +36343,7 @@ static void WP_ForceArcHold(gentity_t* self, const forcePowers_t power)
 		}
 		if (power == FP_GRASP)
 		{
-			WP_GraspChokeAnim(ent, SETANIM_BOTH);
+			WP_GraspChokeAnim(self, ent, SETANIM_BOTH);
 		}
 		else if (G_ForceCrushing(ent))
 		{
@@ -45608,7 +45643,19 @@ void ForceGrasp(gentity_t* self)
 			static_cast<EG2_Collision>(0), 0);
 		if (tr.entityNum >= ENTITYNUM_WORLD || tr.fraction == 1.0 || tr.allsolid || tr.startsolid)
 		{
-			traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			// a droid he looks at (2026-12-23, as ForceGrip: the line from his hand passes a small one by)
+			vec3_t look = {};
+			VectorMA(self->client->renderInfo.eyePoint, FORCE_GRIP_DIST, forward, look);
+			gi.trace(&tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, look, self->s.number, MASK_SHOT,
+				static_cast<EG2_Collision>(0), 0);
+			if (tr.fraction < 1.0f && tr.entityNum < ENTITYNUM_WORLD && G_ForceCrushable(self, &g_entities[tr.entityNum]))
+			{
+				traceEnt = &g_entities[tr.entityNum];
+			}
+			if (!traceEnt)
+			{
+				traceEnt = WP_GripFindLimb(self, forward); // no one straight ahead: a cut-off body part near his aim? (DH 2026-11-30)
+			}
 			if (!traceEnt)
 			{
 				// ... or a thing that lies or stands there: an item, a crate (g_things.cpp, DH 2026-12-08)
@@ -45783,7 +45830,7 @@ void ForceGrasp(gentity_t* self)
 			return;
 		}
 
-		switch (grip_dead ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
+		switch (grip_dead || WP_GraspDroid(self, traceEnt) ? CLASS_NONE : traceEnt->client->NPC_class) // (a dead body: none of these)
 		{
 		case CLASS_GALAKMECH: //cant grip him, he's in armor
 			G_AddVoiceEvent(traceEnt, Q_irand(EV_PUSHED1, EV_PUSHED3), Q_irand(3000, 5000));
@@ -45954,6 +46001,7 @@ void ForceGrasp(gentity_t* self)
 				&& traceEnt->client->NPC_class != CLASS_ASSASSIN_DROID
 				&& traceEnt->client->NPC_class != CLASS_DROIDEKA
 				&& traceEnt->client->NPC_class != CLASS_SBD
+				&& (!WP_GraspDroid(self, traceEnt) || traceEnt->s.weapon == WP_SABER) // (a droid's built-in gun)
 				&& traceEnt->s.weapon != WP_CONCUSSION) // so rax can't drop his
 			{
 				if (traceEnt->client->NPC_class == CLASS_BOBAFETT || traceEnt->client->NPC_class == CLASS_MANDALORIAN ||
@@ -49061,7 +49109,8 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 					WP_ForcePowerStop(self, FP_GRASP);
 					return;
 				}
-			if (grip_ent->client && grip_ent->client->moveType == MT_FLYSWIM && VectorLengthSquared(
+			const qboolean grip_droid = grip_ent->client && WP_GraspDroid(self, grip_ent) ? qtrue : qfalse; // (2026-12-23)
+			if (grip_ent->client && !grip_droid && grip_ent->client->moveType == MT_FLYSWIM && VectorLengthSquared(
 				grip_ent->client->ps.velocity) > 300 * 300)
 			{
 				//flying creature broke free
@@ -49091,6 +49140,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			}
 			if (grip_ent->NPC
 				&& grip_ent->client
+				&& !grip_droid
 				&& grip_ent->client->ps.forcePowersKnown
 				&& (grip_ent->client->NPC_class == CLASS_REBORN || grip_ent->client->ps.weapon == WP_SABER &&
 					grip_ent
@@ -49324,9 +49374,9 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 
 			if (self->client->ps.forcePowerDebounce[FP_GRASP] < level.time)
 			{
-				if (grip_thing)
+				if (grip_thing || grip_droid)
 				{
-					// (a thing is held, not choked: no damage)
+					// (a thing or a droid is held, not choked: no damage)
 				}
 				else if (!grip_ent->client
 					|| grip_ent->client->NPC_class != CLASS_VEHICLE
@@ -49436,7 +49486,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			if (grip_ent->client && grip_ent->health > 0)
 			{
 				// BOTH_CHOKE4 over and over while held (Jace 2026-10-29; was BOTH_SWIM_IDLE1 / BOTH_PULLED_INAIR_F)
-				WP_GraspChokeAnim(grip_ent, self->client->ps.forcePowerLevel[FP_GRASP] < FORCE_LEVEL_2 ? SETANIM_TORSO : SETANIM_BOTH);
+				WP_GraspChokeAnim(self, grip_ent, self->client->ps.forcePowerLevel[FP_GRASP] < FORCE_LEVEL_2 ? SETANIM_TORSO : SETANIM_BOTH);
 				grip_ent->painDebounceTime = level.time + 2000;
 			}
 		}
