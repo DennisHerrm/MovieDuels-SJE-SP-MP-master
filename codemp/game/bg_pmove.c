@@ -20536,13 +20536,31 @@ static int PM_TwoHandedPushAnim(void)
 	return BOTH_2HANDPUSH;
 }
 
+// (2026-12-23) SP's PM_TorsoAnimation has one switch for the player and the NPCs: also a trooper on patrol carries his gun
+// in the weapon's rest pose and keeps the aim pose while it is busy, over any legs. In MP the upper body of every NPC with
+// a gun played the walk / the run with the legs, both arms swinging with the rifle in one hand. In the missions the NPCs
+// follow the rules below as well. (Not Galak in his armour and the super battle droid: they have their own.)
+static qboolean PM_SPGunNPC(void)
+{
+	return pm->ps->clientNum >= MAX_CLIENTS && pm->gametype == GT_SINGLE_PLAYER
+		&& !PM_MoveClass(CLASS_GALAKMECH, -1) && !PM_MoveClass(CLASS_SBD, BCLASS_SBD)
+		&& !PM_MoveClass(CLASS_VEHICLE, -1) ? qtrue : qfalse;
+}
+
+// (MP's AI holds the walk button also while he stands; SP's only while he walks)
+static qboolean PM_SPGunNPCWalks(void)
+{
+	return pm->cmd.buttons & BUTTON_WALKING && (pm->cmd.forwardmove || pm->cmd.rightmove) ? qtrue : qfalse;
+}
+
 // SP remembers how a figure shot last (gent->alt_fire: an alt shot sets it, a primary shot clears it) and aims the
 // blaster's group from the hip (BOTH_ATTACK3) after an alt shot - also much later, when he ducks or runs with the gun
 // busy -, from the shoulder (BOTH_ATTACK4) after a primary one. MP always aimed from the shoulder. MP's memory is the
 // lowest bit of the playerstate's lastShotTime (PM_Weapon), so the server and the client's prediction agree on it.
 static qboolean PM_SPGunLastShotAlt(void)
 {
-	return pm->ps->clientNum < MAX_CLIENTS && pm->ps->lastShotTime > 0 && pm->ps->lastShotTime & 1 ? qtrue : qfalse;
+	return (pm->ps->clientNum < MAX_CLIENTS || PM_SPGunNPC()) && pm->ps->lastShotTime > 0
+		&& pm->ps->lastShotTime & 1 ? qtrue : qfalse;
 }
 
 // SP PM_TorsoAnimation for a player with a gun (third person, AMD mode): the aim pose it holds while the gun is busy
@@ -20550,6 +20568,34 @@ static qboolean PM_SPGunLastShotAlt(void)
 // -1: not ported (MP keeps its own poses: dual pistols, Tusken / Noghri weapons, which MP uses as melee weapons...)
 static void PM_SPGunTorsoPoses(const int weapon, int* aim, int* rest)
 {
+	if (PM_SPGunNPC())
+	{// the weapons only NPCs carry, and two pistols
+		if (PM_MoveDualPistols() && PM_MovePistol(weapon) && weapon != WP_STUN_BATON)
+		{
+			*aim = BOTH_ATTACK_DUAL;
+			*rest = PM_SPGunNPCWalks() ? TORSO_WEAPONIDLE2P : TORSO_WEAPONIDLE2;
+			return;
+		}
+		switch (weapon)
+		{
+		case WP_NOGHRI_STICK:
+			*aim = TORSO_WEAPONREADY3;
+			*rest = TORSO_WEAPONIDLE3;
+			return;
+		case WP_TUSKEN_RIFLE:
+			*aim = TORSO_WEAPONREADY4;
+			*rest = TORSO_WEAPONREADY4;
+			return;
+		case WP_THERMAL:
+		case WP_TRIP_MINE:
+		case WP_DET_PACK:
+			*aim = -1;
+			*rest = -1;
+			return;
+		default:
+			break;
+		}
+	}
 	switch (weapon)
 	{
 	case WP_BRYAR_PISTOL:
@@ -20639,13 +20685,14 @@ static qboolean PM_SPGunWalkKeepsTorso(void)
 // MP's torso timer is not used for the hold (it holds back other things here): per client, the time the pose rules
 // started the aim pose and the last move they asked for it. (Game and cgame each keep their own; both see the same
 // commands.)
-static int s_gunAimSince[MAX_CLIENTS];
-static int s_gunAimAsked[MAX_CLIENTS];
+static int s_gunAimSince[MAX_GENTITIES];
+static int s_gunAimAsked[MAX_GENTITIES];
 static int pm_gunTorsoBefore = -1; // the torso anim PM_Weapon found when it came to its poses in this move
 
 static qboolean PM_SPGunAimHolds(const int aim)
 {
-	return aim == BOTH_ATTACKJANGO || aim == BOTH_ATTACK3 || aim == BOTH_ATTACK4 || aim == TORSO_WEAPONREADY4 ? qtrue : qfalse;
+	return aim == BOTH_ATTACKJANGO || aim == BOTH_ATTACK3 || aim == BOTH_ATTACK4 || aim == TORSO_WEAPONREADY4
+		|| aim == BOTH_ATTACK_DUAL ? qtrue : qfalse;
 }
 
 static qboolean PM_SPGunAimHeld(void)
@@ -20654,7 +20701,8 @@ static qboolean PM_SPGunAimHeld(void)
 	const int num = pm->ps->clientNum;
 	const int torso = pm->ps->torsoAnim;
 
-	if (num < 0 || num >= MAX_CLIENTS || !pm->animations || torso < 0 || torso >= MAX_ANIMATIONS)
+	if (num < 0 || num >= MAX_CLIENTS && !PM_SPGunNPC() || num >= MAX_GENTITIES
+		|| !pm->animations || torso < 0 || torso >= MAX_ANIMATIONS)
 	{
 		return qfalse;
 	}
@@ -20721,11 +20769,12 @@ static int PM_SPGunTorsoPoseFor(const int legsAnim)
 	{
 		return aim;
 	}
-	if (PM_RunningAnim(legsAnim))
-	{
+	if (PM_RunningAnim(legsAnim) && pm->ps->clientNum < MAX_CLIENTS)
+	{// (SP: only the player's upper body plays the run)
 		return legsAnim;
 	}
-	if (rest == TORSO_WEAPONREST3 && pm->cmd.buttons & BUTTON_WALKING)
+	if (rest == TORSO_WEAPONREST3 && pm->cmd.buttons & BUTTON_WALKING
+		&& (pm->ps->clientNum < MAX_CLIENTS || PM_SPGunNPCWalks()))
 	{// SP (the blaster's group): with the walk key held the rifle is carried in TORSO_WEAPONIDLE3, not in the rest pose
 		return TORSO_WEAPONIDLE3;
 	}
@@ -20745,6 +20794,13 @@ static int PM_SPGunTorsoPose(void)
 // plays (MD's aim mode - walk + block -, a zoomed disruptor, two pistols and the jetpack flight keep MP's poses)
 static qboolean PM_SPGunTorsoOwnedFor(const int legsAnim)
 {
+	if (PM_SPGunNPC())
+	{// (a figure whose set lacks the pose keeps MP's)
+		const int pose = PM_SPGunTorsoPoseFor(legsAnim);
+
+		return pm->ps->pm_type != PM_JETPACK && pose >= 0 && pm->animations && pm->animations[pose].numFrames > 0
+			? qtrue : qfalse;
+	}
 	return !PM_IsRocketTrooper() && pm->ps->clientNum < MAX_CLIENTS && pm->ps->pm_type != PM_JETPACK
 		&& !(pm->cmd.buttons & BUTTON_WALKING && pm->cmd.buttons & BUTTON_BLOCK && !PM_SPGunNoAimMode(pm->ps->weapon))
 		&& (pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1)
@@ -22101,7 +22157,7 @@ static void PM_Weapon(void)
 	else if ((BG_UnstyleAnim(pm->ps->torsoAnim) == TORSO_WEAPONREADY4 || BG_UnstyleAnim(pm->ps->torsoAnim) == BOTH_ATTACK4) &&
 		(pm->ps->weapon != WP_DISRUPTOR || pm->ps->zoomMode != 1) &&
 		!PM_BotHoldsGunAim() && // a bot holds the aim after a shot
-		!(pm->ps->clientNum < MAX_CLIENTS && PM_SPGunTorsoPose() >= 0)) // SP's aim pose holds while the gun is busy (batch 3)
+		!((pm->ps->clientNum < MAX_CLIENTS || PM_SPGunNPC()) && PM_SPGunTorsoPose() >= 0)) // SP's aim pose holds while the gun is busy (batch 3)
 	{
 		if (pm->ps->weapon == WP_EMPLACED_GUN)
 		{
