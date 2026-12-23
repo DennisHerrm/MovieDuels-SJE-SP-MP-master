@@ -4070,6 +4070,10 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 			BG_SetTorsoAnimTimer(ps, 0);
 		}
 		h->anim[0] = h->anim[1] = 0; // (the NPC reacts now, as in SP)
+		if (h->forcedTorso == INT_MAX)
+		{
+			h->forcedTorso = 0; // (2026-12-23) an endless forced one ends with it: his force powers have their arm poses again
+		}
 		return;
 	}
 	if (ps->groundEntityNum == ENTITYNUM_NONE)
@@ -4100,6 +4104,10 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 					part ? "torso" : "legs", GetStringForID(animTable, held), GetStringForID(animTable, cur), timer);
 			}
 			h->anim[part] = 0;
+			if (part && h->forcedTorso == INT_MAX)
+			{
+				h->forcedTorso = 0;
+			}
 			continue;
 		}
 		if (developer.integer && !h->told)
