@@ -56,6 +56,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define ITMSF_NOTSOLID		8
 #define ITMSF_VERTICAL		16
 #define ITMSF_INVISIBLE		32
+#define ITMSF_NOGLOW		64 // (as SP)
 
 extern gentity_t* droppedRedFlag;
 extern gentity_t* droppedBlueFlag;
@@ -4644,6 +4645,11 @@ void FinishSpawningItem(gentity_t* ent)
 
 	// remember where the item rests: RespawnItem and ResetItem (g_pushitems) put it back here
 	VectorCopy(ent->r.currentOrigin, ent->origOrigin);
+
+	if (level.gametype == GT_SINGLE_PLAYER && ent->spawnflags & ITMSF_NOGLOW)
+	{
+		ent->s.generic1 = 1; // (2026-12-22) it lies as the map laid it, as in SP: CG_Item
+	}
 
 	if (ent->spawnflags & ITMSF_VERTICAL)
 	{

@@ -5683,3 +5683,18 @@ ANIM_VARIANT(BOTH_B5_TR____DOOKU)
 ANIM_VARIANT(BOTH_D5_BL____DOOKU)
 // _humanoid_dooku (2026-12-21) Dooku with a staff walks as with one saber: his BOTH_WALK2_DOOKU under the staff walk's name
 ANIM_VARIANT(BOTH_WALK_STAFF_DOOKU)
+// _humanoid_dooku (2026-12-22) and goes back with it as with one saber: his BOTH_WALKBACK2_DOOKU and BOTH_RUNBACK2_DOOKU
+ANIM_VARIANT(BOTH_WALKBACK_STAFF_DOOKU)
+ANIM_VARIANT(BOTH_RUNBACK_STAFF_DOOKU)
+// (2026-12-22) spins between two swings of the same direction, each figure's own: only where the Master set's own transition
+// turns the body too (styles 1, 5 and 7: PM_SpinningSaberAnim knows them by their base anim)
+ANIM_VARIANT(BOTH_T1_BR_TL_ANI)
+ANIM_VARIANT(BOTH_T1_TL_BR_ANI)
+ANIM_VARIANT(BOTH_T5__R__L_DOOKU)
+ANIM_VARIANT(BOTH_T5_BR_TL_DOOKU)
+ANIM_VARIANT(BOTH_T5_BL_TR_DOOKU)
+ANIM_VARIANT(BOTH_T1__R__L_REN)
+ANIM_VARIANT(BOTH_T1__R__L_LUKE)
+ANIM_VARIANT(BOTH_T5_BL_TR_OBI3)
+ANIM_VARIANT(BOTH_T7__L__R_MAUL)
+ANIM_VARIANT(BOTH_T7_TL_BR_MAUL)

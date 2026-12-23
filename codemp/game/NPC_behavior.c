@@ -222,6 +222,29 @@ extern qboolean NPC_Jumping(void);
 
 #define SCENE_BLOCKED_JUMP	2000	// SP (g_navigator.cpp STEER::DeActivate): blocked for that long, he tries a jump
 
+// (2026-12-22) as SP (STEER::GoTo, Seek): within four times the goal's radius he slows down with the way that is left, and so
+// stops at the radius. At full speed he went on up to 5 units: in md_twj_jedi's opening Anakin stopped on the window's step
+// instead of before it, his head out of the picture
+static void NPC_SceneSlowDown(void)
+{
+	const gentity_t* goal = NPCS.NPCInfo->goalEntity;
+	const float slowing = NPCS.NPCInfo->goalRadius * 4.0f;
+
+	if (!goal || slowing <= 0.0f)
+	{
+		return;
+	}
+	const float left = DistanceHorizontal(NPCS.NPC->r.currentOrigin, goal->r.currentOrigin);
+
+	if (left < slowing)
+	{
+		const float part = left > slowing * 0.25f ? left / slowing : 0.25f;
+
+		NPCS.ucmd.forwardmove = (signed char)(NPCS.ucmd.forwardmove * part);
+		NPCS.ucmd.rightmove = (signed char)(NPCS.ucmd.rightmove * part);
+	}
+}
+
 /*
 A cutscene's actor on his way to his mark (2026-12-21). SP lets whoever has a force jump leap to his mark once his way has
 been blocked for two seconds; that is how Qui-Gon comes down from the catwalk in md_dotf (Sith side, stage 4 to 5). Here he
@@ -244,6 +267,7 @@ static void NPC_CinematicMoveToGoal(void)
 	if (NPC_MoveToGoal(qtrue) || !info->goalEntity)
 	{
 		info->blockedDebounceTime = 0;
+		NPC_SceneSlowDown();
 		return;
 	}
 	if (!info->blockedDebounceTime || info->blockedDebounceTime > level.time)
@@ -423,6 +447,7 @@ void NPC_BSSleep(void)
 
 extern qboolean NPC_MoveDirClear(int forwardmove, int rightmove, qboolean reset);
 
+extern qboolean in_camera;
 static qboolean NPC_BSFollowLeader_UpdateLeader(void)
 {
 	//racc - checks the status of our leader.  If the leader is invalid, do some backup behavior.
@@ -796,6 +821,10 @@ void NPC_BSFollowLeader(void)
 			return;
 		}
 	}
+	else if (in_camera)
+	{
+		NPC_UpdateAngles(qtrue, qtrue); // (his leader is at the camera, see below)
+	}
 	else
 	{
 		NPC_BSFollowLeader_LookAtLeader();
@@ -822,7 +851,14 @@ void NPC_BSFollowLeader(void)
 		const float leaderDist = VectorLength(vec);
 		vec[2] = 0;
 		const float leaderHDist = VectorLength(vec);
-		if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
+		if (NPCS.NPC->client->leader->client && (in_camera || !NPCS.NPC->client->leader->client->ps.m_iVehicleNum
+			&& NPCS.NPC->client->leader->client->ps.groundEntityNum == ENTITYNUM_NONE))
+		{
+			// (2026-12-22) SP: he waits while his leader is in the air (not on a vehicle). And while a cutscene is shown, the
+			// players are held at its camera here (UpdatePlayerCameraPos): he ran to the camera, a prisoner of artus_topside
+			// over an edge
+		}
+		else if (leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist))
 		{
 			//We should close in?
 			NPCS.NPCInfo->goalEntity = NPCS.NPC->client->leader;
@@ -844,6 +880,15 @@ void NPC_BSFollowLeader(void)
 			NPCS.ucmd.rightmove = -NPCS.ucmd.rightmove;
 			VectorScale(NPCS.NPC->client->ps.moveDir, -1, NPCS.NPC->client->ps.moveDir);
 		} //otherwise, stay where we are
+
+		// who flies goes up and down to his leader too, and keeps his height near him: SP's steering sets his whole speed
+		// (2026-12-22: nothing did here - each hit pushes a training droid up a little, and it rose into the sky)
+		if (NPCS.NPC->client->ps.eFlags2 & EF2_FLYING)
+		{
+			const float up = NPCS.NPC->client->leader->r.currentOrigin[2] - NPCS.NPC->r.currentOrigin[2];
+
+			NPCS.NPC->client->ps.velocity[2] = fabsf(up) > backupdist ? Com_Clamp(-64.0f, 64.0f, up) : 0.0f;
+		}
 		//check for do not enter and stop if there's one there...
 		if (NPCS.ucmd.forwardmove || NPCS.ucmd.rightmove || VectorCompare(vec3_origin, NPCS.NPC->client->ps.moveDir))
 		{
@@ -1997,24 +2042,24 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 		numGroup <= 1) && NPCS.NPC->health <= 10)
 	{
 		//IF either great danger OR I have no weapon OR I'm alone and low on health, THEN try to find a combat point out of PVS
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE | CP_NO_PVS, 128, -1);
 	}
 	//FIXME: still happens too often...
 	if (cp == -1)
 	{
 		//okay give up on the no PVS thing
-		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+		cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 			CP_COVER | CP_AVOID | CP_HAS_ROUTE, 128, -1);
 		if (cp == -1)
 		{
 			//okay give up on the avoid
-			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+			cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 				CP_COVER | CP_HAS_ROUTE, 128, -1);
 			if (cp == -1)
 			{
 				//okay give up on the cover
-				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, NPCS.NPC->r.currentOrigin, danger_point,
+				cp = NPC_FindCombatPoint(NPCS.NPC->r.currentOrigin, danger_point, NPCS.NPC->r.currentOrigin,
 					CP_HAS_ROUTE, 128, -1);
 			}
 		}
@@ -2029,6 +2074,10 @@ void NPC_StartFlee(gentity_t* enemy, vec3_t danger_point, const int danger_level
 	}
 	else
 	{
+		if (NPCS.NPC->s.weapon != WP_NONE)
+		{
+			return; // (2026-12-22) as in SP: nowhere to go and armed, so he fights on (he stood there as if he fled, without shooting)
+		}
 		NPC_SetMoveGoal(NPCS.NPC, NPCS.NPC->r.currentOrigin, 0, qtrue, cp, NULL);
 	}
 

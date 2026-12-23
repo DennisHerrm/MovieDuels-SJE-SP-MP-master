@@ -325,7 +325,6 @@ static void ST_DekaTactics(void)
 #ifndef SP_GAME // file-level declarations of the MP versions below
 static int st_engine_mode = 2;
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, const qboolean breakSaberLock);
-static qboolean st_in_camera = qfalse;
 void NPC_BSST_Patrol(void);
 #endif
 
@@ -578,7 +577,7 @@ void Saboteur_Cloak(gentity_t* self)
 {
 	if (self && self->client && self->NPC)
 	{
-		if (st_in_camera) // Cinematic
+		if (in_camera) // Cinematic
 		{
 			Saboteur_Decloak(self, 2000);
 		}
@@ -3904,8 +3903,9 @@ qboolean NPC_CheckPlayerTeamStealth(void)
 		{
 			const gentity_t* cand = &g_entities[i];
 
-			if (!cand->inuse || !cand->client || !NPC_ValidEnemy(cand)
-				|| cand->client->playerTeam != NPCS.NPC->client->enemyTeam)
+			// (2026-12-22) as in SP whoever NPC_ValidEnemy allows, not only somebody on his enemy team: a story's player can
+			// be on no team at all (md_slt_sith makes him somebody everyone attacks), and nobody noticed him
+			if (!cand->inuse || !cand->client || !NPC_ValidEnemy(cand))
 			{
 				continue;
 			}
@@ -3939,8 +3939,7 @@ qboolean NPC_CheckPlayerTeamStealth(void)
 
 		if (enemy
 			&& enemy->client
-			&& NPC_ValidEnemy(enemy)
-			&& enemy->client->playerTeam == NPCS.NPC->client->enemyTeam) // MP: only the NPC's enemy team
+			&& NPC_ValidEnemy(enemy))
 		{
 			if ((st_engine_mode > 1 && cairn_dock1 == qfalse && isYavin1b == qfalse) && (g_npc_is_smart.integer != 0))
 			{
@@ -4243,9 +4242,9 @@ static qboolean NPC_CheckEnemiesInSpotlight(void)
 
 	for (int i = 0; i < 3; i++)
 	{
-		if (g_npc_is_smart.integer != 1 || st_in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
+		if (g_npc_is_smart.integer != 1 || in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
 		{
-			if (isYavin1b == qtrue || st_in_camera || cairn_dock1 == qtrue)
+			if (isYavin1b == qtrue || in_camera || cairn_dock1 == qtrue)
 			{// Yavin 1b monsters shouldn't be able to see you from as far away as the smart NPCs, and they shouldn't have extended hearing either
 				mins[i] = NPCS.NPC->client->renderInfo.eyePoint[i] - DETECTION_RADIUS_SMALL;
 				maxs[i] = NPCS.NPC->client->renderInfo.eyePoint[i] + DETECTION_RADIUS_SMALL;
@@ -4288,14 +4287,14 @@ static qboolean NPC_CheckEnemiesInSpotlight(void)
 			continue;
 		}
 
-		if (g_npc_is_smart.integer != 1 || st_in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
+		if (g_npc_is_smart.integer != 1 || in_camera || isYavin1b == qtrue || cairn_dock1 == qtrue)
 		{
 			// -----------------------------------------------------------------
 			// NORMAL / NON-SMART DETECTION
 			// -----------------------------------------------------------------
 			const float dist_sq = DistanceSquared(NPCS.NPC->client->renderInfo.eyePoint, enemy->r.currentOrigin);
 
-			if (isYavin1b == qtrue || st_in_camera || cairn_dock1 == qtrue)
+			if (isYavin1b == qtrue || in_camera || cairn_dock1 == qtrue)
 			{
 				const float radius_sq = DETECTION_RADIUS_SMALL * DETECTION_RADIUS_SMALL;
 
@@ -9490,7 +9489,7 @@ void NPC_BSST_Attack(void)
 		}
 		return;
 	}
-	if (!st_in_camera && (TIMER_Done(NPCS.NPC, "flee") &&
+	if (!in_camera && (TIMER_Done(NPCS.NPC, "flee") &&
 		NPC_CheckForDanger(NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER))))
 	{
 		ST_Speech(NPCS.NPC, SPEECH_COVER, 0);
@@ -9798,7 +9797,7 @@ void NPC_BSST_Attack(void)
 		}
 	}
 
-	if (NPCS.NPC->client->ps.weaponTime && NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER)
+	if (NPCS.NPC->client->fireDelay && NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER)
 	{
 		doMove = qfalse;
 	}
@@ -10851,7 +10850,9 @@ void NPC_BSST_Attack(void)
 		}
 	}
 	//FIXME: don't shoot right away!
-	if (NPCS.NPC->client->ps.weaponTime)
+	// (2026-12-22) SP's fireDelay, not ps.weaponTime: that also runs after every normal rocket (each one was followed by
+	// "attackDelay" once more, 3-5 s), and set for the homing one it kept that one from being fired at all
+	if (NPCS.NPC->client->fireDelay)
 	{
 		if (NPCS.NPC->client->NPC_class == CLASS_SABOTEUR)
 		{
@@ -10863,7 +10864,7 @@ void NPC_BSST_Attack(void)
 			if (!enemyLOS || !enemyCS)
 			{
 				//cancel it
-				NPCS.NPC->client->ps.weaponTime = 0;
+				NPCS.NPC->client->fireDelay = 0;
 			}
 			else
 			{
@@ -10896,8 +10897,17 @@ void NPC_BSST_Attack(void)
 					//every now and then, shoot a homing rocket
 					NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
 					NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPCS.NPC->client->ps.weaponTime = Q_irand(1000, 2500);
+					NPCS.NPC->client->fireDelay = Q_irand(1000, 2500);
 				}
+			}
+			else if (NPCS.NPC->s.weapon == WP_NOGHRI_STICK
+				&& NPCS.ucmd.buttons & BUTTON_ATTACK
+				&& enemyDist < 48 * 48)
+			{
+				// (2026-12-22) as SP: this close he swings the stick and then waits a moment
+				NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
+				NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+				TIMER_Set(NPCS.NPC, "attackDelay", Q_irand(1500, 2000));
 			}
 		}
 	}
@@ -12248,6 +12258,13 @@ static qboolean NPC_ShouldUseAdvancedFighting(void)
 	// (ST_CheckMoveState). The advanced ones drop his goal (Gunner_HoldPosition) and the script waits for ever - the
 	// officer of cairn_dock1 who runs to the alarm switch when a guard has seen the player never got there.
 	if (SHR_TaskIDPending(NPCS.NPC, TID_MOVE_NAV))
+	{
+		return qfalse;
+	}
+	// (2026-12-22) A script told him not to chase his enemies (SET_CHASE_ENEMIES false: a guard who is to stay at his post):
+	// the normal tactics, which keep to that. The advanced ones never asked: he walked up to his enemy, backed off from him and
+	// strafed away from his post. SET_CHASE_ENEMIES true gives him the advanced tactics back.
+	if (!(NPCS.NPCInfo->scriptFlags & SCF_CHASE_ENEMIES))
 	{
 		return qfalse;
 	}

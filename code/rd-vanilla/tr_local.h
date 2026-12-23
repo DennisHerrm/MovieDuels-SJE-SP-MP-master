@@ -1690,6 +1690,7 @@ public:
 };
 
 void R_AddGhoulSurfaces(trRefEntity_t* ent);
+void R_HolsteredGuns(trRefdef_t* rd);	// 2026-12-22 r_holsterPhysics
 void RB_SurfaceGhoul(CRenderableSurface* surf);
 void RB_SliceMemoClear(); // SJE r_saberSliceFast 16: what cut models kept from earlier frames
 

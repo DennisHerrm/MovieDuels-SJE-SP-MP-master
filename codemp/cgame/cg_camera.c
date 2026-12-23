@@ -1467,8 +1467,8 @@ CGCam_RenderScene
 void CGCam_RenderScene(void)
 {
 	memset(&cg.refdef, 0, sizeof cg.refdef);
+	CG_CalcVrect(); // (before the update: it works out the field of view from the view's size, 2026-12-22)
 	CGCam_Update();
-	CG_CalcVrect();
 }
 
 /*

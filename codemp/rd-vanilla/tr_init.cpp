@@ -2290,6 +2290,7 @@ extern "C" {
 		re.G2API_AttachG2Model = G2API_AttachG2Model;
 		re.G2API_AttachInstanceToEntNum = G2API_AttachInstanceToEntNum;
 		re.G2API_AbsurdSmoothing = G2API_AbsurdSmoothing;
+		re.G2API_BoltsAsDrawn = G2API_BoltsAsDrawn;
 		re.G2API_BoltMatrixReconstruction = G2API_BoltMatrixReconstruction;
 		re.G2API_BoltMatrixSPMethod = G2API_BoltMatrixSPMethod;
 		re.G2API_CleanEntAttachments = G2API_CleanEntAttachments;

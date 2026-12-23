@@ -506,6 +506,18 @@ qboolean NAVNEW_AvoidCollision(gentity_t* self, gentity_t* goal, navInfo_t* info
 	VectorMA(self->r.currentOrigin, info->distance, info->direction, movepos);
 	VectorCopy(info->direction, movedir);
 
+	if (self->NPC && !(self->clipmask & CONTENTS_BODY))
+	{
+		// (2026-12-22) as SP (its steering tests with the NPC's own clipmask): one that goes through others - the actors of
+		// a scene, SFB_NOTSOLID - does not walk around them either. In md_twj_jedi's opening Anakin went around the
+		// player the camera carries along unseen, and stopped too near to it, his head out of the picture
+		if (setBlockedInfo)
+		{
+			self->NPC->consecutiveBlockedMoves = 0;
+		}
+		return qtrue;
+	}
+
 	//Now test against entities
 	if (NAV_CheckAhead(self, movepos, &info->trace, CONTENTS_BODY) == qfalse)
 	{

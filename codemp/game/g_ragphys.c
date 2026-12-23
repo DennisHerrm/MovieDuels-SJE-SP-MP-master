@@ -563,6 +563,10 @@ static void JoltRag_End(const int n, const qboolean touch)
 				VectorCopy(r->baseMins, ent->r.mins);
 				VectorCopy(r->baseMaxs, ent->r.maxs);
 			}
+			if (r->led && ent->client)
+			{
+				VectorCopy(ent->client->ps.origin, ent->r.currentOrigin); // (it was held: G_JoltRagLedPlace)
+			}
 			if (ent->inuse && ent->r.linked)
 			{
 				trap->LinkEntity((sharedEntity_t*)ent);
@@ -594,6 +598,29 @@ qboolean G_JoltRagged(const gentity_t* ent)
 qboolean G_JoltRagLed(const gentity_t* ent)
 {
 	return G_JoltRagged(ent) && s_jrag[ent->s.number].led ? qtrue : qfalse;
+}
+
+// the place of the model whose pelvis is where the physics has it
+static void JoltRag_ModelPlace(const joltRag_t* r, vec3_t place)
+{
+	vec3_t off, pelvis;
+	JR_Rotate(r->turn[MDR_PELVIS], r->pelvisOff, off);
+	VectorAdd(r->at[MDR_PELVIS], off, pelvis);
+	VectorSubtract(pelvis, r->offset, place);
+}
+
+// 2026-12-22 (as single player): a body held up by a grip has two places. ps.origin is where the grip leads it (by its
+// head), r.currentOrigin - the server's traces go by it - where it hangs and is drawn, swung left and right up to 80 units
+// behind the first. It was hit and cut at the first: a blade, a shot through the body one saw met nothing, a piece cut
+// off it began beside it. qfalse: not led, both are one.
+qboolean G_JoltRagLedPlace(const gentity_t* ent, vec3_t place)
+{
+	if (!ent->client || !G_JoltRagLed(ent))
+	{
+		return qfalse;
+	}
+	JoltRag_ModelPlace(&s_jrag[ent->s.number], place);
+	return qtrue;
 }
 
 // DH 2026-12-15 (as single player G_JoltRagLeadPoint): a held body's place for the grip (w_force.c DoGripCorpse moves the
@@ -853,6 +880,9 @@ qboolean G_JoltRagNow(gentity_t* ent)
 
 // a dead NPC: a ragdoll of the physics when his death animation has ended (or JRAG_DEATH_LONGEST after his death, or he
 // flies: thrown), till then his clients make none of their own
+// 2026-12-22: and at once when the game wants one (EF_RAG: the clients' own ragdoll begins with it) - held by a grip, thrown
+// by the blow that killed him -, as single player's does (G_RagDoll): killed in a grip he hung there as a plank, lying in
+// the air in his death animation, for up to two seconds
 static void JoltRag_Dead(gentity_t* ent)
 {
 	const int n = ent->s.number;
@@ -886,7 +916,7 @@ static void JoltRag_Dead(gentity_t* ent)
 		return;
 	}
 	JoltRag_LinkPose(&g_entities[r->pose], ent, ent->r.currentOrigin);
-	if (!JoltRag_DeathDone(ent) && level.time - r->deadSeen < JRAG_DEATH_LONGEST
+	if (!(ent->client->ps.eFlags & EF_RAG) && !JoltRag_DeathDone(ent) && level.time - r->deadSeen < JRAG_DEATH_LONGEST
 		&& !(ent->client->ps.groundEntityNum == ENTITYNUM_NONE && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 400.0f * 400.0f))
 	{
 		return;
@@ -984,15 +1014,38 @@ static void JoltRag_Steps(const int n, const joltRag_t* r, gentity_t** walkers, 
 #define JRAG_BLOW_TAKEN 0.5f
 #define JRAG_BLOW_MOST 600.0f
 
+// is 'v' only the speed 'was', braked? (as single player)
+static qboolean JoltRag_Braked(const float* v, const float* was)
+{
+	float share = -1.0f;
+	int k;
+	for (k = 0; k < 3; k++)
+	{
+		float left;
+		if (fabsf(v[k]) < 1.0f)
+		{
+			continue;
+		}
+		left = fabsf(was[k]) < 1.0f ? -1.0f : v[k] / was[k];
+		if (left < 0.0f || left > 1.0f || share >= 0.0f && fabsf(left - share) > 0.02f)
+		{
+			return qfalse;
+		}
+		share = left;
+	}
+	return qtrue;
+}
+
 static void JoltRag_Blows(const int n, joltRag_t* r, gentity_t* ent)
 {
 	float* v = ent->client->ps.velocity;
-	if (VectorLength(v) > VectorLength(r->velSet) + JRAG_BLOW_LEAST)
+	vec3_t blow;
+	// 2026-12-22: by what was added, not by how much faster it is now (as single player)
+	VectorSubtract(v, r->velSet, blow);
+	if (VectorLength(blow) > JRAG_BLOW_LEAST && !JoltRag_Braked(v, r->velSet))
 	{
-		vec3_t blow;
 		float size;
 		int i;
-		VectorSubtract(v, r->velSet, blow);
 		VectorScale(blow, JRAG_BLOW_TAKEN, blow);
 		size = VectorLength(blow);
 		if (size > JRAG_BLOW_MOST)
@@ -1512,7 +1565,7 @@ void G_JoltRagFrame(void)
 	{
 		joltRag_t* r = &s_jrag[n];
 		gentity_t* ent = &g_entities[n];
-		vec3_t pelvis, off, origin;
+		vec3_t origin;
 		if (r->state != JRAG_ON || !ent->inuse || r->stamp != ent->freetime || !ent->client && !r->body || !MDP_RagHas(n))
 		{
 			continue; // (G_JoltRagBeforeStep ends it)
@@ -1544,13 +1597,12 @@ void G_JoltRagFrame(void)
 		JoltRag_Show(ent, r);
 		if (r->led)
 		{
+			G_JoltRagLedPlace(ent, ent->r.currentOrigin);
 			G_JoltRagBox(ent, qfalse);
 			trap->LinkEntity((sharedEntity_t*)ent);
-			continue; // (its origin is the grip's)
+			continue; // (its ps.origin is the grip's)
 		}
-		JR_Rotate(r->turn[MDR_PELVIS], r->pelvisOff, off);
-		VectorAdd(r->at[MDR_PELVIS], off, pelvis);
-		VectorSubtract(pelvis, r->offset, origin);
+		JoltRag_ModelPlace(r, origin);
 		if (r->body)
 		{
 			VectorCopy(origin, ent->r.currentOrigin);

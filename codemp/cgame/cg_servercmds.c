@@ -1093,6 +1093,8 @@ static void CG_MapRestart(void) {
 	//FIXME: trap->FX_Reset?
 
 	CG_Credits_Stop(); // (Missions: the map starts again, its closing credits are off)
+	memset(cg_scriptFace, 0, sizeof cg_scriptFace); // (a script's faces: new figures)
+	CG_SubtitleStop();
 
 	CG_InitLocalEntities();
 	CG_InitMarkPolys();
@@ -1747,6 +1749,7 @@ static void CG_CutsceneSkipMute_f(void)
 {
 	static char mute[MAX_GENTITIES];
 	int i;
+	CG_SubtitleStop();
 	memset(mute, 0, sizeof mute);
 	for (i = 0; i < MAX_GENTITIES; i++)
 	{
@@ -2093,6 +2096,12 @@ extern void CG_DatapadOpened(void); // (cg_newDraw.c)
 // the UI opens SP's datapad (ui_main.c UI_DatapadOpen), or this list of objectives if SP's menus are not there
 void CG_MissionObjectives_f(void)
 {
+	extern qboolean in_camera; // (cg_camera.c)
+
+	if (in_camera)
+	{
+		return; // (2026-12-22) as in SP: no datapad over a cutscene (it stood still behind it in a solo game)
+	}
 	CG_DatapadOpened();
 	cg_missionInfoUpdatedTime = 0; // (read: SP's notice goes, as when SP's datapad opens)
 	CG_MissionObjectivesToCvars();
@@ -2132,6 +2141,22 @@ static void CG_AllyMark_f(void)
 	cg_allyMarkTime[entNum] = cg.time + duration;
 }
 
+// (2026-12-22) a script's face for a figure (game g_ICARUScb.c Q3_Face); CG_G2PlayerHeadAnims draws it
+scriptFace_t cg_scriptFace[MAX_GENTITIES];
+
+static void CG_ScriptFace_f(void)
+{
+	const int entNum = atoi(CG_Argv(1)), face = atoi(CG_Argv(3));
+
+	if (entNum < 0 || entNum >= MAX_GENTITIES)
+	{
+		return;
+	}
+	cg_scriptFace[entNum].eyes = atoi(CG_Argv(2));
+	cg_scriptFace[entNum].face = face;
+	cg_scriptFace[entNum].faceUntil = face >= FACE_TALK0 && face <= FACE_DEAD ? cg.time + atoi(CG_Argv(4)) : 0;
+}
+
 static serverCommand_t	commands[] = {
 	{ "chat",				CG_Chat_f },
 	{ "mobj",				CG_MissionObjective_f },
@@ -2141,6 +2166,8 @@ static serverCommand_t	commands[] = {
 	{ "mdweapon",			CG_MDScriptWeapon_f }, // a script switched my weapon (g_ICARUScb.c, 2026-12-12)
 	{ "lagoggles",			CG_LAGoggles_f }, // Missions: my light amp goggles on / off (2026-12-13)
 	{ "allymark",			CG_AllyMark_f }, // the enemy my attack order marked (2026-12-15)
+	{ "mdface",				CG_ScriptFace_f }, // a script's face for a figure (2026-12-22)
+	{ "mdsub",				CG_Subtitle_f }, // the text of a script's voice line (cg_draw.c, 2026-12-22)
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "mdrevive",        CG_MissionRevive_f }, // Missions: the revive bar (cg_draw.c, 2026-12-12)
 	{ "mddowned",        CG_MissionDowned_f }, // Missions: who is down, for the symbols over them (cg_draw.c, 2026-12-17)

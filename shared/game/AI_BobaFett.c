@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef SP_GAME // MP-only helpers used by the MP versions below
 qboolean Boba_Class(const gentity_t* self)
 {
-	return self && self->client && (self->client->NPC_class == CLASS_BOBAFETT
+	return self && self->client && (self->client->NPC_class == CLASS_BOBAFETT || self->client->NPC_class == CLASS_MANDO
 		|| self->client->NPC_class == CLASS_JANGO || self->client->NPC_class == CLASS_JANGODUAL) ? qtrue : qfalse;
 }
 #endif

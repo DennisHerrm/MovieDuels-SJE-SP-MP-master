@@ -864,6 +864,7 @@ typedef enum {
 #define EF_SEEKERDRONE			(1<<21)		// show seeker drone floating around head
 #define EF_MISSILE_STICK		(1<<22)		// missiles that stick to the wall.
 #define EF_ITEMPLACEHOLDER		(1<<23)		// item effect
+#define EF_MORELIGHT			EF_ITEMPLACEHOLDER	// on a player or an NPC: script SET_MORELIGHT(_PLAYER), he is never quite dark (CG_Player)
 #define EF_SOUNDTRACKER			(1<<24)		// sound position needs to be updated in relation to another entity
 #define EF_DROPPEDWEAPON		(1<<25)		// it's a dropped weapon
 #define EF_DISINTEGRATION		(1<<26)		// being disintegrated by the disruptor
@@ -1553,6 +1554,14 @@ gitem_t* BG_FindItemForHoldable(holdable_t pw);
 #define AIM_CAMERA_RANGE		50.0f	// closer to the player
 qboolean BG_PlayerAimsGun(int weapon); // the guns whose shots go at the middle of the screen
 float BG_AimShoulderOffset(float normal, float shoulder, float half_width, int standheight, int model_scale);
+
+// A figure's size (iModelScale) has 10 bits on the net. 1 - 1000 is percent, 0 the normal size; 1001 - 1023 is 10.5 to
+// 21.5 times the size in steps of a half. (2026-12-22: it was percent up to the end, and the emperor's hologram, 1200
+// percent as in SP, arrived as 176.) Whoever sets or reads iModelScale goes through these two.
+#define MODEL_SCALE_PERCENT_MAX	1000
+#define MODEL_SCALE_NET_MAX		1023
+int BG_ModelScaleToNet(int percent);
+float BG_ModelScale(int net); // 1 = normal size
 int BG_AimRayFromCamera(const vec3_t eye, const vec3_t view_dir, const vec3_t cam_org, const vec3_t cam_fwd,
 	vec3_t start, vec3_t dir); // 0: from the eyes, 1: from the camera, 2: from a point level with him (check it for solid)
 

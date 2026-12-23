@@ -3244,11 +3244,11 @@ void ScalePlayer(gentity_t* self, const int scale)
 	}
 	else
 	{
-		fc = (float)scale / 100.0f;
+		fc = scale > MODEL_SCALE_PERCENT_MAX ? BG_ModelScale(BG_ModelScaleToNet(scale)) : (float)scale / 100.0f;
 	}
 
 	/* Store integer scale in playerState */
-	self->client->ps.iModelScale = scale;
+	self->client->ps.iModelScale = BG_ModelScaleToNet(scale);
 
 	/* Apply uniform scale to the entity */
 	self->modelScale[0] = fc;
@@ -4741,6 +4741,7 @@ extern void G_MissionCheckContinue(void);
 extern void G_MissionSendObjectives(int clientNum);
 extern qboolean G_MissionFull(int clientNum);
 
+extern void G_SendScriptFaces(const int clientNum);
 void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 {
 	char userinfo[MAX_INFO_STRING] = { 0 }; // SJE (2026-10-16): was MAX_INFO_VALUE (1024) - GetUserinfo / Info_SetValueForKey below
@@ -4964,6 +4965,8 @@ void ClientBegin(const int clientNum, const qboolean allowTeamReset)
 
 	// count current clients and rank for scoreboard
 	CalculateRanks();
+
+	G_SendScriptFaces(clientNum); // eyes a script shut before he came (g_ICARUScb.c)
 
 	G_ClearClientLog(clientNum);
 }
@@ -8437,7 +8440,7 @@ spawn_done:
 			client->pers.netname, client->pers.botclass, client->modelname, client->ps.stats[STAT_WEAPONS],
 			client->ps.weapon, client->ps.stats[STAT_HOLDABLE_ITEMS], client->ps.fd.forcePowersKnown,
 			ent->r.mins[0], ent->r.mins[1], ent->r.mins[2], ent->r.maxs[0], ent->r.maxs[1], ent->r.maxs[2],
-			client->ps.iModelScale);
+			(int)(BG_ModelScale(client->ps.iModelScale) * 100.0f + 0.5f));
 	}
 
 	client->ps.isJediMaster = qfalse;

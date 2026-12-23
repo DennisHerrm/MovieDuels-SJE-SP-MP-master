@@ -213,6 +213,7 @@ typedef struct
 #define MS_MAX_VARS		64
 static msVar_t ms_vars[MS_MAX_VARS];
 static int ms_numVars;
+static int ms_light = -1; // level.scriptPlayerLight, -1 = the state does not say
 
 static void MS_LevelCheck(void)
 {
@@ -237,6 +238,7 @@ static void MS_LevelCheck(void)
 		ms_restored = qfalse;
 		ms_fileVersion = MS_VERSION;
 		ms_numVars = 0;
+		ms_light = -1;
 		ms_numNpcs = 0;
 		ms_numNames = 0;
 		ms_numFix = 0;
@@ -526,6 +528,7 @@ static int MS_Write(const char* campaign)
 	ms_outLen = 0;
 	MS_Out(f, va("state %i\nmap %s\nversion %i\nents %i %u\ntime %i\n", id, mapname, MS_VERSION, ms_spawnCount,
 		ms_spawnHash, level.time - level.startTime));
+	MS_Out(f, va("light %i\n", level.scriptPlayerLight ? 1 : 0)); // (2026-12-22; an older build skips the line)
 
 	MS_Entities(byIndex);
 	for (int i = 1; i <= ms_spawnCount && i <= MS_MAX_SPAWN; i++)
@@ -727,6 +730,7 @@ static const char* MS_Read(const char* campaign, const int id)
 	memset(ms_rec, 0, sizeof ms_rec);
 	memset(ms_npcsOf, 0, sizeof ms_npcsOf);
 	ms_numVars = 0;
+	ms_light = -1;
 	ms_numNpcs = 0;
 	ms_numNames = 0;
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
@@ -748,6 +752,10 @@ static const char* MS_Read(const char* campaign, const int id)
 			{
 				return "state of another map";
 			}
+		}
+		else if (!Q_stricmp(token, "light"))
+		{
+			ms_light = MS_Int(&p);
 		}
 		else if (!Q_stricmp(token, "version"))
 		{
@@ -1201,6 +1209,10 @@ static void MS_ApplyVars(void)
 	{
 		G_MissionVarSet(ms_vars[i].name, ms_vars[i].data);
 	}
+	if (ms_light >= 0)
+	{
+		level.scriptPlayerLight = ms_light ? qtrue : qfalse;
+	}
 }
 
 // targetnames / targets a script gave
@@ -1544,6 +1556,10 @@ static void MS_FixNPC(gentity_t* ent, const msNpc_t* n)
 	}
 	ent->flags = (ent->flags & ~MS_NPC_FLAGS) | (n->fl & MS_NPC_FLAGS);
 	ent->NPC->scriptFlags = n->scf;
+	if (n->scf & SCF_MORELIGHT)
+	{// (what the client sees of it)
+		ent->client->ps.eFlags |= EF_MORELIGHT;
+	}
 	if (ent->client->NPC_class != CLASS_VEHICLE && MS_BehaviorKept(n->bs) && MS_BehaviorKept(n->dbs)
 		&& (MS_BehaviorKept(ent->NPC->behaviorState) || MS_CinematicByFlag(ent, n->hp)))
 	{

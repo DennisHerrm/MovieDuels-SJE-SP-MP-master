@@ -48,6 +48,7 @@ void G_ThingsShutdown(void);
 qboolean G_JoltRagsOn(void);
 qboolean G_JoltRagged(const gentity_t* ent); // his body is one now
 qboolean G_JoltRagLed(const gentity_t* ent); // ... held up by a grip (pmove moves it)
+qboolean G_JoltRagLedPlace(const gentity_t* ent, vec3_t place); // ... where it hangs then (not where it is led: ps.origin)
 qboolean G_JoltRagLeadBox(const gentity_t* ent, vec3_t mins, vec3_t maxs); // ... with this box (qfalse: not led)
 qboolean G_JoltRagLeadPoint(const gentity_t* ent, vec3_t point); // ... where its head is led (the grip's place for it)
 qboolean G_JoltRagNow(gentity_t* ent); // one knocked down: his body is one now (qfalse: the clients' ragdoll)

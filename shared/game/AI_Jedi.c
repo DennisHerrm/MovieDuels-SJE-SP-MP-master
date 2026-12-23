@@ -5060,7 +5060,9 @@ static evasionType_t jedi_check_flip_evasions(gentity_t* self, const float right
 				if (DotProduct(self->client->ps.velocity, fwd) < 200.0f)
 				{
 					// not running forward very fast
-					if (trace.fraction * check_dist <= 32.0f)
+					// (2026-12-23: the distance without its sign; to the left it is negative and was always under 32, so he hopped off
+					// without a wall beside him)
+					if (trace.fraction * fabsf(check_dist) <= 32.0f)
 					{
 						best_check_dist = check_dist;
 					}
@@ -5074,7 +5076,8 @@ static evasionType_t jedi_check_flip_evasions(gentity_t* self, const float right
 							CONTENTS_SOLID | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP,
 							static_cast<EG2_Collision>(0), 0);
 
-						if (trace.fraction * check_dist <= 32.0f)
+						// (2026-12-23: without its sign, as above)
+						if (trace.fraction * fabsf(check_dist) <= 32.0f)
 						{
 							best_check_dist = check_dist;
 						}
@@ -14530,8 +14533,6 @@ extern qboolean PM_SaberInnonblockableAttack(int anim_in);
 extern qboolean PM_Saberinstab(int move);
 // SP's g_SerenityJediEngineMode: MP always uses mode 2 (block points)
 static int jedi_engine_mode = 2;
-// SP's in_camera: MP has no SP cinematic camera
-static qboolean jedi_in_camera = qfalse;
 
 // ---- SP top-level declarations (ported) ----
 /*
@@ -16777,6 +16778,28 @@ qboolean NPC_MoveDirClear(const int forwardmove, const int rightmove, const qboo
 	return qfalse;
 }
 
+// (2026-12-22) does his step end over an edge, further down than he may drop? (NPC_MoveDirClear refuses walls too)
+static qboolean Jedi_StepsOverEdge(void)
+{
+	vec3_t forward = { 0 }, right = { 0 }, end = { 0 }, mins = { 0 };
+	vec3_t angles = { 0 };
+	trace_t trace = { 0 };
+
+	if (NPC_MoveDirClear(NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qfalse))
+	{
+		return qfalse;
+	}
+	VectorCopy(NPCS.NPC->r.mins, mins);
+	mins[2] += STEPSIZE;
+	angles[YAW] = NPCS.NPC->client->ps.viewangles[YAW];
+	AngleVectors(angles, forward, right, NULL);
+	VectorMA(NPCS.NPC->r.currentOrigin, NPCS.ucmd.forwardmove / 2.0f, forward, end);
+	VectorMA(end, NPCS.ucmd.rightmove / 2.0f, right, end);
+	trap->Trace(&trace, NPCS.NPC->r.currentOrigin, mins, NPCS.NPC->r.maxs, end, NPCS.NPC->s.number,
+		NPCS.NPC->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	return trace.allsolid || trace.startsolid || trace.fraction >= 0.6f ? qtrue : qfalse;
+}
+
 /*
 -------------------------
 Jedi_HoldPosition
@@ -16817,7 +16840,9 @@ static qboolean Jedi_Move(gentity_t* goal, const qboolean retreat)
 	NAV_GetLastMove(&info);
 
 	//If we hit our target, then stop and fire!
-	if (info.flags & NIF_COLLISION && info.blocker == NPCS.NPC->enemy)
+	// (not on the way back from him: the blocker is looked for in his direction. The goal was gone then, and with a wall
+	// behind him the duelist stood still for seconds, where SP's goes at the enemy again (2026-12-22))
+	if (!retreat && info.flags & NIF_COLLISION && info.blocker == NPCS.NPC->enemy)
 	{
 		Jedi_HoldPosition();
 	}
@@ -17605,7 +17630,7 @@ static qboolean NPC_HandleSlapMelee(gentity_t* NPC, gentity_t* enemy, int enemyD
 	qboolean can_slap = (qboolean)
 		(g_npcspskill.integer > 1 &&
 			jedi_engine_mode &&
-			!jedi_in_camera &&
+			!in_camera &&
 			npc_can_do_slap() &&
 			in_melee_range &&
 			!(NPCS.ucmd.buttons & (BUTTON_ATTACK |
@@ -17719,7 +17744,7 @@ static qboolean Jedi_RecoverBackOff(const int enemy_dist)
 	gentity_t* enemy = NPCS.NPC->enemy;
 	const int skill = G_DynSkill(g_npcspskill.integer < 0 ? 0 : g_npcspskill.integer > 3 ? 3 : g_npcspskill.integer);
 
-	if (!g_saberAIRecover.integer || jedi_in_camera || !enemy || !enemy->client || enemy->health <= 0
+	if (!g_saberAIRecover.integer || in_camera || !enemy || !enemy->client || enemy->health <= 0
 		|| ps->weapon != WP_SABER || G_ControlledByPlayer(NPCS.NPC))
 	{
 		return qfalse;
@@ -17795,7 +17820,7 @@ static qboolean Jedi_TacticalTaunt(const int enemy_dist)
 	qboolean want = qfalse;
 
 	if (!g_saberAITactics.integer
-		|| jedi_in_camera
+		|| in_camera
 		|| !enemy || !enemy->client || enemy->health <= 0
 		|| ps->weapon != WP_SABER || ps->saberHolstered || ps->saberInFlight
 		|| enemy_dist < 128 || enemy_dist > 400
@@ -17893,7 +17918,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode &&
 		enemy_dist < 128 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy->client &&
 		ps->weapon == WP_SABER &&
@@ -17954,7 +17979,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode == 2 &&
 		enemy_dist > 256 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		TIMER_Done(NPCS.NPC, "regenerate") &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
 		enemy &&
@@ -17993,7 +18018,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// ------------------------------------------------------------
 	if (TIMER_Done(NPCS.NPC, "heal") &&
 		enemy_dist > 256 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		!Jedi_SaberBusy(NPCS.NPC) &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
 		ps->fd.forcePowerLevel[FP_HEAL] > 0 &&
@@ -18020,7 +18045,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// 6. Saber users walk at close range
 	// ------------------------------------------------------------
 	if (jedi_engine_mode &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy_dist < 100 &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
@@ -18040,7 +18065,7 @@ static void Jedi_CombatDistance(const int enemy_dist)
 	// 7. Saber style switching (Serenity mode 2)
 	// ------------------------------------------------------------
 	if (jedi_engine_mode == 2 &&
-		!jedi_in_camera &&
+		!in_camera &&
 		enemy &&
 		enemy_dist < 200 &&
 		NPC_IsAlive(NPCS.NPC, enemy) &&
@@ -19015,6 +19040,37 @@ static qboolean jedi_strafe(const int strafe_time_min, const int strafe_time_max
 	return qfalse;
 }
 
+// (2026-12-23) is there still floor under his way that far on? A wall run ends about a second later in the air, some 200
+// units on; less when a wall stops him. dir is level
+static qboolean Jedi_FloorAhead(const gentity_t* self, const vec3_t dir)
+{
+	const vec3_t mins = { -8, -8, 0 }, maxs = { 8, 8, 8 };
+	vec3_t start = { 0 }, end = { 0 };
+	trace_t trace = { 0 };
+
+	for (float dist = 64.0f; dist <= 256.0f; dist += 64.0f)
+	{
+		VectorMA(self->r.currentOrigin, dist, dir, start);
+		trap->Trace(&trace, self->r.currentOrigin, mins, maxs, start, self->s.number, MASK_SOLID | CONTENTS_MONSTERCLIP,
+			qfalse, 0, 0);
+		const qboolean wall = trace.fraction < 1.0f ? qtrue : qfalse;
+
+		VectorCopy(trace.endpos, start);
+		VectorCopy(start, end);
+		end[2] += self->r.mins[2] - 128.0f; // (as deep as he may fall)
+		trap->Trace(&trace, start, mins, maxs, end, self->s.number, MASK_SOLID | CONTENTS_MONSTERCLIP, qfalse, 0, 0);
+		if (trace.fraction >= 1.0f && !trace.startsolid)
+		{
+			return qfalse;
+		}
+		if (wall)
+		{
+			break;
+		}
+	}
+	return qtrue;
+}
+
 static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdot)
 {
 	if (!self)
@@ -19244,7 +19300,9 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 				if (DotProduct(self->client->ps.velocity, fwd) < 200.0f)
 				{
 					// not running forward very fast
-					if (trace.fraction * check_dist <= 32.0f)
+					// (2026-12-23: the distance without its sign; to the left it is negative and was always under 32, so he hopped off
+					// without a wall beside him)
+					if (trace.fraction * fabsf(check_dist) <= 32.0f)
 					{
 						best_check_dist = check_dist;
 					}
@@ -19256,7 +19314,8 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 
 						trap->Trace(&trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID | CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP, qfalse, 0, 0);
 
-						if (trace.fraction * check_dist <= 32.0f)
+						// (2026-12-23: without its sign, as above)
+						if (trace.fraction * fabsf(check_dist) <= 32.0f)
 						{
 							best_check_dist = check_dist;
 						}
@@ -19284,6 +19343,16 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t* self, const float rightdo
 						{
 							allow_wall_runs = qfalse;
 						}
+					}
+
+					// (2026-12-23) not beside an edge: he parries there. SP does not look at the floor, but MP's duelists took
+					// to the wall twice as often there and many went over the edge from it
+					vec3_t way = { self->client->ps.velocity[0], self->client->ps.velocity[1], 0.0f };
+
+					if (allow_wall_runs && (!Jedi_FloorAhead(self, fwd)
+						|| VectorNormalize(way) > 50.0f && !Jedi_FloorAhead(self, way)))
+					{
+						allow_wall_runs = qfalse;
 					}
 
 					if (allow_wall_runs)
@@ -24012,7 +24081,7 @@ static qboolean Jedi_TryStabDownEnemy(void)
 		|| ps->weapon != WP_SABER || ps->saberHolstered == 2 || ps->saberInFlight
 		|| (npc->client->saber[0].saberFlags & SFL_NO_STABDOWN)
 		|| (npc->client->saber[1].model[0] && (npc->client->saber[1].saberFlags & SFL_NO_STABDOWN))
-		|| jedi_in_camera
+		|| in_camera
 		|| (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE)
 		|| ps->groundEntityNum == ENTITYNUM_NONE
 		|| PM_InKnockDown(ps) || PM_InGetUp(ps) || PM_InRoll(ps)
@@ -24254,7 +24323,7 @@ static qboolean Jedi_TryDFA(void)
 		|| ps->fd.forcePowerLevel[FP_LEVITATION] <= FORCE_LEVEL_1 //can't force jump
 		|| ps->fd.forceRageRecoveryTime > level.time
 		|| NPCS.NPCInfo->rank == RANK_CIVILIAN || NPCS.NPCInfo->rank == RANK_ENSIGN //never did specials
-		|| jedi_in_camera
+		|| in_camera
 		|| (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE)
 		|| ps->groundEntityNum == ENTITYNUM_NONE
 		|| PM_InKnockDown(ps) || PM_InGetUp(ps) || PM_InRoll(ps)
@@ -24569,7 +24638,7 @@ static void Jedi_Combat(void)
 	{
 		Jedi_EvasionSaber(enemy_movedir, enemy_dist, enemy_dir);
 	}
-	else if (!jedi_in_camera)
+	else if (!in_camera)
 	{
 		NPC_CheckEvasion();
 	}
@@ -24654,6 +24723,7 @@ static void Jedi_Combat(void)
 								Distance(NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) > 128 &&
 								Distance(NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) < 256 &&
 								NPCS.NPC->client->ps.groundEntityNum != ENTITYNUM_NONE &&
+								!NPCS.NPC->client->ps.fd.forceGripCripple && // (2026-12-23) not with the grip still at his throat: SP's does not think then
 								PM_InKnockDown(&NPCS.NPC->client->ps) == qfalse)
 							{//try to dash to TargetPosition
 								JediDirectionalDashAttack(NPCS.NPC, NPCS.NPC->enemy);
@@ -24734,12 +24804,39 @@ static void Jedi_Combat(void)
 		if ((info.flags & NIF_MACRO_NAV) == 0)
 		{
 			// micro-navigation told us to step off a ledge, try using macronav for now
-			NPC_MoveToGoal(qfalse);
+			// (2026-12-22: when the net knows no way, straight on, as SP's steering does)
+			if (NPC_MoveToGoal(qfalse) == qfalse)
+			{
+				NPC_MoveToGoal(qtrue);
+
+				// nobody looks at this step again: none at all when it ends at a wall or over an edge (not the reset of
+				// NPC_MoveDirClear: over an edge that turns the step round, back to where it was refused before)
+				if (NPC_MoveDirClear(NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qfalse) == qfalse)
+				{
+					NPCS.ucmd.forwardmove = 0;
+					NPCS.ucmd.rightmove = 0;
+					VectorClear(NPCS.NPC->client->ps.moveDir);
+				}
+			}
 		}
 
 		// reset the timers
 		TIMER_Set(NPCS.NPC, "strafeLeft", 0);
 		TIMER_Set(NPCS.NPC, "strafeRight", 0);
+	}
+	else if (!VectorCompare(NPCS.NPC->client->ps.moveDir, vec3_origin))
+	{
+		// (2026-12-22) and not straight at him over an edge, as SP's steering: "the straight way is clear" means no wall
+		// (NAV_CheckAhead), so one whose enemy stood beyond a chasm ran into it. A way over the net may go down
+		navInfo_t info SHR_NAVINFO_INIT;
+		NAV_GetLastMove(&info);
+
+		if ((info.flags & NIF_MACRO_NAV) == 0 && Jedi_StepsOverEdge())
+		{
+			NPCS.ucmd.forwardmove = 0;
+			NPCS.ucmd.rightmove = 0;
+			VectorClear(NPCS.NPC->client->ps.moveDir);
+		}
 	}
 }
 
@@ -25706,7 +25803,7 @@ static void NPC_HandleSpeechDebounceAndIncrement(gentity_t* NPC)
 // Assumes these globals/types exist in your codebase:
 // - gentity_t, playerState_t, npcInfo_t *NPCS.NPCInfo, gentity_t *NPCS.NPC
 // - usercmd_t NPCS.ucmd;
-// - qboolean jedi_in_camera;
+// - qboolean in_camera;
 // - TIMER_Set, TIMER_Done, Jedi_Move, Jedi_FaceEnemy, NPC_UpdateAngles
 // - ForceThrow, PM_SaberInBrokenParry, PM_SaberInSpecialAttack,
 //   PM_SpinningSaberAnim, PM_SaberInTransition, InFront, etc.
@@ -25787,7 +25884,7 @@ static qboolean Jedi_CanUseKata(gentity_t* self)
 {
 	const playerState_t* ps = &self->client->ps;
 
-	if (jedi_in_camera)
+	if (in_camera)
 	{
 		return qfalse; // don't do this in camera mode
 	}
@@ -25851,7 +25948,7 @@ static void JediHandleSpacing(gentity_t* self)
 	if (dist > 350.0f)
 	{
 		// Do NOT allow jump-ins during cinematic camera
-		if (!jedi_in_camera)
+		if (!in_camera)
 		{
 			// Only attempt a jump-in every 2–4 seconds
 			if (level.time >= self->NPC->jumpTime)
@@ -25921,7 +26018,7 @@ static void JediHandleSpacing(gentity_t* self)
 				// Burst forward
 				NPCS.ucmd.forwardmove = 127;
 
-				if (airborne && !jedi_in_camera)
+				if (airborne && !in_camera)
 				{
 					// Only allow this special if kata is allowed
 					if (Jedi_CanUseKata(self))
@@ -26112,7 +26209,7 @@ static saberCombo_t JediChooseCombo(gentity_t* self)
 	combo.length = 0;
 	combo.useForcePushFinisher = qfalse;
 
-	if (jedi_in_camera)
+	if (in_camera)
 	{
 		return combo; // don't do this in camera mode
 	}
@@ -27865,7 +27962,7 @@ void NPC_CheckEvasion(void)
 	float enemy_movespeed = 0.0f;
 
 	// Camera mode disables AI evasion
-	if (jedi_in_camera == qtrue)
+	if (in_camera == qtrue)
 	{
 		return;
 	}
@@ -28096,7 +28193,7 @@ static qboolean Jedi_CheckFallSave(void)
 		|| !(client->ps.fd.forcePowersKnown & (1 << FP_LEVITATION))
 		|| client->ps.fd.forcePowerLevel[FP_LEVITATION] < FORCE_LEVEL_1
 		|| client->NPC_class == CLASS_BOBAFETT || client->NPC_class == CLASS_MANDO || client->NPC_class == CLASS_ROCKETTROOPER
-		|| jedi_in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC || (NPCS.NPCInfo->scriptFlags & SCF_NO_ACROBATICS)
+		|| in_camera || NPCS.NPCInfo->behaviorState == BS_CINEMATIC || (NPCS.NPCInfo->scriptFlags & SCF_NO_ACROBATICS)
 		|| NPCS.NPC->waterlevel >= 2 || client->ps.fd.forceGripBeingGripped > level.time
 		|| !TIMER_Done(NPCS.NPC, "jediFallSave") || !TIMER_Done(NPCS.NPC, "forceJumpChasing"))
 	{
@@ -29041,6 +29138,109 @@ void Boba_EndWristMissile(const gentity_t* self, const int which_missile)
 	}
 }
 
+extern qboolean NPC_UseSPParms(void); // NPC_stats.c
+
+// (2026-12-22) SP's mandalorians with a gun of their own (its AI_Character.cpp): they keep to it, whatever the tactic.
+// WP_NONE: not one of them
+static int Boba_OwnGun(const gentity_t* self)
+{
+	if (self->NPC->aiFlags2 & NPCAI2_DUAL_PISTOLS)
+	{
+		return self->client->NPC_class == CLASS_MANDO ? WP_CLONEPISTOL : WP_BRYAR_PISTOL;
+	}
+	if (self->client->NPC_class == CLASS_MANDO && self->NPC_type)
+	{
+		if (!Q_stricmp("pazvizsla", self->NPC_type) || !Q_stricmp("pazvizsla_nohelm", self->NPC_type))
+		{
+			return WP_REPEATER;
+		}
+		if (!Q_stricmp("armorer_jet", self->NPC_type))
+		{
+			return WP_CLONEPISTOL;
+		}
+		if (!Q_stricmpn("boba_fett_", self->NPC_type, 10))
+		{
+			return WP_BOBA;
+		}
+	}
+	return WP_NONE;
+}
+
+// (2026-12-22) the gun for a tactic. In a mission SP's: here everybody took the E-11, and the rocket launcher against
+// whoever had a saber
+static int Boba_TacticGun(const gentity_t* self, const int tactic)
+{
+	const qboolean sp = NPC_UseSPParms();
+	const int own = sp ? Boba_OwnGun(self) : WP_NONE;
+
+	switch (tactic)
+	{
+	case BTS_RIFLE:
+		if (!sp)
+		{
+			return WP_BLASTER;
+		}
+		if (own != WP_NONE)
+		{
+			return own;
+		}
+		return self->client->NPC_class == CLASS_BOBAFETT ? WP_BOBA
+			: self->client->NPC_class == CLASS_JANGO ? WP_JANGO : WP_BRYAR_PISTOL;
+	case BTS_MISSILE:
+		return own != WP_NONE ? own : WP_ROCKET_LAUNCHER;
+	case BTS_SNIPER:
+		return own != WP_NONE ? own
+			: sp && self->client->NPC_class == CLASS_JANGODUAL ? WP_BRYAR_PISTOL : WP_DISRUPTOR;
+	default: // flame thrower, ambush
+		return own != WP_NONE ? WP_MELEE : WP_NONE;
+	}
+}
+
+// (2026-12-22) as SP (Boba_Fire): after a shot, how long until the next one and which fire he uses for the next seconds
+static void Boba_AfterShot(void)
+{
+	const int gun = NPCS.NPC->s.weapon;
+
+	if (Boba_OwnGun(NPCS.NPC) != WP_NONE)
+	{
+		return;
+	}
+	if (gun == WP_DISRUPTOR)
+	{
+		TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 4000));
+		return;
+	}
+	if (gun != WP_BOBA && gun != WP_JANGO && gun != WP_BRYAR_PISTOL
+		|| gun == WP_BOBA && DistanceSquared(NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin) <= 400 * 400)
+	{
+		return;
+	}
+	if (TIMER_Done(NPCS.NPC, "nextBlasterAltFireDecide"))
+	{
+		const int alt = Q_irand(0, NPCS.NPC->count * 2 + 3) > 2 ? SCF_ALT_FIRE : 0;
+
+		if (gun == WP_BOBA)
+		{
+			TIMER_Set(NPCS.NPC, "nextBlasterAltFireDecide", alt ? Q_irand(6000, 8000) : Q_irand(2000, 3000));
+		}
+		else
+		{
+			TIMER_Set(NPCS.NPC, "nextBlasterAltFireDecide", alt ? Q_irand(3000, 8000) : Q_irand(2000, 5000));
+		}
+		if ((NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) != alt)
+		{
+			NPCS.NPCInfo->scriptFlags ^= SCF_ALT_FIRE;
+			NPC_ChangeWeapon(gun); // (the other fire's pauses)
+		}
+	}
+	if (gun != WP_JANGO && NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE && !Q_irand(0, 3))
+	{
+		// now and then he lets a moment pass
+		NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+		TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 3000));
+	}
+}
+
 void Boba_TacticsSelect(void)
 {
 	// Don't Change Tactics For A Little While
@@ -29082,7 +29282,7 @@ void Boba_TacticsSelect(void)
 		// At First, Boba will prefer to use his blaster against the player, but
 		//  the more times he is driven away (NPC->count), he will be less likely to
 		//  choose the blaster, and more likely to go for the missile launcher
-		nextState = !enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX ||
+		nextState = !(enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX) ||
 			Q_irand(0, NPCS.NPC->count) < 1
 			? BTS_RIFLE
 			: BTS_MISSILE;
@@ -29117,7 +29317,7 @@ void Boba_TacticsSelect(void)
 		}
 		else
 		{
-			nextState = !enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX ||
+			nextState = !(enemyDistance > BOBA_ROCKETRANGEMIN && enemyDistance < BOBA_ROCKETRANGEMAX) ||
 				Q_irand(0, NPCS.NPC->count) < 1
 				? BTS_RIFLE
 				: BTS_MISSILE;
@@ -29129,29 +29329,10 @@ void Boba_TacticsSelect(void)
 	if (nextState != NPCS.NPCInfo->localState)
 	{
 		NPCS.NPCInfo->localState = nextState;
-		switch (NPCS.NPCInfo->localState)
+		Boba_ChangeWeapon(Boba_TacticGun(NPCS.NPC, nextState));
+		if (nextState == BTS_FLAMETHROW)
 		{
-		case BTS_FLAMETHROW:
-			Boba_ChangeWeapon(WP_NONE);
 			Boba_DoFlameThrower(NPCS.NPC);
-			break;
-
-		case BTS_RIFLE:
-			Boba_ChangeWeapon(WP_BLASTER);
-			break;
-
-		case BTS_MISSILE:
-			Boba_ChangeWeapon(WP_ROCKET_LAUNCHER);
-			break;
-
-		case BTS_SNIPER:
-			Boba_ChangeWeapon(WP_DISRUPTOR);
-			break;
-
-		case BTS_AMBUSHWAIT:
-			Boba_ChangeWeapon(WP_NONE);
-			break;
-		default:;
 		}
 	}
 }
@@ -29251,7 +29432,11 @@ void Boba_FireDecide(void)
 
 	Boba_JetpackDecideCombat();
 
-	if (NPCS.NPC->enemy->s.weapon == WP_SABER)
+	if (NPC_UseSPParms())
+	{
+		// (2026-12-22) as SP: his tactic has chosen the gun
+	}
+	else if (NPCS.NPC->enemy->s.weapon == WP_SABER)
 	{
 		NPCS.NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
 		Boba_ChangeWeapon(WP_ROCKET_LAUNCHER);
@@ -29307,7 +29492,7 @@ void Boba_FireDecide(void)
 			//FIXME: we can never go back to alt-fire this way since, after this, we don't know if we were initially supposed to use alt-fire or not...
 		}
 	}
-	else if (enemyDist > 65536) //256 squared
+	else if (enemyDist > 65536 && !NPC_UseSPParms()) //256 squared
 	{
 		if (NPCS.NPC->client->ps.weapon == WP_DISRUPTOR)
 		{
@@ -29340,7 +29525,8 @@ void Boba_FireDecide(void)
 			{
 				//can we shoot our target?
 				if ((NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER || NPCS.NPC->client->ps.weapon == WP_FLECHETTE
-					&& NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && enemyDist < MIN_ROCKET_DIST_SQUARED) //128*128
+					&& NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && enemyDist < MIN_ROCKET_DIST_SQUARED //128*128
+					|| NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER && enemyDist <= 400 * 400 && NPC_UseSPParms()) // (SP)
 				{
 					enemyCS = qfalse; //not true, but should stop us from firing
 					hitAlly = qtrue; //us!
@@ -29512,19 +29698,19 @@ void Boba_FireDecide(void)
 		}
 
 		//FIXME: don't shoot right away!
-		if (NPCS.NPC->client->ps.weaponTime > 0)
+		if (NPCS.NPC->client->fireDelay) // (2026-12-22) as SP; ps.weaponTime also runs after every normal rocket
 		{
 			if (NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER)
 			{
 				if (!enemyLOS || !enemyCS)
 				{
 					//cancel it
-					NPCS.NPC->client->ps.weaponTime = 0;
+					NPCS.NPC->client->fireDelay = 0;
 				}
 				else
 				{
 					//delay our next attempt
-					TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(500, 1000));
+					TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 2000));
 				}
 			}
 		}
@@ -29539,13 +29725,20 @@ void Boba_FireDecide(void)
 				}
 				//NASTY
 				if (NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER
-					&& NPCS.ucmd.buttons & BUTTON_ATTACK
-					&& !Q_irand(0, 3))
+					&& NPCS.ucmd.buttons & BUTTON_ATTACK)
 				{
-					//every now and then, shoot a homing rocket
-					NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
-					NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPCS.NPC->client->ps.weaponTime = Q_irand(500, 1500);
+					TIMER_Set(NPCS.NPC, "nextAttackDelay", Q_irand(1000, 2000)); // (as SP, Boba_Fire)
+					if (!Q_irand(0, 3))
+					{
+						//every now and then, shoot a homing rocket
+						NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
+						NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+						NPCS.NPC->client->fireDelay = Q_irand(1000, 3000);
+					}
+				}
+				else if (NPCS.ucmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK) && NPC_UseSPParms())
+				{
+					Boba_AfterShot();
 				}
 			}
 		}
@@ -29689,7 +29882,7 @@ static qboolean NPC_Should_Block(const gentity_t* npc)
 	//}
 
 	// No blocking during cinematic camera
-	if (jedi_in_camera == qtrue)
+	if (in_camera == qtrue)
 	{
 		return qfalse;
 	}

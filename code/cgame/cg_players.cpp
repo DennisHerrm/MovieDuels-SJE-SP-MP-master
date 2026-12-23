@@ -2272,6 +2272,30 @@ static void CG_StrafeLegsYaw(const centity_t* cent, float* yaw)
 	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
 }
 
+// 2026-12-22: a player's run. The legs turn toward the move, and in a quick turn of the view the move lags behind it: with
+// forward and right held and the view turned left it was 70 - 90 degrees off, the legs stood at the swing limit of 60 for
+// as long as he turned, and he was seen running sideways. A player's legs go no farther than RUN_LEGS_TURN off his view
+// (a walk is slow, its feet would be seen to slide: as before).
+static void CG_RunLegsYaw(const centity_t* cent, float* yaw)
+{
+	constexpr float RUN_LEGS_TURN = 30.0f;
+	const playerState_t& ps = cent->gent->client->ps;
+	if (cent->currentState.number >= MAX_CLIENTS || !ps.velocity[0] && !ps.velocity[1] || PM_WalkingAnim(ps.legsAnim))
+	{
+		CG_PlayerLegsYawFromMovement(cent, ps.velocity, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
+		return;
+	}
+	const float back = ps.pm_flags & PMF_BACKWARDS_RUN ? 180.0f : 0.0f;
+	float off = AngleDelta(vectoyaw(ps.velocity) + back, cent->lerpAngles[YAW]);
+	if (fabsf(off) <= 150.0f)
+	{
+		off = off > RUN_LEGS_TURN ? RUN_LEGS_TURN : (off < -RUN_LEGS_TURN ? -RUN_LEGS_TURN : off);
+	}
+	const float move_yaw = DEG2RAD(cent->lerpAngles[YAW] + off + back);
+	const vec3_t move = { cosf(move_yaw), sinf(move_yaw), 0.0f };
+	CG_PlayerLegsYawFromMovement(cent, move, yaw, cent->lerpAngles[YAW], -60, 60, qtrue);
+}
+
 static void CG_ATSTLegsYaw(centity_t* cent, vec3_t trailing_legs_angles)
 {
 	float atst_legs_yaw = cent->lerpAngles[YAW];
@@ -3728,8 +3752,7 @@ static void CG_G2PlayerAngles(centity_t* cent, vec3_t legs[], vec3_t angles)
 					else if (cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE && !PM_InRoll(&cent->gent->client->ps))
 					{
 						//on the ground
-						CG_PlayerLegsYawFromMovement(cent, cent->gent->client->ps.velocity, &angles[YAW],
-							cent->lerpAngles[YAW], -60, 60, qtrue);
+						CG_RunLegsYaw(cent, &angles[YAW]);
 					}
 					else if (CG_JetpackLegsLagOn(cent))
 					{
@@ -19569,6 +19592,8 @@ void CG_Player(centity_t* cent)
 		CG_AddRefEntityWithPowerups(&ent, cent->currentState.powerups, cent);
 		CG_MPPowerupVisuals(cent); // MP map powerups in SP (2026-12-03)
 		VectorCopy(tempAngles, cent->renderAngles);
+		VectorCopy(ent.origin, cent->renderOrigin);
+		cent->renderTime = cg.time;
 
 		//Initialize all these to *some* valid data
 		VectorCopy(ent.origin, cent->gent->client->renderInfo.headPoint);
@@ -20237,21 +20262,24 @@ void CG_Player(centity_t* cent)
 									&& cent->gent->weaponModel[1])) //one in each hand
 				{
 					qboolean get_both = qfalse;
+					// (2026-12-22) which of his two guns: count is 0 or 1, but who takes off with his jets has the seeker AI's shot
+					// count in it (Boba_FlyStart, Q3_INFINITE) until he shoots - it was read as an index and crashed the game
+					const int hand = cent->gent->count ? 1 : 0;
 					int old_one = 0;
 					if (cent->muzzleFlashTime > 0 && w_data && !(cent->currentState.eFlags & EF_LOCKED_TO_WEAPON))
 					{
 						//we need to get both muzzles since we're toggling and we fired recently
 						get_both = qtrue;
-						old_one = cent->gent->count ? 0 : 1;
+						old_one = hand ? 0 : 1;
 					}
-					if (cent->gent->weaponModel[cent->gent->count] != -1
-						&& cent->gent->ghoul2.size() > cent->gent->weaponModel[cent->gent->count]
-						&& cent->gent->ghoul2[cent->gent->weaponModel[cent->gent->count]].mModelindex != -1)
+					if (cent->gent->weaponModel[hand] != -1
+						&& cent->gent->ghoul2.size() > cent->gent->weaponModel[hand]
+						&& cent->gent->ghoul2[cent->gent->weaponModel[hand]].mModelindex != -1)
 					{
 						//get whichever one we're using now
 						mdxaBone_t matrix = {};
 						// figure out where the actual model muzzle is
-						gi.G2API_GetBoltMatrix(cent->gent->ghoul2, cent->gent->weaponModel[cent->gent->count], 0,
+						gi.G2API_GetBoltMatrix(cent->gent->ghoul2, cent->gent->weaponModel[hand], 0,
 							&matrix, tempAngles, ent.origin, cg.time, cgs.model_draw,
 							cent->currentState.modelScale);
 						// work the matrix axis stuff into the original axis and origins used.

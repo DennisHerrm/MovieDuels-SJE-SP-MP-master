@@ -100,8 +100,8 @@ extern vec3_t gPainPoint;
 #define	FL_BOUNCE				0x00100000		// for missiles
 #define	FL_BOUNCE_HALF			0x00200000		// for missiles
 #define	FL_BOUNCE_SHRAPNEL		0x00400000		// special shrapnel flag
-#define	FL_VEH_BOARDING			0x00800000		// special shrapnel flag
-#define FL_DMG_BY_SABER_ONLY		0x01000000 //only take dmg from saber
+#define	FL_VEH_BOARDING			0x00000080		// a rider who climbs off a vehicle. (a bit of its own, 2026-12-22: it was FL_DINDJARIN's, whoever wears that armour was thrown off a speeder at once)
+#define FL_DMG_BY_SABER_ONLY		0x00000100 //only take dmg from saber (a bit of its own, 2026-12-22: it was FL_BOBAFETT's: nothing but a saber could hurt Boba Fett. SP has a bit for each)
 #define FL_DMG_BY_HEAVY_WEAP_ONLY	0x02000000 //only take dmg from explosives
 #define FL_BBRUSH					0x04000000 //I am a breakable brush
 #define FL_NO_IMPACT_DMG			0x08000000	// Will not take impact damage
@@ -850,6 +850,8 @@ struct gclient_s
 
 	int tossableItemDebounce;
 
+	int fireDelay; // NPCs, as SP: ms until the shot they have begun leaves the gun (the homing rocket, bg_pmove.c PM_NPCFireDelay)
+
 	int bodyGrabTime;
 	int bodyGrabIndex;
 
@@ -1158,6 +1160,7 @@ struct gclient_s
 	int stunTime; // When to apply stun damage
 	int stunEventTime; // the last EV_STUNNED sent for this client (force lightning sends at most one a second)
 
+	int forcePowersForced; // (2026-12-22) as SP: force powers a script makes him use (WP_CheckForcedPowers)
 	signed char forced_forwardmove;
 	signed char forced_rightmove;
 
@@ -1215,6 +1218,7 @@ struct gclient_s
 	int graspStartTime;
 	int gripTargetSpawn;		// DH 2026-12-04: Force Grip's target, one with a client: its PERS_SPAWN_COUNT + 1 when he took it (0: a part)
 	int graspTargetSpawn;		// ... the same for Force Grasp
+	int scriptLoopSound;		// a player's loop sound from a script (SET_LOOPSOUND), G_SetClientSound
 	int repulseChargeStart;		// FP_REPULSE: when the charge began (0 = not charging)
 	int repulseBlastTime;		// FP_REPULSE: when the released charge blasts (the throw frame of the anim), 0 = none
 	int repulseBlastCharge;		// FP_REPULSE: the charge time of that blast (its strength)
@@ -1544,6 +1548,9 @@ typedef struct level_locals_s
 	qboolean scriptVaderBreath;
 	qboolean scriptVaderBreathDamaged;
 
+	// Missions: a script's SET_MORELIGHT_PLAYER: the players are never quite dark on this map (g_active.c ClientEndFrame)
+	qboolean scriptPlayerLight;
+
 	// Missions: the mind trick level this map's scripts gave the player (SET_FORCE_MINDTRICK_LEVEL); every player has at
 	// least this, on top of what he picked (g_ICARUScb.c G_MissionGiveMindTrick)
 	int missionMindTrick;
@@ -1697,6 +1704,7 @@ void G_FreeEntity(gentity_t* ed);
 qboolean G_EntitiesFree(void);
 
 qboolean G_ActivateBehavior(gentity_t* self, int bset);
+void G_NPCLoopSound(const gentity_t* ent); // g_active.c: before BG_PlayerStateToEntityState (2026-12-22)
 const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ file of a script name, as SP (2026-12-15)
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
 qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)

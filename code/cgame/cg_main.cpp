@@ -3523,7 +3523,10 @@ void CG_CreateMiscEnts()
 		MiscEnt->hModel = cgi_R_RegisterModel(MiscEnt->model);
 		if (MiscEnt->hModel == 0)
 		{
-			Com_Error(ERR_DROP, "misc_model_static failed to load model '%s'", MiscEnt->model);
+			// 2026-12-23: the map is played without it. Leaving the game here made a map unplayable over a missing nut or
+			// crate (mp/hoth1, mp/ffa_rog1). CG_DrawMiscEnts does not draw it.
+			Com_Printf(S_COLOR_YELLOW "WARNING: misc_model_static: there is no model '%s', the map is played without it\n", MiscEnt->model);
+			continue;
 		}
 
 		cgi_R_ModelBounds(MiscEnt->hModel, mins, maxs);
@@ -3553,7 +3556,7 @@ void CG_DrawMiscEnts()
 			MiscEnt->hidden = qtrue; // (the game's entity of it is drawn now)
 			MiscEnt->hideFor = 0;
 		}
-		if (MiscEnt->hidden)
+		if (MiscEnt->hidden || !MiscEnt->hModel)
 		{
 			MiscEnt++;
 			continue;
