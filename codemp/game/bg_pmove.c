@@ -8193,8 +8193,8 @@ static qboolean PM_InForceFall()
 	const int FFDebounce = pm->ps->fd.forcePowerDebounce[FP_LEVITATION] - pm->ps->fd.forcePowerLevel[FP_LEVITATION] *
 		100;
 
-	// can player force fall?
-	if (PM_CanForceFall())
+	// can player force fall? (not in a cutscene, as SP)
+	if (!in_camera && PM_CanForceFall())
 	{
 		PM_SetAnim(SETANIM_BOTH, BOTH_FORCEINAIR1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 
@@ -16910,13 +16910,14 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 	// ---------------------------
 	if (pm->ps->fd.saberAnimLevel == SS_DUAL)
 	{
-		if ((qfalse) ||
+		if (in_camera ||
 			(PM_MoveIsNPC()) ||
 			(is_holding_block_button == qtrue))
 		{// in camera or npc or holding block button, use default dual walk
 			// SP: only an NPC walks with the plain clip here; the player, block held, with the AMD one - but for Galen
 			// and Ahsoka (SP: their NPC class; MP has neither class: Galen's animation set stands for him)
-			if (PM_MoveIsNPC() || flags.isGalenMarek == qtrue)
+			// (2026-12-22) in a cutscene an NPC with the AMD one too, as SP
+			if (PM_MoveIsNPC() ? !in_camera : flags.isGalenMarek == qtrue)
 			{
 				return BOTH_WALK_DUAL;
 			}
@@ -17025,12 +17026,13 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 	// ---------------------------
 	else if (pm->ps->fd.saberAnimLevel == SS_STAFF)
 	{
-		if ((qfalse) ||
+		if (in_camera ||
 			(PM_MoveIsNPC()) ||
 			(is_holding_block_button == qtrue))
 		{// in camera or npc or holding block button, use default staff walk
-			// SP: only an NPC walks with the plain clip here; the player, block held, with the AMD one
-			return PM_MoveIsNPC() ? BOTH_WALK_STAFF : BOTH_WALK_STAFF_AMD;
+			// SP: only an NPC walks with the plain clip here (not in a cutscene, 2026-12-22); the player, block held, with
+			// the AMD one
+			return PM_MoveIsNPC() && !in_camera ? BOTH_WALK_STAFF : BOTH_WALK_STAFF_AMD;
 		}
 		else
 		{
@@ -17116,12 +17118,14 @@ static int PM_SPGetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 	// ---------------------------
 	else
 	{ // SINGLE SABER WALK
-		if ((qfalse) ||
+		if (in_camera ||
 			(PM_MoveIsNPC()))
 		{// in camera or npc
 			// (2026-12-14) as SP PM_GetWalkWithSaberOnAnim: an NPC with one saber walks with BOTH_WALK2 in
 			// realistic blocking, else with BOTH_WALK1_MDA. BOTH_WALK1 (the unarmed walk) was played here
-			return realisticBlocking ? BOTH_WALK2 : BOTH_WALK1_MDA;
+			// (2026-12-22) as SP: BOTH_WALK1_MDA for a player in a cutscene and for Vader there
+			return realisticBlocking && PM_MoveIsNPC()
+				&& !(in_camera && pm_entSelf->s.NPC_class == CLASS_VADER) ? BOTH_WALK2 : BOTH_WALK1_MDA;
 		}
 		else
 		{
@@ -17912,6 +17916,18 @@ static int PM_SPStrafeLegsAnim(const qboolean is_holding_block_button)
 	}
 	// which side: the move's while it goes sideways at all (a reversal: the old side until he has turned), else the keys'
 	const float side = moving && fabsf(velSide) >= 60.0f ? velSide : (pm->cmd.rightmove ? (float)pm->cmd.rightmove : velSide);
+	// (2026-12-23) a cutscene (its camera), a scripted NPC: none, a cutscene looks as it was made (as SP)
+	if (in_camera)
+	{
+		return -1;
+	}
+#ifdef _GAME
+	if (pm->ps->clientNum >= MAX_CLIENTS && g_entities[pm->ps->clientNum].NPC
+		&& g_entities[pm->ps->clientNum].NPC->behaviorState == BS_CINEMATIC)
+	{
+		return -1;
+	}
+#endif
 	if (PM_MoveClass(CLASS_ATST, -1) || PM_MoveClass(CLASS_RANCOR, BCLASS_RANCOR) || PM_MoveClass(CLASS_WAMPA, BCLASS_WAMPA)
 		|| PM_MoveClass(CLASS_DROIDEKA, BCLASS_DROIDEKA) || PM_MoveClass(CLASS_GALAKMECH, -1) || PM_MoveClass(CLASS_SBD, BCLASS_SBD)
 		|| PM_MoveClass(CLASS_JAWA, BCLASS_JAWA) || PM_MoveClass(CLASS_HAZARD_TROOPER, -1) || PM_MoveClass(CLASS_SAND_CREATURE, -1)
