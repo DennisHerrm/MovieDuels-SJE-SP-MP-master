@@ -52,6 +52,7 @@ extern float BG_WalkerHeadYaw(const vehicleInfo_t* info, float viewYaw, float bo
 static vec3_t forward, vright, up;
 static vec3_t muzzle;
 static vec3_t muzzle2;
+static vec3_t forward2; // where the second pistol points: as the first, but for an NPC (2026-12-23)
 
 extern qboolean PM_InKnockDown(const playerState_t* ps);
 extern void G_Knockdown(gentity_t* self, gentity_t* attacker, const vec3_t push_dir, float strength, const qboolean breakSaberLock);
@@ -530,11 +531,11 @@ static qboolean WP_MissionNPCSpread(const gentity_t* ent, vec3_t angs, const flo
 }
 
 // the way a pistol's bolt goes: straight ahead, but for the NPCs above. SP's jawa pistol (here the jawa's bryar) has none.
-static void WP_PistolDir(const gentity_t* ent, const qboolean alt_fire, vec3_t dir)
+static void WP_PistolDir(const gentity_t* ent, const qboolean alt_fire, const vec3_t ahead, vec3_t dir)
 {
 	vec3_t angs = { 0 };
 
-	vectoangles(forward, angs);
+	vectoangles(ahead, angs);
 	if (ent->client && ent->client->NPC_class != CLASS_JAWA
 		&& WP_MissionNPCSpread(ent, angs, alt_fire ? SPW_NPC_ALT_SPREAD : SPW_NPC_SPREAD))
 	{
@@ -542,7 +543,7 @@ static void WP_PistolDir(const gentity_t* ent, const qboolean alt_fire, vec3_t d
 	}
 	else
 	{
-		VectorCopy(forward, dir);
+		VectorCopy(ahead, dir);
 	}
 }
 
@@ -630,11 +631,11 @@ static void WP_FireBryarPistol(gentity_t* ent, const qboolean alt_fire)
 	const int velocity = WP_SPA(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL);
 	vec3_t dir = { 0 };
 
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward2, dir);
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
 		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
@@ -745,7 +746,7 @@ static void WP_FireBryarPistolold(gentity_t* ent, const qboolean alt_fire)
 
 	vec3_t dir = { 0 };
 
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, WP_SPA(ent, BRYAR_PISTOL_VEL, SPW_PISTOL_VEL), 10000, ent, alt_fire);
 
 	missile->classname = "bryar_proj";
@@ -810,11 +811,11 @@ static void WP_FireReyPistol(gentity_t* ent, qboolean alt_fire)
 	const int velocity = WP_SPA(ent, REY_VEL, SPW_PISTOL_VEL);
 	vec3_t dir = { 0 };
 
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward2, dir);
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
 		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
@@ -926,11 +927,11 @@ static void WP_FireClonePistol(gentity_t* ent, qboolean alt_fire)
 	const int velocity = WP_SPA(ent, CLONEPISTOL_VEL, SPW_PISTOL_VEL);
 	vec3_t dir = { 0 };
 
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
 	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward2, dir);
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
 		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
@@ -1399,11 +1400,11 @@ static void WP_FireJangoPistolMissile(gentity_t* ent, vec3_t start, vec3_t dir, 
 		JANGO_NPC_DAMAGE_HARD);
 
 	const int velocity = WP_MissionBoltSpeed(ent, JANGO_VELOCITY, SPW_JANGO_VEL, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
-	WP_PistolDir(ent, alt_fire, dir); // (Missions: SP's spread for an NPC, for each bolt its own)
+	WP_PistolDir(ent, alt_fire, forward, dir); // (Missions: SP's spread for an NPC, for each bolt its own)
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
 	// the second pistol's bolt only with two pistols (2026-12-10: it was made with every shot - with one pistol an empty
 	// missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, dir);
+	WP_PistolDir(ent, alt_fire, forward2, dir);
 	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
 		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
@@ -8875,6 +8876,22 @@ void FireWeapon(gentity_t* ent, const qboolean alt_fire)
 		G_AimAtCrosshair(ent, muzzle); // from the old muzzle point too, as SP (2026-12-21)
 	}
 	G_NPCAimAtEnemy(ent, muzzle);
+	VectorCopy(forward, forward2);
+	if (ent->NPC && WP_MissionNPCShot(ent) && ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
+	{
+		// missions: an NPC's second pistol aims at his enemy from its own muzzle (2026-12-23): its bolt flew beside the
+		// first one's, so past him - every second bolt
+		vec3_t first[3] = { { 0 } };
+
+		VectorCopy(forward, first[0]);
+		VectorCopy(vright, first[1]);
+		VectorCopy(up, first[2]);
+		G_NPCAimAtEnemy(ent, muzzle2);
+		VectorCopy(forward, forward2);
+		VectorCopy(first[0], forward);
+		VectorCopy(first[1], vright);
+		VectorCopy(first[2], up);
+	}
 
 	if (!doesnot_drain_mishap(ent) && ent->client->ps.BlasterAttackChainCount <= BLASTERMISHAPLEVEL_FULL)
 	{
