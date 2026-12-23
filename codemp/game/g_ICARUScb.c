@@ -5155,10 +5155,20 @@ void G_PosedEyePoint(const gentity_t* ent, vec3_t point)
 	if (ent->ghoul2 && ent->ghoul2 == ri->lastG2 && ri->headBolt >= 0)
 	{
 		G_GetBoltPosition((gentity_t*)ent, ri->headBolt, point, 0);
-		if (ent->modelScale[2] > 0.0f)
-		{// the model of a small or big figure is drawn lower or higher, its feet stay on the ground (cg_players.c)
-			point[2] += 24.0f * (ent->modelScale[2] - 1.0f);
-		}
+	}
+}
+
+// (2026-12-23) The same for the actors of a cutscene, a small or big one too: his model is drawn lower or higher, its
+// feet stay on the ground (cg_players.c). Duelists judge the height of a blow without it (AI_Jedi.c,
+// jedi_saber_block_go): they are asked more often than in SP, and with it small ones duck far more than there.
+void G_ActorEyePoint(const gentity_t* ent, vec3_t point)
+{
+	const renderInfo_t* ri = &ent->client->renderInfo;
+
+	G_PosedEyePoint(ent, point);
+	if (ent->ghoul2 && ent->ghoul2 == ri->lastG2 && ri->headBolt >= 0 && ent->modelScale[2] > 0.0f)
+	{
+		point[2] += 24.0f * (ent->modelScale[2] - 1.0f);
 	}
 }
 
@@ -5213,7 +5223,7 @@ static void Q3_SetViewTarget(const int entID, const char* name)
 
 	if (viewtarget->client && !skippingCutscene)
 	{
-		G_PosedEyePoint(viewtarget, viewspot);
+		G_ActorEyePoint(viewtarget, viewspot);
 	}
 	else
 	{

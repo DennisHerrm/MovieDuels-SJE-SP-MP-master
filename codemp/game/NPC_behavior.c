@@ -292,7 +292,7 @@ static void NPC_CinematicMoveToGoal(void)
 	}
 }
 
-void G_PosedEyePoint(const gentity_t* ent, vec3_t point); // g_ICARUScb.c
+void G_ActorEyePoint(const gentity_t* ent, vec3_t point); // g_ICARUScb.c
 
 // the point an actor looks from or at: over the middle of his body, at the height of his eyes in the pose he plays (as SP)
 static void NPC_ActorEyes(const gentity_t* ent, vec3_t point)
@@ -301,7 +301,7 @@ static void NPC_ActorEyes(const gentity_t* ent, vec3_t point)
 	if (ent->client && ent->client->NPC_class != CLASS_ATST)
 	{
 		vec3_t eyes = { 0 };
-		G_PosedEyePoint(ent, eyes);
+		G_ActorEyePoint(ent, eyes);
 		point[2] = eyes[2];
 	}
 }
