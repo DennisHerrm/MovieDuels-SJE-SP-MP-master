@@ -835,6 +835,25 @@ static void G_MoverTeam(gentity_t* ent)
 	}
 }
 
+// (2026-12-23) whether the captain or any other part of his team is still on its way. The parts may have ways of
+// different lengths: once the captain stood, the others stopped where they were for everything that collides, while
+// the clients drew them going on to the end (md_jt2: two leaves drawn open that stood open by 16 of their 68 units)
+static qboolean G_MoverTeamMoves(const gentity_t* ent)
+{
+	if (ent->s.pos.trType != TR_STATIONARY || ent->s.apos.trType != TR_STATIONARY)
+	{
+		return qtrue;
+	}
+	for (const gentity_t* part = ent->teamchain; part; part = part->teamchain)
+	{
+		if (part->s.pos.trType == TR_LINEAR_STOP || part->s.pos.trType == TR_NONLINEAR_STOP)
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 /*
 ================
 G_RunMover
@@ -851,7 +870,7 @@ void G_RunMover(gentity_t* ent)
 	}
 
 	// if stationary at one of the positions, don't move anything
-	if (ent->s.pos.trType != TR_STATIONARY || ent->s.apos.trType != TR_STATIONARY)
+	if (G_MoverTeamMoves(ent))
 	{
 		G_MoverTeam(ent);
 	}
@@ -963,6 +982,26 @@ static void SetMoverState(gentity_t* ent, const moverState_t moverState, const i
 	gi.linkentity(ent);
 }
 
+// (2026-12-23) a part that turns round where it is: how much of its way to the other end lies behind it already
+static int G_MoverTimeBehind(const gentity_t* part, const int mover_state)
+{
+	vec3_t way, gone;
+
+	VectorSubtract(part->pos2, part->pos1, way);
+	VectorSubtract(part->currentOrigin, mover_state == MOVER_1TO2 ? part->pos1 : part->pos2, gone);
+	const float length = VectorLength(way);
+	float share = length > 0.0f ? VectorLength(gone) / length : 1.0f;
+	if (share > 1.0f)
+	{
+		share = 1.0f;
+	}
+	if (!part->alt_fire)
+	{
+		share = asin(share) / (M_PI * 0.5); // (TR_NONLINEAR_STOP: it slows down towards the end)
+	}
+	return share * part->s.pos.trDuration;
+}
+
 /*
 ================
 MatchTeam
@@ -975,6 +1014,14 @@ void MatchTeam(gentity_t* teamLeader, int moverState, const int time)
 {
 	for (gentity_t* slave = teamLeader; slave; slave = slave->teamchain)
 	{
+		// (2026-12-23) a part that needs longer than the captain may still be on its way back: it turns where it is
+		if (slave->s.pos.trDuration != teamLeader->s.pos.trDuration
+			&& (moverState == MOVER_1TO2 && slave->moverState == MOVER_2TO1
+				|| moverState == MOVER_2TO1 && slave->moverState == MOVER_1TO2))
+		{
+			SetMoverState(slave, static_cast<moverState_t>(moverState), level.time - G_MoverTimeBehind(slave, moverState));
+			continue;
+		}
 		SetMoverState(slave, static_cast<moverState_t>(moverState), time);
 	}
 }
