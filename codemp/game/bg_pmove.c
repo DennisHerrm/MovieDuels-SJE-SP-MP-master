@@ -4502,6 +4502,7 @@ static void PM_pitch_roll_for_slope(const bgEntity_t* forwhom, vec3_t pass_slope
 #define		FLY_VEHICLE	2
 #define		FLY_HOVER	3
 static int pm_flying = FLY_NONE;
+static qboolean waterForceJump = qfalse; // an NPC in the middle of a force jump in water (PmoveSingle)
 
 static void PM_SetSpecialMoveValues(void)
 {
@@ -5396,7 +5397,7 @@ static void PM_Friction(void)
 	}
 
 	// apply water friction even if just wading
-	if (pm->waterlevel)
+	if (pm->waterlevel && !waterForceJump)
 	{
 		drop += speed * pm_waterfriction * pm->waterlevel * pml.frametime;
 	}
@@ -27206,6 +27207,7 @@ static void PmoveSingle(pmove_t* pmove)
 
 	//set up these "global" bg ents
 	pm_entSelf = PM_BGEntForNum(pm->ps->clientNum);
+	waterForceJump = qfalse;
 	if (!pm_entSelf)
 	{
 		// every client and NPC has one; the code below reads it without checking
@@ -28070,6 +28072,12 @@ static void PmoveSingle(pmove_t* pmove)
 	PM_SetWaterLevel();
 	pml.previous_waterlevel = pmove->waterlevel;
 
+	// Missions, as SP: water does not slow an NPC who is force jumping, nor does he swim. His jump out of the water got
+	// no higher than the water. (Not a vehicle: the client moves the one its player rides ahead of the server.)
+	// (2026-12-23)
+	waterForceJump = pm->gametype == GT_SINGLE_PLAYER && pm->waterlevel && pm->ps->clientNum >= MAX_CLIENTS
+		&& pm_entSelf->s.NPC_class != CLASS_VEHICLE && pm->ps->fd.forceJumpZStart ? qtrue : qfalse;
+
 	if (pm->cmd.upmove < 0
 		&& pm->ps->clientNum < MAX_CLIENTS
 		&& pm->ps->pm_type == PM_NORMAL
@@ -28467,7 +28475,7 @@ static void PmoveSingle(pmove_t* pmove)
 				PM_GrappleMove();
 				PM_AirMove();
 			}
-			else if (pm->waterlevel > 1)
+			else if (pm->waterlevel > 1 && !waterForceJump)
 			{
 				if (pm->watertype & CONTENTS_LADDER)
 				{
