@@ -7837,14 +7837,16 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		// --------------------------------------------------------
 		// DISMEMBERMENT FLAGS
 		// --------------------------------------------------------
+		// a blunt weapon (saber file "noDismemberment") cuts a dead NPC no further. The test was the wrong way round: only
+		// those weapons did, and no normal blade could, as it can in SP (2026-12-23)
 		if (!WP_SaberBladeUseSecondBladeStyle(&self->client->saber[rSaberNum], rBladeNum) &&
-			!(self->client->saber[rSaberNum].saberFlags2 & SFL2_NO_DISMEMBERMENT))
+			self->client->saber[rSaberNum].saberFlags2 & SFL2_NO_DISMEMBERMENT)
 		{
 			dflags |= DAMAGE_NO_DISMEMBER;
 		}
 
 		if (WP_SaberBladeUseSecondBladeStyle(&self->client->saber[rSaberNum], rBladeNum) &&
-			!(self->client->saber[rSaberNum].saberFlags2 & SFL2_NO_DISMEMBERMENT2))
+			self->client->saber[rSaberNum].saberFlags2 & SFL2_NO_DISMEMBERMENT2)
 		{
 			dflags |= DAMAGE_NO_DISMEMBER;
 		}
