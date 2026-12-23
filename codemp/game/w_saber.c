@@ -108,6 +108,7 @@ qboolean G_HeavyMelee(const gentity_t* attacker);
 qboolean PM_RunningAnim(int anim);
 extern void Boba_FlyStart(gentity_t* self);
 extern qboolean in_camera;
+extern qboolean G_IsMission(void); // g_ICARUScb.c
 qboolean WP_NPCCinematicNoBlock(const gentity_t* ent);
 extern qboolean PM_InGetUp(const playerState_t* ps);
 extern qboolean PM_InRoll(const playerState_t* ps);
@@ -10166,11 +10167,30 @@ void WP_SaberAddG2Model(gentity_t* saberent, const char* saber_model, const qhan
 	trap->G2API_InitGhoul2Model(&saberent->ghoul2, saber_model, saberent->s.modelIndex, saber_skin, 0, 0, 0);
 }
 
+// (2026-12-23) SP's grace time (its WP_SaberDisarmed): whoever is worn out keeps his saber the first time, that only starts
+// the clock (10 s on g_npcspskill 0, else 8 s). Worn out again after it ran out, and before the same time has gone by once
+// more, he loses it. qtrue: he keeps it now. (MP started a clock that had run out again: nobody ever lost it.)
+qboolean WP_SaberDisarmProtected(gentity_t* self)
+{
+	playerState_t* ps = &self->client->ps;
+	const int protect_ms = g_npcspskill.integer <= 0 ? 10000 : 8000;
+
+	if (!ps->saberDisarmProtectTime || level.time - ps->saberDisarmProtectTime > protect_ms
+		|| ps->saberDisarmProtectTime - level.time > protect_ms) // (from before a restart of the map)
+	{
+		ps->saberDisarmProtectTime = level.time + protect_ms;
+	}
+	if (ps->saberDisarmProtectTime > level.time)
+	{
+		self->client->pers.cmd.buttons &= ~BUTTON_ATTACK; // no strike at once
+		return qtrue;
+	}
+	ps->saberDisarmProtectTime = 0; // the next time starts it anew
+	return qfalse;
+}
+
 qboolean WP_SaberDisarmed(gentity_t* saberent, gentity_t* saber_owner, vec3_t velocity)
 {
-	// ------------------------------------------------------------
-	// VALIDATION
-	// ------------------------------------------------------------
 	if (!saberent || !saber_owner ||
 		!saberent->inuse || !saber_owner->inuse ||
 		!saber_owner->client)
@@ -10208,119 +10228,16 @@ qboolean WP_SaberDisarmed(gentity_t* saberent, gentity_t* saber_owner, vec3_t ve
 		return qfalse;
 	}
 
-	// ------------------------------------------------------------
-	// DIFFICULTY‑BASED DISARM PROTECTION TIMER (MATCH SP EXACTLY)
-	// ------------------------------------------------------------
-	int protect_ms = 3000; // Hard default (SP Hard = 3000)
-
-	if (saber_owner->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] == FORCE_LEVEL_1)
-	{
-		protect_ms = 10000; // Easy (SP Easy = 10000)
-	}
-	else if (saber_owner->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] == FORCE_LEVEL_2)
-	{
-		protect_ms = 8000; // Normal (SP Normal = 8000)
-	}
-
-	// ------------------------------------------------------------
-	// 1. TIMER EXPIRED → START NEW TIMER
-	// ------------------------------------------------------------
-	if (saber_owner->client->ps.saberDisarmProtectTime < level.time)
-	{
-		saber_owner->client->ps.saberDisarmProtectTime = level.time + protect_ms;
-
-#if _DEBUG
-		//Com_Printf(S_COLOR_GREEN "[SABER DISARM] Timer started: expires at %i (now %i)\n",saber_owner->client->ps.saberDisarmProtectTime, level.time);
-#endif
-	}
-
-	// ------------------------------------------------------------
-	// 2. TIMER ACTIVE → PREVENT DISARM (KEEP SABER IN HAND)
-	// ------------------------------------------------------------
-	if (saber_owner->client->ps.saberDisarmProtectTime > level.time)
-	{
-#if _DEBUG
-		//Com_Printf(S_COLOR_YELLOW "[SABER DISARM] Timer active (%i > %i) — disarm prevented, saber kept in hand\n",saber_owner->client->ps.saberDisarmProtectTime, level.time);
-#endif
-
-		// Prevent immediate re‑attack
+	if (!G_IsMission() && saber_owner->s.eType != ET_NPC)
+	{// outside Missions players and bots keep the saber here, as before
 		saber_owner->client->pers.cmd.buttons &= ~BUTTON_ATTACK;
-
-		// DO NOT FALL THROUGH — KEEP SABER IN HAND
 		return qtrue;
 	}
-
-	// ------------------------------------------------------------
-	// 3. TIMER EXPIRED → NORMAL MP DISARM LOGIC
-	// ------------------------------------------------------------
-#if _DEBUG
-	//Com_Printf(S_COLOR_CYAN "[SABER DISARM] Timer expired — disarm allowed\n");
-#endif
-
-	// Reset timer so next disarm starts a new window
-	saber_owner->client->ps.saberDisarmProtectTime = 0;
-
-	// Mark saber as in flight
-	saber_owner->client->ps.saberInFlight = qtrue;
-	saber_owner->client->ps.saberEntityState = 1;
-
-	// Mark saber entity as in flight
-	saberent->s.saberInFlight = qtrue;
-
-	saberent->s.pos.trType = TR_LINEAR;
-	saberent->s.eType = ET_GENERAL;
-	saberent->s.eFlags = 0;
-
-	WP_SaberAddG2Model(
-		saberent,
-		saber_owner->client->saber[0].model,
-		saber_owner->client->saber[0].skin);
-
-	saberent->s.modelGhoul2 = 127;
-
-	saberent->parent = saber_owner;
-
-	saberent->damage = SABER_THROWN_HIT_DAMAGE;
-	saberent->methodOfDeath = MOD_SABER;
-	saberent->splashMethodOfDeath = MOD_SABER;
-	saberent->s.solid = 2;
-	saberent->r.contents = CONTENTS_LIGHTSABER;
-
-	VectorSet(saberent->r.mins, -24.0f, -24.0f, -8.0f);
-	VectorSet(saberent->r.maxs, 24.0f, 24.0f, 8.0f);
-
-	saberent->s.genericenemyindex = saber_owner->s.number + 1024;
-	saberent->s.weapon = WP_SABER;
-
-	// Use stored saber base instead of hand bolt
-	G_SetOrigin(saberent, saber_owner->client->lastSaberBase_Always);
-
-	// Knock saber out of hand (MP equivalent of SP knockdown)
-	WP_saberKnockDown(saberent, saber_owner, saber_owner);
-	saber_owner->client->ps.ManualBlockingFlags &= ~(1 << MBF_HOLDINGBLOCK);
-	saber_owner->client->ps.ManualBlockingFlags &= ~(1 << MBF_HOLDINGBLOCKANDATTACK);
-	saber_owner->client->ps.ManualBlockingFlags &= ~(1 << MBF_PERFECTBLOCKING);
-	saber_owner->client->ps.ManualBlockingFlags &= ~(1 << MBF_BLOCKWALKING);
-	saber_owner->client->ps.userInt3 &= ~(1 << FLAG_BLOCKING);
-	saber_owner->client->ps.ManualBlockingTime = 0; //Blocking time 1 on
-	saber_owner->client->ps.ManualMBlockingTime = 0;
-
-#if _DEBUG
-	//Com_Printf(S_COLOR_CYAN "[SABER DISARM] Saber knocked out of hand\n");
-#endif
-
-	// Override the velocity on the knocked‑away saber
-	VectorCopy(velocity, saberent->s.pos.trDelta);
-
-	//don't pull it back on the next frame
-	if (saber_owner->client && level.time - saber_owner->client->saberKnockedTime <= MAX_LEAVE_TIME)
+	if (WP_SaberDisarmProtected(saber_owner))
 	{
-		saber_owner->client->pers.cmd.buttons &= ~BUTTON_ATTACK;
+		return qtrue;
 	}
-
-	WP_BlockPointsRegenerate(saber_owner, BLOCKPOINTS_FATIGUE); //BP Reward blocker
-
-	return qtrue;
+	return WP_saberKnockOutOfHand(saberent, saber_owner, velocity);
 }
 
 //Make the saber go flying directly out of the owner's hand in the specified direction
