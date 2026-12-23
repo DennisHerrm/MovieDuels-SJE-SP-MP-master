@@ -267,6 +267,7 @@ extern void Mark1_dying(gentity_t* self);
 extern void NPC_BSCinematic();
 extern int GetTime(int lastTime);
 extern void G_CheckCharmed(gentity_t* self);
+extern void G_CheckFeared(gentity_t* self);
 extern qboolean Boba_Flying(const gentity_t* self);
 extern qboolean RT_Flying(const gentity_t* self);
 extern qboolean jedi_cultist_destroyer(const gentity_t* self);
@@ -4877,6 +4878,8 @@ void NPC_Think(gentity_t* ent) //, int msec )
 	{
 		g_entities[0].nearAllies = ent->s.number;
 	}
+
+	G_CheckFeared(ent);
 
 	// (2026-12-17) a mission NPC that is down lies there until the player revives it (g_combat.cpp G_NPCDownThink)
 	if (G_NPCDownThink(ent))

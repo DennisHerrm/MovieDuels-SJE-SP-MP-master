@@ -37444,6 +37444,7 @@ void ForceProjection(gentity_t* self)
 }
 
 qboolean CanBeFeared(const gentity_t* self, const gentity_t* traceEnt);
+extern void G_FearSides(gentity_t* self);
 
 void ForceFear(gentity_t* self)
 {
@@ -37589,6 +37590,7 @@ void ForceFear(gentity_t* self)
 						traceEnt->client->ps.weaponTime = traceEnt->client->ps.torsoAnimTimer;
 					}
 
+					G_FearSides(traceEnt); // (he gets them back when it is over)
 					if (self->client->ps.forcePowerLevel[FP_FEAR] > FORCE_LEVEL_1)
 					{
 						traceEnt->client->enemyTeam = TEAM_SOLO;

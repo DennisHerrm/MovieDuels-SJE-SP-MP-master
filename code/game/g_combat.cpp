@@ -60,6 +60,7 @@ constexpr auto TURN_OFF = 0x00000100;
 
 extern qboolean rosh_twin_present();
 extern void G_CheckCharmed(gentity_t* self);
+extern void G_CheckFeared(gentity_t* self);
 extern qboolean Wampa_CheckDropVictim(gentity_t* self, qboolean exclude_me);
 extern qboolean rocket_trooper_player(const gentity_t* self);
 extern int G_ShipSurfaceForSurfName(const char* surfaceName);
@@ -6711,6 +6712,7 @@ void player_die(gentity_t* self, gentity_t* inflictor, gentity_t* attacker,
 		}
 
 		G_CheckCharmed(self);
+		G_CheckFeared(self);
 
 		// Assassin droid / droideka shields
 		if (self->client &&
