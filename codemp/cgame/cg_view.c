@@ -1783,6 +1783,10 @@ static void CG_OffsetThirdPersonView(void)
 	vectoangles(diff, cg.refdef.viewangles);
 
 	// Temp: just move the camera to the side a bit
+	// (2026-12-23) the side shift is for the picture only: the damping of the next frame goes on from behind him. It started from
+	// the shifted place, shifted it again, and with cg_thirdPersonCameraDamp below 1 the camera ran round and round him.
+	vec3_t behindLoc = { 0 };
+	VectorCopy(cameraCurLoc, behindLoc);
 
 	if (CG_CameraBlending())
 	{
@@ -1810,6 +1814,10 @@ static void CG_OffsetThirdPersonView(void)
 
 	// ...and of course we should copy the new view location to the proper spot too.
 	VectorCopy(cameraCurLoc, cg.refdef.vieworg);
+	if (!cg.predictedPlayerState.m_iVehicleNum)
+	{
+		VectorCopy(behindLoc, cameraCurLoc); // (no damping in a vehicle, and its crosshair needs the place of the picture)
+	}
 
 	cameraLastFrame = cg.time;
 }

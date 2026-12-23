@@ -1887,6 +1887,11 @@ static void CG_OffsetThirdPersonView()
 		horz = cg_thirdPersonHorzOffset.value;
 	}
 
+	// (2026-12-23) the side shift is for the picture only: the damping of the next frame goes on from behind him. It started from
+	// the shifted place, shifted it again, and with cg_thirdPersonCameraDamp below 1 the camera ran round and round him.
+	vec3_t behindLoc = {};
+	VectorCopy(cameraCurLoc, behindLoc);
+
 	if (fabs(horz) > 0.0001f)
 	{
 		// build view axis from final view angles
@@ -1944,6 +1949,10 @@ static void CG_OffsetThirdPersonView()
 
 	// Copy final camera position
 	VectorCopy(cameraCurLoc, cg.refdef.vieworg);
+	if (fabs(horz) > 0.0001f)
+	{
+		VectorCopy(behindLoc, cameraCurLoc);
+	}
 
 	// Water adjustment
 	if (camWaterAdjust)
