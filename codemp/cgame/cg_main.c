@@ -630,8 +630,8 @@ its Weather/<mapname>.cfg file and the "weather" command (game g_weather.c). Wha
 - r_weather 1 - 9 (the menu's weather selector): that preset instead of the server's weather.
 - r_weather 0: the server's weather, so the map's default.
 The renderer gets it from here only (it no longer reads r_weather itself), and it is rebuilt when a cvar changes and
-on every CG_Init (map load, vid_restart). The saber rain fizz follows what is shown (cgs.weather); the acid rain and
-lava weather damage are the server's and follow its weather whatever is shown.
+on every CG_Init (map load, vid_restart). The saber rain fizz follows what is shown (cgs.weather); the acid rain
+damage is the server's and follows its weather whatever is shown.
 
 =============================================================================
 */
