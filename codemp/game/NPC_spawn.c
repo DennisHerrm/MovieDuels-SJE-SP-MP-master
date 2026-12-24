@@ -4727,7 +4727,7 @@ static char* NPC_OutcastType(char* type)
 		return type;
 	}
 	trap->Cvar_VariableStringBuffer("mapname", mapname, sizeof mapname);
-	if (!G_IsOutcastSPMap(mapname))
+	if (!BG_IsOutcastSPMap(mapname))
 	{
 		return type;
 	}

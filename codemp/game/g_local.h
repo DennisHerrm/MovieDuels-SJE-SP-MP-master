@@ -1520,6 +1520,7 @@ typedef struct level_locals_s
 	// tests if it is a sp map in loading time
 	qboolean sp_map;
 	qboolean is_outcast_map;
+	qboolean laGogglesMap; // a mission on a Jedi Outcast map: the binoculars are the light amp goggles (item 750)
 	int missionKyleState; // 1: the SOLO player plays Kyle on this map, -1: not, 0: not decided yet (g_client.c G_PlayerModelString)
 	int missionKyleClient; // ... and who he is
 	char missionKyleModel[MAX_QPATH]; // ... Kyle's look, "folder" or "folder/skin"
@@ -1707,7 +1708,7 @@ qboolean G_ActivateBehavior(gentity_t* self, int bset);
 void G_NPCLoopSound(const gentity_t* ent); // g_active.c: before BG_PlayerStateToEntityState (2026-12-22)
 const char* G_ScriptFileName(const char* name); // g_ICARUScb.c: the scriptsmp/ file of a script name, as SP (2026-12-15)
 void G_EmplacedChairThink(gentity_t* ent); // g_weapon.c: SP emplaced gun chairs (2026-11-18)
-qboolean G_IsOutcastSPMap(const char* mapname); // g_main.c: a Jedi Outcast SP map (2026-11-18)
+void G_MissionToggleGoggles(const gentity_t* ent); // g_cmds.c: his light amp goggles on or off
 qboolean G_MissionSceneActorSafe(const gentity_t* targ, const gentity_t* attacker); // g_ICARUScb.c: no hurt (2026-12-12)
 int G_MissionSideTeam(void); // g_ICARUScb.c: the NPC team a mission's players are on (NPCTEAM_PLAYER unless a script changed it, 2026-12-21)
 int G_MissionSideEnemy(void); // ... and the one they fight

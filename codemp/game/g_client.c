@@ -5694,6 +5694,7 @@ extern void G_MissionApplyLoadout(gentity_t* ent);
 extern qboolean G_MissionLateStart(const gentity_t* ent);
 extern void G_MissionStoryGearSpawn(gentity_t* ent, const gentity_t* spot);
 extern void G_MissionGiveMindTrick(gentity_t* ent);
+extern void G_MissionGiveGoggles(gentity_t* ent);
 
 void ClientSpawn(gentity_t* ent)
 {
@@ -8685,6 +8686,8 @@ spawn_done:
 		G_MissionStoryGearSpawn(ent, spawnPoint);
 		// and the mind trick this map's scripts gave (g_ICARUScb.c), also after a death
 		G_MissionGiveMindTrick(ent);
+		// and on Jedi Outcast's maps the light amp goggles (item 750)
+		G_MissionGiveGoggles(ent);
 	}
 
 	// run a client frame to drop exactly to the floor,

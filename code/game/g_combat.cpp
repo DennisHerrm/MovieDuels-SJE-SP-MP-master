@@ -12393,7 +12393,7 @@ static int G_NPCReviveMax()
 }
 
 // the NPCs a mission fails without (as SJE's FL_GODMODE list in NPC_stats.cpp)
-qboolean G_NPCIsMissionCritical(const gentity_t* ent)
+static qboolean G_NPCIsMissionCritical(const gentity_t* ent)
 {
 	if (!ent || !ent->NPC || !ent->client || !ent->NPC_type || ent->client->playerTeam != TEAM_PLAYER)
 	{
@@ -12409,7 +12409,7 @@ qboolean G_NPCIsMissionCritical(const gentity_t* ent)
 		static const char* const outcast[] = {
 			"jan", "jan2", "lando",
 			"prisoner", "prisoner2", "prisoner3", "prisoner4", "prisoner5", "prisoner6", "prisoner7", "prisoner8",
-			"elder", "elder2", "elder3", "elder4", "elder5", "elder6", "elder7", "elder8"
+			"elder", "elder2", "elder3", "elder4", "elder5", "elder6", "elder7", "elder8", "LukeJK2"
 		};
 		for (const char* name : outcast)
 		{

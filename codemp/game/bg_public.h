@@ -147,7 +147,7 @@ animFlags_t BG_AnimStyleFlags(int animStyle);
 #define DEFAULT_REDTEAM_NAME	"Empire"
 #define DEFAULT_BLUETEAM_NAME	"Rebellion"
 
-#define CURRENT_MD_CLIENTVERSION		"Day-23,Month-12,Year-26,BuildNum-12" // build date
+#define CURRENT_MD_CLIENTVERSION		"Day-24,Month-12,Year-26,BuildNum-13" // build date
 
 #define	STEPSIZE		18
 
@@ -2453,6 +2453,7 @@ qboolean BG_IsUsingMediumWeap(const playerState_t* ps);
 qboolean BG_IsUsingHeavyWeap(const playerState_t* ps);
 
 qboolean BG_IsItemSelectable(int item);
+qboolean BG_IsOutcastSPMap(const char* mapname); // bg_misc.c: a Jedi Outcast SP map
 qboolean BG_IsLMSGametype(int gametype);
 
 qboolean BG_HasYsalamiri(int gametype, const playerState_t* ps);

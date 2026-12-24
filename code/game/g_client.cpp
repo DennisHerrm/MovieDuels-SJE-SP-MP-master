@@ -3922,6 +3922,7 @@ qboolean ClientSpawn(gentity_t* ent, SavedGameJustLoaded_e e_saved_game_just_loa
 			client->ps.weapons[WP_MELEE] = 1;
 			client->ps.weapons[WP_BRYAR_PISTOL] = 1;
 			client->ps.weapons[WP_STUN_BATON] = 1;
+			client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 1; // every player on Jedi Outcast's maps (item 750)
 
 			if (g_SerenityJediEngineMode->integer)
 			{
