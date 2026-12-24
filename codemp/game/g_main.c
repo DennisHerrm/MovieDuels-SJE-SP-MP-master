@@ -5407,7 +5407,7 @@ void G_RunFrame(const int levelTime)
 			// an NPC's block points come back as SP's: one every 2 seconds (it ran the player's 10 a second, 2026-12-14)
 			WP_NPCBlockPointsRegen(ent);
 
-			// acid rain / lava weather damage (players get it in P_WorldEffects, NPCs all of it but this)
+			// acid rain damage (players get it in P_WorldEffects, NPCs all of it but this)
 			G_WeatherDamageCheck(ent);
 			G_NPCWorldEffects(ent); // (2026-12-14) as SP: an NPC drowns in deep water (it never did in MP)
 		}
