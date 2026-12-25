@@ -200,7 +200,7 @@ static animFlags_t PA_Animationstyletable(const pmove_t* pm)
 	if (MATCH(CS_CLONETROOPER))   flags.isCloneTrooper = qtrue;
 	if (MATCH(CS_DARKFORCES2))    flags.isDarkForces2 = qtrue;
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
-	if (MATCH(CS_GALEN_MAREK))    flags.isGalenMarek = qtrue;
+	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
 	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
@@ -9132,6 +9132,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1_STAFF,          BOTH_RUNSTRAFE_LEFT1_STAFF,         qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1_STAFF,         BOTH_RUNSTRAFE_RIGHT1_STAFF,        qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1_DUAL,           BOTH_RUNSTRAFE_LEFT1_DUAL,          qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1_DUAL,          BOTH_RUNSTRAFE_RIGHT1_DUAL,         qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qtrue, qfalse, qfalse, qtrue, 0 },
@@ -9265,6 +9269,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT1_STAFF,             BOTH_STRAFE_LEFT1_STAFF,            qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT1_STAFF,            BOTH_STRAFE_RIGHT1_STAFF,           qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_LEFT1_DUAL,              BOTH_STRAFE_LEFT1_DUAL,             qtrue, qfalse, qfalse, qtrue, 0 },
+	{ BOTH_STRAFE_RIGHT1_DUAL,             BOTH_STRAFE_RIGHT1_DUAL,            qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qtrue, qfalse, qfalse, qtrue, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qtrue, qfalse, qfalse, qtrue, 0 },
@@ -9463,6 +9471,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_RUN1,                           BOTH_RUN1,                          qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUNSTRAFE_LEFT1,                BOTH_RUNSTRAFE_LEFT1,               qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUNSTRAFE_RIGHT1,               BOTH_RUNSTRAFE_RIGHT1,              qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1_STAFF,          BOTH_RUNSTRAFE_LEFT1_STAFF,         qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1_STAFF,         BOTH_RUNSTRAFE_RIGHT1_STAFF,        qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_LEFT1_DUAL,           BOTH_RUNSTRAFE_LEFT1_DUAL,          qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_RUNSTRAFE_RIGHT1_DUAL,          BOTH_RUNSTRAFE_RIGHT1_DUAL,         qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_ANI,                       BOTH_RUN1_ANI,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_BEN,                       BOTH_RUN1_BEN,                      qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_RUN1_YODA,                      BOTH_RUN1_YODA,                     qfalse, qfalse, qtrue, qfalse, 0 },
@@ -9596,6 +9608,10 @@ static const TorsoMapEntry g_torsoMap[] = {
 	{ BOTH_WALK1,                          BOTH_WALK1,                         qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_STRAFE_LEFT1,                   BOTH_STRAFE_LEFT1,                  qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_STRAFE_RIGHT1,                  BOTH_STRAFE_RIGHT1,                 qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT1_STAFF,             BOTH_STRAFE_LEFT1_STAFF,            qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT1_STAFF,            BOTH_STRAFE_RIGHT1_STAFF,           qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_LEFT1_DUAL,              BOTH_STRAFE_LEFT1_DUAL,             qfalse, qfalse, qtrue, qfalse, 0 },
+	{ BOTH_STRAFE_RIGHT1_DUAL,             BOTH_STRAFE_RIGHT1_DUAL,            qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_ANI,                      BOTH_WALK1_ANI,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_BEN,                      BOTH_WALK1_BEN,                     qfalse, qfalse, qtrue, qfalse, 0 },
 	{ BOTH_WALK1_YODA,                     BOTH_WALK1_YODA,                    qfalse, qfalse, qtrue, qfalse, 0 },
@@ -20529,7 +20545,8 @@ static const char* const bgAnimStyleSuffix[ANIMSTYLE_COUNT] =
 	"REN",		// KYLO_REN
 	"REY",		// REY
 	"VADER",	// VADER
-	"YODA"		// YODA
+	"YODA",		// YODA
+	"AHSOKA"	// AHSOKA
 };
 
 static const char* const bgAnimStyleFamilies[] =
@@ -20641,7 +20658,8 @@ static void BG_BuildStyleAnims(void)
 			{
 				continue;
 			}
-			Com_sprintf(name, sizeof name, "%s_%s", base, bgAnimStyleSuffix[s]);
+			// (Ahsoka: Starkiller's, her copy of the set has her frames under them)
+			Com_sprintf(name, sizeof name, "%s_%s", base, bgAnimStyleSuffix[s == ANIMSTYLE_AHSOKA ? ANIMSTYLE_GALEN_MAREK : s]);
 			key.name = name;
 			key.id = -1;
 			const stringID_table_t* const* found = bsearch(&keyPtr, sorted, numAnims, sizeof sorted[0], BG_AnimNameCompare);
@@ -20736,6 +20754,7 @@ static qboolean BG_StyleAnimKept(const int anim)
 static animation_t* bgStyledAnims[ANIMSTYLE_COUNT];
 static short bgStyleVariantBase[MAX_ANIMATIONS];        // NAME_SET id -> NAME id (-1: none)
 static signed char bgStyleVariantStyle[MAX_ANIMATIONS]; // NAME_SET id -> its style
+static short bgStyleVariantParent[MAX_ANIMATIONS];      // NAME_AHSOKA id -> NAME_GALEN id (-1: none), see BG_StyledAnims
 static qboolean bgStyleVariantsBuilt = qfalse;
 
 // the copies live in the BG pool, which every game / cgame init empties (BG_InitAnimsets)
@@ -20754,6 +20773,7 @@ static void BG_BuildStyleVariants(void)
 	{
 		bgStyleVariantBase[a] = -1;
 		bgStyleVariantStyle[a] = ANIMSTYLE_DEFAULT;
+		bgStyleVariantParent[a] = -1;
 	}
 	for (int i = 0; animTable[i].name; i++)
 	{
@@ -20781,6 +20801,10 @@ static void BG_BuildStyleVariants(void)
 				{
 					bgStyleVariantBase[id] = (short)base;
 					bgStyleVariantStyle[id] = (signed char)s;
+					if (s == ANIMSTYLE_AHSOKA)
+					{
+						bgStyleVariantParent[id] = (short)AnimTable_GetID(va("%s_%s", baseName, bgAnimStyleSuffix[ANIMSTYLE_GALEN_MAREK]));
+					}
 					break;
 				}
 			}
@@ -20851,6 +20875,20 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 			if (bgStyleVariantStyle[v] != animStyle || base < 0 || copy[v].numFrames <= 0)
 			{
 				continue;
+			}
+			// (2026-12-26, as SP G_StyledAnimFileIndex) Ahsoka moves as Starkiller does (isGalenMarek): the code plays his
+			// NAME_GALEN anims for her, in her copy they have her frames. The ones made by hand (before
+			// BOTH_FORCEJUMPDASH_LAND) are played by their own id only, the base anim keeps Master's frames for her as it
+			// does for him - unless her clip is another one than his.
+			const int parent = bgStyleVariantParent[v];
+			if (parent >= 0)
+			{
+				copy[parent] = copy[v];
+				if (parent <= BOTH_FORCEJUMPDASH_LAND && bgHumanoidAnimations[parent].firstFrame == copy[v].firstFrame
+					&& bgHumanoidAnimations[parent].numFrames == copy[v].numFrames)
+				{
+					continue;
+				}
 			}
 			copy[base] = copy[v];
 			if (slowSaber)
@@ -20938,6 +20976,7 @@ animFlags_t BG_AnimStyleFlags(const int animStyle)
 	case ANIMSTYLE_CLONETROOPER: flags.isCloneTrooper = qtrue; break;
 	case ANIMSTYLE_DARKFORCES2: flags.isDarkForces2 = qtrue; break;
 	case ANIMSTYLE_COUNT_DOOKU: flags.isCountDooku = qtrue; break;
+	case ANIMSTYLE_AHSOKA: // she moves as he does, with her own clips (BG_StyledAnims)
 	case ANIMSTYLE_GALEN_MAREK: flags.isGalenMarek = qtrue; break;
 	case ANIMSTYLE_QUI_GON_JINN: flags.isQuiGonJinn = qtrue; break;
 	case ANIMSTYLE_GRIEVOUS: flags.isGrievous = qtrue; break;
