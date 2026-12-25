@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // defines to setup the
 
-#include "ghoul2/ghoul2_shared.h"
+#include "game/ghoul2_shared.h"
 
 //rww - RAGDOLL_BEGIN
 class CRagDollUpdateParams;

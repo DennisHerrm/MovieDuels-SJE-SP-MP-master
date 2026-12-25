@@ -86,5 +86,4 @@ namespace ojk
 		virtual void throw_error() = 0;
 	}; // ISavedGame
 } // ojk
-
 #endif // OJK_I_SAVED_GAME_INCLUDED
