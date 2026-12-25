@@ -22976,7 +22976,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 			}
 			else if (flags.isPalpatine == qtrue)
 			{
-				return BOTH_WALK1_PAL;
+				return BOTH_WALK2_PAL; // (2026-12-26) _WALK1_PAL: without a saber, his hands folded in front of him
 			}
 			else if (flags.isCountDooku == qtrue)
 			{
@@ -23544,7 +23544,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 						{
 							if ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0)// holding block button
 							{
-								return BOTH_WALK1_PAL;
+								return BOTH_WALK2_PAL;
 							}
 							else
 							{
@@ -23555,7 +23555,7 @@ static int PM_GetWalkWithSaberOnAnim(const qboolean is_holding_block_button)
 								if (realisticBlocking) // realistic blocking mode
 								{
 #endif
-									return BOTH_WALK1_PAL;
+									return BOTH_WALK2_PAL;
 								}
 								else
 								{
@@ -24092,8 +24092,8 @@ static int PM_SPWalkForwardAnim(const qboolean is_holding_block_button)
 		}
 		if (PM_MoveClass(CLASS_SITHLORD, BCLASS_SITHLORD))
 		{
-			// (2026-12-26, as SP) BOTH_WALK1_MDA is the walk with a lit saber in hand now: only the styles with their own one
-			return pm->ps->animStyle == ANIMSTYLE_PALPATINE || pm->ps->animStyle == ANIMSTYLE_BATTLEDROID ? BOTH_WALK1_MDA : BOTH_WALK1;
+			// (2026-12-26, as SP) BOTH_WALK1_MDA is the walk with a lit saber in hand now: only the battle droids' own one
+			return pm->ps->animStyle == ANIMSTYLE_BATTLEDROID ? BOTH_WALK1_MDA : BOTH_WALK1;
 		}
 		// SP's walk with fists lists every figure with a walk of its own but Anakin and Ben Kenobi: those two
 		// walk with the plain walk there (the others get theirs through the style swap in BG_SetAnim)
@@ -27022,7 +27022,7 @@ static void PM_Footsteps(void)
 								{
 									if (flags.isPalpatine == qtrue)
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA_PAL, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_PAL, set_anim_flags);
 									}
 									else if (flags.isBattleDroid == qtrue)
 									{
@@ -27059,7 +27059,7 @@ static void PM_Footsteps(void)
 								{
 									if (flags.isPalpatine == qtrue)
 									{
-										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_MDA_PAL, set_anim_flags);
+										PM_SetAnim(pm, SETANIM_LEGS, BOTH_WALK1_PAL, set_anim_flags);
 									}
 									else if (flags.isBattleDroid == qtrue)
 									{
