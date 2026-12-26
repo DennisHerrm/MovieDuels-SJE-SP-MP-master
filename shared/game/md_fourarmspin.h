@@ -27,3 +27,22 @@ static inline qboolean MD_FourArmSpinAnim(const int anim)
 {
 	return anim == BOTH_GRIEV4_SPIN_START || anim == BOTH_GRIEV4_SPIN || anim == BOTH_GRIEV4_SPIN_END ? qtrue : qfalse;
 }
+
+// His jump attack with four sabers (2026-12-26): the leap with the overhead slash, BOTH_FORCELEAP2_T__B_ as his own clip
+// (_GRIEV4), in the dual jump attack's place (bg_pmove.c PM_FourArmJumpAttack). The sabers come down as he lands, with frame
+// 23 of 51 (everybody else's: 28 of 45), so it does its damage earlier in the clip.
+#define MD_LEAP_LAND_TIME	0.67f	// s from the start of the clip to that frame: he is in the air for so long
+#define MD_LEAP_FORWARD		250.0f
+#define MD_LEAP_HIT_FROM	0.30f	// the damage part of the clip
+#define MD_LEAP_HIT_TO		0.60f
+#define MD_LEAP_HIT_START	300		// ... and its first ms
+
+static inline qboolean MD_FourArmStyle(const playerState_t* ps)
+{
+#ifdef SP_GAME
+	return ps->clientNum >= 0 && ps->clientNum < MAX_GENTITIES && g_entities[ps->clientNum].client
+		&& g_entities[ps->clientNum].client->animationstyle == CS_GRIEVOUS4 ? qtrue : qfalse;
+#else
+	return ps->animStyle == ANIMSTYLE_GRIEVOUS4 ? qtrue : qfalse;
+#endif
+}

@@ -54701,6 +54701,8 @@ void BG_ReduceBlasterMishapLevelAdvanced(playerState_t* ps)
 }
 
 #ifdef SP_GAME
+#include "game/md_fourarmspin.h"
+
 qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 {
 	if (self == NULL || self->client == NULL)
@@ -54750,6 +54752,10 @@ qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 	case BOTH_FJSS_TL_BR:              return static_cast<qboolean>(percent_complete < 0.25 || percent_complete > 0.90);
 	case BOTH_FORCELEAP2_T__B_:
 		// 2026-11-10 (audit): "if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)" had the same code in both branches; kept one
+		if (MD_FourArmStyle(&self->client->ps)) // (2026-12-26) General Grievous' own
+		{
+			return static_cast<qboolean>(percent_complete < MD_LEAP_HIT_FROM || percent_complete > MD_LEAP_HIT_TO);
+		}
 		return static_cast<qboolean>(percent_complete < 0.50 || percent_complete > 0.75);
 	case BOTH_JUMPFLIPSTABDOWN:        return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.80);
 	case BOTH_JUMPFLIPSLASHDOWN1:      return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.80);

@@ -1673,6 +1673,7 @@ static int PM_StyleBackDrawAnim(void)
 // checks. Mace Windu's stab down is its own saber move here too, LS_STABDOWN_WINDU (PM_SingleSmashdownMove).
 #include "game/md_fourarmspin.h"
 extern qboolean PM_FourArmSpinReady(void); // bg_pmove.c
+extern saberMoveName_t PM_FourArmJumpAttack(saberMoveName_t move);
 
 static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_move)
 {
@@ -1842,6 +1843,8 @@ void PM_SaberPerfectBlockUpdate(int new_move);
 
 void PM_SetSaberMove(saberMoveName_t new_move)
 {
+	new_move = PM_FourArmJumpAttack(new_move);
+
 	unsigned int setflags = saberMoveData[new_move].animSetFlags;
 	int anim = saberMoveData[new_move].animToUse;
 	int parts = SETANIM_TORSO;
@@ -2874,7 +2877,12 @@ qboolean BG_SaberInPartialDamageMove(const playerState_t* ps, const int animSetI
 	case BOTH_BUTTERFLY_FR1:        return ((torso_anim_point < 0.25f) || (torso_anim_point > 0.90f)) ? qtrue : qfalse;
 	case BOTH_FJSS_TR_BL:           return ((torso_anim_point < 0.25f) || (torso_anim_point > 0.90f)) ? qtrue : qfalse;
 	case BOTH_FJSS_TL_BR:           return ((torso_anim_point < 0.25f) || (torso_anim_point > 0.90f)) ? qtrue : qfalse;
-	case BOTH_FORCELEAP2_T__B_:     return ((torso_anim_point < 0.50f) || (torso_anim_point > 0.75f)) ? qtrue : qfalse;
+	case BOTH_FORCELEAP2_T__B_:
+		if (MD_FourArmStyle(ps)) // (2026-12-26) General Grievous' own
+		{
+			return ((torso_anim_point < MD_LEAP_HIT_FROM) || (torso_anim_point > MD_LEAP_HIT_TO)) ? qtrue : qfalse;
+		}
+		return ((torso_anim_point < 0.50f) || (torso_anim_point > 0.75f)) ? qtrue : qfalse;
 	case BOTH_JUMPFLIPSTABDOWN:     return ((torso_anim_point < 0.20f) || (torso_anim_point > 0.80f)) ? qtrue : qfalse;
 	case BOTH_JUMPFLIPSLASHDOWN1:   return ((torso_anim_point < 0.20f) || (torso_anim_point > 0.80f)) ? qtrue : qfalse;
 	case BOTH_ROLL_STAB:            return ((torso_anim_point < 0.30f) || (torso_anim_point > 0.75f)) ? qtrue : qfalse;

@@ -1099,7 +1099,7 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 			//end of anim
 			return FORCE_LEVEL_0;
 		}
-		if (anim_time_elapsed < 550)
+		if (anim_time_elapsed < (MD_FourArmStyle(ps) ? MD_LEAP_HIT_START : 550)) // (2026-12-26: General Grievous' own)
 		{
 			//beginning of anim
 			return FORCE_LEVEL_0;

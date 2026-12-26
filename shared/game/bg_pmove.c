@@ -17825,6 +17825,10 @@ qboolean PM_WalkingAnim(const int anim)
 	case BOTH_WALKBACK_DUAL: //# Walk backwards with dual
 	case BOTH_WALKBACK_DUAL_GALEN:
 	case BOTH_WALKBACK_DUAL_MAUL:
+	case BOTH_GRIEV4_SPIN_WALK:
+	case BOTH_GRIEV4_SPIN_WALKBACK:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_RIGHT:
 	case BOTH_MENUIDLE1: //# Walk backwards with dual
 	case BOTH_WALK1_STICK: //# Normal yoda walk
 	case BOTH_WALK1_STICK_YODA:
@@ -24210,6 +24214,38 @@ qboolean PM_FourArmSpinReady(void)
 	return PM_FourArmSpinStance() && (!PM_FourArmSpinHuman() || pm->ps->SHR_forcePower >= MD_SPIN_FORCE_START) ? qtrue : qfalse;
 }
 
+// PM_SetSaberMove asks for every saber move: his jump attack (md_fourarmspin.h), for a player, a bot and an NPC. What it
+// costs is taken where the dual jump attack is begun.
+saberMoveName_t PM_FourArmJumpAttack(const saberMoveName_t move)
+{
+	vec3_t angles = { 0 }, forward = { 0 };
+
+#ifdef SP_GAME
+	if (move != LS_JUMPATTACK_DUAL || !PM_FourArmSpinStance() || !PM_HasAnimation(pm->gent, BOTH_FORCELEAP2_T__B__GRIEV4))
+#else
+	if (move != LS_JUMPATTACK_DUAL && move != LS_GRIEVOUS_LUNGE || !PM_FourArmSpinStance()
+		|| pm->animations[BOTH_FORCELEAP2_T__B__GRIEV4].numFrames <= 1)
+#endif
+	{
+		return move;
+	}
+	angles[YAW] = pm->ps->viewangles[YAW];
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorScale(forward, MD_LEAP_FORWARD, pm->ps->velocity);
+	pm->ps->velocity[2] = 0.5f * pm->ps->gravity * MD_LEAP_LAND_TIME;
+	pm->cmd.upmove = 0;
+#ifdef SP_GAME
+	pm->ps->forceJumpZStart = pm->ps->origin[2]; // no damage when he lands as high as he jumped
+	pm->ps->pm_flags |= PMF_JUMPING;
+	G_SoundOnEnt(pm->gent, CHAN_BODY, "sound/weapons/force/jump.mp3");
+#else
+	PM_SetForceJumpZStart(pm->ps->origin[2]); // no damage when he lands as high as he jumped
+	pm->ps->fd.forceJumpSound = 1;
+#endif
+	PM_AddEvent(EV_JUMP);
+	return LS_A_JUMP_T__B_;
+}
+
 // before he ducks or jumps: not while he spins; with too little Force both buttons do nothing, not a swing either
 static void PM_FourArmSpinCmd(void)
 {
@@ -24282,6 +24318,7 @@ static void PM_FourArmSpin(void)
 // PM_Footsteps: qtrue, they are set. Standing they go with the torso; how he turns on the spot is the cgame's (turn_in_place.h).
 static qboolean PM_FourArmSpinLegs(void)
 {
+	const qboolean walks = pm->cmd.buttons & BUTTON_WALKING ? qtrue : qfalse;
 	int anim = pm->ps->torsoAnim;
 
 	if (!MD_FourArmSpinAnim(anim) || PM_InKnockDown(pm->ps))
@@ -24294,15 +24331,16 @@ static qboolean PM_FourArmSpinLegs(void)
 	}
 	if (pm->cmd.forwardmove < 0)
 	{
-		anim = BOTH_GRIEV4_SPIN_RUNBACK;
+		anim = walks ? BOTH_GRIEV4_SPIN_WALKBACK : BOTH_GRIEV4_SPIN_RUNBACK;
 	}
 	else if (pm->cmd.forwardmove > 0)
 	{
-		anim = BOTH_GRIEV4_SPIN_RUN;
+		anim = walks ? BOTH_GRIEV4_SPIN_WALK : BOTH_GRIEV4_SPIN_RUN;
 	}
 	else if (pm->cmd.rightmove)
 	{
-		anim = pm->cmd.rightmove < 0 ? BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT : BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT;
+		anim = pm->cmd.rightmove < 0 ? walks ? BOTH_GRIEV4_SPIN_STRAFE_LEFT : BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT
+			: walks ? BOTH_GRIEV4_SPIN_STRAFE_RIGHT : BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT;
 	}
 	if (pm->ps->legsAnim != anim)
 	{
@@ -24326,6 +24364,8 @@ qboolean PM_StrafeAnim(const int anim)
 #endif
 	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
 	case BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_RIGHT:
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_RIGHT1:
 	case BOTH_STRAFE_LEFT1_STAFF:
@@ -24389,6 +24429,7 @@ qboolean PM_StrafeLeftAnim(const int anim)
 	{
 #endif
 	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_STRAFE_LEFT1_STAFF:
@@ -35988,6 +36029,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		return;
 	}
 
+	if (!(pm->ps->eFlags & EF_HELD_BY_WAMPA))
+	{
+		new_move = PM_FourArmJumpAttack(new_move);
+	}
 	unsigned int setflags = saberMoveData[new_move].animSetFlags;
 	int anim = saberMoveData[new_move].animToUse;
 	int parts = SETANIM_TORSO;
@@ -57300,6 +57345,11 @@ qboolean PM_SaberInFullDamageMove(const playerState_t* ps, const int animSetInde
 #ifdef SP_GAME
 		case BOTH_FORCELEAP2_T__B__PAL:
 #endif
+			if (MD_FourArmStyle(ps)) // (2026-12-26) General Grievous' own
+			{
+				if (torso_anim_point >= MD_LEAP_HIT_FROM && torso_anim_point <= MD_LEAP_HIT_TO) { return qtrue; }
+				break;
+			}
 			if (torso_anim_point >= 0.50f && torso_anim_point <= 0.75f) { return qtrue; }
 			break;
 
