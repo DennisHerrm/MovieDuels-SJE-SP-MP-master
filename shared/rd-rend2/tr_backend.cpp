@@ -1403,7 +1403,7 @@ static void RB_DrawItems(
 			const int sliceCount = RB_SliceCountForDrawItem(drawItem);
 			GL_SliceClip(sliceCount);
 			int molten = 0;
-			if (sliceCount > 0 && (drawItem.renderState.cullType == CT_FRONT_SIDED ||
+			if (sliceCount > 0 && !(drawItem.ibo && drawItem.ibo->cloth) && (drawItem.renderState.cullType == CT_FRONT_SIDED ||
 				drawItem.renderState.cullType == CT_BACK_SIDED))
 			{
 				// a closed, one sided surface: the faces that would be culled are only seen through the cut.
