@@ -58,6 +58,7 @@ extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, cons
 #include "teams.h"
 extern int G_GetAttackDamageMD(const gentity_t* self, const int min_dmg, const int max_dmg, const float mult_point);
 extern gentity_t* G_KickTrace(gentity_t* ent, vec3_t kick_dir, const float kick_dist, vec3_t kick_end, const int kick_damage, const float kick_push, const qboolean do_sound_on_walls);
+#include "md_fourarmspin.h"
 extern void G_PlayerSaberSmash(gentity_t* owner);
 extern void G_SaberBounce(const gentity_t* attacker, gentity_t* victim);
 extern void WP_BoltBlockStaggerOrStumble(gentity_t* victim);
@@ -5744,7 +5745,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		}
 
 		// Saber-specific hit behaviour
-		if (isSmashTorso == qfalse)  // suppress normal hit FX during smashdown floor impact
+		// suppress normal hit FX during smashdown floor impact, and where the held spin with four sabers brushes the floor or
+		// a wall (2026-12-26: a flash and a bang ten times a second; its marks, sparks and strike sound are the cgame's, as SP)
+		if (isSmashTorso == qfalse && !(saber_hit_wall && MD_FourArmSpinAnim(self->client->ps.torsoAnim)))
 		{
 			wp_saber_specific_do_hit(self, rSaberNum, rBladeNum, victim, tr.endpos, tr.plane.normal, dir, dmg);
 		}

@@ -916,10 +916,13 @@ static void ParseAnimationEvtBlock(const int gla_index, const unsigned short mod
 			continue;
 		}
 
-		// a style's copy of the Master set takes only its own style's variant events (G_StyledAnimFileIndex)
+		// a style's copy of the Master set takes only its own style's variant events (G_StyledAnimFileIndex), and those of a
+		// clip that stands for no base anim: the code plays it by its own name (2026-12-26: the held spin with four sabers was
+		// silent and without a step)
 		if (g_animEvtStyleFilter != CS_DEFAULT)
 		{
-			if (anim_num >= MAX_ANIMATIONS || g_styleVariantStyle[anim_num] != g_animEvtStyleFilter)
+			if (anim_num >= MAX_ANIMATIONS || g_styleVariantStyle[anim_num] != g_animEvtStyleFilter
+				&& (g_styleVariantStyle[anim_num] != CS_DEFAULT || anim_num <= BOTH_FORCEJUMPDASH_LAND))
 			{
 				SkipRestOfLine(text_p);
 				continue;
