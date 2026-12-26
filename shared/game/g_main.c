@@ -9444,11 +9444,8 @@ void G_RunFrame(const int level_time)
 				}
 			}
 
-			if (G_FourArmSpinStamina(ent))
-			{
-				// (2026-12-26) General Grievous' held spin with four sabers
-			}
-			else if (ent->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING)
+			G_FourArmSpinForce(ent); // (2026-12-26) General Grievous' held spin with four sabers
+			if (ent->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING)
 			{
 				//using sprint fuel
 				// (only while he really moves - lastMoveTime is kept by Pmove from the way he really got on. Standing with a
@@ -9463,11 +9460,8 @@ void G_RunFrame(const int level_time)
 				}
 			}
 
-			if (G_FourArmSpinStamina(ent))
-			{
-				// (2026-12-26) General Grievous' held spin with four sabers
-			}
-			else if (ent->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING || ent->client->ps.PlayerEffectFlags & 1 <<
+			G_FourArmSpinForce(ent); // (2026-12-26) General Grievous' held spin with four sabers
+			if (ent->client->ps.PlayerEffectFlags & 1 << PEF_SPRINTING || ent->client->ps.PlayerEffectFlags & 1 <<
 				PEF_WEAPONSPRINTING)
 			{
 				//using jetpack, drain fuel

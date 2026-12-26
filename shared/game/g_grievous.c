@@ -741,9 +741,9 @@ static qboolean G_FourArmsWrongSaber(const saberInfo_t* saber)
 The held spin attack with four sabers (md_fourarmspin.h, bg_pmove.c PM_FourArmSpin)
 -------------------------
 */
-// G_RunFrame, the stamina of a player: qtrue, his spin takes it - or he still holds both buttons after it was used up: it does
-// not come back before he lets go, so it never starts again by itself
-qboolean G_FourArmSpinStamina(gentity_t* ent)
+// He spins - or still holds both buttons after his Force was used up: nothing gives him any before he lets go
+// (WP_ForcePowerRegenerate: not the time, not the bonus for a hit), so it has an end and never starts again by itself
+qboolean G_FourArmSpinHeld(const gentity_t* ent)
 {
 	const playerState_t* ps = &ent->client->ps;
 #ifdef SP_GAME
@@ -754,16 +754,24 @@ qboolean G_FourArmSpinStamina(gentity_t* ent)
 	const qboolean four = ps->animStyle == ANIMSTYLE_GRIEVOUS4 ? qtrue : qfalse;
 #endif
 
-	if (ps->torsoAnim == BOTH_GRIEV4_SPIN_START || ps->torsoAnim == BOTH_GRIEV4_SPIN)
+	return ps->torsoAnim == BOTH_GRIEV4_SPIN_START || ps->torsoAnim == BOTH_GRIEV4_SPIN
+		|| four && ps->weapon == WP_SABER && buttons & BUTTON_ATTACK && buttons & BUTTON_ALT_ATTACK ? qtrue : qfalse;
+}
+
+// G_RunFrame, a player: a point of the Force every MD_SPIN_FORCE_RATE ms
+void G_FourArmSpinForce(gentity_t* ent)
+{
+	if (ent->client->ps.torsoAnim != BOTH_GRIEV4_SPIN_START && ent->client->ps.torsoAnim != BOTH_GRIEV4_SPIN
+		|| ent->client->sprintDebReduce > level.time)
 	{
-		if (ent->client->sprintDebReduce <= level.time)
-		{
-			ent->client->ps.sprintFuel = ps->sprintFuel > 0 ? ps->sprintFuel - 1 : 0;
-			ent->client->sprintDebReduce = level.time + MD_SPIN_FUEL_RATE;
-		}
-		return qtrue;
+		return;
 	}
-	return four && ps->weapon == WP_SABER && buttons & BUTTON_ATTACK && buttons & BUTTON_ALT_ATTACK ? qtrue : qfalse;
+	ent->client->sprintDebReduce = level.time + MD_SPIN_FORCE_RATE; // (he does not sprint meanwhile)
+#ifdef SP_GAME
+	WP_ForcePowerDrain(ent, FP_SABER_OFFENSE, 1);
+#else
+	WP_ForcePowerDrain(&ent->client->ps, FP_SABER_OFFENSE, 1);
+#endif
 }
 
 // what comes along dir does not get through the sabers that whirl in front of him

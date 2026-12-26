@@ -24166,7 +24166,7 @@ whole state, so in MP the client predicts it. PM_FourArmSpinLegs has the legs in
 */
 #include "game/md_fourarmspin.h"
 
-// a player: he has to hold the buttons and has stamina
+// a player: he has to hold the buttons and pays with the Force
 static qboolean PM_FourArmSpinHuman(void)
 {
 #ifdef SP_GAME
@@ -24207,10 +24207,10 @@ static qboolean PM_FourArmSpinStance(void)
 // both buttons begin the spin now, not the kata
 qboolean PM_FourArmSpinReady(void)
 {
-	return PM_FourArmSpinStance() && (!PM_FourArmSpinHuman() || pm->ps->sprintFuel >= MD_SPIN_FUEL_START) ? qtrue : qfalse;
+	return PM_FourArmSpinStance() && (!PM_FourArmSpinHuman() || pm->ps->SHR_forcePower >= MD_SPIN_FORCE_START) ? qtrue : qfalse;
 }
 
-// before he ducks or jumps: not while he spins; with too little stamina both buttons do nothing, not a swing either
+// before he ducks or jumps: not while he spins; with too little Force both buttons do nothing, not a swing either
 static void PM_FourArmSpinCmd(void)
 {
 	if (MD_FourArmSpinAnim(pm->ps->torsoAnim))
@@ -24220,8 +24220,11 @@ static void PM_FourArmSpinCmd(void)
 	}
 	// (while the last clip of a spin or a swing plays out too: it can end in this very move)
 	if (pm->ps->torsoAnim != BOTH_GRIEV4_SPIN_START && pm->ps->torsoAnim != BOTH_GRIEV4_SPIN && PM_FourArmSpinHuman()
-		&& PM_FourArmSpinKeys() && PM_FourArmSpinStance() && pm->ps->sprintFuel < MD_SPIN_FUEL_START)
+		&& PM_FourArmSpinKeys() && PM_FourArmSpinStance() && pm->ps->SHR_forcePower < MD_SPIN_FORCE_START)
 	{
+#ifdef SP_GAME
+		G_EnoughPowerForSpecialMove(pm->ps->forcePower, MD_SPIN_FORCE_START, qtrue, qtrue); // (his bar flashes, as for a kata)
+#endif
 		pm->cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
 	}
 }
@@ -24248,12 +24251,12 @@ static void PM_FourArmSpin(void)
 		{
 			return;
 		}
-		if (human && (!PM_FourArmSpinKeys() || pm->ps->sprintFuel <= 0))
+		if (human && (!PM_FourArmSpinKeys() || pm->ps->SHR_forcePower <= 0))
 		{
 			goesOn = qfalse;
 		}
 	}
-	else if (human ? !PM_FourArmSpinKeys() || pm->ps->sprintFuel <= 0 : pm->ps->SHR_torsoAnimTimer <= 0)
+	else if (human ? !PM_FourArmSpinKeys() || pm->ps->SHR_forcePower <= 0 : pm->ps->SHR_torsoAnimTimer <= 0)
 	{
 		goesOn = qfalse;
 	}
@@ -39860,7 +39863,7 @@ static qboolean PM_SaberMoveOkayForKata(void)
 #ifdef SP_GAME
 static qboolean PM_CanDoKata(void)
 {
-	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, for stamina instead of the Force
+	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, and it takes the Force bit by bit
 	const qboolean is_holding_block_button = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCKANDATTACK ? qtrue : qfalse;
 
@@ -61452,7 +61455,7 @@ int PM_MeleeMoveForConditions(void)
 
 static qboolean PM_CanDoKata(void)
 {
-	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, for stamina instead of the Force
+	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, and it takes the Force bit by bit
 	const qboolean isPlayer = (pm->ps->clientNum < MAX_CLIENTS) ? qtrue : qfalse;
 
 	const qboolean is_holding_block_button = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK ? qtrue : qfalse;

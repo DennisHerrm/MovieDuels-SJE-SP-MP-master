@@ -1563,6 +1563,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_local.h"
 #include "game/w_saber.h"
 #include "g_things.h"
+#include "game/g_grievous.h"
 #include "game/ai_main.h"
 #include <string.h>
 #include <qcommon\q_platform.h>
@@ -49973,6 +49974,10 @@ void WP_ForcePowerRegenerate(const gentity_t* self, const int override_amt)
 	if (!self->client)
 	{
 		return;
+	}
+	if (G_FourArmSpinHeld(self))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers takes it
 	}
 
 #ifdef SP_GAME

@@ -18,7 +18,8 @@ qboolean G_FourArmsOut(const gentity_t* ent);						// ... with four arms now
 void G_FourArmsThink(gentity_t* ent);								// G_RunFrame, everyone, every frame
 qboolean G_FourArmsStyleKey(gentity_t* ent);						// the saber style key; qtrue: handled
 qboolean G_FourArmsTaunt(gentity_t* ent, int taunt, qboolean play);	// a taunt; qtrue: it is one of his own (play: do it)
-qboolean G_FourArmSpinStamina(gentity_t* ent);						// his held spin (md_fourarmspin.h): it takes the stamina
+void G_FourArmSpinForce(gentity_t* ent);							// his held spin (md_fourarmspin.h): it takes the Force
+qboolean G_FourArmSpinHeld(const gentity_t* ent);					// ... and none comes back meanwhile
 qboolean G_FourArmSpinGuards(const gentity_t* ent, const vec3_t dir);	// ... and stops what comes along dir
 qboolean G_FourArmSpinTurnsBolt(const gentity_t* ent, const gentity_t* missile);
 qboolean G_FourArmSpinBlocksSaber(gentity_t* ent, const gentity_t* attacker, const vec3_t point, int mod);
