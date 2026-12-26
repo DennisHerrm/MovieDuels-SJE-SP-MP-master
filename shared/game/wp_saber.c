@@ -208,7 +208,7 @@ static animFlags_t W_Animationstyletable(const gentity_t* self)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -858,7 +858,7 @@ static qboolean SaberCanNotHolster(const gentity_t* ent)
 		ent->client->ps.saber[0].type == SABER_DUAL_GRIE ||
 		ent->client->NPC_class == CLASS_JANGO ||
 		ent->client->NPC_class == CLASS_JANGODUAL ||
-		!Q_stricmp("md_grievous4", ent->NPC_type) ||
+		!Q_stricmp("md_grievous4", ent->NPC_type) && !G_AnimSetFourArms(ent->client->clientInfo.animFileIndex) ||
 		!Q_stricmp("md_gungan_warrior", ent->NPC_type))
 	{
 		return qtrue; // no holster model for these
@@ -5539,6 +5539,9 @@ static qboolean G_DrawSaberTrailForAnimation(const gentity_t* self)
 	case BOTH_VICTORY_STRONG:
 	case BOTH_VICTORY_DUAL:
 	case BOTH_VICTORY_STAFF:
+	case BOTH_GRIEV4_INTRO:
+	case BOTH_DUAL_TAUNT_GRIEV4:
+	case BOTH_SHOWOFF_DUAL_GRIEV4:
 		return qtrue;
 	default:
 		return qfalse;

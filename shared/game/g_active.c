@@ -148,6 +148,7 @@ static void WP_HolsterSaberAndPlayOffSounds(gentity_t* hit_ent);
 extern void sab_beh_animate_slow_bounce_blocker(gentity_t* blocker);
 extern void G_SaberRiposteUpdate(gentity_t* ent); // w_saberblocking.c: riposte window / swing timers (g_saberPerfectParry, 2026-11-09)
 #endif
+#include "game/g_grievous.h"
 extern qboolean WP_SaberPerfectBlockPress(const gentity_t* ent, int window); // w_saberblocking.c: perfect block mash lockout (2026-11-10)
 #ifndef SP_GAME
 extern int IsPressingKickButton(const gentity_t* self);
@@ -191,7 +192,7 @@ static animFlags_t G_Animationstyletable(const gentity_t* ent)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -19270,6 +19271,10 @@ void ClientThink(const int clientNum, usercmd_t* ucmd)
 		}
 	}
 
+	if (!ent->s.number)
+	{
+		G_FourArmsCmd(ent, ucmd);
+	}
 	ent->client->usercmd = *ucmd;
 
 	ClientThink_real(ent, ucmd);

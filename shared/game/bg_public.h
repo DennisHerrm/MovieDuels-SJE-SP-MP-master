@@ -114,6 +114,7 @@ typedef enum
 	ANIMSTYLE_VADER,		// CS_VADER
 	ANIMSTYLE_YODA,			// CS_YODA
 	ANIMSTYLE_AHSOKA,		// CS_AHSOKA (moves as ANIMSTYLE_GALEN_MAREK, with her own clips)
+	ANIMSTYLE_GRIEVOUS4,	// CS_GRIEVOUS4 (ANIMSTYLE_GRIEVOUS with four arms and four sabers: his own skeleton only, _humanoid_grievous_fa)
 	ANIMSTYLE_COUNT
 } animStyle_t;
 
@@ -714,8 +715,12 @@ typedef struct animation_s {
 // the animation style's own version of an anim (bg_panimate.c; animStyle_t above)
 int BG_StyleAnim(int animStyle, const animation_t* animations, int anim);
 animation_t* BG_StyledAnims(animation_t* animations, int animStyle); // a style's copy of the Master set (2026-11-22)
+qboolean BG_FourArmAnimDiffers(int anim); // ... has other frames for this anim with four arms than with two
+qboolean BG_AnimsFourArms(const animation_t* animations); // General Grievous' own set, with a second pair of arms (2026-12-26)
+qboolean BG_AnimSetFourArms(int animIndex);
 qboolean BG_StaffKataInPlace(const animation_t* animations, int legsAnim); // a style's own staff kata without JKA's push / jump / kick / roll
 qboolean BG_IsHumanoidAnims(const animation_t* animations);          // the Master set or a style's copy of it
+qboolean BG_HasHumanoidLegs(const animation_t* animations);          // ... or Grievous' own set: the foot IK is for these
 qboolean BG_StyledAnimIsOwn(const animation_t* animations, int anim); // a style's copy plays its set's own frames for anim (SP G_AnimSetHasOwnVersion)
 void BG_ResetStyledAnims(void);
 void BG_KeepStyleAnim(int anim); // an anim chosen by ported SP style code: BG_StyleAnim leaves it alone this pmove (-1 clears)
@@ -3100,6 +3105,8 @@ int BG_NextSaberStyleInCycle(int style);
 #define SFL_NO_KICKS				(1<<19)//if set, cannot do kicks (can't do kicks anyway if using a throwable saber/sword)
 #define SFL_NO_MIRROR_ATTACKS		(1<<20)//if set, cannot do the simultaneous attack left/right moves (only available in Dual Lightsaber Combat Style)
 #define SFL_NO_ROLL_STAB			(1<<21)//if set, cannot do roll-stab move at end of roll
+#define SFL_FOUR_ARMS				(1<<28)//set by the game, not by a .sab file: General Grievous has four arms out, blade 1 is the one in the rear hand of this side (BG_FourArmSabers, 2026-12-26)
+#define SFL_FOUR_ARMS_THROW			(1<<29)//... and this saber could be thrown before
 //SABER FLAGS2
 //Primary Blade Style
 #define SFL2_NO_WALL_MARKS			(1<<0)//if set, stops the saber from drawing marks on the world (good for real-sword type mods)
@@ -3434,6 +3441,7 @@ qboolean BG_IsWhiteSpace(char c);
 void BG_SI_Deactivate(saberInfo_t* saber);
 void BG_SI_SetLength(saberInfo_t* saber, float length);
 void BG_SI_SetDesiredLength(saberInfo_t* saber, float len, int bladeNum);
+void BG_FourArmSabers(saberInfo_t* sabers, qboolean four, qboolean now); // Grievous' two sabers with four arms / with two (2026-12-26)
 extern void BG_AttachToRancor(void* ghoul2, float ranc_yaw, vec3_t ranc_origin, int time, qhandle_t* modelList, vec3_t model_scale, qboolean in_mouth, vec3_t out_origin, vec3_t out_angles, matrix3_t out_axis);
 void BG_ClearRocketLock(playerState_t* ps);
 extern void BG_AttachToSandCreature(void* ghoul2, float ranc_yaw, vec3_t ranc_origin, int time, qhandle_t* modelList, vec3_t model_scale, vec3_t out_origin, vec3_t out_angles, vec3_t out_axis[3]);

@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_things.h"
+#include "game/g_grievous.h"
 #include "game/md_physics.h"
 #ifdef SP_GAME
 #include "q_profile.h"
@@ -8401,6 +8402,10 @@ Animationstyles_t G_PlayerAnimationStyleFor(const gentity_t* ent)
 	{
 		return CS_DEFAULT;
 	}
+	if (G_AnimSetFourArms(ent->client->clientInfo.animFileIndex))
+	{// (2026-12-26) Grievous on his own skeleton: two arms or the four he has out, his set has no other style's clips
+		return ent->client->animationstyle == CS_GRIEVOUS4 ? CS_GRIEVOUS4 : CS_GRIEVOUS;
+	}
 	if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && g_PlayerAnimationStyle
 		&& g_ActivateAnimationStyleSetting && g_ActivateAnimationStyleSetting->integer == 1) // 0: his model's own style
 	{
@@ -8457,7 +8462,8 @@ static void G_ApplyPlayerAnimationStyle(void)
 			g_PlayerAnimationStyle->string);
 		return;
 	}
-	player_ent->client->animationstyle = style == CS_DEFAULT ? G_PlayerAnimationStyleFor(player_ent) : static_cast<Animationstyles_t>(style);
+	player_ent->client->animationstyle = style == CS_DEFAULT || G_AnimSetFourArms(player_ent->client->clientInfo.animFileIndex)
+		? G_PlayerAnimationStyleFor(player_ent) : static_cast<Animationstyles_t>(style);
 }
 
 // Corpse interaction (Jace 2026-11-04, as SJE MP): walking or running into a dead body pushes it along (at most once per
@@ -9544,6 +9550,7 @@ void G_RunFrame(const int level_time)
 		if (g_entities[i].inuse && g_entities[i].client)
 		{
 			WP_SaberHolsterCheckGuns(&g_entities[i]);
+			G_FourArmsThink(&g_entities[i]); // Grievous: two arms or four (g_grievous.c)
 		}
 	}
 
@@ -9765,6 +9772,14 @@ IGhoul2InfoArray& TheGameGhoul2InfoArray()
 	}
 
 	trap->ROFF_UpdateEntities();
+
+	for (i = 0; i < level.num_entities; i++)
+	{
+		if (g_entities[i].inuse && g_entities[i].client)
+		{
+			G_FourArmsThink(&g_entities[i]); // Grievous: two arms or four (g_grievous.c)
+		}
+	}
 
 	// perform final fixups on the players
 	ent = &g_entities[0];

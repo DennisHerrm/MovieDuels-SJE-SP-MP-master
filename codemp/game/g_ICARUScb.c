@@ -5795,7 +5795,7 @@ that weapon they are taken as if they did (g_active.c, at most SCRIPT_WEAPON_TIM
 */
 #define SCRIPT_WEAPON_TIME 1000
 
-static void G_ScriptWeaponSwitch(gentity_t* ent, const int wp)
+void G_ScriptWeaponSwitch(gentity_t* ent, const int wp)
 {
 	if (!ent->client || ent->NPC || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
 	{

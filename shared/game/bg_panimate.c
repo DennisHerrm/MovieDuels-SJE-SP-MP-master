@@ -100,6 +100,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/bg_public.h"
 #include "game/anims.h"
 #include "cgame/animtable.h"
+#include "qcommon/md_animstyle_sets.h" // MD_IsFourArmSet
+#include "game/md_fourarms.h"
 
 #ifdef _CGAME
 #include "cgame/cg_local.h"
@@ -202,7 +204,7 @@ static animFlags_t PA_Animationstyletable(const pmove_t* pm)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -17650,6 +17652,11 @@ qboolean BG_IsAlreadyinTauntAnim(const int anim)
 	switch (BG_UnstyleAnim(anim))
 	{
 #endif
+	case BOTH_GRIEV4_INTRO: // Grievous' entrance and his taunts with four arms (2026-12-26)
+#ifdef SP_GAME
+	case BOTH_DUAL_TAUNT_GRIEV4:
+	case BOTH_SHOWOFF_DUAL_GRIEV4:
+#endif
 	case BOTH_GESTURE1:
 	case BOTH_DUAL_TAUNT:
 	case BOTH_STAFF_TAUNT:
@@ -18836,6 +18843,15 @@ int BG_ParseAnimationEvtFile(const char* as_filename, const int animFileIndex, c
 		bg_animEvtStyles = qfalse;
 		bg_animParseIncluding--;
 	}
+	// Grievous' own set (2026-12-26): his NAME_GRIEV / NAME_GRIEV4 anims' events, in the same way
+	else if (bg_animParseIncluding <= 0 && BG_AnimSetFourArms(animFileIndex))
+	{
+		bg_animParseIncluding++;
+		bg_animEvtStyles = qtrue;
+		BG_ParseAnimationEvtFile("models/players/" MD_FOUR_ARM_SET "/styles/", animFileIndex, forced_index);
+		bg_animEvtStyles = qfalse;
+		bg_animParseIncluding--;
+	}
 
 	used_index = forced_index;
 
@@ -19565,6 +19581,10 @@ static int BG_OwnSkelReplacement(const animation_t* animations, const char* name
 	return BG_FirstAnimPresent(animations, legs || humanoidSet ? stand : sbdStandTorso);
 }
 
+// General Grievous' own set (see BG_FourArmAnims)
+static animation_t* BG_FourArmSet(void);
+static void BG_SetFourArmSet(animation_t* anims);
+
 // MovieDuels: work out the skeleton flags of a newly loaded (non-master) anim set and, for an own-skeleton set, build
 // its anim resolution tables.
 static void BG_SetAnimSetSkeletonInfo(const int index, const char* filename)
@@ -19583,6 +19603,10 @@ static void BG_SetAnimSetSkeletonInfo(const int index, const char* filename)
 	}
 	set->skelChecked = qtrue;
 	set->skelClass = BG_SkelClassForFolder(filename);
+	if (MD_IsFourArmSet(filename))
+	{
+		BG_SetFourArmSet(set->anims);
+	}
 	const qboolean haveGLA = BG_SkeletonGLAForPath(filename, gla, sizeof gla);
 	set->humanoidSkel = haveGLA && BG_GLAIsHumanoid(gla) ? qtrue : qfalse;
 	// humanoid family: the cfg's folder ("models/players/_humanoid_sbd/...") or its GLA
@@ -19653,6 +19677,10 @@ static int BG_AnimSetIndexFor(const animation_t* animations)
 	if (BG_IsHumanoidAnims(animations))
 	{
 		return 0;
+	}
+	if (BG_AnimsFourArms(animations))
+	{
+		animations = BG_FourArmSet(); // (one of its copies: the set they were made from)
 	}
 	for (int i = 0; i < MAX_ANIM_FILES; i++)
 	{
@@ -20554,8 +20582,16 @@ static const char* const bgAnimStyleSuffix[ANIMSTYLE_COUNT] =
 	"REY",		// REY
 	"VADER",	// VADER
 	"YODA",		// YODA
-	"AHSOKA"	// AHSOKA
+	"AHSOKA",	// AHSOKA
+	"GRIEV4"	// GRIEVOUS4
 };
+
+// A style that moves as another one does, with clips of its own over that one's (Ahsoka: Starkiller; Grievous with four
+// arms: Grievous): the code plays the other style's NAME_<SET> anims for it, in its copy they have its frames
+static int BG_StyleMovesAs(const int style)
+{
+	return style == ANIMSTYLE_AHSOKA ? ANIMSTYLE_GALEN_MAREK : style == ANIMSTYLE_GRIEVOUS4 ? ANIMSTYLE_GRIEVOUS : style;
+}
 
 static const char* const bgAnimStyleFamilies[] =
 {
@@ -20666,8 +20702,8 @@ static void BG_BuildStyleAnims(void)
 			{
 				continue;
 			}
-			// (Ahsoka: Starkiller's, her copy of the set has her frames under them)
-			Com_sprintf(name, sizeof name, "%s_%s", base, bgAnimStyleSuffix[s == ANIMSTYLE_AHSOKA ? ANIMSTYLE_GALEN_MAREK : s]);
+			// (Ahsoka: Starkiller's, her copy of the set has her frames under them; four arms: Grievous')
+			Com_sprintf(name, sizeof name, "%s_%s", base, bgAnimStyleSuffix[BG_StyleMovesAs(s)]);
 			key.name = name;
 			key.id = -1;
 			const stringID_table_t* const* found = bsearch(&keyPtr, sorted, numAnims, sizeof sorted[0], BG_AnimNameCompare);
@@ -20764,11 +20800,16 @@ static short bgStyleVariantBase[MAX_ANIMATIONS];        // NAME_SET id -> NAME i
 static signed char bgStyleVariantStyle[MAX_ANIMATIONS]; // NAME_SET id -> its style
 static short bgStyleVariantParent[MAX_ANIMATIONS];      // NAME_AHSOKA id -> NAME_GALEN id (-1: none), see BG_StyledAnims
 static qboolean bgStyleVariantsBuilt = qfalse;
+// General Grievous' own set (2026-12-26, MD_IsFourArmSet), its table as it was read and its copies: two arms, four arms
+static animation_t* bgFourArmSet = NULL;
+static animation_t* bgFourArmAnims[2];
 
 // the copies live in the BG pool, which every game / cgame init empties (BG_InitAnimsets)
 void BG_ResetStyledAnims(void)
 {
 	memset(bgStyledAnims, 0, sizeof bgStyledAnims);
+	bgFourArmSet = NULL;
+	memset(bgFourArmAnims, 0, sizeof bgFourArmAnims);
 }
 
 static void BG_BuildStyleVariants(void)
@@ -20809,9 +20850,9 @@ static void BG_BuildStyleVariants(void)
 				{
 					bgStyleVariantBase[id] = (short)base;
 					bgStyleVariantStyle[id] = (signed char)s;
-					if (s == ANIMSTYLE_AHSOKA)
+					if (BG_StyleMovesAs(s) != s)
 					{
-						bgStyleVariantParent[id] = (short)AnimTable_GetID(va("%s_%s", baseName, bgAnimStyleSuffix[ANIMSTYLE_GALEN_MAREK]));
+						bgStyleVariantParent[id] = (short)AnimTable_GetID(va("%s_%s", baseName, bgAnimStyleSuffix[BG_StyleMovesAs(s)]));
 					}
 					break;
 				}
@@ -20852,10 +20893,149 @@ qboolean BG_IsHumanoidAnims(const animation_t* animations)
 	return qfalse;
 }
 
-// The table a character with this style plays: its style's copy of the Master set when it is on the Master set (or on
-// another style's copy of it), else the table it has
-animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
+// the realistic blocking saber slowdown a base anim got when it was read (bg_parse_animation_file), for one that takes a
+// style's frames
+static qboolean BG_StyleSlowsSaber(void)
 {
+	char realisticBlockingBuf[16] = { 0 };
+	trap->Cvar_VariableStringBuffer("bg_realisticBlocking", realisticBlockingBuf, sizeof realisticBlockingBuf);
+	return g_SaberAttackSpeedMD.integer && atoi(realisticBlockingBuf) ? qtrue : qfalse;
+}
+
+static void BG_StyleSlowSaberAnim(animation_t* animations, const int base)
+{
+	for (int x = 4; x < LS_MOVE_MAX; x++)
+	{
+		if (saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 4 == base)
+		{
+			animations[base].frameLerp = (short)(animations[base].frameLerp * 1.2f);
+			break;
+		}
+		if (saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 5 == base ||
+			saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 6 == base)
+		{
+			animations[base].frameLerp = (short)(animations[base].frameLerp * 1.1f);
+			break;
+		}
+	}
+}
+
+static animation_t* BG_FourArmSet(void)
+{
+	return bgFourArmSet;
+}
+
+static void BG_SetFourArmSet(animation_t* anims)
+{
+	bgFourArmSet = anims;
+	memset(bgFourArmAnims, 0, sizeof bgFourArmAnims);
+}
+
+static animation_t* BG_FourArmAnims(int animStyle);
+
+// General Grievous' own set (2026-12-26)? Its table or one of its two copies
+qboolean BG_AnimsFourArms(const animation_t* animations)
+{
+	return animations && bgFourArmSet
+		&& (animations == bgFourArmSet || animations == bgFourArmAnims[0] || animations == bgFourArmAnims[1]) ? qtrue : qfalse;
+}
+
+// the sets whose skeleton has the humanoid legs the foot IK moves (hip, knee, ankle and the foot tags): the Master set
+// with its copies, and his (2026-12-26: his feet did not follow stairs and slopes in MP, in SP they did)
+qboolean BG_HasHumanoidLegs(const animation_t* animations)
+{
+	return BG_IsHumanoidAnims(animations) || BG_AnimsFourArms(animations) ? qtrue : qfalse;
+}
+
+// his table for four arms has other frames for this anim than the one for two
+qboolean BG_FourArmAnimDiffers(const int anim)
+{
+	if (!bgFourArmSet || anim < 0 || anim >= MAX_ANIMATIONS)
+	{
+		return qfalse;
+	}
+	const animation_t* two = &BG_FourArmAnims(ANIMSTYLE_GRIEVOUS)[anim];
+	const animation_t* four = &BG_FourArmAnims(ANIMSTYLE_GRIEVOUS4)[anim];
+	return two->firstFrame != four->firstFrame || two->numFrames != four->numFrames ? qtrue : qfalse;
+}
+
+qboolean BG_AnimSetFourArms(const int animIndex)
+{
+	return animIndex > 0 && animIndex < MAX_ANIM_FILES && BG_AnimsFourArms(bgAllAnims[animIndex].anims);
+}
+
+// His two copies of it, as the styles' copies of the Master set: with two arms the base anims take his NAME_GRIEV
+// frames, with four his NAME_GRIEV4 ones over them. So a name without a four-armed version plays the two-armed one, and
+// one without either the base one. The NAME_GRIEV ids the code plays for him have the four-armed frames there too.
+static animation_t* BG_FourArmAnims(const int animStyle)
+{
+	const int four = animStyle == ANIMSTYLE_GRIEVOUS4 ? 1 : 0;
+
+	if (!bgFourArmAnims[four])
+	{
+		animation_t* copy = (animation_t*)BG_Alloc(sizeof(animation_t) * MAX_TOTALANIMATIONS);
+		if (!copy)
+		{
+			return bgFourArmSet;
+		}
+		const qboolean slowSaber = BG_StyleSlowsSaber();
+
+		BG_BuildStyleVariants();
+		memcpy(copy, bgFourArmSet, sizeof(animation_t) * MAX_TOTALANIMATIONS);
+		for (int pass = 0; pass <= four; pass++)
+		{
+			for (int v = BOTH_FORCEJUMPDASH_LAND + 1; v < MAX_ANIMATIONS; v++)
+			{
+				const int base = bgStyleVariantBase[v];
+				if (bgStyleVariantStyle[v] != (pass ? ANIMSTYLE_GRIEVOUS4 : ANIMSTYLE_GRIEVOUS) || base < 0 || bgFourArmSet[v].numFrames <= 0)
+				{
+					continue;
+				}
+				if (bgStyleVariantParent[v] >= 0)
+				{
+					copy[bgStyleVariantParent[v]] = bgFourArmSet[v];
+				}
+				copy[base] = bgFourArmSet[v];
+				if (slowSaber)
+				{
+					BG_StyleSlowSaberAnim(copy, base);
+				}
+			}
+		}
+		for (int i = 0; i < MD_FOUR_ARM_MOVES; i++)
+		{// (his sabers off: he stands, walks and runs with four arms all the same)
+			const int to = mdFourArmMoves[i][0];
+			qboolean own = four || mdFourArmMoves[i][2] == 1 ? qfalse : qtrue;
+
+			for (int v = BOTH_FORCEJUMPDASH_LAND + 1; v < MAX_ANIMATIONS && !own; v++)
+			{
+				own = bgStyleVariantStyle[v] == (four ? ANIMSTYLE_GRIEVOUS4 : ANIMSTYLE_GRIEVOUS) && bgStyleVariantBase[v] == to && bgFourArmSet[v].numFrames > 0 ? qtrue : qfalse;
+			}
+			for (int v = 0; v < MAX_ANIMATIONS && !own; v++)
+			{
+				if (MD_FourArmMoveIs(v, i))
+				{
+					MD_FourArmMove(copy, v, i);
+				}
+			}
+		}
+		bgFourArmAnims[four] = copy;
+	}
+	return bgFourArmAnims[four];
+}
+
+// The table a character with this style plays: its style's copy of the Master set when it is on the Master set (or on
+// another style's copy of it), Grievous' copies of his own set, else the table it has
+animation_t* BG_StyledAnims(animation_t* animations, int animStyle)
+{
+	if (BG_AnimsFourArms(animations))
+	{
+		return BG_FourArmAnims(animStyle);
+	}
+	if (animStyle == ANIMSTYLE_GRIEVOUS4)
+	{
+		animStyle = ANIMSTYLE_GRIEVOUS; // four arms: on his own skeleton only
+	}
 	if (!animations || !BG_IsHumanoidAnims(animations))
 	{
 		return animations;
@@ -20871,9 +21051,7 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 		{
 			return bgHumanoidAnimations;
 		}
-		char realisticBlockingBuf[16] = { 0 };
-		trap->Cvar_VariableStringBuffer("bg_realisticBlocking", realisticBlockingBuf, sizeof realisticBlockingBuf);
-		const qboolean slowSaber = g_SaberAttackSpeedMD.integer && atoi(realisticBlockingBuf) ? qtrue : qfalse;
+		const qboolean slowSaber = BG_StyleSlowsSaber();
 
 		BG_BuildStyleVariants();
 		memcpy(copy, bgHumanoidAnimations, sizeof(animation_t) * MAX_TOTALANIMATIONS);
@@ -20901,21 +21079,7 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 			copy[base] = copy[v];
 			if (slowSaber)
 			{
-				// the realistic blocking saber slowdown the base anim got when it was read (bg_parse_animation_file)
-				for (int x = 4; x < LS_MOVE_MAX; x++)
-				{
-					if (saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 4 == base)
-					{
-						copy[base].frameLerp = (short)(copy[base].frameLerp * 1.2f);
-						break;
-					}
-					if (saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 5 == base ||
-						saberMoveData[x].animToUse + SABER_ANIM_GROUP_SIZE * 6 == base)
-					{
-						copy[base].frameLerp = (short)(copy[base].frameLerp * 1.1f);
-						break;
-					}
-				}
+				BG_StyleSlowSaberAnim(copy, base);
 			}
 		}
 		bgStyledAnims[animStyle] = copy;
@@ -20937,8 +21101,13 @@ animation_t* BG_StyledAnims(animation_t* animations, const int animStyle)
 // SP G_AnimSetHasOwnVersion: does this table play its own version of anim - a style's copy of the Master set
 // (BG_StyledAnims) whose set's NAME_SET took the base anim's place, so other frames than the Master set's? The Master
 // set itself, another skeleton's table and a set without the anim: no.
+// Grievous' copies of his own set: other frames than his set's base anim has.
 qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
 {
+	if (anim >= 0 && anim < MAX_ANIMATIONS && BG_AnimsFourArms(animations))
+	{
+		return animations[anim].numFrames > 0 && animations[anim].firstFrame != bgFourArmSet[anim].firstFrame ? qtrue : qfalse;
+	}
 	if (!animations || anim < 0 || anim >= MAX_ANIMATIONS || animations == bgHumanoidAnimations || !BG_IsHumanoidAnims(animations))
 	{
 		return qfalse;
@@ -20987,6 +21156,7 @@ animFlags_t BG_AnimStyleFlags(const int animStyle)
 	case ANIMSTYLE_AHSOKA: // she moves as he does, with her own clips (BG_StyledAnims)
 	case ANIMSTYLE_GALEN_MAREK: flags.isGalenMarek = qtrue; break;
 	case ANIMSTYLE_QUI_GON_JINN: flags.isQuiGonJinn = qtrue; break;
+	case ANIMSTYLE_GRIEVOUS4: // as with two arms, with his four-armed clips (BG_FourArmAnims)
 	case ANIMSTYLE_GRIEVOUS: flags.isGrievous = qtrue; break;
 	case ANIMSTYLE_JANGO: flags.isJango = qtrue; break;
 	case ANIMSTYLE_KOTOR: flags.isKotor = qtrue; break;

@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "game/wp_saber.h"
 #include "game/g_functions.h"
+#include "game/g_grievous.h"
 #include <qcommon/q_math.h>
 
 extern void G_NextTestAxes();
@@ -66,7 +67,7 @@ static animFlags_t SVC_Animationstyletable(const gentity_t* self)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -115,6 +116,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_things.h"	// (missionents put: a crate)
+#include "game/g_grievous.h"
 #include "game/g_nav.h"	// (missionents npc: the waypoint net)
 
 /*
@@ -853,6 +855,11 @@ static void Svcmd_SaberAttackCycle_f()
 		return;
 	}
 
+	if (G_FourArmsStyleKey(self))
+	{
+		return; // (2026-12-26) Grievous: two sabers or four
+	}
+
 	if (self->client->ps.dualSabers)
 	{
 		//can't cycle styles with dualSabers, so just toggle second saber on/off
@@ -1451,6 +1458,11 @@ static void Svcmd_PlayerAnimationStyle_f(void)
 		return;
 	}
 
+	if (G_FourArmsModel(&g_entities[0]))
+	{// (he has two of his own, the saber style key goes from the one to the other)
+		gi.Printf(S_COLOR_YELLOW "Grievous keeps his own animation style; the saber style key opens and closes his four arms.\n");
+		return;
+	}
 	g_entities[0].client->animationstyle = animationstyle;
 	// keep the menu choice (Select Animation Style) in step with the command, and remember it for later maps
 	gi.cvar_set("g_playeranimationstyle", GetStringForID(AnimationstylesTable, animationstyle));

@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/g_functions.h"
+#include "game/g_grievous.h"
 #include "game/g_pazaak.h"
 #include "cgame/cg_local.h"
 #include "game/b_local.h"
@@ -69,7 +70,7 @@ static animFlags_t CMD_Animationstyletable(const gentity_t* ent)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -133,6 +134,7 @@ qboolean CheatsOk(const gentity_t* ent)
 #include <qcommon/q_shared.h>
 #define VEH_RELOAD_TIME	2500
 #include "game/g_neutralmodels.h"
+#include "game/g_grievous.h"
 extern qboolean Block_Button_Held(const gentity_t* defender);
 extern void CancelReload(gentity_t* ent);
 static void G_TauntAnim(gentity_t* ent, const int parts, const int anim);
@@ -3311,6 +3313,10 @@ qboolean G_SetSaber(const gentity_t* ent, const int saberNum, const char* saber_
 	if (saberNum == 0 && (!Q_stricmp("none", truncSaberName) || !Q_stricmp("remove", truncSaberName)))
 	{ //can't remove saber 0 like this
 		Q_strncpyz(truncSaberName, DEFAULT_SABER, sizeof(truncSaberName));
+	}
+	if (!siege_override && G_ClientModelFourArms(ent))
+	{ // (2026-12-26) Grievous has a saber in each hand, always: no single one, no staff
+		G_FourArmsSaberName(saberNum, ent->client->saber[0].name, truncSaberName, sizeof(truncSaberName));
 	}
 
 	//Set the saber with the arg given. If the arg is
@@ -6600,6 +6606,11 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 		return;
 	}
 
+	if (G_FourArmsStyleKey(ent))
+	{
+		return; // (2026-12-26) Grievous: two sabers or four
+	}
+
 	if ((ent->client->saber[0].type == SABER_SINGLE_BACKHAND) && ent->client->ps.fd.saberAnimLevel == SS_STAFF)
 	{
 		return;
@@ -7789,6 +7800,12 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 #ifndef SP_GAME
 		const qboolean moving = PM_WalkingAnim(ent->client->ps.legsAnim) || PM_RunningAnim(ent->client->ps.legsAnim) ? qtrue : qfalse;
 #endif
+		if (G_FourArmsTaunt(ent, taunt, qfalse))
+		{// (2026-12-26) Grievous' entrance, his taunts with four arms
+			G_TauntSound(ent, taunt);
+			G_FourArmsTaunt(ent, taunt, qtrue);
+			return;
+		}
 		int anim = -1;
 		switch (taunt)
 		{

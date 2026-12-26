@@ -101,6 +101,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include "game/bg_public.h"
 #include <qcommon/q_shared.h>
+#include "game/g_grievous.h"
 #ifdef SP_GAME
 #include <qcommon/q_platform.h>
 #include <qcommon/q_math.h>
@@ -2763,6 +2764,8 @@ static qboolean G_SaberModelSetup(const gentity_t* ent)
 	int i = 0;
 	qboolean fallbackForSaber = qtrue; // assume fallback until a valid blade tag is found
 
+	G_FourArmsDropHilts((gentity_t*)ent); // Grievous' rear hilts: made anew as well
+
 	while (i < MAX_SABERS)
 	{
 		// Stop if this saber slot has no model
@@ -3792,7 +3795,7 @@ static const classModel_t* G_ClassModelFor(const char* model)
 static const char* const g_animStyleNames[ANIMSTYLE_COUNT] = {
 	"default", "anakin", "battle_droid", "ben_kenobi", "cal_kestis", "clone_trooper", "darkforces2", "count_dooku",
 	"galen_marek", "qui_gon_jinn", "grievous", "jango", "kotor", "luke_skywalker", "mace_windu", "maul", "movie_duels",
-	"obiwan", "obiwan_ep3", "palpatine", "rebels", "kylo_ren", "rey", "vader", "yoda", "ahsoka"
+	"obiwan", "obiwan_ep3", "palpatine", "rebels", "kylo_ren", "rey", "vader", "yoda", "ahsoka", "grievous4"
 };
 
 int G_AnimStyleFromName(const char* name)
@@ -3816,6 +3819,27 @@ const char* G_AnimStyleName(const int style)
 	return style >= 0 && style < ANIMSTYLE_COUNT ? g_animStyleNames[style] : "?";
 }
 
+// Is this model General Grievous on his own skeleton, with a second pair of arms (2026-12-26, md_animstyle_sets.h
+// MD_IsFourArmSet)? The only own skeleton a style is listed for. He has two styles, with two arms and with four, and
+// never another one: his set has no other clips.
+qboolean G_ModelFourArms(const char* model)
+{
+	char folder[MAX_QPATH] = { 0 };
+
+	if (!model || !model[0] || !BG_IsOwnSkeletonModel(model))
+	{
+		return qfalse;
+	}
+	Q_strncpyz(folder, model, sizeof folder);
+	Q_StripColor(folder);
+	char* slash = strchr(folder, '/');
+	if (slash)
+	{
+		*slash = 0;
+	}
+	return G_ModelSetStyle(folder) == ANIMSTYLE_GRIEVOUS ? qtrue : qfalse;
+}
+
 // The SP animation style of a model string (table: g_animstyles.h): the exact model ("folder" / "folder/skin"), else
 // its folder; ANIMSTYLE_DEFAULT when neither is listed or the Master animation style is not in force (Classic: every
 // model plays its own dedicated animation set, which has no style variants).
@@ -3832,7 +3856,7 @@ static int G_AnimStyleForModel(const char* model)
 	// super battle droid / droideka run on their own skeleton and animation.cfg: no style variants
 	if (BG_IsOwnSkeletonModel(model))
 	{
-		return ANIMSTYLE_DEFAULT;
+		return G_ModelFourArms(model) ? ANIMSTYLE_GRIEVOUS : ANIMSTYLE_DEFAULT;
 	}
 
 	for (const char* s = model; *s && n < (int)sizeof clean - 1; s++)
@@ -3885,11 +3909,15 @@ static int G_AnimStyleForModel(const char* model)
 // The client's animation style. Master style (solo games only, g_mdAnimStyleActive): the solo player plays the style
 // picked in the menu (g_PlayerAnimationStyle, as SP's G_ApplyPlayerAnimationStyle: "default" = no style, whatever the
 // model), bots the style of their model (their class / default style, as SP's NPCs). Classic: ANIMSTYLE_DEFAULT.
-// Models on their own (non-humanoid) skeleton never get a style.
+// Models on their own (non-humanoid) skeleton never get a style - but Grievous on his: two arms, or the four he has out.
 static int G_AnimStyleForClient(const gentity_t* ent, const char* model)
 {
 	static int warnedModification = -1;
 
+	if (g_mdAnimStyleActive && G_ModelFourArms(model))
+	{
+		return ANIMSTYLE_GRIEVOUS; // (the four arms he has out: ps.animStyle, G_FourArmsKeepStyle)
+	}
 	if (!g_mdAnimStyleActive || BG_IsOwnSkeletonModel(model))
 	{
 		return ANIMSTYLE_DEFAULT;
@@ -3926,7 +3954,7 @@ static const char* const g_animStyleCSNames[ANIMSTYLE_COUNT] = {
 	"CS_DEFAULT", "CS_ANAKIN", "CS_BATTLEDROID", "CS_BENKENOBI", "CS_CAL_KESTIS", "CS_CLONETROOPER", "CS_DARKFORCES2",
 	"CS_COUNT_DOOKU", "CS_GALEN_MAREK", "CS_QUI_GON_JINN", "CS_GRIEVOUS", "CS_JANGO", "CS_KOTOR", "CS_LUKE_SKYWALKER",
 	"CS_MACE_WINDU", "CS_MAUL", "CS_MOVIEDUELS", "CS_OBIWAN", "CS_OBIWAN_EP3", "CS_PALPATINE", "CS_REBELS", "CS_KYLO_REN",
-	"CS_REY", "CS_VADER", "CS_YODA", "CS_AHSOKA"
+	"CS_REY", "CS_VADER", "CS_YODA", "CS_AHSOKA", "CS_GRIEVOUS4"
 };
 
 // "CS_MACE_WINDU" (or "mace_windu") -> ANIMSTYLE_*, -1 when unknown
@@ -3950,6 +3978,10 @@ int G_AnimStyleFromCSName(const char* name)
 // style (g_animstyles.h); none with Classic or on a non-humanoid skeleton
 int G_NPCAnimStyle(const char* model, const int parsed)
 {
+	if (g_mdAnimStyleActive && G_ModelFourArms(model))
+	{
+		return ANIMSTYLE_GRIEVOUS; // (an NPC file's CS_GRIEVOUS4: he opens his arms with the sabers lit, g_grievous.c)
+	}
 	if (!g_mdAnimStyleActive || !model || BG_IsOwnSkeletonModel(model))
 	{
 		return ANIMSTYLE_DEFAULT;
@@ -4186,6 +4218,19 @@ void G_ApplyCharacterSaberStyles(gentity_t* ent)
 	}
 }
 
+// is the model of his userinfo General Grievous on his own skeleton (g_grievous.c)?
+qboolean G_ClientModelFourArms(const gentity_t* ent)
+{
+	char userinfo[MAX_INFO_STRING] = { 0 };
+
+	if (!ent || !ent->client || ent->s.number >= MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
+	return G_ModelFourArms(G_PlayerModelString(ent->s.number, userinfo));
+}
+
 void G_SetClientAnimStyle(gentity_t* ent)
 {
 	char userinfo[MAX_INFO_STRING] = { 0 };
@@ -4196,7 +4241,10 @@ void G_SetClientAnimStyle(gentity_t* ent)
 	}
 	trap->GetUserinfo(ent->s.number, userinfo, sizeof userinfo);
 	ent->client->pers.animStyle = G_AnimStyleForClient(ent, G_PlayerModelString(ent->s.number, userinfo));
-	ent->client->ps.animStyle = ent->client->pers.animStyle;
+	if (!(G_FourArmsOut(ent) && ent->client->pers.animStyle == ANIMSTYLE_GRIEVOUS)) // (he keeps the four arms he has out)
+	{
+		ent->client->ps.animStyle = ent->client->pers.animStyle;
+	}
 }
 
 static void G_AssignClassAndScaleFromModel(gentity_t* ent, const int clientNum, char* userinfo, char* model, const size_t modelSize)
@@ -4324,7 +4372,10 @@ static void G_AssignClassAndScaleFromModel(gentity_t* ent, const int clientNum, 
 	ent->s.botclass = client->pers.nextbotclass;   // this is what cgame can see
 	client->ps.botclass = client->pers.nextbotclass; // BG_PlayerStateToEntityState(ExtraPolate) copies ps.botclass into s.botclass every frame: without this the class was 0 for clients
 	client->pers.animStyle = G_AnimStyleForClient(ent, model); // the SP animation style (g_animstyles.h / the solo player's menu choice)
-	client->ps.animStyle = client->pers.animStyle;
+	if (!(G_FourArmsOut(ent) && client->pers.animStyle == ANIMSTYLE_GRIEVOUS)) // (Grievous keeps the four arms he has out)
+	{
+		client->ps.animStyle = client->pers.animStyle;
+	}
 	G_ApplyCharacterSaberStyles(ent); // another character: its saber styles, as SP
 #ifdef _DEBUG
 	Com_Printf("SERVER: Assigned nextbotclass %d to client %d\n", client->pers.nextbotclass, clientNum);
@@ -6919,7 +6970,7 @@ qboolean G_InitPlayerLookFromPlayer(gentity_t* ent)
 		ent->client->renderInfo.customRGBA[i] = pl->client->renderInfo.customRGBA[i];
 	}
 	// the new model's own style (its NPC file); the player's menu choice still wins (G_PlayerAnimationStyleFor, DH 2026-11-02)
-	ent->client->parsedAnimationStyle = pl->client->animationstyle;
+	ent->client->parsedAnimationStyle = pl->client->parsedAnimationStyle == CS_GRIEVOUS4 ? CS_GRIEVOUS4 : pl->client->animationstyle;
 	ent->client->animationstyle = ent->s.number == 0 ? G_PlayerAnimationStyleFor(ent) : pl->client->animationstyle;
 
 	if (ent->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(ent->client->clientInfo.customBasicSoundDir, TAG_G_ALLOC))
@@ -8064,6 +8115,9 @@ qboolean ClientSpawn(gentity_t* ent, SavedGameJustLoaded_e e_saved_game_just_loa
 		// loading up a full save game
 		ent->client->pers.teamState.state = TEAM_ACTIVE;
 
+		// (2026-12-26) General Grievous' four arms were out when he was saved: his model is made anew below, with two
+		const qboolean four_arms = G_FourArmsOut(ent);
+
 		// increment the spawncount so the client will detect the respawn
 		client->ps.persistant[PERS_SPAWN_COUNT]++;
 		client->ps.persistant[PERS_TEAM] = client->sess.sessionTeam;
@@ -8178,6 +8232,10 @@ qboolean ClientSpawn(gentity_t* ent, SavedGameJustLoaded_e e_saved_game_just_loa
 
 		// setup sabers
 		G_ReloadSaberData(ent);
+		if (four_arms)
+		{
+			G_FourArmsReopen(ent);
+		}
 
 		// On full save-load, ensure dash / speed / communicating state is clean
 		Client_ResetCommunicatingDashAndSpeedState(client);
@@ -9874,6 +9932,14 @@ void ClientSpawn(gentity_t* ent)
 	{
 		saber = i & 1 ? ent->client->pers.saber2 : ent->client->pers.saber1;
 		value = Info_ValueForKey(userinfo, va("saber%i", i + 1));
+		// (2026-12-26) Grievous has a saber in each hand, whatever was picked (as G_SetSaber)
+		char fourArmsSaber[MAX_QPATH] = { 0 };
+		if (value && G_ModelFourArms(G_PlayerModelString(ent->s.number, userinfo)))
+		{
+			Q_strncpyz(fourArmsSaber, value, sizeof fourArmsSaber);
+			G_FourArmsSaberName(i, ent->client->pers.saber1, fourArmsSaber, sizeof fourArmsSaber);
+			value = fourArmsSaber;
+		}
 		if (saber && value &&
 			(Q_stricmp(value, saber) || !saber[0] || !ent->client->saber[0].model[0]))
 		{

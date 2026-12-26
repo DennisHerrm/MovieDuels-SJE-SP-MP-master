@@ -5138,3 +5138,57 @@ void BG_SI_SetDesiredLength(saberInfo_t* saber, const float len, const int blade
 	}
 }
 #endif
+
+// General Grievous (2026-12-26, g_grievous.c), his two sabers: with four arms out each has a second blade, the one of the
+// hilt in the rear hand of its side - the same blade as its first one, off at first - and can't be thrown; with two it
+// has one, as soon as the second one is in (at once: now). Two arms and a hilt that has more blades itself: one of them.
+void BG_FourArmSabers(saberInfo_t* sabers, const qboolean four, const qboolean now)
+{
+	for (int s = 0; s < 2; s++)
+	{
+		saberInfo_t* saber = &sabers[s];
+
+		if (!saber->model || !saber->model[0])
+		{
+			continue;
+		}
+		if (four)
+		{
+			if (!(saber->saberFlags & SFL_FOUR_ARMS))
+			{
+				saber->saberFlags |= SFL_FOUR_ARMS;
+				if (!(saber->saberFlags & SFL_NOT_THROWABLE))
+				{
+					saber->saberFlags |= SFL_FOUR_ARMS_THROW | SFL_NOT_THROWABLE;
+				}
+				saber->blade[1] = saber->blade[0];
+				memset(&saber->blade[1].trail, 0, sizeof saber->blade[1].trail);
+				saber->blade[1].length = saber->blade[1].lengthOld = 0.0f;
+			}
+			saber->numBlades = 2;
+#ifdef SP_GAME
+			saber->blade[1].active = saber->blade[0].active;
+#endif
+			continue;
+		}
+		if (saber->saberFlags & SFL_FOUR_ARMS)
+		{
+#ifdef SP_GAME
+			saber->blade[1].active = qfalse;
+#else
+			saber->blade[1].desiredLength = 0.0f;
+#endif
+			if (!now && saber->blade[1].length > 0.0f)
+			{
+				continue; // still going in
+			}
+			if (saber->saberFlags & SFL_FOUR_ARMS_THROW)
+			{
+				saber->saberFlags &= ~SFL_NOT_THROWABLE;
+			}
+			saber->saberFlags &= ~(SFL_FOUR_ARMS | SFL_FOUR_ARMS_THROW);
+			saber->blade[1].length = 0.0f;
+		}
+		saber->numBlades = 1;
+	}
+}

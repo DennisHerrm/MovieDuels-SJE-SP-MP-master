@@ -170,7 +170,7 @@ static animFlags_t PM_Animationstyletable(const pmove_t* pm)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -1055,6 +1055,7 @@ static animNumber_t QINLINE PM_GetWeaponReadyAnim(void)
 static int PM_SPReadyPoseNPC(void);
 static int PM_SPReadyPosePlayer(void);
 static int PM_SPReadyPoseDucked(void);
+static int PM_SPDualStanceJKA(void);
 static qboolean PM_MoveIsNPC(void);
 static int PM_KeepStyleAnim(int anim);
 
@@ -1483,6 +1484,10 @@ static int PM_SPReadyPoseNPC(void)
 	{
 		return BOTH_STAND2;
 	}
+	if (pm->ps->animStyle == ANIMSTYLE_GRIEVOUS4)
+	{
+		return PM_SPDualStanceJKA(); // (2026-12-26) as the player's, PM_SPReadyPosePlayer
+	}
 	if (PM_RealisticBlocking())
 	{
 		return PM_SPReadyPoseNPCRealistic(flags, styleOn, enemyFar);
@@ -1521,6 +1526,10 @@ static int PM_SPReadyPosePlayer(void)
 	if (pm->ps->pm_flags & PMF_DUCKED)
 	{
 		return PM_SPReadyPoseDucked();
+	}
+	if (pm->ps->animStyle == ANIMSTYLE_GRIEVOUS4)
+	{
+		return PM_SPDualStanceJKA(); // (2026-12-26) four sabers lit: the one stance for them (his BOTH_STAND1 is the one with none lit)
 	}
 	if (PM_RealisticBlocking())
 	{
@@ -19287,7 +19296,7 @@ static qboolean PM_FootIKStands(void)
 	{
 		return qfalse;
 	}
-	if (pm->ps->pm_flags & PMF_DUCKED || !pm->animations || !BG_IsHumanoidAnims(pm->animations))
+	if (pm->ps->pm_flags & PMF_DUCKED || !pm->animations || !BG_HasHumanoidLegs(pm->animations))
 	{
 		return qfalse;
 	}
@@ -24374,14 +24383,16 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 	else if (gait == SABERGAIT_TWO_SABERS)
 	{
 #ifdef SP_GAME
-		if (pm->ps->saber[0].numBlades != 1 || pm->ps->saber[1].numBlades != 1)
+		// (Grievous with four arms: one-bladed hilts, his second blades are the rear hands')
+		if (!(pm->ps->saber[0].saberFlags & SFL_FOUR_ARMS) && (pm->ps->saber[0].numBlades != 1 || pm->ps->saber[1].numBlades != 1))
 		{
 			return -1;
 		}
 #else
 		const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
 		const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
-		if (!saberOne || saberOne->numBlades != 1 || !saberTwo || saberTwo->numBlades != 1)
+		if (!saberOne || !saberTwo
+			|| !(saberOne->saberFlags & SFL_FOUR_ARMS) && (saberOne->numBlades != 1 || saberTwo->numBlades != 1))
 		{
 			return -1;
 		}
@@ -24548,11 +24559,13 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			// (two blades on one hilt) as before, but for Dooku's (PM_DookuStaff)
 			const int saber_step = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
 #ifdef SP_GAME
-			if (!PM_DookuStaff(flags) && (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1
+			if (!PM_DookuStaff(flags) && (!(pm->ps->saber[0].saberFlags & SFL_FOUR_ARMS)
+				&& (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1)
 				|| !G_AnimSetHasOwnVersion(pm->gent, saber_step)))
 			{
 #else
-			if (!PM_DookuStaff() && (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
+			if (!PM_DookuStaff() && (!saberOne || !(saberOne->saberFlags & SFL_FOUR_ARMS)
+				&& (saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1)
 				|| !PM_SPStyleHasOwnVersion(saber_step)))
 			{
 #endif
@@ -29541,6 +29554,13 @@ static qboolean PM_EnemyInFrontCloseRange(void)
 }
 
 #ifdef SP_GAME
+// (2026-12-26) General Grievous with four arms out and his sabers lit (g_grievous.c)
+static qboolean PM_FourArmsStance(void)
+{
+	return pm->gent && pm->gent->client && pm->gent->client->animationstyle == CS_GRIEVOUS4
+		&& g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && pm->ps->SaberActive() ? qtrue : qfalse;
+}
+
 static int PM_ReadyPoseForSaberAnimLevelNPC(void)
 {
 	int anim = BOTH_STAND2;
@@ -29570,6 +29590,11 @@ static int PM_ReadyPoseForSaberAnimLevelNPC(void)
 	if (pm->ps->saberAnimLevel == SS_BLASTER) // SS_BLASTER: NPCs use the BOTH_STAND2 stance (as SJE)
 	{
 		return BOTH_STAND2;
+	}
+
+	if (PM_FourArmsStance())
+	{
+		return BOTH_SABERDUAL_STANCE_JKA_GRIEV; // (as the player's, PM_ReadyPoseForSaberAnimLevel)
 	}
 
 	// SJE Mode 2 overrides JKA stance logic
@@ -30855,6 +30880,12 @@ int PM_ReadyPoseForSaberAnimLevel(void)
 	{
 		anim = PM_ReadyPoseForSaberAnimLevelDucked();
 		return anim;
+	}
+
+	// (2026-12-26) General Grievous with four sabers lit: the one stance for them (his BOTH_STAND1 is the one with none lit)
+	if (PM_FourArmsStance())
+	{
+		return BOTH_SABERDUAL_STANCE_JKA_GRIEV;
 	}
 
 	// Serenity Jedi Engine mode 2 overrides JKA stance table

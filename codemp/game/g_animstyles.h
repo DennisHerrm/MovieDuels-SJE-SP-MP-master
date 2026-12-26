@@ -320,6 +320,7 @@ static const modelAnimStyle_t modelAnimStyles[] =
 	{ "palpatine", ANIMSTYLE_PALPATINE },	// Sheev Palpatine [Episode III]
 	{ "grievous", ANIMSTYLE_GRIEVOUS },	// General Grievous [Episode III]
 	{ "grievous/cape", ANIMSTYLE_GRIEVOUS },	// General Grievous [Robed]
+	{ "grievous_fa", ANIMSTYLE_GRIEVOUS },	// General Grievous on his own skeleton (two arms and four)
 	{ "jangofett", ANIMSTYLE_JANGO },	// Jango Fett [Episode II]
 	{ "jangofett/jetpack2", ANIMSTYLE_JANGO },	// Jango Fett [Geonosis]
 	{ "anakin/sith", ANIMSTYLE_ANAKIN },	// Lord Vader [Episode III]

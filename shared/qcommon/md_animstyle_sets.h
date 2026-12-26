@@ -49,6 +49,7 @@ static const mdAnimSetStyle_t md_animSetStyles[] =
 	{ "_humanoid_vader", 23 },   // CS_VADER
 	{ "_humanoid_yoda", 24 },    // CS_YODA
 	{ "_humanoid_ahsoka", 25 },  // CS_AHSOKA
+	{ "_humanoid_grievous_fa", 10 }, // CS_GRIEVOUS on his own skeleton, see MD_IsFourArmSet
 };
 
 // Models whose model.glm names another set than the one they play (2026-12-26): Ahsoka's name Starkiller's or the plain
@@ -94,6 +95,44 @@ static inline int MD_StyleForFolder(const mdAnimSetStyle_t* table, const int cou
 		if ((int)strlen(table[i].folder) == len && !Q_stricmpn(folder, table[i].folder, len))
 		{
 			return table[i].style;
+		}
+	}
+	return 0;
+}
+
+// General Grievous' own skeleton (2026-12-26): the Master set's 53 bones, a second pair of arms (lclavical_b ...
+// rhand_b, bolts *r_hand_b / *l_hand_b), shoulder plates and cape bones. It is no copy of the Master set: his own table
+// has two copies, two arms (CS_GRIEVOUS: NAME_GRIEV in the base anims' place) and four arms (CS_GRIEVOUS4: NAME_GRIEV4
+// over them). path: a set folder, a path under models/players/ or a copy's name in SP ("..._fa@GRIEV4").
+#define MD_FOUR_ARM_SET "_humanoid_grievous_fa"
+static inline int MD_IsFourArmSet(const char* path)
+{
+	const int len = (int)(sizeof MD_FOUR_ARM_SET - 1);
+
+	if (!path || !path[0])
+	{
+		return 0;
+	}
+	if (!Q_stricmpn(path, "models/players/", 15))
+	{
+		path += 15;
+	}
+	return !Q_stricmpn(path, MD_FOUR_ARM_SET, len)
+		&& (!path[len] || path[len] == '/' || path[len] == '\\' || path[len] == '@') ? 1 : 0;
+}
+
+// The surface of his second pair of arms behind this one of the first, NULL: none (a cut limb takes both, two arms)
+static inline const char* MD_RearLimb(const char* limb)
+{
+	static const char* const front[4] = { "l_arm", "r_arm", "l_hand", "r_hand" };
+	static const char* const rear[4] = { "l_arm_b", "r_arm_b", "l_hand_b", "r_hand_b" };
+	int i;
+
+	for (i = 0; limb && i < 4; i++)
+	{
+		if (!Q_stricmp(limb, front[i]))
+		{
+			return rear[i];
 		}
 	}
 	return 0;
