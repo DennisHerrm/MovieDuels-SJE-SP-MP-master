@@ -64038,6 +64038,8 @@ static saberMoveName_t PM_SaberAttackForMovement(const int curmove)
 	return newmove;
 }
 
+#define SABERLOCK_LEGS_HOLD	200 // ms the legs keep the lock's anim from each move in it (more than a move takes)
+
 static void PM_SaberLocked(void)
 {
 	const bgEntity_t* e_genemy = PM_BGEntForNum(pm->ps->saberLockEnemy);
@@ -64099,6 +64101,12 @@ static void PM_SaberLocked(void)
 		pm->ps->weaponTime = 0;
 		genemy->torsoTimer = 0;
 		genemy->weaponTime = 0;
+		// (2026-12-26) the legs stay in the lock as long as it goes on, as SP (there both timers are the lock's time): they
+		// stood up after the length of the anim, a second or so, under a body still leaning into the lock
+		if (PM_InSaberLock(pm->ps->legsAnim) && pm->ps->legsTimer < SABERLOCK_LEGS_HOLD)
+		{
+			pm->ps->legsTimer = SABERLOCK_LEGS_HOLD;
+		}
 
 		const float dist = DistanceSquared(pm->ps->origin, genemy->origin);
 
