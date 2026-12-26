@@ -18042,6 +18042,14 @@ static void ParseAnimationEvtBlock(const char* aeb_filename, animevent_t* anim_e
 	const char* token;
 	int num, n, lowest_val, highest_val, cur_anim_event, last_anim_event = 0;
 
+	// (2026-12-26) go on behind the events that are there already: the styles' file (and a model's own file on top of the
+	// Master's events) is read into the same list. From 0 on, its new events overwrote the first ones of the Master's file:
+	// swings and katas without their sound, BOTH_RUN2 and the runs with two sabers without a step
+	while (last_anim_event < MAX_ANIM_EVENTS && anim_events[last_anim_event].eventType != AEV_NONE)
+	{
+		last_anim_event++;
+	}
+
 	// get past starting bracket
 	while (1)
 	{
