@@ -3422,6 +3422,13 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surf_name, int* hit
 		return qfalse;
 	}
 
+	// (2026-12-26) General Grievous' shoulders are surfaces of their own, "l_shoulder" / "r_shoulder": the arm. No zone had
+	// that name, a hit there was one on no part of the body
+	if (G_FourArmsModel(ent) && !Q_stricmpn(surf_name + 1, "_shoulder", 9))
+	{
+		surf_name = surf_name[0] == 'r' || surf_name[0] == 'R' ? "r_arm" : "l_arm";
+	}
+
 #ifdef SP_GAME
 	if (ent->client
 		&& (ent->client->NPC_class == CLASS_R2D2
@@ -10595,7 +10602,7 @@ static int G_CheckSpecialDeathAnim(gentity_t* self)
 	{
 		//since these happen a lot, let's handle them case by case
 		int anim_length = G_EntAnims(self)[self->client->ps.legsAnim].numFrames * fabs(
-			bgHumanoidAnimations[self->client->ps.legsAnim].frameLerp);
+			G_EntAnims(self)[self->client->ps.legsAnim].frameLerp);
 #endif
 		switch (self->client->ps.legsAnim)
 		{
@@ -18208,6 +18215,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, const 
 		return; // charging Force Repulse (2026-10-12) or Dark Stasis active (2026-10-27): invincible, no knockback, DH
 	}
 
+	if (G_FourArmSpinBlocksSaber(targ, attacker, point, mod))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers: no blade gets through from the front
+	}
+
 	if (mod == MOD_SABER && targ && targ->client && targ->client->ps.stats[STAT_SABER_BREAK_SAFE] > level.time)
 	{
 		// just had the saber staff break (stagger / knockdown): half saber damage
@@ -18343,6 +18355,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		&& mod != MOD_CRUSH && mod != MOD_TELEFRAG)
 	{
 		return; // charging Force Repulse (2026-10-12) or Dark Stasis active (2026-10-27): invincible, no knockback, DH
+	}
+
+	if (G_FourArmSpinBlocksSaber(targ, attacker, point, mod))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers: no blade gets through from the front
 	}
 
 	if (mod == MOD_GAS && G_ImmuneToGas(targ))

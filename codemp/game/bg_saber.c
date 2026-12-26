@@ -1671,6 +1671,9 @@ static int PM_StyleBackDrawAnim(void)
 // LS_A2_SPECIAL_ANAKIN, LS_DUAL_SPIN_PROTECT_GRIEVOUS - with the same move data as the moves they replace, so here
 // they are those moves with the character's anim). PM_StyleSaberAnimToBase maps them all back for the saber move
 // checks. Mace Windu's stab down is its own saber move here too, LS_STABDOWN_WINDU (PM_SingleSmashdownMove).
+#include "game/md_fourarmspin.h"
+extern qboolean PM_FourArmSpinReady(void); // bg_pmove.c
+
 static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_move)
 {
 	if (!PM_SaberStyleActive())
@@ -1715,7 +1718,7 @@ static int PM_ApplySaberAnimOverride(const int anim, const saberMoveName_t new_m
 	}
 	else if (new_move == LS_DUAL_SPIN_PROTECT && flags.isGrievous)
 	{
-		styled = BOTH_A6_SABERPROTECT_GRIEV;
+		styled = PM_FourArmSpinReady() ? BOTH_GRIEV4_SPIN_START : BOTH_A6_SABERPROTECT_GRIEV;
 	}
 	else if (flags.isPalpatine)
 	{
@@ -2797,6 +2800,11 @@ qboolean BG_SaberInPartialDamageMove(const playerState_t* ps, const int animSetI
 	if (animSetIndex < 0 || animSetIndex >= bgAnimsCount)
 	{
 		return qfalse;
+	}
+
+	if (MD_FourArmSpinAnim(ps->torsoAnim))
+	{
+		return ps->torsoAnim == BOTH_GRIEV4_SPIN ? qfalse : qtrue; // (2026-12-26) the loop hits all the time
 	}
 
 	if (bgAllAnims[animSetIndex].anims == NULL)

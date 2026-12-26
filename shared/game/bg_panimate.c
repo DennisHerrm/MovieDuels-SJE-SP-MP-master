@@ -129,6 +129,7 @@ extern int PM_ReturnforQuad(const int quad);
 extern void PM_StartGunTorsoPose(const int anim);
 extern int saber_moveTransitionAngle[Q_NUM_QUADS][Q_NUM_QUADS];
 #endif
+#include "game/md_fourarmspin.h"
 
 // SS_BLASTER saber attack / transition anim speed (SS_FAST is 1.1): Jace 2026-10-30
 #define SABERBLASTER_SABER_ANIM_SPEED	1.3f
@@ -895,6 +896,12 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 		return FORCE_LEVEL_5;
 	}
 
+	if (MD_FourArmSpinAnim(ps->torsoAnim))
+	{
+		// (2026-12-26) the loop has no end the timer could tell; drawing the arms back and down does no damage
+		return ps->torsoAnim == BOTH_GRIEV4_SPIN ? FORCE_LEVEL_3 : FORCE_LEVEL_0;
+	}
+
 	int anim = PM_StyleSaberAnimToBase(ps->torsoAnim, ps->SHR_saberAnimLevel); // character overridden anims count as the base anim (style from ps: called outside Pmove too)
 #ifdef SP_GAME
 	// Avoid entity-table animation dereferences here: this function is hit during
@@ -1235,6 +1242,9 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 	case BOTH_A6_SABERPROTECT:
 #ifdef SP_GAME
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 #else
 	case BOTH_GRIEVOUS_PROTECT:
 	{
@@ -1704,6 +1714,9 @@ int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 		// Grievous
 	case BOTH_JUMPATTACK6_GRIEV: return BOTH_JUMPATTACK6;
 	case BOTH_SPINATTACK6_GRIEV: return BOTH_SPINATTACK6;
+	case BOTH_GRIEV4_SPIN_START: // his held spin with four sabers (md_fourarmspin.h)
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END: return BOTH_A6_SABERPROTECT;
 		// Dooku: his attacks stand in for the desann (A4) or tavion (A5) swing, whichever style he is in
 	case BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU:
 		return saberAnimLevel == SS_TAVION ? BOTH_A5__R__L : BOTH_A4__R__L;
@@ -1797,6 +1810,9 @@ int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 	case BOTH_JUMPATTACK6_GRIEV: return BOTH_JUMPATTACK6;
 	case BOTH_SPINATTACK6_GRIEV: return BOTH_SPINATTACK6;
 	case BOTH_A6_SABERPROTECT_GRIEV: return BOTH_A6_SABERPROTECT;
+	case BOTH_GRIEV4_SPIN_START: // his held spin with four sabers (md_fourarmspin.h)
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END: return BOTH_A6_SABERPROTECT;
 		// Dooku
 	case BOTH_ATTACK_MIDDLE_RIGHT_TO_MIDDLE_LEFT_DOOKU:
 		return saberAnimLevel == SS_TAVION ? BOTH_A5__R__L : BOTH_A4__R__L;
@@ -1960,6 +1976,9 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -2283,6 +2302,9 @@ qboolean PM_SaberDoDamageAnim(const int anim_in)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -2627,6 +2649,9 @@ qboolean PM_SaberInSpecialAttack(const int anim_in)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -2843,6 +2868,9 @@ qboolean PM_SaberInnonblockableAttack(const int anim_in)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -3708,6 +3736,9 @@ qboolean PM_SaberCanInterruptMove(const int move, const int anim)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -16714,6 +16745,9 @@ qboolean PM_ForceUsingSaberAnim(const int anim_in)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:
@@ -17523,6 +17557,9 @@ qboolean PM_InKataAnim(const int anim_in)
 	case BOTH_A4_SPECIAL_OBI3:
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A6_SABERPROTECT_GRIEV:
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN:
+	case BOTH_GRIEV4_SPIN_END:
 	case BOTH_STABDOWN_WINDU:
 		///////////////////////////////////////////
 	case BOTH_SMASHDOWN_DUAL:

@@ -382,7 +382,8 @@ void WP_FireConcussionAlt(gentity_t* ent)
 								if (G_HasKnockdownAnims(traceEnt))
 								{
 #else
-							if (!traceEnt->localAnimIndex && BG_KnockDownable(&traceEnt->client->ps))
+							// (2026-12-26: not only the Master set, General Grievous' own one has the knockdowns too)
+							if (BG_AnimSetIsHumanoidLike(traceEnt->localAnimIndex) && BG_KnockDownable(&traceEnt->client->ps))
 							{
 								//knock-downable (humanoids)
 								traceEnt->client->ps.otherKiller = ent->s.number;

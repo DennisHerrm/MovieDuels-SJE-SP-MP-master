@@ -1181,7 +1181,7 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 				bolt_org[1] = boltMatrix.matrix[1][3];
 				bolt_org[2] = boltMatrix.matrix[2][3];
 
-				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, ent->client->ps.torsoAnim/*BOTH_DEAD1*/,
+				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, G_EntAnims(ent), ent->client->ps.torsoAnim/*BOTH_DEAD1*/,
 					bolt_org, &ent->client->ikStatus,
 					ent->client->ps.origin, ent->client->ps.viewangles, ent->modelScale, 500, qfalse);
 			}
@@ -1206,7 +1206,7 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 
 			if (l_hand_bolt)
 			{
-				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s,
+				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, G_EntAnims(ent),
 					ent->client->ps.torsoAnim/*BOTH_DEAD1*/, vec3_origin, &ent->client->ikStatus,
 					ent->client->ps.origin, ent->client->ps.viewangles, ent->modelScale, 500, qtrue);
 			}

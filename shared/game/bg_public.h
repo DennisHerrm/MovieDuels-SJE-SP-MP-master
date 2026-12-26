@@ -3246,7 +3246,8 @@ qboolean BG_LegalizedForcePowers(char* power_out, size_t power_out_size, int max
 // given a boltmatrix, return in vec a normalised vector for the axis requested in flags
 void BG_GiveMeVectorFromMatrix(mdxaBone_t* boltMatrix, int flags, vec3_t vec);
 
-void BG_IK_MoveArm(void* ghoul2, int lHandBolt, int time, const entityState_t* ent, int basePose, vec3_t desiredPos, qboolean* ikInProgress,
+// anims: the anim table the figure plays (CG_EntAnims / G_EntAnims)
+void BG_IK_MoveArm(void* ghoul2, int lHandBolt, int time, const entityState_t* ent, const animation_t* anims, int basePose, vec3_t desiredPos, qboolean* ikInProgress,
 	vec3_t origin, vec3_t angles, vec3_t scale, int blendTime, qboolean forceHalt);
 
 void BG_G2PlayerAngles(void* ghoul2, int motionBolt, entityState_t* cent, int time, vec3_t cent_lerpOrigin,

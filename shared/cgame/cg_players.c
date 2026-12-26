@@ -7370,6 +7370,7 @@ the clips (an older Master, a model with a skeleton of its own): as before.
 ==============================================================================
 */
 #include <qcommon/md_animsets.h> // MD_MASTER_HUMANOID_DIR
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_SET
 
 struct turnStance_t
 {
@@ -9271,6 +9272,11 @@ static const turnStance_t cg_turnStances[] = {
 #include "game/turn_in_place.h"
 #undef TURN_STANCE
 };
+static const turnStance_t cg_turnStancesFourArms[] = {
+#define TURN_STANCE_FOUR_ARMS(stance, left, right) { stance, left, right },
+#include "game/turn_in_place.h"
+#undef TURN_STANCE_FOUR_ARMS
+};
 static const float cg_turnCurveLeft[] = {
 #define TURN_CURVE_LEFT(degrees) degrees,
 #include "game/turn_in_place.h"
@@ -9336,6 +9342,8 @@ static vmCvar_t cg_turnInPlaceBlend; // 1: into and out of a step the pose is bl
 
 extern int PM_GunStanceOfClip(int anim); // bg_pmove.cpp
 
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, int count, const animation_t* base, const animation_t* mine, int stance);
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
 {
@@ -9392,12 +9400,15 @@ float CG_WalkerHeadYaw(const centity_t* veh)
 		? cg.predictedPlayerState.viewangles[YAW] : cg_entities[owner].lerpAngles[YAW], veh->lerpAngles[YAW]);
 }
 
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, int count, const animation_t* base, const animation_t* mine, int stance);
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const entityState_t* gent, const int set, turnState_t* st)
 {
 	const int anim = gent->legsAnim;
+	const qboolean four_arms = BG_AnimSetFourArms(set); // General Grievous' own set: it has turn clips too (2026-12-26)
 	if (set < 0 || set >= MAX_ANIM_FILES || !bgAllAnims[set].anims || anim < 0 || anim >= MAX_ANIMATIONS
-		|| !BG_IsHumanoidAnims(bgAllAnims[set].anims))
+		|| !four_arms && !BG_IsHumanoidAnims(bgAllAnims[set].anims))
 	{
 		return qfalse; // a model with a skeleton of its own
 	}
@@ -9427,63 +9438,72 @@ static qboolean CG_TurnClips(const entityState_t* gent, const int set, turnState
 #ifdef SP_GAME
 	// The table names the stances of the Master set. A character with a style plays that style's copy of the set
 	// ("_humanoid@ANI"), in which the base stance has the style's frames: the row is found by the frames.
+	// (2026-12-26) General Grievous' own set and its copies ("_humanoid_grievous_fa@GRIEV", "@GRIEV4") the same way: his
+	// legs slid round with the view.
 	const char* name = level.knownAnimFileSets[set].filename;
-	const qboolean on_master = Q_stricmp(name, MD_MASTER_HUMANOID_DIR) ? qfalse : qtrue;
-	if (!on_master && Q_stricmpn(name, "_humanoid@", 10))
+	const qboolean four_arms = G_AnimSetFourArms(set);
+	const char* base_name = four_arms ? MD_FOUR_ARM_SET : MD_MASTER_HUMANOID_DIR;
+	const int base_len = static_cast<int>(strlen(base_name));
+	const qboolean on_base = Q_stricmp(name, base_name) ? qfalse : qtrue;
+	if (!on_base && (Q_stricmpn(name, base_name, base_len) || name[base_len] != '@'))
 	{
 		return qfalse; // a model with a skeleton of its own
 	}
-	const animation_t* master = on_master ? mine : nullptr;
-	for (int i = 0; !master && i < level.numKnownAnimFileSets; i++)
+	const animation_t* base = on_base ? mine : nullptr;
+	for (int i = 0; !base && i < level.numKnownAnimFileSets; i++)
 	{
-		if (!Q_stricmp(level.knownAnimFileSets[i].filename, MD_MASTER_HUMANOID_DIR))
+		if (!Q_stricmp(level.knownAnimFileSets[i].filename, base_name))
 		{
-			master = level.knownAnimFileSets[i].animations;
+			base = level.knownAnimFileSets[i].animations;
 		}
 	}
-	if (!master || mine[anim].numFrames <= 0)
+	if (!base || mine[anim].numFrames <= 0)
 	{
 		return qfalse;
 	}
-	const turnStance_t* found = NULL;
-	for (const turnStance_t& row : cg_turnStances)
-	{
-		if (row.stance == stands_as && on_master)
-		{
-			found = &row;
-			break;
-		}
-		if (!on_master && !found && master[row.stance].numFrames > 0 && master[row.stance].firstFrame == mine[stands_as].firstFrame
-			&& master[row.stance].numFrames == mine[stands_as].numFrames)
-		{
-			found = &row;
 #else
-	const turnStance_t* found = NULL;
-	for (size_t i = 0; i < sizeof(cg_turnStances) / sizeof(cg_turnStances[0]); i++)
-	{
-		const turnStance_t* row = &cg_turnStances[i];
-		if (row->stance < 0 || row->stance >= MAX_ANIMATIONS)
-		{
-			continue;
-		}
-		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[stands_as].firstFrame
-			&& bgHumanoidAnimations[row->stance].numFrames == mine[stands_as].numFrames)
-		{
-			found = row;
-			if (row->stance == stands_as)
-			{
-				break;
-			}
+	const animation_t* base = four_arms ? bgAllAnims[set].anims : bgHumanoidAnimations;
 #endif
-		}
+	const turnStance_t* found = four_arms ? CG_TurnRow(cg_turnStancesFourArms,
+		(int)(sizeof(cg_turnStancesFourArms) / sizeof(cg_turnStancesFourArms[0])), base, mine, stands_as) : NULL;
+	if (!found)
+	{
+		found = CG_TurnRow(cg_turnStances, (int)(sizeof(cg_turnStances) / sizeof(cg_turnStances[0])), base, mine, stands_as);
 	}
-	if (!found || mine[found->left].numFrames < 2 || mine[found->right].numFrames < 2)
+	if (!found)
 	{
 		return qfalse; // not a stance - or a set without the clips (an older Master)
 	}
 	st->left = found->left;
 	st->right = found->right;
 	return qtrue;
+}
+
+// The row of a stance: the one with its name, or else one that has the same frames. base: the set the rows' names are of,
+// mine: the figure's table (a style's copy of that set, or the set itself). A row whose clips the set lacks does not count
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, const int count, const animation_t* base, const animation_t* mine,
+	const int stance)
+{
+	const turnStance_t* found = NULL;
+	for (int i = 0; i < count; i++)
+	{
+		const turnStance_t* row = &rows[i];
+		if (row->stance < 0 || row->stance >= MAX_ANIMATIONS || base[row->stance].numFrames <= 0
+			|| base[row->stance].firstFrame != mine[stance].firstFrame || base[row->stance].numFrames != mine[stance].numFrames
+			|| mine[row->left].numFrames < 2 || mine[row->right].numFrames < 2)
+		{
+			continue;
+		}
+		if (row->stance == stance)
+		{
+			return row;
+		}
+		if (!found)
+		{
+			found = row;
+		}
+	}
+	return found;
 }
 
 // how much of a step is done at 'frame' of its clip (0 .. 1), by the clip's own curve
@@ -11563,7 +11583,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t angles)
 					other->lerpOrigin, cg.time, cgs.game_models, other->modelScale);
 				BG_GiveMeVectorFromMatrix(&startFrame, ORIGIN, ul_angles);
 
-				BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState,
+				BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState, CG_EntAnims(cent),
 					cent->currentState.torsoAnim/*BOTH_DEAD1*/, ul_angles, &cent->ikStatus, cent->lerpOrigin,
 					cent->lerpAngles, cent->modelScale, 500, qfalse);
 			}
@@ -11571,7 +11591,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t angles)
 		else if (cent->ikStatus)
 		{
 			//make sure we aren't IKing if we don't have anyone to hold onto us.
-			BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState,
+			BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState, CG_EntAnims(cent),
 				cent->currentState.torsoAnim/*BOTH_DEAD1*/, vec3_origin, &cent->ikStatus, cent->lerpOrigin,
 				cent->lerpAngles, cent->modelScale, 500, qtrue);
 		}
@@ -33393,6 +33413,10 @@ static qboolean CG_SaberHolsterSPPlace(const centity_t* cent, const clientInfo_t
 	default:
 		break;
 	}
+	if (BG_AnimSetFourArms(cent->localAnimIndex))
+	{
+		tag = saber_num ? SHT_HIP_L : SHT_HIP_R; // General Grievous, as SP (2026-12-26): one on each hip
+	}
 	if (tag < 0 || tag >= SABER_HOLSTER_TAG_COUNT || ci->bolt_saberHolster[tag] == -1)
 	{
 		return qfalse;
@@ -33521,10 +33545,15 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 	{
 		return; // as the holstered guns: nothing on someone who mind-tricked us
 	}
-	for (int i = 0; i < MAX_SABERS; i++)
+	// General Grievous with his four arms out has two more (2026-12-26): at the back of the hips, as SP (g_grievous.c)
+	const qboolean four = BG_AnimSetFourArms(cent->localAnimIndex) && cent->currentState.animStyle == ANIMSTYLE_GRIEVOUS4
+		&& cent->currentState.weapon != WP_SABER ? qtrue : qfalse;
+	for (int n = 0; n < (four ? 2 * MAX_SABERS : MAX_SABERS); n++)
 	{
+		const int i = n % MAX_SABERS;
+		const qboolean rear = n >= MAX_SABERS ? qtrue : qfalse;
 		const cgSaberHolster_t* h = &hang[i];
-		int tag = h->tag;
+		int tag = rear ? i ? SHT_HIP_BL : SHT_HIP_BR : h->tag;
 		vec3_t extra = { 0.0f, 0.0f, 0.0f };
 		vec3_t g2_angles = { 0.0f, 0.0f, 0.0f };
 		vec3_t rot[3] = { { 0.0f } };
@@ -33533,7 +33562,7 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 		refEntity_t ent;
 		void* g2 = NULL;
 
-		if (!(hanging & 1 << i))
+		if (!(hanging & 1 << i) || rear && ci->bolt_saberHolster[tag] == -1)
 		{
 			continue;
 		}
@@ -33542,17 +33571,22 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 		{
 			continue;
 		}
-		if (h->hipSide)
+		if (rear)
+		{
+			VectorSet(extra, i ? MD_FOUR_ARM_BELT_OUT : -MD_FOUR_ARM_BELT_OUT, MD_FOUR_ARM_BELT_BACK, -MD_FOUR_ARM_BELT_DOWN);
+		}
+		else if (h->hipSide)
 		{
 			// SP: on the side of a hip 5 down (the tag puts the hilt across the belt); a gun on that hip: at its
 			// front, out of the leg - 2 away from the body, 2 forward, 6 down
-			VectorSet(extra, 0.0f, 0.0f, -5.0f);
+			const float down = BG_AnimSetFourArms(cent->localAnimIndex) ? MD_FOUR_ARM_BELT_DOWN : 5.0f;
+			VectorSet(extra, 0.0f, 0.0f, -down);
 			if (cg_saberHolsterGunHips[cent->currentState.number] & h->hipSide)
 			{
 				const int front = h->hipSide == 2 ? SHT_HIP_FL : SHT_HIP_FR;
 				if (ci->bolt_saberHolster[front] != -1)
 				{
-					VectorSet(extra, h->hipSide == 1 ? -2.0f : 2.0f, -2.0f, -6.0f);
+					VectorSet(extra, h->hipSide == 1 ? -2.0f : 2.0f, -2.0f, -1.0f - down);
 					tag = front;
 				}
 			}

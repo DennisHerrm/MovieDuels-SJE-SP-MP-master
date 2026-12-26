@@ -213,6 +213,7 @@ stringID_table_t AnimationstylesTable[] =
 #else
 #include "ghoul2/G2.h"
 #include "qcommon/md_animstyle_sets.h" // model.glm's humanoid set -> animation style (2026-11-22)
+#include "game/g_grievous.h" // G_ModelFourArms
 qboolean NPC_AddMissingParms(const char* npc_name); // (2026-11-18)
 static const char* NPC_ParmsFor(const char* npc_name);
 
@@ -6800,6 +6801,13 @@ qboolean NPC_ParseParms(const char* npc_name, gentity_t* npc)
 				strcpy(customSkin, s);
 				s--;
 				*s = '\0';
+			}
+			// (2026-12-26) General Grievous in a scene: his model on the skeleton the scenes are made for, as SP
+			// (g_client.c G_InitPlayerLookFromPlayer). A Force Projection is he himself, on his own.
+			if (!g_projectionCaster && G_ModelFourArms(player_model))
+			{
+				Q_strncpyz(customSkin, MD_FourArmSceneSkin(customSkin), sizeof customSkin);
+				Q_strncpyz(player_model, MD_FOUR_ARM_SCENE_MODEL, sizeof player_model);
 			}
 		}
 

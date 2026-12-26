@@ -40,7 +40,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/g_things.h"
+#include "game/g_grievous.h"
 #include "game/g_vehicles.h"
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_BELT_DOWN
 #include "qcommon/tri_coll_test.h"
 #include "cgame/cg_local.h"
 #include "game/g_public.h"
@@ -999,7 +1001,8 @@ static int WP_SaberHolsterAvoidGuns(gentity_t* ent, const int saberNum, const in
 	}
 	saberHolsterSide[num][saberNum] = side;
 	// on the side of the hip: 5 down (the tag puts the hilt across the belt)
-	VectorSet(saberHolsterHipExtra, 0.0f, 0.0f, -5.0f);
+	const float down = G_FourArmsModel(ent) ? MD_FOUR_ARM_BELT_DOWN : 5.0f;
+	VectorSet(saberHolsterHipExtra, 0.0f, 0.0f, -down);
 	saberHolsterHipGun[num][saberNum] = CG_HolsterHipTaken(num, side == 2 ? qtrue : qfalse);
 	if (saberHolsterHipGun[num][saberNum])
 	{
@@ -1007,7 +1010,7 @@ static int WP_SaberHolsterAvoidGuns(gentity_t* ent, const int saberNum, const in
 		if (front != -1)
 		{
 			// out of the leg: 2 away from the body, 2 forward, 6 down (the tag puts the hilt across the belt)
-			VectorSet(saberHolsterHipExtra, side == 1 ? -2.0f : 2.0f, -2.0f, -6.0f);
+			VectorSet(saberHolsterHipExtra, side == 1 ? -2.0f : 2.0f, -2.0f, -1.0f - down);
 			return front;
 		}
 	}
@@ -1508,6 +1511,11 @@ void WP_SaberAddHolsteredG2SaberModels(gentity_t* ent, const int specific_saber_
 			ent->client->ps.saber[saberNum].model = DEFAULT_SABER_MODEL;
 		}
 
+		if (G_FourArmsModel(ent))
+		{
+			// General Grievous (2026-12-26): one on each hip. Both hung on the left one, side by side in front of his narrow waist
+			hand_bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], saberNum ? "*hip_l" : "*hip_r");
+		}
 		hand_bolt = WP_SaberHolsterAvoidGuns(ent, saberNum, hand_bolt);
 		G_CreateG2HolsteredWeaponModel(ent, holster_model, hand_bolt, saberNum, angles,
 			offset);
@@ -54777,6 +54785,8 @@ qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A2_SPECIAL_ANI:       return static_cast<qboolean>(percent_complete < 0.10 || percent_complete > 0.90);
 	case BOTH_A6_SABERPROTECT_GRIEV:return static_cast<qboolean>(percent_complete < 0.10 || percent_complete > 0.90);
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN_END:         return qtrue; // (the spin between them hits all the time)
 	case BOTH_STABDOWN_WINDU:          return static_cast<qboolean>(percent_complete < 0.50 || percent_complete > 0.80);
 	default:;
 		break;

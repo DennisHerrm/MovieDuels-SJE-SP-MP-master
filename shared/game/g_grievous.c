@@ -49,10 +49,12 @@ The saber key takes the fists (cg_weapons.c CG_Weapon_f), his sabers hang on his
 #include "game/b_local.h"
 #include "game/wp_saber.h"
 #include "ghoul2/G2.h"
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_BELT_OUT
 #else
 #include "game/w_saber.h"
 #endif
 #include "game/g_grievous.h"
+#include "game/md_fourarmspin.h"
 
 #ifdef SP_GAME
 extern void NPC_SetAnim(gentity_t* ent, int set_anim_parts, int anim, int set_anim_flags, int i_blend);
@@ -266,19 +268,9 @@ static int G_FourArmsHandBolt(gentity_t* ent, const int saberNum)
 	return gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], saberNum ? "*l_hand_b" : "*r_hand_b");
 }
 
-// The model index of the hilt in his rear right (0) or left (1) hand, -1: none there. Found by the bolt it hangs on: so
-// nothing about it has to be saved, a loaded game has it with the rest of his models.
-int G_FourArmsHilt(gentity_t* ent, const int saberNum)
+// the model that hangs on this bolt of his, -1: none
+static int G_FourArmsHiltAt(gentity_t* ent, const int bolt)
 {
-	if (!ent || !ent->client || ent->playerModel < 0 || ent->playerModel >= ent->ghoul2.size() || !G_FourArmsModel(ent))
-	{
-		return -1;
-	}
-	const int bolt = G_FourArmsHandBolt(ent, saberNum);
-	if (bolt < 0)
-	{
-		return -1;
-	}
 	const int link = ent->playerModel << MODEL_SHIFT | bolt << BOLT_SHIFT;
 	for (int i = 0; i < ent->ghoul2.size(); i++)
 	{
@@ -288,6 +280,85 @@ int G_FourArmsHilt(gentity_t* ent, const int saberNum)
 		}
 	}
 	return -1;
+}
+
+// The model index of the hilt in his rear right (0) or left (1) hand, -1: none there. Found by the bolt it hangs on: so
+// nothing about it has to be saved, a loaded game has it with the rest of his models.
+int G_FourArmsHilt(gentity_t* ent, const int saberNum)
+{
+	if (!ent || !ent->client || ent->playerModel < 0 || ent->playerModel >= ent->ghoul2.size() || !G_FourArmsModel(ent))
+	{
+		return -1;
+	}
+	const int bolt = G_FourArmsHandBolt(ent, saberNum);
+	return bolt < 0 ? -1 : G_FourArmsHiltAt(ent, bolt);
+}
+
+// one more hilt like his first (0) or second (1) saber's, on this bolt of his model; -1: none
+static int G_FourArmsAddHilt(gentity_t* ent, const int saberNum, const int bolt)
+{
+	const saberInfo_t* saber = &ent->client->ps.saber[saberNum];
+	const int model_index = bolt >= 0 && saber->model && saber->model[0] ? G_ModelIndex(saber->model) : 0;
+	if (!model_index)
+	{
+		return -1;
+	}
+	const int hilt = gi.G2API_InitGhoul2Model(ent->ghoul2, saber->model, model_index, NULL_HANDLE, NULL_HANDLE, 0, 0);
+	if (hilt == -1)
+	{
+		return -1;
+	}
+	gi.G2API_AttachG2Model(&ent->ghoul2[hilt], &ent->ghoul2[ent->playerModel], bolt, ent->playerModel);
+	if (saber->skin)
+	{
+		const int skin = gi.RE_RegisterSkin(saber->skin);
+		if (skin > 0)
+		{
+			gi.G2API_SetSkin(&ent->ghoul2[hilt], G_SkinIndex(saber->skin), skin);
+		}
+	}
+	return hilt;
+}
+
+// The sabers of his rear hands while all four hang on his belt with the arms still out: at the back of the hips (the other
+// two hang on their sides: wp_saber.c WP_SaberAddHolsteredG2SaberModels, turned the same way)
+static void G_FourArmsBelt(gentity_t* ent, const qboolean want)
+{
+	for (int s = 0; s < 2; s++)
+	{
+		const int bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], s ? "*hip_bl" : "*hip_br");
+		if (bolt < 0)
+		{
+			continue;
+		}
+		const int have = G_FourArmsHiltAt(ent, bolt);
+		if (!want)
+		{
+			if (have > 0)
+			{
+				gi.G2API_RemoveGhoul2Model(ent->ghoul2, have);
+			}
+			continue;
+		}
+		const int hilt = have < 0 ? G_FourArmsAddHilt(ent, s, bolt) : -1;
+		if (hilt > 0)
+		{
+			const vec3_t g2_angles = { 180.0f, 180.0f, 0.0f };
+			const vec3_t off = { s ? MD_FOUR_ARM_BELT_OUT : -MD_FOUR_ARM_BELT_OUT, MD_FOUR_ARM_BELT_BACK, -MD_FOUR_ARM_BELT_DOWN };
+			vec3_t axis[3] = {};
+			mdxaBone_t matrix{};
+
+			AnglesToAxis(g2_angles, axis);
+			for (int i = 0; i < 3; i++)
+			{
+				matrix.matrix[i][0] = axis[0][i];
+				matrix.matrix[i][1] = axis[1][i];
+				matrix.matrix[i][2] = axis[2][i];
+				matrix.matrix[i][3] = off[i];
+			}
+			gi.G2API_SetBoneAnglesMatrix(&ent->ghoul2[hilt], "ModView internal default", matrix, BONE_ANGLES_PREMULT, nullptr, 0, 0);
+		}
+	}
 }
 
 static void G_FourArmsHilts(gentity_t* ent, const qboolean want)
@@ -304,30 +375,9 @@ static void G_FourArmsHilts(gentity_t* ent, const qboolean want)
 			}
 			continue;
 		}
-		const saberInfo_t* saber = &ent->client->ps.saber[s];
-		if (have >= 0 || !saber->model || !saber->model[0])
+		if (have < 0)
 		{
-			continue;
-		}
-		const int bolt = G_FourArmsHandBolt(ent, s);
-		const int model_index = bolt >= 0 ? G_ModelIndex(saber->model) : 0;
-		if (!model_index)
-		{
-			continue;
-		}
-		const int hilt = gi.G2API_InitGhoul2Model(ent->ghoul2, saber->model, model_index, NULL_HANDLE, NULL_HANDLE, 0, 0);
-		if (hilt == -1)
-		{
-			continue;
-		}
-		gi.G2API_AttachG2Model(&ent->ghoul2[hilt], &ent->ghoul2[ent->playerModel], bolt, ent->playerModel);
-		if (saber->skin)
-		{
-			const int skin = gi.RE_RegisterSkin(saber->skin);
-			if (skin > 0)
-			{
-				gi.G2API_SetSkin(&ent->ghoul2[hilt], G_SkinIndex(saber->skin), skin);
-			}
+			G_FourArmsAddHilt(ent, s, G_FourArmsHandBolt(ent, s));
 		}
 	}
 }
@@ -581,6 +631,9 @@ void G_FourArmsThink(gentity_t* ent)
 	// (closing: the hilts stay in the rear hands until these lie in the front ones, their blades are gone by then)
 	G_FourArmsHilts(ent, client->ps.weapon == WP_SABER && (out || client->SHR_saber[0].saberFlags & SFL_FOUR_ARMS
 		|| client->ps.torsoAnim == BOTH_GRIEV4_CLOSE) ? qtrue : qfalse);
+#ifdef SP_GAME
+	G_FourArmsBelt(ent, out && client->ps.weapon != WP_SABER && client->ps.weapons[WP_SABER] ? qtrue : qfalse); // (MP: cg_players.c CG_SaberHolstersSP)
+#endif
 }
 
 // The saber style key (SP Svcmd_SaberAttackCycle_f, MP Cmd_SaberAttackCycle_f). qtrue: it was for him
@@ -589,6 +642,15 @@ qboolean G_FourArmsStyleKey(gentity_t* ent)
 	if (!G_FourArmsModel(ent) || ent->client->ps.weapon != WP_SABER)
 	{
 		return qfalse;
+	}
+	// on a vehicle: nothing (2026-12-26). It put out the second saber there, and he came off it with one blade
+#ifdef SP_GAME
+	if (G_IsRidingVehicle(ent))
+#else
+	if (ent->client->ps.m_iVehicleNum)
+#endif
+	{
+		return qtrue;
 	}
 	if (!G_FourArmsArmed(ent))
 	{
@@ -672,6 +734,99 @@ static qboolean G_FourArmsWrongSaber(const saberInfo_t* saber)
 {
 	return !saber->model || !saber->model[0] || saber->saberFlags & SFL_TWO_HANDED
 		|| saber->numBlades > 1 && !(saber->saberFlags & SFL_FOUR_ARMS) ? qtrue : qfalse;
+}
+
+/*
+-------------------------
+The held spin attack with four sabers (md_fourarmspin.h, bg_pmove.c PM_FourArmSpin)
+-------------------------
+*/
+// G_RunFrame, the stamina of a player: qtrue, his spin takes it - or he still holds both buttons after it was used up: it does
+// not come back before he lets go, so it never starts again by itself
+qboolean G_FourArmSpinStamina(gentity_t* ent)
+{
+	const playerState_t* ps = &ent->client->ps;
+#ifdef SP_GAME
+	const int buttons = ent->client->usercmd.buttons;
+	const qboolean four = ent->client->animationstyle == CS_GRIEVOUS4 ? qtrue : qfalse;
+#else
+	const int buttons = ent->client->pers.cmd.buttons;
+	const qboolean four = ps->animStyle == ANIMSTYLE_GRIEVOUS4 ? qtrue : qfalse;
+#endif
+
+	if (ps->torsoAnim == BOTH_GRIEV4_SPIN_START || ps->torsoAnim == BOTH_GRIEV4_SPIN)
+	{
+		if (ent->client->sprintDebReduce <= level.time)
+		{
+			ent->client->ps.sprintFuel = ps->sprintFuel > 0 ? ps->sprintFuel - 1 : 0;
+			ent->client->sprintDebReduce = level.time + MD_SPIN_FUEL_RATE;
+		}
+		return qtrue;
+	}
+	return four && ps->weapon == WP_SABER && buttons & BUTTON_ATTACK && buttons & BUTTON_ALT_ATTACK ? qtrue : qfalse;
+}
+
+// what comes along dir does not get through the sabers that whirl in front of him
+qboolean G_FourArmSpinGuards(const gentity_t* ent, const vec3_t dir)
+{
+	vec3_t yaw = { 0 }, forward = { 0 }, flat = { 0 };
+
+	if (!ent || !ent->client || ent->client->ps.torsoAnim != BOTH_GRIEV4_SPIN || ent->health <= 0)
+	{
+		return qfalse;
+	}
+	yaw[YAW] = ent->client->ps.viewangles[YAW];
+	AngleVectors(yaw, forward, NULL, NULL);
+	VectorSet(flat, dir[0], dir[1], 0.0f);
+	return VectorNormalize(flat) > 0.0f && DotProduct(flat, forward) < -MD_SPIN_GUARD_DOT ? qtrue : qfalse;
+}
+
+// G_MissileImpact: a bolt from in front of him goes back, not what blows up
+qboolean G_FourArmSpinTurnsBolt(const gentity_t* ent, const gentity_t* missile)
+{
+	return !missile->splashDamage && !missile->splashRadius && !(missile->dflags & DAMAGE_HEAVY_WEAP_CLASS)
+		&& missile->s.weapon != WP_SABER && missile->s.weapon != WP_NOGHRI_STICK
+		&& (!missile->classname || Q_stricmp(missile->classname, "stun"))
+		&& G_FourArmSpinGuards(ent, missile->s.pos.trDelta) ? qtrue : qfalse;
+}
+
+// G_Damage: a blade from in front of him meets his
+qboolean G_FourArmSpinBlocksSaber(gentity_t* ent, const gentity_t* attacker, const vec3_t point, const int mod)
+{
+	static int nextClash[MAX_GENTITIES];
+	vec3_t dir = { 0 };
+
+	if (mod != MOD_SABER || !ent || !ent->client || !attacker || !attacker->client || attacker == ent)
+	{
+		return qfalse;
+	}
+	VectorSubtract(ent->SHR_currentOrigin, attacker->SHR_currentOrigin, dir);
+	if (!G_FourArmSpinGuards(ent, dir))
+	{
+		return qfalse;
+	}
+	if (point && (nextClash[ent->s.number] <= level.time || nextClash[ent->s.number] > level.time + 200))
+	{
+		nextClash[ent->s.number] = level.time + 200;
+#ifdef SP_GAME
+		VectorScale(dir, -1.0f, dir);
+		VectorNormalize(dir);
+		G_PlayEffect(g_SerenityJediEngineMode->integer == 2 ? "saber/saber_block_AMD"
+			: g_SerenityJediEngineMode->integer ? "saber/saber_block_MD" : "saber/saber_block", point, dir);
+		G_Sound(ent, G_SoundIndex(va("sound/weapons/saber/saberblock%d.mp3", Q_irand(1, 90))));
+#else
+		vec3_t at;
+		VectorCopy(point, at);
+		gentity_t* te = G_TempEntity(at, EV_SABER_BLOCK);
+		VectorCopy(at, te->s.origin);
+		VectorScale(dir, -1.0f, te->s.angles);
+		VectorNormalize(te->s.angles);
+		te->s.eventParm = 1;
+		te->s.weapon = 0; // saberNum
+		te->s.legsAnim = 0; // bladeNum
+#endif
+	}
+	return qtrue;
 }
 
 #ifdef SP_GAME

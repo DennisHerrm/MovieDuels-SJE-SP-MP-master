@@ -121,6 +121,22 @@ static inline int MD_IsFourArmSet(const char* path)
 		&& (!path[len] || path[len] == '/' || path[len] == '\\' || path[len] == '@') ? 1 : 0;
 }
 
+// His model on the Master set's skeleton: a scene's figure for the player. The scenes of Jedi Academy and Jedi Outcast play
+// the maps' own cutscene clips (_humanoid_<map>), his skeleton has none of them. skin: the one his own model wears - the
+// default has the cape there, the older model has it as a skin.
+#define MD_FOUR_ARM_SCENE_MODEL "grievous"
+static inline const char* MD_FourArmSceneSkin(const char* skin)
+{
+	return !skin || !skin[0] || !Q_stricmp(skin, "default") ? "cape" : "default";
+}
+
+// How far his sabers hang below the hip tags (5 for the others: his hips are flat plates, the long hilts stood up over them)
+// and, with all four on his belt, how far the rear hands' ones from the tags at the back of the hips (*hip_br / *hip_bl):
+// out to the side, back
+#define MD_FOUR_ARM_BELT_DOWN 10.0f
+#define MD_FOUR_ARM_BELT_OUT 1.5f
+#define MD_FOUR_ARM_BELT_BACK 2.0f
+
 // The surface of his second pair of arms behind this one of the first, NULL: none (a cut limb takes both, two arms)
 static inline const char* MD_RearLimb(const char* limb)
 {

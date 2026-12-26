@@ -103,6 +103,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <qcommon/q_shared.h>
 #include "game/g_grievous.h"
 #ifdef SP_GAME
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_SCENE_MODEL
+#endif
+#ifdef SP_GAME
 #include <qcommon/q_platform.h>
 #include <qcommon/q_math.h>
 #include <cmath>
@@ -6950,10 +6953,18 @@ qboolean G_InitPlayerLookFromPlayer(gentity_t* ent)
 		}
 	}
 
+	// General Grievous in a scene (2026-12-26): his model on the skeleton the scenes are made for
+	const qboolean scene_grievous = ent->client->NPC_class != CLASS_PROJECTION && G_FourArmsModel(pl) ? qtrue : qfalse;
+	if (scene_grievous)
+	{
+		Q_strncpyz(model_name, MD_FOUR_ARM_SCENE_MODEL, sizeof model_name);
+		custom_skin = MD_FourArmSceneSkin(custom_skin);
+	}
+
 	// the surfaces the player's NPC file turns off / on (not for the new-game character or a "model|skin" change)
 	char surf_off[1024] = {};
 	char surf_on[1024] = {};
-	if (pl->NPC_type && Q_stricmp(pl->NPC_type, "player") && !strchr(pl->NPC_type, '|'))
+	if (!scene_grievous && pl->NPC_type && Q_stricmp(pl->NPC_type, "player") && !strchr(pl->NPC_type, '|'))
 	{
 		NPC_GetSurfaceParms(pl->NPC_type, surf_off, sizeof surf_off, surf_on, sizeof surf_on);
 	}
@@ -6972,6 +6983,10 @@ qboolean G_InitPlayerLookFromPlayer(gentity_t* ent)
 	// the new model's own style (its NPC file); the player's menu choice still wins (G_PlayerAnimationStyleFor, DH 2026-11-02)
 	ent->client->parsedAnimationStyle = pl->client->parsedAnimationStyle == CS_GRIEVOUS4 ? CS_GRIEVOUS4 : pl->client->animationstyle;
 	ent->client->animationstyle = ent->s.number == 0 ? G_PlayerAnimationStyleFor(ent) : pl->client->animationstyle;
+	if (scene_grievous)
+	{
+		ent->client->parsedAnimationStyle = ent->client->animationstyle = CS_GRIEVOUS; // (two arms: the older model has no more)
+	}
 
 	if (ent->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(ent->client->clientInfo.customBasicSoundDir, TAG_G_ALLOC))
 	{
