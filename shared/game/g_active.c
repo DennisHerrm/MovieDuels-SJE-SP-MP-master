@@ -19078,8 +19078,14 @@ qboolean G_InScriptedEvent(const gentity_t* ent)
 		return qtrue;
 	}
 	if (Q3_TaskIDPending(ent, TID_MOVE_NAV) || Q3_TaskIDPending(ent, TID_ANIM_BOTH)
-		|| Q3_TaskIDPending(ent, TID_ANIM_UPPER) || Q3_TaskIDPending(ent, TID_ANIM_LOWER)
-		|| Q3_TaskIDPending(ent, TID_ANGLE_FACE))
+		|| Q3_TaskIDPending(ent, TID_ANIM_UPPER) || Q3_TaskIDPending(ent, TID_ANIM_LOWER))
+	{
+		return qtrue;
+	}
+	// A scripted turn counts for NPCs only (2026-12-26): just NPC_UpdateAngles ends this task, so a SET_DYAW /
+	// SET_DPITCH / SET_VIEWTARGET on the player left it pending for the rest of the level, and with it the saber system
+	// off for him: md_gd_jedi, no manual block from the change to Anakin on.
+	if (ent->NPC && Q3_TaskIDPending(ent, TID_ANGLE_FACE))
 	{
 		return qtrue;
 	}
