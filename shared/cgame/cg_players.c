@@ -27714,6 +27714,15 @@ static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int rend
 			saber_trail->inAction = cg.time;
 			return;
 		}
+		if (cg.time > saber_trail->lastTime + 300)
+		{// (2026-12-26) not drawn for a while (it was off): start afresh. The blade below gets the length of the last one
+			// drawn, so one lit again was as long as when it had gone out for one frame, before it grew
+			VectorCopy(org, saber_trail->base);
+			VectorMA(end, -1.5f, axis[0], saber_trail->tip);
+			VectorCopy(saber_trail->base, saber_trail->dualbase);
+			VectorCopy(saber_trail->tip, saber_trail->dualtip);
+			saber_trail->lastTime = cg.time;
+		}
 		if (cg.time > saber_trail->lastTime)
 		{
 			vec3_t dir0 = {}, dir1 = {}, dir2 = {};
@@ -28954,6 +28963,15 @@ CheckTrail:
 			saber_trail->lastTime = cg.time;
 			saber_trail->inAction = cg.time;
 			return;
+		}
+		if (cg.time > saber_trail->lastTime + 300)
+		{// (2026-12-26) not drawn for a while (it was off): start afresh. The blade below gets the length of the last one
+			// drawn, so one lit again was as long as when it had gone out for one frame, before it grew
+			VectorCopy(org, saber_trail->base);
+			VectorMA(end, -1.5f, axis[0], saber_trail->tip);
+			VectorCopy(saber_trail->base, saber_trail->dualbase);
+			VectorCopy(saber_trail->tip, saber_trail->dualtip);
+			saber_trail->lastTime = cg.time;
 		}
 		if (cg.time > saber_trail->lastTime)
 		{
