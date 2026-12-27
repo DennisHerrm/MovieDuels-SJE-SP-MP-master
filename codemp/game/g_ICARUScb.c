@@ -4111,8 +4111,9 @@ void G_ScriptHeldAnimThink(gentity_t* ent)
 // BOTH_DEADn). BG_SetAnim refuses every anim at PM_DEAD, so the corpse played its death anim in the scene instead (t1_fatal,
 // kejim_base, artus_mine). As player_die sets the death anim, the script's anim is set as PM_NORMAL.
 // (2026-12-22) The anim the script names is played, as in SP (Q3_SetAnimUpper / Lower), not the character's style version
-// BG_SetAnim takes for the game's own anims: md_ft_jedi's opening has Luke wait in BOTH_SABERFAST_STANCE_JKA and he stood in
-// BOTH_SABERFAST_STANCE_JKA_LUKE. The script did not wait for such an anim either (another anim than the one asked for).
+// BG_SetAnim takes for the game's own anims: the script waits for the anim it asked for and never saw the other one end.
+// (2026-12-27) A script that wants the character's own version of a hand-made anim names it (BOTH_SABERFAST_STANCE_JKA_LUKE):
+// the mission scripts of Update 9 do, as every character had an animation set of its own when they were written.
 static void G_ScriptSetAnim(gentity_t* ent, const int setAnimParts, const int animID)
 {
 	const int pmType = ent->client->ps.pm_type;

@@ -2336,7 +2336,11 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 			parts = SETANIM_BOTH;
 		}
 		//coming out of a spin, force full body setting
-		else if (PM_SpinningSaberAnim(pm->ps->legsAnim))
+		// (2026-12-27) not out of a character's own clip which a script plays on an NPC whose saber was ready all along: SP does not
+		// take that for a spin. Ended here in the next frame, he stood where he should strike (md_ga/starwars_sith)
+		else if (PM_SpinningSaberAnim(pm->ps->legsAnim)
+			&& !(new_move == LS_READY && pm->ps->saberMove == LS_READY && pm->ps->clientNum >= MAX_CLIENTS
+				&& BG_UnstyleAnim(pm->ps->legsAnim) != pm->ps->legsAnim))
 		{
 			//spins must be played on entire body
 			parts = SETANIM_BOTH;

@@ -6856,9 +6856,9 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 		//NOTE: presumes your legs & torso are on the same frame, though they *should* be because PM_SetAnimFinal tries to keep them in synch
 		&& !G_ClassHasBadBones(cent->gent->client->NPC_class) ? qtrue : qfalse;
 		//these guys' bones are so fucked up we shouldn't even bother with this motion bone comp...
-	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
-	const float motion_share = MD_GrievousStyle(&cent->gent->client->ps)
-		? MD_GrievousMotionShare(cent->currentState.number, cent->currentState.torsoAnim,
+	// (2026-12-27) it comes and goes with the blend of Grievous' arms and of the player's taunts (md_fourarmspin.h)
+	const float motion_share = cent->currentState.number < MAX_CLIENTS || MD_GrievousStyle(&cent->gent->client->ps)
+		? MD_MotionShare(cent->currentState.number, cent->currentState.torsoAnim,
 			PM_WalkingAnim(cent->currentState.legsAnim) || PM_RunningAnim(cent->currentState.legsAnim) ? qtrue : qfalse,
 			motion_comp, cg.time)
 		: motion_comp ? 1.0f : 0.0f;
@@ -9572,9 +9572,9 @@ static qboolean CG_TurnHipsToLegs(void* ghl, const int time, const int blend_ms,
 	return qtrue;
 }
 
-// (2026-12-27) General Grievous' taunts and his held spin are clips of the whole body that begin in the stance. If he had looked
-// round, his legs stood up to 60 degrees off the view and came round within a frame or two as the clip began: the whole
-// figure was seen to jump. They come round in TURN_EASE_MS. qtrue: '*yaw' is where they are now
+// (2026-12-27) A player's taunts (game/md_taunt.h) and General Grievous' held spin are clips of the whole body that begin in the
+// stance. If he had looked round, his legs stood up to 60 degrees off the view and came round within a frame or two as the
+// clip began: the whole figure was seen to jump. They come round in TURN_EASE_MS. qtrue: '*yaw' is where they are now
 #define TURN_EASE_MS 200
 static qboolean CG_TurnEaseOut(turnState_t* st, const qboolean whole_body, const int time, const float view, float* yaw)
 {
@@ -9733,8 +9733,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
 			}
 		}
-		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && MD_GrievousStyle(&ps)
-			&& (MD_GrievousTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
+		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && (num < MAX_CLIENTS || MD_GrievousStyle(&ps))
+			&& (MD_BodyTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f ? qtrue : qfalse, cg.time, cent->lerpAngles[YAW], yaw);
 		st.dir = 0;
 		st.ending = qfalse;
@@ -9794,8 +9794,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 			}
 		}
 		const qboolean eased = CG_TurnEaseOut(st, !in_camera && !(cent->eFlags & EF_DEAD)
-			&& (cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
-			&& (MD_GrievousTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
+			&& (num < MAX_CLIENTS || cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
+			&& (MD_BodyTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(cent->pos.trDelta[0]) < 1.0f && fabsf(cent->pos.trDelta[1]) < 1.0f ? qtrue : qfalse, time, view, yaw);
 		st->dir = 0;
 		st->ending = qfalse;
@@ -39890,7 +39890,7 @@ void CG_Player(centity_t* cent)
 					}
 					if ((cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
 						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
 					{
 						//jackin' 'em up, Palpatine-style

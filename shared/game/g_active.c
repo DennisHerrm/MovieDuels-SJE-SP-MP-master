@@ -7887,7 +7887,7 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 	{
 		//a style's BF2 combo special: the body goes the way the original went, not JKA's pushes below
 	}
-	else if (ent->client->ps.legsAnim == BOTH_A3_SPECIAL)
+	else if (ent->client->ps.legsAnim == BOTH_A3_SPECIAL || ent->client->ps.legsAnim == BOTH_A3_SPECIAL_JKA)
 	{
 		//push forward
 		float anim_length = PM_AnimLength(ent->client->clientInfo.animFileIndex,
@@ -7920,7 +7920,7 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			}
 		}
 	}
-	else if ((ent->client->ps.legsAnim == BOTH_A1_SPECIAL || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_YODA)
+	else if ((ent->client->ps.legsAnim == BOTH_A1_SPECIAL || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_JKA || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_YODA)
 		&& (ucmd->forwardmove || ucmd->rightmove || VectorCompare(ent->client->ps.moveDir, vec3_origin) &&
 			ent->client->ps.speed > 0))
 	{//moving during full-body fast special
@@ -8009,10 +8009,9 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 		ucmd->forwardmove = 0;
 	}
 	/////////////////////////////////////////////////////
-	else if (MD_GrievousTauntAnim(ent->client->ps.torsoAnim) && MD_GrievousStyle(&ent->client->ps))
+	else if (MD_BodyTauntAnim(ent->client->ps.torsoAnim) && (ent->s.number < MAX_CLIENTS || MD_GrievousStyle(&ent->client->ps)))
 	{
-		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_GrievousTauntLegs); what ends the others'
-		// ends his too
+		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_TauntLegs); what he does next ends them
 		if (ent->client->ps.torsoAnim != BOTH_GRIEV4_INTRO && (ucmd->upmove || ucmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
 			| BUTTON_USE_FORCE | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_LIGHTNING_STRIKE | BUTTON_PROJECTION
 			| BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK | BUTTON_USE | BUTTON_DASH | BUTTON_FORCEGRASP | BUTTON_REPULSE)))

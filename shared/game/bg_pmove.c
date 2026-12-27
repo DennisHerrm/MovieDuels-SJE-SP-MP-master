@@ -2941,6 +2941,7 @@ qboolean PM_InLedgeMove(const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 	case BOTH_LEDGE_LEFT:
@@ -2977,6 +2978,7 @@ qboolean In_LedgeIdle(const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 	case BOTH_LEDGE_LEFT:
@@ -4780,6 +4782,7 @@ static qboolean pm_check_jump(void)
 								switch (anim)
 								{
 								case BOTH_FORCEJUMP1:
+								case BOTH_FORCEJUMP1_JKA:
 								case BOTH_FORCEJUMP1_VADER:
 								case BOTH_FORCEJUMP1_PAL:
 									if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
@@ -4798,6 +4801,7 @@ static qboolean pm_check_jump(void)
 								switch (BG_UnstyleAnim(anim))
 								{
 								case BOTH_FORCEJUMP1:
+								case BOTH_FORCEJUMP1_JKA:
 								case BOTH_FORCEJUMP2:
 #endif
 											new_anim = BOTH_FORCELAND1; //BOTH_FORCEINAIR1;
@@ -8007,7 +8011,7 @@ static void PM_CheckLeapCancel(void)
 	pm->cmd.rightmove = 0;
 	pm->cmd.buttons &= ~BUTTON_DASH;
 #ifdef SP_GAME
-	if (pm->ps->legsAnim == BOTH_INAIR1 || pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1)
+	if (pm->ps->legsAnim == BOTH_INAIR1 || pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1_JKA)
 	{// keep the falling pose
 #else
 	if (BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_INAIR1 || BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_JUMP1 || BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_FORCEJUMP1)
@@ -9218,6 +9222,7 @@ static void PM_BocMove()
 						switch (anim)
 						{
 						case BOTH_FORCEJUMP1:
+						case BOTH_FORCEJUMP1_JKA:
 						case BOTH_FORCEJUMP1_VADER:
 						case BOTH_FORCEJUMP1_PAL:
 							if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
@@ -9680,6 +9685,7 @@ static int PM_GetLandingAnim()
 		}
 		break;
 	case BOTH_FORCEJUMP1:
+	case BOTH_FORCEJUMP1_JKA:
 	case BOTH_FORCEJUMP1_VADER:
 	case BOTH_FORCEJUMP1_PAL:
 	case BOTH_FORCEINAIR1:
@@ -9852,6 +9858,8 @@ static int PM_GetLandingAnim()
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 		///////////////////////////////////////
@@ -15262,6 +15270,7 @@ qboolean PM_ForceAnim(const int anim)
 #endif
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD:
 #ifdef SP_GAME
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA:
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN:
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL:
 #else
@@ -17503,6 +17512,7 @@ qboolean PM_ForceJumpingAnim(const int anim)
 	{
 #endif
 	case BOTH_FORCEJUMP1: //# Jump - wind-up and leave ground
+	case BOTH_FORCEJUMP1_JKA:
 #ifdef SP_GAME
 	case BOTH_FORCEJUMP1_VADER:
 	case BOTH_FORCEJUMP1_PAL:
@@ -24356,21 +24366,39 @@ static qboolean PM_FourArmSpinLegs(void)
 	return qtrue;
 }
 
-// PM_Footsteps: qtrue, they are set. The legs in his taunts (md_fourarmspin.h MD_GrievousTauntAnim). A taunt he began while he
-// stood held the legs to its end: he slid along in the slow steps of the taunt.
-static qboolean PM_GrievousTauntLegs(void)
+// Whose taunts go by the rule in md_taunt.h: the players' and the bots', and General Grievous' as an NPC
+static qboolean PM_TauntsWithLegs(void)
+{
+	return pm->ps->clientNum < MAX_CLIENTS || MD_GrievousStyle(pm->ps) ? qtrue : qfalse;
+}
+
+// PM_Footsteps: qtrue, they are set. The legs in a taunt (md_taunt.h)
+static qboolean PM_TauntLegs(void)
 {
 	const int torso = pm->ps->torsoAnim;
 
-	if (!MD_GrievousTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0 || !MD_GrievousStyle(pm->ps) || PM_InKnockDown(pm->ps)
-		|| pm->ps->pm_type != PM_NORMAL)
+	if (!PM_TauntsWithLegs() || PM_InKnockDown(pm->ps) || pm->ps->pm_type != PM_NORMAL)
 	{
 		return qfalse;
 	}
 #ifdef SP_GAME
 	if (in_camera)
 	{
+		return qfalse; // (a scene sets the legs itself)
+	}
+#endif
+	if (!MD_BodyTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0)
+	{
+		if (pm->ps->clientNum < MAX_CLIENTS && pm->ps->legsAnim != torso && MD_BodyTauntAnim(pm->ps->legsAnim))
+		{
+			pm->ps->SHR_legsAnimTimer = 0; // the torso does something else by now: the legs do not go on with the taunt
+		}
 		return qfalse;
+	}
+#ifndef SP_GAME
+	if (pm->ps->forceHandExtend != HANDEXTEND_NONE)
+	{
+		return qfalse; // (a duel challenge: the torso only)
 	}
 #endif
 	const float slide = pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1];
@@ -24389,6 +24417,9 @@ static qboolean PM_GrievousTauntLegs(void)
 	}
 	if (pm->ps->legsAnim != torso)
 	{
+#ifndef SP_GAME
+		BG_KeepStyleAnim(torso); // the torso's clip as it is
+#endif
 		SHR_PM_SetAnim(SETANIM_LEGS, torso, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 	}
 	pm->ps->SHR_legsAnimTimer = pm->ps->SHR_torsoAnimTimer;
@@ -24622,7 +24653,8 @@ static int PM_SaberGaitRunBackAnim(const animFlags_t* flags)
 // (2026-12-26) The side step with a staff or two one-bladed sabers: his set's own one, else the general one - unless his
 // set has saber side steps of its own (Starkiller's are with a saber in each hand) or a run of its own for what he
 // holds, which the general side step would not match (Grievous, Maul: the run with the legs turned, as before). -1: none
-static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, const qboolean left)
+// (2026-12-27) Walking with block held: the general one for them as well, all walk with the general walk then.
+static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, const qboolean left, const qboolean block)
 {
 	const int gait = PM_SaberGait();
 	int step;
@@ -24672,6 +24704,10 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 	{
 		return -1;
 	}
+	if (walk && block)
+	{
+		return step;
+	}
 	// (Maul's and Starkiller's own runs have ids of their own)
 	return run == BOTH_RUN_STAFF_MAUL || run == BOTH_RUN_DUAL_GALEN || PM_GaitIsOwn(run) ? -1 : step;
 }
@@ -24681,8 +24717,9 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 // each character its set's version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward
 // run takes BOTH_RUN2), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with the legs
 // turned towards the move. With a staff or two sabers: PM_SaberGaitSideStep. -1: none here, the run / walk as before -
-// sprinting, walking on block, a set without a side step for two sabers or a staff, grenades, the classes the run code
-// handles itself, battle droids, riders, a cutscene, a scripted NPC.
+// sprinting, a set without a side step for two sabers or a staff, grenades, the classes the run code handles itself,
+// battle droids, riders, a cutscene, a scripted NPC. (2026-12-27) Walking with block held side steps as well, under the
+// upper body of the block; before, it was the walk with the legs turned.
 static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 {
 #ifdef SP_GAME
@@ -24790,13 +24827,13 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	if (weapon == WP_SABER)
 	{
 #ifdef SP_GAME
-		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left, is_holding_block_button);
 		if (gait_step == -1 && pm->ps->SaberActive()
 			&& (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
 		{
 #else
 		const animFlags_t flags = PM_Animationstyletable();
-		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left, is_holding_block_button);
 		const qboolean lit = PM_MoveSaberActive();
 		if (gait_step == -1 && lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
 		{
@@ -24831,10 +24868,6 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			return -1; // sprint
 		}
 #ifdef SP_GAME
-		if (walk && is_holding_block_button && pm->ps->SaberActive())
-		{
-			return -1; // walking on block
-		}
 		if (gait_step != -1)
 		{
 			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
@@ -24842,10 +24875,6 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
 		anim = pm->ps->SaberActive() && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
 #else
-		if (walk && is_holding_block_button && lit)
-		{
-			return -1; // walking on block
-		}
 		if (gait_step != -1)
 		{
 			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
@@ -25157,7 +25186,7 @@ static void PM_Footsteps(void)
 		return;
 	}
 
-	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs())
 	{
 		return;
 	}
@@ -27629,7 +27658,7 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
-	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs())
 	{
 		return;
 	}
@@ -52911,9 +52940,9 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 		doCorr = qtrue;
 	}
 
-	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
-	const float share = cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
-		? MD_GrievousMotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
+	// (2026-12-27) it comes and goes with the blend of Grievous' arms and of the players' taunts (md_fourarmspin.h)
+	const float share = cent->number < MAX_CLIENTS || cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
+		? MD_MotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
 			? qtrue : qfalse, doCorr, time) : doCorr ? 1.0f : 0.0f;
 	if (share > 0.0f)
 	{
@@ -54563,7 +54592,7 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 			pm->cmd.forwardmove = 0;
 		}
 	}
-	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL)
+	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL || pm->ps->legsAnim == BOTH_A3_SPECIAL_JKA)
 	{
 		//strong kata
 		pm->cmd.rightmove = 0;
@@ -55160,9 +55189,9 @@ static void PmoveSingle(pmove_t* pmove)
 	{
 		PM_MoveForKata(&pm->cmd);
 	}
-	else if (MD_GrievousTauntAnim(pm->ps->torsoAnim) && MD_GrievousStyle(pm->ps))
+	else if (MD_BodyTauntAnim(pm->ps->torsoAnim) && PM_TauntsWithLegs())
 	{
-		// (2026-12-27) he moves in his taunts, only the legs change (PM_GrievousTauntLegs); what ends the others' ends his too
+		// (2026-12-27) he moves in his taunts, only the legs change (PM_TauntLegs); what he does next ends them
 		if (pm->ps->torsoAnim != BOTH_GRIEV4_INTRO && (pm->cmd.upmove || pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
 			| BUTTON_FORCEPOWER | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK
 			| BUTTON_USE | BUTTON_DASH)))
@@ -57482,6 +57511,8 @@ qboolean PM_SaberInFullDamageMove(const playerState_t* ps, const int animSetInde
 		case BOTH_A1_SPECIAL:
 		case BOTH_A2_SPECIAL:
 		case BOTH_A3_SPECIAL:
+		case BOTH_A1_SPECIAL_JKA:
+		case BOTH_A3_SPECIAL_JKA:
 			if (torso_anim_point >= 0.20f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 
@@ -57872,6 +57903,7 @@ static void PM_SetVelocityforLedgeMove(playerState_t* ps, const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 #else
@@ -59839,7 +59871,7 @@ void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 			}
 		}
 #ifdef SP_GAME
-		else if ((ps->legsAnim == BOTH_LEDGE_HOLD || ps->legsAnim == BOTH_LEDGE_HOLD_GALEN
+		else if ((ps->legsAnim == BOTH_LEDGE_HOLD || ps->legsAnim == BOTH_LEDGE_HOLD_JKA || ps->legsAnim == BOTH_LEDGE_HOLD_GALEN
 			|| ps->legsAnim == BOTH_LEDGE_HOLD_IDLE_GALEN))
 		{
 #else
