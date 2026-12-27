@@ -3233,7 +3233,7 @@ void ForceTelepathy(gentity_t* self)
 		{
 			G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 		}
-		self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+		self->client->ps.forceHandExtend = HANDEXTEND_MINDTRICK;
 		self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 		return;
 	}
@@ -3282,7 +3282,7 @@ void ForceTelepathy(gentity_t* self)
 				G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 			}
 
-			self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+			self->client->ps.forceHandExtend = HANDEXTEND_MINDTRICK;
 			self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 
 			return;
@@ -3419,7 +3419,8 @@ void ForceTelepathy(gentity_t* self)
 		G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 	}
 
-	self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+	// (2026-12-27) SP's gesture for it (WP_MindTrickAnim), a figure's own one for its stance. It was the push's here
+	self->client->ps.forceHandExtend = gotatleastone ? HANDEXTEND_MINDTRICK : HANDEXTEND_MINDTRICK2;
 	self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 }
 
@@ -7302,7 +7303,7 @@ static void SJE_GraspAnim(gentity_t* self, const int want)
 	const playerState_t* ps = &self->client->ps;
 	const animation_t* animations = G_EntAnims(self);
 	const int anim = BG_ForceClip(ps, animations, want);
-	const qboolean legs = BG_HasForceClips(ps, animations, want) && ps->torsoAnim != anim
+	const qboolean legs = BG_HasForceClip(ps, animations, want) && ps->torsoAnim != anim
 		&& ps->groundEntityNum != ENTITYNUM_NONE && !(ps->pm_flags & PMF_DUCKED)
 		&& VectorLengthSquared(ps->velocity) < 100.0f ? qtrue : qfalse;
 

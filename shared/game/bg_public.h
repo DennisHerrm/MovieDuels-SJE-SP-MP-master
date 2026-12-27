@@ -584,6 +584,8 @@ typedef enum {
 	HANDEXTEND_RESIST_HOLD,
 	HANDEXTEND_SUPEREPUSH,
 	HANDEXTEND_SABERCATCH,
+	HANDEXTEND_MINDTRICK, // (2026-12-27) the mind trick has worked on somebody
+	HANDEXTEND_MINDTRICK2, // ... nobody was there
 } forceHandAnims_t;
 
 typedef enum

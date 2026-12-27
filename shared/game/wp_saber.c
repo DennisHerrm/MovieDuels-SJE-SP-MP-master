@@ -37601,12 +37601,66 @@ static qboolean WP_CheckBreakControl(gentity_t* self)
 
 extern bool Pilot_AnyVehiclesRegistered();
 
+// (2026-12-27, md_force.h) The pose of a power that he holds, or its gesture: a figure's own one for its stance. Such a clip is
+// for the whole body: the legs take it with the torso where he stands still, a step cuts it on them (PM_Footsteps).
+static void WP_ForcePoseAnim(gentity_t* self, const int want, const int more_flags = 0)
+{
+	playerState_t* ps = &self->client->ps;
+	const qboolean own = BG_HasForceClip(self, want);
+	const int anim = BG_ForceClip(self, want);
+	int parts = SETANIM_TORSO;
+
+	if (own && (ps->torsoAnim != anim || more_flags & SETANIM_FLAG_RESTART) && !VectorLengthSquared(ps->velocity)
+		&& ps->groundEntityNum != ENTITYNUM_NONE && !(ps->pm_flags & PMF_DUCKED) && !PM_InKnockDown(ps))
+	{
+		parts = SETANIM_BOTH;
+	}
+	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | more_flags);
+}
+
+// He holds the pose longer than its clip lasts: it goes on, also on the legs where they have it
+static void WP_HoldForcePose(playerState_t* ps)
+{
+	if (ps->legsAnim == ps->torsoAnim && ps->legsAnimTimer < 200)
+	{
+		ps->legsAnimTimer = 200;
+	}
+	if (ps->torsoAnimTimer < 200)
+	{
+		ps->torsoAnimTimer = 200;
+	}
+}
+
+// (2026-12-27) The gesture of the mind trick (BOTH_MINDTRICK1) and of a diversion (BOTH_MINDTRICK2)
+static void WP_MindTrickAnim(gentity_t* self, int anim)
+{
+	if (!BG_HasForceClip(self, anim) && g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
+	{
+		const animFlags_t flags = W_Animationstyletable(self);
+
+		if (anim == BOTH_MINDTRICK1)
+		{
+			anim = flags.isYoda == qtrue ? BOTH_MINDTRICK1_YODA
+				: flags.isObiWanEP3 == qtrue ? BOTH_MINDTRICK1_OBI3
+				: flags.isCalKestis == qtrue ? BOTH_MINDTRICK1_CAL : BOTH_MINDTRICK1;
+		}
+		else
+		{
+			anim = flags.isYoda == qtrue ? BOTH_MINDTRICK2_YODA
+				: flags.isPalpatine == qtrue ? BOTH_MINDTRICK2_PAL
+				: flags.isCountDooku == qtrue ? BOTH_MINDTRICK2_DOOKU
+				: flags.isObiWanEP3 == qtrue ? BOTH_MINDTRICK2_OBI3
+				: flags.isCalKestis == qtrue ? BOTH_MINDTRICK2_CAL : BOTH_MINDTRICK2;
+		}
+	}
+	WP_ForcePoseAnim(self, anim, SETANIM_FLAG_RESTART);
+}
+
 void ForceTelepathy(gentity_t* self)
 {
 	trace_t tr;
 	vec3_t end = {}, forward = {};
 	qboolean target_live = qfalse;
-	animFlags_t flags = W_Animationstyletable(self);
 
 	if (WP_CheckBreakControl(self))
 	{
@@ -37829,29 +37883,7 @@ void ForceTelepathy(gentity_t* self)
 		VectorNormalize(eyeDir);
 		G_PlayEffect("force/force_touch", traceEnt->client->renderInfo.eyePoint, eyeDir);
 
-		if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-		{
-			if (flags.isYoda == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_YODA, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isObiWanEP3 == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_OBI3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isCalKestis == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_CAL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-		}
-		else
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
+		WP_MindTrickAnim(self, BOTH_MINDTRICK1);
 	}
 	else
 	{
@@ -37864,37 +37896,7 @@ void ForceTelepathy(gentity_t* self)
 			AddSightEvent(self, tr.endpos, 512, AEL_SUSPICIOUS, 50);
 			WP_ForcePowerStart(self, FP_TELEPATHY, 0);
 		}
-		if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-		{
-			if (flags.isYoda == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2_YODA, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isPalpatine == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2_PAL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isCountDooku == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2_DOOKU, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isObiWanEP3 == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2_OBI3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else if (flags.isCalKestis == qtrue)
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2_CAL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-			else
-			{
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-			}
-		}
-		else
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
+		WP_MindTrickAnim(self, BOTH_MINDTRICK2);
 	}
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -38885,23 +38887,6 @@ static qboolean WP_GripDropLimb(gentity_t* grip_ent)
 	return qfalse;
 }
 
-// (2026-12-27, md_force.h) The pose of a power that he holds, a figure's own one for its stance. Such a clip is for the whole
-// body: the legs take it with the torso where he stands still, a step cuts it on them (PM_Footsteps).
-static void WP_ForcePoseAnim(gentity_t* self, const int want, const int more_flags = 0)
-{
-	playerState_t* ps = &self->client->ps;
-	const qboolean own = BG_HasForceClips(self, want);
-	const int anim = BG_ForceClip(self, want);
-	int parts = SETANIM_TORSO;
-
-	if (own && ps->torsoAnim != anim && !VectorLengthSquared(ps->velocity) && ps->groundEntityNum != ENTITYNUM_NONE
-		&& !(ps->pm_flags & PMF_DUCKED) && !PM_InKnockDown(ps))
-	{
-		parts = SETANIM_BOTH;
-	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | more_flags);
-}
-
 // (2026-12-27) The arm comes back as the grip ends
 static void WP_ForceGripReleaseAnim(gentity_t* self)
 {
@@ -38909,7 +38894,7 @@ static void WP_ForceGripReleaseAnim(gentity_t* self)
 	{
 		return;
 	}
-	if (BG_HasForceClips(self, BOTH_FORCEGRIP_RELEASE))
+	if (BG_HasForceClip(self, BOTH_FORCEGRIP_RELEASE))
 	{
 		WP_ForcePoseAnim(self, BOTH_FORCEGRIP_RELEASE);
 		return;
@@ -38924,6 +38909,35 @@ static void WP_ForceGripReleaseAnim(gentity_t* self)
 			: flags.isMaul == qtrue ? BOTH_FORCEGRIP_RELEASE_MAUL : BOTH_FORCEGRIP_RELEASE;
 	}
 	NPC_SetAnim(self, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+}
+
+// (2026-12-27) He reaches out, for somebody or for nobody. The standard pose is over in a quarter of a second, a figure's own one
+// (md_force.h) lasts as long as he may hold somebody: where he got nobody his arm comes back by itself.
+static int gripReachTime[MAX_GENTITIES];
+
+static void WP_ForceGripReachAnim(gentity_t* self)
+{
+	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
+	gripReachTime[self->s.number] = BG_HasForceClip(self, BOTH_FORCEGRIP_HOLD) ? level.time + 500 : 0;
+}
+
+static void WP_ForceGripReachEnd(gentity_t* self)
+{
+	int* until = &gripReachTime[self->s.number];
+
+	if (!*until)
+	{
+		return;
+	}
+	if (self->client->ps.forcePowersActive & (1 << FP_GRIP | 1 << FP_GRASP) || *until > level.time + 500) // (or from another map)
+	{
+		*until = 0;
+	}
+	else if (*until <= level.time)
+	{
+		*until = 0;
+		WP_ForceGripReleaseAnim(self);
+	}
 }
 
 void ForceGrip(gentity_t* self)
@@ -38992,7 +39006,7 @@ void ForceGrip(gentity_t* self)
 	}
 
 	//Cause choking anim + health drain in ent in front of me
-	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
+	WP_ForceGripReachAnim(self);
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -39561,9 +39575,19 @@ static qboolean ForceLightningCheck2Handed(const gentity_t* self)
 	return qfalse;
 }
 
+// (2026-12-27) He throws lightning with clips of his own (md_force.h). The pose he holds decides, also when he takes another saber
+// style meanwhile. Only Palpatine has some for both hands.
 static qboolean WP_OwnLightningClips(const gentity_t* self)
 {
-	return BG_HasForceClips(self, BOTH_FORCELIGHTNING_START);
+	const playerState_t* ps = &self->client->ps;
+
+	if (ps->forcePowerLevel[FP_LIGHTNING] >= FORCE_LEVEL_3 && ForceLightningCheck2Handed(self)
+		&& W_Animationstyletable(self).isPalpatine != qtrue)
+	{
+		return qfalse;
+	}
+	return BG_HasForceClip(self, MD_ForceBaseAnim(ps->torsoAnim) == BOTH_FORCELIGHTNING_HOLD ? BOTH_FORCELIGHTNING_HOLD
+		: BOTH_FORCELIGHTNING_START);
 }
 
 static void ForceLightningAnim(gentity_t* self)
@@ -39624,7 +39648,7 @@ static void ForceLightningAnim(gentity_t* self)
 
 	// (2026-12-27) a figure with lightning clips of its own (md_force.h): the arm comes up first, then the pose holds as long as
 	// the lightning goes on. The others stand in the hold at once, as before.
-	if (WP_OwnLightningClips(self) && (BG_HasForceClips(self, start_anim) || start_anim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL))
+	if (WP_OwnLightningClips(self))
 	{
 		playerState_t* ps = &self->client->ps;
 		const int playing = MD_ForceBaseAnim(ps->torsoAnim);
@@ -39646,15 +39670,7 @@ static void ForceLightningAnim(gentity_t* self)
 			WP_ForcePoseAnim(self, start_anim, SETANIM_FLAG_RESTART);
 			return;
 		}
-		// (the clip goes round while he holds it)
-		if (ps->legsAnim == ps->torsoAnim && ps->legsAnimTimer < 200)
-		{
-			ps->legsAnimTimer = 200;
-		}
-		if (ps->torsoAnimTimer < 200)
-		{
-			ps->torsoAnimTimer = 200;
-		}
+		WP_HoldForcePose(ps);
 		return;
 	}
 
@@ -39796,7 +39812,6 @@ void ForceFear(gentity_t* self)
 	trace_t tr;
 	vec3_t end = {}, forward = {};
 	qboolean target_live = qfalse;
-	animFlags_t flags = W_Animationstyletable(self);
 
 	if (WP_CheckBreakControl(self))
 	{
@@ -39982,29 +39997,7 @@ void ForceFear(gentity_t* self)
 		G_PlayEffect("force/fear", traceEnt->client->renderInfo.eyePoint, eye_dir);
 	}
 
-	if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-	{
-		if (flags.isYoda == qtrue)
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_YODA, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
-		else if (flags.isObiWanEP3 == qtrue)
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_OBI3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
-		else if (flags.isCalKestis == qtrue)
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1_CAL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
-		else
-		{
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-		}
-	}
-	else
-	{
-		NPC_SetAnim(self, SETANIM_TORSO, BOTH_MINDTRICK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD);
-	}
+	WP_MindTrickAnim(self, BOTH_MINDTRICK1);
 
 	if (!target_live
 		&& !traceEnt->NPC)
@@ -41328,7 +41321,7 @@ void ForceLightning(gentity_t* self)
 	if (self->client->ps.SHR_forcePowerLevel[FP_LIGHTNING] < FORCE_LEVEL_2)
 	{
 #ifdef SP_GAME
-		if (BG_HasForceClips(self, BOTH_FORCELIGHTNING))
+		if (BG_HasForceClip(self, BOTH_FORCELIGHTNING))
 		{
 			WP_ForcePoseAnim(self, BOTH_FORCELIGHTNING); // (2026-12-27) the figure's own for its stance (md_force.h)
 		}
@@ -49058,7 +49051,7 @@ void ForceGrasp(gentity_t* self)
 		return;
 	}
 	//Cause choking anim + health drain in ent in front of me
-	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
+	WP_ForceGripReachAnim(self);
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -51657,10 +51650,7 @@ static qboolean WP_GripGun(gentity_t* self, gentity_t* gun)
 	if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_1)
 	{
 		WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
-		if (self->client->ps.torsoAnimTimer < 100)
-		{
-			self->client->ps.torsoAnimTimer = 100;
-		}
+		WP_HoldForcePose(&self->client->ps);
 	}
 	if (self->client->ps.forcePowerDebounce[FP_GRIP] < level.time)
 	{
@@ -51939,12 +51929,8 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			}
 
 			WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
-
-			if (self->client->ps.torsoAnimTimer < 100)
-			{
-				//we were already playing this anim, we didn't want to restart it, but we want to hold it for at least 100ms.
-				self->client->ps.torsoAnimTimer = 200;
-			}
+			//we were already playing this anim, we didn't want to restart it, but we want to hold it
+			WP_HoldForcePose(&self->client->ps);
 			VectorCopy(self->client->ps.viewangles, angles);
 			angles[0] -= 10;
 			AngleVectors(angles, dir, nullptr, nullptr);
@@ -52863,11 +52849,8 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			{
 				//holding it
 				WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
-				if (self->client->ps.torsoAnimTimer < 100)
-				{
-					//we were already playing this anim, we didn't want to restart it, but we want to hold it for at least 100ms.
-					self->client->ps.torsoAnimTimer = 100;
-				}
+				//we were already playing this anim, we didn't want to restart it, but we want to hold it
+				WP_HoldForcePose(&self->client->ps);
 			}
 			//get their org
 			VectorCopy(self->client->ps.viewangles, angles);
@@ -53658,6 +53641,7 @@ void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd)
 	{
 		WP_GripBladeAgain(self);
 	}
+	WP_ForceGripReachEnd(self);
 
 	WP_CheckForcedPowers(self, ucmd);
 

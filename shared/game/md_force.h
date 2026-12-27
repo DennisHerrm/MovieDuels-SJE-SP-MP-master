@@ -13,13 +13,13 @@ published by the Free Software Foundation.
 // md_force.h -- a figure's own Force clips for each of its saber stances (2026-12-27)
 #pragma once
 
-// Some figures push, pull, grip and throw lightning in a way of their own, and out of each of their stances: a clip begins and
-// ends on the stance it is for (md_force_clips.h). The code asks for the power's clip as before (BOTH_FORCEPUSH, or a figure's
-// BOTH_FORCEPUSH_VADER) and takes what BG_ForceClip makes of it. Who has no clips of his own gets what he asked for.
+// The figures with stances of their own use the Force out of each of them: a clip begins and ends on the stance it is for
+// (md_force_clips.h). The code asks for the power's clip as before (BOTH_FORCEPUSH, or a figure's BOTH_FORCEPUSH_VADER) and takes
+// what BG_ForceClip makes of it. Who has no clip of his own for the stance he is in gets what he asked for.
 // Whoever wants to know which power's pose an anim is compares MD_ForceBaseAnim with the standard clip.
 static inline qboolean MD_ForceClipAnim(const int anim)
 {
-	return anim >= BOTH_FORCEGRIP_HOLD_0_ANI && anim <= BOTH_FORCEPUSH_OBI ? qtrue : qfalse;
+	return anim >= BOTH_FORCEGRIP_HOLD_0_ANI && anim <= BOTH_MINDTRICK_7_YODA ? qtrue : qfalse;
 }
 
 // bg_panimate.c. The standard clip of the Force power this one is a figure's version of (BOTH_FORCEPUSH_3_ANI,
@@ -50,11 +50,11 @@ static inline qboolean MD_TwoHandedLightningAnim(const int anim)
 	}
 }
 
-// bg_pmove.c. BG_HasForceClips: the figure has clips of its own for this power's pose
+// bg_pmove.c. BG_HasForceClip: the figure has a clip of its own for this power, for the stance it is in (or for the pose it holds)
 #ifdef SP_GAME
-qboolean BG_HasForceClips(const gentity_t* ent, int anim);
+qboolean BG_HasForceClip(const gentity_t* ent, int anim);
 int BG_ForceClip(const gentity_t* ent, int anim);
 #else
-qboolean BG_HasForceClips(const playerState_t* ps, const animation_t* animations, int anim);
+qboolean BG_HasForceClip(const playerState_t* ps, const animation_t* animations, int anim);
 int BG_ForceClip(const playerState_t* ps, const animation_t* animations, int anim);
 #endif

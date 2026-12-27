@@ -24478,6 +24478,30 @@ static int PM_FindStanceClip(const int figure, const qboolean player, int from, 
 	return -1;
 }
 
+#ifdef SP_GAME
+extern qboolean PM_StandingidleAnim(int anim);
+#endif
+
+// The idle he falls into after two seconds of standing still (g_active.c). It holds the torso, but he does nothing.
+static qboolean PM_StanceIdleAnim(const int anim)
+{
+#ifdef SP_GAME
+	return PM_StandingidleAnim(anim);
+#else
+	switch (BG_UnstyleAnim(anim))
+	{
+	case BOTH_STAND9IDLE1:
+	case BOTH_STAND_SABER_ON_IDLE:
+	case BOTH_STAND_SABER_ON_IDLE_DUELS:
+	case BOTH_STAND_SABER_ON_IDLE_STAFF:
+	case BOTH_STANDYODAIDLE_STICK:
+		return qtrue;
+	default:
+		return PM_StandingidleAnim(anim);
+	}
+#endif
+}
+
 // (With realistic blocking everybody stands at ease with the saber lit, in the same stand for every style: no stance to go to.)
 #ifdef SP_GAME
 int BG_StanceClip(const gentity_t* ent, const int from, const int to)
@@ -24510,7 +24534,8 @@ int BG_StanceClip(const playerState_t* ps, const animation_t* animations, const 
 	{
 		return clip; // (the callers know that it is the saber: MP sets ps->weapon only after the draw has begun)
 	}
-	if (ps->weapon != WP_SABER || ps->SHR_torsoAnimTimer > 0 && !PM_SaberDrawPutawayAnim(ps->torsoAnim))
+	if (ps->weapon != WP_SABER || ps->SHR_torsoAnimTimer > 0 && !PM_SaberDrawPutawayAnim(ps->torsoAnim)
+		&& !PM_StanceIdleAnim(ps->torsoAnim))
 	{
 		return -1; // (a new style in the middle of a taunt, a Force power, a hit ...: that one plays on)
 	}
@@ -24524,93 +24549,117 @@ The figures' own Force clips for each of their stances (md_force.h, 2026-12-27)
 */
 #include "game/md_force_clips.h"
 
-static const int* BG_FindForceClips(const int figure, const int anim)
+static int BG_ForceClipBase(const int anim)
 {
-	int base = MD_ForceBaseAnim(anim);
+	const int base = MD_ForceBaseAnim(anim);
 
-	// (the grip with a lit saber in MP; the push out of both hands without one: he has one for that, out of one hand)
-	base = base == BOTH_FORCEGRIP_OLD ? BOTH_FORCEGRIP_HOLD
-		: base == BOTH_DUAL_PUSH || base == BOTH_DUAL_PUSH_GALEN ? BOTH_FORCEPUSH : base;
+	// (the grip with a lit saber in MP; the push out of both hands without one: who has one for that does it out of one hand)
+	return base == BOTH_FORCEGRIP_OLD ? BOTH_FORCEGRIP_HOLD
+		: base == BOTH_DUAL_PUSH || base == BOTH_DUAL_PUSH_GALEN ? BOTH_FORCEPUSH
+		: base == BOTH_MINDTRICK2 ? BOTH_MINDTRICK1 : base;
+}
+
+static const mdForceClip_t* BG_FindForceClips(const int figure, const int anim)
+{
+	const int base = BG_ForceClipBase(anim);
+
 	for (int i = 0; i < (int)(sizeof mdForceClips / sizeof mdForceClips[0]); i++)
 	{
 		if (mdForceClips[i].figure == figure && mdForceClips[i].base == base)
 		{
-			return mdForceClips[i].clip;
+			return &mdForceClips[i];
 		}
 	}
 	return NULL;
 }
 
+// The clip of his own he plays for this power now, 0: none
 #ifdef SP_GAME
-static const int* BG_ForceClips(const gentity_t* ent, const int anim)
+static int BG_OwnForceClip(const gentity_t* ent, const int anim)
 {
 	if (!ent || !ent->client || !g_ActivateAnimationStyle || g_ActivateAnimationStyle->integer != 1)
 	{
-		return nullptr;
+		return 0;
 	}
 	if ((anim == BOTH_DUAL_PUSH || anim == BOTH_DUAL_PUSH_GALEN) && ent->client->ps.groundEntityNum == ENTITYNUM_NONE)
 	{
-		return nullptr; // (out of both hands in the air, as before; MP has another clip for that)
+		return 0; // (out of both hands in the air, as before; MP has another clip for that)
 	}
-	const int* clips = BG_FindForceClips(ent->client->animationstyle, anim);
-	return clips && PM_HasAnimation(ent, clips[0]) ? clips : nullptr;
-}
-
-qboolean BG_HasForceClips(const gentity_t* ent, const int anim)
-{
-	return BG_ForceClips(ent, anim) ? qtrue : qfalse;
-}
-
-int BG_ForceClip(const gentity_t* ent, const int anim)
-{
-	const int* clips = BG_ForceClips(ent, anim);
-	if (!clips)
+	const mdForceClip_t* power = BG_FindForceClips(ent->client->animationstyle, anim);
+	if (!power)
 	{
-		return anim;
+		return 0;
 	}
 	playerState_t* ps = &ent->client->ps;
 	const qboolean lit = ps->weapon == WP_SABER && ps->SaberActive() ? qtrue : qfalse;
 	const qboolean at_ease = ent->s.number == 0 && g_SerenityJediEngineMode->integer == 2 && g_RealisticBlockingMode->integer
 		? qtrue : qfalse;
 #else
-static const int* BG_ForceClips(const playerState_t* ps, const animation_t* animations, const int anim)
+static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animations, const int anim)
 {
-	const int* clips = ps->animStyle > ANIMSTYLE_DEFAULT && animations ? BG_FindForceClips(ps->animStyle, anim) : NULL;
-	return clips && animations[clips[0]].numFrames > 0 ? clips : NULL;
-}
-
-qboolean BG_HasForceClips(const playerState_t* ps, const animation_t* animations, const int anim)
-{
-	return BG_ForceClips(ps, animations, anim) ? qtrue : qfalse;
-}
-
-int BG_ForceClip(const playerState_t* ps, const animation_t* animations, const int anim)
-{
-	const int* clips = BG_ForceClips(ps, animations, anim);
-	if (!clips)
+	const mdForceClip_t* power = ps->animStyle > ANIMSTYLE_DEFAULT && animations ? BG_FindForceClips(ps->animStyle, anim) : NULL;
+	if (!power)
 	{
-		return anim;
+		return 0;
 	}
 	const qboolean lit = ps->weapon == WP_SABER && !BG_SabersOff(ps) ? qtrue : qfalse;
 	const qboolean at_ease = ps->clientNum < MAX_CLIENTS && PM_RealisticBlocking() ? qtrue : qfalse;
 #endif
+	// (a Master set from before these clips has none of them: everything as it was)
+	int first = 0;
+	while (first < MD_FORCE_STYLES - 1 && !power->clip[first])
+	{
+		first++;
+	}
+#ifdef SP_GAME
+	if (!PM_HasAnimation(ent, power->clip[first]))
+#else
+	if (animations[power->clip[first]].numFrames <= 0)
+#endif
+	{
+		return 0;
+	}
 	// a pose he holds stays the one it is, also when he takes another saber style meanwhile
-	const int base = MD_ForceBaseAnim(clips[0]);
-	if ((base == BOTH_FORCEGRIP_HOLD || base == BOTH_FORCELIGHTNING_START || base == BOTH_FORCELIGHTNING_HOLD)
-		&& MD_ForceBaseAnim(ps->torsoAnim) == base)
+	if ((power->base == BOTH_FORCEGRIP_HOLD || power->base == BOTH_FORCELIGHTNING_START || power->base == BOTH_FORCELIGHTNING_HOLD)
+		&& BG_ForceClipBase(ps->torsoAnim) == power->base)
 	{
 		for (int i = 0; i < MD_FORCE_STYLES; i++)
 		{
-			if (clips[i] == ps->torsoAnim)
+			if (power->clip[i] == ps->torsoAnim)
 			{
-				return clips[i];
+				return power->clip[i];
 			}
 		}
+		return 0;
 	}
 	// (with realistic blocking a player stands at ease with the saber lit, as he does with it off)
 	const int level = lit && !at_ease ? ps->SHR_saberAnimLevel : SS_NONE;
-	return clips[level >= SS_NONE && level < MD_FORCE_STYLES ? level : SS_FAST];
+	return power->clip[level >= SS_NONE && level < MD_FORCE_STYLES ? level : SS_FAST];
 }
+
+#ifdef SP_GAME
+qboolean BG_HasForceClip(const gentity_t* ent, const int anim)
+{
+	return BG_OwnForceClip(ent, anim) ? qtrue : qfalse;
+}
+
+int BG_ForceClip(const gentity_t* ent, const int anim)
+{
+	const int own = BG_OwnForceClip(ent, anim);
+	return own ? own : anim;
+}
+#else
+qboolean BG_HasForceClip(const playerState_t* ps, const animation_t* animations, const int anim)
+{
+	return BG_OwnForceClip(ps, animations, anim) ? qtrue : qfalse;
+}
+
+int BG_ForceClip(const playerState_t* ps, const animation_t* animations, const int anim)
+{
+	const int own = BG_OwnForceClip(ps, animations, anim);
+	return own ? own : anim;
+}
+#endif
 
 // He stands and does nothing else
 qboolean BG_StanceClipStands(const playerState_t* ps, const usercmd_t* cmd)
@@ -47808,7 +47857,7 @@ static int PM_LightningHoldAnim(const int start, const int hold)
 {
 	const int playing = BG_UnstyleAnim(pm->ps->torsoAnim);
 
-	if (pm->ps->animStyle != ANIMSTYLE_PALPATINE && !BG_HasForceClips(pm->ps, pm->animations, start)
+	if (pm->ps->animStyle != ANIMSTYLE_PALPATINE && !BG_HasForceClip(pm->ps, pm->animations, start)
 		|| playing == hold || playing == start && pm->ps->torsoTimer <= 0)
 	{
 		return BG_ForceClip(pm->ps, pm->animations, hold);
@@ -48442,7 +48491,7 @@ static void PM_Weapon(void)
 				else
 				{
 					// (2026-12-27) out of one hand for a figure that has a clip for it (md_force.h)
-					const qboolean oneHand = BG_HasForceClips(pm->ps, pm->animations, BOTH_FORCEPUSH);
+					const qboolean oneHand = BG_HasForceClip(pm->ps, pm->animations, BOTH_FORCEPUSH);
 
 					desiredAnim = BG_ForceClip(pm->ps, pm->animations, PM_TwoHandedPushAnim());
 
@@ -48458,6 +48507,12 @@ static void PM_Weapon(void)
 			break;
 		case HANDEXTEND_FORCEPULL:
 			desiredAnim = BG_ForceClip(pm->ps, pm->animations, BOTH_FORCEPULL);
+			break;
+		case HANDEXTEND_MINDTRICK:
+			desiredAnim = BG_ForceClip(pm->ps, pm->animations, BOTH_MINDTRICK1);
+			break;
+		case HANDEXTEND_MINDTRICK2:
+			desiredAnim = BG_ForceClip(pm->ps, pm->animations, BOTH_MINDTRICK2);
 			break;
 		case HANDEXTEND_FORCE_HOLD:
 			if (pm->ps->fd.forcePowersActive & 1 << FP_GRIP)
@@ -48691,7 +48746,8 @@ static void PM_Weapon(void)
 		qboolean scriptPose = qfalse;
 #ifndef _CGAME
 		scriptPose = (pm->ps->forceHandExtend == HANDEXTEND_FORCE_HOLD || pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH
-				|| pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+				|| pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL || pm->ps->forceHandExtend == HANDEXTEND_MINDTRICK
+				|| pm->ps->forceHandExtend == HANDEXTEND_MINDTRICK2)
 			&& pm_entSelf && G_ScriptForcesTorsoAnim(pm_entSelf->s.number) ? qtrue : qfalse;
 #endif
 
@@ -48700,9 +48756,11 @@ static void PM_Weapon(void)
 			//of seperateOnTorso, handle it after setting the legs
 			const int torsoAnimBefore = pm->ps->torsoAnim;
 			const int playedAnim = BG_StyleAnim(pm->ps->animStyle, pm->animations, desiredAnim); // (what PM_SetAnim makes of it)
-			// (2026-12-27) a figure's own clip for the pose it holds (md_force.h)
-			const qboolean ownHold = pm->ps->forceHandExtend == HANDEXTEND_FORCE_HOLD
-				&& BG_HasForceClips(pm->ps, pm->animations, desiredAnim) ? qtrue : qfalse;
+			// (2026-12-27) a figure's own clip for the pose it holds (md_force.h), or for the mind trick
+			const qboolean mindTrick = pm->ps->forceHandExtend == HANDEXTEND_MINDTRICK
+				|| pm->ps->forceHandExtend == HANDEXTEND_MINDTRICK2 ? qtrue : qfalse;
+			const qboolean ownHold = (pm->ps->forceHandExtend == HANDEXTEND_FORCE_HOLD || mindTrick)
+				&& BG_HasForceClip(pm->ps, pm->animations, desiredAnim) ? qtrue : qfalse;
 			const int poseAnim = BG_UnstyleAnim(desiredAnim);
 
 			PM_SetAnim(SETANIM_TORSO, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -48714,7 +48772,7 @@ static void PM_Weapon(void)
 			// before, into their raise anim at the end of the hand extend.
 			// (2026-12-27) ... also where the figure plays its own version of the anim; and the start of the lightning keeps its
 			// timer: when it is over the hold follows (PM_LightningHoldAnim)
-			if (!((pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
+			if (!((pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL || mindTrick)
 				&& (pm->ps->weapon == WP_SABER || pm->ps->weapon == WP_MELEE)
 				&& pm->ps->torsoAnim == playedAnim && PM_ForceAnim(desiredAnim))
 				&& poseAnim != BOTH_FORCELIGHTNING_START && poseAnim != BOTH_FORCE_2HANDEDLIGHTNING_START)
@@ -48725,8 +48783,8 @@ static void PM_Weapon(void)
 			// SP (ForceThrow): a figure that stands still, not crouched, pushes / pulls with its whole body - its legs
 			// play the anim too, once; a step cuts it (PM_Footsteps: moving overrides a force anim on the legs). MP
 			// played it on the torso only. Decided in the frame the anim starts on the torso, as SP decides at the throw.
-			// (PW_DISINT_4 is set by the push / pull itself: the mind trick extends the same hand without it.)
-			// (2026-12-27) A pose he holds with a clip of his own too.
+			// (PW_DISINT_4 is set by the push / pull itself.)
+			// (2026-12-27) A pose he holds with a clip of his own too, and his own clip for the mind trick.
 			if (pm->ps->torsoAnim != torsoAnimBefore
 				&& ((pm->ps->forceHandExtend == HANDEXTEND_FORCEPUSH || pm->ps->forceHandExtend == HANDEXTEND_FORCEPULL)
 					&& pm->ps->powerups[PW_DISINT_4] > pm->cmd.serverTime || ownHold)
@@ -48738,7 +48796,7 @@ static void PM_Weapon(void)
 			{
 				PM_SetAnim(SETANIM_LEGS, desiredAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
-			else if (ownHold && pm->ps->legsAnim == pm->ps->torsoAnim && pm->ps->legsTimer < 200)
+			else if (ownHold && !mindTrick && pm->ps->legsAnim == pm->ps->torsoAnim && pm->ps->legsTimer < 200)
 			{
 				pm->ps->legsTimer = 200; // (he holds it longer than the clip lasts)
 			}
