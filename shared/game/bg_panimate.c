@@ -1279,6 +1279,7 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 	return FORCE_LEVEL_3;
 #ifdef SP_GAME
 	case BOTH_A1_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
 	case BOTH_A1_SPECIAL_YODA:
 #else
 	case BOTH_YODA_SPECIAL:
@@ -1321,6 +1322,7 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 	}
 	return FORCE_LEVEL_3;
 	case BOTH_A3_SPECIAL:
+	case BOTH_A3_SPECIAL_JKA:
 #ifndef SP_GAME
 	{
 		if (ps->SHR_torsoAnimTimer < 700)
@@ -1651,6 +1653,40 @@ int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 {
 	switch (anim)
 	{
+		// (2026-12-27) the base clips under a name of their own, for the mission scripts
+	case BOTH_A1_SPECIAL_JKA: return BOTH_A1_SPECIAL;
+	case BOTH_A1_TL_BR_JKA: return BOTH_A1_TL_BR;
+	case BOTH_A1_TR_BL_JKA: return BOTH_A1_TR_BL;
+	case BOTH_A1_T__B__JKA: return BOTH_A1_T__B_;
+	case BOTH_A1__R__L_JKA: return BOTH_A1__R__L;
+	case BOTH_A2_BR_TL_JKA: return BOTH_A2_BR_TL;
+	case BOTH_A2_TL_BR_JKA: return BOTH_A2_TL_BR;
+	case BOTH_A2__L__R_JKA: return BOTH_A2__L__R;
+	case BOTH_A2__R__L_JKA: return BOTH_A2__R__L;
+	case BOTH_A3_SPECIAL_JKA: return BOTH_A3_SPECIAL;
+	case BOTH_A3_T__B__JKA: return BOTH_A3_T__B_;
+	case BOTH_A4_T__B__JKA: return BOTH_A4_T__B_;
+	case BOTH_B1_TL____JKA: return BOTH_B1_TL___;
+	case BOTH_B3_T_____JKA: return BOTH_B3_T____;
+	case BOTH_FORCEJUMP1_JKA: return BOTH_FORCEJUMP1;
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA: return BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA_GALEN: return BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
+	case BOTH_LEDGE_HOLD_JKA: return BOTH_LEDGE_HOLD;
+	case BOTH_R1_B__S1_JKA: return BOTH_R1_B__S1;
+	case BOTH_R1__L_S1_JKA: return BOTH_R1__L_S1;
+	case BOTH_R2__L_S1_JKA: return BOTH_R2__L_S1;
+	case BOTH_R3_BL_S1_JKA: return BOTH_R3_BL_S1;
+	case BOTH_R7__L_S7_JKA: return BOTH_R7__L_S7;
+	case BOTH_S1_S1_T__JKA: return BOTH_S1_S1_T_;
+	case BOTH_S1_S1__R_JKA: return BOTH_S1_S1__R;
+	case BOTH_S2_S1_BL_JKA: return BOTH_S2_S1_BL;
+	case BOTH_S2_S1_BR_JKA: return BOTH_S2_S1_BR;
+	case BOTH_S2_S1_T__JKA: return BOTH_S2_S1_T_;
+	case BOTH_SABERTHROW1START_JKA: return BOTH_SABERTHROW1START;
+	case BOTH_T2_TL__R_JKA: return BOTH_T2_TL__R;
+	case BOTH_T3__R_BL_JKA: return BOTH_T3__R_BL;
+	case BOTH_T7_TL__R_JKA: return BOTH_T7_TL__R;
+	case BOTH_T7_TR_T__JKA: return BOTH_T7_TR_T_;
 		// Anakin's Desann-style special (2026-12-15, PM_ApplySaberAnimOverride): SP's Desann special
 	case BOTH_A4_SPECIAL_ANI: return BOTH_A3_SPECIAL;
 		// Obi-Wan EP3's Tavion-style special (2026-12-15, PM_ApplySaberAnimOverride): SP's Tavion special
@@ -1759,6 +1795,40 @@ int PM_StyleSaberAnimToBase(const int anim, const int saberAnimLevel)
 	case BOTH_T5_BR_TL_YODA: return BOTH_T5_BR_TL;
 	case BOTH_T5_TL_BR_YODA: return BOTH_T5_TL_BR;
 	case BOTH_A1_SPECIAL_YODA: return BOTH_A1_SPECIAL;
+		// (2026-12-27) the base clips under a name of their own, for the mission scripts
+	case BOTH_A1_SPECIAL_JKA: return BOTH_A1_SPECIAL;
+	case BOTH_A1_TL_BR_JKA: return BOTH_A1_TL_BR;
+	case BOTH_A1_TR_BL_JKA: return BOTH_A1_TR_BL;
+	case BOTH_A1_T__B__JKA: return BOTH_A1_T__B_;
+	case BOTH_A1__R__L_JKA: return BOTH_A1__R__L;
+	case BOTH_A2_BR_TL_JKA: return BOTH_A2_BR_TL;
+	case BOTH_A2_TL_BR_JKA: return BOTH_A2_TL_BR;
+	case BOTH_A2__L__R_JKA: return BOTH_A2__L__R;
+	case BOTH_A2__R__L_JKA: return BOTH_A2__R__L;
+	case BOTH_A3_SPECIAL_JKA: return BOTH_A3_SPECIAL;
+	case BOTH_A3_T__B__JKA: return BOTH_A3_T__B_;
+	case BOTH_A4_T__B__JKA: return BOTH_A4_T__B_;
+	case BOTH_B1_TL____JKA: return BOTH_B1_TL___;
+	case BOTH_B3_T_____JKA: return BOTH_B3_T____;
+	case BOTH_FORCEJUMP1_JKA: return BOTH_FORCEJUMP1;
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA: return BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA_GALEN: return BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
+	case BOTH_LEDGE_HOLD_JKA: return BOTH_LEDGE_HOLD;
+	case BOTH_R1_B__S1_JKA: return BOTH_R1_B__S1;
+	case BOTH_R1__L_S1_JKA: return BOTH_R1__L_S1;
+	case BOTH_R2__L_S1_JKA: return BOTH_R2__L_S1;
+	case BOTH_R3_BL_S1_JKA: return BOTH_R3_BL_S1;
+	case BOTH_R7__L_S7_JKA: return BOTH_R7__L_S7;
+	case BOTH_S1_S1_T__JKA: return BOTH_S1_S1_T_;
+	case BOTH_S1_S1__R_JKA: return BOTH_S1_S1__R;
+	case BOTH_S2_S1_BL_JKA: return BOTH_S2_S1_BL;
+	case BOTH_S2_S1_BR_JKA: return BOTH_S2_S1_BR;
+	case BOTH_S2_S1_T__JKA: return BOTH_S2_S1_T_;
+	case BOTH_SABERTHROW1START_JKA: return BOTH_SABERTHROW1START;
+	case BOTH_T2_TL__R_JKA: return BOTH_T2_TL__R;
+	case BOTH_T3__R_BL_JKA: return BOTH_T3__R_BL;
+	case BOTH_T7_TL__R_JKA: return BOTH_T7_TL__R;
+	case BOTH_T7_TR_T__JKA: return BOTH_T7_TR_T_;
 		// Anakin
 	case BOTH_A2_SPECIAL_ANI: return BOTH_A2_SPECIAL;
 	case BOTH_A4_SPECIAL_ANI: return BOTH_A5_SPECIAL; // (2026-12-15) Anakin's Desann-style special (MP's Desann special)
@@ -1966,6 +2036,8 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -2292,6 +2364,8 @@ qboolean PM_SaberDoDamageAnim(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -2415,6 +2489,8 @@ qboolean PM_InKataBotDashDodgeAnim(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 	case BOTH_A4_SPECIAL:
 	case BOTH_A5_SPECIAL:
 	case BOTH_YODA_SPECIAL:
@@ -2639,6 +2715,8 @@ qboolean PM_SaberInSpecialAttack(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -2858,6 +2936,8 @@ qboolean PM_SaberInnonblockableAttack(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -3726,6 +3806,8 @@ qboolean PM_SaberCanInterruptMove(const int move, const int anim)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -5995,6 +6077,7 @@ qboolean PM_CheckFlipOverAttackMove(const qboolean check_enemy)
 						|| pm->ps->legsAnim == BOTH_JUMP1_GALEN
 						|| pm->ps->legsAnim == BOTH_JUMP1_MAUL
 						|| pm->ps->legsAnim == BOTH_FORCEJUMP1
+						|| pm->ps->legsAnim == BOTH_FORCEJUMP1_JKA
 						|| pm->ps->legsAnim == BOTH_FORCEJUMP1_VADER
 						|| pm->ps->legsAnim == BOTH_FORCEJUMP1_PAL
 						|| pm->ps->legsAnim == BOTH_INAIR1
@@ -16735,6 +16818,8 @@ qboolean PM_ForceUsingSaberAnim(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
@@ -16790,6 +16875,7 @@ qboolean PM_ForceUsingSaberAnim(const int anim_in)
 	case BOTH_WALL_FLIP_RIGHT:
 	case BOTH_WALL_FLIP_LEFT:
 	case BOTH_FORCEJUMP1:
+	case BOTH_FORCEJUMP1_JKA:
 #ifdef SP_GAME
 	case BOTH_FORCEJUMP1_VADER:
 	case BOTH_FORCEJUMP1_PAL:
@@ -17547,6 +17633,8 @@ qboolean PM_InKataAnim(const int anim_in)
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 #ifdef SP_GAME
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM

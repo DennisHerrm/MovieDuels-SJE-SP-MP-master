@@ -9930,6 +9930,8 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| ent->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| ent->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -10002,6 +10004,8 @@ static void WP_SaberDamageTrace(gentity_t* ent, int saberNum, int bladeNum)
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| hit_owner->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -11684,6 +11688,8 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| ent->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| ent->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -11747,6 +11753,8 @@ static void wp_saber_damage_trace_amd(gentity_t* ent, int saberNum, int bladeNum
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| hit_owner->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -13090,6 +13098,8 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| ent->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| ent->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| ent->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| ent->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -13153,6 +13163,8 @@ static void WP_SaberDamageTrace_MD(gentity_t* ent, int saberNum, int bladeNum)
 					//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 					///////////////////////////////////////
 					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+					|| hit_owner->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 					|| hit_owner->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 					|| hit_owner->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -16960,6 +16972,8 @@ static void WP_SaberThrow(gentity_t* self, const usercmd_t* ucmd)
 			//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 			///////////////////////////////////////
 			|| self->client->ps.torsoAnim == BOTH_A1_SPECIAL_YODA
+			|| self->client->ps.torsoAnim == BOTH_A1_SPECIAL_JKA
+			|| self->client->ps.torsoAnim == BOTH_A3_SPECIAL_JKA
 			|| self->client->ps.torsoAnim == BOTH_A2_SPECIAL_ANI
 			|| self->client->ps.torsoAnim == BOTH_A4_SPECIAL_ANI
 			|| self->client->ps.torsoAnim == BOTH_A4_SPECIAL_OBI3
@@ -41543,7 +41557,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
 				{
 					//jackin' 'em up, Palpatine-style
@@ -42473,7 +42487,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
 				{
 					//jackin' 'em up, Palpatine-style
@@ -43544,7 +43558,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
 					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
 				{
 					//jackin' 'em up, Palpatine-style
@@ -51080,7 +51094,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 				NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCELIGHTNING_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 		}
-		else if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+		else if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 			|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL))
 		{
 			if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
@@ -52377,7 +52391,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
 				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
 				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
+				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
 				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
 			{
 				//jackin' 'em up, Palpatine-style
@@ -54779,6 +54793,8 @@ qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 	case BOTH_STABDOWN_BACKHAND:       return static_cast<qboolean>(percent_complete < 0.50 || percent_complete > 0.80);
 	case BOTH_A6_SABERPROTECT:         return static_cast<qboolean>(percent_complete < 0.30 || percent_complete > 0.90);
 	case BOTH_A7_SOULCAL:              return static_cast<qboolean>(percent_complete < 0.25 || percent_complete > 0.90);
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 	case BOTH_A1_SPECIAL:              return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.90);
 	case BOTH_A2_SPECIAL:              return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.90);
 	case BOTH_A3_SPECIAL:              return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.90);

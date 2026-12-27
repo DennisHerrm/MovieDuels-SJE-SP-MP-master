@@ -2941,6 +2941,7 @@ qboolean PM_InLedgeMove(const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 	case BOTH_LEDGE_LEFT:
@@ -2977,6 +2978,7 @@ qboolean In_LedgeIdle(const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 	case BOTH_LEDGE_LEFT:
@@ -4780,6 +4782,7 @@ static qboolean pm_check_jump(void)
 								switch (anim)
 								{
 								case BOTH_FORCEJUMP1:
+								case BOTH_FORCEJUMP1_JKA:
 								case BOTH_FORCEJUMP1_VADER:
 								case BOTH_FORCEJUMP1_PAL:
 									if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
@@ -4798,6 +4801,7 @@ static qboolean pm_check_jump(void)
 								switch (BG_UnstyleAnim(anim))
 								{
 								case BOTH_FORCEJUMP1:
+								case BOTH_FORCEJUMP1_JKA:
 								case BOTH_FORCEJUMP2:
 #endif
 											new_anim = BOTH_FORCELAND1; //BOTH_FORCEINAIR1;
@@ -8007,7 +8011,7 @@ static void PM_CheckLeapCancel(void)
 	pm->cmd.rightmove = 0;
 	pm->cmd.buttons &= ~BUTTON_DASH;
 #ifdef SP_GAME
-	if (pm->ps->legsAnim == BOTH_INAIR1 || pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1)
+	if (pm->ps->legsAnim == BOTH_INAIR1 || pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1 || pm->ps->legsAnim == BOTH_FORCEJUMP1_JKA)
 	{// keep the falling pose
 #else
 	if (BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_INAIR1 || BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_JUMP1 || BG_UnstyleAnim(pm->ps->legsAnim) == BOTH_FORCEJUMP1)
@@ -9218,6 +9222,7 @@ static void PM_BocMove()
 						switch (anim)
 						{
 						case BOTH_FORCEJUMP1:
+						case BOTH_FORCEJUMP1_JKA:
 						case BOTH_FORCEJUMP1_VADER:
 						case BOTH_FORCEJUMP1_PAL:
 							if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
@@ -9680,6 +9685,7 @@ static int PM_GetLandingAnim()
 		}
 		break;
 	case BOTH_FORCEJUMP1:
+	case BOTH_FORCEJUMP1_JKA:
 	case BOTH_FORCEJUMP1_VADER:
 	case BOTH_FORCEJUMP1_PAL:
 	case BOTH_FORCEINAIR1:
@@ -9852,6 +9858,8 @@ static int PM_GetLandingAnim()
 	case BOTH_A1_SPECIAL:
 	case BOTH_A2_SPECIAL:
 	case BOTH_A3_SPECIAL:
+	case BOTH_A1_SPECIAL_JKA:
+	case BOTH_A3_SPECIAL_JKA:
 
 		//  NEW KATA ANIMS FOR ANIMATION SYSTEM
 		///////////////////////////////////////
@@ -15262,6 +15270,7 @@ qboolean PM_ForceAnim(const int anim)
 #endif
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD:
 #ifdef SP_GAME
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA:
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN:
 	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL:
 #else
@@ -17503,6 +17512,7 @@ qboolean PM_ForceJumpingAnim(const int anim)
 	{
 #endif
 	case BOTH_FORCEJUMP1: //# Jump - wind-up and leave ground
+	case BOTH_FORCEJUMP1_JKA:
 #ifdef SP_GAME
 	case BOTH_FORCEJUMP1_VADER:
 	case BOTH_FORCEJUMP1_PAL:
@@ -54582,7 +54592,7 @@ static void PM_MoveForKata(usercmd_t* ucmd)
 			pm->cmd.forwardmove = 0;
 		}
 	}
-	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL)
+	else if (pm->ps->legsAnim == BOTH_A3_SPECIAL || pm->ps->legsAnim == BOTH_A3_SPECIAL_JKA)
 	{
 		//strong kata
 		pm->cmd.rightmove = 0;
@@ -57501,6 +57511,8 @@ qboolean PM_SaberInFullDamageMove(const playerState_t* ps, const int animSetInde
 		case BOTH_A1_SPECIAL:
 		case BOTH_A2_SPECIAL:
 		case BOTH_A3_SPECIAL:
+		case BOTH_A1_SPECIAL_JKA:
+		case BOTH_A3_SPECIAL_JKA:
 			if (torso_anim_point >= 0.20f && torso_anim_point <= 0.90f) { return qtrue; }
 			break;
 
@@ -57891,6 +57903,7 @@ static void PM_SetVelocityforLedgeMove(playerState_t* ps, const int anim)
 	case BOTH_LEDGE_GRAB:
 	case BOTH_LEDGE_GRAB_GALEN:
 	case BOTH_LEDGE_HOLD:
+	case BOTH_LEDGE_HOLD_JKA:
 	case BOTH_LEDGE_HOLD_GALEN:
 	case BOTH_LEDGE_HOLD_IDLE_GALEN:
 #else
@@ -59858,7 +59871,7 @@ void PM_AdjustAngleForWallGrab(playerState_t* ps, usercmd_t* ucmd)
 			}
 		}
 #ifdef SP_GAME
-		else if ((ps->legsAnim == BOTH_LEDGE_HOLD || ps->legsAnim == BOTH_LEDGE_HOLD_GALEN
+		else if ((ps->legsAnim == BOTH_LEDGE_HOLD || ps->legsAnim == BOTH_LEDGE_HOLD_JKA || ps->legsAnim == BOTH_LEDGE_HOLD_GALEN
 			|| ps->legsAnim == BOTH_LEDGE_HOLD_IDLE_GALEN))
 		{
 #else

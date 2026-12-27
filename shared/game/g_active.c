@@ -7887,7 +7887,7 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 	{
 		//a style's BF2 combo special: the body goes the way the original went, not JKA's pushes below
 	}
-	else if (ent->client->ps.legsAnim == BOTH_A3_SPECIAL)
+	else if (ent->client->ps.legsAnim == BOTH_A3_SPECIAL || ent->client->ps.legsAnim == BOTH_A3_SPECIAL_JKA)
 	{
 		//push forward
 		float anim_length = PM_AnimLength(ent->client->clientInfo.animFileIndex,
@@ -7920,7 +7920,7 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 			}
 		}
 	}
-	else if ((ent->client->ps.legsAnim == BOTH_A1_SPECIAL || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_YODA)
+	else if ((ent->client->ps.legsAnim == BOTH_A1_SPECIAL || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_JKA || ent->client->ps.legsAnim == BOTH_A1_SPECIAL_YODA)
 		&& (ucmd->forwardmove || ucmd->rightmove || VectorCompare(ent->client->ps.moveDir, vec3_origin) &&
 			ent->client->ps.speed > 0))
 	{//moving during full-body fast special
