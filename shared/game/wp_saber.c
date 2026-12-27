@@ -58,6 +58,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/b_public.h"
 #include "game/ghoul2_shared.h"
 #include "game/g_items.h"
+#include "game/md_force.h"
 #include "game/g_shared.h"
 #include "game/hitlocs.h"
 #include "game/statindex.h"
@@ -1578,6 +1579,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_public.h"
 #include <qcommon\q_color.h>
 #include "game/bg_vehicles.h"
+#include "game/md_force.h"
 #include <math.h>
 #include "game/bg_saga.h"
 #include "surfaceflags.h"
@@ -28556,7 +28558,7 @@ qboolean PlayerisResistingForceThrow(const gentity_t* player, gentity_t* attacke
 	}
 
 	//wasn't trying to grip/drain anyone
-	if (player->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD ||
+	if (MD_GripAnim(player->client->ps.torsoAnim) ||
 		player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START ||
 		player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_HOLD)
 	{
@@ -28668,7 +28670,7 @@ static qboolean ShouldPlayerResistForceThrow(const gentity_t* player, gentity_t*
 	}
 
 	//wasn't trying to grip/drain anyone
-	if (player->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD ||
+	if (MD_GripAnim(player->client->ps.torsoAnim) ||
 		player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START ||
 		player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_HOLD)
 	{
@@ -29146,7 +29148,7 @@ void ForceThrow_JKA(gentity_t* self, qboolean pull, qboolean fake)
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -30788,7 +30790,7 @@ void ForceThrow_MD(gentity_t* self, qboolean pull, qboolean fake) //MD Mode Push
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -32502,7 +32504,7 @@ void ForceRepulse(gentity_t* self, qboolean pull, qboolean fake)
 		}
 	}
 
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -38883,6 +38885,47 @@ static qboolean WP_GripDropLimb(gentity_t* grip_ent)
 	return qfalse;
 }
 
+// (2026-12-27, md_force.h) The pose of a power that he holds, a figure's own one for its stance. Such a clip is for the whole
+// body: the legs take it with the torso where he stands still, a step cuts it on them (PM_Footsteps).
+static void WP_ForcePoseAnim(gentity_t* self, const int want, const int more_flags = 0)
+{
+	playerState_t* ps = &self->client->ps;
+	const qboolean own = BG_HasForceClips(self, want);
+	const int anim = BG_ForceClip(self, want);
+	int parts = SETANIM_TORSO;
+
+	if (own && ps->torsoAnim != anim && !VectorLengthSquared(ps->velocity) && ps->groundEntityNum != ENTITYNUM_NONE
+		&& !(ps->pm_flags & PMF_DUCKED) && !PM_InKnockDown(ps))
+	{
+		parts = SETANIM_BOTH;
+	}
+	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | more_flags);
+}
+
+// (2026-12-27) The arm comes back as the grip ends
+static void WP_ForceGripReleaseAnim(gentity_t* self)
+{
+	if (MD_ForceBaseAnim(self->client->ps.torsoAnim) != BOTH_FORCEGRIP_HOLD)
+	{
+		return;
+	}
+	if (BG_HasForceClips(self, BOTH_FORCEGRIP_RELEASE))
+	{
+		WP_ForcePoseAnim(self, BOTH_FORCEGRIP_RELEASE);
+		return;
+	}
+	int anim = BOTH_FORCEGRIP_RELEASE;
+	if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
+	{
+		const animFlags_t flags = W_Animationstyletable(self);
+
+		anim = flags.isAnakin == qtrue ? BOTH_FORCEGRIP_RELEASE_ANI
+			: flags.isGalenMarek == qtrue ? BOTH_FORCEGRIP_RELEASE_GALEN
+			: flags.isMaul == qtrue ? BOTH_FORCEGRIP_RELEASE_MAUL : BOTH_FORCEGRIP_RELEASE;
+	}
+	NPC_SetAnim(self, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+}
+
 void ForceGrip(gentity_t* self)
 {
 	trace_t tr;
@@ -38949,7 +38992,7 @@ void ForceGrip(gentity_t* self)
 	}
 
 	//Cause choking anim + health drain in ent in front of me
-	NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -39518,6 +39561,11 @@ static qboolean ForceLightningCheck2Handed(const gentity_t* self)
 	return qfalse;
 }
 
+static qboolean WP_OwnLightningClips(const gentity_t* self)
+{
+	return BG_HasForceClips(self, BOTH_FORCELIGHTNING_START);
+}
+
 static void ForceLightningAnim(gentity_t* self)
 {
 	if (!self || !self->client)
@@ -39572,6 +39620,42 @@ static void ForceLightningAnim(gentity_t* self)
 		{
 			hold_anim = BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
 		}
+	}
+
+	// (2026-12-27) a figure with lightning clips of its own (md_force.h): the arm comes up first, then the pose holds as long as
+	// the lightning goes on. The others stand in the hold at once, as before.
+	if (WP_OwnLightningClips(self) && (BG_HasForceClips(self, start_anim) || start_anim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL))
+	{
+		playerState_t* ps = &self->client->ps;
+		const int playing = MD_ForceBaseAnim(ps->torsoAnim);
+
+		if (playing == MD_ForceBaseAnim(start_anim))
+		{
+			if (ps->torsoAnimTimer > 100)
+			{
+				return;
+			}
+			WP_ForcePoseAnim(self, hold_anim, SETANIM_FLAG_RESTART);
+		}
+		else if (playing == MD_ForceBaseAnim(hold_anim))
+		{
+			WP_ForcePoseAnim(self, hold_anim);
+		}
+		else
+		{
+			WP_ForcePoseAnim(self, start_anim, SETANIM_FLAG_RESTART);
+			return;
+		}
+		// (the clip goes round while he holds it)
+		if (ps->legsAnim == ps->torsoAnim && ps->legsAnimTimer < 200)
+		{
+			ps->legsAnimTimer = 200;
+		}
+		if (ps->torsoAnimTimer < 200)
+		{
+			ps->torsoAnimTimer = 200;
+		}
+		return;
 	}
 
 	//FIXME: if standing still, play on whole body?  Especially 2-handed version
@@ -41091,7 +41175,7 @@ void ForceLightningStrike(gentity_t* self)
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -41244,7 +41328,11 @@ void ForceLightning(gentity_t* self)
 	if (self->client->ps.SHR_forcePowerLevel[FP_LIGHTNING] < FORCE_LEVEL_2)
 	{
 #ifdef SP_GAME
-		if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
+		if (BG_HasForceClips(self, BOTH_FORCELIGHTNING))
+		{
+			WP_ForcePoseAnim(self, BOTH_FORCELIGHTNING); // (2026-12-27) the figure's own for its stance (md_force.h)
+		}
+		else if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 		{
 			if (W_Animationstyletable(self).isGalenMarek == qtrue)
 			{
@@ -41553,12 +41641,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				}
 
 #ifdef SP_GAME
-				if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
+				if (MD_TwoHandedLightningAnim(self->client->ps.torsoAnim))
 				{
 					//jackin' 'em up, Palpatine-style
 					dmg *= 2;
@@ -42022,12 +42105,7 @@ static void ForceLightningDamage(gentity_t* self, gentity_t* traceEnt, vec3_t di
 				if (jedi_win_po(traceEnt))
 				{
 #else
-			if (BG_UnstyleAnim(self->client->ps.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING
-				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-				|| BG_UnstyleAnim(self->client->ps.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_START
-				|| BG_UnstyleAnim(self->client->ps.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-				|| BG_UnstyleAnim(self->client->ps.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE)
+			if (MD_TwoHandedLightningAnim(self->client->ps.torsoAnim))
 			{
 				//jackin' 'em up, Palpatine-style
 				dmg *= 2;
@@ -42483,12 +42561,7 @@ static void ForceLightningDamage_AMD(gentity_t* self, gentity_t* traceEnt, vec3_
 						dmg += 1;
 					}
 				}
-				if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
+				if (MD_TwoHandedLightningAnim(self->client->ps.torsoAnim))
 				{
 					//jackin' 'em up, Palpatine-style
 					dmg *= 2;
@@ -43554,12 +43627,7 @@ static void ForceLightningDamage_MD(gentity_t* self, gentity_t* traceEnt, vec3_t
 						dmg += 1;
 					}
 				}
-				if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-					|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-					|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
+				if (MD_TwoHandedLightningAnim(self->client->ps.torsoAnim))
 				{
 					//jackin' 'em up, Palpatine-style
 					dmg *= 2;
@@ -47414,7 +47482,7 @@ void ForceDestruction(gentity_t* self)
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -47652,7 +47720,7 @@ static void forcestasis_anim(gentity_t* self)
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -48990,7 +49058,7 @@ void ForceGrasp(gentity_t* self)
 		return;
 	}
 	//Cause choking anim + health drain in ent in front of me
-	NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -49753,7 +49821,7 @@ void ForceBlast(gentity_t* self)
 			parts = SETANIM_BOTH;
 		}
 	}
-	NPC_SetAnim(self, parts, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	NPC_SetAnim(self, parts, BG_ForceClip(self, anim), SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
 	self->client->ps.saberBlocked = BLOCKED_NONE;
@@ -50816,6 +50884,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 {
 	gentity_t* grip_ent = nullptr;
 	animFlags_t flags = W_Animationstyletable(self);
+	const int held_pose = MD_ForceBaseAnim(self->client->ps.torsoAnim);
 
 	if (!(self->client->ps.forcePowersActive & 1 << force_power))
 	{
@@ -51039,42 +51108,20 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 			self->s.loopSound = 0;
 			self->client->ps.forceGripEntityNum = ENTITYNUM_NONE;
 		}
-		if (self->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD)
-		{
-			if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-			{
-				if (flags.isAnakin == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_ANI, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else if (flags.isGalenMarek == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_GALEN, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else if (flags.isMaul == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_MAUL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-			}
-			else
-			{
-				NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			}
-		}
+		WP_ForceGripReleaseAnim(self);
 		break;
 	case FP_LIGHTNING:
 		if (self->NPC)
 		{
 			TIMER_Set(self, "holdLightning", -level.time);
 		}
-		if ((self->client->ps.torsoAnim == BOTH_FORCELIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCELIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCELIGHTNING_HOLD_DOOKU) || self->client->ps.torsoAnim == BOTH_FLAMETHROWER
-			|| self->client->ps.torsoAnim == BOTH_FORCELIGHTNING_START)
+		if (held_pose == BOTH_FORCELIGHTNING_HOLD || held_pose == BOTH_FORCELIGHTNING_START || self->client->ps.torsoAnim == BOTH_FLAMETHROWER)
 		{
-			if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
+			if (WP_OwnLightningClips(self))
+			{
+				WP_ForcePoseAnim(self, BOTH_FORCELIGHTNING_RELEASE); // (2026-12-27) the figure's own for its stance (md_force.h)
+			}
+			else if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 			{
 				if (flags.isGalenMarek == qtrue)
 				{
@@ -51094,8 +51141,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 				NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCELIGHTNING_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			}
 		}
-		else if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-			|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL))
+		else if (held_pose == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || held_pose == BOTH_FORCE_2HANDEDLIGHTNING_START)
 		{
 			if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
 			{
@@ -51198,11 +51244,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 						}
 						else
 						{
-							if (drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_YODA
-								&& drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_VADER
-								&& drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_GALEN && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_PAL && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_CAL && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_REN && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_OBI3 && drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_DF2
-								&& drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_MAUL
-								&& drain_ent->client->ps.torsoAnim != BOTH_FORCEPUSH_DOOKU)
+							if (MD_ForceBaseAnim(drain_ent->client->ps.torsoAnim) != BOTH_FORCEPUSH)
 							{
 								//don't stop the push
 								drain_ent->client->ps.torsoAnimTimer = 0;
@@ -51432,32 +51474,7 @@ void WP_ForcePowerStop(gentity_t* self, const forcePowers_t force_power)
 			self->s.loopSound = 0;
 			self->client->ps.forceGripEntityNum = ENTITYNUM_NONE;
 		}
-		if (self->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD)
-		{
-			if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)
-			{
-				if (flags.isAnakin == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_ANI, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else if (flags.isGalenMarek == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_GALEN, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else if (flags.isMaul == qtrue)
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE_MAUL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-				else
-				{
-					NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-				}
-			}
-			else
-			{
-				NPC_SetAnim(self, SETANIM_BOTH, BOTH_FORCEGRIP_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			}
-		}
+		WP_ForceGripReleaseAnim(self);
 		break;
 	case FP_REPULSE:
 		self->client->ps.powerups[PW_FORCE_REPULSE] = 0;
@@ -51639,7 +51656,7 @@ static qboolean WP_GripGun(gentity_t* self, gentity_t* gun)
 	}
 	if (self->client->ps.forcePowerLevel[FP_GRIP] > FORCE_LEVEL_1)
 	{
-		NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 		if (self->client->ps.torsoAnimTimer < 100)
 		{
 			self->client->ps.torsoAnimTimer = 100;
@@ -51921,7 +51938,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				return;
 			}
 
-			NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 
 			if (self->client->ps.torsoAnimTimer < 100)
 			{
@@ -52378,6 +52395,10 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				self->client->ps.forcePowerDuration[FP_LIGHTNING] = level.time + 500;
 				ForceLightningAnim(self);
 			}
+			else if (WP_OwnLightningClips(self))
+			{
+				ForceLightningAnim(self); // (2026-12-27) his arm stays up until it is over
+			}
 		}
 		if (!WP_ForcePowerAvailable(self, force_power, 0))
 		{
@@ -52387,12 +52408,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 		{
 			ForceShootLightning(self);
 			int lightning_drain_mult = 1;
-			if ((self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
-				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-				|| self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-				|| (self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || self->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
+			if (MD_TwoHandedLightningAnim(self->client->ps.torsoAnim))
 			{
 				//jackin' 'em up, Palpatine-style
 				//extra cost
@@ -52846,7 +52862,7 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 			if (self->client->ps.forcePowerLevel[FP_GRASP] > FORCE_LEVEL_1)
 			{
 				//holding it
-				NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 				if (self->client->ps.torsoAnimTimer < 100)
 				{
 					//we were already playing this anim, we didn't want to restart it, but we want to hold it for at least 100ms.

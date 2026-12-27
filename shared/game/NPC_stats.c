@@ -52,6 +52,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/md_animsets.h"
 #include "qcommon/md_animstyle_sets.h"
 #include "game/md_fourarms.h"
+#include "game/md_force.h"
 #include <map>
 #include <string>
 
@@ -827,9 +828,9 @@ static void G_BuildStyleVariants()
 	for (int i = 0; animTable[i].name; i++)
 	{
 		const int id = animTable[i].id;
-		if (id <= BOTH_FORCEJUMPDASH_LAND || id >= MAX_ANIMATIONS)
+		if (id <= BOTH_FORCEJUMPDASH_LAND || id >= MAX_ANIMATIONS || MD_ForceClipAnim(id))
 		{
-			continue; // only the merged set variants
+			continue; // only the merged set variants, and not a figure's Force clips for its stances (md_force.h: BG_ForceClip)
 		}
 		const char* name = animTable[i].name;
 		const int len = static_cast<int>(strlen(name));

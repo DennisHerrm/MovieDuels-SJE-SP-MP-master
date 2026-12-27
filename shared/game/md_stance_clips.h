@@ -247,5 +247,3 @@ static const mdStanceClip_t mdStanceClips[] =
 	{ MD_FIGURE(YODA), 0, 4, BOTH_STAND1TO2_YODA },
 	{ MD_FIGURE(YODA), 0, 5, BOTH_STAND1TO2_YODA },
 };
-
-#undef MD_FIGURE
