@@ -6351,6 +6351,22 @@ qboolean G_StanceSwitchClip(gentity_t* ent, const int from, const int to)
 	return qtrue;
 }
 
+// (2026-12-27) His hand is out for a Force power
+static qboolean G_InForcePose(const playerState_t* ps)
+{
+	switch (ps->forceHandExtend)
+	{
+	case HANDEXTEND_FORCEPUSH:
+	case HANDEXTEND_FORCEPULL:
+	case HANDEXTEND_FORCE_HOLD:
+	case HANDEXTEND_MINDTRICK:
+	case HANDEXTEND_MINDTRICK2:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 void Cmd_ToggleSaber_f(gentity_t* ent)
 {
 	if (ent->client->ps.weapon != WP_SABER)
@@ -6887,6 +6903,10 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 				if (G_StanceSwitchClip(ent, old_level, select_level))
 				{
 					// (the figure's own clip, and the sound below)
+				}
+				else if (G_InForcePose(&ent->client->ps))
+				{
+					// (no gesture over the pose of a power: that began again from its start. SP has none there either)
 				}
 				else if (select_level == SS_DUAL)
 				{

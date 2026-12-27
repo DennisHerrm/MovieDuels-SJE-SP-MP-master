@@ -24626,9 +24626,16 @@ static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animation
 		return 0;
 	}
 	// a pose he holds stays the one it is, also when he takes another saber style meanwhile
-	if ((power->base == BOTH_FORCEGRIP_HOLD || power->base == BOTH_FORCELIGHTNING_START || power->base == BOTH_FORCELIGHTNING_HOLD
-		|| power->base == MD_GRASP_START || power->base == MD_GRASP_HOLD)
-		&& BG_ForceClipBase(ps->torsoAnim) == power->base)
+	qboolean stays = power->base == BOTH_FORCEGRIP_HOLD || power->base == BOTH_FORCELIGHTNING_START
+		|| power->base == BOTH_FORCELIGHTNING_HOLD || power->base == MD_GRASP_START || power->base == MD_GRASP_HOLD ? qtrue : qfalse;
+#ifndef SP_GAME
+	if (ps->forceHandExtend == HANDEXTEND_FORCEPUSH || ps->forceHandExtend == HANDEXTEND_FORCEPULL
+		|| ps->forceHandExtend == HANDEXTEND_MINDTRICK || ps->forceHandExtend == HANDEXTEND_MINDTRICK2)
+	{
+		stays = qtrue; // (MP asks for the clip of a push, a pull or a mind trick in every frame, SP once)
+	}
+#endif
+	if (stays && BG_ForceClipBase(ps->torsoAnim) == power->base)
 	{
 		for (int i = 0; i < MD_FORCE_STYLES; i++)
 		{
