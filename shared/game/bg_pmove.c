@@ -24483,7 +24483,7 @@ extern qboolean PM_StandingidleAnim(int anim);
 #endif
 
 // The idle he falls into after two seconds of standing still (g_active.c). It holds the torso, but he does nothing.
-static qboolean PM_StanceIdleAnim(const int anim)
+qboolean PM_StanceIdleAnim(const int anim)
 {
 #ifdef SP_GAME
 	return PM_StandingidleAnim(anim);

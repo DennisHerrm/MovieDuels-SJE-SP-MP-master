@@ -7899,6 +7899,7 @@ ANIM_VARIANT(BOTH_TURN_L90_STAND1_GRIEV4)
 ANIM_VARIANT(BOTH_TURN_R90_SABERDUAL_STANCE_JKA_GRIEV4)
 ANIM_VARIANT(BOTH_TURN_R90_STAND1_GRIEV4)
 ANIM_VARIANT(BOTH_VICTORY_DUAL_GRIEV)
+ANIM_VARIANT(BOTH_BOW_GRIEV)
 // General Grievous 2026-12-26: the held spin attack with four sabers (md_fourarmspin.h), falls, pains, rolls, Force and blocks
 // with four arms, the blocks in four directions, his long taunt with two arms.
 ANIM_VARIANT(BOTH_BF1LOCK_GRIEV4)

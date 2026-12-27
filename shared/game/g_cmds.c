@@ -139,6 +139,7 @@ qboolean CheatsOk(const gentity_t* ent)
 #include "game/md_stance.h"
 extern qboolean Block_Button_Held(const gentity_t* defender);
 extern void CancelReload(gentity_t* ent);
+extern qboolean PM_StanceIdleAnim(int anim);
 static void G_TauntAnim(gentity_t* ent, const int parts, const int anim);
 extern qboolean G_TauntDualSabers(const gentity_t* ent);
 static int G_TauntEngageAnim(const animFlags_t* flags);
@@ -6120,6 +6121,7 @@ static void G_TauntSound(const gentity_t* ent, const int taunt)
 extern qboolean Block_Button_Held(const gentity_t* defender);
 extern void WP_ReloadGun(gentity_t* ent);
 extern void CancelReload(gentity_t* ent);
+extern qboolean PM_StanceIdleAnim(int anim);
 
 static void G_SetTauntAnim(gentity_t* ent, const int taunt)
 {
@@ -7838,6 +7840,17 @@ void G_SetTauntAnim(gentity_t* ent, int taunt)
 	// MP fix: rocket lock bug
 	BG_ClearRocketLock(&ent->client->ps);
 #endif
+
+	// (2026-12-27) the idle he falls into when he stands still ends with a taunt, as it does with a step: it holds the whole
+	// body for as long as its clip is (up to 17 seconds), and no taunt came before its end
+	if (ent->client->ps.SHR_torsoAnimTimer > 0 && PM_StanceIdleAnim(ent->client->ps.torsoAnim))
+	{
+		ent->client->ps.SHR_torsoAnimTimer = 0;
+	}
+	if (ent->client->ps.SHR_legsAnimTimer > 0 && PM_StanceIdleAnim(ent->client->ps.legsAnim))
+	{
+		ent->client->ps.SHR_legsAnimTimer = 0;
+	}
 
 	if (!ent->client->ps.SHR_torsoAnimTimer
 		&& !ent->client->ps.SHR_legsAnimTimer && ent->client->ps.weaponTime <= 0 && ent->client->ps.saberLockTime < level.time)
