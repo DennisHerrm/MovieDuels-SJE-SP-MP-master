@@ -24599,7 +24599,7 @@ static int BG_OwnForceClip(const gentity_t* ent, const int anim)
 	playerState_t* ps = &ent->client->ps;
 	const qboolean lit = ps->weapon == WP_SABER && ps->SaberActive() ? qtrue : qfalse;
 	const qboolean at_ease = ent->s.number == 0 && g_SerenityJediEngineMode->integer == 2 && g_RealisticBlockingMode->integer
-		? qtrue : qfalse;
+		&& !MD_FourArmStyle(ps) ? qtrue : qfalse;
 #else
 static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animations, const int anim)
 {
@@ -24609,7 +24609,7 @@ static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animation
 		return 0;
 	}
 	const qboolean lit = ps->weapon == WP_SABER && !BG_SabersOff(ps) ? qtrue : qfalse;
-	const qboolean at_ease = ps->clientNum < MAX_CLIENTS && PM_RealisticBlocking() ? qtrue : qfalse;
+	const qboolean at_ease = ps->clientNum < MAX_CLIENTS && PM_RealisticBlocking() && !MD_FourArmStyle(ps) ? qtrue : qfalse;
 #endif
 	// (a Master set from before these clips has none of them: everything as it was)
 	int first = 0;
@@ -24656,7 +24656,7 @@ static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animation
 			return power->clip[i];
 		}
 	}
-	// (with realistic blocking a player stands at ease with the saber lit, as he does with it off)
+	// (with realistic blocking a player stands at ease with the saber lit, as he does with it off; not with four arms, PM_ReadyPose*)
 	const int level = lit && !at_ease ? ps->SHR_saberAnimLevel : SS_NONE;
 	return power->clip[level >= SS_NONE && level < MD_FORCE_STYLES ? level : SS_FAST];
 }
