@@ -5710,6 +5710,7 @@ static void G_FixMins(gentity_t* ent)
 }
 
 #include "game/combo_root_motion.h"
+#include "game/md_fourarmspin.h"
 
 // A style's own staff kata that stands in place (Starkiller's BOTH_A7_SOULCAL_GALEN, a Force Unleashed combo,
 // 09.12.2026): JKA's push forward, its jump, its kick and its roll out are timed for Raven's clip and have nothing to
@@ -8008,6 +8009,21 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 		ucmd->forwardmove = 0;
 	}
 	/////////////////////////////////////////////////////
+	else if (MD_GrievousTauntAnim(ent->client->ps.torsoAnim) && MD_GrievousStyle(&ent->client->ps))
+	{
+		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_GrievousTauntLegs); what ends the others'
+		// ends his too
+		if (ent->client->ps.torsoAnim != BOTH_GRIEV4_INTRO && (ucmd->upmove || ucmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
+			| BUTTON_USE_FORCE | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_LIGHTNING_STRIKE | BUTTON_PROJECTION
+			| BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK | BUTTON_USE | BUTTON_DASH | BUTTON_FORCEGRASP | BUTTON_REPULSE)))
+		{
+			ent->client->ps.torsoAnimTimer = 0;
+			if (ent->client->ps.legsAnim == ent->client->ps.torsoAnim)
+			{
+				ent->client->ps.legsAnimTimer = 0;
+			}
+		}
+	}
 	else if (BG_FullBodyTauntAnim(ent->client->ps.legsAnim))
 	{
 		if (ucmd->buttons & BUTTON_ATTACK

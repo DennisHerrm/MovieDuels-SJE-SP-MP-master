@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/g_grievous.h"
+#include "game/md_fourarmspin.h"
 #include "Rufl/hstring.h"
 
 constexpr auto LOOK_SWING_SCALE = 0.5f;
@@ -101,6 +102,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <game/bg_public.h>
 #include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 #include <game/bg_vehicles.h>
+#include "game/md_fourarmspin.h"
 
 // The anim table an entity plays (2026-11-22): its animation style's (entityState.animStyle, from the server's
 // ps.animStyle) copy of the Master set (BG_StyledAnims) when it is on the Master set, else its own set's table.
@@ -6846,14 +6848,21 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 		return;
 	}
 
-	if (cg_motionBoneComp.integer
+	const qboolean motion_comp = cg_motionBoneComp.integer
 		&& !PM_FlippingAnim(cent->currentState.legsAnim)
 		&& !PM_SpinningSaberAnim(cent->currentState.legsAnim)
 		&& !PM_SpinningSaberAnim(cent->currentState.torsoAnim)
 		&& cent->currentState.legsAnim != cent->currentState.torsoAnim
 		//NOTE: presumes your legs & torso are on the same frame, though they *should* be because PM_SetAnimFinal tries to keep them in synch
-		&& !G_ClassHasBadBones(cent->gent->client->NPC_class))
+		&& !G_ClassHasBadBones(cent->gent->client->NPC_class) ? qtrue : qfalse;
 		//these guys' bones are so fucked up we shouldn't even bother with this motion bone comp...
+	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
+	const float motion_share = MD_GrievousStyle(&cent->gent->client->ps)
+		? MD_GrievousMotionShare(cent->currentState.number, cent->currentState.torsoAnim,
+			PM_WalkingAnim(cent->currentState.legsAnim) || PM_RunningAnim(cent->currentState.legsAnim) ? qtrue : qfalse,
+			motion_comp, cg.time)
+		: motion_comp ? 1.0f : 0.0f;
+	if (motion_share > 0.0f)
 	{
 		//FIXME: no need to do this if legs and torso on are same frame
 		mdxaBone_t boltMatrix = {};
@@ -6952,7 +6961,7 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 
 			for (int ang = 0; ang < 3; ang++)
 			{
-				view_angles[ang] = AngleNormalize180(view_angles[ang] - AngleNormalize180(motion_angles[ang]));
+				view_angles[ang] = AngleNormalize180(view_angles[ang] - motion_share * AngleNormalize180(motion_angles[ang]));
 			}
 		}
 	}
@@ -9323,6 +9332,8 @@ typedef struct turnState_s
 	qboolean ending; // a step has just reached its clip's last frame: the hips still hold that pose
 	int outUntil; // the hips are blended back into the legs' own animation until then (0: not)
 	int outFirst; // ... which began at this frame
+	int easeTime; // the held legs were let go for a clip of the whole body at this time (0: not)
+	float easeYaw; // ... and stood there
 #ifdef SP_GAME
 	// the stance's clips, looked up when the stance or the set changes
 	int forSet, forAnim, forFirstFrame;
@@ -9561,6 +9572,32 @@ static qboolean CG_TurnHipsToLegs(void* ghl, const int time, const int blend_ms,
 	return qtrue;
 }
 
+// (2026-12-27) General Grievous' taunts and his held spin are clips of the whole body that begin in the stance. If he had looked
+// round, his legs stood up to 60 degrees off the view and came round within a frame or two as the clip began: the whole
+// figure was seen to jump. They come round in TURN_EASE_MS. qtrue: '*yaw' is where they are now
+#define TURN_EASE_MS 200
+static qboolean CG_TurnEaseOut(turnState_t* st, const qboolean whole_body, const int time, const float view, float* yaw)
+{
+	if (!whole_body)
+	{
+		st->easeTime = 0;
+		return qfalse;
+	}
+	if (st->lastTime && time >= st->lastTime && time - st->lastTime <= 250)
+	{
+		st->easeTime = time;
+		st->easeYaw = st->legsYaw;
+	}
+	if (!st->easeTime || time < st->easeTime || time - st->easeTime >= TURN_EASE_MS)
+	{
+		st->easeTime = 0;
+		return qfalse;
+	}
+	const float part = (float)(time - st->easeTime) / (float)TURN_EASE_MS;
+	*yaw = view + AngleSubtract(st->easeYaw, view) * (1.0f - part * part * (3.0f - 2.0f * part));
+	return qtrue;
+}
+
 #ifdef SP_GAME
 // qtrue: the figure stands and its legs are held - '*yaw' is where they stand
 static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
@@ -9611,6 +9648,7 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		st->dir = 0;
 		st->lastTime = 0;
+		st->easeTime = 0;
 		st->forTable = NULL;
 		st->ending = qfalse;
 		st->outUntil = 0;
@@ -9640,6 +9678,7 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		st.dir = 0;
 		st.lastTime = 0;
+		st.easeTime = 0;
 		st.forSet = -1;
 		st.ending = qfalse;
 		st.outUntil = 0;
@@ -9694,10 +9733,13 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
 			}
 		}
+		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && MD_GrievousStyle(&ps)
+			&& (MD_GrievousTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
+			&& fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f ? qtrue : qfalse, cg.time, cent->lerpAngles[YAW], yaw);
 		st.dir = 0;
 		st.ending = qfalse;
 		st.lastTime = 0;
-		return qfalse;
+		return eased;
 	}
 
 	const float view = cent->lerpAngles[YAW];
@@ -9751,10 +9793,14 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 				CG_TurnReleasePelvis(ghl, time);
 			}
 		}
+		const qboolean eased = CG_TurnEaseOut(st, !in_camera && !(cent->eFlags & EF_DEAD)
+			&& (cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
+			&& (MD_GrievousTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
+			&& fabsf(cent->pos.trDelta[0]) < 1.0f && fabsf(cent->pos.trDelta[1]) < 1.0f ? qtrue : qfalse, time, view, yaw);
 		st->dir = 0;
 		st->ending = qfalse;
 		st->lastTime = 0;
-		return qfalse;
+		return eased;
 	}
 
 	if (!st->lastTime || time < st->lastTime || time - st->lastTime > 250)

@@ -37,6 +37,79 @@ static inline qboolean MD_FourArmSpinAnim(const int anim)
 #define MD_LEAP_HIT_TO		0.60f
 #define MD_LEAP_HIT_START	300		// ... and its first ms
 
+// Grievous' taunts (2026-12-27): the whole body does them as long as he stands, only the torso when he moves - his legs walk
+// and run with him and join the taunt again, at its frame, when he stands still (bg_pmove.c PM_GrievousTauntLegs)
+static inline qboolean MD_GrievousTauntAnim(const int anim)
+{
+	switch (anim)
+	{
+	case BOTH_GRIEV4_INTRO:
+	case BOTH_DUAL_TAUNT_GRIEV4:
+	case BOTH_SHOWOFF_DUAL_GRIEV4:
+	case BOTH_ENGAGETAUNT:
+	case BOTH_DUAL_TAUNT:
+	case BOTH_SHOWOFF_DUAL:
+	case BOTH_VICTORY_DUAL:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// How much of the motion bone correction his spine gets (SP CG_G2ClientSpineAngles, MP BG_G2ClientSpineAngles), 0 to 1.
+// The correction is for a torso anim on the legs of another one: it takes the turn of the body out of the spine. It went on
+// and off from one frame to the next. His arms' opening and closing are made on the legs of his stance and need none of it:
+// the upper body jumped about 17 degrees after the start and at the end of both. With these clips and his taunts it is
+// for the walk and the run only, and it comes and goes with the blend. The held spin has legs of its own for every
+// direction, made for its torso: none (SP jumped at every change between them, MP never had it there).
+#define MD_MOTION_BLEND	150	// ms
+static inline float MD_GrievousMotionShare(const int num, const int torso, const qboolean moves, const qboolean wanted, const int time)
+{
+	static float share[MAX_GENTITIES];
+	static int last[MAX_GENTITIES], until[MAX_GENTITIES];
+	const qboolean spins = MD_FourArmSpinAnim(torso);
+	const qboolean clip = spins || torso == BOTH_GRIEV4_OPEN || torso == BOTH_GRIEV4_CLOSE || MD_GrievousTauntAnim(torso)
+		? qtrue : qfalse;
+	const float to = wanted && !spins && (!clip || moves) ? 1.0f : 0.0f;
+
+	if (num < 0 || num >= MAX_GENTITIES)
+	{
+		return to;
+	}
+	const int passed = time - last[num];
+	last[num] = time;
+	if (clip)
+	{
+		until[num] = time + 2 * MD_MOTION_BLEND;
+	}
+	if (passed < 0 || passed > 500 || time > until[num] || until[num] > time + 2 * MD_MOTION_BLEND)
+	{
+		share[num] = to; // (every other anim: as it was)
+	}
+	else if (share[num] < to)
+	{
+		share[num] += (float)passed / MD_MOTION_BLEND;
+		share[num] = share[num] > to ? to : share[num];
+	}
+	else if (share[num] > to)
+	{
+		share[num] -= (float)passed / MD_MOTION_BLEND;
+		share[num] = share[num] < to ? to : share[num];
+	}
+	return share[num];
+}
+
+static inline qboolean MD_GrievousStyle(const playerState_t* ps)
+{
+#ifdef SP_GAME
+	return ps->clientNum >= 0 && ps->clientNum < MAX_GENTITIES && g_entities[ps->clientNum].client
+		&& (g_entities[ps->clientNum].client->animationstyle == CS_GRIEVOUS4
+			|| g_entities[ps->clientNum].client->animationstyle == CS_GRIEVOUS) ? qtrue : qfalse;
+#else
+	return ps->animStyle == ANIMSTYLE_GRIEVOUS4 || ps->animStyle == ANIMSTYLE_GRIEVOUS ? qtrue : qfalse;
+#endif
+}
+
 static inline qboolean MD_FourArmStyle(const playerState_t* ps)
 {
 #ifdef SP_GAME

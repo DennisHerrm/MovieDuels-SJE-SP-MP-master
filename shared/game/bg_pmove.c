@@ -24342,11 +24342,56 @@ static qboolean PM_FourArmSpinLegs(void)
 		anim = pm->cmd.rightmove < 0 ? walks ? BOTH_GRIEV4_SPIN_STRAFE_LEFT : BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT
 			: walks ? BOTH_GRIEV4_SPIN_STRAFE_RIGHT : BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT;
 	}
+#ifdef SP_GAME
+	// (2026-12-27) the steps are played as fast as he moves when they are set (g_noFootSlide): in every move, as all the others.
+	// Set once, when he had just begun to move, they went on in slow motion.
+	if (pm->ps->legsAnim != anim || anim != pm->ps->torsoAnim)
+#else
 	if (pm->ps->legsAnim != anim)
+#endif
 	{
 		pm->ps->SHR_legsAnimTimer = 0;
 		SHR_PM_SetAnim(SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE);
 	}
+	return qtrue;
+}
+
+// PM_Footsteps: qtrue, they are set. The legs in his taunts (md_fourarmspin.h MD_GrievousTauntAnim). A taunt he began while he
+// stood held the legs to its end: he slid along in the slow steps of the taunt.
+static qboolean PM_GrievousTauntLegs(void)
+{
+	const int torso = pm->ps->torsoAnim;
+
+	if (!MD_GrievousTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0 || !MD_GrievousStyle(pm->ps) || PM_InKnockDown(pm->ps)
+		|| pm->ps->pm_type != PM_NORMAL)
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	if (in_camera)
+	{
+		return qfalse;
+	}
+#endif
+	const float slide = pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1];
+	if (pm->cmd.forwardmove || pm->cmd.rightmove || pm->cmd.upmove || slide > 50.0f * 50.0f
+		|| pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
+	{
+		if (pm->ps->legsAnim == torso)
+		{
+			pm->ps->SHR_legsAnimTimer = 0;
+		}
+		return qfalse;
+	}
+	if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->legsAnim != torso)
+	{
+		return qfalse; // (an NPC's legs: the AI or a script has set them)
+	}
+	if (pm->ps->legsAnim != torso)
+	{
+		SHR_PM_SetAnim(SETANIM_LEGS, torso, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	}
+	pm->ps->SHR_legsAnimTimer = pm->ps->SHR_torsoAnimTimer;
 	return qtrue;
 }
 
@@ -25112,7 +25157,7 @@ static void PM_Footsteps(void)
 		return;
 	}
 
-	if (PM_FourArmSpinLegs())
+	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
 	{
 		return;
 	}
@@ -27584,7 +27629,7 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
-	if (PM_FourArmSpinLegs())
+	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
 	{
 		return;
 	}
@@ -52866,7 +52911,11 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 		doCorr = qtrue;
 	}
 
-	if (doCorr)
+	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
+	const float share = cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
+		? MD_GrievousMotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
+			? qtrue : qfalse, doCorr, time) : doCorr ? 1.0f : 0.0f;
+	if (share > 0.0f)
 	{
 		//FIXME: no need to do this if legs and torso on are same frame
 		//adjust for motion offset
@@ -52891,7 +52940,7 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 
 		for (int ang = 0; ang < 3; ang++)
 		{
-			viewAngles[ang] = AngleNormalize180(viewAngles[ang] - AngleNormalize180(motionAngles[ang]));
+			viewAngles[ang] = AngleNormalize180(viewAngles[ang] - share * AngleNormalize180(motionAngles[ang]));
 		}
 	}
 
@@ -55110,6 +55159,20 @@ static void PmoveSingle(pmove_t* pmove)
 		PM_InKataAnim(pm->ps->legsAnim))
 	{
 		PM_MoveForKata(&pm->cmd);
+	}
+	else if (MD_GrievousTauntAnim(pm->ps->torsoAnim) && MD_GrievousStyle(pm->ps))
+	{
+		// (2026-12-27) he moves in his taunts, only the legs change (PM_GrievousTauntLegs); what ends the others' ends his too
+		if (pm->ps->torsoAnim != BOTH_GRIEV4_INTRO && (pm->cmd.upmove || pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
+			| BUTTON_FORCEPOWER | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK
+			| BUTTON_USE | BUTTON_DASH)))
+		{
+			pm->ps->torsoTimer = 0;
+			if (pm->ps->legsAnim == pm->ps->torsoAnim)
+			{
+				pm->ps->legsTimer = 0;
+			}
+		}
 	}
 	else if (BG_FullBodyTauntAnim(pm->ps->legsAnim))
 	{
