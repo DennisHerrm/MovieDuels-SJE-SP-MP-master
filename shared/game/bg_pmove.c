@@ -24792,6 +24792,10 @@ int PM_StanceDrawClip(void)
 	{
 		return -1;
 	}
+	if (MD_BodyTauntAnim(pm->ps->torsoAnim) && pm->ps->SHR_torsoAnimTimer > 0)
+	{
+		return -1; // (a taunt lights the saber itself: it plays on)
+	}
 	return PM_StanceClip(SS_NONE, level);
 }
 
