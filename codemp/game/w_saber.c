@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_local.h"
 #include "w_saber.h"
 #include "g_things.h"
+#include "game/g_grievous.h"
 #include "ai_main.h"
 extern qboolean WP_SaberLockChance(qboolean fake_lock);
 extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, const vec3_t swing_dir, const vec3_t blade_dir, float reach);
@@ -57,6 +58,7 @@ extern void G_SaberSliceSetHit(const gentity_t* victim, const vec3_t point, cons
 #include "teams.h"
 extern int G_GetAttackDamageMD(const gentity_t* self, const int min_dmg, const int max_dmg, const float mult_point);
 extern gentity_t* G_KickTrace(gentity_t* ent, vec3_t kick_dir, const float kick_dist, vec3_t kick_end, const int kick_damage, const float kick_push, const qboolean do_sound_on_walls);
+#include "md_fourarmspin.h"
 extern void G_PlayerSaberSmash(gentity_t* owner);
 extern void G_SaberBounce(const gentity_t* attacker, gentity_t* victim);
 extern void WP_BoltBlockStaggerOrStumble(gentity_t* victim);
@@ -1180,7 +1182,7 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 				bolt_org[1] = boltMatrix.matrix[1][3];
 				bolt_org[2] = boltMatrix.matrix[2][3];
 
-				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, ent->client->ps.torsoAnim/*BOTH_DEAD1*/,
+				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, G_EntAnims(ent), ent->client->ps.torsoAnim/*BOTH_DEAD1*/,
 					bolt_org, &ent->client->ikStatus,
 					ent->client->ps.origin, ent->client->ps.viewangles, ent->modelScale, 500, qfalse);
 			}
@@ -1205,7 +1207,7 @@ static QINLINE void G_G2PlayerAngles(gentity_t* ent, matrix3_t legs, vec3_t legs
 
 			if (l_hand_bolt)
 			{
-				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s,
+				BG_IK_MoveArm(ent->ghoul2, l_hand_bolt, level.time, &ent->s, G_EntAnims(ent),
 					ent->client->ps.torsoAnim/*BOTH_DEAD1*/, vec3_origin, &ent->client->ikStatus,
 					ent->client->ps.origin, ent->client->ps.viewangles, ent->modelScale, 500, qtrue);
 			}
@@ -5743,7 +5745,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t* self, const int rSaberNum, c
 		}
 
 		// Saber-specific hit behaviour
-		if (isSmashTorso == qfalse)  // suppress normal hit FX during smashdown floor impact
+		// suppress normal hit FX during smashdown floor impact, and where the held spin with four sabers brushes the floor or
+		// a wall (2026-12-26: a flash and a bang ten times a second; its marks, sparks and strike sound are the cgame's, as SP)
+		if (isSmashTorso == qfalse && !(saber_hit_wall && MD_FourArmSpinAnim(self->client->ps.torsoAnim)))
 		{
 			wp_saber_specific_do_hit(self, rSaberNum, rBladeNum, victim, tr.endpos, tr.plane.normal, dir, dmg);
 		}
@@ -11414,7 +11418,9 @@ nextStep:
 				}
 				else
 				{
-					trap->G2API_GetBoltMatrix(self->ghoul2, rSaberNum + 1, rBladeNum, &boltMatrix, properAngles, properOrigin, level.time, NULL, self->modelScale);
+					// (Grievous with four arms: the second blade is the one of the hilt in the rear hand)
+					const int rearHilt = G_FourArmsHiltSlot(self, rSaberNum, rBladeNum);
+					trap->G2API_GetBoltMatrix(self->ghoul2, rearHilt >= 0 ? rearHilt : rSaberNum + 1, rearHilt >= 0 ? 0 : rBladeNum, &boltMatrix, properAngles, properOrigin, level.time, NULL, self->modelScale);
 					BG_GiveMeVectorFromMatrix(&boltMatrix, ORIGIN, self->client->saber[rSaberNum].blade[rBladeNum].muzzlePoint);
 					BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_Y, self->client->saber[rSaberNum].blade[rBladeNum].muzzleDir);
 					VectorCopy(self->client->saber[rSaberNum].blade[rBladeNum].muzzlePoint, boltOrigin);

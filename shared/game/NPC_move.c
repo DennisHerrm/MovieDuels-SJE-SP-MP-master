@@ -66,7 +66,7 @@ static animFlags_t NPCMove_Animationstyletable(const gentity_t* NPC)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;

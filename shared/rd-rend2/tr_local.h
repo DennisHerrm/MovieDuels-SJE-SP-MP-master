@@ -542,6 +542,7 @@ typedef struct IBO_s
 {
 	uint32_t        indexesVBO;
 	size_t          indexesSize;	// amount of memory data allocated for all triangles in bytes
+	bool            cloth;			// a mesh cloth surface's (an open sheet: no molten inside on a saber cut, 2026-12-26)
 } IBO_t;
 
 //===============================================================================

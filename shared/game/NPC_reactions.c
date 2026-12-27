@@ -587,7 +587,7 @@ void NPC_ChoosePainAnimation(gentity_t* self, const gentity_t* other, const vec3
 		{
 			const int animLength =
 				G_EntAnims(self)[pain_anim].numFrames *
-				fabs(bgHumanoidAnimations[pain_anim].frameLerp);
+				fabs(G_EntAnims(self)[pain_anim].frameLerp);
 
 			self->painDebounceTime = level.time + animLength;
 			self->client->ps.weaponTime = 0;

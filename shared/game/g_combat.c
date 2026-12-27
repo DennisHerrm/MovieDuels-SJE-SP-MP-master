@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/anims.h"
 #include "game/objectives.h"
 #include "cgame/cg_local.h"
+#include "game/g_grievous.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/Q3_Interface.h"
@@ -109,6 +110,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnersDecide)
 #include "game/g_public.h"
 #include "game/g_things.h"
+#include "game/g_grievous.h"
+#include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 #include "ghoul2/G2.h" // BONE_ANIM_OVERRIDE_FREEZE (a jolt rag's getup pose)
 #include "game/bg_weapons.h"
 #include "game/teams.h"
@@ -3419,6 +3422,13 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surf_name, int* hit
 		return qfalse;
 	}
 
+	// (2026-12-26) General Grievous' shoulders are surfaces of their own, "l_shoulder" / "r_shoulder": the arm. No zone had
+	// that name, a hit there was one on no part of the body
+	if (G_FourArmsModel(ent) && !Q_stricmpn(surf_name + 1, "_shoulder", 9))
+	{
+		surf_name = surf_name[0] == 'r' || surf_name[0] == 'R' ? "r_arm" : "l_arm";
+	}
+
 #ifdef SP_GAME
 	if (ent->client
 		&& (ent->client->NPC_class == CLASS_R2D2
@@ -3437,14 +3447,15 @@ qboolean G_GetHitLocFromSurfName(gentity_t* ent, const char* surf_name, int* hit
 		return qfalse;
 	}
 
-	if (!Q_stricmp("md_grie_egg", ent->NPC_type)
+	// (2026-12-26: General Grievous' model on its own skeleton has a person's surfaces, he is hit and cut as one)
+	if (!G_FourArmsModel(ent) && (!Q_stricmp("md_grie_egg", ent->NPC_type)
 		|| !Q_stricmp("md_grie2_egg", ent->NPC_type)
 		|| !Q_stricmp("md_grie3_egg", ent->NPC_type)
 		|| !Q_stricmp("md_grie4_egg", ent->NPC_type)
 		|| !Q_stricmp("md_grievous", ent->NPC_type)
 		|| !Q_stricmp("md_grievous4", ent->NPC_type)
 		|| !Q_stricmp("md_grievous_robed", ent->NPC_type)
-		|| !Q_stricmp("md_dro_am", ent->NPC_type))
+		|| !Q_stricmp("md_dro_am", ent->NPC_type)))
 	{
 		//we don't care about per-surface hit-locations or dismemberment for these guys
 		return qfalse;
@@ -7445,6 +7456,10 @@ void G_Dismember(const gentity_t* ent, const gentity_t* limb_bone, vec3_t point,
 	{
 		trap->G2API_SetSurfaceOnOff(ent->ghoul2, limb_name, 0x00000100);
 		trap->G2API_SetSurfaceOnOff(ent->ghoul2, stub_cap_name, 0);
+		if (G_FourArmsModel(ent) && !G_FourArmsOut(ent) && MD_RearLimb(limb_name))
+		{
+			trap->G2API_SetSurfaceOnOff(ent->ghoul2, MD_RearLimb(limb_name), 0x00000100);
+		}
 	}
 
 	// ------------------------------------------------------------
@@ -7810,6 +7825,10 @@ static qboolean G_SaberSliceExcluded(const gentity_t* ent)
 // a droid is cut metal: hot metal cut face, sparks (DH 2026-10-31)
 static qboolean G_SaberSliceIsMetal(const gentity_t* ent)
 {
+	if (G_FourArmsModel(ent))
+	{
+		return qtrue; // (General Grievous)
+	}
 	switch (ent->client->NPC_class)
 	{
 	case CLASS_SBD: case CLASS_BATTLEDROID: case CLASS_GONK: case CLASS_INTERROGATOR: case CLASS_MARK1:
@@ -9167,6 +9186,26 @@ qboolean G_SaberSliceCutModes(const gentity_t* ent, const int cut, const char* c
 }
 #endif
 
+// General Grievous with two arms (2026-12-26): the second pair lies on the first, a blade goes through both. Only this
+// slot is cut now, -1: any
+static int s_saberSliceOnly = -1;
+
+static int G_SaberSliceTwin(const int slot)
+{
+	switch (slot)
+	{
+	case SABERSLICE_BONE_RHUMERUS: return SABERSLICE_BONE_EXTRA1;
+	case SABERSLICE_BONE_RRADIUS: return SABERSLICE_BONE_EXTRA2;
+	case SABERSLICE_BONE_LHUMERUS: return SABERSLICE_BONE_EXTRA3;
+	case SABERSLICE_BONE_LRADIUS: return SABERSLICE_BONE_EXTRA4;
+	case SABERSLICE_BONE_EXTRA1: return SABERSLICE_BONE_RHUMERUS;
+	case SABERSLICE_BONE_EXTRA2: return SABERSLICE_BONE_RRADIUS;
+	case SABERSLICE_BONE_EXTRA3: return SABERSLICE_BONE_LHUMERUS;
+	case SABERSLICE_BONE_EXTRA4: return SABERSLICE_BONE_LRADIUS;
+	default: return -1;
+	}
+}
+
 /*
 G_SaberSlice: cut ent at the last saber hit on it. Returns qfalse when it can't
 (then the caller may use the old limb dismemberment).
@@ -9267,6 +9306,10 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 	for (int b = 0; b < SABERSLICE_SLOT_COUNT; b++)
 	{
 		vec3_t joint = { 0 }, child = { 0 };
+		if (s_saberSliceOnly >= 0 && b != s_saberSliceOnly)
+		{
+			continue;
+		}
 #ifdef SP_GAME
 		const saberSliceSeg_t* seg = SaberSlice_FindSeg(b, G_SaberSliceHasBone, &ent->ghoul2[ent->playerModel]);
 #else
@@ -9708,7 +9751,13 @@ static qboolean G_SaberSlice(gentity_t* ent, const gentity_t* enemy)
 		}
 	}
 
-	// only one cut per hit
+	// only one cut per hit - but for the second arm that lies on this one
+	if (s_saberSliceOnly < 0 && G_FourArmsModel(ent) && !G_FourArmsOut(ent) && G_SaberSliceTwin(best_bone) >= 0)
+	{
+		s_saberSliceOnly = G_SaberSliceTwin(best_bone);
+		G_SaberSlice(ent, hit_loc);
+		s_saberSliceOnly = -1;
+	}
 	s_saberSliceHit.victim = ENTITYNUM_NONE;
 	return qtrue;
 }
@@ -10441,7 +10490,13 @@ static qboolean G_DoGunDismemberment(gentity_t* self, vec3_t point, const int mo
 		te->s.eventParm = 16; //lots of sparks
 	}
 
-	// only one cut per hit
+	// only one cut per hit - but for the second arm that lies on this one
+	if (s_saberSliceOnly < 0 && G_FourArmsModel(ent) && !G_FourArmsOut(ent) && G_SaberSliceTwin(best_bone) >= 0)
+	{
+		s_saberSliceOnly = G_SaberSliceTwin(best_bone);
+		G_SaberSlice(ent, enemy);
+		s_saberSliceOnly = -1;
+	}
 	s_saberSliceHit.victim = ENTITYNUM_NONE;
 	return qtrue;
 }
@@ -10547,7 +10602,7 @@ static int G_CheckSpecialDeathAnim(gentity_t* self)
 	{
 		//since these happen a lot, let's handle them case by case
 		int anim_length = G_EntAnims(self)[self->client->ps.legsAnim].numFrames * fabs(
-			bgHumanoidAnimations[self->client->ps.legsAnim].frameLerp);
+			G_EntAnims(self)[self->client->ps.legsAnim].frameLerp);
 #endif
 		switch (self->client->ps.legsAnim)
 		{
@@ -15855,7 +15910,7 @@ static int G_MissionHitPlace(gentity_t* targ, const gentity_t* inflictor, vec3_t
 	}
 	// SP G_GetHitLocFromSurfName knows no places on these
 	if (targ->client->NPC_class == CLASS_PROJECTION
-		|| targ->NPC_type && (!Q_stricmp("md_grie_egg", targ->NPC_type)
+		|| targ->NPC_type && !G_FourArmsModel(targ) && (!Q_stricmp("md_grie_egg", targ->NPC_type)
 			|| !Q_stricmp("md_grie2_egg", targ->NPC_type)
 			|| !Q_stricmp("md_grie3_egg", targ->NPC_type)
 			|| !Q_stricmp("md_grie4_egg", targ->NPC_type)
@@ -18160,6 +18215,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, const 
 		return; // charging Force Repulse (2026-10-12) or Dark Stasis active (2026-10-27): invincible, no knockback, DH
 	}
 
+	if (G_FourArmSpinBlocksSaber(targ, attacker, point, mod))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers: no blade gets through from the front
+	}
+
 	if (mod == MOD_SABER && targ && targ->client && targ->client->ps.stats[STAT_SABER_BREAK_SAFE] > level.time)
 	{
 		// just had the saber staff break (stagger / knockdown): half saber damage
@@ -18295,6 +18355,11 @@ void G_Damage(gentity_t* targ, gentity_t* inflictor, gentity_t* attacker, vec3_t
 		&& mod != MOD_CRUSH && mod != MOD_TELEFRAG)
 	{
 		return; // charging Force Repulse (2026-10-12) or Dark Stasis active (2026-10-27): invincible, no knockback, DH
+	}
+
+	if (G_FourArmSpinBlocksSaber(targ, attacker, point, mod))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers: no blade gets through from the front
 	}
 
 	if (mod == MOD_GAS && G_ImmuneToGas(targ))

@@ -1560,7 +1560,10 @@ CG_MapTorsoToWeaponFrame
 */
 static int CG_MapTorsoToWeaponFrame(const int frame, const int anim_num)
 {
-	const animation_t* animations = BG_StyledAnims(bgHumanoidAnimations, cg.predictedPlayerState.animStyle); // his style's copy (2026-11-22)
+	// his style's copy (2026-11-22), of the set his model has (2026-12-26: the frame is its GLA's, not always the Master's)
+	const centity_t* me = &cg_entities[cg.predictedPlayerState.clientNum];
+	const animation_t* animations = BG_AnimSetFourArms(me->localAnimIndex) ? CG_EntAnims(me)
+		: BG_StyledAnims(bgHumanoidAnimations, cg.predictedPlayerState.animStyle);
 #ifdef WEAPON_FORCE_BUSY_HOLSTER
 	if (cg.snap->ps.forceHandExtend != HANDEXTEND_NONE || cgWeapFrameTime > cg.time)
 	{

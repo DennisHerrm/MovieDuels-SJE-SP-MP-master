@@ -148,6 +148,7 @@ static void WP_HolsterSaberAndPlayOffSounds(gentity_t* hit_ent);
 extern void sab_beh_animate_slow_bounce_blocker(gentity_t* blocker);
 extern void G_SaberRiposteUpdate(gentity_t* ent); // w_saberblocking.c: riposte window / swing timers (g_saberPerfectParry, 2026-11-09)
 #endif
+#include "game/g_grievous.h"
 extern qboolean WP_SaberPerfectBlockPress(const gentity_t* ent, int window); // w_saberblocking.c: perfect block mash lockout (2026-11-10)
 #ifndef SP_GAME
 extern int IsPressingKickButton(const gentity_t* self);
@@ -191,7 +192,7 @@ static animFlags_t G_Animationstyletable(const gentity_t* ent)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -5709,6 +5710,7 @@ static void G_FixMins(gentity_t* ent)
 }
 
 #include "game/combo_root_motion.h"
+#include "game/md_fourarmspin.h"
 
 // A style's own staff kata that stands in place (Starkiller's BOTH_A7_SOULCAL_GALEN, a Force Unleashed combo,
 // 09.12.2026): JKA's push forward, its jump, its kick and its roll out are timed for Raven's clip and have nothing to
@@ -8007,6 +8009,21 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 		ucmd->forwardmove = 0;
 	}
 	/////////////////////////////////////////////////////
+	else if (MD_GrievousTauntAnim(ent->client->ps.torsoAnim) && MD_GrievousStyle(&ent->client->ps))
+	{
+		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_GrievousTauntLegs); what ends the others'
+		// ends his too
+		if (ent->client->ps.torsoAnim != BOTH_GRIEV4_INTRO && (ucmd->upmove || ucmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
+			| BUTTON_USE_FORCE | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_LIGHTNING_STRIKE | BUTTON_PROJECTION
+			| BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK | BUTTON_USE | BUTTON_DASH | BUTTON_FORCEGRASP | BUTTON_REPULSE)))
+		{
+			ent->client->ps.torsoAnimTimer = 0;
+			if (ent->client->ps.legsAnim == ent->client->ps.torsoAnim)
+			{
+				ent->client->ps.legsAnimTimer = 0;
+			}
+		}
+	}
 	else if (BG_FullBodyTauntAnim(ent->client->ps.legsAnim))
 	{
 		if (ucmd->buttons & BUTTON_ATTACK
@@ -19077,8 +19094,14 @@ qboolean G_InScriptedEvent(const gentity_t* ent)
 		return qtrue;
 	}
 	if (Q3_TaskIDPending(ent, TID_MOVE_NAV) || Q3_TaskIDPending(ent, TID_ANIM_BOTH)
-		|| Q3_TaskIDPending(ent, TID_ANIM_UPPER) || Q3_TaskIDPending(ent, TID_ANIM_LOWER)
-		|| Q3_TaskIDPending(ent, TID_ANGLE_FACE))
+		|| Q3_TaskIDPending(ent, TID_ANIM_UPPER) || Q3_TaskIDPending(ent, TID_ANIM_LOWER))
+	{
+		return qtrue;
+	}
+	// A scripted turn counts for NPCs only (2026-12-26): just NPC_UpdateAngles ends this task, so a SET_DYAW /
+	// SET_DPITCH / SET_VIEWTARGET on the player left it pending for the rest of the level, and with it the saber system
+	// off for him: md_gd_jedi, no manual block from the change to Anakin on.
+	if (ent->NPC && Q3_TaskIDPending(ent, TID_ANGLE_FACE))
 	{
 		return qtrue;
 	}
@@ -19270,6 +19293,10 @@ void ClientThink(const int clientNum, usercmd_t* ucmd)
 		}
 	}
 
+	if (!ent->s.number)
+	{
+		G_FourArmsCmd(ent, ucmd);
+	}
 	ent->client->usercmd = *ucmd;
 
 	ClientThink_real(ent, ucmd);

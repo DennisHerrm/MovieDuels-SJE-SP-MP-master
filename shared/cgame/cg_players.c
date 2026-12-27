@@ -35,6 +35,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/anims.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
+#include "game/g_grievous.h"
+#include "game/md_fourarmspin.h"
 #include "Rufl/hstring.h"
 
 constexpr auto LOOK_SWING_SCALE = 0.5f;
@@ -98,7 +100,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <game/anims.h>
 #include "game/bg_sliceowned.h" // a saber cut's owners (BG_SliceOwnedModes)
 #include <game/bg_public.h>
+#include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 #include <game/bg_vehicles.h>
+#include "game/md_fourarmspin.h"
 
 // The anim table an entity plays (2026-11-22): its animation style's (entityState.animStyle, from the server's
 // ps.animStyle) copy of the Master set (BG_StyledAnims) when it is on the Master set, else its own set's table.
@@ -4228,6 +4232,22 @@ void CG_RagDollStop(centity_t* cent)
 	CG_BoneAnimAgain(cent, "Motion", cent->noLumbar ? 0 : 1, was);
 }
 
+// (2026-12-26) Grievous opened or closed his second pair of arms (animStyle, g_grievous.c): the anim he is in is another
+// table's now (bg_panimate.c BG_FourArmAnims). qtrue: with other frames
+static qboolean CG_OtherAnimTable(const centity_t* cent, const animation_t* played)
+{
+	if (!played || !BG_AnimSetFourArms(cent->localAnimIndex))
+	{
+		return qfalse;
+	}
+	const animation_t* table = CG_EntAnims(cent);
+	if (played >= table && played < table + MAX_TOTALANIMATIONS)
+	{
+		return qfalse;
+	}
+	return qtrue;
+}
+
 static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFrame_t* lf, const int new_animation,
 	const float anim_speed_mult, const qboolean torso_only, const qboolean flip_state)
 {
@@ -4245,6 +4265,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 	}
 
 	const int old_anim = lf->animationNumber;
+	const qboolean new_table = CG_OtherAnimTable(cent, lf->animation);
 
 	if (new_animation < 0 || new_animation >= MAX_TOTALANIMATIONS)
 	{
@@ -4275,6 +4296,14 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 	lf->animation = anim;
 	lf->animationTime = lf->frameTime + abs(anim->frameLerp);
 
+	// the same anim, with the same frames? (new_table: Grievous with two arms / with four, it may have others now)
+	const qboolean same_anim = new_animation == old_anim && !(new_table && old_animation
+		&& (old_animation->firstFrame != anim->firstFrame || old_animation->numFrames != anim->numFrames)) ? qtrue : qfalse;
+	if (new_table && same_anim && flip_state == lf->lastFlip)
+	{
+		return; // it goes on
+	}
+
 	if (cent->localAnimIndex > 1 &&
 		anim->firstFrame == 0 &&
 		anim->numFrames == 0)
@@ -4302,11 +4331,11 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 	// (BG_StartTorsoAnim / BG_StartLegsAnim) - the in-air pose for one move over a step or a bump, a stop against a wall.
 	// The upper body started the run again from its first frame while the legs went on, up to half a step beside them
 	// until the next new speed, where the legs jumped to its frame (DH 2026-12-08)
-	const qboolean gait_goes_on = new_animation == old_anim && old_animation && anim->loopFrames != -1
+	const qboolean gait_goes_on = same_anim && old_animation && anim->loopFrames != -1
 		&& CG_GaitCycleAnim(new_animation) ? qtrue : qfalse;
 
 	const int blend_ent = cent->currentState.number;
-	if (cent->ghoul2 && new_animation == old_anim && (flip_state == lf->lastFlip || gait_goes_on) && blend_ent >= 0 && blend_ent < MAX_GENTITIES
+	if (cent->ghoul2 && same_anim && (flip_state == lf->lastFlip || gait_goes_on) && blend_ent >= 0 && blend_ent < MAX_GENTITIES
 		&& cg.time < (torso_only ? cg_torsoBlendEnd[blend_ent] : cg_legsBlendEnd[blend_ent]))
 	{// SP PM_SetAnimFinal: the same anim (a new playback speed) is not set again while the blend into it runs - Ghoul2
 	 // would drop the blend and the pose would jump into the new anim. It is set once the blend is over
@@ -4410,7 +4439,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		// and the upper body blend over cg_gaitBlend ms instead of 100, from a side step into the one to the other side
 		// over cg_gaitBlendSide (the hips turn round), and the legs' new cycle starts at the same point of the step: as
 		// far after its right-foot step as the old one was after its own (cg_gaitFootMatch; by share the feet jumped)
-		if (flags & BONE_ANIM_BLEND && old_anim >= 0 && old_anim < MAX_ANIMATIONS && new_animation != old_anim
+		if (flags & BONE_ANIM_BLEND && old_anim >= 0 && old_anim < MAX_ANIMATIONS && !same_anim
 			&& CG_GaitCycleAnim(new_animation) && CG_GaitCycleAnim(old_anim) && lf->animation->loopFrames != -1)
 		{
 			if (cg_gaitBlend.integer > blendTime)
@@ -4505,7 +4534,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 
 		if (torso_only)
 		{
-			if ((lf->animationTorsoSpeed != anim_speed_mult && new_animation == old_anim &&
+			if ((lf->animationTorsoSpeed != anim_speed_mult && same_anim &&
 				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
@@ -4520,7 +4549,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 		}
 		else
 		{
-			if ((lf->animationSpeed != anim_speed_mult && new_animation == old_anim &&
+			if ((lf->animationSpeed != anim_speed_mult && same_anim &&
 				flip_state == lf->lastFlip) || gait_goes_on)
 			{
 				//same animation, but changing speed, so we will want to resume off the frame we're on.
@@ -4585,7 +4614,7 @@ static void CG_SetLerpFrameAnimation(centity_t* cent, clientInfo_t* ci, lerpFram
 			// every new speed the upper body started the walk / run again from its first frame while the legs went on -
 			// it ran up to half a step beside the legs, and the legs then took the upper body's frame (below) and jumped
 			// too (DH 2026-12-08: the upper body lags, Captain Rex's blaster run out of step)
-			if (first_frame > last_frame || (ci->torsoAnim == new_animation && !resume_frame))
+			if (first_frame > last_frame || (ci->torsoAnim == new_animation && !resume_frame && !new_table))
 			{
 				begin_frame = -1;
 			}
@@ -4752,7 +4781,7 @@ static void CG_RunLerpFrame(centity_t* anim, clientInfo_t* ci, lerpFrame_t* lf, 
 		lf->lastForcedFrame = -1;
 
 		if (new_animation != lf->animationNumber || anim->currentState.brokenLimbs != ci->brokenLimbs || lf->lastFlip !=
-			flip_state || !lf->animation || CG_FirstAnimFrame(lf, entNum, speed_scale))
+			flip_state || !lf->animation || CG_FirstAnimFrame(lf, entNum, speed_scale) || CG_OtherAnimTable(anim, lf->animation))
 		{
 			CG_SetLerpFrameAnimation(anim, ci, lf, new_animation, speed_scale, entNum, flip_state);
 		}
@@ -6819,14 +6848,21 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 		return;
 	}
 
-	if (cg_motionBoneComp.integer
+	const qboolean motion_comp = cg_motionBoneComp.integer
 		&& !PM_FlippingAnim(cent->currentState.legsAnim)
 		&& !PM_SpinningSaberAnim(cent->currentState.legsAnim)
 		&& !PM_SpinningSaberAnim(cent->currentState.torsoAnim)
 		&& cent->currentState.legsAnim != cent->currentState.torsoAnim
 		//NOTE: presumes your legs & torso are on the same frame, though they *should* be because PM_SetAnimFinal tries to keep them in synch
-		&& !G_ClassHasBadBones(cent->gent->client->NPC_class))
+		&& !G_ClassHasBadBones(cent->gent->client->NPC_class) ? qtrue : qfalse;
 		//these guys' bones are so fucked up we shouldn't even bother with this motion bone comp...
+	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
+	const float motion_share = MD_GrievousStyle(&cent->gent->client->ps)
+		? MD_GrievousMotionShare(cent->currentState.number, cent->currentState.torsoAnim,
+			PM_WalkingAnim(cent->currentState.legsAnim) || PM_RunningAnim(cent->currentState.legsAnim) ? qtrue : qfalse,
+			motion_comp, cg.time)
+		: motion_comp ? 1.0f : 0.0f;
+	if (motion_share > 0.0f)
 	{
 		//FIXME: no need to do this if legs and torso on are same frame
 		mdxaBone_t boltMatrix = {};
@@ -6925,7 +6961,7 @@ static void CG_G2ClientSpineAngles(centity_t* cent, vec3_t view_angles, const ve
 
 			for (int ang = 0; ang < 3; ang++)
 			{
-				view_angles[ang] = AngleNormalize180(view_angles[ang] - AngleNormalize180(motion_angles[ang]));
+				view_angles[ang] = AngleNormalize180(view_angles[ang] - motion_share * AngleNormalize180(motion_angles[ang]));
 			}
 		}
 	}
@@ -7343,6 +7379,7 @@ the clips (an older Master, a model with a skeleton of its own): as before.
 ==============================================================================
 */
 #include <qcommon/md_animsets.h> // MD_MASTER_HUMANOID_DIR
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_SET
 
 struct turnStance_t
 {
@@ -9244,6 +9281,11 @@ static const turnStance_t cg_turnStances[] = {
 #include "game/turn_in_place.h"
 #undef TURN_STANCE
 };
+static const turnStance_t cg_turnStancesFourArms[] = {
+#define TURN_STANCE_FOUR_ARMS(stance, left, right) { stance, left, right },
+#include "game/turn_in_place.h"
+#undef TURN_STANCE_FOUR_ARMS
+};
 static const float cg_turnCurveLeft[] = {
 #define TURN_CURVE_LEFT(degrees) degrees,
 #include "game/turn_in_place.h"
@@ -9290,6 +9332,8 @@ typedef struct turnState_s
 	qboolean ending; // a step has just reached its clip's last frame: the hips still hold that pose
 	int outUntil; // the hips are blended back into the legs' own animation until then (0: not)
 	int outFirst; // ... which began at this frame
+	int easeTime; // the held legs were let go for a clip of the whole body at this time (0: not)
+	float easeYaw; // ... and stood there
 #ifdef SP_GAME
 	// the stance's clips, looked up when the stance or the set changes
 	int forSet, forAnim, forFirstFrame;
@@ -9308,6 +9352,8 @@ static vmCvar_t cg_turnInPlaceDebug;
 static vmCvar_t cg_turnInPlaceBlend; // 1: into and out of a step the pose is blended; 0: switched in one frame (as it first was)
 
 extern int PM_GunStanceOfClip(int anim); // bg_pmove.cpp
+
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, int count, const animation_t* base, const animation_t* mine, int stance);
 
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const gentity_t* gent, turnState_t* st)
@@ -9365,12 +9411,15 @@ float CG_WalkerHeadYaw(const centity_t* veh)
 		? cg.predictedPlayerState.viewangles[YAW] : cg_entities[owner].lerpAngles[YAW], veh->lerpAngles[YAW]);
 }
 
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, int count, const animation_t* base, const animation_t* mine, int stance);
+
 // the turn clips of the stance a figure's legs are in. qfalse: it has none
 static qboolean CG_TurnClips(const entityState_t* gent, const int set, turnState_t* st)
 {
 	const int anim = gent->legsAnim;
+	const qboolean four_arms = BG_AnimSetFourArms(set); // General Grievous' own set: it has turn clips too (2026-12-26)
 	if (set < 0 || set >= MAX_ANIM_FILES || !bgAllAnims[set].anims || anim < 0 || anim >= MAX_ANIMATIONS
-		|| !BG_IsHumanoidAnims(bgAllAnims[set].anims))
+		|| !four_arms && !BG_IsHumanoidAnims(bgAllAnims[set].anims))
 	{
 		return qfalse; // a model with a skeleton of its own
 	}
@@ -9400,63 +9449,72 @@ static qboolean CG_TurnClips(const entityState_t* gent, const int set, turnState
 #ifdef SP_GAME
 	// The table names the stances of the Master set. A character with a style plays that style's copy of the set
 	// ("_humanoid@ANI"), in which the base stance has the style's frames: the row is found by the frames.
+	// (2026-12-26) General Grievous' own set and its copies ("_humanoid_grievous_fa@GRIEV", "@GRIEV4") the same way: his
+	// legs slid round with the view.
 	const char* name = level.knownAnimFileSets[set].filename;
-	const qboolean on_master = Q_stricmp(name, MD_MASTER_HUMANOID_DIR) ? qfalse : qtrue;
-	if (!on_master && Q_stricmpn(name, "_humanoid@", 10))
+	const qboolean four_arms = G_AnimSetFourArms(set);
+	const char* base_name = four_arms ? MD_FOUR_ARM_SET : MD_MASTER_HUMANOID_DIR;
+	const int base_len = static_cast<int>(strlen(base_name));
+	const qboolean on_base = Q_stricmp(name, base_name) ? qfalse : qtrue;
+	if (!on_base && (Q_stricmpn(name, base_name, base_len) || name[base_len] != '@'))
 	{
 		return qfalse; // a model with a skeleton of its own
 	}
-	const animation_t* master = on_master ? mine : nullptr;
-	for (int i = 0; !master && i < level.numKnownAnimFileSets; i++)
+	const animation_t* base = on_base ? mine : nullptr;
+	for (int i = 0; !base && i < level.numKnownAnimFileSets; i++)
 	{
-		if (!Q_stricmp(level.knownAnimFileSets[i].filename, MD_MASTER_HUMANOID_DIR))
+		if (!Q_stricmp(level.knownAnimFileSets[i].filename, base_name))
 		{
-			master = level.knownAnimFileSets[i].animations;
+			base = level.knownAnimFileSets[i].animations;
 		}
 	}
-	if (!master || mine[anim].numFrames <= 0)
+	if (!base || mine[anim].numFrames <= 0)
 	{
 		return qfalse;
 	}
-	const turnStance_t* found = NULL;
-	for (const turnStance_t& row : cg_turnStances)
-	{
-		if (row.stance == stands_as && on_master)
-		{
-			found = &row;
-			break;
-		}
-		if (!on_master && !found && master[row.stance].numFrames > 0 && master[row.stance].firstFrame == mine[stands_as].firstFrame
-			&& master[row.stance].numFrames == mine[stands_as].numFrames)
-		{
-			found = &row;
 #else
-	const turnStance_t* found = NULL;
-	for (size_t i = 0; i < sizeof(cg_turnStances) / sizeof(cg_turnStances[0]); i++)
-	{
-		const turnStance_t* row = &cg_turnStances[i];
-		if (row->stance < 0 || row->stance >= MAX_ANIMATIONS)
-		{
-			continue;
-		}
-		if (bgHumanoidAnimations[row->stance].numFrames > 0 && bgHumanoidAnimations[row->stance].firstFrame == mine[stands_as].firstFrame
-			&& bgHumanoidAnimations[row->stance].numFrames == mine[stands_as].numFrames)
-		{
-			found = row;
-			if (row->stance == stands_as)
-			{
-				break;
-			}
+	const animation_t* base = four_arms ? bgAllAnims[set].anims : bgHumanoidAnimations;
 #endif
-		}
+	const turnStance_t* found = four_arms ? CG_TurnRow(cg_turnStancesFourArms,
+		(int)(sizeof(cg_turnStancesFourArms) / sizeof(cg_turnStancesFourArms[0])), base, mine, stands_as) : NULL;
+	if (!found)
+	{
+		found = CG_TurnRow(cg_turnStances, (int)(sizeof(cg_turnStances) / sizeof(cg_turnStances[0])), base, mine, stands_as);
 	}
-	if (!found || mine[found->left].numFrames < 2 || mine[found->right].numFrames < 2)
+	if (!found)
 	{
 		return qfalse; // not a stance - or a set without the clips (an older Master)
 	}
 	st->left = found->left;
 	st->right = found->right;
 	return qtrue;
+}
+
+// The row of a stance: the one with its name, or else one that has the same frames. base: the set the rows' names are of,
+// mine: the figure's table (a style's copy of that set, or the set itself). A row whose clips the set lacks does not count
+static const turnStance_t* CG_TurnRow(const turnStance_t* rows, const int count, const animation_t* base, const animation_t* mine,
+	const int stance)
+{
+	const turnStance_t* found = NULL;
+	for (int i = 0; i < count; i++)
+	{
+		const turnStance_t* row = &rows[i];
+		if (row->stance < 0 || row->stance >= MAX_ANIMATIONS || base[row->stance].numFrames <= 0
+			|| base[row->stance].firstFrame != mine[stance].firstFrame || base[row->stance].numFrames != mine[stance].numFrames
+			|| mine[row->left].numFrames < 2 || mine[row->right].numFrames < 2)
+		{
+			continue;
+		}
+		if (row->stance == stance)
+		{
+			return row;
+		}
+		if (!found)
+		{
+			found = row;
+		}
+	}
+	return found;
 }
 
 // how much of a step is done at 'frame' of its clip (0 .. 1), by the clip's own curve
@@ -9514,6 +9572,32 @@ static qboolean CG_TurnHipsToLegs(void* ghl, const int time, const int blend_ms,
 	return qtrue;
 }
 
+// (2026-12-27) General Grievous' taunts and his held spin are clips of the whole body that begin in the stance. If he had looked
+// round, his legs stood up to 60 degrees off the view and came round within a frame or two as the clip began: the whole
+// figure was seen to jump. They come round in TURN_EASE_MS. qtrue: '*yaw' is where they are now
+#define TURN_EASE_MS 200
+static qboolean CG_TurnEaseOut(turnState_t* st, const qboolean whole_body, const int time, const float view, float* yaw)
+{
+	if (!whole_body)
+	{
+		st->easeTime = 0;
+		return qfalse;
+	}
+	if (st->lastTime && time >= st->lastTime && time - st->lastTime <= 250)
+	{
+		st->easeTime = time;
+		st->easeYaw = st->legsYaw;
+	}
+	if (!st->easeTime || time < st->easeTime || time - st->easeTime >= TURN_EASE_MS)
+	{
+		st->easeTime = 0;
+		return qfalse;
+	}
+	const float part = (float)(time - st->easeTime) / (float)TURN_EASE_MS;
+	*yaw = view + AngleSubtract(st->easeYaw, view) * (1.0f - part * part * (3.0f - 2.0f * part));
+	return qtrue;
+}
+
 #ifdef SP_GAME
 // qtrue: the figure stands and its legs are held - '*yaw' is where they stand
 static qboolean CG_TurnInPlace(centity_t* cent, float* yaw)
@@ -9564,6 +9648,7 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		st->dir = 0;
 		st->lastTime = 0;
+		st->easeTime = 0;
 		st->forTable = NULL;
 		st->ending = qfalse;
 		st->outUntil = 0;
@@ -9593,6 +9678,7 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		st.dir = 0;
 		st.lastTime = 0;
+		st.easeTime = 0;
 		st.forSet = -1;
 		st.ending = qfalse;
 		st.outUntil = 0;
@@ -9647,10 +9733,13 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 				gi.G2API_StopBoneAnimIndex(ghl, gent->hipsBone);
 			}
 		}
+		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && MD_GrievousStyle(&ps)
+			&& (MD_GrievousTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
+			&& fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f ? qtrue : qfalse, cg.time, cent->lerpAngles[YAW], yaw);
 		st.dir = 0;
 		st.ending = qfalse;
 		st.lastTime = 0;
-		return qfalse;
+		return eased;
 	}
 
 	const float view = cent->lerpAngles[YAW];
@@ -9704,10 +9793,14 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 				CG_TurnReleasePelvis(ghl, time);
 			}
 		}
+		const qboolean eased = CG_TurnEaseOut(st, !in_camera && !(cent->eFlags & EF_DEAD)
+			&& (cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
+			&& (MD_GrievousTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
+			&& fabsf(cent->pos.trDelta[0]) < 1.0f && fabsf(cent->pos.trDelta[1]) < 1.0f ? qtrue : qfalse, time, view, yaw);
 		st->dir = 0;
 		st->ending = qfalse;
 		st->lastTime = 0;
-		return qfalse;
+		return eased;
 	}
 
 	if (!st->lastTime || time < st->lastTime || time - st->lastTime > 250)
@@ -11536,7 +11629,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t angles)
 					other->lerpOrigin, cg.time, cgs.game_models, other->modelScale);
 				BG_GiveMeVectorFromMatrix(&startFrame, ORIGIN, ul_angles);
 
-				BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState,
+				BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState, CG_EntAnims(cent),
 					cent->currentState.torsoAnim/*BOTH_DEAD1*/, ul_angles, &cent->ikStatus, cent->lerpOrigin,
 					cent->lerpAngles, cent->modelScale, 500, qfalse);
 			}
@@ -11544,7 +11637,7 @@ static void CG_G2PlayerAngles(centity_t* cent, matrix3_t legs, vec3_t angles)
 		else if (cent->ikStatus)
 		{
 			//make sure we aren't IKing if we don't have anyone to hold onto us.
-			BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState,
+			BG_IK_MoveArm(cent->ghoul2, ci->bolt_lhand, cg.time, &cent->currentState, CG_EntAnims(cent),
 				cent->currentState.torsoAnim/*BOTH_DEAD1*/, vec3_origin, &cent->ikStatus, cent->lerpOrigin,
 				cent->lerpAngles, cent->modelScale, 500, qtrue);
 		}
@@ -16113,6 +16206,10 @@ static qboolean CG_SaberSliceIsMetal(const centity_t* cent)
 	if (cent->saberSliceInvert && cent->currentState.modelIndex >= 0 && cent->currentState.modelIndex < ENTITYNUM_WORLD)
 	{
 		body = &cg_entities[cent->currentState.modelIndex]; // a flying piece: its body (CG_SaberSlicePiece)
+	}
+	if (BG_AnimSetFourArms(body->localAnimIndex))
+	{
+		return qtrue; // General Grievous on his own skeleton (2026-12-26), as G_SaberSliceIsMetal
 	}
 	switch (body->currentState.NPC_class)
 	{
@@ -26767,10 +26864,11 @@ static void CG_GrassCut(const centity_t* cent, const int saberNum, const int bla
 }
 
 #ifdef SP_GAME
-static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int renderfx, const int modelIndex,
+static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int renderfx, int modelIndex,
 	vec3_t origin, vec3_t angles, const int saberNum, const int bladeNum)
 {
 	vec3_t org = {}, end = {}, axis[3] = { { 0, 0, 0 },{ 0, 0, 0 },{ 0, 0, 0 } };
+	int blade_tag = bladeNum + 1;
 
 	trace_t trace;
 
@@ -26793,6 +26891,12 @@ static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int rend
 	Ghoul2 Insert Start
 	*/
 
+	if (scent == cent && bladeNum == 1 && client->ps.saber[saberNum].saberFlags & SFL_FOUR_ARMS)
+	{// (2026-12-26) Grievous with four arms: the blade of the hilt in the rear hand (g_grievous.c)
+		modelIndex = G_FourArmsHilt(cent->gent, saberNum);
+		blade_tag = 1;
+	}
+
 	if (true)
 	{
 		if (!scent ||
@@ -26805,7 +26909,7 @@ static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int rend
 		// figure out where the actual model muzzle is
 
 		//New way, multiple blade tags:
-		const char* tag_name = va("*blade%d", bladeNum + 1);
+		const char* tag_name = va("*blade%d", blade_tag);
 		int bolt = gi.G2API_AddBolt(&scent->gent->ghoul2[modelIndex], tag_name);
 
 		if (bolt == -1)
@@ -27676,6 +27780,15 @@ static void CG_AddSaberBladeGo(centity_t* cent, centity_t* scent, const int rend
 			saber_trail->inAction = cg.time;
 			return;
 		}
+		if (cg.time > saber_trail->lastTime + 300)
+		{// (2026-12-26) not drawn for a while (it was off): start afresh. The blade below gets the length of the last one
+			// drawn, so one lit again was as long as when it had gone out for one frame, before it grew
+			VectorCopy(org, saber_trail->base);
+			VectorMA(end, -1.5f, axis[0], saber_trail->tip);
+			VectorCopy(saber_trail->base, saber_trail->dualbase);
+			VectorCopy(saber_trail->tip, saber_trail->dualtip);
+			saber_trail->lastTime = cg.time;
+		}
 		if (cg.time > saber_trail->lastTime)
 		{
 			vec3_t dir0 = {}, dir1 = {}, dir2 = {};
@@ -28240,6 +28353,10 @@ static void CG_SaberWallSound(const centity_t* cent, vec3_t pos)
 		trap->S_RegisterSound(va("sound/weapons/saber/saberhitwall%i", Q_irand(1, 3))));
 }
 
+// the ghoul2 slots of the hilts in General Grievous' rear hands: 11 the right one, 12 the left one (CG_FourArms; the other
+// slots: G2MODEL_SABER_HOLSTERED ...)
+#define		G2MODEL_REAR_HILT				11
+
 void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saberNum, int bladeNum, vec3_t origin,
 	vec3_t angles, qboolean from_saber, qboolean dont_draw)
 {
@@ -28256,6 +28373,7 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 	effectTrailArgStruct_t fx = { 0 };
 	int scolor = 0;
 	int use_model_index = 0;
+	int use_bolt = bladeNum;
 
 	if (cent->currentState.eType == ET_NPC)
 	{
@@ -28301,6 +28419,15 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 	else
 	{
 		use_model_index = saberNum + 1;
+		if (bladeNum == 1 && client->saber[saberNum].saberFlags & SFL_FOUR_ARMS)
+		{// Grievous: the one in the rear hand (CG_FourArms)
+			if (!trap->G2API_HasGhoul2ModelOnIndex(&scent->ghoul2, G2MODEL_REAR_HILT + saberNum))
+			{
+				return;
+			}
+			use_model_index = G2MODEL_REAR_HILT + saberNum;
+			use_bolt = 0;
+		}
 	}
 	//Assume bladeNum is equal to the bolt index because bolts should be added in order of the blades.
 	//if there is an effect on this blade, play it
@@ -28308,16 +28435,16 @@ void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int saber
 		&& client->saber[saberNum].bladeEffect)
 	{
 		trap->FX_PlayBoltedEffectID(client->saber[saberNum].bladeEffect, scent->lerpOrigin,
-			scent->ghoul2, bladeNum, scent->currentState.number, use_model_index, -1, qfalse);
+			scent->ghoul2, use_bolt, scent->currentState.number, use_model_index, -1, qfalse);
 	}
 	else if (WP_SaberBladeUseSecondBladeStyle(&client->saber[saberNum], bladeNum)
 		&& client->saber[saberNum].bladeEffect2)
 	{
 		trap->FX_PlayBoltedEffectID(client->saber[saberNum].bladeEffect2, scent->lerpOrigin,
-			scent->ghoul2, bladeNum, scent->currentState.number, use_model_index, -1, qfalse);
+			scent->ghoul2, use_bolt, scent->currentState.number, use_model_index, -1, qfalse);
 	}
 	//get the boltMatrix
-	trap->G2API_GetBoltMatrix(scent->ghoul2, use_model_index, bladeNum, &boltMatrix, future_angles, origin, cg.time,
+	trap->G2API_GetBoltMatrix(scent->ghoul2, use_model_index, use_bolt, &boltMatrix, future_angles, origin, cg.time,
 		cgs.game_models, scent->modelScale);
 
 	// work the matrix axis stuff into the original axis and origins used.
@@ -28902,6 +29029,15 @@ CheckTrail:
 			saber_trail->lastTime = cg.time;
 			saber_trail->inAction = cg.time;
 			return;
+		}
+		if (cg.time > saber_trail->lastTime + 300)
+		{// (2026-12-26) not drawn for a while (it was off): start afresh. The blade below gets the length of the last one
+			// drawn, so one lit again was as long as when it had gone out for one frame, before it grew
+			VectorCopy(org, saber_trail->base);
+			VectorMA(end, -1.5f, axis[0], saber_trail->tip);
+			VectorCopy(saber_trail->base, saber_trail->dualbase);
+			VectorCopy(saber_trail->tip, saber_trail->dualtip);
+			saber_trail->lastTime = cg.time;
 		}
 		if (cg.time > saber_trail->lastTime)
 		{
@@ -30707,6 +30843,10 @@ static void CG_NPCLimbsCutOff(centity_t* cent)
 		}
 		trap->G2API_SetSurfaceOnOff(cent->ghoul2, limb, 0x00000100); // G2SURFACEFLAG_NODESCENDANTS
 		trap->G2API_SetSurfaceOnOff(cent->ghoul2, va("%s_cap_%s", stub, parts[i].limb), 0);
+		if (BG_AnimSetFourArms(cent->localAnimIndex) && cent->currentState.animStyle != ANIMSTYLE_GRIEVOUS4 && MD_RearLimb(limb))
+		{
+			trap->G2API_SetSurfaceOnOff(cent->ghoul2, MD_RearLimb(limb), 0x00000100);
+		}
 		cent->torsoBolt |= bit;
 	}
 	if (cent->torsoBolt & (LARMBIT | LHANDBIT) && trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, 2))
@@ -32986,6 +33126,51 @@ static void CG_ScepterUpdate(centity_t* cent, const clientInfo_t* ci)
 // then (CG_Player's saber loop) and do no damage (w_saber.c)
 static void* cg_riderSaberOwner[MAX_GENTITIES]; // the model instance whose second saber hilt is out (a rider)
 
+// (2026-12-26) General Grievous with four arms (g_grievous.c; the server's animStyle says when): the second blade of each
+// of his sabers (BG_FourArmSabers) and its hilt in the rear hand of that side, on ghoul2 slots of their own
+// (G2MODEL_REAR_HILT)
+static void CG_FourArms(centity_t* cent, clientInfo_t* ci)
+{
+	if (!cent->ghoul2 || !ci)
+	{
+		return;
+	}
+	if (!BG_AnimSetFourArms(cent->localAnimIndex))
+	{
+		if (ci->saber[0].saberFlags & SFL_FOUR_ARMS || ci->saber[1].saberFlags & SFL_FOUR_ARMS)
+		{
+			BG_FourArmSabers(ci->saber, qfalse, qtrue); // another model now
+		}
+		return;
+	}
+	const qboolean armed = cent->currentState.weapon == WP_SABER && !(cent->currentState.eFlags & EF_DEAD) ? qtrue : qfalse;
+	const qboolean out = armed && cent->currentState.animStyle == ANIMSTYLE_GRIEVOUS4 ? qtrue : qfalse;
+
+	BG_FourArmSabers(ci->saber, out, armed ? qfalse : qtrue);
+	for (int i = 0; i < MAX_SABERS; i++)
+	{
+		const int slot = G2MODEL_REAR_HILT + i;
+		const qboolean have = trap->G2API_HasGhoul2ModelOnIndex(&cent->ghoul2, slot);
+		// (closing, they stay in the rear hands until these lie in the front ones)
+		const qboolean want = armed && ci->ghoul2Weapons[i] && (out || ci->saber[i].saberFlags & SFL_FOUR_ARMS
+			|| cent->currentState.torsoAnim == BOTH_GRIEV4_CLOSE) ? qtrue : qfalse;
+
+		if (have && !want)
+		{
+			trap->G2API_RemoveGhoul2Model(&cent->ghoul2, slot);
+		}
+		else if (want && !have)
+		{
+			const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, i ? "*l_hand_b" : "*r_hand_b");
+			if (bolt >= 0)
+			{
+				trap->G2API_CopySpecificGhoul2Model(ci->ghoul2Weapons[i], 0, cent->ghoul2, slot);
+				trap->G2API_SetBoltInfo(cent->ghoul2, slot, bolt);
+			}
+		}
+	}
+}
+
 static void CG_RiderSecondSaber(centity_t* cent, const clientInfo_t* ci)
 {
 	const int num = cent->currentState.number;
@@ -33274,6 +33459,10 @@ static qboolean CG_SaberHolsterSPPlace(const centity_t* cent, const clientInfo_t
 	default:
 		break;
 	}
+	if (BG_AnimSetFourArms(cent->localAnimIndex))
+	{
+		tag = saber_num ? SHT_HIP_L : SHT_HIP_R; // General Grievous, as SP (2026-12-26): one on each hip
+	}
 	if (tag < 0 || tag >= SABER_HOLSTER_TAG_COUNT || ci->bolt_saberHolster[tag] == -1)
 	{
 		return qfalse;
@@ -33402,10 +33591,15 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 	{
 		return; // as the holstered guns: nothing on someone who mind-tricked us
 	}
-	for (int i = 0; i < MAX_SABERS; i++)
+	// General Grievous with his four arms out has two more (2026-12-26): at the back of the hips, as SP (g_grievous.c)
+	const qboolean four = BG_AnimSetFourArms(cent->localAnimIndex) && cent->currentState.animStyle == ANIMSTYLE_GRIEVOUS4
+		&& cent->currentState.weapon != WP_SABER ? qtrue : qfalse;
+	for (int n = 0; n < (four ? 2 * MAX_SABERS : MAX_SABERS); n++)
 	{
+		const int i = n % MAX_SABERS;
+		const qboolean rear = n >= MAX_SABERS ? qtrue : qfalse;
 		const cgSaberHolster_t* h = &hang[i];
-		int tag = h->tag;
+		int tag = rear ? i ? SHT_HIP_BL : SHT_HIP_BR : h->tag;
 		vec3_t extra = { 0.0f, 0.0f, 0.0f };
 		vec3_t g2_angles = { 0.0f, 0.0f, 0.0f };
 		vec3_t rot[3] = { { 0.0f } };
@@ -33414,7 +33608,7 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 		refEntity_t ent;
 		void* g2 = NULL;
 
-		if (!(hanging & 1 << i))
+		if (!(hanging & 1 << i) || rear && ci->bolt_saberHolster[tag] == -1)
 		{
 			continue;
 		}
@@ -33423,17 +33617,22 @@ static void CG_SaberHolstersSP(centity_t* cent, const clientInfo_t* ci, const ve
 		{
 			continue;
 		}
-		if (h->hipSide)
+		if (rear)
+		{
+			VectorSet(extra, i ? MD_FOUR_ARM_BELT_OUT : -MD_FOUR_ARM_BELT_OUT, MD_FOUR_ARM_BELT_BACK, -MD_FOUR_ARM_BELT_DOWN);
+		}
+		else if (h->hipSide)
 		{
 			// SP: on the side of a hip 5 down (the tag puts the hilt across the belt); a gun on that hip: at its
 			// front, out of the leg - 2 away from the body, 2 forward, 6 down
-			VectorSet(extra, 0.0f, 0.0f, -5.0f);
+			const float down = BG_AnimSetFourArms(cent->localAnimIndex) ? MD_FOUR_ARM_BELT_DOWN : 5.0f;
+			VectorSet(extra, 0.0f, 0.0f, -down);
 			if (cg_saberHolsterGunHips[cent->currentState.number] & h->hipSide)
 			{
 				const int front = h->hipSide == 2 ? SHT_HIP_FL : SHT_HIP_FR;
 				if (ci->bolt_saberHolster[front] != -1)
 				{
-					VectorSet(extra, h->hipSide == 1 ? -2.0f : 2.0f, -2.0f, -6.0f);
+					VectorSet(extra, h->hipSide == 1 ? -2.0f : 2.0f, -2.0f, -1.0f - down);
 					tag = front;
 				}
 			}
@@ -36798,8 +36997,8 @@ static int CG_FootIKMode(const centity_t* cent, const cgFootIKFig_t* ps, const c
 	{
 		return 0;
 	}
-	// rancor, wampa, droids, AT-ST ...: their own skeletons
-	if ((gent->eType == ET_NPC && CG_FootIKOddClass(gent->NPC_class)) || !BG_IsHumanoidAnims(CG_EntAnims(cent)))
+	// rancor, wampa, droids, AT-ST ...: their own skeletons (Grievous' own set has the humanoid legs, as SP)
+	if ((gent->eType == ET_NPC && CG_FootIKOddClass(gent->NPC_class)) || !BG_HasHumanoidLegs(CG_EntAnims(cent)))
 	{
 		return 0;
 	}
@@ -37136,7 +37335,7 @@ static void CG_FootIK(centity_t* cent, const vec3_t root_angles)
 		st->weight = 0.0f;
 	}
 	const qboolean debug = cg_footIKDebug.integer && cg.time - st->debugTime >= (cg_footIKDebug.integer > 1 ? 0 : 200)
-		&& BG_IsHumanoidAnims(CG_EntAnims(cent)) && !(gent->eType == ET_NPC && CG_FootIKOddClass(gent->NPC_class)) ? qtrue : qfalse;
+		&& BG_HasHumanoidLegs(CG_EntAnims(cent)) && !(gent->eType == ET_NPC && CG_FootIKOddClass(gent->NPC_class)) ? qtrue : qfalse;
 	if (!want && st->weight <= 0.0f && !debug)
 	{
 		if (st->sent)
@@ -39040,10 +39239,12 @@ void CG_Player(centity_t* cent)
 						{
 							//holding the saber in-hand
 							char handName[MAX_QPATH] = {};
+							// (Grievous with four arms: the second blade is the rear hand's)
+							const bool rear_hand = bladeNum == 1 && cent->gent->client->ps.saber[saberNum].saberFlags & SFL_FOUR_ARMS;
 							if (saberNum == 0)
 							{
 								//this returns qfalse if it doesn't exist or isn't being rendered
-								if (G_GetRootSurfNameWithVariant(cent->gent, "r_hand", handName, sizeof handName))
+								if (G_GetRootSurfNameWithVariant(cent->gent, rear_hand ? "r_hand_b" : "r_hand", handName, sizeof handName))
 								{
 									CG_AddSaberBladeGo(cent, cent, ent.renderfx, cent->gent->weaponModel[saberNum], ent.origin, tempAngles, saberNum, bladeNum);
 								} //else, the limb will draw the blade itself
@@ -39051,7 +39252,7 @@ void CG_Player(centity_t* cent)
 							else if (saberNum == 1)
 							{
 								//this returns qfalse if it doesn't exist or isn't being rendered
-								if (G_GetRootSurfNameWithVariant(cent->gent, "l_hand", handName, sizeof handName))
+								if (G_GetRootSurfNameWithVariant(cent->gent, rear_hand ? "l_hand_b" : "l_hand", handName, sizeof handName))
 								{
 									CG_AddSaberBladeGo(cent, cent, ent.renderfx, cent->gent->weaponModel[saberNum], ent.origin, tempAngles, saberNum, bladeNum);
 								} //else, the limb will draw the blade itself
@@ -41402,6 +41603,7 @@ void CG_Player(centity_t* cent)
 	CG_ScepterUpdate(cent, ci); // Ragnos' scepter in the left hand (EF2_SCEPTER, 2026-10-23)
 	CG_HandModelUpdate(cent, ci); // a script's model in an NPC's hand (SET_ADDLHANDBOLT_MODEL, 2026-11-19)
 	CG_RiderSecondSaber(cent, ci); // as SP: no second saber on a vehicle (2026-12-14)
+	CG_FourArms(cent, ci); // Grievous' second pair of arms
 	CG_SecondSaberToHolster(cent, ci); // as SP: the second saber turned off hangs at its holster (2026-12-15)
 
 	if (cent->saberWasInFlight && g2_has_weapon && cent->ghoul2weapon == CG_G2WeaponInstance(cent, WP_SABER))
@@ -43295,6 +43497,16 @@ stillDoSaber:
 
 	if (cent->currentState.weapon == WP_SABER)
 	{
+		if (cent->currentState.animStyle != ANIMSTYLE_GRIEVOUS4)
+		{// Grievous closes his second pair of arms: their blades go in
+			for (int i = 0; i < MAX_SABERS; i++)
+			{
+				if (ci->saber[i].saberFlags & SFL_FOUR_ARMS)
+				{
+					BG_SI_SetDesiredLength(&ci->saber[i], 0, 1);
+				}
+			}
+		}
 		CG_SaberIgnitionStep(cent, &ci->saber[0]);
 		CG_SaberIgnitionStep(cent, &ci->saber[1]);
 	}

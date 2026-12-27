@@ -119,6 +119,8 @@ set(MPGameGameFiles
 	"${MPDir}/game/g_syscalls.c"
 	"${SharedDir}/game/g_target.c"
 	"${SharedDir}/game/g_things.c"
+	"${SharedDir}/game/g_grievous.c"
+	"${SharedDir}/game/g_grievous.h"
 	"${SharedDir}/game/g_things.h"
 	"${SharedDir}/game/g_ragphys.c"
 	"${MPDir}/game/bg_joltpose.h"

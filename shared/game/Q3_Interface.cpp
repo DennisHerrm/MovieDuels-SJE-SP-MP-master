@@ -3585,6 +3585,14 @@ void G_SetWeapon(gentity_t* self, int wp)
 		//force it to change
 		CG_ChangeWeapon(wp);
 		G_AddEvent(self, EV_GENERAL_SOUND, G_SoundIndex("sound/weapons/change.wav"));
+
+		if (!in_camera && wp != WP_SABER && self->client->ps.weapon == WP_SABER)
+		{
+			// (2026-12-26) the change comes 200 ms later, or after the end of his swing or taunt: until then the hilts stay
+			// in his hands (they were gone at once: the lit blades hung in the air, or flashed up the wrong way on the empty
+			// hand for a moment). PM_FinishWeaponChange takes them.
+			return;
+		}
 	}
 	G_RemoveWeaponModels(self);
 

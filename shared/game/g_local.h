@@ -962,6 +962,8 @@ struct gclient_s
 	qboolean saberStylesOwn; // saberStylesKnown holds the styles of the client's character (g_saberstyles.h, as SP's
 	// character menu): enforced too (G_ValidSaberStyle), 2026-12-08
 
+	qboolean fourArmsNPC; // (2026-12-26) an NPC file's CS_GRIEVOUS4: he opens his four arms by himself (g_grievous.c)
+
 	int legsAnimExecute;
 	int torsoAnimExecute;
 	qboolean legsLastFlip;
@@ -1402,6 +1404,8 @@ int G_StyledAnimFileIndex(int file_index, int style); // NPC_stats.cpp: a style'
 qboolean G_AnimSetHasOwnVersion(const gentity_t* ent, int anim); // NPC_stats.cpp: its set's own version, not the base
 struct gentity_s;
 void G_SyncAnimStyleSet(const struct gentity_s* ent);  // NPC_stats.cpp: keep a client on its style's animation set
+qboolean G_AnimSetFourArms(int file_index);            // NPC_stats.c: Grievous' own set, with a second pair of arms (2026-12-26)
+void BG_FourArmSabers(saberInfo_t* sabers, qboolean four, qboolean now); // wp_saberLoad.c: his two sabers with four arms / with two
 
 //Interest points
 

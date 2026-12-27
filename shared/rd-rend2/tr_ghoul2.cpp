@@ -6596,6 +6596,7 @@ static mcR2Surf_t* MC_R2Surface(const mdxmSurface_t* surface)
 	s.numIndexes = static_cast<int>(idx.size());
 	s.ibo = R_CreateIBO(reinterpret_cast<byte*>(idx.data()), sizeof(glIndex_t) * s.numIndexes, VBO_USAGE_STATIC,
 		va("meshcloth_ibo_%d", (int)mcR2Surfs.size()));
+	s.ibo->cloth = true;
 	return &s;
 }
 

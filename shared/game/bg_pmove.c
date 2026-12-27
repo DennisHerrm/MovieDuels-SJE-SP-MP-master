@@ -170,7 +170,7 @@ static animFlags_t PM_Animationstyletable(const pmove_t* pm)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -1055,6 +1055,7 @@ static animNumber_t QINLINE PM_GetWeaponReadyAnim(void)
 static int PM_SPReadyPoseNPC(void);
 static int PM_SPReadyPosePlayer(void);
 static int PM_SPReadyPoseDucked(void);
+static int PM_SPDualStanceJKA(void);
 static qboolean PM_MoveIsNPC(void);
 static int PM_KeepStyleAnim(int anim);
 
@@ -1483,6 +1484,10 @@ static int PM_SPReadyPoseNPC(void)
 	{
 		return BOTH_STAND2;
 	}
+	if (pm->ps->animStyle == ANIMSTYLE_GRIEVOUS4)
+	{
+		return PM_SPDualStanceJKA(); // (2026-12-26) as the player's, PM_SPReadyPosePlayer
+	}
 	if (PM_RealisticBlocking())
 	{
 		return PM_SPReadyPoseNPCRealistic(flags, styleOn, enemyFar);
@@ -1521,6 +1526,10 @@ static int PM_SPReadyPosePlayer(void)
 	if (pm->ps->pm_flags & PMF_DUCKED)
 	{
 		return PM_SPReadyPoseDucked();
+	}
+	if (pm->ps->animStyle == ANIMSTYLE_GRIEVOUS4)
+	{
+		return PM_SPDualStanceJKA(); // (2026-12-26) four sabers lit: the one stance for them (his BOTH_STAND1 is the one with none lit)
 	}
 	if (PM_RealisticBlocking())
 	{
@@ -17816,6 +17825,10 @@ qboolean PM_WalkingAnim(const int anim)
 	case BOTH_WALKBACK_DUAL: //# Walk backwards with dual
 	case BOTH_WALKBACK_DUAL_GALEN:
 	case BOTH_WALKBACK_DUAL_MAUL:
+	case BOTH_GRIEV4_SPIN_WALK:
+	case BOTH_GRIEV4_SPIN_WALKBACK:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_RIGHT:
 	case BOTH_MENUIDLE1: //# Walk backwards with dual
 	case BOTH_WALK1_STICK: //# Normal yoda walk
 	case BOTH_WALK1_STICK_YODA:
@@ -17986,6 +17999,10 @@ qboolean PM_RunningAnim(const int anim)
 	case BOTH_RUNBACK_STAFF_MAUL:
 	case BOTH_RUN1START: //# Start into full run1
 	case BOTH_RUN1STOP: //# Stop from full run1
+	case BOTH_GRIEV4_SPIN_RUN:
+	case BOTH_GRIEV4_SPIN_RUNBACK:
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT:
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
 	case BOTH_RUNSTRAFE_LEFT1_STAFF:
@@ -18149,6 +18166,10 @@ static qboolean PM_NotWalkingAnim(const int anim)
 	case BOTH_RUNBACK_STAFF_MAUL:
 	case BOTH_RUN1START: //# Start into full run1
 	case BOTH_RUN1STOP: //# Stop from full run1
+	case BOTH_GRIEV4_SPIN_RUN:
+	case BOTH_GRIEV4_SPIN_RUNBACK:
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT:
 	case BOTH_RUNSTRAFE_LEFT1: //# Sidestep left: should loop
 	case BOTH_RUNSTRAFE_RIGHT1: //# Sidestep right: should loop
 	case BOTH_RUNSTRAFE_LEFT1_STAFF:
@@ -19287,7 +19308,7 @@ static qboolean PM_FootIKStands(void)
 	{
 		return qfalse;
 	}
-	if (pm->ps->pm_flags & PMF_DUCKED || !pm->animations || !BG_IsHumanoidAnims(pm->animations))
+	if (pm->ps->pm_flags & PMF_DUCKED || !pm->animations || !BG_HasHumanoidLegs(pm->animations))
 	{
 		return qfalse;
 	}
@@ -24138,6 +24159,242 @@ static void PM_DroidekaShieldOff(void)
 #endif
 #endif
 
+/*
+-------------------------
+General Grievous' held spin with four sabers (md_fourarmspin.h, 2026-12-26), SP and MP
+
+PM_KataAnimationStyle begins it with the dual kata's saber move, whose anim is BOTH_GRIEV4_SPIN_START for him
+(PM_ApplySaberAnimOverride). PM_FourArmSpin goes on from there in every move, right after the timers: the torso anim is the
+whole state, so in MP the client predicts it. PM_FourArmSpinLegs has the legs in PM_Footsteps' place.
+-------------------------
+*/
+#include "game/md_fourarmspin.h"
+
+// a player: he has to hold the buttons and pays with the Force
+static qboolean PM_FourArmSpinHuman(void)
+{
+#ifdef SP_GAME
+	return pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() ? qtrue : qfalse;
+#elif defined(_CGAME)
+	return pm->ps->clientNum < MAX_CLIENTS ? qtrue : qfalse;
+#else
+	return pm->ps->clientNum < MAX_CLIENTS && !(g_entities[pm->ps->clientNum].r.svFlags & SVF_BOT) ? qtrue : qfalse;
+#endif
+}
+
+static qboolean PM_FourArmSpinKeys(void)
+{
+#ifdef SP_GAME
+	return pm->cmd.buttons & BUTTON_ATTACK && G_TryingKataAttack(&pm->cmd) ? qtrue : qfalse;
+#else
+	return pm->cmd.buttons & BUTTON_ATTACK && pm->cmd.buttons & BUTTON_ALT_ATTACK ? qtrue : qfalse;
+#endif
+}
+
+// four arms, all blades lit, the clips there
+static qboolean PM_FourArmSpinStance(void)
+{
+	if (pm->ps->weapon != WP_SABER || pm->ps->saberInFlight)
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	return pm->gent && pm->gent->client && pm->gent->client->animationstyle == CS_GRIEVOUS4 && pm->ps->SaberActive()
+		&& g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && PM_HasAnimation(pm->gent, BOTH_GRIEV4_SPIN)
+		? qtrue : qfalse;
+#else
+	return pm->ps->animStyle == ANIMSTYLE_GRIEVOUS4 && !pm->ps->saberHolstered && !pm->ps->m_iVehicleNum
+		&& pm->animations && pm->animations[BOTH_GRIEV4_SPIN].numFrames > 1 ? qtrue : qfalse;
+#endif
+}
+
+// both buttons begin the spin now, not the kata
+qboolean PM_FourArmSpinReady(void)
+{
+	return PM_FourArmSpinStance() && (!PM_FourArmSpinHuman() || pm->ps->SHR_forcePower >= MD_SPIN_FORCE_START) ? qtrue : qfalse;
+}
+
+// PM_SetSaberMove asks for every saber move: his jump attack (md_fourarmspin.h), for a player, a bot and an NPC. What it
+// costs is taken where the dual jump attack is begun.
+saberMoveName_t PM_FourArmJumpAttack(const saberMoveName_t move)
+{
+	vec3_t angles = { 0 }, forward = { 0 };
+
+#ifdef SP_GAME
+	if (move != LS_JUMPATTACK_DUAL || !PM_FourArmSpinStance() || !PM_HasAnimation(pm->gent, BOTH_FORCELEAP2_T__B__GRIEV4))
+#else
+	if (move != LS_JUMPATTACK_DUAL && move != LS_GRIEVOUS_LUNGE || !PM_FourArmSpinStance()
+		|| pm->animations[BOTH_FORCELEAP2_T__B__GRIEV4].numFrames <= 1)
+#endif
+	{
+		return move;
+	}
+	angles[YAW] = pm->ps->viewangles[YAW];
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorScale(forward, MD_LEAP_FORWARD, pm->ps->velocity);
+	pm->ps->velocity[2] = 0.5f * pm->ps->gravity * MD_LEAP_LAND_TIME;
+	pm->cmd.upmove = 0;
+#ifdef SP_GAME
+	pm->ps->forceJumpZStart = pm->ps->origin[2]; // no damage when he lands as high as he jumped
+	pm->ps->pm_flags |= PMF_JUMPING;
+	G_SoundOnEnt(pm->gent, CHAN_BODY, "sound/weapons/force/jump.mp3");
+#else
+	PM_SetForceJumpZStart(pm->ps->origin[2]); // no damage when he lands as high as he jumped
+	pm->ps->fd.forceJumpSound = 1;
+#endif
+	PM_AddEvent(EV_JUMP);
+	return LS_A_JUMP_T__B_;
+}
+
+// before he ducks or jumps: not while he spins; with too little Force both buttons do nothing, not a swing either
+static void PM_FourArmSpinCmd(void)
+{
+	if (MD_FourArmSpinAnim(pm->ps->torsoAnim))
+	{
+		pm->cmd.upmove = 0;
+		PM_RemoveSprintFlag(qtrue);
+	}
+	// (while the last clip of a spin or a swing plays out too: it can end in this very move)
+	if (pm->ps->torsoAnim != BOTH_GRIEV4_SPIN_START && pm->ps->torsoAnim != BOTH_GRIEV4_SPIN && PM_FourArmSpinHuman()
+		&& PM_FourArmSpinKeys() && PM_FourArmSpinStance() && pm->ps->SHR_forcePower < MD_SPIN_FORCE_START)
+	{
+#ifdef SP_GAME
+		G_EnoughPowerForSpecialMove(pm->ps->forcePower, MD_SPIN_FORCE_START, qtrue, qtrue); // (his bar flashes, as for a kata)
+#endif
+		pm->cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	}
+}
+
+static void PM_FourArmSpin(void)
+{
+	const int torso = pm->ps->torsoAnim;
+
+	if (torso != BOTH_GRIEV4_SPIN_START && torso != BOTH_GRIEV4_SPIN || pm->ps->pm_type != PM_NORMAL)
+	{
+		return; // (the end plays out by its timer, as every move)
+	}
+	const qboolean human = PM_FourArmSpinHuman();
+	const qboolean falls = pm->ps->groundEntityNum == ENTITYNUM_NONE && pm->ps->velocity[2] < -200.0f ? qtrue : qfalse;
+	qboolean goesOn = PM_FourArmSpinStance() && !falls && pm->waterlevel < 2 ? qtrue : qfalse;
+
+	if (goesOn)
+	{
+		pm->ps->saberBlocked = BLOCKED_NONE; // his sabers meet others all the time: that does not end it
+	}
+	if (torso == BOTH_GRIEV4_SPIN_START)
+	{
+		if (goesOn && pm->ps->SHR_torsoAnimTimer > 0)
+		{
+			return;
+		}
+		if (human && (!PM_FourArmSpinKeys() || pm->ps->SHR_forcePower <= 0))
+		{
+			goesOn = qfalse;
+		}
+	}
+	else if (human ? !PM_FourArmSpinKeys() || pm->ps->SHR_forcePower <= 0 : pm->ps->SHR_torsoAnimTimer <= 0)
+	{
+		goesOn = qfalse;
+	}
+
+	if (!goesOn)
+	{
+		SHR_PM_SetAnim(SETANIM_TORSO, BOTH_GRIEV4_SPIN_END, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		pm->ps->weaponTime = pm->ps->SHR_torsoAnimTimer;
+		return;
+	}
+	if (torso != BOTH_GRIEV4_SPIN)
+	{
+		SHR_PM_SetAnim(SETANIM_TORSO, BOTH_GRIEV4_SPIN, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		pm->ps->SHR_torsoAnimTimer = MD_SPIN_NPC_TIME;
+	}
+	if (human)
+	{
+		pm->ps->SHR_torsoAnimTimer = 200; // (it goes on for as long as this says so: nothing else takes the arms)
+	}
+	pm->ps->weaponTime = pm->ps->SHR_torsoAnimTimer;
+}
+
+// PM_Footsteps: qtrue, they are set. Standing they go with the torso; how he turns on the spot is the cgame's (turn_in_place.h).
+static qboolean PM_FourArmSpinLegs(void)
+{
+	const qboolean walks = pm->cmd.buttons & BUTTON_WALKING ? qtrue : qfalse;
+	int anim = pm->ps->torsoAnim;
+
+	if (!MD_FourArmSpinAnim(anim) || PM_InKnockDown(pm->ps))
+	{
+		return qfalse;
+	}
+	if (pm->ps->groundEntityNum == ENTITYNUM_NONE)
+	{
+		return qtrue;
+	}
+	if (pm->cmd.forwardmove < 0)
+	{
+		anim = walks ? BOTH_GRIEV4_SPIN_WALKBACK : BOTH_GRIEV4_SPIN_RUNBACK;
+	}
+	else if (pm->cmd.forwardmove > 0)
+	{
+		anim = walks ? BOTH_GRIEV4_SPIN_WALK : BOTH_GRIEV4_SPIN_RUN;
+	}
+	else if (pm->cmd.rightmove)
+	{
+		anim = pm->cmd.rightmove < 0 ? walks ? BOTH_GRIEV4_SPIN_STRAFE_LEFT : BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT
+			: walks ? BOTH_GRIEV4_SPIN_STRAFE_RIGHT : BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT;
+	}
+#ifdef SP_GAME
+	// (2026-12-27) the steps are played as fast as he moves when they are set (g_noFootSlide): in every move, as all the others.
+	// Set once, when he had just begun to move, they went on in slow motion.
+	if (pm->ps->legsAnim != anim || anim != pm->ps->torsoAnim)
+#else
+	if (pm->ps->legsAnim != anim)
+#endif
+	{
+		pm->ps->SHR_legsAnimTimer = 0;
+		SHR_PM_SetAnim(SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE);
+	}
+	return qtrue;
+}
+
+// PM_Footsteps: qtrue, they are set. The legs in his taunts (md_fourarmspin.h MD_GrievousTauntAnim). A taunt he began while he
+// stood held the legs to its end: he slid along in the slow steps of the taunt.
+static qboolean PM_GrievousTauntLegs(void)
+{
+	const int torso = pm->ps->torsoAnim;
+
+	if (!MD_GrievousTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0 || !MD_GrievousStyle(pm->ps) || PM_InKnockDown(pm->ps)
+		|| pm->ps->pm_type != PM_NORMAL)
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	if (in_camera)
+	{
+		return qfalse;
+	}
+#endif
+	const float slide = pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1];
+	if (pm->cmd.forwardmove || pm->cmd.rightmove || pm->cmd.upmove || slide > 50.0f * 50.0f
+		|| pm->ps->groundEntityNum == ENTITYNUM_NONE || pm->ps->pm_flags & PMF_DUCKED)
+	{
+		if (pm->ps->legsAnim == torso)
+		{
+			pm->ps->SHR_legsAnimTimer = 0;
+		}
+		return qfalse;
+	}
+	if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->legsAnim != torso)
+	{
+		return qfalse; // (an NPC's legs: the AI or a script has set them)
+	}
+	if (pm->ps->legsAnim != torso)
+	{
+		SHR_PM_SetAnim(SETANIM_LEGS, torso, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	}
+	pm->ps->SHR_legsAnimTimer = pm->ps->SHR_torsoAnimTimer;
+	return qtrue;
+}
+
 // A side step (PM_StrafeLegsAnim): cgame keeps the legs to the front for it, the move is in the animation
 qboolean PM_StrafeAnim(const int anim)
 {
@@ -24150,6 +24407,10 @@ qboolean PM_StrafeAnim(const int anim)
 	switch (BG_UnstyleAnim(anim))
 	{
 #endif
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_RIGHT:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_RIGHT:
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_RIGHT1:
 	case BOTH_STRAFE_LEFT1_STAFF:
@@ -24212,6 +24473,8 @@ qboolean PM_StrafeLeftAnim(const int anim)
 	switch (BG_UnstyleAnim(anim))
 	{
 #endif
+	case BOTH_GRIEV4_SPIN_RUNSTRAFE_LEFT:
+	case BOTH_GRIEV4_SPIN_STRAFE_LEFT:
 	case BOTH_STRAFE_LEFT1:
 	case BOTH_RUNSTRAFE_LEFT1:
 	case BOTH_STRAFE_LEFT1_STAFF:
@@ -24374,14 +24637,16 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 	else if (gait == SABERGAIT_TWO_SABERS)
 	{
 #ifdef SP_GAME
-		if (pm->ps->saber[0].numBlades != 1 || pm->ps->saber[1].numBlades != 1)
+		// (Grievous with four arms: one-bladed hilts, his second blades are the rear hands')
+		if (!(pm->ps->saber[0].saberFlags & SFL_FOUR_ARMS) && (pm->ps->saber[0].numBlades != 1 || pm->ps->saber[1].numBlades != 1))
 		{
 			return -1;
 		}
 #else
 		const saberInfo_t* saberOne = BG_MySaber(pm->ps->clientNum, 0);
 		const saberInfo_t* saberTwo = BG_MySaber(pm->ps->clientNum, 1);
-		if (!saberOne || saberOne->numBlades != 1 || !saberTwo || saberTwo->numBlades != 1)
+		if (!saberOne || !saberTwo
+			|| !(saberOne->saberFlags & SFL_FOUR_ARMS) && (saberOne->numBlades != 1 || saberTwo->numBlades != 1))
 		{
 			return -1;
 		}
@@ -24548,11 +24813,13 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			// (two blades on one hilt) as before, but for Dooku's (PM_DookuStaff)
 			const int saber_step = walk ? (left ? BOTH_STRAFE_LEFT2 : BOTH_STRAFE_RIGHT2) : (left ? BOTH_RUNSTRAFE_LEFT2 : BOTH_RUNSTRAFE_RIGHT2);
 #ifdef SP_GAME
-			if (!PM_DookuStaff(flags) && (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1
+			if (!PM_DookuStaff(flags) && (!(pm->ps->saber[0].saberFlags & SFL_FOUR_ARMS)
+				&& (pm->ps->saber[0].numBlades != 1 || pm->ps->dualSabers && pm->ps->saber[1].numBlades != 1)
 				|| !G_AnimSetHasOwnVersion(pm->gent, saber_step)))
 			{
 #else
-			if (!PM_DookuStaff() && (!saberOne || saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1
+			if (!PM_DookuStaff() && (!saberOne || !(saberOne->saberFlags & SFL_FOUR_ARMS)
+				&& (saberOne->numBlades != 1 || saberTwo && saberTwo->model[0] && saberTwo->numBlades != 1)
 				|| !PM_SPStyleHasOwnVersion(saber_step)))
 			{
 #endif
@@ -24887,6 +25154,11 @@ static void PM_Footsteps(void)
 				pm->ps->legsAnimTimer = 100;
 			}
 		}
+		return;
+	}
+
+	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	{
 		return;
 	}
 
@@ -27357,6 +27629,11 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
+	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	{
+		return;
+	}
+
 	if (PM_SpinningSaberAnim(pm->ps->legsAnim) && pm->ps->SHR_legsAnimTimer)
 	{
 		//spinning
@@ -28156,6 +28433,14 @@ PM_BeginWeaponChange
 ===============
 */
 extern qboolean PM_AllowedDualPistol();
+extern qboolean G_FourArmsModel(const gentity_t* ent); // g_grievous.c
+
+// General Grievous between his sabers and his bare hands (2026-12-26): his own draw and put-away play on, on the whole
+// body. The clips of a weapon change (TORSO_DROPWEAP1 / TORSO_RAISEWEAP1) are a human's: they jerked his bent back upright
+static qboolean PM_FourArmsKeepTorso(const int weapon)
+{
+	return pm->gent && (weapon == WP_SABER || weapon == WP_MELEE || weapon == WP_NONE) && G_FourArmsModel(pm->gent) ? qtrue : qfalse;
+}
 
 static void PM_BeginWeaponChange(const int weapon)
 {
@@ -28181,6 +28466,14 @@ void BG_ClearRocketLock(playerState_t* ps)
 		ps->rocketLockTime = -1;
 		ps->rocketTargetTime = 0;
 	}
+}
+
+// General Grievous between his sabers and his bare hands (2026-12-26): his own draw and put-away play on, on the whole
+// body. The clips of a weapon change (TORSO_DROPWEAP1 / TORSO_RAISEWEAP1) are a human's: they jerked his bent back upright
+static qboolean PM_FourArmsKeepTorso(const int weapon)
+{
+	return pm_entSelf && (weapon == WP_SABER || weapon == WP_MELEE || weapon == WP_NONE)
+		&& BG_AnimSetFourArms(pm_entSelf->localAnimIndex) ? qtrue : qfalse;
 }
 
 /*
@@ -28312,7 +28605,8 @@ void PM_BeginWeaponChange(const int weapon)
 	{
 		if (!(pm->ps->eFlags & EF_HELD_BY_WAMPA)
 			&& (!gent || !G_IsRidingVehicle(gent))
-			&& (!gcl || !PM_InLedgeMove(gcl->ps.torsoAnim)))
+			&& (!gcl || !PM_InLedgeMove(gcl->ps.torsoAnim))
+			&& !PM_FourArmsKeepTorso(pm->ps->weapon))
 		{
 			PM_SetAnim(pm, SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		}
@@ -28916,7 +29210,8 @@ static void PM_FinishWeaponChange()
 				if (pm->ps->weapon != WP_THERMAL
 					&& pm->ps->weapon != WP_TRIP_MINE
 					&& pm->ps->weapon != WP_DET_PACK
-					&& !G_IsRidingVehicle(pm->gent))
+					&& !G_IsRidingVehicle(pm->gent)
+					&& !PM_FourArmsKeepTorso(weapon))
 				{
 					PM_SetAnim(pm, SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_HOLD);
 				}
@@ -29157,7 +29452,7 @@ static int PM_ReadyPoseForSaberAnimLevelDucked(void)
 	{
 		pm->ps->BlasterAttackChainCount = BLASTERMISHAPLEVEL_NONE; // SP's guns: the next one is cool (cg_weapons.cpp CG_Weapon_f)
 	}
-	if (!PM_InLedgeMove(pm->ps->torsoAnim))
+	if (!PM_InLedgeMove(pm->ps->torsoAnim) && !PM_FourArmsKeepTorso(pm->ps->weapon))
 	{// (SP: not over a ledge clip - a weapon changed while he hangs or climbs)
 		PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
 	}
@@ -29365,7 +29660,10 @@ void PM_FinishWeaponChange(void)
 	}
 	else
 	{
-		PM_SetAnim(SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_OVERRIDE);
+		if (!PM_FourArmsKeepTorso(weapon))
+		{
+			PM_SetAnim(SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_OVERRIDE);
+		}
 		if (pm->ps->saberMove == LS_PUTAWAY)
 		{// the put-away twirl ends with the switch: back to the ready move, as before it (2026-12-16)
 			pm->ps->saberMove = LS_READY;
@@ -29541,6 +29839,13 @@ static qboolean PM_EnemyInFrontCloseRange(void)
 }
 
 #ifdef SP_GAME
+// (2026-12-26) General Grievous with four arms out and his sabers lit (g_grievous.c)
+static qboolean PM_FourArmsStance(void)
+{
+	return pm->gent && pm->gent->client && pm->gent->client->animationstyle == CS_GRIEVOUS4
+		&& g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1 && pm->ps->SaberActive() ? qtrue : qfalse;
+}
+
 static int PM_ReadyPoseForSaberAnimLevelNPC(void)
 {
 	int anim = BOTH_STAND2;
@@ -29570,6 +29875,11 @@ static int PM_ReadyPoseForSaberAnimLevelNPC(void)
 	if (pm->ps->saberAnimLevel == SS_BLASTER) // SS_BLASTER: NPCs use the BOTH_STAND2 stance (as SJE)
 	{
 		return BOTH_STAND2;
+	}
+
+	if (PM_FourArmsStance())
+	{
+		return BOTH_SABERDUAL_STANCE_JKA_GRIEV; // (as the player's, PM_ReadyPoseForSaberAnimLevel)
 	}
 
 	// SJE Mode 2 overrides JKA stance logic
@@ -30855,6 +31165,12 @@ int PM_ReadyPoseForSaberAnimLevel(void)
 	{
 		anim = PM_ReadyPoseForSaberAnimLevelDucked();
 		return anim;
+	}
+
+	// (2026-12-26) General Grievous with four sabers lit: the one stance for them (his BOTH_STAND1 is the one with none lit)
+	if (PM_FourArmsStance())
+	{
+		return BOTH_SABERDUAL_STANCE_JKA_GRIEV;
 	}
 
 	// Serenity Jedi Engine mode 2 overrides JKA stance table
@@ -35464,6 +35780,12 @@ static int PM_ApplySaberAnimOverride(int anim, saberMoveName_t new_move, const a
 		return anim;
 	}
 
+	// GRIEVOUS with four sabers (2026-12-26): not the dual kata but the spin he holds
+	if (new_move == LS_DUAL_SPIN_PROTECT_GRIEVOUS && PM_FourArmSpinReady())
+	{
+		return BOTH_GRIEV4_SPIN_START;
+	}
+
 	// PALPATINE OVERRIDES: his jump attack (a saber move, "Jump Att")
 	if (flags.isPalpatine)
 	{
@@ -35752,6 +36074,10 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		return;
 	}
 
+	if (!(pm->ps->eFlags & EF_HELD_BY_WAMPA))
+	{
+		new_move = PM_FourArmJumpAttack(new_move);
+	}
 	unsigned int setflags = saberMoveData[new_move].animSetFlags;
 	int anim = saberMoveData[new_move].animToUse;
 	int parts = SETANIM_TORSO;
@@ -39627,6 +39953,7 @@ static qboolean PM_SaberMoveOkayForKata(void)
 #ifdef SP_GAME
 static qboolean PM_CanDoKata(void)
 {
+	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, and it takes the Force bit by bit
 	const qboolean is_holding_block_button = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCKANDATTACK ? qtrue : qfalse;
 
@@ -39657,13 +39984,13 @@ static qboolean PM_CanDoKata(void)
 		&& !PM_FaceProtectAnim(pm->ps->torsoAnim)
 		&& pm->ps->groundEntityNum != ENTITYNUM_NONE //not in the air
 		&& pm->cmd.buttons & BUTTON_ATTACK //pressing attack
-		&& pm->cmd.forwardmove >= 0 //not moving back (used to be !pm->cmd.forwardmove)
-		&& !pm->cmd.rightmove //not moving r/l
+		&& (fourArmSpin || pm->cmd.forwardmove >= 0 //not moving back (used to be !pm->cmd.forwardmove)
+			&& !pm->cmd.rightmove) //not moving r/l
 		&& pm->cmd.upmove <= 0 //not jumping...?
 		&& G_TryingKataAttack(&pm->cmd)
 		&& pm->ps->damageTime < cg.time //Not Already taking damage
 		&& pm->ps->saberFatigueChainCount < MISHAPLEVEL_TEN
-		&& G_EnoughPowerForSpecialMove(pm->ps->forcePower, SABER_KATA_ATTACK_POWER, qtrue, isPlayer)) // have enough power
+		&& (fourArmSpin || G_EnoughPowerForSpecialMove(pm->ps->forcePower, SABER_KATA_ATTACK_POWER, qtrue, isPlayer))) // have enough power
 	{
 		return qtrue;
 	}
@@ -43214,7 +43541,7 @@ static void PM_KataAnimationStyle(void)
 
 		pm->ps->weaponstate = WEAPON_FIRING;
 
-		if (pm->ps)
+		if (!MD_FourArmSpinAnim(pm->ps->torsoAnim))
 		{
 #ifdef SP_GAME
 			if (PM_SaberInSmashdown(static_cast<saberMoveName_t>(pm->ps->saberMove)))
@@ -52017,17 +52344,18 @@ static qboolean BG_InRollES(entityState_t* ps, const int anim)
 	return qfalse;
 }
 
-void BG_IK_MoveArm(void* ghoul2, const int lHandBolt, const int time, const entityState_t* ent, const int basePose,
+// (2026-12-26: anims - the base pose is a frame of the figure's own GLA, it was the Master set's)
+void BG_IK_MoveArm(void* ghoul2, const int lHandBolt, const int time, const entityState_t* ent, const animation_t* anims, const int basePose,
 	vec3_t desiredPos, qboolean* ikInProgress, vec3_t origin, vec3_t angles, vec3_t scale, const int blendTime, const qboolean forceHalt)
 {
 	mdxaBone_t l_hand_matrix = { 0 };
 
-	if (!ghoul2)
+	if (!ghoul2 || !anims || basePose < 0 || basePose >= MAX_ANIMATIONS)
 	{
 		return;
 	}
 
-	assert(bgHumanoidAnimations[basePose].firstFrame > 0);
+	assert(anims[basePose].firstFrame > 0);
 
 	if (!*ikInProgress && !forceHalt)
 	{
@@ -52050,8 +52378,8 @@ void BG_IK_MoveArm(void* ghoul2, const int lHandBolt, const int time, const enti
 		VectorCopy(scale, ikP.scale);
 
 		//base pose frames for the limb
-		ikP.startFrame = bgHumanoidAnimations[basepose_anim].firstFrame + bgHumanoidAnimations[basepose_anim].numFrames;
-		ikP.endFrame = bgHumanoidAnimations[basepose_anim].firstFrame + bgHumanoidAnimations[basepose_anim].numFrames;
+		ikP.startFrame = anims[basepose_anim].firstFrame + anims[basepose_anim].numFrames;
+		ikP.endFrame = anims[basepose_anim].firstFrame + anims[basepose_anim].numFrames;
 
 		ikP.forceAnimOnBone = qfalse; //let it use existing anim if it's the same as this one.
 
@@ -52583,7 +52911,11 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 		doCorr = qtrue;
 	}
 
-	if (doCorr)
+	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
+	const float share = cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
+		? MD_GrievousMotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
+			? qtrue : qfalse, doCorr, time) : doCorr ? 1.0f : 0.0f;
+	if (share > 0.0f)
 	{
 		//FIXME: no need to do this if legs and torso on are same frame
 		//adjust for motion offset
@@ -52608,7 +52940,7 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 
 		for (int ang = 0; ang < 3; ang++)
 		{
-			viewAngles[ang] = AngleNormalize180(viewAngles[ang] - AngleNormalize180(motionAngles[ang]));
+			viewAngles[ang] = AngleNormalize180(viewAngles[ang] - share * AngleNormalize180(motionAngles[ang]));
 		}
 	}
 
@@ -54818,11 +55150,29 @@ static void PmoveSingle(pmove_t* pmove)
 	{
 		stiffenedUp = qtrue;
 	}
+	else if (MD_FourArmSpinAnim(pm->ps->torsoAnim))
+	{
+		// (2026-12-26) he moves as he likes (PM_FourArmSpinCmd)
+	}
 	else if (PM_SaberInKata(pm->ps->saberMove) ||
 		PM_InKataAnim(pm->ps->torsoAnim) ||
 		PM_InKataAnim(pm->ps->legsAnim))
 	{
 		PM_MoveForKata(&pm->cmd);
+	}
+	else if (MD_GrievousTauntAnim(pm->ps->torsoAnim) && MD_GrievousStyle(pm->ps))
+	{
+		// (2026-12-27) he moves in his taunts, only the legs change (PM_GrievousTauntLegs); what ends the others' ends his too
+		if (pm->ps->torsoAnim != BOTH_GRIEV4_INTRO && (pm->cmd.upmove || pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
+			| BUTTON_FORCEPOWER | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK
+			| BUTTON_USE | BUTTON_DASH)))
+		{
+			pm->ps->torsoTimer = 0;
+			if (pm->ps->legsAnim == pm->ps->torsoAnim)
+			{
+				pm->ps->legsTimer = 0;
+			}
+		}
 	}
 	else if (BG_FullBodyTauntAnim(pm->ps->legsAnim))
 	{
@@ -55487,6 +55837,8 @@ static void PmoveSingle(pmove_t* pmove)
 		pm->cmd.rightmove = 0; //*= 0.1;
 	}
 
+	PM_FourArmSpinCmd();
+
 	if (pm->ps->pm_type == PM_SPECTATOR)
 	{
 		PM_CheckDuck();
@@ -55701,6 +56053,7 @@ static void PmoveSingle(pmove_t* pmove)
 	}
 
 	PM_DropTimers();
+	PM_FourArmSpin();
 
 	if (pm_entSelf->s.NPC_class != CLASS_VEHICLE
 		&& pm->ps->m_iVehicleNum)
@@ -56371,6 +56724,8 @@ static void Pmove_Internal(pmove_t* pmove)
 		}
 	}
 
+	PM_FourArmSpinCmd();
+
 	if (pm->ps->pm_type == PM_SPECTATOR)
 	{
 		PM_CheckDuck();
@@ -56462,6 +56817,7 @@ static void Pmove_Internal(pmove_t* pmove)
 	}
 
 	PM_DropTimers();
+	PM_FourArmSpin();
 
 	if ((pm->ps->eFlags & EF_LOCKED_TO_WEAPON
 		|| pm->ps->eFlags & EF_HELD_BY_RANCOR
@@ -57052,6 +57408,11 @@ qboolean PM_SaberInFullDamageMove(const playerState_t* ps, const int animSetInde
 #ifdef SP_GAME
 		case BOTH_FORCELEAP2_T__B__PAL:
 #endif
+			if (MD_FourArmStyle(ps)) // (2026-12-26) General Grievous' own
+			{
+				if (torso_anim_point >= MD_LEAP_HIT_FROM && torso_anim_point <= MD_LEAP_HIT_TO) { return qtrue; }
+				break;
+			}
 			if (torso_anim_point >= 0.50f && torso_anim_point <= 0.75f) { return qtrue; }
 			break;
 
@@ -61207,6 +61568,7 @@ int PM_MeleeMoveForConditions(void)
 
 static qboolean PM_CanDoKata(void)
 {
+	const qboolean fourArmSpin = PM_FourArmSpinReady(); // (2026-12-26) in every direction, and it takes the Force bit by bit
 	const qboolean isPlayer = (pm->ps->clientNum < MAX_CLIENTS) ? qtrue : qfalse;
 
 	const qboolean is_holding_block_button = pm->ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK ? qtrue : qfalse;
@@ -61231,10 +61593,10 @@ static qboolean PM_CanDoKata(void)
 		// (2026-12-20) as SP (bg_pmove.cpp PM_CanDoKata: "used to be !pm->cmd.forwardmove"): a kata also starts while
 		// running or walking forward. Here it started only standing still, so in MP the same key press gave a normal
 		// swing whenever the player was on his way to the enemy - measured: SP kata, MP swing.
-		&& pm->cmd.forwardmove >= 0 //not moving back
-		&& !pm->cmd.rightmove //not moving r/l
+		&& (fourArmSpin || pm->cmd.forwardmove >= 0 //not moving back
+			&& !pm->cmd.rightmove) //not moving r/l
 		&& pm->cmd.upmove <= 0 //not jumping...?
-		&& BG_EnoughForcePowerForMove(SABER_KATA_ATTACK_POWER, isPlayer)) // have enough power
+		&& (fourArmSpin || BG_EnoughForcePowerForMove(SABER_KATA_ATTACK_POWER, isPlayer))) // have enough power
 	{
 		return qtrue;
 	}
@@ -64007,6 +64369,8 @@ static saberMoveName_t PM_SaberAttackForMovement(const int curmove)
 	return newmove;
 }
 
+#define SABERLOCK_LEGS_HOLD	200 // ms the legs keep the lock's anim from each move in it (more than a move takes)
+
 static void PM_SaberLocked(void)
 {
 	const bgEntity_t* e_genemy = PM_BGEntForNum(pm->ps->saberLockEnemy);
@@ -64068,6 +64432,12 @@ static void PM_SaberLocked(void)
 		pm->ps->weaponTime = 0;
 		genemy->torsoTimer = 0;
 		genemy->weaponTime = 0;
+		// (2026-12-26) the legs stay in the lock as long as it goes on, as SP (there both timers are the lock's time): they
+		// stood up after the length of the anim, a second or so, under a body still leaning into the lock
+		if (PM_InSaberLock(pm->ps->legsAnim) && pm->ps->legsTimer < SABERLOCK_LEGS_HOLD)
+		{
+			pm->ps->legsTimer = SABERLOCK_LEGS_HOLD;
+		}
 
 		const float dist = DistanceSquared(pm->ps->origin, genemy->origin);
 

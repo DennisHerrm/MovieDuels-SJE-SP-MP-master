@@ -40,7 +40,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/g_things.h"
+#include "game/g_grievous.h"
 #include "game/g_vehicles.h"
+#include "qcommon/md_animstyle_sets.h" // MD_FOUR_ARM_BELT_DOWN
 #include "qcommon/tri_coll_test.h"
 #include "cgame/cg_local.h"
 #include "game/g_public.h"
@@ -208,7 +210,7 @@ static animFlags_t W_Animationstyletable(const gentity_t* self)
 	if (MATCH(CS_COUNT_DOOKU))    flags.isCountDooku = qtrue;
 	if (MATCH(CS_GALEN_MAREK) || MATCH(CS_AHSOKA)) flags.isGalenMarek = qtrue; // Ahsoka moves as he does, with her own clips
 	if (MATCH(CS_QUI_GON_JINN))   flags.isQuiGonJinn = qtrue;
-	if (MATCH(CS_GRIEVOUS))       flags.isGrievous = qtrue;
+	if (MATCH(CS_GRIEVOUS) || MATCH(CS_GRIEVOUS4)) flags.isGrievous = qtrue; // (four arms: with his four-armed clips)
 	if (MATCH(CS_JANGO))          flags.isJango = qtrue;
 	if (MATCH(CS_KOTOR))          flags.isKotor = qtrue;
 	if (MATCH(CS_LUKE_SKYWALKER)) flags.isLukeSkywalker = qtrue;
@@ -858,7 +860,7 @@ static qboolean SaberCanNotHolster(const gentity_t* ent)
 		ent->client->ps.saber[0].type == SABER_DUAL_GRIE ||
 		ent->client->NPC_class == CLASS_JANGO ||
 		ent->client->NPC_class == CLASS_JANGODUAL ||
-		!Q_stricmp("md_grievous4", ent->NPC_type) ||
+		!Q_stricmp("md_grievous4", ent->NPC_type) && !G_AnimSetFourArms(ent->client->clientInfo.animFileIndex) ||
 		!Q_stricmp("md_gungan_warrior", ent->NPC_type))
 	{
 		return qtrue; // no holster model for these
@@ -999,7 +1001,8 @@ static int WP_SaberHolsterAvoidGuns(gentity_t* ent, const int saberNum, const in
 	}
 	saberHolsterSide[num][saberNum] = side;
 	// on the side of the hip: 5 down (the tag puts the hilt across the belt)
-	VectorSet(saberHolsterHipExtra, 0.0f, 0.0f, -5.0f);
+	const float down = G_FourArmsModel(ent) ? MD_FOUR_ARM_BELT_DOWN : 5.0f;
+	VectorSet(saberHolsterHipExtra, 0.0f, 0.0f, -down);
 	saberHolsterHipGun[num][saberNum] = CG_HolsterHipTaken(num, side == 2 ? qtrue : qfalse);
 	if (saberHolsterHipGun[num][saberNum])
 	{
@@ -1007,7 +1010,7 @@ static int WP_SaberHolsterAvoidGuns(gentity_t* ent, const int saberNum, const in
 		if (front != -1)
 		{
 			// out of the leg: 2 away from the body, 2 forward, 6 down (the tag puts the hilt across the belt)
-			VectorSet(saberHolsterHipExtra, side == 1 ? -2.0f : 2.0f, -2.0f, -6.0f);
+			VectorSet(saberHolsterHipExtra, side == 1 ? -2.0f : 2.0f, -2.0f, -1.0f - down);
 			return front;
 		}
 	}
@@ -1508,6 +1511,11 @@ void WP_SaberAddHolsteredG2SaberModels(gentity_t* ent, const int specific_saber_
 			ent->client->ps.saber[saberNum].model = DEFAULT_SABER_MODEL;
 		}
 
+		if (G_FourArmsModel(ent))
+		{
+			// General Grievous (2026-12-26): one on each hip. Both hung on the left one, side by side in front of his narrow waist
+			hand_bolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], saberNum ? "*hip_l" : "*hip_r");
+		}
 		hand_bolt = WP_SaberHolsterAvoidGuns(ent, saberNum, hand_bolt);
 		G_CreateG2HolsteredWeaponModel(ent, holster_model, hand_bolt, saberNum, angles,
 			offset);
@@ -1555,6 +1563,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_local.h"
 #include "game/w_saber.h"
 #include "g_things.h"
+#include "game/g_grievous.h"
 #include "game/ai_main.h"
 #include <string.h>
 #include <qcommon\q_platform.h>
@@ -5539,6 +5548,9 @@ static qboolean G_DrawSaberTrailForAnimation(const gentity_t* self)
 	case BOTH_VICTORY_STRONG:
 	case BOTH_VICTORY_DUAL:
 	case BOTH_VICTORY_STAFF:
+	case BOTH_GRIEV4_INTRO:
+	case BOTH_DUAL_TAUNT_GRIEV4:
+	case BOTH_SHOWOFF_DUAL_GRIEV4:
 		return qtrue;
 	default:
 		return qfalse;
@@ -49963,6 +49975,10 @@ void WP_ForcePowerRegenerate(const gentity_t* self, const int override_amt)
 	{
 		return;
 	}
+	if (G_FourArmSpinHeld(self))
+	{
+		return; // (2026-12-26) General Grievous' held spin with four sabers takes it
+	}
 
 #ifdef SP_GAME
 	if (self->client->ps.forcePower < self->client->ps.forcePowerMax)
@@ -54685,6 +54701,8 @@ void BG_ReduceBlasterMishapLevelAdvanced(playerState_t* ps)
 }
 
 #ifdef SP_GAME
+#include "game/md_fourarmspin.h"
+
 qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 {
 	if (self == NULL || self->client == NULL)
@@ -54734,6 +54752,10 @@ qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 	case BOTH_FJSS_TL_BR:              return static_cast<qboolean>(percent_complete < 0.25 || percent_complete > 0.90);
 	case BOTH_FORCELEAP2_T__B_:
 		// 2026-11-10 (audit): "if (g_ActivateAnimationStyle && g_ActivateAnimationStyle->integer == 1)" had the same code in both branches; kept one
+		if (MD_FourArmStyle(&self->client->ps)) // (2026-12-26) General Grievous' own
+		{
+			return static_cast<qboolean>(percent_complete < MD_LEAP_HIT_FROM || percent_complete > MD_LEAP_HIT_TO);
+		}
 		return static_cast<qboolean>(percent_complete < 0.50 || percent_complete > 0.75);
 	case BOTH_JUMPFLIPSTABDOWN:        return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.80);
 	case BOTH_JUMPFLIPSLASHDOWN1:      return static_cast<qboolean>(percent_complete < 0.20 || percent_complete > 0.80);
@@ -54774,6 +54796,8 @@ qboolean BG_SaberInPartialDamageMove(gentity_t* self)
 	case BOTH_A4_SPECIAL_VADER:
 	case BOTH_A2_SPECIAL_ANI:       return static_cast<qboolean>(percent_complete < 0.10 || percent_complete > 0.90);
 	case BOTH_A6_SABERPROTECT_GRIEV:return static_cast<qboolean>(percent_complete < 0.10 || percent_complete > 0.90);
+	case BOTH_GRIEV4_SPIN_START:
+	case BOTH_GRIEV4_SPIN_END:         return qtrue; // (the spin between them hits all the time)
 	case BOTH_STABDOWN_WINDU:          return static_cast<qboolean>(percent_complete < 0.50 || percent_complete > 0.80);
 	default:;
 		break;

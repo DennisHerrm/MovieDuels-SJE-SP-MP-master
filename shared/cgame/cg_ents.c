@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/FxScheduler.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
+#include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 
 extern void CG_AddSaberBlade(centity_t* cent, centity_t* scent, int renderfx, int modelIndex,
 	vec3_t origin, vec3_t angles);
@@ -81,6 +82,7 @@ Ghoul2 Insert Start
 #include <qcommon/q_platform.h>
 #include <rd-common/tr_types.h>
 #include <game/bg_public.h>
+#include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 #include <assert.h>
 #include <game/bg_weapons.h>
 #include <qcommon/qfiles.h>
@@ -1886,6 +1888,11 @@ static void CG_General(centity_t* cent)
 			trap->G2API_SetSurfaceOnOff(cent->ghoul2, boltMatrix, 0);
 
 			trap->G2API_SetSurfaceOnOff(w_data->ghoul2, limb_name, 0x00000100);
+			if (BG_AnimSetFourArms(w_data->localAnimIndex) && w_data->currentState.animStyle != ANIMSTYLE_GRIEVOUS4
+				&& MD_RearLimb(limb_name))
+			{
+				trap->G2API_SetSurfaceOnOff(w_data->ghoul2, MD_RearLimb(limb_name), 0x00000100);
+			}
 			trap->G2API_SetSurfaceOnOff(w_data->ghoul2, stub_cap_name, 0);
 
 			new_bolt = trap->G2API_AddBolt(w_data->ghoul2, 0, stub_tag_name);
@@ -6360,6 +6367,11 @@ void CG_Limb(const centity_t* cent)
 				//turn the limb off
 				//NOTE: MUST use G2SURFACEFLAG_NODESCENDANTS
 				gi.G2API_SetSurfaceOnOff(&owner->ghoul2[owner->playerModel], cent->gent->target2, 0x00000100);
+				if (G_AnimSetFourArms(owner->client->clientInfo.animFileIndex) && owner->client->animationstyle != CS_GRIEVOUS4
+					&& MD_RearLimb(cent->gent->target2))
+				{
+					gi.G2API_SetSurfaceOnOff(&owner->ghoul2[owner->playerModel], MD_RearLimb(cent->gent->target2), 0x00000100);
+				}
 				//G2SURFACEFLAG_NODESCENDANTS
 			}
 			if (cent->gent->target3) //stubCapName )

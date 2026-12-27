@@ -110,6 +110,7 @@ extern void G_KnockOver(gentity_t* self, const gentity_t* attacker, const vec3_t
 extern int G_PickPainAnim(const gentity_t* self, vec3_t point, int hit_loc);
 #endif
 extern qboolean WP_BoltBlockVictimFatigued(gentity_t* victim);
+#include "game/g_grievous.h"
 
 #ifdef SP_GAME
 extern qboolean wp_bolt_block_victim_reflected(gentity_t* victim);
@@ -2803,6 +2804,13 @@ static void G_MissileImpact_MD(gentity_t* ent, trace_t* trace, const int hit_loc
 		VectorNormalize(trace->plane.normal);
 	}
 
+	if (G_FourArmSpinTurnsBolt(other, ent))
+	{
+		G_ReflectMissile_JKA(other, ent, trace->plane.normal);
+		G_MissileBounceEffect(ent, trace->endpos, trace->plane.normal, qfalse);
+		return; // (2026-12-26) General Grievous' held spin with four sabers
+	}
+
 	if (ent->owner && (other->takedamage || other->client))
 	{
 		if (!ent->lastEnemy || ent->lastEnemy == ent->owner)
@@ -3324,6 +3332,13 @@ static void G_MissileImpactJKA(gentity_t* ent, trace_t* trace, const int hit_loc
 		trace->plane.normal[1] = -ent->s.pos.trDelta[1];
 		trace->plane.normal[2] = -ent->s.pos.trDelta[2];
 		VectorNormalize(trace->plane.normal);
+	}
+
+	if (G_FourArmSpinTurnsBolt(other, ent))
+	{
+		G_ReflectMissile_JKA(other, ent, trace->plane.normal);
+		G_MissileBounceEffect(ent, trace->endpos, trace->plane.normal, qfalse);
+		return; // (2026-12-26) General Grievous' held spin with four sabers
 	}
 
 	if (ent->owner && (other->takedamage || other->client))
@@ -4471,6 +4486,14 @@ qboolean G_MissileImpact(gentity_t* ent, trace_t* trace)
 		}
 
 		return qtrue;
+	}
+
+	if (G_FourArmSpinTurnsBolt(other, ent))
+	{
+		AngleVectors(other->client->ps.viewangles, fwd, NULL, NULL);
+		g_manual_block_missile(other, ent, fwd);
+		G_MissileBounceEffect(ent, ent->r.currentOrigin, fwd, qfalse);
+		return qtrue; // (2026-12-26) General Grievous' held spin with four sabers
 	}
 
 	//
