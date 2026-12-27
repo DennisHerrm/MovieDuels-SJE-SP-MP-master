@@ -24356,21 +24356,39 @@ static qboolean PM_FourArmSpinLegs(void)
 	return qtrue;
 }
 
-// PM_Footsteps: qtrue, they are set. The legs in his taunts (md_fourarmspin.h MD_GrievousTauntAnim). A taunt he began while he
-// stood held the legs to its end: he slid along in the slow steps of the taunt.
-static qboolean PM_GrievousTauntLegs(void)
+// Whose taunts go by the rule in md_taunt.h: the players' and the bots', and General Grievous' as an NPC
+static qboolean PM_TauntsWithLegs(void)
+{
+	return pm->ps->clientNum < MAX_CLIENTS || MD_GrievousStyle(pm->ps) ? qtrue : qfalse;
+}
+
+// PM_Footsteps: qtrue, they are set. The legs in a taunt (md_taunt.h)
+static qboolean PM_TauntLegs(void)
 {
 	const int torso = pm->ps->torsoAnim;
 
-	if (!MD_GrievousTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0 || !MD_GrievousStyle(pm->ps) || PM_InKnockDown(pm->ps)
-		|| pm->ps->pm_type != PM_NORMAL)
+	if (!PM_TauntsWithLegs() || PM_InKnockDown(pm->ps) || pm->ps->pm_type != PM_NORMAL)
 	{
 		return qfalse;
 	}
 #ifdef SP_GAME
 	if (in_camera)
 	{
+		return qfalse; // (a scene sets the legs itself)
+	}
+#endif
+	if (!MD_BodyTauntAnim(torso) || pm->ps->SHR_torsoAnimTimer <= 0)
+	{
+		if (pm->ps->clientNum < MAX_CLIENTS && pm->ps->legsAnim != torso && MD_BodyTauntAnim(pm->ps->legsAnim))
+		{
+			pm->ps->SHR_legsAnimTimer = 0; // the torso does something else by now: the legs do not go on with the taunt
+		}
 		return qfalse;
+	}
+#ifndef SP_GAME
+	if (pm->ps->forceHandExtend != HANDEXTEND_NONE)
+	{
+		return qfalse; // (a duel challenge: the torso only)
 	}
 #endif
 	const float slide = pm->ps->velocity[0] * pm->ps->velocity[0] + pm->ps->velocity[1] * pm->ps->velocity[1];
@@ -24389,6 +24407,9 @@ static qboolean PM_GrievousTauntLegs(void)
 	}
 	if (pm->ps->legsAnim != torso)
 	{
+#ifndef SP_GAME
+		BG_KeepStyleAnim(torso); // the torso's clip as it is
+#endif
 		SHR_PM_SetAnim(SETANIM_LEGS, torso, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 	}
 	pm->ps->SHR_legsAnimTimer = pm->ps->SHR_torsoAnimTimer;
@@ -25157,7 +25178,7 @@ static void PM_Footsteps(void)
 		return;
 	}
 
-	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs())
 	{
 		return;
 	}
@@ -27629,7 +27650,7 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
-	if (PM_FourArmSpinLegs() || PM_GrievousTauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs())
 	{
 		return;
 	}
@@ -52911,9 +52932,9 @@ static void BG_G2ClientSpineAngles(void* ghoul2, const int motionBolt, vec3_t ce
 		doCorr = qtrue;
 	}
 
-	// (2026-12-27) Grievous: it comes and goes with the blend of his arms and taunts (md_fourarmspin.h)
-	const float share = cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
-		? MD_GrievousMotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
+	// (2026-12-27) it comes and goes with the blend of Grievous' arms and of the players' taunts (md_fourarmspin.h)
+	const float share = cent->number < MAX_CLIENTS || cent->animStyle == ANIMSTYLE_GRIEVOUS || cent->animStyle == ANIMSTYLE_GRIEVOUS4
+		? MD_MotionShare(cent->number, cent->torsoAnim, PM_WalkingAnim(cent->legsAnim) || PM_RunningAnim(cent->legsAnim)
 			? qtrue : qfalse, doCorr, time) : doCorr ? 1.0f : 0.0f;
 	if (share > 0.0f)
 	{
@@ -55160,9 +55181,9 @@ static void PmoveSingle(pmove_t* pmove)
 	{
 		PM_MoveForKata(&pm->cmd);
 	}
-	else if (MD_GrievousTauntAnim(pm->ps->torsoAnim) && MD_GrievousStyle(pm->ps))
+	else if (MD_BodyTauntAnim(pm->ps->torsoAnim) && PM_TauntsWithLegs())
 	{
-		// (2026-12-27) he moves in his taunts, only the legs change (PM_GrievousTauntLegs); what ends the others' ends his too
+		// (2026-12-27) he moves in his taunts, only the legs change (PM_TauntLegs); what he does next ends them
 		if (pm->ps->torsoAnim != BOTH_GRIEV4_INTRO && (pm->cmd.upmove || pm->cmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
 			| BUTTON_FORCEPOWER | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK
 			| BUTTON_USE | BUTTON_DASH)))

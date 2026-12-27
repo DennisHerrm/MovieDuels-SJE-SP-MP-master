@@ -13,6 +13,8 @@ published by the Free Software Foundation.
 // md_fourarmspin.h -- General Grievous' held spin attack with four sabers (2026-12-26)
 #pragma once
 
+#include "game/md_taunt.h"
+
 // With his four sabers lit both attack buttons are not the dual kata but a spin he holds: his two upper sabers whirl in front
 // of him (BOTH_GRIEV4_SPIN_START once, BOTH_GRIEV4_SPIN as long as both buttons are down and he has Force,
 // BOTH_GRIEV4_SPIN_END once), and he can turn and run in every direction with it: the torso plays the spin through, only the
@@ -37,38 +39,19 @@ static inline qboolean MD_FourArmSpinAnim(const int anim)
 #define MD_LEAP_HIT_TO		0.60f
 #define MD_LEAP_HIT_START	300		// ... and its first ms
 
-// Grievous' taunts (2026-12-27): the whole body does them as long as he stands, only the torso when he moves - his legs walk
-// and run with him and join the taunt again, at its frame, when he stands still (bg_pmove.c PM_GrievousTauntLegs)
-static inline qboolean MD_GrievousTauntAnim(const int anim)
-{
-	switch (anim)
-	{
-	case BOTH_GRIEV4_INTRO:
-	case BOTH_DUAL_TAUNT_GRIEV4:
-	case BOTH_SHOWOFF_DUAL_GRIEV4:
-	case BOTH_ENGAGETAUNT:
-	case BOTH_DUAL_TAUNT:
-	case BOTH_SHOWOFF_DUAL:
-	case BOTH_VICTORY_DUAL:
-		return qtrue;
-	default:
-		return qfalse;
-	}
-}
-
 // How much of the motion bone correction his spine gets (SP CG_G2ClientSpineAngles, MP BG_G2ClientSpineAngles), 0 to 1.
 // The correction is for a torso anim on the legs of another one: it takes the turn of the body out of the spine. It went on
 // and off from one frame to the next. His arms' opening and closing are made on the legs of his stance and need none of it:
-// the upper body jumped about 17 degrees after the start and at the end of both. With these clips and his taunts it is
-// for the walk and the run only, and it comes and goes with the blend. The held spin has legs of its own for every
-// direction, made for its torso: none (SP jumped at every change between them, MP never had it there).
+// the upper body jumped about 17 degrees after the start and at the end of both. With these clips and the taunts of all
+// players (md_taunt.h) it is for the walk and the run only, and it comes and goes with the blend. The held spin has legs
+// of its own for every direction, made for its torso: none (SP jumped at every change between them, MP never had it there).
 #define MD_MOTION_BLEND	150	// ms
-static inline float MD_GrievousMotionShare(const int num, const int torso, const qboolean moves, const qboolean wanted, const int time)
+static inline float MD_MotionShare(const int num, const int torso, const qboolean moves, const qboolean wanted, const int time)
 {
 	static float share[MAX_GENTITIES];
 	static int last[MAX_GENTITIES], until[MAX_GENTITIES];
 	const qboolean spins = MD_FourArmSpinAnim(torso);
-	const qboolean clip = spins || torso == BOTH_GRIEV4_OPEN || torso == BOTH_GRIEV4_CLOSE || MD_GrievousTauntAnim(torso)
+	const qboolean clip = spins || torso == BOTH_GRIEV4_OPEN || torso == BOTH_GRIEV4_CLOSE || MD_BodyTauntAnim(torso)
 		? qtrue : qfalse;
 	const float to = wanted && !spins && (!clip || moves) ? 1.0f : 0.0f;
 

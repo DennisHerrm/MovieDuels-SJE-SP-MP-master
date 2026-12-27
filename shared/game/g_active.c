@@ -8009,10 +8009,9 @@ qboolean G_CheckClampUcmd(gentity_t* ent, usercmd_t* ucmd)
 		ucmd->forwardmove = 0;
 	}
 	/////////////////////////////////////////////////////
-	else if (MD_GrievousTauntAnim(ent->client->ps.torsoAnim) && MD_GrievousStyle(&ent->client->ps))
+	else if (MD_BodyTauntAnim(ent->client->ps.torsoAnim) && (ent->s.number < MAX_CLIENTS || MD_GrievousStyle(&ent->client->ps)))
 	{
-		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_GrievousTauntLegs); what ends the others'
-		// ends his too
+		// (2026-12-27) he moves in his taunts, only the legs change (bg_pmove.c PM_TauntLegs); what he does next ends them
 		if (ent->client->ps.torsoAnim != BOTH_GRIEV4_INTRO && (ucmd->upmove || ucmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK
 			| BUTTON_USE_FORCE | BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_LIGHTNING_STRIKE | BUTTON_PROJECTION
 			| BUTTON_FORCE_DRAIN | BUTTON_BLOCK | BUTTON_KICK | BUTTON_USE | BUTTON_DASH | BUTTON_FORCEGRASP | BUTTON_REPULSE)))
