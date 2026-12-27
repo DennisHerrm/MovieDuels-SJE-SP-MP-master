@@ -38894,9 +38894,11 @@ static void WP_ForceGripReleaseAnim(gentity_t* self)
 	{
 		return;
 	}
-	if (BG_HasForceClip(self, BOTH_FORCEGRIP_RELEASE))
+	const int release = BG_GripRelease(self); // (the grasp's, where he held with that)
+
+	if (BG_HasForceClip(self, release))
 	{
-		WP_ForcePoseAnim(self, BOTH_FORCEGRIP_RELEASE);
+		WP_ForcePoseAnim(self, release);
 		return;
 	}
 	int anim = BOTH_FORCEGRIP_RELEASE;
@@ -38915,10 +38917,22 @@ static void WP_ForceGripReleaseAnim(gentity_t* self)
 // (md_force.h) lasts as long as he may hold somebody: where he got nobody his arm comes back by itself.
 static int gripReachTime[MAX_GENTITIES];
 
-static void WP_ForceGripReachAnim(gentity_t* self)
+static void WP_ForceGripReachAnim(gentity_t* self, const int pose)
 {
-	WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
-	gripReachTime[self->s.number] = BG_HasForceClip(self, BOTH_FORCEGRIP_HOLD) ? level.time + 500 : 0;
+	WP_ForcePoseAnim(self, pose);
+	// (the grasp's start is shorter than that: out of its end)
+	gripReachTime[self->s.number] = !BG_HasForceClip(self, pose) ? 0
+		: level.time + (MD_GraspAnim(self->client->ps.torsoAnim) == MD_GRASP_START ? Q_min(500, self->client->ps.torsoAnimTimer - 50) : 500);
+}
+
+// The pose of the grasp while he holds somebody (md_force.h): the arm comes up first where he has clips of his own for it
+static void WP_ForceGraspPose(gentity_t* self)
+{
+	WP_ForcePoseAnim(self, BG_GraspPose(self, 100));
+	if (MD_GraspAnim(self->client->ps.torsoAnim) != MD_GRASP_START)
+	{
+		WP_HoldForcePose(&self->client->ps);
+	}
 }
 
 static void WP_ForceGripReachEnd(gentity_t* self)
@@ -39006,7 +39020,7 @@ void ForceGrip(gentity_t* self)
 	}
 
 	//Cause choking anim + health drain in ent in front of me
-	WP_ForceGripReachAnim(self);
+	WP_ForceGripReachAnim(self, BOTH_FORCEGRIP_HOLD);
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -49051,7 +49065,7 @@ void ForceGrasp(gentity_t* self)
 		return;
 	}
 	//Cause choking anim + health drain in ent in front of me
-	WP_ForceGripReachAnim(self);
+	WP_ForceGripReachAnim(self, BG_GraspPose(self, 100));
 
 	self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;
 	//don't finish whatever saber anim you may have been in
@@ -52845,12 +52859,11 @@ static void wp_force_power_run(gentity_t* self, forcePowers_t force_power, userc
 				return;
 			}
 
-			if (self->client->ps.forcePowerLevel[FP_GRASP] > FORCE_LEVEL_1)
+			if (self->client->ps.forcePowerLevel[FP_GRASP] > FORCE_LEVEL_1
+				|| MD_GraspAnim(self->client->ps.torsoAnim)) // (level 1 too: its start alone is over long before the grasp)
 			{
 				//holding it
-				WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
-				//we were already playing this anim, we didn't want to restart it, but we want to hold it
-				WP_HoldForcePose(&self->client->ps);
+				WP_ForceGraspPose(self);
 			}
 			//get their org
 			VectorCopy(self->client->ps.viewangles, angles);

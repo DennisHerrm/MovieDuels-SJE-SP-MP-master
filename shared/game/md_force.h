@@ -19,8 +19,18 @@ published by the Free Software Foundation.
 // Whoever wants to know which power's pose an anim is compares MD_ForceBaseAnim with the standard clip.
 static inline qboolean MD_ForceClipAnim(const int anim)
 {
-	return anim >= BOTH_FORCEGRIP_HOLD_0_ANI && anim <= BOTH_MINDTRICK_7_YODA ? qtrue : qfalse;
+	return anim >= BOTH_FORCEGRASP_HOLD_0_CAL && anim <= BOTH_MINDTRICK_7_YODA ? qtrue : qfalse;
 }
+
+// Force Grasp: the arm comes up (START), holds (HOLD, as long as he does) and comes back (RELEASE). It has no standard clips: who has
+// none of his own for it holds his grip's, and these are what md_force_clips.h finds his own by. For everybody who asks for the pose
+// of a power (MD_ForceBaseAnim) START and HOLD are a BOTH_FORCEGRIP_HOLD, RELEASE is a BOTH_FORCEGRIP_RELEASE.
+#define MD_GRASP_START (MAX_ANIMATIONS + 1)
+#define MD_GRASP_HOLD (MAX_ANIMATIONS + 2)
+#define MD_GRASP_RELEASE (MAX_ANIMATIONS + 3)
+
+// bg_panimate.c. Which of the three this clip is, 0: none of them
+int MD_GraspAnim(int anim);
 
 // bg_panimate.c. The standard clip of the Force power this one is a figure's version of (BOTH_FORCEPUSH_3_ANI,
 // BOTH_FORCEPUSH_VADER -> BOTH_FORCEPUSH), any other anim itself
@@ -51,10 +61,16 @@ static inline qboolean MD_TwoHandedLightningAnim(const int anim)
 }
 
 // bg_pmove.c. BG_HasForceClip: the figure has a clip of its own for this power, for the stance it is in (or for the pose it holds)
+// BG_GraspPose: the pose of Force Grasp now; the arm is up when no more than "left" ms of START are left. BG_GripRelease: how the arm
+// comes back from the grip or the grasp. Both for BG_ForceClip.
 #ifdef SP_GAME
 qboolean BG_HasForceClip(const gentity_t* ent, int anim);
 int BG_ForceClip(const gentity_t* ent, int anim);
+int BG_GraspPose(const gentity_t* ent, int left);
+int BG_GripRelease(const gentity_t* ent);
 #else
 qboolean BG_HasForceClip(const playerState_t* ps, const animation_t* animations, int anim);
 int BG_ForceClip(const playerState_t* ps, const animation_t* animations, int anim);
+int BG_GraspPose(const playerState_t* ps, const animation_t* animations, int left);
+int BG_GripRelease(const playerState_t* ps, const animation_t* animations);
 #endif

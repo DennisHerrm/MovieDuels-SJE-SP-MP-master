@@ -24551,6 +24551,12 @@ The figures' own Force clips for each of their stances (md_force.h, 2026-12-27)
 
 static int BG_ForceClipBase(const int anim)
 {
+	const int grasp = MD_GraspAnim(anim);
+
+	if (grasp || anim > MAX_ANIMATIONS)
+	{
+		return grasp ? grasp : anim; // (MD_GRASP_START ...)
+	}
 	const int base = MD_ForceBaseAnim(anim);
 
 	// (the grip with a lit saber in MP; the push out of both hands without one: who has one for that does it out of one hand)
@@ -24620,7 +24626,8 @@ static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animation
 		return 0;
 	}
 	// a pose he holds stays the one it is, also when he takes another saber style meanwhile
-	if ((power->base == BOTH_FORCEGRIP_HOLD || power->base == BOTH_FORCELIGHTNING_START || power->base == BOTH_FORCELIGHTNING_HOLD)
+	if ((power->base == BOTH_FORCEGRIP_HOLD || power->base == BOTH_FORCELIGHTNING_START || power->base == BOTH_FORCELIGHTNING_HOLD
+		|| power->base == MD_GRASP_START || power->base == MD_GRASP_HOLD)
 		&& BG_ForceClipBase(ps->torsoAnim) == power->base)
 	{
 		for (int i = 0; i < MD_FORCE_STYLES; i++)
@@ -24631,6 +24638,16 @@ static int BG_OwnForceClip(const playerState_t* ps, const animation_t* animation
 			}
 		}
 		return 0;
+	}
+	// ... and it is the one its start led to
+	const mdForceClip_t* start = power->base == MD_GRASP_HOLD ? BG_FindForceClips(power->figure, MD_GRASP_START)
+		: power->base == BOTH_FORCELIGHTNING_HOLD ? BG_FindForceClips(power->figure, BOTH_FORCELIGHTNING_START) : NULL;
+	for (int i = 0; start && i < MD_FORCE_STYLES; i++)
+	{
+		if (start->clip[i] && start->clip[i] == ps->torsoAnim && power->clip[i])
+		{
+			return power->clip[i];
+		}
 	}
 	// (with realistic blocking a player stands at ease with the saber lit, as he does with it off)
 	const int level = lit && !at_ease ? ps->SHR_saberAnimLevel : SS_NONE;
@@ -24660,6 +24677,50 @@ int BG_ForceClip(const playerState_t* ps, const animation_t* animations, const i
 	return own ? own : anim;
 }
 #endif
+
+// The pose of Force Grasp now (md_force.h): the arm comes up, then he holds. Who has no clips of his own for it in the stance he
+// began in holds with his grip's pose, as before.
+#ifdef SP_GAME
+int BG_GraspPose(const gentity_t* ent, const int left)
+{
+	const playerState_t* ps = &ent->client->ps;
+#define MD_OWN_CLIP(anim) BG_OwnForceClip(ent, anim)
+#else
+int BG_GraspPose(const playerState_t* ps, const animation_t* animations, const int left)
+{
+#define MD_OWN_CLIP(anim) BG_OwnForceClip(ps, animations, anim)
+#endif
+	const int playing = BG_ForceClipBase(ps->torsoAnim);
+	int own = 0;
+
+	if (playing == MD_GRASP_START && ps->SHR_torsoAnimTimer > left)
+	{
+		return ps->torsoAnim;
+	}
+	if (playing != MD_GRASP_START && playing != MD_GRASP_HOLD && playing != BOTH_FORCEGRIP_HOLD)
+	{
+		own = MD_OWN_CLIP(MD_GRASP_START);
+	}
+	if (!own && playing != BOTH_FORCEGRIP_HOLD)
+	{
+		own = MD_OWN_CLIP(MD_GRASP_HOLD);
+	}
+	return own ? own : BOTH_FORCEGRIP_HOLD;
+}
+
+// How the arm comes back from the pose of the grip or of the grasp
+#ifdef SP_GAME
+int BG_GripRelease(const gentity_t* ent)
+{
+	const playerState_t* ps = &ent->client->ps;
+#else
+int BG_GripRelease(const playerState_t* ps, const animation_t* animations)
+{
+#endif
+	const int own = MD_GraspAnim(ps->torsoAnim) ? MD_OWN_CLIP(MD_GRASP_RELEASE) : 0;
+	return own ? own : BOTH_FORCEGRIP_RELEASE;
+}
+#undef MD_OWN_CLIP
 
 // He stands and does nothing else
 qboolean BG_StanceClipStands(const playerState_t* ps, const usercmd_t* cmd)
@@ -47881,7 +47942,7 @@ static int PM_ForceReleaseAnim(const int anim)
 		return BOTH_FORCE_2HANDEDLIGHTNING_RELEASE;
 	case BOTH_FORCEGRIP_HOLD:
 	case BOTH_FORCEGRIP_OLD:
-		return BOTH_FORCEGRIP_RELEASE;
+		return BG_GripRelease(pm->ps, pm->animations);
 	case BOTH_FORCE_DRAIN_HOLD:
 		return BOTH_FORCE_DRAIN_RELEASE;
 	default:

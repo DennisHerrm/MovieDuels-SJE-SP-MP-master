@@ -1634,9 +1634,24 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 	return FORCE_LEVEL_0;
 }
 
+// (2026-12-27, md_force.h) which part of Force Grasp this clip is
+int MD_GraspAnim(const int anim)
+{
+	return anim < BOTH_FORCEGRASP_HOLD_0_CAL || anim >= BOTH_FORCEGRIP_HOLD_0_ANI ? 0
+		: anim < BOTH_FORCEGRASP_RELEASE_0_CAL ? MD_GRASP_HOLD
+		: anim < BOTH_FORCEGRASP_START_0_CAL ? MD_GRASP_RELEASE
+		: MD_GRASP_START;
+}
+
 // (2026-12-27, md_force.h) the standard clip of the Force power this one is a figure's version of
 int MD_ForceBaseAnim(const int anim)
 {
+	const int grasp = MD_GraspAnim(anim);
+
+	if (grasp)
+	{
+		return grasp == MD_GRASP_RELEASE ? BOTH_FORCEGRIP_RELEASE : BOTH_FORCEGRIP_HOLD;
+	}
 	if (MD_ForceClipAnim(anim))
 	{// (sorted by name in anims_variants.h: the powers one after the other)
 		return anim < BOTH_FORCEGRIP_OLD_ANI ? BOTH_FORCEGRIP_HOLD
