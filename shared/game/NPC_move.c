@@ -2599,6 +2599,14 @@ static int NPC_JumpRoute_Direction(gentity_t* self, gentity_t* goal, navInfo_t* 
 	{
 		return 0;
 	}
+	// (2026-12-27) a cutscene's actor to a mark that is cut off from the net: no way for SP either. He stands for two seconds,
+	// then leaps right to it (NPC_CinematicMoveToGoal). Over the jump link beside him Qui-Gon was down from md_dotf's catwalk
+	// before the camera showed him up there
+	if ((self->NPC->tempBehavior ? self->NPC->tempBehavior : self->NPC->behaviorState) == BS_CINEMATIC
+		&& NAV_CutOffNavgoal(goal->r.currentOrigin))
+	{
+		return 0;
+	}
 
 	jumpRoute_t* route = &jump_route[self->s.number];
 
