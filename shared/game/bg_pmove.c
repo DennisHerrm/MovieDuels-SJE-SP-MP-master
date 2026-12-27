@@ -24643,7 +24643,8 @@ static int PM_SaberGaitRunBackAnim(const animFlags_t* flags)
 // (2026-12-26) The side step with a staff or two one-bladed sabers: his set's own one, else the general one - unless his
 // set has saber side steps of its own (Starkiller's are with a saber in each hand) or a run of its own for what he
 // holds, which the general side step would not match (Grievous, Maul: the run with the legs turned, as before). -1: none
-static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, const qboolean left)
+// (2026-12-27) Walking with block held: the general one for them as well, all walk with the general walk then.
+static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, const qboolean left, const qboolean block)
 {
 	const int gait = PM_SaberGait();
 	int step;
@@ -24693,6 +24694,10 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 	{
 		return -1;
 	}
+	if (walk && block)
+	{
+		return step;
+	}
 	// (Maul's and Starkiller's own runs have ids of their own)
 	return run == BOTH_RUN_STAFF_MAUL || run == BOTH_RUN_DUAL_GALEN || PM_GaitIsOwn(run) ? -1 : step;
 }
@@ -24702,8 +24707,9 @@ static int PM_SaberGaitSideStep(const animFlags_t* flags, const qboolean walk, c
 // each character its set's version), with the saber lit the saber side steps BOTH_STRAFE_LEFT2 ... (as the forward
 // run takes BOTH_RUN2), with a gun its own (BOTH_STRAFE_LEFT_PISTOL ...), in place of the run / walk with the legs
 // turned towards the move. With a staff or two sabers: PM_SaberGaitSideStep. -1: none here, the run / walk as before -
-// sprinting, walking on block, a set without a side step for two sabers or a staff, grenades, the classes the run code
-// handles itself, battle droids, riders, a cutscene, a scripted NPC.
+// sprinting, a set without a side step for two sabers or a staff, grenades, the classes the run code handles itself,
+// battle droids, riders, a cutscene, a scripted NPC. (2026-12-27) Walking with block held side steps as well, under the
+// upper body of the block; before, it was the walk with the legs turned.
 static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 {
 #ifdef SP_GAME
@@ -24811,13 +24817,13 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 	if (weapon == WP_SABER)
 	{
 #ifdef SP_GAME
-		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left, is_holding_block_button);
 		if (gait_step == -1 && pm->ps->SaberActive()
 			&& (pm->ps->saberAnimLevel == SS_DUAL || pm->ps->saberAnimLevel == SS_STAFF || pm->ps->dualSabers))
 		{
 #else
 		const animFlags_t flags = PM_Animationstyletable();
-		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left);
+		const int gait_step = PM_SaberGaitSideStep(&flags, walk, left, is_holding_block_button);
 		const qboolean lit = PM_MoveSaberActive();
 		if (gait_step == -1 && lit && (pm->ps->fd.saberAnimLevel == SS_DUAL || pm->ps->fd.saberAnimLevel == SS_STAFF))
 		{
@@ -24852,10 +24858,6 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 			return -1; // sprint
 		}
 #ifdef SP_GAME
-		if (walk && is_holding_block_button && pm->ps->SaberActive())
-		{
-			return -1; // walking on block
-		}
 		if (gait_step != -1)
 		{
 			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
@@ -24863,10 +24865,6 @@ static int PM_StrafeLegsAnim(const qboolean is_holding_block_button)
 		// the saber lit (not being drawn / put away): the saber side step, as the forward run takes BOTH_RUN2
 		anim = pm->ps->SaberActive() && !PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -3 : -2;
 #else
-		if (walk && is_holding_block_button && lit)
-		{
-			return -1; // walking on block
-		}
 		if (gait_step != -1)
 		{
 			return PM_SaberDrawPutawayAnim(pm->ps->torsoAnim) ? -1 : gait_step;
