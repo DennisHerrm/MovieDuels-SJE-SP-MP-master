@@ -9734,7 +9734,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 			}
 		}
 		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && (num < MAX_CLIENTS || MD_GrievousStyle(&ps))
-			&& (MD_BodyTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
+			&& (MD_BodyTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim) || MD_StanceClipAnim(ps.legsAnim))
+			&& ps.groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f ? qtrue : qfalse, cg.time, cent->lerpAngles[YAW], yaw);
 		st.dir = 0;
 		st.ending = qfalse;
@@ -9795,7 +9796,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		const qboolean eased = CG_TurnEaseOut(st, !in_camera && !(cent->eFlags & EF_DEAD)
 			&& (num < MAX_CLIENTS || cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
-			&& (MD_BodyTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
+			&& (MD_BodyTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim) || MD_StanceClipAnim(cent->legsAnim))
+			&& cent->groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(cent->pos.trDelta[0]) < 1.0f && fabsf(cent->pos.trDelta[1]) < 1.0f ? qtrue : qfalse, time, view, yaw);
 		st->dir = 0;
 		st->ending = qfalse;
@@ -31865,7 +31867,8 @@ static void SmoothTrueView(vec3_t eye_angles)
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_GRIEV
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_PAL
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_DOOKU
-		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_MAUL)
+		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_MAUL
+		|| MD_StanceClipAnim(cg.snap->ps.torsoAnim))
 	{
 		use_ref_def = qtrue;
 	}
@@ -31925,6 +31928,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 	//Prevent the camera flicker while switching to the saber.
 	if (BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_STAND2TO1
 		|| BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_STAND1TO2
+		|| MD_StanceClipAnim(cg.predictedPlayerState.torsoAnim)
 		|| BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_S1_S7
 		|| cg.predictedPlayerState.torsoAnim == BOTH_S7_S1
 		|| cg.predictedPlayerState.torsoAnim == BOTH_S1_S6

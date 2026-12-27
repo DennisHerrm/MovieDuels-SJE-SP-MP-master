@@ -10528,7 +10528,9 @@ void WP_SaberPositionUpdate(gentity_t* self, usercmd_t* ucmd)
 		(self->client->ps.weaponTime <= 0 || self->health < 1))
 	{
 		//we cycled attack levels while we were busy, so update now that we aren't (even if that means we're dead)
+		const int old_level = self->client->ps.fd.saberAnimLevel;
 		self->client->ps.fd.saberAnimLevel = self->client->saberCycleQueue;
+		G_StanceSwitchClip(self, old_level, self->client->saberCycleQueue); // (2026-12-27) if he stands (md_stance.h)
 		self->client->saberCycleQueue = 0;
 	}
 

@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_vehicles.h"
 #include "game/g_functions.h"
 #include "game/g_grievous.h"
+#include "game/md_stance.h"
 #include "game/g_pazaak.h"
 #include "cgame/cg_local.h"
 #include "game/b_local.h"
@@ -135,6 +136,7 @@ qboolean CheatsOk(const gentity_t* ent)
 #define VEH_RELOAD_TIME	2500
 #include "game/g_neutralmodels.h"
 #include "game/g_grievous.h"
+#include "game/md_stance.h"
 extern qboolean Block_Button_Held(const gentity_t* defender);
 extern void CancelReload(gentity_t* ent);
 static void G_TauntAnim(gentity_t* ent, const int parts, const int anim);
@@ -6331,6 +6333,24 @@ int G_ItemUsable(const playerState_t* ps, int forcedUse)
 	}
 }
 
+// (2026-12-27) A new saber style while he stands and does nothing else: the figure's own clip from stance to stance (md_stance.h)
+qboolean G_StanceSwitchClip(gentity_t* ent, const int from, const int to)
+{
+	if (!BG_StanceClipStands(&ent->client->ps, &ent->client->pers.cmd))
+	{
+		return qfalse;
+	}
+	const int clip = BG_StanceClip(&ent->client->ps, G_EntAnims(ent), from, to);
+	if (clip == -1)
+	{
+		return qfalse;
+	}
+	BG_KeepStyleAnim(clip);
+	G_SetAnim(ent, &ent->client->pers.cmd, SETANIM_BOTH, clip, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	BG_KeepStyleAnim(-1);
+	return qtrue;
+}
+
 void Cmd_ToggleSaber_f(gentity_t* ent)
 {
 	if (ent->client->ps.weapon != WP_SABER)
@@ -6857,13 +6877,18 @@ void Cmd_SaberAttackCycle_f(gentity_t* ent)
 
 	if (ent->client->ps.weaponTime <= 0)
 	{ //not busy, set it now
+		const int old_level = ent->client->ps.fd.saberAnimLevel;
 		ent->client->ps.fd.saber_anim_levelBase = ent->client->ps.fd.saberAnimLevel = select_level;
 
 		if (!ent->client->ps.saberInFlight)
 		{
 			if (!((ent->client->ps.ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK) != 0) && !PM_SaberInAttack(ent->client->ps.saberMove) && ent->client->ps.saberLockTime < level.time) // lets do a movement when changing styles // need better anims for this
 			{
-				if (select_level == SS_DUAL)
+				if (G_StanceSwitchClip(ent, old_level, select_level))
+				{
+					// (the figure's own clip, and the sound below)
+				}
+				else if (select_level == SS_DUAL)
 				{
 					G_SetAnim(ent, &ent->client->pers.cmd, SETANIM_TORSO, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 				}

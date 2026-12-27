@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "game/g_functions.h"
 #include "game/g_grievous.h"
+#include "game/md_stance.h"
 #include <qcommon/q_math.h>
 
 extern void G_NextTestAxes();
@@ -117,6 +118,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "game/g_things.h"	// (missionents put: a crate)
 #include "game/g_grievous.h"
+#include "game/md_stance.h"
 #include "game/g_nav.h"	// (missionents npc: the waypoint net)
 
 /*
@@ -1109,7 +1111,12 @@ static void Svcmd_SaberAttackCycle_f()
 			{
 				if (!(self->client->ps.ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK)) // lets do a movement when changing styles // need better anims for this
 				{
-					if (saberAnimLevel == SS_DUAL)
+					if (BG_StanceClipStands(&self->client->ps, &self->client->usercmd)
+						&& BG_StanceClip(self, self->client->ps.saberAnimLevel, saberAnimLevel) != -1)
+					{
+						// (2026-12-27) the figure's own clip comes with the new style (PM_WeaponLightsaber, md_stance.h)
+					}
+					else if (saberAnimLevel == SS_DUAL)
 					{
 						NPC_SetAnim(self, SETANIM_TORSO, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 					}

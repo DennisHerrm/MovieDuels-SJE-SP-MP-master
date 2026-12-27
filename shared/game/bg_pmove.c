@@ -61,6 +61,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/bstate.h"
 #include "game/bg_public.h"
 #include <qcommon/qcommon.h>
+#include "game/md_stance.h"
 
 extern qboolean G_DoDismemberment(gentity_t* self, vec3_t point, int mod, int hit_loc,
 	qboolean force = qfalse);
@@ -257,6 +258,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <stdlib.h>
 #include <math.h>
 #include "game/bg_weapons.h"
+#include "game/md_stance.h"
 #define BACK_STAB_DISTANCE 128
 #define PM_SMASHDOWN_TURTLE_MS		1500	// an enemy holding block this long is turtling
 #define PM_SMASHDOWN_CROWD_RANGE	200.0f	// enemies this close count as "surrounded"
@@ -19100,6 +19102,10 @@ qboolean PM_SaberStanceAnim(const int anim)
 
 qboolean PM_SaberDrawPutawayAnim(const int anim)
 {
+	if (MD_StanceClipAnim(anim))
+	{
+		return qtrue; // (2026-12-27) a figure's own clips into and between its stances
+	}
 	switch (anim)
 	{
 	case BOTH_STAND1TO2:
@@ -19221,6 +19227,10 @@ static qboolean PM_AdjustStandAnimForSlope(void)
 #ifdef _CGAME
 qboolean PM_SaberDrawPutawayAnim(const int anim)
 {
+	if (MD_StanceClipAnim(anim))
+	{
+		return qtrue; // (2026-12-27) a figure's own clips into and between its stances
+	}
 	switch (BG_UnstyleAnim(anim))
 	{
 	case BOTH_STAND1TO2:
@@ -24426,6 +24436,309 @@ static qboolean PM_TauntLegs(void)
 	return qtrue;
 }
 
+/*
+-------------------------
+The figures' own clips into and between their saber stances (md_stance.h, 2026-12-27)
+
+A draw plays when the saber comes into his hand (PM_SetSaberMove, LS_DRAW) and when it is lit there (PM_StanceClips), a switch
+with the new saber style. PM_StanceClips runs right after the timers: who does something else is out of the clip in that move.
+-------------------------
+*/
+#include "game/md_stance_clips.h"
+
+// The rows are for the stances of g_SerenityJediEngineMode 0. In MDA mode a player's Maul has two of his the other way round:
+// BOTH_SABERFAST_STANCE_MAUL is what BOTH_SABERTAVION_STANCE_JKA_MAUL is there. (NPCs have the _JKA ones in MDA mode too.)
+static int PM_StanceClipStyle(const int figure, const qboolean player, const int style)
+{
+#ifdef SP_GAME
+	if (figure != CS_MAUL || !player || g_SerenityJediEngineMode->integer != 2)
+#else
+	if (figure != ANIMSTYLE_MAUL || !player)
+#endif
+	{
+		return style;
+	}
+	return style == SS_FAST ? SS_TAVION : style == SS_TAVION ? SS_FAST : style;
+}
+
+static int PM_FindStanceClip(const int figure, const qboolean player, int from, int to)
+{
+	from = PM_StanceClipStyle(figure, player, from);
+	to = PM_StanceClipStyle(figure, player, to);
+	for (int i = 0; i < (int)(sizeof mdStanceClips / sizeof mdStanceClips[0]); i++)
+	{
+		const mdStanceClip_t* row = &mdStanceClips[i];
+		if (row->figure == figure && row->from == from && row->to == to)
+		{
+			return row->clip;
+		}
+	}
+	return -1;
+}
+
+// (With realistic blocking everybody stands at ease with the saber lit, in the same stand for every style: no stance to go to.)
+#ifdef SP_GAME
+int BG_StanceClip(const gentity_t* ent, const int from, const int to)
+{
+	if (!ent || !ent->client || !g_ActivateAnimationStyle || g_ActivateAnimationStyle->integer != 1
+		|| g_SerenityJediEngineMode->integer == 2 && g_RealisticBlockingMode->integer)
+	{
+		return -1;
+	}
+	playerState_t* ps = &ent->client->ps;
+	const qboolean lit = ps->SaberActive();
+	const int clip = PM_FindStanceClip(ent->client->animationstyle, ent->s.number == 0 ? qtrue : qfalse, from, to);
+	const qboolean has = clip >= 0 ? PM_HasAnimation(ent, clip) : qfalse;
+#else
+int BG_StanceClip(const playerState_t* ps, const animation_t* animations, const int from, const int to)
+{
+	if (ps->animStyle <= ANIMSTYLE_DEFAULT || ps->animStyle >= ANIMSTYLE_COUNT || !animations || PM_RealisticBlocking())
+	{
+		return -1;
+	}
+	const qboolean lit = ps->saberEntityNum && !BG_SabersOff(ps) ? qtrue : qfalse;
+	const int clip = PM_FindStanceClip(ps->animStyle, ps->clientNum < MAX_CLIENTS ? qtrue : qfalse, from, to);
+	const qboolean has = clip >= 0 && animations[clip].numFrames > 0 ? qtrue : qfalse;
+#endif
+	if (!has || !lit || ps->saberInFlight)
+	{
+		return -1;
+	}
+	if (from == SS_NONE)
+	{
+		return clip; // (the callers know that it is the saber: MP sets ps->weapon only after the draw has begun)
+	}
+	if (ps->weapon != WP_SABER || ps->SHR_torsoAnimTimer > 0 && !PM_SaberDrawPutawayAnim(ps->torsoAnim))
+	{
+		return -1; // (a new style in the middle of a taunt, a Force power, a hit ...: that one plays on)
+	}
+	return clip;
+}
+
+// He stands and does nothing else
+qboolean BG_StanceClipStands(const playerState_t* ps, const usercmd_t* cmd)
+{
+	if (in_camera || ps->pm_type != PM_NORMAL || ps->groundEntityNum == ENTITYNUM_NONE || ps->pm_flags & PMF_DUCKED
+		|| cmd->forwardmove || cmd->rightmove || cmd->upmove || cmd->buttons & MD_STANCE_CLIP_ENDS
+		|| ps->ManualBlockingFlags & 1 << MBF_HOLDINGBLOCK || ps->saberLockTime >= cmd->serverTime || PM_InKnockDown(ps))
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	if (G_IsRidingVehicle(&g_entities[ps->clientNum]))
+	{
+		return qfalse;
+	}
+#else
+	if (ps->m_iVehicleNum || ps->forceHandExtend != HANDEXTEND_NONE)
+	{
+		return qfalse;
+	}
+#endif
+	return ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1] <= 50.0f * 50.0f ? qtrue : qfalse;
+}
+
+static int PM_StanceClip(const int from, const int to)
+{
+	if (!BG_StanceClipStands(pm->ps, &pm->cmd))
+	{
+		return -1;
+	}
+#ifdef SP_GAME
+	return BG_StanceClip(pm->gent, from, to);
+#else
+	return BG_StanceClip(pm->ps, pm->animations, from, to);
+#endif
+}
+
+void PM_PlayStanceClip(const int clip)
+{
+#ifndef SP_GAME
+	BG_KeepStyleAnim(clip); // this very clip, not a style's version of it
+#endif
+	SHR_PM_SetAnim(SETANIM_BOTH, clip, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+}
+
+// The clip for a saber that comes into his hand; -1: his draw goes as before. One saber from the back is drawn over the shoulder.
+int PM_StanceDrawClip(void)
+{
+	const int level = pm->ps->SHR_saberAnimLevel;
+	const qboolean single = level < SS_DUAL ? qtrue : qfalse;
+#ifdef SP_GAME
+	const saberInfo_t* saber1 = &pm->ps->saber[0];
+	const saberInfo_t* saber2 = pm->ps->dualSabers ? &pm->ps->saber[1] : nullptr;
+	const qboolean back = saber1->holsterPlace == HOLSTER_BACKU || saber1->holsterPlace == HOLSTER_BACKL
+		|| saber1->holsterPlace == HOLSTER_BACK ? qtrue : qfalse;
+#else
+	const saberInfo_t* saber1 = BG_MySaber(pm->ps->clientNum, 0);
+	const saberInfo_t* saber2 = BG_MySaber(pm->ps->clientNum, 1);
+	const qboolean back = saber1 && BG_SaberHolsterOnBack(saber1) ? qtrue : qfalse;
+#endif
+	if (single && back || saber1 && saber1->drawAnim != -1 || saber2 && saber2->drawAnim != -1)
+	{
+		return -1;
+	}
+	return PM_StanceClip(SS_NONE, level);
+}
+
+// The stand with the saber not lit, and its idle move
+static qboolean PM_UnlitFidgetAnim(const int anim)
+{
+#ifdef SP_GAME
+	switch (anim)
+	{
+	case BOTH_STAND1IDLE1:
+	case BOTH_STAND1IDLE1_AHSOKA:
+	case BOTH_STAND1IDLE1_CAL:
+	case BOTH_STAND1IDLE1_DOOKU:
+	case BOTH_STAND1IDLE1_GALEN:
+	case BOTH_STAND1IDLE1_GON:
+	case BOTH_STAND1IDLE1_KOTOR:
+	case BOTH_STAND1IDLE1_LUKE:
+	case BOTH_STAND1IDLE1_MAUL:
+	case BOTH_STAND1IDLE1_MD:
+	case BOTH_STAND1IDLE1_OBI:
+	case BOTH_STAND1IDLE1_OBI3:
+	case BOTH_STAND1IDLE1_PAL:
+	case BOTH_STAND1IDLE1_REN:
+	case BOTH_STAND1IDLE1_REY:
+	case BOTH_STAND1IDLE1_VADER:
+	case BOTH_STAND1IDLE1_YODA:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+#else
+	return BG_UnstyleAnim(anim) == BOTH_STAND1IDLE1 ? qtrue : qfalse;
+#endif
+}
+
+static qboolean PM_UnlitStandAnim(const int anim)
+{
+#ifdef SP_GAME
+	switch (anim)
+	{
+	case BOTH_STAND1:
+	case BOTH_STAND1_AHSOKA:
+	case BOTH_STAND1_CAL:
+	case BOTH_STAND1_GALEN:
+	case BOTH_STAND1_MAUL:
+	case BOTH_STAND1_PAL:
+	case BOTH_STAND1_VADER:
+	case BOTH_STAND1_YODA:
+		return qtrue;
+	default:
+		return PM_UnlitFidgetAnim(anim);
+	}
+#else
+	return BG_UnstyleAnim(anim) == BOTH_STAND1 || PM_UnlitFidgetAnim(anim) ? qtrue : qfalse;
+#endif
+}
+
+// He puts the saber away, or has just done so
+static qboolean PM_PutawayAnim(const int anim)
+{
+#ifdef SP_GAME
+	switch (anim)
+#else
+	switch (BG_UnstyleAnim(anim))
+#endif
+	{
+	case BOTH_STAND2TO1:
+	case BOTH_S7_S1:
+	case BOTH_S6_S1:
+#ifdef SP_GAME
+	case BOTH_STAND2TO1_CAL:
+	case BOTH_STAND2TO1_DOOKU:
+	case BOTH_STAND2TO1_GALEN:
+	case BOTH_STAND2TO1_MAUL:
+	case BOTH_STAND2TO1_PAL:
+	case BOTH_STAND2TO1_REN:
+	case BOTH_STAND2TO1_VADER:
+	case BOTH_STAND2TO1_YODA:
+	case BOTH_S7_S1_GALEN:
+	case BOTH_S7_S1_MAUL:
+	case BOTH_S6_S1_GALEN:
+	case BOTH_S6_S1_MAUL:
+	case BOTH_S6_S1_PAL:
+#endif
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+// The saber was lit in his hand: he is still in the stand without it, or on his way there. (With a new style the arms alone
+// play BOTH_STAND2TO1 on the legs of the stance: not that.)
+static qboolean PM_LitInHand(void)
+{
+	const int torso = pm->ps->torsoAnim;
+	const int legs = pm->ps->legsAnim;
+
+	if (pm->ps->weaponstate == WEAPON_DROPPING || pm->ps->weaponstate == WEAPON_RAISING)
+	{
+		return qfalse;
+	}
+	if (PM_PutawayAnim(torso))
+	{
+		return PM_PutawayAnim(legs) || PM_UnlitStandAnim(legs) ? qtrue : qfalse;
+	}
+	if (PM_UnlitFidgetAnim(torso) && pm->ps->clientNum < MAX_CLIENTS)
+	{
+		return qtrue;
+	}
+	return PM_UnlitStandAnim(torso) && pm->ps->SHR_torsoAnimTimer == 0 && pm->ps->SHR_legsAnimTimer == 0 ? qtrue : qfalse;
+}
+
+static void PM_StanceClips(void)
+{
+	const qboolean torso = MD_StanceClipAnim(pm->ps->torsoAnim);
+	const qboolean legs = MD_StanceClipAnim(pm->ps->legsAnim);
+#ifdef SP_GAME
+	const qboolean lit = pm->ps->weapon == WP_SABER && pm->ps->SaberActive() ? qtrue : qfalse;
+#else
+	const qboolean lit = pm->ps->weapon == WP_SABER && !BG_SabersOff(pm->ps) ? qtrue : qfalse;
+#endif
+
+	if (torso || legs)
+	{
+		if (torso && lit && BG_StanceClipStands(pm->ps, &pm->cmd))
+		{
+			return;
+		}
+		if (legs)
+		{
+			pm->ps->SHR_legsAnimTimer = 0;
+		}
+		if (torso)
+		{
+			pm->ps->SHR_torsoAnimTimer = 0;
+			if (pm->ps->weapon == WP_SABER && pm->ps->pm_type == PM_NORMAL && !pm->ps->saberInFlight)
+			{
+				// (his stance under what comes now: the walks and the runs ask whether he is still drawing)
+				SHR_PM_SetAnim(SETANIM_TORSO, PM_ReadyPoseForSaberAnimLevel(), SETANIM_FLAG_NORMAL);
+			}
+		}
+		return;
+	}
+
+	if (lit && PM_LitInHand())
+	{
+		const int clip = PM_StanceClip(SS_NONE, pm->ps->SHR_saberAnimLevel);
+		if (clip != -1 && !PM_UnlitStandAnim(PM_ReadyPoseForSaberAnimLevel()))
+		{
+			PM_PlayStanceClip(clip);
+		}
+	}
+}
+
+// PM_Footsteps: qtrue, they are set. The clip has the legs too
+static qboolean PM_StanceClipLegs(void)
+{
+	return MD_StanceClipAnim(pm->ps->legsAnim) && pm->ps->legsAnim == pm->ps->torsoAnim && pm->ps->SHR_legsAnimTimer > 0
+		? qtrue : qfalse;
+}
+
 // A side step (PM_StrafeLegsAnim): cgame keeps the legs to the front for it, the move is in the animation
 qboolean PM_StrafeAnim(const int anim)
 {
@@ -25186,7 +25499,7 @@ static void PM_Footsteps(void)
 		return;
 	}
 
-	if (PM_FourArmSpinLegs() || PM_TauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs() || PM_StanceClipLegs())
 	{
 		return;
 	}
@@ -27658,7 +27971,7 @@ static void PM_Footsteps(void)
 	const qboolean is_holding_block_button = ((pm->ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK)) != 0) ? qtrue : qfalse;
 	const qboolean is_holding_block_button_and_attack = ((pm->cmd.buttons & BUTTON_WALKING) && (pm->cmd.buttons & BUTTON_BLOCK)) ? qtrue : qfalse;
 
-	if (PM_FourArmSpinLegs() || PM_TauntLegs())
+	if (PM_FourArmSpinLegs() || PM_TauntLegs() || PM_StanceClipLegs())
 	{
 		return;
 	}
@@ -29594,7 +29907,11 @@ void PM_FinishWeaponChange(void)
 			else
 			{
 #endif
-				if (!g_noIgniteTwirl.integer &&
+				if (PM_StanceDrawClip() != -1)
+				{
+					PM_SetSaberMove(LS_DRAW); // (2026-12-27) he stands: the figure's own draw into its stance (md_stance.h)
+				}
+				else if (!g_noIgniteTwirl.integer &&
 					BG_SaberSprintAnim(pm->ps->legsAnim))
 				{// twirl if we are sprinting
 					if (pm->ps->groundEntityNum == ENTITYNUM_NONE
@@ -37463,7 +37780,14 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 	}
 	////////////////////////////////////////////////////
 
-	if (anim != -1)
+	const qboolean draws = new_move == LS_DRAW || new_move >= LS_DRAW_YODA && new_move <= LS_DRAW_REN ? qtrue : qfalse;
+	const int stance_clip = draws ? PM_StanceDrawClip() : -1;
+	if (stance_clip != -1)
+	{
+		anim = stance_clip; // (2026-12-27) he stands: the figure's own draw into its stance (md_stance.h)
+		PM_PlayStanceClip(anim);
+	}
+	else if (anim != -1)
 	{
 		PM_SetAnim(pm, parts, anim, setflags, saberMoveData[new_move].blend_time);
 	}
@@ -43830,7 +44154,12 @@ static void PM_WeaponLightsaber(void)
 				!PM_SaberInAttack(pm->ps->saberMove))
 			{
 				//don't allow changes when in the middle of an attack set...(or delay the change until it's done)
+				const int stance_clip = PM_StanceClip(pm->ps->saberAnimLevel, cg.saberAnimLevelPending);
 				pm->ps->saberAnimLevel = cg.saberAnimLevelPending;
+				if (stance_clip != -1)
+				{
+					PM_PlayStanceClip(stance_clip); // (2026-12-27) he stands: from stance to stance (md_stance.h)
+				}
 			}
 		}
 	}
@@ -56083,6 +56412,7 @@ static void PmoveSingle(pmove_t* pmove)
 
 	PM_DropTimers();
 	PM_FourArmSpin();
+	PM_StanceClips();
 
 	if (pm_entSelf->s.NPC_class != CLASS_VEHICLE
 		&& pm->ps->m_iVehicleNum)
@@ -56847,6 +57177,7 @@ static void Pmove_Internal(pmove_t* pmove)
 
 	PM_DropTimers();
 	PM_FourArmSpin();
+	PM_StanceClips();
 
 	if ((pm->ps->eFlags & EF_LOCKED_TO_WEAPON
 		|| pm->ps->eFlags & EF_HELD_BY_RANCOR
@@ -63840,6 +64171,10 @@ qboolean In_LedgeIdle(const int anim)
 #ifndef _CGAME
 qboolean PM_SaberDrawPutawayAnim(const int anim)
 {
+	if (MD_StanceClipAnim(anim))
+	{
+		return qtrue; // (2026-12-27) a figure's own clips into and between its stances
+	}
 	switch (BG_UnstyleAnim(anim))
 	{
 	case BOTH_STAND1TO2:
