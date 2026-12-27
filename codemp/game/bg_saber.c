@@ -2400,7 +2400,16 @@ void PM_SetSaberMove(saberMoveName_t new_move)
 		// SP: the character's own version of the move's anim, set before the anim is played
 		anim = PM_ApplySaberAnimOverride(anim, new_move);
 
-		PM_SetAnim(parts, anim, setflags);
+		const int stance_clip = new_move == LS_DRAW || new_move == LS_DRAW2 || new_move == LS_DRAW3 ? PM_StanceDrawClip() : -1;
+		if (stance_clip != -1)
+		{
+			anim = stance_clip; // (2026-12-27) he stands: the figure's own draw into its stance (md_stance.h)
+			PM_PlayStanceClip(anim);
+		}
+		else
+		{
+			PM_SetAnim(parts, anim, setflags);
+		}
 
 		if (parts != SETANIM_LEGS &&
 			(pm->ps->legsAnim == BOTH_ARIAL_LEFT ||

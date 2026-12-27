@@ -675,7 +675,9 @@ qboolean G_FourArmsStyleKey(gentity_t* ent)
 }
 
 // His own taunts (G_SetTauntAnim): the entrance with two arms and the sabers off, two with four arms (these light the sabers
-// first). taunt: 0 the taunt, 3 the flourish (tauntTypes_t). qtrue: he has one for it (play: and does it now)
+// first). The gloat and the two-armed flourish are the ones for two sabers (2026-12-27: they were the single saber's, which
+// every fighter without the Force gets; the gloat's frames are his own, NAME_GRIEV and NAME_GRIEV4).
+// taunt: 0 the taunt, 3 the flourish, 4 the gloat (tauntTypes_t). qtrue: he has one for it (play: and does it now)
 qboolean G_FourArmsTaunt(gentity_t* ent, const int taunt, const qboolean play)
 {
 	if (!G_FourArmsModel(ent))
@@ -683,7 +685,7 @@ qboolean G_FourArmsTaunt(gentity_t* ent, const int taunt, const qboolean play)
 		return qfalse;
 	}
 	const qboolean out = G_FourArmsOut(ent);
-	const qboolean sheathed = (taunt == 0 || taunt == 3 && out) && G_FourArmsSheathed(ent) ? qtrue : qfalse;
+	const qboolean sheathed = (taunt == 0 || (taunt == 3 || taunt == 4) && out) && G_FourArmsSheathed(ent) ? qtrue : qfalse;
 	if (!sheathed && !G_FourArmsArmed(ent))
 	{
 		return qfalse;
@@ -706,7 +708,7 @@ qboolean G_FourArmsTaunt(gentity_t* ent, const int taunt, const qboolean play)
 		G_FourArmsAnim(ent, parts, BOTH_GRIEV4_INTRO, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		return qtrue;
 	}
-	if (out && !g_fourArms[ent->s.number].introTime && (taunt == 0 || taunt == 3))
+	if (!g_fourArms[ent->s.number].introTime && (taunt == 0 && out || taunt == 3 || taunt == 4))
 	{
 		if (!play)
 		{
@@ -720,7 +722,8 @@ qboolean G_FourArmsTaunt(gentity_t* ent, const int taunt, const qboolean play)
 		{
 			G_FourArmsLight(ent);
 		}
-		G_FourArmsAnim(ent, parts, taunt == 0 ? BOTH_DUAL_TAUNT_GRIEV4 : BOTH_SHOWOFF_DUAL_GRIEV4,
+		G_FourArmsAnim(ent, parts, taunt == 4 ? BOTH_VICTORY_DUAL : !out ? BOTH_SHOWOFF_DUAL
+			: taunt == 0 ? BOTH_DUAL_TAUNT_GRIEV4 : BOTH_SHOWOFF_DUAL_GRIEV4,
 			SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		return qtrue;
 	}

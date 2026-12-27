@@ -59,6 +59,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <qcommon/q_string.h>
 #include "game/g_functions.h"
 #include "game/b_public.h"
+#include "game/md_force.h"
 #else
 /*
 ===========================================================================
@@ -102,6 +103,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/animtable.h"
 #include "qcommon/md_animstyle_sets.h" // MD_IsFourArmSet
 #include "game/md_fourarms.h"
+#include "game/md_force.h"
 
 #ifdef _CGAME
 #include "cgame/cg_local.h"
@@ -1630,6 +1632,155 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 	default:;
 	}
 	return FORCE_LEVEL_0;
+}
+
+// (2026-12-27, md_force.h) which part of Force Grasp this clip is
+int MD_GraspAnim(const int anim)
+{
+	return anim < BOTH_FORCEGRASP_HOLD_0_CAL || anim >= BOTH_FORCEGRIP_HOLD_0_ANI ? 0
+		: anim < BOTH_FORCEGRASP_RELEASE_0_CAL ? MD_GRASP_HOLD
+		: anim < BOTH_FORCEGRASP_START_0_CAL ? MD_GRASP_RELEASE
+		: MD_GRASP_START;
+}
+
+// (2026-12-27, md_force.h) the standard clip of the Force power this one is a figure's version of
+int MD_ForceBaseAnim(const int anim)
+{
+	const int grasp = MD_GraspAnim(anim);
+
+	if (grasp)
+	{
+		return grasp == MD_GRASP_RELEASE ? BOTH_FORCEGRIP_RELEASE : BOTH_FORCEGRIP_HOLD;
+	}
+	if (MD_ForceClipAnim(anim))
+	{// (sorted by name in anims_variants.h: the powers one after the other)
+		return anim < BOTH_FORCEGRIP_OLD_ANI ? BOTH_FORCEGRIP_HOLD
+			: anim < BOTH_FORCEGRIP_RELEASE_0_ANI ? BOTH_FORCEGRIP_OLD
+			: anim < BOTH_FORCELIGHTNING_0_CAL ? BOTH_FORCEGRIP_RELEASE
+			: anim < BOTH_FORCELIGHTNING_HOLD_0_CAL ? BOTH_FORCELIGHTNING
+			: anim < BOTH_FORCELIGHTNING_RELEASE_0_CAL ? BOTH_FORCELIGHTNING_HOLD
+			: anim < BOTH_FORCELIGHTNING_START_0_CAL ? BOTH_FORCELIGHTNING_RELEASE
+			: anim < BOTH_FORCEPULL_0_ANI ? BOTH_FORCELIGHTNING_START
+			: anim < BOTH_FORCEPUSH_0_ANI ? BOTH_FORCEPULL
+			: anim < BOTH_MINDTRICK_0_CAL ? BOTH_FORCEPUSH
+			: BOTH_MINDTRICK1;
+	}
+	switch (anim)
+	{
+	case BOTH_FORCEPUSH_AHSOKA:
+	case BOTH_FORCEPUSH_CAL:
+	case BOTH_FORCEPUSH_DF2:
+	case BOTH_FORCEPUSH_DOOKU:
+	case BOTH_FORCEPUSH_GALEN:
+	case BOTH_FORCEPUSH_GRIEV4:
+	case BOTH_FORCEPUSH_MAUL:
+	case BOTH_FORCEPUSH_OBI3:
+	case BOTH_FORCEPUSH_PAL:
+	case BOTH_FORCEPUSH_REN:
+	case BOTH_FORCEPUSH_VADER:
+	case BOTH_FORCEPUSH_YODA:
+	case BOTH_FORCEPUSH_SCENE_OBI3:
+		return BOTH_FORCEPUSH;
+	case BOTH_FORCEPULL_AHSOKA:
+	case BOTH_FORCEPULL_ANI:
+	case BOTH_FORCEPULL_CAL:
+	case BOTH_FORCEPULL_DF2:
+	case BOTH_FORCEPULL_DOOKU:
+	case BOTH_FORCEPULL_GALEN:
+	case BOTH_FORCEPULL_GRIEV4:
+	case BOTH_FORCEPULL_MAUL:
+	case BOTH_FORCEPULL_OBI3:
+	case BOTH_FORCEPULL_PAL:
+	case BOTH_FORCEPULL_REN:
+	case BOTH_FORCEPULL_VADER:
+	case BOTH_FORCEPULL_YODA:
+		return BOTH_FORCEPULL;
+	case BOTH_FORCEGRIP_HOLD_AHSOKA:
+	case BOTH_FORCEGRIP_HOLD_ANI:
+	case BOTH_FORCEGRIP_HOLD_DOOKU:
+	case BOTH_FORCEGRIP_HOLD_GALEN:
+	case BOTH_FORCEGRIP_HOLD_GRIEV4:
+	case BOTH_FORCEGRIP_HOLD_MAUL:
+	case BOTH_FORCEGRIP_HOLD_PAL:
+	case BOTH_FORCEGRIP_HOLD_REN:
+	case BOTH_FORCEGRIP_HOLD_VADER:
+	case BOTH_FORCEGRIP_HOLD_SCENE_ANI:
+		return BOTH_FORCEGRIP_HOLD;
+	case BOTH_FORCEGRIP_RELEASE_AHSOKA:
+	case BOTH_FORCEGRIP_RELEASE_ANI:
+	case BOTH_FORCEGRIP_RELEASE_DOOKU:
+	case BOTH_FORCEGRIP_RELEASE_GALEN:
+	case BOTH_FORCEGRIP_RELEASE_GRIEV4:
+	case BOTH_FORCEGRIP_RELEASE_MAUL:
+	case BOTH_FORCEGRIP_RELEASE_PAL:
+	case BOTH_FORCEGRIP_RELEASE_REN:
+	case BOTH_FORCEGRIP_RELEASE_VADER:
+		return BOTH_FORCEGRIP_RELEASE;
+	case BOTH_FORCELIGHTNING_AHSOKA:
+	case BOTH_FORCELIGHTNING_DOOKU:
+	case BOTH_FORCELIGHTNING_GALEN:
+	case BOTH_FORCELIGHTNING_GRIEV4:
+	case BOTH_FORCELIGHTNING_PAL:
+		return BOTH_FORCELIGHTNING;
+	case BOTH_MINDTRICK1_CAL:
+	case BOTH_MINDTRICK1_GRIEV4:
+	case BOTH_MINDTRICK1_OBI:
+	case BOTH_MINDTRICK1_OBI3:
+	case BOTH_MINDTRICK1_YODA:
+		return BOTH_MINDTRICK1;
+	case BOTH_MINDTRICK2_CAL:
+	case BOTH_MINDTRICK2_DOOKU:
+	case BOTH_MINDTRICK2_GRIEV4:
+	case BOTH_MINDTRICK2_OBI:
+	case BOTH_MINDTRICK2_OBI3:
+	case BOTH_MINDTRICK2_PAL:
+	case BOTH_MINDTRICK2_YODA:
+		return BOTH_MINDTRICK2;
+	case BOTH_FORCELIGHTNING_START_DOOKU:
+	case BOTH_FORCELIGHTNING_START_GRIEV4:
+	case BOTH_FORCELIGHTNING_START_PAL:
+	case BOTH_FORCELIGHTNING_START_SCENE_DOOKU:
+		return BOTH_FORCELIGHTNING_START;
+	case BOTH_FORCELIGHTNING_HOLD_AHSOKA:
+	case BOTH_FORCELIGHTNING_HOLD_DOOKU:
+	case BOTH_FORCELIGHTNING_HOLD_GALEN:
+	case BOTH_FORCELIGHTNING_HOLD_GRIEV4:
+	case BOTH_FORCELIGHTNING_HOLD_PAL:
+		return BOTH_FORCELIGHTNING_HOLD;
+	case BOTH_FORCELIGHTNING_RELEASE_AHSOKA:
+	case BOTH_FORCELIGHTNING_RELEASE_DOOKU:
+	case BOTH_FORCELIGHTNING_RELEASE_GALEN:
+	case BOTH_FORCELIGHTNING_RELEASE_GRIEV4:
+	case BOTH_FORCELIGHTNING_RELEASE_PAL:
+		return BOTH_FORCELIGHTNING_RELEASE;
+	case BOTH_FORCE_2HANDEDLIGHTNING_AHSOKA:
+	case BOTH_FORCE_2HANDEDLIGHTNING_GALEN:
+	case BOTH_FORCE_2HANDEDLIGHTNING_GRIEV4:
+	case BOTH_FORCE_2HANDEDLIGHTNING_PAL:
+		return BOTH_FORCE_2HANDEDLIGHTNING;
+	case BOTH_FORCE_2HANDEDLIGHTNING_START_AHSOKA:
+	case BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN:
+	case BOTH_FORCE_2HANDEDLIGHTNING_START_GRIEV4:
+	case BOTH_FORCE_2HANDEDLIGHTNING_START_PAL:
+	case BOTH_FORCE_2HANDEDLIGHTNING_START_SCENE_PAL:
+		return BOTH_FORCE_2HANDEDLIGHTNING_START;
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_AHSOKA:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GRIEV4:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA_GALEN:
+	case BOTH_FORCE_2HANDEDLIGHTNING_HOLD_SCENE_PAL:
+		return BOTH_FORCE_2HANDEDLIGHTNING_HOLD;
+	case BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_AHSOKA:
+	case BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN:
+	case BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GRIEV4:
+	case BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL:
+	case BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_SCENE_PAL:
+		return BOTH_FORCE_2HANDEDLIGHTNING_RELEASE;
+	default:
+		return anim;
+	}
 }
 
 #ifdef SP_GAME
@@ -17856,7 +18007,7 @@ qboolean BG_IsAlreadyinTauntAnim(const int anim)
 qboolean PM_Bobaspecialanim(const int anim)
 {
 #ifdef SP_GAME
-	switch (anim)
+	switch (MD_ForceBaseAnim(anim))
 	{
 #else
 	switch (BG_UnstyleAnim(anim))
@@ -20857,7 +21008,8 @@ static void BG_BuildStyleAnims(void)
 // know the base anims; SP lists the style versions next to them, here they go through this.
 int BG_UnstyleAnim(const int anim)
 {
-	return PM_StyleSaberAnimToBase(anim, SS_DESANN);
+	const int force = MD_ForceBaseAnim(anim); // (2026-12-27) a figure's own Force clip
+	return force != anim ? force : PM_StyleSaberAnimToBase(anim, SS_DESANN);
 }
 
 static int BG_StyleFamilyBase(const int anim)
@@ -20955,8 +21107,8 @@ static void BG_BuildStyleVariants(void)
 		const char* name = animTable[i].name;
 		const int len = (int)strlen(name);
 
-		if (id <= BOTH_FORCEJUMPDASH_LAND || id >= MAX_ANIMATIONS)
-		{
+		if (id <= BOTH_FORCEJUMPDASH_LAND || id >= MAX_ANIMATIONS || MD_ForceClipAnim(id))
+		{// (a figure's clips for its stances are picked by BG_ForceClip: BOTH_FORCEPUSH in a script stays the standard one)
 			continue;
 		}
 		for (int s = ANIMSTYLE_DEFAULT + 1; s < ANIMSTYLE_COUNT; s++)

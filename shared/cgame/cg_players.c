@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_vehicles.h"
 #include "game/g_grievous.h"
 #include "game/md_fourarmspin.h"
+#include "game/md_force.h"
 #include "Rufl/hstring.h"
 
 constexpr auto LOOK_SWING_SCALE = 0.5f;
@@ -103,6 +104,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/md_animstyle_sets.h" // MD_RearLimb
 #include <game/bg_vehicles.h>
 #include "game/md_fourarmspin.h"
+#include "game/md_force.h"
 
 // The anim table an entity plays (2026-11-22): its animation style's (entityState.animStyle, from the server's
 // ps.animStyle) copy of the Master set (BG_StyledAnims) when it is on the Master set, else its own set's table.
@@ -9734,7 +9736,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 			}
 		}
 		const qboolean eased = CG_TurnEaseOut(&st, !in_camera && gent->health > 0 && (num < MAX_CLIENTS || MD_GrievousStyle(&ps))
-			&& (MD_BodyTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim)) && ps.groundEntityNum != ENTITYNUM_NONE
+			&& (MD_BodyTauntAnim(ps.legsAnim) || MD_FourArmSpinAnim(ps.legsAnim) || MD_StanceClipAnim(ps.legsAnim))
+			&& ps.groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(ps.velocity[0]) < 1.0f && fabsf(ps.velocity[1]) < 1.0f ? qtrue : qfalse, cg.time, cent->lerpAngles[YAW], yaw);
 		st.dir = 0;
 		st.ending = qfalse;
@@ -9795,7 +9798,8 @@ qboolean CG_TurnInPlace(void* ghl, const entityState_t* cent, const int time, co
 		}
 		const qboolean eased = CG_TurnEaseOut(st, !in_camera && !(cent->eFlags & EF_DEAD)
 			&& (num < MAX_CLIENTS || cent->animStyle == ANIMSTYLE_GRIEVOUS4 || cent->animStyle == ANIMSTYLE_GRIEVOUS)
-			&& (MD_BodyTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim)) && cent->groundEntityNum != ENTITYNUM_NONE
+			&& (MD_BodyTauntAnim(cent->legsAnim) || MD_FourArmSpinAnim(cent->legsAnim) || MD_StanceClipAnim(cent->legsAnim))
+			&& cent->groundEntityNum != ENTITYNUM_NONE
 			&& fabsf(cent->pos.trDelta[0]) < 1.0f && fabsf(cent->pos.trDelta[1]) < 1.0f ? qtrue : qfalse, time, view, yaw);
 		st->dir = 0;
 		st->ending = qfalse;
@@ -31865,7 +31869,8 @@ static void SmoothTrueView(vec3_t eye_angles)
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_GRIEV
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_PAL
 		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_DOOKU
-		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_MAUL)
+		|| cg.snap->ps.torsoAnim == BOTH_STAND1TO2_MAUL
+		|| MD_StanceClipAnim(cg.snap->ps.torsoAnim))
 	{
 		use_ref_def = qtrue;
 	}
@@ -31925,6 +31930,7 @@ static void SmoothTrueView(vec3_t eye_angles)
 	//Prevent the camera flicker while switching to the saber.
 	if (BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_STAND2TO1
 		|| BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_STAND1TO2
+		|| MD_StanceClipAnim(cg.predictedPlayerState.torsoAnim)
 		|| BG_UnstyleAnim(cg.predictedPlayerState.torsoAnim) == BOTH_S1_S7
 		|| cg.predictedPlayerState.torsoAnim == BOTH_S7_S1
 		|| cg.predictedPlayerState.torsoAnim == BOTH_S1_S6
@@ -39888,10 +39894,7 @@ void CG_Player(centity_t* cent)
 						theFxScheduler.PlayEffect(cgs.effects.forceLightningWide,
 							cent->gent->client->renderInfo.handLPoint, fx_axis);
 					}
-					if ((cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_PAL)
-						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START_PAL)
-						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_JKA || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD_PAL)
-						|| (cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_GALEN || cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE_PAL))
+					if (MD_TwoHandedLightningAnim(cent->gent->client->ps.torsoAnim))
 					{
 						//jackin' 'em up, Palpatine-style
 						if (cg_SerenityJediEngineMode.integer == 2)
@@ -42250,12 +42253,7 @@ SkipTrueView:
 
 		AngleVectors(f_ang, fx_dir, NULL, NULL);
 
-		if (BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING
-			|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-			|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-			|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_START
-			|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-			|| BG_UnstyleAnim(cent->currentState.torsoAnim) == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE)
+		if (MD_TwoHandedLightningAnim(cent->currentState.torsoAnim))
 		{
 			mdxaBone_t r_hand_matrix = { 0 };
 			trap->G2API_GetBoltMatrix(cent->ghoul2, 0, ci->bolt_rhand, &r_hand_matrix, cent->turAngles,
@@ -42299,13 +42297,7 @@ SkipTrueView:
 		// (2026-12-14, the team: "all effects as in SP" - MP took the _md arc for every two-handed lightning and
 		// the plain arc else, and a line from both hands)
 		{
-			const int lightning_anim = BG_UnstyleAnim(cent->currentState.torsoAnim);
-			const qboolean two_handed = lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING
-				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_NEW
-				|| cent->currentState.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_OLD
-				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_START
-				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-				|| lightning_anim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE ? qtrue : qfalse;
+			const qboolean two_handed = MD_TwoHandedLightningAnim(cent->currentState.torsoAnim);
 
 			if (cent->currentState.activeForcePass > FORCE_LEVEL_2)
 			{

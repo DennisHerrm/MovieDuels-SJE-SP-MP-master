@@ -54,6 +54,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_things.h"
 #include <qcommon/q_string.h>
 #include "bg_public.h"
+#include "game/md_force.h"
 extern void ForceShootLightning(gentity_t* self);
 extern void G_LetGoOfLedge(const gentity_t* ent);
 extern qboolean PlayerisResistingForceThrow(const gentity_t* player, gentity_t* attacker);
@@ -3232,7 +3233,7 @@ void ForceTelepathy(gentity_t* self)
 		{
 			G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 		}
-		self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+		self->client->ps.forceHandExtend = HANDEXTEND_MINDTRICK;
 		self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 		return;
 	}
@@ -3281,7 +3282,7 @@ void ForceTelepathy(gentity_t* self)
 				G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 			}
 
-			self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+			self->client->ps.forceHandExtend = HANDEXTEND_MINDTRICK;
 			self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 
 			return;
@@ -3418,7 +3419,8 @@ void ForceTelepathy(gentity_t* self)
 		G_Sound(self, CHAN_AUTO, G_SoundIndex("sound/weapons/force/distract.wav"));
 	}
 
-	self->client->ps.forceHandExtend = HANDEXTEND_FORCEPUSH;
+	// (2026-12-27) SP's gesture for it (WP_MindTrickAnim), a figure's own one for its stance. It was the push's here
+	self->client->ps.forceHandExtend = gotatleastone ? HANDEXTEND_MINDTRICK : HANDEXTEND_MINDTRICK2;
 	self->client->ps.forceHandExtendTime = level.time + WP_HandTime(self, 1000);
 }
 
@@ -6237,7 +6239,9 @@ static void SJE_CastAnim(gentity_t* self, const int anim, const char* sound, con
 		&& !(self->client->ps.pm_flags & PMF_DUCKED)
 		&& VectorLengthSquared(self->client->ps.velocity) < 100.0f;
 
-	G_SetAnim(self, NULL, still ? SETANIM_BOTH : SETANIM_TORSO, anim, SJE_FP_STUN_BOTH_FLAGS, 0);
+	// (2026-12-27) the figure's own clip for its stance (md_force.h)
+	G_SetAnim(self, NULL, still ? SETANIM_BOTH : SETANIM_TORSO, BG_ForceClip(&self->client->ps, G_EntAnims(self), anim),
+		SJE_FP_STUN_BOTH_FLAGS, 0);
 	if (self->client->ps.weaponTime < WP_HandTime(self, 600))
 	{
 		self->client->ps.weaponTime = WP_HandTime(self, 600);
@@ -7292,6 +7296,43 @@ static void SJE_DeadlySightRun(gentity_t* self)
 // FP_GRASP: hold someone (L1 in place, L2 lifted, L3 carried in front) without hurting him, while the key is held.
 // L3 or a saber user: the weapon goes off. Uses MP grip's float movement, not its choke.
 // ------------------------------------------------------------------------------------------------------------------
+// (2026-12-27, md_force.h) The pose of the grasp, a figure's own one for its stance. Such a clip is for the whole body: the legs
+// take it with the torso where he stands still, a step cuts it on them (PM_Footsteps).
+static void SJE_GraspAnim(gentity_t* self, const int want)
+{
+	const playerState_t* ps = &self->client->ps;
+	const animation_t* animations = G_EntAnims(self);
+	const int anim = BG_ForceClip(ps, animations, want);
+	const qboolean legs = BG_HasForceClip(ps, animations, want) && ps->torsoAnim != anim
+		&& ps->groundEntityNum != ENTITYNUM_NONE && !(ps->pm_flags & PMF_DUCKED)
+		&& VectorLengthSquared(ps->velocity) < 100.0f ? qtrue : qfalse;
+
+	G_SetAnim(self, NULL, legs ? SETANIM_BOTH : SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+}
+
+// his arm stays out while he holds someone. 2026-12-22: while his saber is thrown too, as in single player - its pull pose
+// (bg_saber.c PM_WeaponLightsaber) leaves a force pose alone as long as that has 300 ms or more to go
+static void SJE_GraspPose(gentity_t* self)
+{
+	playerState_t* ps = &self->client->ps;
+	const qboolean thrown = ps->weapon == WP_SABER && ps->saberInFlight ? qtrue : qfalse;
+	const int left = thrown ? 350 : 100;
+
+	if (BG_UnstyleAnim(ps->torsoAnim) != BOTH_FORCEGRIP_HOLD || ps->torsoTimer < left)
+	{
+		SJE_GraspAnim(self, BG_GraspPose(ps, G_EntAnims(self), left));
+		if (MD_GraspAnim(ps->torsoAnim) == MD_GRASP_START)
+		{
+			return; // (2026-12-27: the arm comes up first where he has clips of his own for that; the hold follows)
+		}
+		ps->torsoTimer = thrown ? 450 : 300;
+		if (ps->legsAnim == ps->torsoAnim)
+		{
+			ps->legsTimer = ps->torsoTimer;
+		}
+	}
+}
+
 static void ForceGrasp(gentity_t* self)
 {
 	if (self->client->graspEntityNum || !SJE_PowerReady(self, FP_GRASP))
@@ -7319,7 +7360,7 @@ static void ForceGrasp(gentity_t* self)
 			{
 				near_ent->genericValue3 = 0; // (DoGripLimbMP: the first frame of the hold)
 			}
-			G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+			SJE_GraspPose(self);
 			G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
 			return;
 		}
@@ -7332,7 +7373,7 @@ static void ForceGrasp(gentity_t* self)
 			self->client->graspTargetSpawn = 0;
 			self->client->graspStartTime = level.time;
 			self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
-			G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+			SJE_GraspPose(self);
 			G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
 			return;
 		}
@@ -7357,7 +7398,7 @@ static void ForceGrasp(gentity_t* self)
 	self->client->graspStartTime = level.time;
 	self->client->graspLiftZ = target->client->ps.origin[2] + 48;
 	self->client->ps.fd.forcePowerDebounce[FP_GRASP] = level.time + 1000;
-	G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+	SJE_GraspPose(self);
 	G_EntitySound(self, CHAN_BODY, G_SoundIndex("sound/weapons/force/force_grasp.mp3"));
 
 	if (lvl >= FORCE_LEVEL_3 || target->client->ps.weapon == WP_SABER)
@@ -7397,21 +7438,9 @@ static void SJE_GraspRelease(gentity_t* self)
 		}
 	}
 	self->client->graspEntityNum = 0;
-	if (self->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD)
+	if (BG_UnstyleAnim(self->client->ps.torsoAnim) == BOTH_FORCEGRIP_HOLD)
 	{
-		G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-	}
-}
-
-// his arm stays out while he holds someone. 2026-12-22: while his saber is thrown too, as in single player - its pull pose
-// (bg_saber.c PM_WeaponLightsaber) leaves a force pose alone as long as that has 300 ms or more to go
-static void SJE_GraspPose(gentity_t* self)
-{
-	const qboolean thrown = self->client->ps.weapon == WP_SABER && self->client->ps.saberInFlight ? qtrue : qfalse;
-	if (self->client->ps.torsoAnim != BOTH_FORCEGRIP_HOLD || self->client->ps.torsoTimer < (thrown ? 350 : 100))
-	{
-		G_SetAnim(self, NULL, SETANIM_TORSO, BOTH_FORCEGRIP_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
-		self->client->ps.torsoTimer = thrown ? 450 : 300;
+		SJE_GraspAnim(self, BG_GripRelease(&self->client->ps, G_EntAnims(self)));
 	}
 }
 
