@@ -459,6 +459,9 @@ typedef struct image_s {
 	imgType_t   type;
 	int			flags;
 
+	qboolean	fromFile;			// made from a file and nothing else: kept over a map load (R_DeleteTextures)
+	int			askedFlags;			// the flags it was asked for with (flags can differ: HDR, packed materials)
+
 	struct image_s* next;
 	struct image_s* poolNext;
 } image_t;
@@ -3337,7 +3340,9 @@ float	R_FogFactor(float s, float t);
 void	R_InitImagesPool();
 void	R_InitImages(void);
 void	R_LoadHDRImage(const char* filename, byte** data, int* width, int* height);
-void	R_DeleteTextures(void);
+void	R_DeleteTextures(qboolean keepFileImages);
+void	R_DropKeptImages(void);
+void	R_KeptImagesFrame(void);
 int		R_SumOfUsedImages(void);
 void	R_InitSkins(void);
 skin_t* R_GetSkinByHandle(const qhandle_t hSkin);
@@ -3635,6 +3640,7 @@ GLSL
 
 void GLSL_InitSplashScreenShader();
 void GLSL_LoadGPUShaders();
+void GLSL_FinishLoading();
 void GLSL_ShutdownGPUShaders(void);
 void GLSL_VertexAttribsState(uint32_t stateBits, VertexArraysProperties* vertexArrays);
 void GLSL_VertexAttribPointers(const VertexArraysProperties* vertexArrays);

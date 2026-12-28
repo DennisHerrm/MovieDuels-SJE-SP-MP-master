@@ -2772,7 +2772,7 @@ void R_Init(void)
 	// only known in tr, so delete them before R_ClearTr, or they leak every level load.
 	if (r_glContextKept && (tr.images || tr.numVBOs || tr.numIBOs))
 	{
-		R_DeleteTextures();
+		R_DeleteTextures(qtrue);
 		R_DestroyGPUBuffers();
 	}
 	r_glContextKept = false;
@@ -3023,7 +3023,7 @@ void RE_Shutdown(qboolean destroyWindow, qboolean restarting)
 #ifdef SP_GAME
 		R_ShutdownDissolve(); // its images go with the ones below (2026-12-16, see tr_draw.cpp)
 #endif
-		R_DeleteTextures();
+		R_DeleteTextures(!destroyWindow && !restarting ? qtrue : qfalse);
 		R_DestroyGPUBuffers();
 
 		if (!destroyWindow && !restarting)
@@ -3079,6 +3079,7 @@ extern void RB_WarmCutsAndMarks(); // tr_backend.cpp
 static void RE_EndRegistration(void)
 {
 	R_ImagePrefetch_End(qtrue);	// map loaded: save its JPG list for the next load, free what is left
+	R_DropKeptImages();
 	R_IssuePendingRenderCommands();
 	RB_WarmCutsAndMarks();
 #ifndef SP_GAME

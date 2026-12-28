@@ -4343,6 +4343,12 @@ void RB_ExecuteRenderCommands(const void* data) {
 
 	t1 = ri.Milliseconds();
 
+	data = PADP(data, sizeof(void*));
+	if (*(const int*)data != RC_END_OF_LIST)
+	{
+		GLSL_FinishLoading();	// (2026-12-28) at the first frame: the programs were only handed to the driver so far
+	}
+
 	while (1) {
 		data = PADP(data, sizeof(void*));
 

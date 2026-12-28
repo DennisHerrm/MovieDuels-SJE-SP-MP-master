@@ -1842,6 +1842,13 @@ void RE_BeginRegistration(glconfig_t* glconfigOut) {
 	PROFILE_ZONE("Load: renderer begin registration");
 	R_Init();
 
+	// (2026-12-28) the menu comes next: its images are decoded ahead on the job workers too, unless a map load already does that
+#ifdef SP_GAME
+	R_ImagePrefetch_BeginMenu("menu", "r2_sp");
+#else
+	R_ImagePrefetch_BeginMenu(ri.Cvar_VariableString("cl_levelMap")[0] ? "menu_in_game" : "menu", "r2_mp");
+#endif
+
 	*glconfigOut = glConfig;
 
 	R_IssuePendingRenderCommands();
