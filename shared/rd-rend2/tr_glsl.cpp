@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "q_profile.h"
 #include "tr_allocator.h"
 #include "glsl_shaders.h"
+#include <vector>
 
 void GLSL_BindNullProgram(void);
 
@@ -985,28 +986,30 @@ static void GLSL_InitUniforms(shaderProgram_t* program)
 
 		if (numMembers > 0)
 		{
-			GLuint memberIndices[128]{};
+			// as many as the block has: Lights has 228 since the figures' shadows are in it. A fixed 128 overran the stack, and
+			// NVIDIA's driver crashed at the start (2026-12-28)
+			std::vector<GLuint> memberIndices(numMembers);
 			qglGetActiveUniformBlockiv(
 				program->program,
 				i,
 				GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,
-				(GLint*)memberIndices);
+				(GLint*)memberIndices.data());
 
-			GLint memberOffsets[128];
+			std::vector<GLint> memberOffsets(numMembers);
 			qglGetActiveUniformsiv(
 				program->program,
 				numMembers,
-				memberIndices,
+				memberIndices.data(),
 				GL_UNIFORM_OFFSET,
-				memberOffsets);
+				memberOffsets.data());
 
-			GLint memberTypes[128];
+			std::vector<GLint> memberTypes(numMembers);
 			qglGetActiveUniformsiv(
 				program->program,
 				numMembers,
-				memberIndices,
+				memberIndices.data(),
 				GL_UNIFORM_TYPE,
-				memberTypes);
+				memberTypes.data());
 
 			for (int j = 0; j < numMembers; ++j)
 			{
