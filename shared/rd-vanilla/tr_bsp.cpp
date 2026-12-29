@@ -212,7 +212,7 @@ R_LoadLightmaps
 #else
 constexpr auto LIGHTMAP_SIZE = 128;
 #endif
-static	void R_LoadLightmaps(const lump_t* l, const char* ps_map_name, world_t& worldData)
+static	void R_LoadLightmaps(const lump_t * l, const char* ps_map_name, world_t & worldData)
 {
 	PROFILE_ZONE("Load: BSP lightmaps");
 #ifdef SP_GAME
@@ -319,7 +319,7 @@ static	void R_LoadLightmaps(const lump_t* l, const char* ps_map_name, world_t& w
 	if (r_lightmap->integer == 2) {
 		ri.Printf(PRINT_ALL, "Brightest lightmap value: %d\n", static_cast<int>(max_intensity * 255));
 	}
-}
+	}
 
 /*
 =================
@@ -329,7 +329,7 @@ This is called by the clipmodel subsystem so we can share the 1.8 megs of
 space in big maps...
 =================
 */
-void		RE_SetWorldVisData(const byte* vis) {
+void		RE_SetWorldVisData(const byte * vis) {
 	tr.externalVisData = vis;
 }
 
@@ -338,7 +338,7 @@ void		RE_SetWorldVisData(const byte* vis) {
 R_LoadVisibility
 =================
 */
-static	void R_LoadVisibility(const lump_t* l, world_t& worldData)
+static	void R_LoadVisibility(const lump_t * l, world_t & worldData)
 {
 	int len = worldData.numClusters + 63 & ~63;
 #ifdef SP_GAME
@@ -380,7 +380,7 @@ static	void R_LoadVisibility(const lump_t* l, world_t& worldData)
 ShaderForShaderNum
 ===============
 */
-static shader_t* ShaderForShaderNum(int shaderNum, const int* lightmapNum, const byte* lightmap_styles, const byte* vertex_styles, const world_t& worldData) {
+static shader_t* ShaderForShaderNum(int shaderNum, const int* lightmapNum, const byte * lightmap_styles, const byte * vertex_styles, const world_t & worldData) {
 	const byte* styles = lightmap_styles;
 
 #ifdef SP_GAME
@@ -443,10 +443,10 @@ ParseFace
 ===============
 */
 #ifdef SP_GAME
-static void ParseFace(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, int* indexes, byte*& pFaceDataBuffer, const world_t& worldData, const int index)
+static void ParseFace(const dsurface_t * ds, mapVert_t * verts, msurface_t * surf, int* indexes, byte * &pFaceDataBuffer, const world_t & worldData, const int index)
 {
 #else
-static void ParseFace(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, int* indexes, const world_t& worldData, const int index) {
+static void ParseFace(const dsurface_t * ds, mapVert_t * verts, msurface_t * surf, int* indexes, const world_t & worldData, const int index) {
 #endif
 	int			i = 0, j = 0, k = 0;
 	int			lightmapNum[MAXLIGHTMAPS]{};
@@ -537,14 +537,14 @@ static void ParseFace(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, 
 	cv->plane.type = PlaneTypeForNormal(cv->plane.normal);
 
 	surf->data = reinterpret_cast<surfaceType_t*>(cv);
-}
+	}
 
 /*
 ===============
 ParseMesh
 ===============
 */
-static void ParseMesh(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, const world_t& worldData, const int index)
+static void ParseMesh(const dsurface_t * ds, mapVert_t * verts, msurface_t * surf, const world_t & worldData, const int index)
 {
 	int				i = 0, j = 0, k = 0;
 #ifdef SP_GAME
@@ -632,14 +632,14 @@ static void ParseMesh(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, 
 	VectorScale(bounds[1], 0.5f, grid->lodOrigin);
 	VectorSubtract(bounds[0], grid->lodOrigin, tmp_vec);
 	grid->lodRadius = VectorLength(tmp_vec);
-}
+	}
 
 /*
 ===============
 ParseTriSurf
 ===============
 */
-static void ParseTriSurf(const dsurface_t* ds, mapVert_t* verts, msurface_t* surf, int* indexes, const world_t& worldData, const int index) {
+static void ParseTriSurf(const dsurface_t * ds, mapVert_t * verts, msurface_t * surf, int* indexes, const world_t & worldData, const int index) {
 	int				i = 0, j = 0, k = 0;
 
 	// get fog volume
@@ -722,14 +722,14 @@ static void ParseTriSurf(const dsurface_t* ds, mapVert_t* verts, msurface_t* sur
 			Com_Error(ERR_DROP, "Bad index in triangle surface");
 		}
 	}
-}
+	}
 
 /*
 ===============
 ParseFlare
 ===============
 */
-static void ParseFlare(const dsurface_t* ds, msurface_t* surf, const world_t& worldData, const int index) {
+static void ParseFlare(const dsurface_t * ds, msurface_t * surf, const world_t & worldData, const int index) {
 	constexpr int		lightmaps[MAXLIGHTMAPS] = { LIGHTMAP_BY_VERTEX };
 
 	// get fog volume
@@ -769,7 +769,7 @@ R_MergedWidthPoints
 returns true if there are grid points merged on a width edge
 =================
 */
-static int R_MergedWidthPoints(const srfGridMesh_t* grid, const int offset) {
+static int R_MergedWidthPoints(const srfGridMesh_t * grid, const int offset) {
 	for (int i = 1; i < grid->width - 1; i++) {
 		for (int j = i + 1; j < grid->width - 1; j++) {
 			if (fabs(grid->verts[i + offset].xyz[0] - grid->verts[j + offset].xyz[0]) > .1) continue;
@@ -788,7 +788,7 @@ R_MergedHeightPoints
 returns true if there are grid points merged on a height edge
 =================
 */
-static int R_MergedHeightPoints(const srfGridMesh_t* grid, const int offset) {
+static int R_MergedHeightPoints(const srfGridMesh_t * grid, const int offset) {
 	for (int i = 1; i < grid->height - 1; i++) {
 		for (int j = i + 1; j < grid->height - 1; j++) {
 			if (fabs(grid->verts[grid->width * i + offset].xyz[0] - grid->verts[grid->width * j + offset].xyz[0]) > .1) continue;
@@ -809,7 +809,7 @@ NOTE: never sync LoD through grid edges with merged points!
 FIXME: write generalized version that also avoids cracks between a patch and one that meets half way?
 =================
 */
-static void R_FixSharedVertexLodError_r(const int start, const srfGridMesh_t* grid1, world_t& worldData) {
+static void R_FixSharedVertexLodError_r(const int start, const srfGridMesh_t * grid1, world_t & worldData) {
 	int k = 0, l = 0, m = 0, n = 0, offset1 = 0, offset2 = 0;
 
 	for (int j = start; j < worldData.numsurfaces; j++) {
@@ -916,7 +916,7 @@ This function assumes that all patches in one group are nicely stitched together
 If this is not the case this function will still do its job but won't fix the highest LoD cracks.
 =================
 */
-static void R_FixSharedVertexLodError(world_t& worldData) {
+static void R_FixSharedVertexLodError(world_t & worldData) {
 	for (int i = 0; i < worldData.numsurfaces; i++) {
 		//
 		srfGridMesh_t* grid1 = reinterpret_cast<srfGridMesh_t*>(worldData.surfaces[i].data);
@@ -938,7 +938,7 @@ static void R_FixSharedVertexLodError(world_t& worldData) {
 R_StitchPatches
 ===============
 */
-static int R_StitchPatches(int grid1_num, int grid2_num, world_t& worldData) {
+static int R_StitchPatches(int grid1_num, int grid2_num, world_t & worldData) {
 	int k = 0, l = 0, m = 0, n = 0, offset1 = 0, offset2 = 0, row = 0, column = 0;
 	srfGridMesh_t* grid1 = nullptr, * grid2 = nullptr;
 	float* v1 = nullptr, * v2 = nullptr;
@@ -1343,7 +1343,7 @@ of the patch (on the same row or column) the vertices will not be joined and cra
 might still appear at that side.
 ===============
 */
-static int R_TryStitchingPatch(const int grid1_num, world_t& worldData) {
+static int R_TryStitchingPatch(const int grid1_num, world_t & worldData) {
 	int numstitches = 0;
 	const srfGridMesh_t* grid1 = reinterpret_cast<srfGridMesh_t*>(worldData.surfaces[grid1_num].data);
 	for (int j = 0; j < worldData.numsurfaces; j++) {
@@ -1371,7 +1371,7 @@ static int R_TryStitchingPatch(const int grid1_num, world_t& worldData) {
 R_StitchAllPatches
 ===============
 */
-static void R_StitchAllPatches(world_t& worldData) {
+static void R_StitchAllPatches(world_t & worldData) {
 	int stitched = 0;
 
 	int numstitches = 0;
@@ -1401,7 +1401,7 @@ static void R_StitchAllPatches(world_t& worldData) {
 R_MovePatchSurfacesToHunk
 ===============
 */
-static void R_MovePatchSurfacesToHunk(const world_t& worldData) {
+static void R_MovePatchSurfacesToHunk(const world_t & worldData) {
 	for (int i = 0; i < worldData.numsurfaces; i++) {
 		//
 		srfGridMesh_t* grid = reinterpret_cast<srfGridMesh_t*>(worldData.surfaces[i].data);
@@ -1431,7 +1431,7 @@ static void R_MovePatchSurfacesToHunk(const world_t& worldData) {
 R_LoadSurfaces
 ===============
 */
-static	void R_LoadSurfaces(const lump_t* surfs, const lump_t* verts, const lump_t* index_lump, world_t& worldData, const int index)
+static	void R_LoadSurfaces(const lump_t * surfs, const lump_t * verts, const lump_t * index_lump, world_t & worldData, const int index)
 {
 	PROFILE_ZONE("Load: BSP surfaces");
 #ifdef SP_GAME
@@ -1548,14 +1548,14 @@ static	void R_LoadSurfaces(const lump_t* surfs, const lump_t* verts, const lump_
 
 	ri.Printf(PRINT_ALL, "...loaded %d faces, %i meshes, %i trisurfs, %i flares\n",
 		num_faces, num_meshes, num_tri_surfs, num_flares);
-}
+	}
 
 /*
 =================
 R_LoadSubmodels
 =================
 */
-static	void R_LoadSubmodels(const lump_t* l, world_t& worldData, const int index)
+static	void R_LoadSubmodels(const lump_t * l, world_t & worldData, const int index)
 {
 	bmodel_t* out = nullptr;
 
@@ -1620,7 +1620,7 @@ static	void R_LoadSubmodels(const lump_t* l, world_t& worldData, const int index
 R_SetParent
 =================
 */
-static	void R_SetParent(mnode_t* node, mnode_t* parent)
+static	void R_SetParent(mnode_t * node, mnode_t * parent)
 {
 	node->parent = parent;
 	if (node->contents != -1)
@@ -1634,7 +1634,7 @@ static	void R_SetParent(mnode_t* node, mnode_t* parent)
 R_LoadNodesAndLeafs
 =================
 */
-static	void R_LoadNodesAndLeafs(const lump_t* nodeLump, const lump_t* leafLump, world_t& worldData) {
+static	void R_LoadNodesAndLeafs(const lump_t * nodeLump, const lump_t * leafLump, world_t & worldData) {
 	int			i = 0, j = 0;
 
 	dnode_t* in = reinterpret_cast<dnode_t*>(fileBase + nodeLump->fileofs);
@@ -1712,7 +1712,7 @@ static	void R_LoadNodesAndLeafs(const lump_t* nodeLump, const lump_t* leafLump, 
 R_LoadShaders
 =================
 */
-static	void R_LoadShaders(const lump_t* l, world_t& worldData)
+static	void R_LoadShaders(const lump_t * l, world_t & worldData)
 {
 	PROFILE_ZONE("Load: BSP shaders");
 	const dshader_t* in = reinterpret_cast<dshader_t*>(fileBase + l->fileofs);
@@ -1741,7 +1741,7 @@ static	void R_LoadShaders(const lump_t* l, world_t& worldData)
 R_LoadMarksurfaces
 =================
 */
-static	void R_LoadMarksurfaces(const lump_t* l, world_t& worldData)
+static	void R_LoadMarksurfaces(const lump_t * l, world_t & worldData)
 {
 	const int* in = reinterpret_cast<int*>(fileBase + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -1768,7 +1768,7 @@ static	void R_LoadMarksurfaces(const lump_t* l, world_t& worldData)
 R_LoadPlanes
 =================
 */
-static	void R_LoadPlanes(const lump_t* l, world_t& worldData)
+static	void R_LoadPlanes(const lump_t * l, world_t & worldData)
 {
 	dplane_t* in = reinterpret_cast<dplane_t*>(fileBase + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -1807,7 +1807,7 @@ R_LoadFogs
 
 =================
 */
-static	void R_LoadFogs(const lump_t* l, const lump_t* brushes_lump, const lump_t* sides_lump, world_t& worldData, const int index)
+static	void R_LoadFogs(const lump_t * l, const lump_t * brushes_lump, const lump_t * sides_lump, world_t & worldData, const int index)
 {
 	fog_t* out = nullptr;
 	int			side_num = 0;
@@ -1997,7 +1997,7 @@ R_LoadLightGrid
 
 ================
 */
-static void R_LoadLightGrid(const lump_t* l, world_t& worldData)
+static void R_LoadLightGrid(const lump_t * l, world_t & worldData)
 {
 	int		i = 0;
 	vec3_t	maxs{};
@@ -2046,7 +2046,7 @@ fits, and older versions don't write the grid size they ended up with into the w
 and sets the grid up with it.
 ================
 */
-static qboolean R_FindCompilerGridSize(world_t* w, const int numElements)
+static qboolean R_FindCompilerGridSize(world_t * w, const int numElements)
 {
 	vec3_t size;
 	VectorCopy(w->lightGridSize, size);
@@ -2093,7 +2093,7 @@ R_LoadLightGridArray
 
 ================
 */
-static void R_LoadLightGridArray(const lump_t* l, world_t& worldData)
+static void R_LoadLightGridArray(const lump_t * l, world_t & worldData)
 {
 	world_t* w = nullptr;
 #ifdef Q3_BIG_ENDIAN
@@ -2137,7 +2137,7 @@ static void R_LoadLightGridArray(const lump_t* l, world_t& worldData)
 R_LoadEntities
 ================
 */
-static void R_LoadEntities(const lump_t* l, world_t& worldData)
+static void R_LoadEntities(const lump_t * l, world_t & worldData)
 {
 	const char* p = nullptr;
 	float ambient = 1;
@@ -2266,7 +2266,7 @@ static void R_LoadEntities(const lump_t* l, world_t& worldData)
 #endif
 			}
 			continue;
-		}
+			}
 		// find the optional world ambient for arioche
 		if (!Q_stricmp(keyname, "_color")) {
 			if (sscanf(value, "%f %f %f", &tr.sunAmbient[0], &tr.sunAmbient[1], &tr.sunAmbient[2]) != 3)
@@ -2281,13 +2281,13 @@ static void R_LoadEntities(const lump_t* l, world_t& worldData)
 				ri.Printf(PRINT_DEVELOPER, "WARNING: bad worldspawn value '%s'\n", value);
 			}
 		}
-	}
+		}
 	//both default to 1 so no harm if not present.
 	VectorScale(tr.sunAmbient, ambient, tr.sunAmbient);
 
 #ifdef SP_GAME
 	COM_EndParseSession();
-}
+	}
 #else
 }
 
@@ -2319,7 +2319,7 @@ RE_LoadWorldMap
 Called directly from cgame
 =================
 */
-void RE_LoadWorldMap_Actual(const char* name, world_t& worldData, const int index)
+void RE_LoadWorldMap_Actual(const char* name, world_t & worldData, const int index)
 {
 	byte* buffer = nullptr;
 #ifdef SP_GAME
@@ -2490,7 +2490,7 @@ void RE_LoadWorldMap_Actual(const char* name, world_t& worldData, const int inde
 	{
 		ri.FS_FreeFile(buffer);
 	}
-}
+	}
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
@@ -2509,7 +2509,7 @@ void RE_LoadWorldMap(const char* name)
 	RE_LoadWorldMap_Actual(name, s_worldData, 0);
 
 #ifdef SP_GAME
-	*ri.gbUsingCachedMapDataRightNow() = qfalse;	// !!!!!!!!!!!!
+	* ri.gbUsingCachedMapDataRightNow() = qfalse;	// !!!!!!!!!!!!
 #else
 	ri.CM_SetUsingCache(qfalse);
 #endif

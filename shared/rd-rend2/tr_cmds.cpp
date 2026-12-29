@@ -857,8 +857,13 @@ void RE_EndFrame(int* frontEndMsec, int* backEndMsec) {
 	cmd->commandId = RC_SWAP_BUFFERS;
 
 	R_IssueRenderCommands(qtrue);
+#ifdef REND2_RENDMD
+	R_AAA_RoomLights();
+#endif /* REND2_RENDMD */
 
 	R_InitNextFrame();
+	R_KeptImagesFrame();
+	R_ImagePrefetch_EndMenu();
 #ifdef REND2_RENDMD
 	R_AAA_CheckLook();
 #endif /* REND2_RENDMD */

@@ -712,6 +712,11 @@ static	void R_LoadLightmaps(world_t* worldData, lump_t* l, lump_t* surfs)
 #endif /* REND2_RENDMD */
 }
 
+#ifdef REND2_RENDMD
+// maps made for RendMD with very many corners: one set of light, 56 bytes a corner in the buffers and 16 kept here, instead of 156 and 128
+static bool s_big;
+#endif /* REND2_RENDMD */
+
 static float FatPackU(float input, int lightmapnum)
 {
 	if (lightmapnum < 0)
@@ -820,6 +825,9 @@ static void R_LoadVisibility(world_t* worldData, lump_t* l)
 ShaderForShaderNum
 ===============
 */
+#ifdef REND2_RENDMD
+static const char* s_retexName;	// the surface being read gets this shader (R_AAA_Retex)
+#endif /* REND2_RENDMD */
 static shader_t* ShaderForShaderNum(const world_t* worldData, int shaderNum, const int* lightmapNums, const byte* lightmapStyles, const byte* vertexStyles)
 {
 	shader_t* shader = nullptr;
@@ -865,7 +873,11 @@ static shader_t* ShaderForShaderNum(const world_t* worldData, int shaderNum, con
 		}
 	}
 
-	shader = R_FindShader(dsh->shader, lightmapNums, safeStyles, qtrue);
+#ifdef REND2_RENDMD
+	if (s_retexName) shader = R_FindShader(s_retexName, lightmapNums, safeStyles, qtrue);
+	else
+#endif /* REND2_RENDMD */
+		shader = R_FindShader(dsh->shader, lightmapNums, safeStyles, qtrue);
 
 	// if the shader had errors, just use default shader
 	if (shader->defaultShader) {
@@ -998,6 +1010,10 @@ static void ParseFace(const world_t* worldData, dsurface_t* ds, drawVert_t* vert
 #endif /* REND2_RENDMD */
 		}
 	}
+
+#ifdef REND2_RENDMD
+	R_AAA_BakeSurface(LittleLong(ds->firstVert), numVerts, cv);
+#endif /* REND2_RENDMD */
 
 	// copy triangles
 	badTriangles = 0;
@@ -1284,7 +1300,7 @@ static void ParseTriSurf(const world_t* worldData, dsurface_t* ds, drawVert_t* v
 #ifndef REND2_RENDMD
 	cv->verts = (srfVert_t*)Hunk_Alloc(numVerts * sizeof(cv->verts[0]), h_low);
 #else /* REND2_RENDMD */
-	const bool thin = R_OUT_Map() && !surf->shader->isSky && !ShaderRequiresCPUDeforms(surf->shader);	// open worlds: millions of corners, so nothing is kept that is not needed
+	const bool thin = (R_OUT_Map() || s_big) && !surf->shader->isSky && !ShaderRequiresCPUDeforms(surf->shader);	// open worlds: millions of corners, so nothing is kept that is not needed
 	if (thin) cv->thin = (srfThin_t*)Hunk_Alloc(numVerts * sizeof(srfThin_t), h_low);
 	else cv->verts = (srfVert_t*)Hunk_Alloc(numVerts * sizeof(cv->verts[0]), h_low);
 #endif /* REND2_RENDMD */
@@ -1302,7 +1318,7 @@ static void ParseTriSurf(const world_t* worldData, dsurface_t* ds, drawVert_t* v
 #else /* REND2_RENDMD */
 	if (thin)
 	{
-		cv->raw = verts;
+		cv->raw = verts; cv->rawFirst = LittleLong(ds->firstVert); cv->rawPage = LittleLong(ds->lightmapNum[0]);
 		for (i = 0; i < numVerts; i++)
 		{
 			VectorCopy(verts[i].xyz, cv->thin[i].xyz);
@@ -1375,6 +1391,10 @@ static void ParseTriSurf(const world_t* worldData, dsurface_t* ds, drawVert_t* v
 #endif /* REND2_RENDMD */
 		}
 	}
+
+#ifdef REND2_RENDMD
+	R_AAA_BakeSurface(LittleLong(ds->firstVert), numVerts, cv);
+#endif /* REND2_RENDMD */
 
 	// copy triangles
 	badTriangles = 0;
@@ -2349,6 +2369,15 @@ static void R_CreateWorldVBOs(world_t* worldData)
 					const drawVert_t& r = bspSurf->raw[i];
 					VectorCopy(r.xyz, vert.position); vec3_t rawNormal; VectorCopy(r.normal, rawNormal); vert.normal = R_VboPackNormal(rawNormal); vert.tangent = 0u; vert.lightDirection = vert.normal;
 					VectorCopy2(r.st, vert.texcoords[0]);
+					if (s_big)
+					{
+						vert.texcoords[1][0] = FatPackU(r.lightmap[0][0], bspSurf->rawPage); vert.texcoords[1][1] = FatPackV(r.lightmap[0][1], bspSurf->rawPage);
+						float c[4] = { static_cast<float>(r.color[0][0]), static_cast<float>(r.color[0][1]), static_cast<float>(r.color[0][2]), r.color[0][3] / 255.0f };
+						R_ColorShiftLightingFloats(c, vert.colors[0], 1.0f / 255.0f); vert.colors[0][3] = c[3];
+						R_AAA_BakeVertex(bspSurf->rawFirst + i, vert.colors[0]);
+						vec3_t from = { r.normal[0], r.normal[1], r.normal[2] + (r.normal[2] > -0.5f ? 0.45f : 0.0f) }; VectorNormalize(from); vert.lightDirection = R_VboPackNormal(from);	// never zero: 10 bits have no zero, it would come back as light out of one corner of the world
+						continue;
+					}
 					if (!R_OUT_Vertex(r.color, vert.colors[0], &vert.lightDirection))
 					{
 						float c[4] = { static_cast<float>(r.color[0][0]), static_cast<float>(r.color[0][1]), static_cast<float>(r.color[0][2]), 1.0f };
@@ -2381,7 +2410,7 @@ static void R_CreateWorldVBOs(world_t* worldData)
 #ifndef REND2_RENDMD
 		R_CalcMikkTSpaceBSPSurface(numIndexes / 3, verts, indexes);
 #else /* REND2_RENDMD */
-		if (!R_OUT_Map()) R_CalcMikkTSpaceBSPSurface(numIndexes / 3, verts, indexes);
+		if (!R_OUT_Map() && !s_big) R_CalcMikkTSpaceBSPSurface(numIndexes / 3, verts, indexes);
 		else
 		{	// the exact way needs a gigabyte and half a minute for a landscape
 			vec4_t* sum = (vec4_t*)Hunk_AllocateTempMemory(numVerts * sizeof(vec4_t));
@@ -2414,6 +2443,18 @@ static void R_CreateWorldVBOs(world_t* worldData)
 		// open worlds have millions of corners and one set of colours: 48 bytes instead of 128
 		struct smallVertex_t { vec3_t position; uint32_t normal, tangent; vec2_t st; vec4_t color; uint32_t lightDirection; };
 		const bool smallVerts = R_OUT_Map();
+		struct bigVertex_t { vec3_t position; uint32_t normal, tangent; vec2_t st, lm; vec4_t color; uint32_t lightDirection; };
+		const bool bigVerts = !smallVerts && s_big;
+		if (bigVerts)
+		{
+			bigVertex_t* o = (bigVertex_t*)verts;
+			for (i = 0; i < numVerts; i++)
+			{
+				const packedVertex_t v = verts[i];
+				bigVertex_t q; VectorCopy(v.position, q.position); q.normal = v.normal; q.tangent = v.tangent; VectorCopy2(v.texcoords[0], q.st); VectorCopy2(v.texcoords[1], q.lm); VectorCopy4(v.colors[0], q.color); q.lightDirection = v.lightDirection;
+				memcpy(o + i, &q, sizeof(q));
+			}
+		}
 		if (smallVerts)
 		{
 			smallVertex_t* o = (smallVertex_t*)verts;	// each lands before the one it is read from
@@ -2424,7 +2465,7 @@ static void R_CreateWorldVBOs(world_t* worldData)
 				memcpy(o + i, &q, sizeof(q));
 			}
 		}
-		vbo = R_CreateVBO((byte*)verts, (smallVerts ? sizeof(smallVertex_t) : sizeof(packedVertex_t)) * numVerts, VBO_USAGE_STATIC, va("%s_%i", worldData->baseName, k));
+		vbo = R_CreateVBO((byte*)verts, (smallVerts ? sizeof(smallVertex_t) : bigVerts ? sizeof(bigVertex_t) : sizeof(packedVertex_t)) * numVerts, VBO_USAGE_STATIC, va("%s_%i", worldData->baseName, k));
 #endif /* REND2_RENDMD */
 		ibo = R_CreateIBO((byte*)indexes, numIndexes * sizeof(glIndex_t), VBO_USAGE_STATIC, va("%s_%i", worldData->baseName, k));
 
@@ -2453,6 +2494,18 @@ static void R_CreateWorldVBOs(world_t* worldData)
 		vbo->strides[ATTR_INDEX_LIGHTDIRECTION] = packedVertexSize;
 
 #ifdef REND2_RENDMD
+		if (bigVerts)
+		{
+			vbo->offsets[ATTR_INDEX_POSITION] = offsetof(bigVertex_t, position);
+			vbo->offsets[ATTR_INDEX_NORMAL] = offsetof(bigVertex_t, normal);
+			vbo->offsets[ATTR_INDEX_TANGENT] = offsetof(bigVertex_t, tangent);
+			vbo->offsets[ATTR_INDEX_TEXCOORD0] = offsetof(bigVertex_t, st);
+			for (int j = ATTR_INDEX_TEXCOORD1; j <= ATTR_INDEX_TEXCOORD4; j++) vbo->offsets[j] = offsetof(bigVertex_t, lm);
+			vbo->offsets[ATTR_INDEX_COLOR] = offsetof(bigVertex_t, color);
+			vbo->offsets[ATTR_INDEX_LIGHTDIRECTION] = offsetof(bigVertex_t, lightDirection);
+			for (const int j : { ATTR_INDEX_POSITION, ATTR_INDEX_NORMAL, ATTR_INDEX_TANGENT, ATTR_INDEX_TEXCOORD0, ATTR_INDEX_TEXCOORD1, ATTR_INDEX_TEXCOORD2, ATTR_INDEX_TEXCOORD3, ATTR_INDEX_TEXCOORD4, ATTR_INDEX_COLOR, ATTR_INDEX_LIGHTDIRECTION })
+				vbo->strides[j] = sizeof(bigVertex_t);
+		}
 		if (smallVerts)
 		{
 			vbo->offsets[ATTR_INDEX_POSITION] = offsetof(smallVertex_t, position);
@@ -2556,6 +2609,10 @@ static	void R_LoadSurfaces(world_t* worldData, lump_t* surfs, lump_t* verts, lum
 		}
 	}
 
+#ifdef REND2_RENDMD
+	s_big = R_AAA_Own() && !R_OUT_Map() && verts->filelen / sizeof(*dv) > 1200000 && !hdrVertColors;
+#endif /* REND2_RENDMD */
+
 	// load vertex tangent space
 	packedTangentSpace_t* tangentSpace = NULL;
 	char filename[MAX_QPATH];
@@ -2600,6 +2657,9 @@ static	void R_LoadSurfaces(world_t* worldData, lump_t* surfs, lump_t* verts, lum
 	in = (dsurface_t*)(fileBase + surfs->fileofs);
 	out = worldData->surfaces;
 	for (i = 0; i < count; i++, in++, out++) {
+#ifdef REND2_RENDMD
+		s_retexName = worldData == &s_worldData ? R_AAA_Retex(worldData->shaders[LittleLong(in->shaderNum)].shader, dv + LittleLong(in->firstVert), LittleLong(in->numVerts)) : nullptr;
+#endif /* REND2_RENDMD */
 		switch (LittleLong(in->surfaceType)) {
 		case MST_PATCH:
 			ParseMesh(worldData, in, dv, tangentSpace, hdrVertColors, out);
@@ -3706,6 +3766,16 @@ static void R_RenderAllCubemaps()
 		}
 	}
 }
+
+#ifdef REND2_RENDMD
+static void R_RenderOneCubemap(int i, bool bounce)
+{
+	for (int j = 0; j < 6; j++)
+		R_RenderCubemapSide(i, j, bounce);
+	R_AddConvolveCubemapCmd(&tr.cubemaps[i], tr.cubemaps[i].image ? i : i + 1000);
+	R_IssuePendingRenderCommands();
+}
+#endif /* REND2_RENDMD */
 
 static void R_LoadWeatherZones(world_t* worldData, lump_t* brushesLump, lump_t* sidesLump)
 {
@@ -4897,7 +4967,7 @@ world_t* R_LoadBSP(const char* name, int* bspIndex)
 #ifndef REND2_RENDMD
 		R_MergeLeafSurfaces(worldData);
 #else /* REND2_RENDMD */
-		if (!R_OUT_Map()) R_MergeLeafSurfaces(worldData);
+		if (!R_OUT_Map() && !R_OUT_Ranges() && !s_big) R_MergeLeafSurfaces(worldData);
 #endif /* REND2_RENDMD */
 	}
 
@@ -4984,5 +5054,8 @@ void RE_LoadWorldMap(const char* name) {
 	if (r_cubeMapping->integer && tr.numCubemaps)
 	{
 		R_RenderAllCubemaps();
+#ifdef REND2_RENDMD
+		if (r_cubeMappingBounces->integer >= 0) R_AAA_RoomProbes(R_RenderOneCubemap);
+#endif /* REND2_RENDMD */
 	}
 }

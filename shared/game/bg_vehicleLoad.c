@@ -259,7 +259,7 @@ static qboolean BG_ParseVehWeaponParm(vehWeaponInfo_t* vehWeapon, const char* pa
 		if (!*reinterpret_cast<char**>(b + vehWeaponField->ofs))
 		{
 			//just use 1024 bytes in case we want to write over the string
-			* reinterpret_cast<char**>(b + vehWeaponField->ofs) = G_NewString(value);
+			*reinterpret_cast<char**>(b + vehWeaponField->ofs) = G_NewString(value);
 #else
 		if (!*(char**)(b + vehWeaponField->ofs))
 		{
@@ -364,10 +364,10 @@ static qboolean BG_ParseVehWeaponParm(vehWeaponInfo_t* vehWeapon, const char* pa
 	default:
 		//Unknown type?
 		return qfalse;
-	}
+		}
 
 	return qtrue;
-}
+	}
 
 static int VEH_LoadVehWeapon(const char* vehWeaponName)
 {
@@ -497,9 +497,9 @@ static int VEH_LoadVehWeapon(const char* vehWeaponName)
 		trap->S_RegisterSound("sound/vehicles/common/lockalarm1.wav");
 		trap->S_RegisterSound("sound/vehicles/common/lockalarm2.wav");
 		trap->S_RegisterSound("sound/vehicles/common/lockalarm3.wav");
-	}
+}
 #else
-	}
+}
 #endif
 	return numVehicleWeapons++;
 }
@@ -856,7 +856,7 @@ stringID_table_t VehicleTable[VH_NUM_VEHICLES + 1] =
 	{ nullptr, -1 }
 };
 #else
-	{ 0, -1 }
+{ 0, -1 }
 };
 
 // Setup the shared functions (one's that all vehicles would generally use).
@@ -893,531 +893,531 @@ static void BG_SetSharedVehicleFunctions(vehicleInfo_t* pVehInfo)
 	}
 #elif defined(_CGAME)
 	// Setup the shared functions (one's that all vehicles would generally use).
-static void BG_SetSharedVehicleFunctions(vehicleInfo_t* pVehInfo)
-{
+	static void BG_SetSharedVehicleFunctions(vehicleInfo_t * pVehInfo)
+	{
 #endif
 
 #if defined(_CGAME) || defined(_GAME)
-	switch (pVehInfo->type)
-	{
-	case VH_SPEEDER:
-		G_SetSpeederVehicleFunctions(pVehInfo);
-		break;
-	case VH_ANIMAL:
-		G_SetAnimalVehicleFunctions(pVehInfo);
-		break;
-	case VH_FIGHTER:
-		G_SetFighterVehicleFunctions(pVehInfo);
-		break;
-	case VH_WALKER:
-		G_SetWalkerVehicleFunctions(pVehInfo);
-		break;
-	default:
-		break;
-	}
-#endif
-}
-
-static void BG_VehicleSetDefaults(vehicleInfo_t* vehicle)
-{
-	memset(vehicle, 0, sizeof(vehicleInfo_t));
-}
-
-static void BG_VehicleClampData(vehicleInfo_t* vehicle)
-{
-	//sanity check and clamp the vehicle's data
-
-	for (int i = 0; i < 3; i++)
-	{
-		if (vehicle->centerOfGravity[i] > 1.0f)
+		switch (pVehInfo->type)
 		{
-			vehicle->centerOfGravity[i] = 1.0f;
+		case VH_SPEEDER:
+			G_SetSpeederVehicleFunctions(pVehInfo);
+			break;
+		case VH_ANIMAL:
+			G_SetAnimalVehicleFunctions(pVehInfo);
+			break;
+		case VH_FIGHTER:
+			G_SetFighterVehicleFunctions(pVehInfo);
+			break;
+		case VH_WALKER:
+			G_SetWalkerVehicleFunctions(pVehInfo);
+			break;
+		default:
+			break;
 		}
-		else if (vehicle->centerOfGravity[i] < -1.0f)
-		{
-			vehicle->centerOfGravity[i] = -1.0f;
-		}
-	}
-
-	// Validate passenger max.
-	if (vehicle->maxPassengers > VEH_MAX_PASSENGERS)
-	{
-		vehicle->maxPassengers = VEH_MAX_PASSENGERS;
-	}
-	else if (vehicle->maxPassengers < 0)
-	{
-		vehicle->maxPassengers = 0;
-	}
-}
-
-#ifdef SP_GAME
-static vehField_t* FindVehicleParm(const char* parmName)
-{
-	for (size_t i = 0; i < numVehicleFields; i++)
-	{
-		if (vehicleFields[i].name && !Q_stricmp(vehicleFields[i].name, parmName))
-			return &vehicleFields[i];
-	}
-	return nullptr;
-}
 #endif
+	}
 
-static qboolean BG_ParseVehicleParm(vehicleInfo_t* vehicle, const char* parmName, const char* pValue)
-{
-#ifdef SP_GAME
-	vec3_t vec{};
-	auto b = reinterpret_cast<byte*>(vehicle);
-#else
-	vec3_t vec = { 0 };
-	byte* b = (byte*)vehicle;
-#endif
-	int _iFieldsRead = 0;
-	vehicleType_t vehType = VH_NONE;
-	char value[1024] = { 0 };
-
-	Q_strncpyz(value, pValue, sizeof value);
-
-	// Loop through possible parameters
-#ifdef SP_GAME
-	vehField_t* vehField = FindVehicleParm(parmName);
-#else
-	vehField_t* vehField = Q_LinearSearch(parmName, vehicleFields, num_vehicle_fields,
-		sizeof vehicleFields[0], vfieldcmp);
-#endif
-
-	if (!vehField)
-		return qfalse;
-
-	// found it
-	switch (vehField->type)
+	static void BG_VehicleSetDefaults(vehicleInfo_t * vehicle)
 	{
-	case VF_IGNORE:
-		break;
-	case VF_INT:
-		*(int*)(b + vehField->ofs) = atoi(value);
-		break;
-	case VF_FLOAT:
-		*(float*)(b + vehField->ofs) = atof(value);
-		break;
-	case VF_STRING: // string on disk, pointer in memory
-#ifdef SP_GAME
-		if (!*reinterpret_cast<char**>(b + vehField->ofs))
+		memset(vehicle, 0, sizeof(vehicleInfo_t));
+	}
+
+	static void BG_VehicleClampData(vehicleInfo_t * vehicle)
+	{
+		//sanity check and clamp the vehicle's data
+
+		for (int i = 0; i < 3; i++)
 		{
-			//just use 128 bytes in case we want to write over the string
-			* reinterpret_cast<char**>(b + vehField->ofs) = G_NewString(value);
-#else
-		if (!*(char**)(b + vehField->ofs))
-		{
-			//just use 128 bytes in case we want to write over the string
-			*(char**)(b + vehField->ofs) = (char*)BG_Alloc(128); //(char *)BG_Alloc(strlen(value));
-			if (*(char**)(b + vehField->ofs))
+			if (vehicle->centerOfGravity[i] > 1.0f)
 			{
-				// bounded: a parsed token can be up to 1024 chars (strcpy overflowed the 128-byte block)
-				Q_strncpyz(*(char**)(b + vehField->ofs), value, 128);
+				vehicle->centerOfGravity[i] = 1.0f;
 			}
-#endif
+			else if (vehicle->centerOfGravity[i] < -1.0f)
+			{
+				vehicle->centerOfGravity[i] = -1.0f;
+			}
 		}
 
-		break;
-	case VF_VECTOR:
-		_iFieldsRead = sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]);
-		if (_iFieldsRead != 3)
+		// Validate passenger max.
+		if (vehicle->maxPassengers > VEH_MAX_PASSENGERS)
 		{
-			Com_Printf(S_COLOR_YELLOW"BG_ParseVehicleParm: VEC3 sscanf() failed to read 3 floats ('angle' key bug?)\n");
-			VectorClear(vec);
+			vehicle->maxPassengers = VEH_MAX_PASSENGERS;
 		}
-		((float*)(b + vehField->ofs))[0] = vec[0];
-		((float*)(b + vehField->ofs))[1] = vec[1];
-		((float*)(b + vehField->ofs))[2] = vec[2];
-		break;
-	case VF_BOOL:
-		*(qboolean*)(b + vehField->ofs) = (qboolean)(atof(value) != 0);
-		break;
-	case VF_VEHTYPE:
-		vehType = (vehicleType_t)(GetIDForString(VehicleTable, value));
-		*(vehicleType_t*)(b + vehField->ofs) = vehType;
-		break;
-	case VF_ANIM:
-	{
-		const int anim = GetIDForString(animTable, value);
-		*(int*)(b + vehField->ofs) = anim;
+		else if (vehicle->maxPassengers < 0)
+		{
+			vehicle->maxPassengers = 0;
+		}
 	}
-	break;
-	case VF_WEAPON: // take string, resolve into index into VehWeaponParms
-		*(int*)(b + vehField->ofs) = VEH_VehWeaponIndexForName(value);
-		break;
-	case VF_MODEL: // take the string, get the G_ModelIndex
+
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_ModelIndex(value);
-#elif !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->R_RegisterModel(value);
+	static vehField_t* FindVehicleParm(const char* parmName)
+	{
+		for (size_t i = 0; i < numVehicleFields; i++)
+		{
+			if (vehicleFields[i].name && !Q_stricmp(vehicleFields[i].name, parmName))
+				return &vehicleFields[i];
+		}
+		return nullptr;
+	}
+#endif
+
+	static qboolean BG_ParseVehicleParm(vehicleInfo_t * vehicle, const char* parmName, const char* pValue)
+	{
+#ifdef SP_GAME
+		vec3_t vec{};
+		auto b = reinterpret_cast<byte*>(vehicle);
 #else
-		* (int*)(b + vehField->ofs) = G_ModelIndex(value);
+		vec3_t vec = { 0 };
+		byte* b = (byte*)vehicle;
 #endif
-		break;
-	case VF_MODEL_CLIENT: // (MP cgame only) take the string, get the G_ModelIndex
+		int _iFieldsRead = 0;
+		vehicleType_t vehType = VH_NONE;
+		char value[1024] = { 0 };
+
+		Q_strncpyz(value, pValue, sizeof value);
+
+		// Loop through possible parameters
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_ModelIndex(value);
+		vehField_t* vehField = FindVehicleParm(parmName);
+#else
+		vehField_t* vehField = Q_LinearSearch(parmName, vehicleFields, num_vehicle_fields,
+			sizeof vehicleFields[0], vfieldcmp);
+#endif
+
+		if (!vehField)
+			return qfalse;
+
+		// found it
+		switch (vehField->type)
+		{
+		case VF_IGNORE:
+			break;
+		case VF_INT:
+			*(int*)(b + vehField->ofs) = atoi(value);
+			break;
+		case VF_FLOAT:
+			*(float*)(b + vehField->ofs) = atof(value);
+			break;
+		case VF_STRING: // string on disk, pointer in memory
+#ifdef SP_GAME
+			if (!*reinterpret_cast<char**>(b + vehField->ofs))
+			{
+				//just use 128 bytes in case we want to write over the string
+				*reinterpret_cast<char**>(b + vehField->ofs) = G_NewString(value);
+#else
+			if (!*(char**)(b + vehField->ofs))
+			{
+				//just use 128 bytes in case we want to write over the string
+				*(char**)(b + vehField->ofs) = (char*)BG_Alloc(128); //(char *)BG_Alloc(strlen(value));
+				if (*(char**)(b + vehField->ofs))
+				{
+					// bounded: a parsed token can be up to 1024 chars (strcpy overflowed the 128-byte block)
+					Q_strncpyz(*(char**)(b + vehField->ofs), value, 128);
+				}
+#endif
+			}
+
+			break;
+		case VF_VECTOR:
+			_iFieldsRead = sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]);
+			if (_iFieldsRead != 3)
+			{
+				Com_Printf(S_COLOR_YELLOW"BG_ParseVehicleParm: VEC3 sscanf() failed to read 3 floats ('angle' key bug?)\n");
+				VectorClear(vec);
+			}
+			((float*)(b + vehField->ofs))[0] = vec[0];
+			((float*)(b + vehField->ofs))[1] = vec[1];
+			((float*)(b + vehField->ofs))[2] = vec[2];
+			break;
+		case VF_BOOL:
+			*(qboolean*)(b + vehField->ofs) = (qboolean)(atof(value) != 0);
+			break;
+		case VF_VEHTYPE:
+			vehType = (vehicleType_t)(GetIDForString(VehicleTable, value));
+			*(vehicleType_t*)(b + vehField->ofs) = vehType;
+			break;
+		case VF_ANIM:
+		{
+			const int anim = GetIDForString(animTable, value);
+			*(int*)(b + vehField->ofs) = anim;
+		}
+		break;
+		case VF_WEAPON: // take string, resolve into index into VehWeaponParms
+			*(int*)(b + vehField->ofs) = VEH_VehWeaponIndexForName(value);
+			break;
+		case VF_MODEL: // take the string, get the G_ModelIndex
+#ifdef SP_GAME
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_ModelIndex(value);
 #elif !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->R_RegisterModel(value);
+			* (int*)(b + vehField->ofs) = trap->R_RegisterModel(value);
+#else
+			* (int*)(b + vehField->ofs) = G_ModelIndex(value);
 #endif
-		break;
-	case VF_EFFECT: // take the string, get the G_EffectIndex
+			break;
+		case VF_MODEL_CLIENT: // (MP cgame only) take the string, get the G_ModelIndex
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_EffectIndex(value);
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_ModelIndex(value);
+#elif !defined(_GAME)
+			* (int*)(b + vehField->ofs) = trap->R_RegisterModel(value);
+#endif
+			break;
+		case VF_EFFECT: // take the string, get the G_EffectIndex
+#ifdef SP_GAME
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_EffectIndex(value);
 #elif defined(_CGAME)
-		* (int*)(b + vehField->ofs) = trap->FX_RegisterEffect(value);
+			* (int*)(b + vehField->ofs) = trap->FX_RegisterEffect(value);
 #elif defined(_GAME)
-		* (int*)(b + vehField->ofs) = G_EffectIndex(value);
+			* (int*)(b + vehField->ofs) = G_EffectIndex(value);
 #endif
-		break;
-	case VF_EFFECT_CLIENT: // (MP cgame only) take the string, get the G_EffectIndex
+			break;
+		case VF_EFFECT_CLIENT: // (MP cgame only) take the string, get the G_EffectIndex
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_EffectIndex(value);
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_EffectIndex(value);
 #elif defined(_CGAME)
-		* (int*)(b + vehField->ofs) = trap->FX_RegisterEffect(value);
+			* (int*)(b + vehField->ofs) = trap->FX_RegisterEffect(value);
 #endif
-		break;
-	case VF_SHADER: // (cgame only) take the string, call trap_R_RegisterShader
+			break;
+		case VF_SHADER: // (cgame only) take the string, call trap_R_RegisterShader
 #ifdef SP_GAME
 #elif defined(_CGAME)
-		* (int*)(b + vehField->ofs) = trap->R_RegisterShader(value);
+			* (int*)(b + vehField->ofs) = trap->R_RegisterShader(value);
 #elif !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->R_RegisterShaderNoMip(value);
+			* (int*)(b + vehField->ofs) = trap->R_RegisterShaderNoMip(value);
 #endif
-		break;
-	case VF_SHADER_NOMIP: // (cgame only) take the string, call trap_R_RegisterShaderNoMip
+			break;
+		case VF_SHADER_NOMIP: // (cgame only) take the string, call trap_R_RegisterShaderNoMip
 #if !defined(SP_GAME) && !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->R_RegisterShaderNoMip(value);
+			* (int*)(b + vehField->ofs) = trap->R_RegisterShaderNoMip(value);
 #endif
-		break;
-	case VF_SOUND: // take the string, get the G_SoundIndex
+			break;
+		case VF_SOUND: // take the string, get the G_SoundIndex
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_SoundIndex(value);
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_SoundIndex(value);
 #elif !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->S_RegisterSound(value);
+			* (int*)(b + vehField->ofs) = trap->S_RegisterSound(value);
 #else
-		* (int*)(b + vehField->ofs) = G_SoundIndex(value);
+			* (int*)(b + vehField->ofs) = G_SoundIndex(value);
 #endif
-		break;
-	case VF_SOUND_CLIENT: // (MP cgame only) take the string, get the G_SoundIndex
+			break;
+		case VF_SOUND_CLIENT: // (MP cgame only) take the string, get the G_SoundIndex
 #ifdef SP_GAME
-		* reinterpret_cast<int*>(b + vehField->ofs) = G_SoundIndex(value);
+			* reinterpret_cast<int*>(b + vehField->ofs) = G_SoundIndex(value);
 #elif !defined(_GAME)
-		* (int*)(b + vehField->ofs) = trap->S_RegisterSound(value);
+			* (int*)(b + vehField->ofs) = trap->S_RegisterSound(value);
 #endif
-		break;
-	default:
-		//Unknown type?
-		return qfalse;
-	}
+			break;
+		default:
+			//Unknown type?
+			return qfalse;
+			}
 
-	return qtrue;
-}
+		return qtrue;
+		}
 
-static int VEH_LoadVehicle(const char* vehicleName)
-{
-	//load up specified vehicle and save in array: g_vehicleInfo
-	const char* token = NULL;
-	//we'll assume that no parm name is longer than 128
-	char parmName[128] = { 0 };
-	char weap1[128] = { 0 }, weap2[128] = { 0 };
-	char weapMuzzle1[128] = { 0 };
-	char weapMuzzle2[128] = { 0 };
-	char weapMuzzle3[128] = { 0 };
-	char weapMuzzle4[128] = { 0 };
-	char weapMuzzle5[128] = { 0 };
-	char weapMuzzle6[128] = { 0 };
-	char weapMuzzle7[128] = { 0 };
-	char weapMuzzle8[128] = { 0 };
-	char weapMuzzle9[128] = { 0 };
-	char weapMuzzle10[128] = { 0 };
-#ifdef SP_GAME
-	char* value = nullptr;
-	const char* p = nullptr;
-	vehicleInfo_t* vehicle = nullptr;
-#else
-	const char* p = NULL;
-#endif
-
-	// Load the vehicle parms if no vehicles have been loaded yet.
-	if (numVehicles == 0)
+	static int VEH_LoadVehicle(const char* vehicleName)
 	{
-		BG_VehicleLoadParms();
-	}
+		//load up specified vehicle and save in array: g_vehicleInfo
+		const char* token = NULL;
+		//we'll assume that no parm name is longer than 128
+		char parmName[128] = { 0 };
+		char weap1[128] = { 0 }, weap2[128] = { 0 };
+		char weapMuzzle1[128] = { 0 };
+		char weapMuzzle2[128] = { 0 };
+		char weapMuzzle3[128] = { 0 };
+		char weapMuzzle4[128] = { 0 };
+		char weapMuzzle5[128] = { 0 };
+		char weapMuzzle6[128] = { 0 };
+		char weapMuzzle7[128] = { 0 };
+		char weapMuzzle8[128] = { 0 };
+		char weapMuzzle9[128] = { 0 };
+		char weapMuzzle10[128] = { 0 };
+#ifdef SP_GAME
+		char* value = nullptr;
+		const char* p = nullptr;
+		vehicleInfo_t* vehicle = nullptr;
+#else
+		const char* p = NULL;
+#endif
 
-	//try to parse data out
-	p = VehicleParms;
+		// Load the vehicle parms if no vehicles have been loaded yet.
+		if (numVehicles == 0)
+		{
+			BG_VehicleLoadParms();
+		}
+
+		//try to parse data out
+		p = VehicleParms;
 
 #ifdef SP_GAME
-	COM_BeginParseSession();
+		COM_BeginParseSession();
 
-	vehicle = &g_vehicleInfo[numVehicles];
+		vehicle = &g_vehicleInfo[numVehicles];
 #else
-	COM_BeginParseSession("vehicles");
+		COM_BeginParseSession("vehicles");
 
-	vehicleInfo_t* vehicle = &g_vehicleInfo[numVehicles];
+		vehicleInfo_t* vehicle = &g_vehicleInfo[numVehicles];
 #endif
-	// look for the right vehicle
-	while (p)
-	{
+		// look for the right vehicle
+		while (p)
+		{
+			token = COM_ParseExt(&p, qtrue);
+			if (token[0] == 0)
+			{
+#ifdef SP_GAME
+				COM_EndParseSession();
+#endif
+				return VEHICLE_NONE;
+			}
+
+			if (!Q_stricmp(token, vehicleName))
+			{
+				break;
+			}
+
+#ifdef SP_GAME
+			SkipBracedSection(&p);
+		}
+
+		if (!p)
+		{
+			COM_EndParseSession();
+#else
+			SkipBracedSection(&p, 0);
+		}
+
+		if (!p)
+		{
+#endif
+			return VEHICLE_NONE;
+		}
+
 		token = COM_ParseExt(&p, qtrue);
 		if (token[0] == 0)
 		{
 #ifdef SP_GAME
+			//barf
 			COM_EndParseSession();
 #endif
+			//barf
 			return VEHICLE_NONE;
 		}
 
-		if (!Q_stricmp(token, vehicleName))
+		if (Q_stricmp(token, "{") != 0)
 		{
-			break;
-		}
-
-#ifdef SP_GAME
-		SkipBracedSection(&p);
-	}
-
-	if (!p)
-	{
-		COM_EndParseSession();
-#else
-		SkipBracedSection(&p, 0);
-	}
-
-	if (!p)
-	{
-#endif
-		return VEHICLE_NONE;
-	}
-
-	token = COM_ParseExt(&p, qtrue);
-	if (token[0] == 0)
-	{
-#ifdef SP_GAME
-		//barf
-		COM_EndParseSession();
-#endif
-		//barf
-		return VEHICLE_NONE;
-	}
-
-	if (Q_stricmp(token, "{") != 0)
-	{
-#ifdef SP_GAME
-		COM_EndParseSession();
-#endif
-		return VEHICLE_NONE;
-	}
-
-	BG_VehicleSetDefaults(vehicle);
-	// parse the vehicle info block
-	while (qtrue)
-	{
-		SkipRestOfLine(&p);
-		token = COM_ParseExt(&p, qtrue);
-		if (!token[0])
-		{
-			Com_Printf(S_COLOR_RED"ERROR: unexpected EOF while parsing Vehicle '%s'\n", vehicleName);
 #ifdef SP_GAME
 			COM_EndParseSession();
 #endif
 			return VEHICLE_NONE;
 		}
 
-		if (!Q_stricmp(token, "}"))
+		BG_VehicleSetDefaults(vehicle);
+		// parse the vehicle info block
+		while (qtrue)
 		{
-			break;
+			SkipRestOfLine(&p);
+			token = COM_ParseExt(&p, qtrue);
+			if (!token[0])
+			{
+				Com_Printf(S_COLOR_RED"ERROR: unexpected EOF while parsing Vehicle '%s'\n", vehicleName);
+#ifdef SP_GAME
+				COM_EndParseSession();
+#endif
+				return VEHICLE_NONE;
+			}
+
+			if (!Q_stricmp(token, "}"))
+			{
+				break;
+			}
+			Q_strncpyz(parmName, token, sizeof parmName);
+			char* value = COM_ParseExt(&p, qtrue);
+			if (!value || !value[0])
+			{
+				Com_Printf(S_COLOR_RED"ERROR: Vehicle token '%s' has no value!\n", parmName);
+			}
+			else if (Q_stricmp("weap1", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weap1, value, sizeof weap1);
+			}
+			else if (Q_stricmp("weap2", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weap2, value, sizeof weap2);
+			}
+			else if (Q_stricmp("weapMuzzle1", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle1, value, sizeof weapMuzzle1);
+			}
+			else if (Q_stricmp("weapMuzzle2", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle2, value, sizeof weapMuzzle2);
+			}
+			else if (Q_stricmp("weapMuzzle3", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle3, value, sizeof weapMuzzle3);
+			}
+			else if (Q_stricmp("weapMuzzle4", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle4, value, sizeof weapMuzzle4);
+			}
+			else if (Q_stricmp("weapMuzzle5", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle5, value, sizeof weapMuzzle5);
+			}
+			else if (Q_stricmp("weapMuzzle6", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle6, value, sizeof weapMuzzle6);
+			}
+			else if (Q_stricmp("weapMuzzle7", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle7, value, sizeof weapMuzzle7);
+			}
+			else if (Q_stricmp("weapMuzzle8", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle8, value, sizeof weapMuzzle8);
+			}
+			else if (Q_stricmp("weapMuzzle9", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle9, value, sizeof weapMuzzle9);
+			}
+			else if (Q_stricmp("weapMuzzle10", parmName) == 0)
+			{
+				//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
+				Q_strncpyz(weapMuzzle10, value, sizeof weapMuzzle10);
+			}
+			else
+			{
+				if (!BG_ParseVehicleParm(vehicle, parmName, value))
+				{
+#ifndef FINAL_BUILD
+					Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair '%s', '%s'!\n", parmName, value);
+#endif
+				}
+			}
 		}
-		Q_strncpyz(parmName, token, sizeof parmName);
-		char* value = COM_ParseExt(&p, qtrue);
-		if (!value || !value[0])
+		//NOW: if we have any weapons, go ahead and load them
+		if (weap1[0])
 		{
-			Com_Printf(S_COLOR_RED"ERROR: Vehicle token '%s' has no value!\n", parmName);
-		}
-		else if (Q_stricmp("weap1", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weap1, value, sizeof weap1);
-		}
-		else if (Q_stricmp("weap2", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weap2, value, sizeof weap2);
-		}
-		else if (Q_stricmp("weapMuzzle1", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle1, value, sizeof weapMuzzle1);
-		}
-		else if (Q_stricmp("weapMuzzle2", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle2, value, sizeof weapMuzzle2);
-		}
-		else if (Q_stricmp("weapMuzzle3", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle3, value, sizeof weapMuzzle3);
-		}
-		else if (Q_stricmp("weapMuzzle4", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle4, value, sizeof weapMuzzle4);
-		}
-		else if (Q_stricmp("weapMuzzle5", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle5, value, sizeof weapMuzzle5);
-		}
-		else if (Q_stricmp("weapMuzzle6", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle6, value, sizeof weapMuzzle6);
-		}
-		else if (Q_stricmp("weapMuzzle7", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle7, value, sizeof weapMuzzle7);
-		}
-		else if (Q_stricmp("weapMuzzle8", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle8, value, sizeof weapMuzzle8);
-		}
-		else if (Q_stricmp("weapMuzzle9", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle9, value, sizeof weapMuzzle9);
-		}
-		else if (Q_stricmp("weapMuzzle10", parmName) == 0)
-		{
-			//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz(weapMuzzle10, value, sizeof weapMuzzle10);
-		}
-		else
-		{
-			if (!BG_ParseVehicleParm(vehicle, parmName, value))
+			if (!BG_ParseVehicleParm(vehicle, "weap1", weap1))
 			{
 #ifndef FINAL_BUILD
-				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair '%s', '%s'!\n", parmName, value);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap1', '%s'!\n", weap1);
 #endif
 			}
 		}
-	}
-	//NOW: if we have any weapons, go ahead and load them
-	if (weap1[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weap1", weap1))
+		if (weap2[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weap2", weap2))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap1', '%s'!\n", weap1);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap2', '%s'!\n", weap2);
 #endif
+			}
 		}
-	}
-	if (weap2[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weap2", weap2))
+		if (weapMuzzle1[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle1", weapMuzzle1))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap2', '%s'!\n", weap2);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle1', '%s'!\n", weapMuzzle1);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle1[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle1", weapMuzzle1))
+		if (weapMuzzle2[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle2", weapMuzzle2))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle1', '%s'!\n", weapMuzzle1);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle2', '%s'!\n", weapMuzzle2);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle2[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle2", weapMuzzle2))
+		if (weapMuzzle3[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle3", weapMuzzle3))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle2', '%s'!\n", weapMuzzle2);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle3', '%s'!\n", weapMuzzle3);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle3[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle3", weapMuzzle3))
+		if (weapMuzzle4[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle4", weapMuzzle4))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle3', '%s'!\n", weapMuzzle3);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle4', '%s'!\n", weapMuzzle4);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle4[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle4", weapMuzzle4))
+		if (weapMuzzle5[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle5", weapMuzzle5))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle4', '%s'!\n", weapMuzzle4);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle5', '%s'!\n", weapMuzzle5);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle5[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle5", weapMuzzle5))
+		if (weapMuzzle6[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle6", weapMuzzle6))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle5', '%s'!\n", weapMuzzle5);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle6', '%s'!\n", weapMuzzle6);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle6[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle6", weapMuzzle6))
+		if (weapMuzzle7[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle7", weapMuzzle7))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle6', '%s'!\n", weapMuzzle6);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle7', '%s'!\n", weapMuzzle7);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle7[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle7", weapMuzzle7))
+		if (weapMuzzle8[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle8", weapMuzzle8))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle7', '%s'!\n", weapMuzzle7);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle8', '%s'!\n", weapMuzzle8);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle8[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle8", weapMuzzle8))
+		if (weapMuzzle9[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle9", weapMuzzle9))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle8', '%s'!\n", weapMuzzle8);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle9', '%s'!\n", weapMuzzle9);
 #endif
+			}
 		}
-	}
-	if (weapMuzzle9[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle9", weapMuzzle9))
+		if (weapMuzzle10[0])
 		{
+			if (!BG_ParseVehicleParm(vehicle, "weapMuzzle10", weapMuzzle10))
+			{
 #ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle9', '%s'!\n", weapMuzzle9);
+				Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle10', '%s'!\n", weapMuzzle10);
 #endif
-		}
-	}
-	if (weapMuzzle10[0])
-	{
-		if (!BG_ParseVehicleParm(vehicle, "weapMuzzle10", weapMuzzle10))
-		{
-#ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle10', '%s'!\n", weapMuzzle10);
-#endif
-		}
+			}
 #ifdef SP_GAME
-	}
+		}
 
-	COM_EndParseSession();
+		COM_EndParseSession();
 #else
 #ifdef _CGAME
 	}
@@ -1425,56 +1425,56 @@ static int VEH_LoadVehicle(const char* vehicleName)
 	}
 #endif
 
-	//let's give these guys some defaults
-	if (!vehicle->health_front)
-	{
-		vehicle->health_front = vehicle->armor / 4;
-	}
-	if (!vehicle->health_back)
-	{
-		vehicle->health_back = vehicle->armor / 4;
-	}
-	if (!vehicle->health_right)
-	{
-		vehicle->health_right = vehicle->armor / 4;
-	}
-	if (!vehicle->health_left)
-	{
-		vehicle->health_left = vehicle->armor / 4;
-	}
+		//let's give these guys some defaults
+		if (!vehicle->health_front)
+		{
+			vehicle->health_front = vehicle->armor / 4;
+		}
+		if (!vehicle->health_back)
+		{
+			vehicle->health_back = vehicle->armor / 4;
+		}
+		if (!vehicle->health_right)
+		{
+			vehicle->health_right = vehicle->armor / 4;
+		}
+		if (!vehicle->health_left)
+		{
+			vehicle->health_left = vehicle->armor / 4;
+		}
 #endif
 
-	if (vehicle->model)
-	{
+		if (vehicle->model)
+		{
 #if defined(SP_GAME) || defined(_GAME)
-		vehicle->modelIndex = G_ModelIndex(va("models/players/%s/model.glm", vehicle->model));
-	}
+			vehicle->modelIndex = G_ModelIndex(va("models/players/%s/model.glm", vehicle->model));
+		}
 #endif
 
 #ifdef SP_GAME
-	//SP
-	if (vehicle->skin
-		&& vehicle->skin[0])
-	{
-		ratl::string_vs<256> skins(vehicle->skin);
-		for (ratl::string_vs<256>::tokenizer i = skins.begin("|"); i != skins.end(); i++)
+		//SP
+		if (vehicle->skin
+			&& vehicle->skin[0])
+		{
+			ratl::string_vs<256> skins(vehicle->skin);
+			for (ratl::string_vs<256>::tokenizer i = skins.begin("|"); i != skins.end(); i++)
+			{
+				//this will just turn off surfs if there is a *off shader on a surf, the skin will actually get thrown away when cgame starts
+				gi.RE_RegisterSkin(va("models/players/%s/model_%s.skin", vehicle->model, *i));
+				//this is for the server-side call, it will propgate down to cgame with configstrings and register it at the same time as all the other skins for ghoul2 models
+				G_SkinIndex(va("models/players/%s/model_%s.skin", vehicle->model, *i));
+			}
+		}
+		else
 		{
 			//this will just turn off surfs if there is a *off shader on a surf, the skin will actually get thrown away when cgame starts
-			gi.RE_RegisterSkin(va("models/players/%s/model_%s.skin", vehicle->model, *i));
+			gi.RE_RegisterSkin(va("models/players/%s/model_default.skin", vehicle->model));
 			//this is for the server-side call, it will propgate down to cgame with configstrings and register it at the same time as all the other skins for ghoul2 models
-			G_SkinIndex(va("models/players/%s/model_%s.skin", vehicle->model, *i));
+			G_SkinIndex(va("models/players/%s/model_default.skin", vehicle->model));
 		}
-	}
-	else
-	{
-		//this will just turn off surfs if there is a *off shader on a surf, the skin will actually get thrown away when cgame starts
-		gi.RE_RegisterSkin(va("models/players/%s/model_default.skin", vehicle->model));
-		//this is for the server-side call, it will propgate down to cgame with configstrings and register it at the same time as all the other skins for ghoul2 models
-		G_SkinIndex(va("models/players/%s/model_default.skin", vehicle->model));
-	}
 #elif !defined(_GAME)
 		vehicle->modelIndex = trap->R_RegisterModel(va("models/players/%s/model.glm", vehicle->model));
-	}
+}
 
 	if (VALIDSTRING(vehicle->skin))
 		trap->R_RegisterSkin(va("models/players/%s/model_%s.skin", vehicle->model, vehicle->skin));

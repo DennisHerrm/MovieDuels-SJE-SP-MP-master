@@ -1086,7 +1086,6 @@ namespace
 		return names[multiplayer ? 1 : 0][renderer];
 	}
 
-
 	// the cvars SETTINGS sets, for the SP or the MP config / command line
 	std::vector<std::pair<std::string, std::string>> GameConfigValues(const bool multiplayer)
 	{

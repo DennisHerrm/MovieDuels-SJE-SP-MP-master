@@ -653,7 +653,7 @@ static void RB_SurfaceCylinder()
 #define NUM_CYLINDER_SEGMENTS 32
 
 // FIXME: use quad stamp?
-static void DoCylinderPart(polyVert_t* verts)
+static void DoCylinderPart(polyVert_t * verts)
 {
 	RB_CHECKOVERFLOW(4, 6);
 
@@ -671,9 +671,9 @@ static void DoCylinderPart(polyVert_t* verts)
 		tess.numVertexes++;
 		verts++;
 	}
-		tess.indexes[tess.numIndexes++] = vbase;
-		tess.indexes[tess.numIndexes++] = vbase + 1;
-		tess.indexes[tess.numIndexes++] = vbase + 2;
+	tess.indexes[tess.numIndexes++] = vbase;
+	tess.indexes[tess.numIndexes++] = vbase + 1;
+	tess.indexes[tess.numIndexes++] = vbase + 2;
 
 	tess.indexes[tess.numIndexes++] = vbase + 2;
 	tess.indexes[tess.numIndexes++] = vbase + 3;
@@ -1092,8 +1092,8 @@ static void DoBoltSeg(vec3_t start, vec3_t end, vec3_t right, const float radius
 		// Current point along the line becomes our new old attach point
 		VectorCopy(cur, old);
 		oldPerc = perc;
+		}
 	}
-}
 
 //------------------------------------------
 static void RB_SurfaceElectricity()
@@ -1279,14 +1279,14 @@ void RB_SurfacePolychain( srfPoly_t *p ) {
 	tess.numVertexes = numv;
 }
 */
-void RB_SurfacePolychain(const srfPoly_t* p) {
+void RB_SurfacePolychain(const srfPoly_t * p) {
 #else
 /*
 =============
 RB_SurfacePolychain
 =============
 */
-static void RB_SurfacePolychain(const srfPoly_t* p)
+static void RB_SurfacePolychain(const srfPoly_t * p)
 {
 #endif
 	int		i = 0;
@@ -1315,7 +1315,7 @@ static void RB_SurfacePolychain(const srfPoly_t* p)
 	tess.numVertexes = numv;
 }
 
-static uint32_t ComputeFinalVertexColor(const byte* colors) {
+static uint32_t ComputeFinalVertexColor(const byte * colors) {
 	int k = 0;
 	byteAlias_t result{};
 	uint32_t g = 0, b = 0;
@@ -1362,9 +1362,9 @@ RB_SurfaceTriangles
 =============
 */
 #ifdef SP_GAME
-void RB_SurfaceTriangles(const srfTriangles_t* srf) {
+void RB_SurfaceTriangles(const srfTriangles_t * srf) {
 #else
-static void RB_SurfaceTriangles(const srfTriangles_t* srf)
+static void RB_SurfaceTriangles(const srfTriangles_t * srf)
 {
 #endif
 	int			i = 0;
@@ -1570,9 +1570,8 @@ static void RB_SurfaceSaberGlow()
 * The inputs to this routing seem to always be close to length = 1.0 (about 0.6 to 2.0)
 * This means that we don't have to worry about zero length or enormously long vectors.
 */
-static void VectorArrayNormalize(vec4_t* normals, unsigned int count)
+static void VectorArrayNormalize(vec4_t * normals, unsigned int count)
 {
-
 #if idppc
 	{
 		register float half = 0.5;
@@ -1622,7 +1621,7 @@ static void VectorArrayNormalize(vec4_t* normals, unsigned int count)
 /*
 ** LerpMeshVertexes
 */
-static void LerpMeshVertexes(md3Surface_t* surf, const float backlerp)
+static void LerpMeshVertexes(md3Surface_t * surf, const float backlerp)
 {
 	int		vert_num = 0;
 	unsigned lat = 0, lng = 0;
@@ -1719,11 +1718,11 @@ static void LerpMeshVertexes(md3Surface_t* surf, const float backlerp)
 RB_SurfaceMesh
 =============
 */
-void RB_SurfaceMesh(md3Surface_t* surface) {
+void RB_SurfaceMesh(md3Surface_t * surface) {
 #else
-		}
+}
 		VectorArrayNormalize((vec4_t*)tess.normal[tess.numVertexes], numVerts);
-	}
+}
 }
 
 /*
@@ -1731,7 +1730,7 @@ void RB_SurfaceMesh(md3Surface_t* surface) {
 RB_SurfaceMesh
 =============
 */
-static void RB_SurfaceMesh(md3Surface_t* surface)
+static void RB_SurfaceMesh(md3Surface_t * surface)
 {
 #endif
 	int				j = 0;
@@ -1775,9 +1774,9 @@ RB_SurfaceFace
 ==============
 */
 #ifdef SP_GAME
-void RB_SurfaceFace(srfSurfaceFace_t* surf) {
+void RB_SurfaceFace(srfSurfaceFace_t * surf) {
 #else
-static void RB_SurfaceFace(srfSurfaceFace_t* surf)
+static void RB_SurfaceFace(srfSurfaceFace_t * surf)
 {
 #endif
 	int			i = 0;
@@ -1873,9 +1872,9 @@ Just copy the grid of points and triangulate
 =============
 */
 #ifdef SP_GAME
-void RB_SurfaceGrid(srfGridMesh_t* cv) {
+void RB_SurfaceGrid(srfGridMesh_t * cv) {
 #else
-static void RB_SurfaceGrid(srfGridMesh_t* cv)
+static void RB_SurfaceGrid(srfGridMesh_t * cv)
 {
 #endif
 	int		i = 0, j = 0;
@@ -2272,7 +2271,7 @@ static void RB_SurfaceClouds()
 #else
 		alphaDef = disk_alpha_def;
 		curveDef = diskCurveDef;
-	}
+		}
 
 	// do the strip def, then lathe this around to make a 3d model
 	for (i = 0; i < ct - 1; i++)
@@ -2324,7 +2323,7 @@ static void RB_SurfaceClouds()
 #else
 				VectorSet(pt, (strip_def[i] * (e->radius - e->rotation)) + e->rotation, 0, curveDef[i] * e->radius * e->backlerp);
 				VectorSet(pt2, (strip_def[i + 1] * (e->radius - e->rotation)) + e->rotation, 0, curveDef[i + 1] * e->radius * e->backlerp);
-			}
+		}
 
 			RB_CHECKOVERFLOW(4, 6);
 
@@ -2399,7 +2398,7 @@ static void RB_SurfaceClouds()
 			// Shuffle new points to old
 			VectorCopy2(pt, oldpt);
 			VectorCopy2(pt2, oldpt2);
-		}
+	}
 	}
 }
 
@@ -2445,7 +2444,7 @@ RB_SurfaceEntity
 Entities that have a single procedurally generated surface
 ====================
 */
-static void RB_SurfaceEntity(surfaceType_t* surf_type)
+static void RB_SurfaceEntity(surfaceType_t * surf_type)
 {
 	switch (backEnd.currentEntity->e.reType)
 	{
@@ -2546,9 +2545,9 @@ static void RB_SurfaceEntity(surfaceType_t* surf_type)
 }
 
 #ifdef SP_GAME
-void RB_SurfaceBad(surfaceType_t* surf_type) {
+void RB_SurfaceBad(surfaceType_t * surf_type) {
 #else
-static void RB_SurfaceBad(surfaceType_t* surf_type)
+static void RB_SurfaceBad(surfaceType_t * surf_type)
 {
 #endif
 	ri.Printf(PRINT_ALL, "Bad surface tesselated.\n");
@@ -2605,7 +2604,7 @@ static bool R_FlarePbosReady()
 }
 
 // queue this frame's depth under the flare; read by RB_TestZFlare on the next frame
-static void R_FlarePboQueue(srfFlare_t* surf, const int frame, const GLint x, const GLint y, const float eye_z)
+static void R_FlarePboQueue(srfFlare_t * surf, const int frame, const GLint x, const GLint y, const float eye_z)
 {
 	const int set = frame & 1;
 	if (flare_pbo_frame != frame)
@@ -2647,7 +2646,7 @@ RB_TestZFlare
 This is called at surface tesselation time
 ==================
 */
-static bool RB_TestZFlare(srfFlare_t* surf) {
+static bool RB_TestZFlare(srfFlare_t * surf) {
 	vec4_t			eye, clip, normalized, window;
 
 	// if the point is off the screen, don't bother adding it
@@ -2735,9 +2734,9 @@ static bool RB_TestZFlare(srfFlare_t* surf) {
 	return visible;
 }
 #ifdef SP_GAME
-void RB_SurfaceFlare(srfFlare_t* surf) {
+void RB_SurfaceFlare(srfFlare_t * surf) {
 #else
-static void RB_SurfaceFlare(srfFlare_t* surf)
+static void RB_SurfaceFlare(srfFlare_t * surf)
 {
 #endif
 	vec3_t		left, up;
@@ -2791,9 +2790,9 @@ static void RB_SurfaceFlare(srfFlare_t* surf)
 }
 
 #ifdef SP_GAME
-void RB_SurfaceDisplayList(const srfDisplayList_t* surf) {
+void RB_SurfaceDisplayList(const srfDisplayList_t * surf) {
 #else
-static void RB_SurfaceDisplayList(const srfDisplayList_t* surf) {
+static void RB_SurfaceDisplayList(const srfDisplayList_t * surf) {
 #endif
 	// all appropriate state must be set in RB_BeginSurface
 	// this isn't implemented yet...

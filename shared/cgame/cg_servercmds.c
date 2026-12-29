@@ -1127,7 +1127,7 @@ static void CG_ConfigStringModified(void)
 		CG_MapCratesUpdate();	// a big crate of the map's brushes became a thing (g_things.c), or the list began anew
 #endif
 	}
-}
+	}
 
 #ifndef SP_GAME
 //frees all ghoul2 stuff and npc stuff from a centity -rww
@@ -1433,7 +1433,7 @@ static void CG_CheckSVStringEdRef(char* buf, const char* str)
 	buf[b] = 0;
 }
 
-static void CG_BodyQueueCopy(centity_t* cent, int client_num, int knownWeapon)
+static void CG_BodyQueueCopy(centity_t * cent, int client_num, int knownWeapon)
 {
 	animation_t* anim = NULL;
 	float			anim_speed = 0.0f;

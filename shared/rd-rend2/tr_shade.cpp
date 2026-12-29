@@ -1493,7 +1493,6 @@ static shaderProgram_t* SelectShaderProgram(int stageIndex, shaderStage_t* stage
 					index |= LIGHTDEF_USE_SKELETAL_ANIMATION;
 				}
 			}
-
 		}
 
 		result = &stage->glslShaderGroup[index];
@@ -2077,9 +2076,9 @@ static void RB_IterateStagesGeneric(shaderCommands_t* input, const VertexArraysP
 				}
 			}
 
-			if (pStage->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK &&
-				r_dlightMode->integer > 1)
-				samplerBindingsWriter.AddStaticImage(tr.pointShadowArrayImage, TB_SHADOWMAPARRAY);
+				if (pStage->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK &&
+					r_dlightMode->integer > 1)
+					samplerBindingsWriter.AddStaticImage(tr.pointShadowArrayImage, TB_SHADOWMAPARRAY);
 
 			if (enableDLights)
 				uniformDataWriter.SetUniformInt(UNIFORM_LIGHTMASK, tess.dlightBits);

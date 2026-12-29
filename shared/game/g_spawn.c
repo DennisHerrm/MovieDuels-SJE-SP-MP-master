@@ -149,7 +149,7 @@ qboolean G_SpawnString(const char* key, const char* defaultString, char** out)
 
 	*out = (char*)(defaultString);
 	return qfalse;
-}
+		}
 
 qboolean G_SpawnFloat(const char* key, const char* defaultString, float* out)
 {
@@ -338,7 +338,7 @@ using fieldtype_t = enum
 	return present;
 }
 
-qboolean G_SpawnBoolean(const char* key, const char* defaultString, qboolean* out)
+qboolean G_SpawnBoolean(const char* key, const char* defaultString, qboolean * out)
 {
 	char* s = NULL;
 
@@ -677,450 +677,450 @@ typedef struct spawn_s
 	void (*spawn)(gentity_t* ent);
 #ifdef SP_GAME
 };
-void SP_info_player_start_blue(gentity_t* ent);
-void SP_info_player_start_red(gentity_t* ent);
-void SP_info_player_deathmatch(gentity_t* ent);
+void SP_info_player_start_blue(gentity_t * ent);
+void SP_info_player_start_red(gentity_t * ent);
+void SP_info_player_deathmatch(gentity_t * ent);
 #else
-} spawn_t;
-void SP_trigger_bidirectional(gentity_t* ent);
-void SP_trigger_entdist(gentity_t* self);
-void SP_target_friction_change(gentity_t* self);
-void SP_target_change_parm(gentity_t* self);
-void SP_misc_teleporter(gentity_t* self);
-void SP_misc_ns_turret(gentity_t* base);
-void SP_laser_arm(gentity_t* base);
-void SP_misc_camera_focus(gentity_t* self);
-void SP_misc_camera_track(gentity_t* self);
-void SP_misc_dlight(gentity_t* ent);
-void SP_shooter_rocket(gentity_t* ent);
-void SP_shooter_plasma(gentity_t* ent);
-void SP_shooter_grenade(gentity_t* ent);
-void SP_misc_replicator_item(gentity_t* ent);
-void SP_CreatePuffSystem(gentity_t* ent);
-void SP_object_cargo_barrel1(gentity_t* ent);
-void SP_misc_radar_icon(gentity_t* self);
+	} spawn_t;
+void SP_trigger_bidirectional(gentity_t * ent);
+void SP_trigger_entdist(gentity_t * self);
+void SP_target_friction_change(gentity_t * self);
+void SP_target_change_parm(gentity_t * self);
+void SP_misc_teleporter(gentity_t * self);
+void SP_misc_ns_turret(gentity_t * base);
+void SP_laser_arm(gentity_t * base);
+void SP_misc_camera_focus(gentity_t * self);
+void SP_misc_camera_track(gentity_t * self);
+void SP_misc_dlight(gentity_t * ent);
+void SP_shooter_rocket(gentity_t * ent);
+void SP_shooter_plasma(gentity_t * ent);
+void SP_shooter_grenade(gentity_t * ent);
+void SP_misc_replicator_item(gentity_t * ent);
+void SP_CreatePuffSystem(gentity_t * ent);
+void SP_object_cargo_barrel1(gentity_t * ent);
+void SP_misc_radar_icon(gentity_t * self);
 #endif
-void SP_info_player_duel(gentity_t* ent);
-void SP_info_player_duel1(gentity_t* ent);
-void SP_info_player_duel2(gentity_t* ent);
+void SP_info_player_duel(gentity_t * ent);
+void SP_info_player_duel1(gentity_t * ent);
+void SP_info_player_duel2(gentity_t * ent);
 #ifndef SP_GAME
-void SP_info_player_deathmatch(gentity_t* ent);
-void SP_info_player_siegeteam1(gentity_t* ent);
-void SP_info_player_siegeteam2(gentity_t* ent);
+void SP_info_player_deathmatch(gentity_t * ent);
+void SP_info_player_siegeteam1(gentity_t * ent);
+void SP_info_player_siegeteam2(gentity_t * ent);
 #endif
-void SP_info_player_intermission(gentity_t* ent);
-void SP_info_player_intermission_red(gentity_t* ent);
-void SP_info_player_intermission_blue(gentity_t* ent);
+void SP_info_player_intermission(gentity_t * ent);
+void SP_info_player_intermission_red(gentity_t * ent);
+void SP_info_player_intermission_blue(gentity_t * ent);
 #ifdef SP_GAME
-void SP_info_player_siegeteam1(gentity_t* ent);
-void SP_info_player_siegeteam2(gentity_t* ent);
+void SP_info_player_siegeteam1(gentity_t * ent);
+void SP_info_player_siegeteam2(gentity_t * ent);
 #else
-void SP_info_player_start_red(gentity_t* ent);
-void SP_info_player_start_blue(gentity_t* ent);
+void SP_info_player_start_red(gentity_t * ent);
+void SP_info_player_start_blue(gentity_t * ent);
 
-void SP_info_siege_objective(gentity_t* ent);
-void SP_info_siege_radaricon(gentity_t* ent);
-void SP_info_siege_decomplete(gentity_t* ent);
-void SP_target_siege_end(gentity_t* ent);
-void SP_misc_siege_item(gentity_t* ent);
+void SP_info_siege_objective(gentity_t * ent);
+void SP_info_siege_radaricon(gentity_t * ent);
+void SP_info_siege_decomplete(gentity_t * ent);
+void SP_target_siege_end(gentity_t * ent);
+void SP_misc_siege_item(gentity_t * ent);
 #endif
 
-void SP_func_plat(gentity_t* ent);
-void SP_func_static(gentity_t* ent);
-void SP_func_bobbing(gentity_t* ent);
+void SP_func_plat(gentity_t * ent);
+void SP_func_static(gentity_t * ent);
+void SP_func_bobbing(gentity_t * ent);
 #ifdef SP_GAME
-void SP_func_glass(gentity_t* self);
+void SP_func_glass(gentity_t * self);
 #endif
-void SP_func_pendulum(gentity_t* ent);
-void SP_func_button(gentity_t* ent);
-void SP_func_door(gentity_t* ent);
-void SP_func_train(gentity_t* ent);
-void SP_func_timer(gentity_t* self);
+void SP_func_pendulum(gentity_t * ent);
+void SP_func_button(gentity_t * ent);
+void SP_func_door(gentity_t * ent);
+void SP_func_train(gentity_t * ent);
+void SP_func_timer(gentity_t * self);
 #ifndef SP_GAME
-void SP_func_glass(gentity_t* ent);
-void SP_func_usable(gentity_t* ent);
+void SP_func_glass(gentity_t * ent);
+void SP_func_usable(gentity_t * ent);
 #endif
-void SP_func_wall(gentity_t* ent);
+void SP_func_wall(gentity_t * ent);
 
 #ifdef SP_GAME
-void SP_func_usable(gentity_t* self);
-void SP_rail_mover(gentity_t* self);
-void SP_rail_track(gentity_t* self);
-void SP_rail_lane(gentity_t* self);
+void SP_func_usable(gentity_t * self);
+void SP_rail_mover(gentity_t * self);
+void SP_rail_track(gentity_t * self);
+void SP_rail_lane(gentity_t * self);
 #else
-void SP_trigger_lightningstrike(gentity_t* ent);
+void SP_trigger_lightningstrike(gentity_t * ent);
 #endif
 
-void SP_trigger_always(gentity_t* ent);
-void SP_trigger_multiple(gentity_t* ent);
-void SP_trigger_once(gentity_t* ent);
-void SP_trigger_push(gentity_t* ent);
-void SP_trigger_teleport(gentity_t* ent);
-void SP_trigger_hurt(gentity_t* ent);
+void SP_trigger_always(gentity_t * ent);
+void SP_trigger_multiple(gentity_t * ent);
+void SP_trigger_once(gentity_t * ent);
+void SP_trigger_push(gentity_t * ent);
+void SP_trigger_teleport(gentity_t * ent);
+void SP_trigger_hurt(gentity_t * ent);
 #ifdef SP_GAME
-void SP_trigger_bidirectional(gentity_t* ent);
-void SP_trigger_entdist(gentity_t* self);
-void SP_trigger_location(gentity_t* ent);
-void SP_trigger_visible(gentity_t* self);
+void SP_trigger_bidirectional(gentity_t * ent);
+void SP_trigger_entdist(gentity_t * self);
+void SP_trigger_location(gentity_t * ent);
+void SP_trigger_visible(gentity_t * self);
 #endif
-void SP_trigger_space(gentity_t* self);
-void SP_trigger_shipboundary(gentity_t* self);
-void SP_trigger_hyperspace(gentity_t* self);
-void SP_trigger_asteroid_field(gentity_t* self);
+void SP_trigger_space(gentity_t * self);
+void SP_trigger_shipboundary(gentity_t * self);
+void SP_trigger_hyperspace(gentity_t * self);
+void SP_trigger_asteroid_field(gentity_t * self);
 #ifndef SP_GAME
-void SP_trigger_visible(gentity_t* self);
-void SP_trigger_location(gentity_t* self);
+void SP_trigger_visible(gentity_t * self);
+void SP_trigger_location(gentity_t * self);
 
-void SP_target_remove_powerups(gentity_t* ent);
+void SP_target_remove_powerups(gentity_t * ent);
 #endif
 
-void SP_target_give(gentity_t* ent);
-void SP_target_delay(gentity_t* ent);
-void SP_target_speaker(gentity_t* ent);
-void SP_target_print(gentity_t* ent);
-void SP_target_laser(gentity_t* self);
-void SP_target_score(gentity_t* ent);
-void SP_target_teleporter(gentity_t* ent);
-void SP_target_relay(gentity_t* ent);
-void SP_target_kill(gentity_t* ent);
-void SP_target_position(gentity_t* ent);
-void SP_target_location(gentity_t* ent);
+void SP_target_give(gentity_t * ent);
+void SP_target_delay(gentity_t * ent);
+void SP_target_speaker(gentity_t * ent);
+void SP_target_print(gentity_t * ent);
+void SP_target_laser(gentity_t * self);
+void SP_target_score(gentity_t * ent);
+void SP_target_teleporter(gentity_t * ent);
+void SP_target_relay(gentity_t * ent);
+void SP_target_kill(gentity_t * ent);
+void SP_target_position(gentity_t * ent);
+void SP_target_location(gentity_t * ent);
 #ifdef SP_GAME
-void SP_target_push(gentity_t* ent);
-void SP_target_random(gentity_t* self);
+void SP_target_push(gentity_t * ent);
+void SP_target_random(gentity_t * self);
 #endif
-void SP_target_counter(gentity_t* self);
+void SP_target_counter(gentity_t * self);
 #ifndef SP_GAME
-void SP_target_random(gentity_t* self);
+void SP_target_random(gentity_t * self);
 #endif
-void SP_target_scriptrunner(gentity_t* self);
-void SP_target_interest(gentity_t* self);
-void SP_target_activate(gentity_t* self);
-void SP_target_deactivate(gentity_t* self);
+void SP_target_scriptrunner(gentity_t * self);
+void SP_target_interest(gentity_t * self);
+void SP_target_activate(gentity_t * self);
+void SP_target_deactivate(gentity_t * self);
 #ifdef SP_GAME
-void SP_target_gravity_change(gentity_t* self);
-void SP_target_friction_change(gentity_t* self);
+void SP_target_gravity_change(gentity_t * self);
+void SP_target_friction_change(gentity_t * self);
 #endif
-void SP_target_level_change(gentity_t* self);
+void SP_target_level_change(gentity_t * self);
 #ifdef SP_GAME
-void SP_target_change_parm(gentity_t* self);
+void SP_target_change_parm(gentity_t * self);
 #endif
-void SP_target_play_music(gentity_t* self);
+void SP_target_play_music(gentity_t * self);
 #ifndef SP_GAME
-void SP_target_push(gentity_t* ent);
+void SP_target_push(gentity_t * ent);
 #endif
-void SP_target_autosave(gentity_t* self);
-void SP_target_secret(gentity_t* self);
+void SP_target_autosave(gentity_t * self);
+void SP_target_secret(gentity_t * self);
 
-void SP_light(gentity_t* self);
-void SP_info_null(gentity_t* self);
-void SP_info_notnull(gentity_t* self);
+void SP_light(gentity_t * self);
+void SP_info_null(gentity_t * self);
+void SP_info_notnull(gentity_t * self);
 #ifndef SP_GAME
-void SP_info_camp(gentity_t* self);
+void SP_info_camp(gentity_t * self);
 #endif
-void SP_path_corner(gentity_t* self);
+void SP_path_corner(gentity_t * self);
 
 #ifdef SP_GAME
-void SP_misc_teleporter(gentity_t* self);
+void SP_misc_teleporter(gentity_t * self);
 #endif
-void SP_misc_model(gentity_t* ent);
-void SP_misc_model_static(gentity_t* ent);
+void SP_misc_model(gentity_t * ent);
+void SP_misc_model_static(gentity_t * ent);
 #ifdef SP_GAME
-void SP_misc_turret(gentity_t* base);
-void SP_misc_ns_turret(gentity_t* base);
-void SP_laser_arm(gentity_t* base);
-void SP_misc_ion_cannon(gentity_t* ent);
-void SP_misc_maglock(gentity_t* ent);
-void SP_misc_panel_turret(gentity_t* ent);
+void SP_misc_turret(gentity_t * base);
+void SP_misc_ns_turret(gentity_t * base);
+void SP_laser_arm(gentity_t * base);
+void SP_misc_ion_cannon(gentity_t * ent);
+void SP_misc_maglock(gentity_t * ent);
+void SP_misc_panel_turret(gentity_t * ent);
 #else
-void SP_misc_model_breakable(gentity_t* ent);
-void SP_misc_G2model(gentity_t* ent);
-void SP_misc_model_ghoul(gentity_t* ent); // g_misc.c (2026-11-19)
-void SP_fx_target_beam(gentity_t* ent); // g_misc.c (2026-11-19)
-void SP_fx_cloudlayer(gentity_t* ent); // g_misc.c (2026-11-19)
+void SP_misc_model_breakable(gentity_t * ent);
+void SP_misc_G2model(gentity_t * ent);
+void SP_misc_model_ghoul(gentity_t * ent); // g_misc.c (2026-11-19)
+void SP_fx_target_beam(gentity_t * ent); // g_misc.c (2026-11-19)
+void SP_fx_cloudlayer(gentity_t * ent); // g_misc.c (2026-11-19)
 #endif
-void SP_misc_model_welder(gentity_t* ent); // g_misc.c (2026-11-19)
-void SP_misc_model_jabba_cam(gentity_t* ent); // g_misc.c (2026-11-19)
+void SP_misc_model_welder(gentity_t * ent); // g_misc.c (2026-11-19)
+void SP_misc_model_jabba_cam(gentity_t * ent); // g_misc.c (2026-11-19)
 
 #ifdef SP_GAME
-void SP_misc_model_shield_power_converter(gentity_t* ent);
-void SP_misc_model_ammo_power_converter(gentity_t* ent);
-void SP_misc_model_bomb_planted(gentity_t* ent);
-void SP_misc_model_beacon(gentity_t* ent);
+void SP_misc_model_shield_power_converter(gentity_t * ent);
+void SP_misc_model_ammo_power_converter(gentity_t * ent);
+void SP_misc_model_bomb_planted(gentity_t * ent);
+void SP_misc_model_beacon(gentity_t * ent);
 
-void SP_misc_shield_floor_unit(gentity_t* ent);
-void SP_misc_ammo_floor_unit(gentity_t* ent);
+void SP_misc_shield_floor_unit(gentity_t * ent);
+void SP_misc_ammo_floor_unit(gentity_t * ent);
 #else
-void SP_misc_sentry_turret(gentity_t* base); // g_items.c: one a map places (2026-11-19)
-void SP_misc_portal_camera(gentity_t* ent);
-void SP_misc_portal_surface(gentity_t* ent);
-void SP_misc_weather_zone(gentity_t* ent);
+void SP_misc_sentry_turret(gentity_t * base); // g_items.c: one a map places (2026-11-19)
+void SP_misc_portal_camera(gentity_t * ent);
+void SP_misc_portal_surface(gentity_t * ent);
+void SP_misc_weather_zone(gentity_t * ent);
 
-void SP_misc_exploding_crate(gentity_t* ent);
-void SP_misc_gas_tank(gentity_t* ent);
-void SP_misc_trip_mine(gentity_t* ent);
+void SP_misc_exploding_crate(gentity_t * ent);
+void SP_misc_gas_tank(gentity_t * ent);
+void SP_misc_trip_mine(gentity_t * ent);
 #endif
 
-void SP_misc_model_gun_rack(gentity_t* ent);
-void SP_misc_model_ammo_rack(gentity_t* ent);
-void SP_misc_model_cargo_small(gentity_t* ent);
+void SP_misc_model_gun_rack(gentity_t * ent);
+void SP_misc_model_ammo_rack(gentity_t * ent);
+void SP_misc_model_cargo_small(gentity_t * ent);
 
 #ifdef SP_GAME
-void SP_misc_exploding_crate(gentity_t* ent);
-void SP_misc_gas_tank(gentity_t* ent);
-void SP_misc_crystal_crate(gentity_t* ent);
-void SP_misc_atst_drivable(gentity_t* ent);
+void SP_misc_exploding_crate(gentity_t * ent);
+void SP_misc_gas_tank(gentity_t * ent);
+void SP_misc_crystal_crate(gentity_t * ent);
+void SP_misc_atst_drivable(gentity_t * ent);
 
-void SP_misc_model_breakable(gentity_t* ent); //stays as an ent
-void SP_misc_model_ghoul(gentity_t* ent); //stays as an ent
+void SP_misc_model_breakable(gentity_t * ent); //stays as an ent
+void SP_misc_model_ghoul(gentity_t * ent); //stays as an ent
 // MP map entities in SP (2026-12-03, g_items.cpp)
-void SP_misc_holocron(gentity_t* ent);
-void SP_item_force_enlighten_light(gentity_t* ent);
-void SP_item_force_enlighten_dark(gentity_t* ent);
-void SP_item_force_boon(gentity_t* ent);
-void SP_item_ysalimari(gentity_t* ent);
-void SP_item_shield(gentity_t* ent);
-void SP_item_medpac(gentity_t* ent);
-void SP_misc_portal_camera(gentity_t* ent);
+void SP_misc_holocron(gentity_t * ent);
+void SP_item_force_enlighten_light(gentity_t * ent);
+void SP_item_force_enlighten_dark(gentity_t * ent);
+void SP_item_force_boon(gentity_t * ent);
+void SP_item_ysalimari(gentity_t * ent);
+void SP_item_shield(gentity_t * ent);
+void SP_item_medpac(gentity_t * ent);
+void SP_misc_portal_camera(gentity_t * ent);
 #else
-void SP_misc_camera(gentity_t* self);
-void SP_misc_spotlight(gentity_t* self);
-void SP_misc_security_panel(gentity_t* self);
+void SP_misc_camera(gentity_t * self);
+void SP_misc_spotlight(gentity_t * self);
+void SP_misc_security_panel(gentity_t * self);
 // Missions: t1_rail's rail system (g_rail.c, 2026-12-07)
-void SP_rail_mover(gentity_t* ent);
-void SP_rail_track(gentity_t* ent);
-void SP_rail_lane(gentity_t* ent);
-void SP_target_gravity_change(gentity_t* self);
-void SP_misc_ion_cannon(gentity_t* self);
-void SP_misc_atst_drivable(gentity_t* self);
-void SP_holocron_force_push(gentity_t* self);
-void SP_holocron_force_pull(gentity_t* self);
-void SP_holocron_force_speed(gentity_t* self);
-void SP_holocron_force_levitation(gentity_t* self);
-void SP_misc_model_bomb_planted(gentity_t* ent);
-void SP_misc_model_beacon(gentity_t* ent);
+void SP_rail_mover(gentity_t * ent);
+void SP_rail_track(gentity_t * ent);
+void SP_rail_lane(gentity_t * ent);
+void SP_target_gravity_change(gentity_t * self);
+void SP_misc_ion_cannon(gentity_t * self);
+void SP_misc_atst_drivable(gentity_t * self);
+void SP_holocron_force_push(gentity_t * self);
+void SP_holocron_force_pull(gentity_t * self);
+void SP_holocron_force_speed(gentity_t * self);
+void SP_holocron_force_levitation(gentity_t * self);
+void SP_misc_model_bomb_planted(gentity_t * ent);
+void SP_misc_model_beacon(gentity_t * ent);
 #endif
 
-void SP_misc_bsp(gentity_t* ent);
-void SP_terrain(gentity_t* ent);
+void SP_misc_bsp(gentity_t * ent);
+void SP_terrain(gentity_t * ent);
 #ifdef SP_GAME
-void SP_misc_skyportal(gentity_t* ent);
+void SP_misc_skyportal(gentity_t * ent);
 #else
-void SP_misc_crystal_crate(gentity_t* ent);
+void SP_misc_crystal_crate(gentity_t * ent);
 
-void SP_trigger_airspace(gentity_t* self);
+void SP_trigger_airspace(gentity_t * self);
 #endif
-void SP_misc_skyportal_orient(gentity_t* ent);
+void SP_misc_skyportal_orient(gentity_t * ent);
 
 #ifdef SP_GAME
-void SP_misc_portal_surface(gentity_t* ent);
-void SP_misc_camera_focus(gentity_t* self);
-void SP_misc_camera_track(gentity_t* self);
-void SP_misc_dlight(gentity_t* ent);
-void SP_misc_security_panel(gentity_t* ent);
-void SP_misc_camera(gentity_t* ent);
-void SP_misc_spotlight(gentity_t* ent);
+void SP_misc_portal_surface(gentity_t * ent);
+void SP_misc_camera_focus(gentity_t * self);
+void SP_misc_camera_track(gentity_t * self);
+void SP_misc_dlight(gentity_t * ent);
+void SP_misc_security_panel(gentity_t * ent);
+void SP_misc_camera(gentity_t * ent);
+void SP_misc_spotlight(gentity_t * ent);
 
-void SP_shooter_rocket(gentity_t* ent);
-void SP_shooter_plasma(gentity_t* ent);
-void SP_shooter_grenade(gentity_t* ent);
-void SP_misc_replicator_item(gentity_t* ent);
-void SP_misc_trip_mine(gentity_t* self);
-void SP_PAS(gentity_t* ent);
+void SP_shooter_rocket(gentity_t * ent);
+void SP_shooter_plasma(gentity_t * ent);
+void SP_shooter_grenade(gentity_t * ent);
+void SP_misc_replicator_item(gentity_t * ent);
+void SP_misc_trip_mine(gentity_t * self);
+void SP_PAS(gentity_t * ent);
 #else
-void SP_misc_skyportal(gentity_t* ent);
+void SP_misc_skyportal(gentity_t * ent);
 
-void SP_misc_ammo_floor_unit(gentity_t* ent);
-void SP_misc_shield_floor_unit(gentity_t* ent);
-void SP_misc_model_shield_power_converter(gentity_t* ent);
-void SP_misc_model_ammo_power_converter(gentity_t* ent);
-void SP_misc_model_health_power_converter(gentity_t* ent);
-void SP_fx_explosion_trail(gentity_t* ent); // g_misc.c (2026-11-18)
+void SP_misc_ammo_floor_unit(gentity_t * ent);
+void SP_misc_shield_floor_unit(gentity_t * ent);
+void SP_misc_model_shield_power_converter(gentity_t * ent);
+void SP_misc_model_ammo_power_converter(gentity_t * ent);
+void SP_misc_model_health_power_converter(gentity_t * ent);
+void SP_fx_explosion_trail(gentity_t * ent); // g_misc.c (2026-11-18)
 
-void SP_target_screenshake(gentity_t* ent);
-void SP_target_escapetrig(gentity_t* ent);
+void SP_target_screenshake(gentity_t * ent);
+void SP_target_escapetrig(gentity_t * ent);
 
-void SP_misc_maglock(gentity_t* self);
+void SP_misc_maglock(gentity_t * self);
 
-void SP_misc_faller(gentity_t* ent);
+void SP_misc_faller(gentity_t * ent);
 
-void SP_misc_holocron(gentity_t* ent);
-void SP_Holocron(gentity_t* ent);
+void SP_misc_holocron(gentity_t * ent);
+void SP_Holocron(gentity_t * ent);
 
-void SP_referenceTag(gentity_t* ent);
+void SP_referenceTag(gentity_t * ent);
 #endif
-void SP_misc_weapon_shooter(gentity_t* self);
+void SP_misc_weapon_shooter(gentity_t * self);
 #ifdef SP_GAME
-void SP_misc_weather_zone(gentity_t* ent);
+void SP_misc_weather_zone(gentity_t * ent);
 #endif
 
-void SP_misc_cubemap(gentity_t* ent);
+void SP_misc_cubemap(gentity_t * ent);
 
 #ifdef SP_GAME
 //New spawn functions
-void SP_referenceTag(gentity_t* ent);
+void SP_referenceTag(gentity_t * ent);
 #endif
 
-void SP_NPC_spawner(gentity_t* self);
-void SP_NPC_Player(gentity_t* self);
-void SP_NPC_Kyle(gentity_t* self);
-void SP_NPC_Lando(gentity_t* self);
-void SP_NPC_Jan(gentity_t* self);
-void SP_NPC_Luke(gentity_t* self);
+void SP_NPC_spawner(gentity_t * self);
+void SP_NPC_Player(gentity_t * self);
+void SP_NPC_Kyle(gentity_t * self);
+void SP_NPC_Lando(gentity_t * self);
+void SP_NPC_Jan(gentity_t * self);
+void SP_NPC_Luke(gentity_t * self);
 #ifndef SP_GAME
-void SP_NPC_Merchant(gentity_t* self);
+void SP_NPC_Merchant(gentity_t * self);
 #endif
-void SP_NPC_MonMothma(gentity_t* self);
+void SP_NPC_MonMothma(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Rosh_Penin(gentity_t* self);
+void SP_NPC_Rosh_Penin(gentity_t * self);
 #endif
-void SP_NPC_Tavion(gentity_t* self);
-void SP_NPC_Tavion_New(gentity_t* self);
-void SP_NPC_Alora(gentity_t* self);
-void SP_NPC_Reelo(gentity_t* self);
-void SP_NPC_Galak(gentity_t* self);
-void SP_NPC_Desann(gentity_t* self);
+void SP_NPC_Tavion(gentity_t * self);
+void SP_NPC_Tavion_New(gentity_t * self);
+void SP_NPC_Alora(gentity_t * self);
+void SP_NPC_Reelo(gentity_t * self);
+void SP_NPC_Galak(gentity_t * self);
+void SP_NPC_Desann(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Rax(gentity_t* self);
-void SP_NPC_BobaFett(gentity_t* self);
-void SP_NPC_Ragnos(gentity_t* self);
-void SP_NPC_Lannik_Racto(gentity_t* self);
-void SP_NPC_Kothos(gentity_t* self);
-void SP_NPC_Chewbacca(gentity_t* self);
+void SP_NPC_Rax(gentity_t * self);
+void SP_NPC_BobaFett(gentity_t * self);
+void SP_NPC_Ragnos(gentity_t * self);
+void SP_NPC_Lannik_Racto(gentity_t * self);
+void SP_NPC_Kothos(gentity_t * self);
+void SP_NPC_Chewbacca(gentity_t * self);
 #endif
-void SP_NPC_Bartender(gentity_t* self);
-void SP_NPC_MorganKatarn(gentity_t* self);
-void SP_NPC_Jedi(gentity_t* self);
-void SP_NPC_Prisoner(gentity_t* self);
+void SP_NPC_Bartender(gentity_t * self);
+void SP_NPC_MorganKatarn(gentity_t * self);
+void SP_NPC_Jedi(gentity_t * self);
+void SP_NPC_Prisoner(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Merchant(gentity_t* self);
+void SP_NPC_Merchant(gentity_t * self);
 #endif
-void SP_NPC_Rebel(gentity_t* self);
-void SP_NPC_Human_Merc(gentity_t* self);
-void SP_NPC_Stormtrooper(gentity_t* self);
-void SP_NPC_StormtrooperOfficer(gentity_t* self);
+void SP_NPC_Rebel(gentity_t * self);
+void SP_NPC_Human_Merc(gentity_t * self);
+void SP_NPC_Stormtrooper(gentity_t * self);
+void SP_NPC_StormtrooperOfficer(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Tie_Pilot(gentity_t* self);
+void SP_NPC_Tie_Pilot(gentity_t * self);
 #endif
-void SP_NPC_Snowtrooper(gentity_t* self);
+void SP_NPC_Snowtrooper(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_RocketTrooper(gentity_t* self);
-void SP_NPC_HazardTrooper(gentity_t* self);
+void SP_NPC_RocketTrooper(gentity_t * self);
+void SP_NPC_HazardTrooper(gentity_t * self);
 #else
-void SP_NPC_Tie_Pilot(gentity_t* self);
+void SP_NPC_Tie_Pilot(gentity_t * self);
 #endif
-void SP_NPC_Ugnaught(gentity_t* self);
-void SP_NPC_Jawa(gentity_t* self);
-void SP_NPC_Gran(gentity_t* self);
+void SP_NPC_Ugnaught(gentity_t * self);
+void SP_NPC_Jawa(gentity_t * self);
+void SP_NPC_Gran(gentity_t * self);
 #ifndef SP_GAME
-void SP_NPC_RocketTrooper(gentity_t* self);
+void SP_NPC_RocketTrooper(gentity_t * self);
 #endif
-void SP_NPC_Rodian(gentity_t* self);
-void SP_NPC_Weequay(gentity_t* self);
-void SP_NPC_Trandoshan(gentity_t* self);
-void SP_NPC_Tusken(gentity_t* self);
-void SP_NPC_Noghri(gentity_t* self);
-void SP_NPC_SwampTrooper(gentity_t* self);
-void SP_NPC_Imperial(gentity_t* self);
-void SP_NPC_ImpWorker(gentity_t* self);
-void SP_NPC_BespinCop(gentity_t* self);
+void SP_NPC_Rodian(gentity_t * self);
+void SP_NPC_Weequay(gentity_t * self);
+void SP_NPC_Trandoshan(gentity_t * self);
+void SP_NPC_Tusken(gentity_t * self);
+void SP_NPC_Noghri(gentity_t * self);
+void SP_NPC_SwampTrooper(gentity_t * self);
+void SP_NPC_Imperial(gentity_t * self);
+void SP_NPC_ImpWorker(gentity_t * self);
+void SP_NPC_BespinCop(gentity_t * self);
 #ifndef SP_GAME
-void SP_NPC_BobaFett(gentity_t* self);
-void SP_NPC_BobaFett2(gentity_t* self);
-void SP_NPC_BobaFett3(gentity_t* self);
-void SP_NPC_BobaFett4(gentity_t* self);
+void SP_NPC_BobaFett(gentity_t * self);
+void SP_NPC_BobaFett2(gentity_t * self);
+void SP_NPC_BobaFett3(gentity_t * self);
+void SP_NPC_BobaFett4(gentity_t * self);
 #endif
-void SP_NPC_Reborn(gentity_t* self);
+void SP_NPC_Reborn(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Reborn_New(gentity_t* self);
-void SP_NPC_Cultist(gentity_t* self);
-void SP_NPC_Cultist_Saber(gentity_t* self);
-void SP_NPC_Cultist_Saber_Powers(gentity_t* self);
-void SP_NPC_Cultist_Destroyer(gentity_t* self);
-void SP_NPC_Cultist_Commando(gentity_t* self);
+void SP_NPC_Reborn_New(gentity_t * self);
+void SP_NPC_Cultist(gentity_t * self);
+void SP_NPC_Cultist_Saber(gentity_t * self);
+void SP_NPC_Cultist_Saber_Powers(gentity_t * self);
+void SP_NPC_Cultist_Destroyer(gentity_t * self);
+void SP_NPC_Cultist_Commando(gentity_t * self);
 #endif
-void SP_NPC_ShadowTrooper(gentity_t* self);
+void SP_NPC_ShadowTrooper(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Saboteur(gentity_t* self);
+void SP_NPC_Saboteur(gentity_t * self);
 #endif
-void SP_NPC_Monster_Murjj(gentity_t* self);
-void SP_NPC_Monster_Swamp(gentity_t* self);
-void SP_NPC_Monster_Howler(gentity_t* self);
+void SP_NPC_Monster_Murjj(gentity_t * self);
+void SP_NPC_Monster_Swamp(gentity_t * self);
+void SP_NPC_Monster_Howler(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Monster_Rancor(gentity_t* self);
-void SP_NPC_Monster_Mutant_Rancor(gentity_t* self);
-void SP_NPC_Monster_Wampa(gentity_t* self);
+void SP_NPC_Monster_Rancor(gentity_t * self);
+void SP_NPC_Monster_Mutant_Rancor(gentity_t * self);
+void SP_NPC_Monster_Wampa(gentity_t * self);
 #endif
-void SP_NPC_Monster_Claw(gentity_t* self);
-void SP_NPC_Monster_Glider(gentity_t* self);
-void SP_NPC_Monster_Flier2(gentity_t* self);
-void SP_NPC_Monster_Lizard(gentity_t* self);
-void SP_NPC_Monster_Fish(gentity_t* self);
+void SP_NPC_Monster_Claw(gentity_t * self);
+void SP_NPC_Monster_Glider(gentity_t * self);
+void SP_NPC_Monster_Flier2(gentity_t * self);
+void SP_NPC_Monster_Lizard(gentity_t * self);
+void SP_NPC_Monster_Fish(gentity_t * self);
 #ifndef SP_GAME
-void SP_NPC_Monster_Wampa(gentity_t* self);
-void SP_NPC_Monster_Rancor(gentity_t* self);
-void SP_NPC_Monster_Mutant_Rancor(gentity_t* self);
+void SP_NPC_Monster_Wampa(gentity_t * self);
+void SP_NPC_Monster_Rancor(gentity_t * self);
+void SP_NPC_Monster_Mutant_Rancor(gentity_t * self);
 #endif
-void SP_NPC_Monster_Sand_Creature(gentity_t* self);
-void SP_NPC_MineMonster(gentity_t* self);
-void SP_NPC_Droid_Interrogator(gentity_t* self);
-void SP_NPC_Droid_Probe(gentity_t* self);
-void SP_NPC_Droid_Mark1(gentity_t* self);
-void SP_NPC_Droid_Mark2(gentity_t* self);
-void SP_NPC_Droid_ATST(gentity_t* self);
-void SP_NPC_Droid_Remote(gentity_t* self);
-void SP_NPC_Droid_Sentry(gentity_t* self);
-void SP_NPC_Droid_Gonk(gentity_t* self);
-void SP_NPC_Droid_Mouse(gentity_t* self);
-void SP_NPC_Droid_R2D2(gentity_t* self);
-void SP_NPC_Droid_R5D2(gentity_t* self);
-void SP_NPC_Droid_Protocol(gentity_t* self);
+void SP_NPC_Monster_Sand_Creature(gentity_t * self);
+void SP_NPC_MineMonster(gentity_t * self);
+void SP_NPC_Droid_Interrogator(gentity_t * self);
+void SP_NPC_Droid_Probe(gentity_t * self);
+void SP_NPC_Droid_Mark1(gentity_t * self);
+void SP_NPC_Droid_Mark2(gentity_t * self);
+void SP_NPC_Droid_ATST(gentity_t * self);
+void SP_NPC_Droid_Remote(gentity_t * self);
+void SP_NPC_Droid_Sentry(gentity_t * self);
+void SP_NPC_Droid_Gonk(gentity_t * self);
+void SP_NPC_Droid_Mouse(gentity_t * self);
+void SP_NPC_Droid_R2D2(gentity_t * self);
+void SP_NPC_Droid_R5D2(gentity_t * self);
+void SP_NPC_Droid_Protocol(gentity_t * self);
 #ifdef SP_GAME
-void SP_NPC_Droid_Assassin(gentity_t* self);
-void SP_NPC_Droid_Saber(gentity_t* self);
+void SP_NPC_Droid_Assassin(gentity_t * self);
+void SP_NPC_Droid_Saber(gentity_t * self);
 
-void SP_waypoint(gentity_t* ent);
-void SP_waypoint_small(gentity_t* ent);
-void SP_waypoint_navgoal(gentity_t* ent);
-void SP_fx_explosion_trail(gentity_t* ent);
-void SP_fx_target_beam(gentity_t* ent);
-void SP_fx_cloudlayer(gentity_t* ent);
+void SP_waypoint(gentity_t * ent);
+void SP_waypoint_small(gentity_t * ent);
+void SP_waypoint_navgoal(gentity_t * ent);
+void SP_fx_explosion_trail(gentity_t * ent);
+void SP_fx_target_beam(gentity_t * ent);
+void SP_fx_cloudlayer(gentity_t * ent);
 
-void SP_CreateSnow(gentity_t* ent);
-void SP_CreateRain(gentity_t* ent);
-void SP_CreateWind(gentity_t* ent);
-void SP_CreateWindZone(gentity_t* ent);
-void SP_CreateLava(gentity_t* ent);
+void SP_CreateSnow(gentity_t * ent);
+void SP_CreateRain(gentity_t * ent);
+void SP_CreateWind(gentity_t * ent);
+void SP_CreateWindZone(gentity_t * ent);
+void SP_CreateLava(gentity_t * ent);
 // Added 10/20/02 by Aurelio Reis
-void SP_CreatePuffSystem(gentity_t* ent);
+void SP_CreatePuffSystem(gentity_t * ent);
 
-void SP_object_cargo_barrel1(gentity_t* ent);
+void SP_object_cargo_barrel1(gentity_t * ent);
 
-void SP_point_combat(gentity_t* self);
+void SP_point_combat(gentity_t * self);
 
-void SP_emplaced_eweb(gentity_t* self);
-void SP_emplaced_gun(gentity_t* self);
-void SP_misc_radar_icon(gentity_t* self);
+void SP_emplaced_eweb(gentity_t * self);
+void SP_emplaced_gun(gentity_t * self);
+void SP_misc_radar_icon(gentity_t * self);
 #else
-void SP_NPC_Chewbacca(gentity_t* self);
-void SP_NPC_Rosh_Penin(gentity_t* self);
-void SP_NPC_Saboteur(gentity_t* self);
-void SP_NPC_Rax(gentity_t* self);
-void SP_NPC_Kothos(gentity_t* self);
-void SP_NPC_Droid_Saber(gentity_t* self);
-void SP_NPC_Lannik_Racto(gentity_t* self);
-void SP_NPC_Droid_Assassin(gentity_t* self);
+void SP_NPC_Chewbacca(gentity_t * self);
+void SP_NPC_Rosh_Penin(gentity_t * self);
+void SP_NPC_Saboteur(gentity_t * self);
+void SP_NPC_Rax(gentity_t * self);
+void SP_NPC_Kothos(gentity_t * self);
+void SP_NPC_Droid_Saber(gentity_t * self);
+void SP_NPC_Lannik_Racto(gentity_t * self);
+void SP_NPC_Droid_Assassin(gentity_t * self);
 
-void SP_NPC_Reborn_New(gentity_t* self);
-void SP_NPC_Cultist(gentity_t* self);
+void SP_NPC_Reborn_New(gentity_t * self);
+void SP_NPC_Cultist(gentity_t * self);
 #endif
 // 2026-12-03: from the SP game, MP maps use them (NPC_spawn.c)
-void SP_NPC_md_lightside_jedi1_random(gentity_t* self);
-void SP_NPC_md_lightside_jedi2_random(gentity_t* self);
-void SP_NPC_md_lightside_gunners_random(gentity_t* self);
-void SP_NPC_md_darkside_sith1_random(gentity_t* self);
-void SP_NPC_md_darkside_sith2_random(gentity_t* self);
-void SP_NPC_md_darkside_gunners_random(gentity_t* self);
+void SP_NPC_md_lightside_jedi1_random(gentity_t * self);
+void SP_NPC_md_lightside_jedi2_random(gentity_t * self);
+void SP_NPC_md_lightside_gunners_random(gentity_t * self);
+void SP_NPC_md_darkside_sith1_random(gentity_t * self);
+void SP_NPC_md_darkside_sith2_random(gentity_t * self);
+void SP_NPC_md_darkside_gunners_random(gentity_t * self);
 
 #ifdef SP_GAME
 spawn_t spawns[] = {
@@ -1128,46 +1128,46 @@ spawn_t spawns[] = {
 	{ "info_player_start_blue", SP_info_player_start_blue },
 	{ "info_player_start_red", SP_info_player_start_red },
 #else
-void SP_NPC_Ragnos(gentity_t* self);
-void SP_NPC_Cultist_Saber(gentity_t* self);
-void SP_NPC_Cultist_Saber_Powers(gentity_t* self);
-void SP_NPC_Cultist_Destroyer(gentity_t* self);
-void SP_NPC_Cultist_Commando(gentity_t* self);
-void SP_NPC_HazardTrooper(gentity_t* self);
+void SP_NPC_Ragnos(gentity_t * self);
+void SP_NPC_Cultist_Saber(gentity_t * self);
+void SP_NPC_Cultist_Saber_Powers(gentity_t * self);
+void SP_NPC_Cultist_Destroyer(gentity_t * self);
+void SP_NPC_Cultist_Commando(gentity_t * self);
+void SP_NPC_HazardTrooper(gentity_t * self);
 
-void SP_waypoint(gentity_t* ent);
-void SP_waypoint_small(gentity_t* ent);
-void SP_waypoint_navgoal(gentity_t* ent);
-void SP_waypoint_navgoal_8(gentity_t* ent);
-void SP_waypoint_navgoal_4(gentity_t* ent);
-void SP_waypoint_navgoal_2(gentity_t* ent);
-void SP_waypoint_navgoal_1(gentity_t* ent);
+void SP_waypoint(gentity_t * ent);
+void SP_waypoint_small(gentity_t * ent);
+void SP_waypoint_navgoal(gentity_t * ent);
+void SP_waypoint_navgoal_8(gentity_t * ent);
+void SP_waypoint_navgoal_4(gentity_t * ent);
+void SP_waypoint_navgoal_2(gentity_t * ent);
+void SP_waypoint_navgoal_1(gentity_t * ent);
 
-void SP_CreateWind(gentity_t* ent);
-void SP_CreateWindZone(gentity_t* ent);
-void SP_CreateSpaceDust(gentity_t* ent);
-void SP_CreateSnow(gentity_t* ent);
-void SP_CreateRain(gentity_t* ent);
-void SP_CreateWeather(gentity_t* ent);
-void SP_CreateLava(gentity_t* ent);
+void SP_CreateWind(gentity_t * ent);
+void SP_CreateWindZone(gentity_t * ent);
+void SP_CreateSpaceDust(gentity_t * ent);
+void SP_CreateSnow(gentity_t * ent);
+void SP_CreateRain(gentity_t * ent);
+void SP_CreateWeather(gentity_t * ent);
+void SP_CreateLava(gentity_t * ent);
 
-void SP_point_combat(gentity_t* self);
+void SP_point_combat(gentity_t * self);
 
-void SP_shooter_blaster(gentity_t* ent);
+void SP_shooter_blaster(gentity_t * ent);
 
-void SP_team_CTF_redplayer(gentity_t* ent);
-void SP_team_CTF_blueplayer(gentity_t* ent);
+void SP_team_CTF_redplayer(gentity_t * ent);
+void SP_team_CTF_blueplayer(gentity_t * ent);
 
-void SP_team_CTF_redspawn(gentity_t* ent);
-void SP_team_CTF_bluespawn(gentity_t* ent);
+void SP_team_CTF_redspawn(gentity_t * ent);
+void SP_team_CTF_bluespawn(gentity_t * ent);
 
-void SP_misc_turret(gentity_t* ent);
-void SP_misc_panel_turret(gentity_t* ent);
+void SP_misc_turret(gentity_t * ent);
+void SP_misc_panel_turret(gentity_t * ent);
 
-static void SP_item_botroam(gentity_t* ent)
+static void SP_item_botroam(gentity_t * ent)
 {}
 
-static void SP_gametype_item(gentity_t* ent)
+static void SP_gametype_item(gentity_t * ent)
 {
 	gitem_t* item = NULL;
 	char* value = NULL;
@@ -1229,8 +1229,8 @@ static void SP_gametype_item(gentity_t* ent)
 	}
 }
 
-void SP_emplaced_gun(gentity_t* ent);
-extern void SP_emplaced_eweb(gentity_t* ent);
+void SP_emplaced_gun(gentity_t * ent);
+extern void SP_emplaced_eweb(gentity_t * ent);
 
 spawn_t spawns[] = {
 	{ "emplaced_gun", SP_emplaced_gun },
@@ -1922,8 +1922,8 @@ qboolean G_CallSpawn(gentity_t* ent)
 				G_SpawnItem(ent, item);
 			}
 			return qtrue;
-		}
-	}
+}
+}
 
 	// check normal spawn functions
 	const spawn_t* s = (spawn_t*)Q_LinearSearch(ent->classname, spawns, ARRAY_LEN(spawns), sizeof(spawn_t), spawncmp);
@@ -2000,11 +2000,11 @@ char* G_NewString(const char* string)
 			}
 			else
 				*new_p++ = '\\';
-		}
+	}
 		else
 			*new_p++ = string[i];
 #endif
-	}
+}
 
 	return newb;
 }
@@ -2062,27 +2062,27 @@ static void G_ParseField(const char* key, const char* value, gentity_t* ent)
 		{
 		case F_STRING:
 #endif
-			*(char**)(b + f->ofs) = G_NewString(value);
-				break;
-			case F_VECTOR:
+			* (char**)(b + f->ofs) = G_NewString(value);
+			break;
+		case F_VECTOR:
 #ifdef SP_GAME
-			{
-				vec3_t vec{};
-				const int _iFieldsRead = sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]);
+		{
+			vec3_t vec{};
+			const int _iFieldsRead = sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]);
 
-				if (_iFieldsRead == 1 && f->ofs == FOFS(s.angles))
-				{
-					// Mapper wrote "angles" "90" meaning "angle" (yaw); don't turn it into pitch.
-					vec[YAW] = vec[PITCH];
-					vec[PITCH] = 0.0f;
-				}
-				else if (_iFieldsRead != 3)
-				{
-					assert(_iFieldsRead == 3);
-					gi.Printf(
-						S_COLOR_YELLOW"G_ParseField: VEC3 sscanf() failed to read 3 floats ('angle' key bug?)\n");
-					delayedShutDown = level.time + 100;
-				}
+			if (_iFieldsRead == 1 && f->ofs == FOFS(s.angles))
+			{
+				// Mapper wrote "angles" "90" meaning "angle" (yaw); don't turn it into pitch.
+				vec[YAW] = vec[PITCH];
+				vec[PITCH] = 0.0f;
+			}
+			else if (_iFieldsRead != 3)
+			{
+				assert(_iFieldsRead == 3);
+				gi.Printf(
+					S_COLOR_YELLOW"G_ParseField: VEC3 sscanf() failed to read 3 floats ('angle' key bug?)\n");
+				delayedShutDown = level.time + 100;
+			}
 #else
 			if (sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]) == 3)
 			{
@@ -2093,24 +2093,24 @@ static void G_ParseField(const char* key, const char* value, gentity_t* ent)
 #ifdef SP_GAME
 				break;
 			}
-			case F_VECTOR4:
+		case F_VECTOR4:
+		{
+			vec4_t vec4{};
+			const int _iFieldsRead = sscanf(value, "%f %f %f %f", &vec4[0], &vec4[1], &vec4[2], &vec4[3]);
+			assert(_iFieldsRead == 4);
+			if (_iFieldsRead != 4)
 			{
-				vec4_t vec4{};
-				const int _iFieldsRead = sscanf(value, "%f %f %f %f", &vec4[0], &vec4[1], &vec4[2], &vec4[3]);
-				assert(_iFieldsRead == 4);
-				if (_iFieldsRead != 4)
-				{
-					gi.Printf(S_COLOR_YELLOW"G_ParseField: VEC4 sscanf() failed to read 4 floats\n");
-					delayedShutDown = level.time + 100;
-				}
-				reinterpret_cast<float*>(b + f->ofs)[0] = vec4[0];
-				reinterpret_cast<float*>(b + f->ofs)[1] = vec4[1];
-				reinterpret_cast<float*>(b + f->ofs)[2] = vec4[2];
-				reinterpret_cast<float*>(b + f->ofs)[3] = vec4[3];
-				break;
+				gi.Printf(S_COLOR_YELLOW"G_ParseField: VEC4 sscanf() failed to read 4 floats\n");
+				delayedShutDown = level.time + 100;
 			}
+			reinterpret_cast<float*>(b + f->ofs)[0] = vec4[0];
+			reinterpret_cast<float*>(b + f->ofs)[1] = vec4[1];
+			reinterpret_cast<float*>(b + f->ofs)[2] = vec4[2];
+			reinterpret_cast<float*>(b + f->ofs)[3] = vec4[3];
+			break;
+		}
 #else
-			}
+		}
 			else
 			{
 				trap->Print("G_ParseField: Failed sscanf on F_VECTOR (key/value: %s/%s)\n", key, value);
@@ -2118,67 +2118,67 @@ static void G_ParseField(const char* key, const char* value, gentity_t* ent)
 			}
 			break;
 #endif
-			case F_INT:
+		case F_INT:
 			*(int*)(b + f->ofs) = atoi(value);
-				break;
-			case F_FLOAT:
+			break;
+		case F_FLOAT:
 			*(float*)(b + f->ofs) = atof(value);
-				break;
-			case F_ANGLEHACK:
-				v = atof(value);
+			break;
+		case F_ANGLEHACK:
+			v = atof(value);
 			((float*)(b + f->ofs))[0] = 0;
 			((float*)(b + f->ofs))[1] = v;
 			((float*)(b + f->ofs))[2] = 0;
-				break;
-			case F_PARM1:
-			case F_PARM2:
-			case F_PARM3:
-			case F_PARM4:
-			case F_PARM5:
-			case F_PARM6:
-			case F_PARM7:
-			case F_PARM8:
-			case F_PARM9:
-			case F_PARM10:
-			case F_PARM11:
-			case F_PARM12:
-			case F_PARM13:
-			case F_PARM14:
-			case F_PARM15:
-			case F_PARM16:
-				Q3_SetParm(ent->s.number, f->type - F_PARM1, value);
-				break;
-#ifdef SP_GAME
-			case F_FLAG:
-			{
-				//try to find the proper flag for that key:
-				const int flag = GetIDForString(flagTable, key);
-
-				if (flag > 0)
-				{
-					G_SpawnFlag(key, flag, reinterpret_cast<int*>(b + f->ofs));
-				}
-				else
-				{
-#ifndef FINAL_BUILD
-					gi.Printf(S_COLOR_YELLOW"WARNING: G_ParseField: can't find flag for key %s\n", key);
-#endif
-				}
-			}
 			break;
-			default:
-			case F_IGNORE:
-				break;
+		case F_PARM1:
+		case F_PARM2:
+		case F_PARM3:
+		case F_PARM4:
+		case F_PARM5:
+		case F_PARM6:
+		case F_PARM7:
+		case F_PARM8:
+		case F_PARM9:
+		case F_PARM10:
+		case F_PARM11:
+		case F_PARM12:
+		case F_PARM13:
+		case F_PARM14:
+		case F_PARM15:
+		case F_PARM16:
+			Q3_SetParm(ent->s.number, f->type - F_PARM1, value);
+			break;
+#ifdef SP_GAME
+		case F_FLAG:
+		{
+			//try to find the proper flag for that key:
+			const int flag = GetIDForString(flagTable, key);
+
+			if (flag > 0)
+			{
+				G_SpawnFlag(key, flag, reinterpret_cast<int*>(b + f->ofs));
 			}
-			return;
-		}
-	}
+			else
+			{
 #ifndef FINAL_BUILD
-	//didn't find it?
-	if (key[0] != '_')
-	{
-		gi.Printf(S_COLOR_YELLOW"WARNING: G_ParseField: no such field: %s\n", key);
+				gi.Printf(S_COLOR_YELLOW"WARNING: G_ParseField: can't find flag for key %s\n", key);
+#endif
+			}
+		}
+		break;
+		default:
+		case F_IGNORE:
+			break;
+		}
+		return;
 	}
+			}
+#ifndef FINAL_BUILD
+//didn't find it?
+if (key[0] != '_')
+{
+	gi.Printf(S_COLOR_YELLOW"WARNING: G_ParseField: no such field: %s\n", key);
+}
 #endif
 #else
 		}
@@ -2272,12 +2272,12 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 	{
 #endif
 
-	G_SpawnInt("notsingle", "0", &i);
+		G_SpawnInt("notsingle", "0", &i);
 #ifdef SP_GAME
-	if (i || !SpawnForCurrentDifficultySetting(ent))
-	{
-		G_FreeEntity(ent);
-		return;
+		if (i || !SpawnForCurrentDifficultySetting(ent))
+		{
+			G_FreeEntity(ent);
+			return;
 #else
 		if (i)
 		{
@@ -2296,7 +2296,7 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 			G_FreeEntity(ent);
 			return;
 		}
-	}
+		}
 	// check for "notteam" flag (GT_FFA, GT_DUEL, GT_SINGLE_PLAYER)
 	if (level.gametype >= GT_TEAM)
 	{
@@ -2370,7 +2370,7 @@ void G_SpawnGEntityFromSpawnVars(qboolean inSubBSP)
 			}
 		}
 	}
-}
+	}
 
 #ifdef SP_GAME
 static void G_SpawnSubBSPGEntityFromSpawnVars(vec3_t posOffset, vec3_t angOffset)
@@ -2386,7 +2386,7 @@ static void G_SpawnSubBSPGEntityFromSpawnVars(vec3_t posOffset, vec3_t angOffset
 	}
 #else
 // set an entity field with a value. Old function
-void sje_set_entity_field(gentity_t* ent, const char* key, const char* value)
+void sje_set_entity_field(gentity_t * ent, const char* key, const char* value)
 {
 	if (Q_stricmp(value, "(null)") == 0)
 	{
@@ -2409,7 +2409,7 @@ void sje_set_entity_field(gentity_t* ent, const char* key, const char* value)
 }
 
 // spawns the entity. Old function
-void sje_spawn_entity(gentity_t* ent)
+void sje_spawn_entity(gentity_t * ent)
 {
 	// setting these to 0 so manual entities spawned by this function (used in quests, fo example) are not bugged by the spawnvars used by the last effect spawned through new entity system
 	level.sje_spawn_strings_values_count[ent->s.number] = 0;
@@ -2442,7 +2442,7 @@ void sje_spawn_entity(gentity_t* ent)
 }
 
 // function to set an entity field used by Entity System
-void sje_main_set_entity_field(const gentity_t* ent, const char* key, const char* value)
+void sje_main_set_entity_field(const gentity_t * ent, const char* key, const char* value)
 {
 	int i = 0;
 
@@ -2494,7 +2494,7 @@ void sje_main_set_entity_field(const gentity_t* ent, const char* key, const char
 }
 
 // function to spawn entities used by entity system
-void sje_main_spawn_entity(gentity_t* ent)
+void sje_main_spawn_entity(gentity_t * ent)
 {
 	int i = 0;
 	int j = 0;
@@ -2531,19 +2531,19 @@ void sje_main_spawn_entity(gentity_t* ent)
 	{
 #endif
 
-	G_SpawnInt("notsingle", "0", &i);
+		G_SpawnInt("notsingle", "0", &i);
 #ifdef SP_GAME
-	if (i || !SpawnForCurrentDifficultySetting(ent))
-	{
-		G_FreeEntity(ent);
-		return;
-	}
+		if (i || !SpawnForCurrentDifficultySetting(ent))
+		{
+			G_FreeEntity(ent);
+			return;
+		}
 
-	VectorAdd(ent->s.origin, posOffset, ent->s.origin);
-	VectorAdd(ent->s.angles, angOffset, ent->s.angles);
+		VectorAdd(ent->s.origin, posOffset, ent->s.origin);
+		VectorAdd(ent->s.angles, angOffset, ent->s.angles);
 
-	VectorCopy(ent->s.angles, ent->s.apos.trBase);
-	VectorCopy(ent->s.angles, ent->currentAngles);
+		VectorCopy(ent->s.angles, ent->s.apos.trBase);
+		VectorCopy(ent->s.angles, ent->currentAngles);
 #else
 		if (i)
 		{
@@ -2650,7 +2650,7 @@ char* G_AddSpawnVarToken(const char* string)
 
 	char* dest = level.spawnVarChars + level.numSpawnVarChars;
 #endif
-	memcpy(dest, string, (size_t)(l) + 1);
+	memcpy(dest, string, (size_t)(l)+1);
 
 #ifdef SP_GAME
 	numSpawnVarChars += l + 1;
@@ -2929,7 +2929,7 @@ static const char* defaultStyles[LS_NUM_STYLES][3] =
 		level.spawnVars[level.numSpawnVars][0] = G_AddSpawnVarToken(keyname);
 		level.spawnVars[level.numSpawnVars][1] = G_AddSpawnVarToken(com_token);
 		level.numSpawnVars++;
-	}
+}
 
 	if (inSubBSP)
 	{
@@ -2937,7 +2937,7 @@ static const char* defaultStyles[LS_NUM_STYLES][3] =
 	}
 
 	return qtrue;
-}
+	}
 
 static char* defaultStyles[32][3] =
 {
@@ -3211,7 +3211,7 @@ static void SP_worldspawn(void)
 	gi.SetConfigstring(CS_AMBIENT_SET, s);
 #else
 void* precachedKyle = 0;
-void scriptrunner_run(gentity_t* ent);
+void scriptrunner_run(gentity_t * ent);
 
 /*QUAKED worldspawn (0 0 0) ?
 
@@ -4035,8 +4035,8 @@ void G_SpawnEntitiesFromString(const qboolean inSubBSP)
 			{
 				trap->ICARUS_InitEnt((sharedEntity_t*)script_runner);
 			}
-		}
-	}
+}
+}
 
 	if (!inSubBSP)
 	{

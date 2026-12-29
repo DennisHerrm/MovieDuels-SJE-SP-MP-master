@@ -1020,7 +1020,7 @@ using srfTriangles_t = struct srfTriangles_s {
 	// culling information (FIXME: use this!)
 	vec3_t			bounds[2];
 
-		// triangle definitions
+	// triangle definitions
 	int				numIndexes;
 	int* indexes;
 
@@ -2605,18 +2605,18 @@ public:
 		alternateTex = nullptr;
 		goreChain = nullptr;
 #else
-	void Init()
-	{
-		ident = SF_MDX;
-		boneCache = nullptr;
-		surfaceData = nullptr;
-		alternateTex = nullptr;
-		goreChain = nullptr;
+		void Init()
+		{
+			ident = SF_MDX;
+			boneCache = nullptr;
+			surfaceData = nullptr;
+			alternateTex = nullptr;
+			goreChain = nullptr;
 #ifndef DEDICATED
-		smpXyz = nullptr;
-		smpNormal = nullptr;
+			smpXyz = nullptr;
+			smpNormal = nullptr;
 #endif
-	}
+		}
 #endif
 #endif
 #ifdef SP_GAME

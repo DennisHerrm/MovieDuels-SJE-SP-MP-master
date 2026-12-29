@@ -86,7 +86,10 @@ bool R_DecodePNGThreadSafe(const byte* data, size_t len, byte** pic, int* width,
 // every file is still read through the normal file system, so the image chosen never changes.
 // Off when r_threads is 0. Main thread only.
 void R_ImagePrefetch_Begin(const char* mapName, const char* rendererTag, qboolean loadStart = qfalse);	// RE_RegisterMedia_LevelLoadBegin (qtrue) / RE_LoadWorldMap
+void R_ImagePrefetch_BeginMenu(const char* listName, const char* rendererTag);	// rend2, RE_BeginRegistration: the menu that is loaded next
+void R_ImagePrefetch_EndMenu();											// rend2, RE_EndFrame: the menu is loaded
 void R_ImagePrefetch_End(qboolean saveList);								// RE_EndRegistration (qtrue)
+void R_ImagePrefetch_Kept(const char* name);								// rend2: this image is still in video memory, no need to read it
 void R_ImagePrefetch_RendererShutdown(qboolean levelChange);				// RE_Shutdown: a map load's renderer flush keeps it
 
 // The renderer's job pool (tr_ghoul2.cpp): started with r_threads workers, or nullptr when r_threads

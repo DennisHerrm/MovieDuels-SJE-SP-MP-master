@@ -128,6 +128,10 @@ VBO_t* R_CreateVBO(byte* vertexes, size_t vertexesSize, vboUsage_t usage, const 
 				GL_MAP_PERSISTENT_BIT |
 				GL_MAP_COHERENT_BIT;
 		}
+#ifdef REND2_RENDMD
+		else if (R_AAA_HasRoomLights())
+			creationFlags = GL_MAP_WRITE_BIT;	// rmd_roomLights changes the light of corners
+#endif /* REND2_RENDMD */
 
 		qglBufferStorage(GL_ARRAY_BUFFER, vertexesSize, vertexes, creationFlags);
 	}

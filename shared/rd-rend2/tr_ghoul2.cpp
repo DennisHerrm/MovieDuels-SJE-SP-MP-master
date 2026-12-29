@@ -1539,7 +1539,6 @@ void RemoveBoneCache(CBoneCache* boneCache)
 void RemoveBoneCache(const CBoneCache* boneCache)	// MP: declared const in ghoul2/g2_local.h
 #endif
 {
-
 	delete boneCache;
 }
 
@@ -1861,7 +1860,7 @@ R_AComputeFogNum
 */
 static int R_GComputeFogNum(const trRefEntity_t* ent)
 {
-	int				i = 0, j = 0;
+	int				i = 0;
 	float			frameRadius = 0.0f;
 	fog_t* fog = nullptr;
 	vec3_t			localOrigin;
@@ -1872,23 +1871,8 @@ static int R_GComputeFogNum(const trRefEntity_t* ent)
 
 	VectorCopy(ent->e.origin, localOrigin);
 	frameRadius = ent->e.radius;
-#ifndef REND2_SP
-	for (i = 1; i < tr.world->numfogs; i++) {
-		fog = &tr.world->fogs[i];
-		for (j = 0; j < 3; j++) {
-			if (localOrigin[j] - frameRadius >= fog->bounds[1][j]) {
-				break;
-			}
-			if (localOrigin[j] + frameRadius <= fog->bounds[0][j]) {
-				break;
-			}
-		}
-		if (j == 3) {
-			return i;
-		}
-	}
-	return 0;
-#else
+	// (2026-12-29) MP as SP: the fog it is wholly inside, else the first one it touches. MP took the first one it touched: whoever
+	// stood in water was drawn in the dark fog of the water, black from afar
 	int partialFog = 0;
 	for (i = 1; i < tr.world->numfogs; i++) {
 		fog = &tr.world->fogs[i];
@@ -1914,7 +1898,6 @@ static int R_GComputeFogNum(const trRefEntity_t* ent)
 		}
 	}
 	return partialFog;
-#endif
 }
 
 // SJE: ProjectRadius as the scene's camera sees it (tr.refdef), whatever view is being built
@@ -2538,7 +2521,6 @@ void G2_RagGetAnimMatrix(CGhoul2Info& ghoul2, const int boneNum, mdxaBone_t& mat
 		assert(pbone.hasAnimFrameMatrix == frame);
 
 		Mat3x4_Multiply(&bone.animFrameMatrix, &pbone.animFrameMatrix, &animMatrix);
-
 	}
 	else
 	{
@@ -3145,7 +3127,6 @@ static void G2_TransformGhoulBones(boneInfo_v& rootBoneList, const mdxaBone_t& r
 	if (!ghoul2.mBoneCache)
 	{
 		ghoul2.mBoneCache = new CBoneCache(currentModel, aHeader);
-
 	}
 	ghoul2.mBoneCache->mod = currentModel;
 	ghoul2.mBoneCache->header = aHeader;
@@ -4105,7 +4086,7 @@ R_AddGHOULSurfaces
 // RendMD9: where a character's head, trunk, knees and feet are, for its soft shadow (tr_aaa.cpp)
 static void AAA_AddBody(CGhoul2Info& g2, const trRefEntity_t* ent)
 {
-	static const struct { const char* name; float r; } part[8] = { { "cranium", 6.0f }, { "thoracic", 10.0f }, { "pelvis", 9.5f }, { "ltibia", 5.5f }, { "rtibia", 5.5f }, { "ltalus", 5.0f }, { "rtalus", 5.0f }, { "lower_lumbar", 9.5f } };
+	static const struct { const char* name; float r; } part[8] = { { "cranium", 6.0f },{ "thoracic", 10.0f },{ "pelvis", 9.5f },{ "ltibia", 5.5f },{ "rtibia", 5.5f },{ "ltalus", 5.0f },{ "rtalus", 5.0f },{ "lower_lumbar", 9.5f } };
 	static const mdxaHeader_t* known = nullptr;
 	static int bone[8];
 	const mdxaHeader_t* h = g2.aHeader;
@@ -4398,14 +4379,14 @@ void G2_ConstructGhoulSkeleton(CGhoul2Info_v& ghoul2, const int frameNum, const 
 				checkForNewOrigin);
 		}
 		else
-			{
-				G2_TransformGhoulBones(
-					g2Info.mBlist,
-					rootMatrix,
-					g2Info,
-					frameNum,
-					checkForNewOrigin);
-			}
+		{
+			G2_TransformGhoulBones(
+				g2Info.mBlist,
+				rootMatrix,
+				g2Info,
+				frameNum,
+				checkForNewOrigin);
+		}
 	}
 
 #ifdef G2_PERFORMANCE_ANALYSIS
@@ -4687,7 +4668,7 @@ void R_MeshClothLoadConfig()
 			text += "\n";
 			ri.FS_FreeFile(buf);
 		}
-	};
+		};
 	add("ext_data/meshcloth.dat");
 	int numFiles = 0;
 	char** files = ri.FS_ListFiles("ext_data/meshcloth", ".dat", &numFiles);

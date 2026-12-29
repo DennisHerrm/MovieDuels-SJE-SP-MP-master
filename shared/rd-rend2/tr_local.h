@@ -459,6 +459,9 @@ typedef struct image_s {
 	imgType_t   type;
 	int			flags;
 
+	qboolean	fromFile;			// made from a file and nothing else: kept over a map load (R_DeleteTextures)
+	int			askedFlags;			// the flags it was asked for with (flags can differ: HDR, packed materials)
+
 	struct image_s* next;
 	struct image_s* poolNext;
 } image_t;
@@ -796,7 +799,7 @@ struct aaaConst_t	// appended to the Camera uniform block
 	vec4_t params2;					// x linear z scale, y z bias, z history mips, w reflection strength
 	vec4_t params3;					// x film lighting of the rooms, y seconds, z bodies, w strength of their shadows
 	vec4_t params4;					// x zones, y columns, z light strips above this y, w baked light
-	vec4_t zoneMin[4], zoneMax[4], zoneLamp[4];
+	vec4_t zoneMin[12], zoneMax[12], zoneLamp[12];
 	vec4_t columns[16];				// x y, glass radius, core radius
 	vec4_t bodies[6];				// characters: bounding sphere
 	vec4_t spheres[48];				// 8 for each: position, radius
@@ -2002,7 +2005,6 @@ typedef struct
 	vec4_t          tangent;
 	vec3_t          lightdir;
 	vec4_t			vertexColors[MAXLIGHTMAPS];
-
 } srfVert_t;
 
 #ifdef _G2_GORE
@@ -2068,6 +2070,7 @@ typedef struct srfBspSurface_s
 	srfVert_t* verts;				// NULL in open worlds, which keep only this:
 	struct srfThin_t* thin;
 	const drawVert_t* raw;	// the file, while it loads
+	int rawFirst, rawPage;	// which corner of the file, which light page
 #endif /* REND2_RENDMD */
 
 	// BSP VBO offsets
@@ -3337,7 +3340,9 @@ float	R_FogFactor(float s, float t);
 void	R_InitImagesPool();
 void	R_InitImages(void);
 void	R_LoadHDRImage(const char* filename, byte** data, int* width, int* height);
-void	R_DeleteTextures(void);
+void	R_DeleteTextures(qboolean keepFileImages);
+void	R_DropKeptImages(void);
+void	R_KeptImagesFrame(void);
 int		R_SumOfUsedImages(void);
 void	R_InitSkins(void);
 skin_t* R_GetSkinByHandle(const qhandle_t hSkin);
@@ -3635,6 +3640,7 @@ GLSL
 
 void GLSL_InitSplashScreenShader();
 void GLSL_LoadGPUShaders();
+void GLSL_FinishLoading();
 void GLSL_ShutdownGPUShaders(void);
 void GLSL_VertexAttribsState(uint32_t stateBits, VertexArraysProperties* vertexArrays);
 void GLSL_VertexAttribPointers(const VertexArraysProperties* vertexArrays);

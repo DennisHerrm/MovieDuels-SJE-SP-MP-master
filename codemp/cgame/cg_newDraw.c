@@ -264,7 +264,6 @@ void CG_OwnerDraw(float x, float y, float w, float h, float text_x, float text_y
 }
 
 void CG_MouseEvent(int x, int y) {
-
 	cgs.cursorX += x;
 	if (cgs.cursorX < 0)
 		cgs.cursorX = 0;
@@ -898,10 +897,10 @@ static void CG_DatapadObjectives(void)
 		dpCode_t code;
 	} code_objectives[] =
 	{
-		{ "DOOM_COMM_OBJ4", { "textures/system/securitycode", 128 } },
-		{ "KEJIM_POST_OBJ3", { "textures/system/securitycode_red", 32 } },
-		{ "KEJIM_POST_OBJ4", { "textures/system/securitycode_green", 32 } },
-		{ "KEJIM_POST_OBJ5", { "textures/system/securitycode_blue", 32 } },
+		{ "DOOM_COMM_OBJ4",{ "textures/system/securitycode", 128 } },
+		{ "KEJIM_POST_OBJ3",{ "textures/system/securitycode_red", 32 } },
+		{ "KEJIM_POST_OBJ4",{ "textures/system/securitycode_green", 32 } },
+		{ "KEJIM_POST_OBJ5",{ "textures/system/securitycode_blue", 32 } },
 	};
 	dpCode_t codes[ARRAY_LEN(code_objectives)] = { { NULL, 0 } };
 	int num_codes = 0;

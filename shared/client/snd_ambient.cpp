@@ -517,7 +517,7 @@ static void AS_GetSubWaves(ambientSet_t& set)
 	}
 
 	AS_SkipLine();
-}
+	}
 
 /*
 -------------------------
@@ -528,7 +528,7 @@ loopedWave <name>
 Parses a single looped ambient sound and registers it.
 -------------------------
 */
-static void AS_GetLoopedWave(ambientSet_t& set)
+static void AS_GetLoopedWave(ambientSet_t & set)
 {
 #ifdef SP_GAME
 	char waveBuffer[256];
@@ -565,7 +565,7 @@ static void AS_GetLoopedWave(ambientSet_t& set)
 #endif
 		AS_SkipLine();
 		return;
-	}
+}
 
 	// Safety: ensure null‑termination
 	waveBuffer[sizeof(waveBuffer) - 1] = '\0';
@@ -971,7 +971,7 @@ static qboolean AS_ParseSet(const int setID, CSetGroup* sg)
 #endif
 				AS_SkipLine();
 				continue;
-			}
+		}
 
 			// Ensure null termination
 			tempBuffer[sizeof(tempBuffer) - 1] = '\0';
@@ -1003,22 +1003,22 @@ static qboolean AS_ParseSet(const int setID, CSetGroup* sg)
 			// --------------------------------------------------------
 			parseFuncs[setID](*set);
 			continue;
-		}
+	}
 
 		// Not found on this line — skip to next
 		AS_SkipLine();
-	}
+		}
 
 	return qtrue;
-}/*
--------------------------
-AS_ParseHeader
+	}/*
+	-------------------------
+	AS_ParseHeader
 
-Parses the directory/type information at the beginning of the file.
-Stops when it finds:
-	type ambientSet
--------------------------
-*/
+	Parses the directory/type information at the beginning of the file.
+	Stops when it finds:
+		type ambientSet
+	-------------------------
+	*/
 #ifdef SP_GAME
 static void AS_ParseHeader()
 {
@@ -1026,14 +1026,14 @@ static void AS_ParseHeader()
 	{
 		char typeBuffer[128];
 #else
-/*
--------------------------
-AS_ParseHeader
+	/*
+	-------------------------
+	AS_ParseHeader
 
-Parses the directory information out of the beginning of the file.
-Fixes C6031 by validating sscanf return values.
--------------------------
-*/
+	Parses the directory information out of the beginning of the file.
+	Fixes C6031 by validating sscanf return values.
+	-------------------------
+	*/
 static void AS_ParseHeader(void)
 {
 	while (parsePos <= parseSize)
@@ -1065,7 +1065,7 @@ static void AS_ParseHeader(void)
 #endif
 			AS_SkipLine();
 			continue;
-		}
+	}
 
 		// Ensure null termination
 		tempBuffer[sizeof(tempBuffer) - 1] = '\0';
@@ -1100,7 +1100,7 @@ static void AS_ParseHeader(void)
 #endif
 				AS_SkipLine();
 				continue;
-			}
+		}
 
 			// Safety
 			typeBuffer[sizeof(typeBuffer) - 1] = '\0';
@@ -1138,7 +1138,7 @@ static void AS_ParseHeader(void)
 		default:
 			// Unknown keyword — skip line
 			break;
-		}
+}
 
 		// Move to next line
 		AS_SkipLine();
@@ -1153,7 +1153,7 @@ Opens and parses a sound set file
 -------------------------
 */
 
-static qboolean AS_ParseFile(const char* filename, CSetGroup* sg)
+static qboolean AS_ParseFile(const char* filename, CSetGroup * sg)
 {
 	//Open the file and read the information from it
 	parseSize = FS_ReadFile(filename, reinterpret_cast<void**>(&parseBuffer));
@@ -1473,7 +1473,7 @@ Alters lastTime to reflect the time updates.
 -------------------------
 */
 
-static void AS_PlayLocalSet(vec3_t listener_origin, vec3_t origin, const ambientSet_t* set, const int entID, int* lastTime)
+static void AS_PlayLocalSet(vec3_t listener_origin, vec3_t origin, const ambientSet_t * set, const int entID, int* lastTime)
 {
 	vec3_t dir;
 	const int time = cl.serverTime;
@@ -1521,7 +1521,7 @@ Alters lastTime to reflect the time updates.
 -------------------------
 */
 
-static void AS_PlayAmbientSet(vec3_t origin, const ambientSet_t* set, int* lastTime)
+static void AS_PlayAmbientSet(vec3_t origin, const ambientSet_t * set, int* lastTime)
 {
 	const int time = cls.realtime;
 

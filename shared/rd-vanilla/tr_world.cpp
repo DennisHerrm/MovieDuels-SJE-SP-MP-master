@@ -142,14 +142,14 @@ static qboolean	R_CullGrid(const srfGridMesh_t* cv) {
 		{
 			tr.pc.c_box_cull_patch_clip++;
 		}
-	}
+		}
 	else
 	{
 		tr.pc.c_sphere_cull_patch_in++;
 	}
 
 	return qfalse;
-}
+	}
 
 /*
 ================
@@ -161,7 +161,7 @@ added to the sorting list.
 This will also allow mirrors on both sides of a model without recursion.
 ================
 */
-static qboolean	R_CullSurface(surfaceType_t* surface, const shader_t* shader) {
+static qboolean	R_CullSurface(surfaceType_t * surface, const shader_t * shader) {
 #ifdef SP_GAME
 	if (r_nocull->integer == 1) {
 #else
@@ -302,9 +302,9 @@ static qboolean	R_CullSurface(surfaceType_t* surface, const shader_t* shader) {
 	}
 
 	return qfalse;
-}
+	}
 
-static int R_DlightFace(srfSurfaceFace_t* face, int dlightBits) {
+static int R_DlightFace(srfSurfaceFace_t * face, int dlightBits) {
 	for (int i = 0; i < tr.refdef.num_dlights; i++) {
 		if (!(dlightBits & 1 << i)) {
 			continue;
@@ -325,7 +325,7 @@ static int R_DlightFace(srfSurfaceFace_t* face, int dlightBits) {
 	return dlightBits;
 }
 
-static int R_DlightGrid(srfGridMesh_t* grid, int dlightBits) {
+static int R_DlightGrid(srfGridMesh_t * grid, int dlightBits) {
 	for (int i = 0; i < tr.refdef.num_dlights; i++) {
 		if (!(dlightBits & 1 << i)) {
 			continue;
@@ -350,7 +350,7 @@ static int R_DlightGrid(srfGridMesh_t* grid, int dlightBits) {
 	return dlightBits;
 }
 
-static int R_DlightTrisurf(srfTriangles_t* surf, int dlightBits) {
+static int R_DlightTrisurf(srfTriangles_t * surf, int dlightBits) {
 	// FIXME: more dlight culling to trisurfs...
 	surf->dlightBits = dlightBits;
 	return dlightBits;
@@ -366,9 +366,9 @@ more dlights if possible.
 ====================
 */
 #ifdef SP_GAME
-static int R_DlightSurface(const msurface_t* surf, int dlightBits) {
+static int R_DlightSurface(const msurface_t * surf, int dlightBits) {
 #else
-static int R_DlightSurface(msurface_t* surf, int dlightBits)
+static int R_DlightSurface(msurface_t * surf, int dlightBits)
 {
 #endif
 	if (*surf->data == SF_FACE) {
@@ -400,7 +400,7 @@ static float g_playerHeight = 0.0f;
 R_AddWorldSurface
 ======================
 */
-static void R_AddWorldSurface(msurface_t* surf, int dlightBits, const qboolean noViewCount = qfalse) {
+static void R_AddWorldSurface(msurface_t * surf, int dlightBits, const qboolean noViewCount = qfalse) {
 	/*
 	if ( surf->viewCount == tr.viewCount ) {
 		return;		// already in this view
@@ -515,7 +515,7 @@ void RE_HideWorldSurface(const int surface, const qboolean hide)
 R_AddBrushModelSurfaces
 =================
 */
-void R_AddBrushModelSurfaces(trRefEntity_t* ent) {
+void R_AddBrushModelSurfaces(trRefEntity_t * ent) {
 #ifdef SP_GAME
 	const model_t* pModel = R_GetModelByHandle(ent->e.hModel);
 
@@ -554,7 +554,7 @@ void R_AddBrushModelSurfaces(trRefEntity_t* ent) {
 #endif
 		R_AddWorldSurface(bmodel->firstSurface + i, tr.currentEntity->dlightBits, qtrue);
 	}
-}
+	}
 
 static float GetQuadArea(vec3_t v1, vec3_t v2, vec3_t v3, vec3_t v4)
 {
@@ -577,7 +577,7 @@ static float GetQuadArea(vec3_t v1, vec3_t v2, vec3_t v3, vec3_t v4)
 		dis2[0] * dis2[0] + dis2[1] * dis2[1] + dis2[2] * dis2[2];
 }
 
-void RE_GetBModelVerts(const int bmodelIndex, vec3_t* verts, vec3_t normal)
+void RE_GetBModelVerts(const int bmodelIndex, vec3_t * verts, vec3_t normal)
 {
 	msurface_t* surfs = nullptr;
 	srfSurfaceFace_t* face = nullptr;
@@ -694,7 +694,7 @@ R_RecursiveWorldNode
 // faces alone. Not on maps with a global fog: those clear to their fog colour, and their look stays as it was.
 static bool s_voidSky = false;
 
-static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits, bool farOnly = false) {
+static void R_RecursiveWorldNode(mnode_t * node, int planeBits, int dlightBits, bool farOnly = false) {
 	do {
 		int			newDlights[2]{};
 #else
@@ -760,7 +760,7 @@ static inline wireframeMapSurf_t* R_GetNewWireframeMapSurf(void)
 
 //evaluate a surface, see if it is valid for being part of the
 //wireframe map render. -rww
-static inline void R_EvaluateWireframeSurf(msurface_t* surf)
+static inline void R_EvaluateWireframeSurf(msurface_t * surf)
 {
 	if (*surf->data == SF_FACE)
 	{
@@ -802,7 +802,7 @@ static inline void R_EvaluateWireframeSurf(msurface_t* surf)
 
 //recursively called for each node to go through the surfaces on that
 //node and generate the wireframe map. -rww
-static inline void R_RecursiveWireframeSurf(mnode_t* node)
+static inline void R_RecursiveWireframeSurf(mnode_t * node)
 {
 	int c = 0;
 	msurface_t* surf = nullptr, ** mark = nullptr;
@@ -844,7 +844,7 @@ static inline void R_RecursiveWireframeSurf(mnode_t* node)
 }
 
 //generates a wireframe model of the map for the automap view -rww
-static void R_GenerateWireframeMap(mnode_t* baseNode)
+static void R_GenerateWireframeMap(mnode_t * baseNode)
 {
 	int i = 0;
 
@@ -932,7 +932,7 @@ void R_AutomapElevationAdjustment(float newHeight)
 #define QUADINFINITY			16777216
 static float g_lastHeight = 0.0f;
 static bool g_lastHeightValid = false;
-static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits);
+static void R_RecursiveWorldNode(mnode_t * node, int planeBits, int dlightBits);
 const void* R_DrawWireframeAutomap(const void* data)
 {
 	const drawBufferCommand_t* cmd = (const drawBufferCommand_t*)data;
@@ -1116,7 +1116,7 @@ const void* R_DrawWireframeAutomap(const void* data)
 R_RecursiveWorldNode
 ================
 */
-static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits)
+static void R_RecursiveWorldNode(mnode_t * node, int planeBits, int dlightBits)
 {
 	do
 	{
@@ -1228,8 +1228,8 @@ static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits)
 						}
 					}
 				}
-			}
-		}
+					}
+				}
 		else
 		{
 			newDlights[0] = dlightBits;
@@ -1245,7 +1245,7 @@ static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits)
 		// tail recurse
 		node = node->children[1];
 		dlightBits = newDlights[1];
-	} while (true);
+			} while (true);
 
 #ifdef SP_GAME
 	if (farOnly)
@@ -1266,55 +1266,55 @@ static void R_RecursiveWorldNode(mnode_t* node, int planeBits, int dlightBits)
 
 	{
 #else
-	{
-		// leaf node, so add mark surfaces
-		int			c = 0;
-		msurface_t* surf = nullptr, ** mark = nullptr;
+		{
+			// leaf node, so add mark surfaces
+			int			c = 0;
+			msurface_t* surf = nullptr, ** mark = nullptr;
 #endif
-		tr.pc.c_leafs++;
+			tr.pc.c_leafs++;
 
-		// add to z buffer bounds
-		if (node->mins[0] < tr.viewParms.visBounds[0][0]) {
-			tr.viewParms.visBounds[0][0] = node->mins[0];
-		}
-		if (node->mins[1] < tr.viewParms.visBounds[0][1]) {
-			tr.viewParms.visBounds[0][1] = node->mins[1];
-		}
-		if (node->mins[2] < tr.viewParms.visBounds[0][2]) {
-			tr.viewParms.visBounds[0][2] = node->mins[2];
-		}
+			// add to z buffer bounds
+			if (node->mins[0] < tr.viewParms.visBounds[0][0]) {
+				tr.viewParms.visBounds[0][0] = node->mins[0];
+			}
+			if (node->mins[1] < tr.viewParms.visBounds[0][1]) {
+				tr.viewParms.visBounds[0][1] = node->mins[1];
+			}
+			if (node->mins[2] < tr.viewParms.visBounds[0][2]) {
+				tr.viewParms.visBounds[0][2] = node->mins[2];
+			}
 
-		if (node->maxs[0] > tr.viewParms.visBounds[1][0]) {
-			tr.viewParms.visBounds[1][0] = node->maxs[0];
-		}
-		if (node->maxs[1] > tr.viewParms.visBounds[1][1]) {
-			tr.viewParms.visBounds[1][1] = node->maxs[1];
-		}
-		if (node->maxs[2] > tr.viewParms.visBounds[1][2]) {
-			tr.viewParms.visBounds[1][2] = node->maxs[2];
-		}
+			if (node->maxs[0] > tr.viewParms.visBounds[1][0]) {
+				tr.viewParms.visBounds[1][0] = node->maxs[0];
+			}
+			if (node->maxs[1] > tr.viewParms.visBounds[1][1]) {
+				tr.viewParms.visBounds[1][1] = node->maxs[1];
+			}
+			if (node->maxs[2] > tr.viewParms.visBounds[1][2]) {
+				tr.viewParms.visBounds[1][2] = node->maxs[2];
+			}
 
-		// add the individual surfaces
+			// add the individual surfaces
 #ifdef SP_GAME
-		msurface_t** mark = node->firstmarksurface;
-		int c = node->nummarksurfaces;
-		while (c--) {
-			// the surface may have already been added if it
-			// spans multiple leafs
-			msurface_t* surf = *mark;
+			msurface_t** mark = node->firstmarksurface;
+			int c = node->nummarksurfaces;
+			while (c--) {
+				// the surface may have already been added if it
+				// spans multiple leafs
+				msurface_t* surf = *mark;
 #else
-		mark = node->firstmarksurface;
-		c = node->nummarksurfaces;
-		while (c--) {
-			// the surface may have already been added if it
-			// spans multiple leafs
-			surf = *mark;
+			mark = node->firstmarksurface;
+			c = node->nummarksurfaces;
+			while (c--) {
+				// the surface may have already been added if it
+				// spans multiple leafs
+				surf = *mark;
 #endif
-			R_AddWorldSurface(surf, dlightBits);
-			mark++;
+				R_AddWorldSurface(surf, dlightBits);
+				mark++;
+			}
+			}
 		}
-	}
-}
 
 /*
 ===============
@@ -1358,7 +1358,7 @@ static mnode_t* R_PointInLeaf(const vec3_t p) {
 	}
 
 	return node;
-}
+	}
 
 /*
 ==============
@@ -1383,7 +1383,7 @@ R_inPVS
 */
 
 #ifdef SP_GAME
-qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte* mask) {
+qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte * mask) {
 	mnode_t* leaf = nullptr;
 
 	leaf = R_PointInLeaf(p1);
@@ -1396,7 +1396,7 @@ qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte* mask) {
 	return qtrue;
 }
 #else
-qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte* mask)
+qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte * mask)
 {
 	int		leaf = 0;
 	int		cluster = 0;
@@ -1450,6 +1450,8 @@ static void R_MarkLeaves(void) {
 	cluster = leaf->cluster;
 #endif
 
+	const int viewArea = leaf->area;
+
 	// if the cluster is the same and the area visibility matrix
 	// hasn't changed, we don't need to mark everything again
 
@@ -1484,6 +1486,10 @@ static void R_MarkLeaves(void) {
 	vis = R_ClusterPVS(tr.viewCluster);
 #endif
 
+	// (2026-12-29) the mask comes from the server, for the player's eyes. Where the camera is in another area (yavin_swamp: under
+	// the water while the eyes are above it) it hid all the camera sees, and only the colour of the fog was left
+	const bool useAreamask = viewArea >= 0 && !(tr.refdef.areamask[viewArea >> 3] & 1 << (viewArea & 7));
+
 	for (i = 0, leaf = tr.world->nodes; i < tr.world->numnodes; i++, leaf++)
 	{
 		cluster = leaf->cluster;
@@ -1497,7 +1503,7 @@ static void R_MarkLeaves(void) {
 		}
 
 		// check for door connection
-		if (tr.refdef.areamask[leaf->area >> 3] & 1 << (leaf->area & 7)) {
+		if (useAreamask && tr.refdef.areamask[leaf->area >> 3] & 1 << (leaf->area & 7)) {
 			continue;		// not visible
 		}
 #ifdef SP_GAME

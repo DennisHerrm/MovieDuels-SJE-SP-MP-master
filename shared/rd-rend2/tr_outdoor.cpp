@@ -117,7 +117,7 @@ float R_OUT_Exposure() { return R_OUT() ? Now().exposure * (1.0f - Com_Clamp(0.0
 // ---------------------------------------------------------------- surfaces
 void R_OUT_Surface(const int index, const int count, const float* lodbounds)
 {	// lodbounds: range, class, mark, then the two boxes of the levels of detail
-	if (!s_o.on) return;
+	if (!s_o.on && (lodbounds[2] != 52301.0f || !R_AAA_Own())) return;	// other maps made for this look may have ranges and levels of detail as well
 	if (s_range.size() != static_cast<size_t>(count)) { s_range.assign(count, 0.0f); s_lod.assign(count, lod_t{}); }
 	if (lodbounds[2] != 52301.0f) return;
 	s_range[index] = lodbounds[0]; s_lod[index].cls = lodbounds[1];
@@ -127,7 +127,7 @@ void R_OUT_Surface(const int index, const int count, const float* lodbounds)
 // the eye gets used to a dim room more than the camera does
 static float DimRoom(const float* c) { return 1.0f + 1.6f * expf(-(c[0] + c[1] + c[2]) * 4.0f); }
 
-bool R_OUT_Vertex(const byte (*color)[4], float* out, uint32_t* night)
+bool R_OUT_Vertex(const byte(*color)[4], float* out, uint32_t* night)
 {
 	if (!R_OUT()) return false;	// plain rend2: the finished colour in slot 0
 	uint32_t v; memcpy(&v, color[1], 4);
@@ -170,9 +170,11 @@ static int HouseOf(const vec3_t p)
 	return 0;
 }
 
+bool R_OUT_Ranges() { return !s_range.empty(); }
+
 bool R_OUT_Far(const int index, const vec3_t bounds[2])
 {
-	if (!s_o.on || index >= static_cast<int>(s_range.size())) return false;
+	if (index >= static_cast<int>(s_range.size())) return false;
 	const float k = Com_Clamp(0.25f, 4.0f, rmd_lod->value);
 	const lod_t& l = s_lod[index];
 	const bool shadow = (tr.viewParms.flags & VPF_DEPTHSHADOW) != 0;
@@ -356,9 +358,9 @@ static void LoadRooms(const char* map)
 
 void R_OUT_LoadWorld(const char* map)
 {
+	LoadActors(map); LoadRides(map);	// people and ships live on any map that has the files, not only in open worlds
 	if (!s_o.on) return;
 	R_OUT_LoadPlaces(map);
-	LoadActors(map); LoadRides(map);
 	if (!R_AAA()) { LoadRooms(map); return; }	// plain rend2: no pictures of the ground, the map's own textures and colours
 	auto pic = [&](const char* name, int& w, int& h) { byte* p = nullptr; R_LoadImage(va("rendmd/%s/%s", map, name), &p, &w, &h); if (!p) ri.Printf(PRINT_WARNING, REND_LOOK_NAME ": rendmd/%s/%s is missing\n", map, name); return p; };
 	if (s_tex[0]) { qglDeleteTextures(6, s_tex); memset(s_tex, 0, sizeof(s_tex)); }
@@ -587,10 +589,12 @@ void R_OUT_LoadPlaces(const char* map)
   walk  <name> start n  x y z  x y z ...                   goes round and round over n points
   speed <name> <units a second>                            of the walk
   glm   <name> <model.glm> <skin> <legs animation> <body animation or -> <weapon.glm or -> <size> <seen from> [stand-in <name>]
-        a character of the game itself (its own skeleton and animations); the stand-in is used when the game has no such model
+		a character of the game itself (its own skeleton and animations); the stand-in is used when the game has no such model
 They are pictures only: nothing for the game to think about, so there can be many */
-struct cast_t { char name[32]; char md3[MAX_QPATH]; qhandle_t h; float fps, size, far_, speed; int frames;
-	bool glm; char weapon[MAX_QPATH]; qhandle_t skin; struct { int first, count, fps; } legs, body; };
+struct cast_t {
+	char name[32]; char md3[MAX_QPATH]; qhandle_t h; float fps, size, far_, speed; int frames;
+	bool glm; char weapon[MAX_QPATH]; qhandle_t skin; struct { int first, count, fps; } legs, body;
+};
 struct actor_t { int cast; vec3_t at; float yaw, start, size; std::vector<float> way; float len; CGhoul2Info_v* g2; };
 static std::vector<cast_t> s_cast; static std::vector<actor_t> s_actors;
 static cvar_t* rmd_actors;
@@ -772,7 +776,7 @@ static void OnWay(const actor_t& a, float s, vec3_t o)
 
 void R_OUT_Actors(const refdef_t* fd)
 {
-	if (!R_OUT_Map() || (s_actors.empty() && s_rides.empty()) || (fd->rdflags & (RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL)) || rmd_actors->value <= 0.0f) return;
+	if ((!R_AAA() && !R_OUT_Map()) || (s_actors.empty() && s_rides.empty()) || (fd->rdflags & (RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL)) || rmd_actors->value <= 0.0f) return;
 	const float see = Com_Clamp(0.1f, 4.0f, rmd_actors->value), t = fd->time * 0.001f;
 	AddRides(fd, see);
 	for (actor_t& a : s_actors)

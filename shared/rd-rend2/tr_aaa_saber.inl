@@ -42,6 +42,7 @@ struct blade_t
 {
 	vec3_t base, dir; float len;
 	vec3_t wasBase, wasDir; bool swept;	// where it was when the shutter opened
+	int stroke;				// one of Zinney's strokes behind it (1 lord 2 tcw 3 rough), 0 = none
 	vec3_t color; bool dark, nearHack;
 	vec3_t edge;			// the way a flat blade's edge points
 	const bladeStyle_t* st; float radius, glow, power;
@@ -71,8 +72,8 @@ extern int			r_numpolys;
 static int SjeStyle(const char* n)
 {
 	static const struct { const char* path; int style; } names[] = {
-		{ "effects/Ep1Sabers/", 1 }, { "effects/Ep2Sabers/", 2 }, { "effects/Ep3Sabers/", 3 }, { "effects/sabers/saber_blade", 4 },
-		{ "effects/sabers/saber_end", 4 }, { "effects/OTsabers/", 5 }, { "effects/TFASabers/", 7 } };
+		{ "effects/Ep1Sabers/", 1 },{ "effects/Ep2Sabers/", 2 },{ "effects/Ep3Sabers/", 3 },{ "effects/sabers/saber_blade", 4 },
+		{ "effects/sabers/saber_end", 4 },{ "effects/OTsabers/", 5 },{ "effects/TFASabers/", 7 } };
 	for (const auto& k : names) if (Q_stristr(n, k.path)) return k.style;
 	return 0;
 }
@@ -102,8 +103,8 @@ bool R_AAA_HidePoly(const srfPoly_t* poly, const shader_t* sh)
 static void Hue(const char* name, const byte* rgba, vec3_t out, bool* dark)
 {
 	static const struct { const char* key; vec3_t c; } hue[] = {
-		{ "red", { 1.0f, 0.012f, 0.010f } }, { "orange", { 1.0f, 0.20f, 0.010f } }, { "yellow", { 1.0f, 0.60f, 0.04f } }, { "green", { 0.030f, 1.0f, 0.045f } },
-		{ "blue", { 0.020f, 0.22f, 1.0f } }, { "purple", { 0.42f, 0.030f, 1.0f } } };
+		{ "red",{ 1.0f, 0.012f, 0.010f } },{ "orange",{ 1.0f, 0.20f, 0.010f } },{ "yellow",{ 1.0f, 0.60f, 0.04f } },{ "green",{ 0.030f, 1.0f, 0.045f } },
+		{ "blue",{ 0.020f, 0.22f, 1.0f } },{ "purple",{ 0.42f, 0.030f, 1.0f } } };
 	*dark = false;
 	const char* file = COM_SkipPath(const_cast<char*>(name));
 	if (Q_stristr(file, "black")) { *dark = true; VectorSet(out, 0.75f, 0.85f, 1.0f); return; }
@@ -194,12 +195,12 @@ static void PaintTrail(const blade_t& b, const bladeTrack_t& k, const int now, c
 
 	static const float at[4] = { 0.0f, 0.12f, 0.88f, 1.0f }, full[4] = { 0.0f, 0.75f, 1.0f, 0.0f };	// soft at the hilt and the tip
 	const auto corner = [&](const int i, const int r, polyVert_t* v)
-	{
-		VectorMA(line[i].base, line[i].len * at[r], line[i].dir, v->xyz);
-		const float power = 0.55f * powf(Com_Clamp(0.0f, 1.0f, line[i].keep * full[r]), 1.2f);	// brighter than this it turns white next to the blade
-		for (int a = 0; a < 3; a++) v->modulate[a] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, col[a] * power * 255.0f + 0.5f));
-		v->modulate[3] = 255;
-	};
+		{
+			VectorMA(line[i].base, line[i].len * at[r], line[i].dir, v->xyz);
+			const float power = 0.55f * powf(Com_Clamp(0.0f, 1.0f, line[i].keep * full[r]), 1.2f);	// brighter than this it turns white next to the blade
+			for (int a = 0; a < 3; a++) v->modulate[a] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, col[a] * power * 255.0f + 0.5f));
+			v->modulate[3] = 255;
+		};
 	for (int i = 0; i + 1 < lines; i++)
 	{
 		if (line[i].keep < 0.02f && line[i + 1].keep < 0.02f) continue;
@@ -400,7 +401,9 @@ void R_AAA_Sabers(trRefdef_t* rd)
 		b.track = best;
 
 		// where it was when the shutter opened (film: 1/48 s)
-		const float shutter = (b.st->zinney ? 62.0f : 20.8f) * Com_Clamp(0.0f, 4.0f, V(V_SABERBLUR)), when = now - shutter;
+		const int pick = static_cast<int>(V(V_SABERSTROKE));	// rmd_saberStroke (2026-12-29, RendMD): his strokes behind any blade
+		b.stroke = !s_zinney[0] || b.dark ? 0 : pick == 1 ? 2 : pick == 2 ? 1 : b.st->zinney == 3 ? 1 : b.st->zinney == 1 ? 2 : b.st->zinney ? 3 : 0;
+		const float shutter = (b.stroke ? 62.0f : 20.8f) * Com_Clamp(0.0f, 4.0f, V(V_SABERBLUR)), when = now - shutter;
 		b.swept = false;
 		VectorCopy(b.base, b.wasBase); VectorCopy(b.dir, b.wasDir);
 		for (int j = 1; j < k.n && shutter > 0.0f; j++)
@@ -416,7 +419,7 @@ void R_AAA_Sabers(trRefdef_t* rd)
 			b.swept = true;
 			if (k.h[j].time <= when) break;
 		}
-		if (Distance(b.wasBase, b.base) + b.len * Distance(b.wasDir, b.dir) < 0.15f || DotProduct(b.wasDir, b.dir) < (b.st->zinney ? -0.8f : -0.2f))
+		if (Distance(b.wasBase, b.base) + b.len * Distance(b.wasDir, b.dir) < 0.15f || DotProduct(b.wasDir, b.dir) < (b.stroke ? -0.8f : -0.2f))
 			b.swept = false;
 
 		{	// the game does not say how a blade is turned: its edge leads the swing, and stays that way when it rests
@@ -641,7 +644,7 @@ void main()
 		bu = mix(p3.xyz, b, u); du = normalize(mix(p4.xyz, d, u));
 	}
 	// a drawn style keeps its blade sharp and paints a stroke behind it
-	float stroke = 0.0, strokeGlow = 0.0; bool drawn = p10.y > 0.5;
+	float stroke = 0.0, strokeGlow = 0.0; bool drawn = p10.y > 0.5, inked = p10.x > 0.5;
 	if (drawn)
 	{
 		if (p3.w > 0.5)
@@ -680,7 +683,7 @@ void main()
 		if (e < px * 0.5) cov *= 1.0;
 	}
 	// seen along its axis: the thickest slice
-	if (!drawn)
+	if (!inked)
 	{
 		float sb = L - min(p6.y, L * 0.5); vec3 v = b + d * sb - p0.xyz; float tb = dot(v, rd);
 		if (tb > 0.0) { float rb = Rad(sb), hb = length(v - rd * tb); float c = clamp((rb - hb) / soft * 0.5 + 0.5, 0.0, 1.0); if (c > cov) cov = c; }

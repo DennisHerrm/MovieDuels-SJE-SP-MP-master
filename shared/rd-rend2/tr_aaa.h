@@ -26,7 +26,7 @@ inline void RMD_EndParse()
 #endif
 }
 void		R_AAA_LevelLoadBegin(const char* mapName);
-cvar_t*	R_AAA_DlightMode(cvar_t* mode);	// r_dlightMode as this renderer uses it
+cvar_t* R_AAA_DlightMode(cvar_t* mode);	// r_dlightMode as this renderer uses it
 void		R_AAA_Register();			// cvars; decides whether the map being loaded uses the path
 void		R_AAA_Shutdown(bool contextLost);
 bool		R_AAA();					// path on for the current map
@@ -46,13 +46,18 @@ float		R_AAA_ToLinear(float v);	// display value -> linear, unchanged when the p
 int			R_AAA_ShaderKind(const char* name);	// 1 plasma, 2 its glass, 3 light strip (scene.cfg)
 bool		R_AAA_DropStage(const shaderStage_t* stage, const char* shaderName);
 void		R_AAA_LoadOutdoor();
+const char* R_AAA_Retex(const char* shader, drawVert_t* v, int count);	// scene.cfg: another shader for a surface of the map
 void		R_AAA_LoadBake();			// rendmd/<map>/light.rmd: lightmaps, vertex light, light volume
 bool		R_AAA_BakeActive();
 bool		R_AAA_BakeVertex(int vertex, float* rgb);
+bool		R_AAA_HasRoomLights();		// rendmd/<map>/light_off.rmd, rmd_roomLights
+void		R_AAA_BakeSurface(int firstVert, int numVerts, struct srfBspSurface_s* cv);
+void		R_AAA_RoomProbes(void (*render)(int cubemap, bool bounce));
+void		R_AAA_RoomLights();			// once a frame
 bool		R_AAA_BakeEntity(const vec3_t point, trRefEntity_t* ent);
 void		R_AAA_Body(const vec3_t bounds, const vec4_t* spheres, int count);	// a character this frame
 void		R_AAA_Sabers(trRefdef_t* rd);	// finds the blades in the scene, replaces their pictures and light
-image_t*	R_AAA_LavaImage();
+image_t* R_AAA_LavaImage();
 void		R_AAA_FindLava(const world_t* w);
 bool		R_AAA_HidePoly(const srfPoly_t* poly, const shader_t* sh);
 bool		R_AAA_PickShadows(trRefdef_t* rd);
@@ -70,7 +75,7 @@ bool		R_OUT();
 GLuint		R_OUT_SkyPicture(int which);	// 0 stars, 1 moon; 0 when there is none
 int			R_OUT_Lights(dlight_t* to, int room, const vec3_t eye, int time);	// live lights of the place the camera is in
 int			R_OUT_Beams(vec4_t* to, int room, const vec3_t eye);				// its light shafts, steam and haze, 4 vectors each
-image_t*	R_OUT_Picture(const char* name, imgType_t type, int flags);	// packed .dds of an open world
+image_t* R_OUT_Picture(const char* name, imgType_t type, int flags);	// packed .dds of an open world
 int			R_SunMode();	// r_sunlightMode; an open world always has its sun
 void		R_OUT_Load(const char* map);
 void		R_OUT_LoadWorld(const char* map);
@@ -86,13 +91,15 @@ bool		R_OUT_Splits(int level, float* n, float* f);
 void		R_OUT_Sun(vec4_t dir);
 float		R_OUT_Exposure();
 void		R_OUT_Surface(int index, int count, const float* lodbounds);
-bool		R_OUT_Vertex(const byte (*color)[4], float* out, uint32_t* night = nullptr);
+bool		R_OUT_Vertex(const byte(*color)[4], float* out, uint32_t* night = nullptr);
 bool		R_OUT_Map();
 bool		R_OUT_Wind(const vec3_t p, int ms, vec3_t wind, float* gust);	// what moves cloth in an open world
 bool		R_OUT_Inside(const vec3_t p);
 bool		R_OUT_WideKept(const vec3_t eye, const vec3_t sun, float* mvp);
 void		R_OUT_WideDrawn(const vec3_t eye, const vec3_t sun, const float* mvp);
 bool		R_OUT_Far(int index, const vec3_t bounds[2]);
+bool		R_AAA_Own();						// this map has a scene.cfg
+bool		R_OUT_Ranges();						// surfaces of this map come and go with distance
 bool		R_OUT_Entity(const vec3_t p, trRefEntity_t* ent);
 void		R_OUT_Fill(vec4_t* o);
 void		R_OUT_Air(vec4_t* o, const vec3_t eye);

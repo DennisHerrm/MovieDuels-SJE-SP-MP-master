@@ -877,14 +877,14 @@ static int PM_AnimLevelForSaberAnim(const int anim_in)
 }
 
 #ifdef SP_GAME
-int PM_PowerLevelForSaberAnim(const playerState_t* ps, const int saberNum)
+int PM_PowerLevelForSaberAnim(const playerState_t * ps, const int saberNum)
 {
 	if (!ps)
 	{
 		return FORCE_LEVEL_0;
 	}
 #else
-int PM_PowerLevelForSaberAnim(const playerState_t* ps)
+int PM_PowerLevelForSaberAnim(const playerState_t * ps)
 {
 #endif
 
@@ -1259,8 +1259,8 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 			return FORCE_LEVEL_0;
 		}
 #endif
-		}
-		return FORCE_LEVEL_3;
+	}
+	return FORCE_LEVEL_3;
 	case BOTH_A7_SOULCAL:
 	{
 		if (ps->SHR_torsoAnimTimer < 650)
@@ -1530,19 +1530,19 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 			return FORCE_LEVEL_0;
 		}
 #else
-	{
+		{
 #endif
-		if (ps->SHR_torsoAnimTimer < 900)
-		{
-			//end of anim
-			return FORCE_LEVEL_0;
-		}
-		if (anim_time_elapsed < 450)
-		{
-			//beginning of anim
-			return FORCE_LEVEL_0;
+			if (ps->SHR_torsoAnimTimer < 900)
+			{
+				//end of anim
+				return FORCE_LEVEL_0;
+			}
+			if (anim_time_elapsed < 450)
+			{
+				//beginning of anim
+				return FORCE_LEVEL_0;
 #ifndef SP_GAME
-		}
+			}
 #endif
 		}
 		return FORCE_LEVEL_5;
@@ -1554,19 +1554,19 @@ int PM_PowerLevelForSaberAnim(const playerState_t* ps)
 			return FORCE_LEVEL_0;
 		}
 #else
-	{
+		{
 #endif
-		if (ps->SHR_torsoAnimTimer < 250)
-		{
-			//end of anim
-			return FORCE_LEVEL_0;
-		}
-		if (anim_time_elapsed < 150)
-		{
-			//beginning of anim
-			return FORCE_LEVEL_0;
+			if (ps->SHR_torsoAnimTimer < 250)
+			{
+				//end of anim
+				return FORCE_LEVEL_0;
+			}
+			if (anim_time_elapsed < 150)
+			{
+				//beginning of anim
+				return FORCE_LEVEL_0;
 #ifndef SP_GAME
-		}
+			}
 #endif
 		}
 		return FORCE_LEVEL_5;
@@ -1973,7 +1973,7 @@ qboolean PM_InSaberStandAnim(const int anim)
 	}
 }
 #else
-	}
+}
 }
 #endif
 
@@ -2147,7 +2147,7 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 			return qtrue;
 		}
 		return qfalse;
-	}
+		}
 	if (PM_SaberStanceAnim(anim))
 	{
 		if (saberMove == LS_READY)
@@ -2199,7 +2199,7 @@ qboolean PM_InAnimForSaberMove(int anim, const int saberMove)
 		return (qboolean)(anim == saberMoveData[saberMove].animToUse);
 	}
 	return qfalse;
-}
+	}
 
 qboolean PM_SaberInDamageMove(const int move)
 {
@@ -2486,7 +2486,7 @@ qboolean G_DrawSaberTrailForAnimation(const int anim)
 	case BOTH_VICTORY_STRONG:
 	case BOTH_VICTORY_DUAL:
 	case BOTH_VICTORY_STAFF:
-	// the spin in a leap (SP: PM_CheckJump, SaberActivateTrail)
+		// the spin in a leap (SP: PM_CheckJump, SaberActivateTrail)
 	case BOTH_FJSS_TR_BL:
 	case BOTH_FJSS_TL_BR:
 		return qtrue;
@@ -3378,7 +3378,7 @@ qboolean PM_SaberInParry(const int move)
 #endif
 	}
 	return qfalse;
-}
+	}
 
 qboolean PM_SaberInKnockaway(const int move)
 {
@@ -3879,7 +3879,7 @@ qboolean PM_SaberCanInterruptMove(const int move, const int anim)
 	default:;
 	}
 	return qtrue;
-}
+	}
 
 saberMoveName_t PM_BrokenParryForAttack(const int move)
 {
@@ -5461,10 +5461,10 @@ qboolean PM_Can_Do_Kill_Lunge(void)
 		}
 
 		return qtrue;
-	}
+		}
 
 	return qfalse;
-}
+	}
 
 qboolean PM_Can_Do_Kill_Lunge_back(void)
 {
@@ -5561,7 +5561,7 @@ qboolean PM_Can_Do_Kill_Lunge_back(void)
 	}
 
 	return qfalse;
-}
+	}
 
 static qboolean PM_CheckJumpForwardAttackMove(void)
 {
@@ -6297,7 +6297,7 @@ qboolean PM_CheckBackflipAttackMove(void)
 }
 
 #ifdef SP_GAME
-extern qboolean WP_ForceThrowable(gentity_t* ent, const gentity_t* forward_ent, const gentity_t* self, qboolean pull,
+extern qboolean WP_ForceThrowable(gentity_t * ent, const gentity_t * forward_ent, const gentity_t * self, qboolean pull,
 	float cone,
 	float radius, vec3_t forward);
 
@@ -6831,131 +6831,131 @@ saberMoveName_t PM_SaberAttackForMovement(const int forwardmove, const int right
 			}
 			else
 #endif
-			if (SHR_PM_IS_AI //NPC
-				|| (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && SHR_PM_THIRDPERSON) //player in third person, not zooomed
-			{
-				//NPC or player in third person, not zoomed
-				if (PM_CheckBackflipAttackMove())
+				if (SHR_PM_IS_AI //NPC
+					|| (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && SHR_PM_THIRDPERSON) //player in third person, not zooomed
 				{
-					return PM_SaberBackflipAttackMove(); //backflip attack
-				}
-#ifdef SP_GAME
-				if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) //PLAYER ONLY
-				{
-					//player
-					if (G_TryingSpecial(&pm->cmd)) //Holding focus
+					//NPC or player in third person, not zoomed
+					if (PM_CheckBackflipAttackMove())
 					{
-						//if no special worked, do nothing
-						return LS_NONE;
+						return PM_SaberBackflipAttackMove(); //backflip attack
 					}
-				}
-#endif
-				//check backstabs
-				if (!(SHR_PM_SABER(0).saberFlags & SFL_NO_BACK_ATTACK)
-					&& (!SHR_PM_DUALSABERS || !(SHR_PM_SABER(1).saberFlags & SFL_NO_BACK_ATTACK)))
-				{
-					//okay to do backstabs with this saber
-					if (pm->ps->groundEntityNum != ENTITYNUM_NONE)
+#ifdef SP_GAME
+					if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) //PLAYER ONLY
 					{
-						//only when on ground
-						if (SHR_PM_GENT && SHR_PM_ENEMY)
+						//player
+						if (G_TryingSpecial(&pm->cmd)) //Holding focus
 						{
-							//FIXME: or just trace for a valid enemy standing behind me?  And no enemy in front?
-							vec3_t enemy_dir = SHR_ZERO, face_fwd = SHR_ZERO;
-							const vec3_t facing_angles = { 0, pm->ps->viewangles[YAW], 0 };
-							AngleVectors(facing_angles, face_fwd, NULL, NULL);
-							VectorSubtract(SHR_PM_ENEMY->currentOrigin, pm->ps->origin, enemy_dir);
-							const float dot = DotProduct(enemy_dir, face_fwd);
-							if (dot < 0)
+							//if no special worked, do nothing
+							return LS_NONE;
+						}
+					}
+#endif
+					//check backstabs
+					if (!(SHR_PM_SABER(0).saberFlags & SFL_NO_BACK_ATTACK)
+						&& (!SHR_PM_DUALSABERS || !(SHR_PM_SABER(1).saberFlags & SFL_NO_BACK_ATTACK)))
+					{
+						//okay to do backstabs with this saber
+						if (pm->ps->groundEntityNum != ENTITYNUM_NONE)
+						{
+							//only when on ground
+							if (SHR_PM_GENT && SHR_PM_ENEMY)
 							{
-								//enemy is behind me
-								if (dot < -0.75f
-									&& DistanceSquared(SHR_PM_ORIGIN, SHR_PM_ENEMY->currentOrigin) < 16384
-									//128 squared
-									&& (pm->ps->SHR_saberAnimLevel == SS_FAST || pm->ps->SHR_saberAnimLevel == SS_STAFF || SHR_PM_CLIENT && (SHR_PM_IsClass(CLASS_TAVION) || SHR_PM_IsClass(CLASS_ALORA)) && SHR_PM_irand(0, 1)))
+								//FIXME: or just trace for a valid enemy standing behind me?  And no enemy in front?
+								vec3_t enemy_dir = SHR_ZERO, face_fwd = SHR_ZERO;
+								const vec3_t facing_angles = { 0, pm->ps->viewangles[YAW], 0 };
+								AngleVectors(facing_angles, face_fwd, NULL, NULL);
+								VectorSubtract(SHR_PM_ENEMY->currentOrigin, pm->ps->origin, enemy_dir);
+								const float dot = DotProduct(enemy_dir, face_fwd);
+								if (dot < 0)
 								{
-									//fast attacks and Tavion
-									if (!(pm->ps->pm_flags & PMF_DUCKED) && pm->cmd.upmove >= 0)
+									//enemy is behind me
+									if (dot < -0.75f
+										&& DistanceSquared(SHR_PM_ORIGIN, SHR_PM_ENEMY->currentOrigin) < 16384
+										//128 squared
+										&& (pm->ps->SHR_saberAnimLevel == SS_FAST || pm->ps->SHR_saberAnimLevel == SS_STAFF || SHR_PM_CLIENT && (SHR_PM_IsClass(CLASS_TAVION) || SHR_PM_IsClass(CLASS_ALORA)) && SHR_PM_irand(0, 1)))
 									{
-										//can't do it while ducked?
-										if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() || SHR_PM_NPC
-											&& SHR_PM_RANK >= RANK_LT_JG)
+										//fast attacks and Tavion
+										if (!(pm->ps->pm_flags & PMF_DUCKED) && pm->cmd.upmove >= 0)
 										{
-											//only fencers and above can do this
-											return LS_A_BACKSTAB;
+											//can't do it while ducked?
+											if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() || SHR_PM_NPC
+												&& SHR_PM_RANK >= RANK_LT_JG)
+											{
+												//only fencers and above can do this
+												return LS_A_BACKSTAB;
+											}
 										}
 									}
-								}
-								else if (pm->ps->SHR_saberAnimLevel != SS_FAST && pm->ps->SHR_saberAnimLevel != SS_STAFF)
-								{
-									//medium and higher attacks
-									if (pm->ps->pm_flags & PMF_DUCKED || pm->cmd.upmove < 0)
+									else if (pm->ps->SHR_saberAnimLevel != SS_FAST && pm->ps->SHR_saberAnimLevel != SS_STAFF)
 									{
-										return LS_A_BACK_CR;
+										//medium and higher attacks
+										if (pm->ps->pm_flags & PMF_DUCKED || pm->cmd.upmove < 0)
+										{
+											return LS_A_BACK_CR;
+										}
+										return LS_A_BACK;
 									}
-									return LS_A_BACK;
+								}
+								else
+								{
+									//enemy in front
+									const float enemy_dist_sq = DistanceSquared(
+										SHR_PM_ORIGIN, SHR_PM_ENEMY->currentOrigin);
+									if ((pm->ps->SHR_saberAnimLevel == FORCE_LEVEL_1 ||
+										pm->ps->SHR_saberAnimLevel == SS_STAFF ||
+										SHR_PM_IsClass(CLASS_TAVION) ||
+										SHR_PM_IsClass(CLASS_ALORA) ||
+										SHR_PM_IsClass(CLASS_VADER) ||
+										SHR_PM_IsClass(CLASS_DESANN) && !SHR_PM_irand(0, 3)) &&
+										enemy_dist_sq > 16384 ||
+										SHR_PM_ENEMY->health <= 0) //128 squared
+									{
+										//my enemy is pretty far in front of me and I'm using fast attacks
+										if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() ||
+											SHR_PM_GENT && SHR_PM_CLIENT && SHR_PM_NPC && SHR_PM_RANK >=
+											RANK_LT_JG && SHR_PM_irand(0, SHR_PM_RANK) > RANK_ENSIGN)
+										{
+											//only fencers and higher can do this, higher rank does it more
+											if (PM_CheckEnemyInBack(128))
+											{
+												return PM_PickBackStab();
+											}
+										}
+									}
+									else if ((pm->ps->SHR_saberAnimLevel >= FORCE_LEVEL_2
+										|| SHR_PM_IsClass(CLASS_DESANN)
+										|| SHR_PM_IsClass(CLASS_VADER))
+										&& enemy_dist_sq > 40000 || SHR_PM_ENEMY->health <= 0) //200 squared
+									{
+										//enemy is very faw away and I'm using medium/strong attacks
+										if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() ||
+											SHR_PM_GENT && SHR_PM_CLIENT && SHR_PM_NPC && SHR_PM_RANK >=
+											RANK_LT_JG && SHR_PM_irand(0, SHR_PM_RANK) > RANK_ENSIGN)
+										{
+											//only fencers and higher can do this, higher rank does it more
+											if (PM_CheckEnemyInBack(164))
+											{
+												return PM_PickBackStab();
+											}
+										}
+									}
 								}
 							}
 							else
 							{
-								//enemy in front
-								const float enemy_dist_sq = DistanceSquared(
-									SHR_PM_ORIGIN, SHR_PM_ENEMY->currentOrigin);
-								if ((pm->ps->SHR_saberAnimLevel == FORCE_LEVEL_1 ||
-									pm->ps->SHR_saberAnimLevel == SS_STAFF ||
-									SHR_PM_IsClass(CLASS_TAVION) ||
-									SHR_PM_IsClass(CLASS_ALORA) ||
-									SHR_PM_IsClass(CLASS_VADER) ||
-									SHR_PM_IsClass(CLASS_DESANN) && !SHR_PM_irand(0, 3)) &&
-									enemy_dist_sq > 16384 ||
-									SHR_PM_ENEMY->health <= 0) //128 squared
+								//no current enemy
+								if ((pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && SHR_PM_GENT && SHR_PM_CLIENT)
 								{
-									//my enemy is pretty far in front of me and I'm using fast attacks
-									if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() ||
-										SHR_PM_GENT && SHR_PM_CLIENT && SHR_PM_NPC && SHR_PM_RANK >=
-										RANK_LT_JG && SHR_PM_irand(0, SHR_PM_RANK) > RANK_ENSIGN)
+									//only player
+									if (PM_CheckEnemyInBack(128))
 									{
-										//only fencers and higher can do this, higher rank does it more
-										if (PM_CheckEnemyInBack(128))
-										{
-											return PM_PickBackStab();
-										}
+										return PM_PickBackStab();
 									}
-								}
-								else if ((pm->ps->SHR_saberAnimLevel >= FORCE_LEVEL_2
-									|| SHR_PM_IsClass(CLASS_DESANN)
-									|| SHR_PM_IsClass(CLASS_VADER))
-									&& enemy_dist_sq > 40000 || SHR_PM_ENEMY->health <= 0) //200 squared
-								{
-									//enemy is very faw away and I'm using medium/strong attacks
-									if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer() ||
-										SHR_PM_GENT && SHR_PM_CLIENT && SHR_PM_NPC && SHR_PM_RANK >=
-										RANK_LT_JG && SHR_PM_irand(0, SHR_PM_RANK) > RANK_ENSIGN)
-									{
-										//only fencers and higher can do this, higher rank does it more
-										if (PM_CheckEnemyInBack(164))
-										{
-											return PM_PickBackStab();
-										}
-									}
-								}
-							}
-						}
-						else
-						{
-							//no current enemy
-							if ((pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) && SHR_PM_GENT && SHR_PM_CLIENT)
-							{
-								//only player
-								if (PM_CheckEnemyInBack(128))
-								{
-									return PM_PickBackStab();
 								}
 							}
 						}
 					}
 				}
-			}
 
 #ifdef SP_GAME
 			if (pm->ps->clientNum < MAX_CLIENTS || PM_ControlledByPlayer()) //PLAYER ONLY
@@ -7358,7 +7358,7 @@ PM_LegsAnimForFrame
 Returns animNumber for current frame
 -------------------------
 */
-int PM_LegsAnimForFrame(gentity_t* ent, const int legs_frame)
+int PM_LegsAnimForFrame(gentity_t * ent, const int legs_frame)
 {
 	//Must be a valid client
 	if (ent->client == nullptr)
@@ -7407,7 +7407,7 @@ PM_TorsoAnimForFrame
 Returns animNumber for current frame
 -------------------------
 */
-int PM_TorsoAnimForFrame(gentity_t* ent, const int torso_frame)
+int PM_TorsoAnimForFrame(gentity_t * ent, const int torso_frame)
 {
 	//Must be a valid client
 	if (ent->client == nullptr)
@@ -7444,7 +7444,7 @@ int PM_TorsoAnimForFrame(gentity_t* ent, const int torso_frame)
 	return -1;
 }
 
-qboolean PM_FinishedCurrentLegsAnim(gentity_t* self)
+qboolean PM_FinishedCurrentLegsAnim(gentity_t * self)
 {
 	int junk = 0;
 	float currentFrame = 0.0f, animSpeed = 0.0f;
@@ -7475,7 +7475,7 @@ PM_HasAnimation
 -------------------------
 */
 
-qboolean PM_HasAnimation(const gentity_t* ent, const int animation)
+qboolean PM_HasAnimation(const gentity_t * ent, const int animation)
 {
 	//Must be a valid client
 	if (!ent || ent->client == nullptr)
@@ -7503,7 +7503,7 @@ qboolean PM_HasAnimation(const gentity_t* ent, const int animation)
 // (DH 2026-12-06) Boba's own flamethrower from Battlefront 2 (ClipTransfer chat), the stretched arm: his class and the
 // Mandalorian class (most Boba NPCs, boba_fett_rotj / _esb ...) play it where they played BOTH_FLAMETHROWER; a model
 // without the clip keeps BOTH_FLAMETHROWER
-int PM_BobaFlameAnim(const gentity_t* ent)
+int PM_BobaFlameAnim(const gentity_t * ent)
 {
 	if (ent && ent->client
 		&& (ent->client->NPC_class == CLASS_BOBAFETT || ent->client->NPC_class == CLASS_MANDALORIAN)
@@ -7514,7 +7514,7 @@ int PM_BobaFlameAnim(const gentity_t* ent)
 	return BOTH_FLAMETHROWER;
 }
 
-int PM_PickAnim(const gentity_t* self, const int min_anim, const int max_anim)
+int PM_PickAnim(const gentity_t * self, const int min_anim, const int max_anim)
 {
 	int anim = 0;
 	int count = 0;
@@ -7556,7 +7556,7 @@ PM_SetLegsAnimTimer
 -------------------------
 */
 
-void PM_SetLegsAnimTimer(gentity_t* ent, int* legs_anim_timer, const int time)
+void PM_SetLegsAnimTimer(gentity_t * ent, int* legs_anim_timer, const int time)
 {
 	*legs_anim_timer = time;
 
@@ -7593,7 +7593,7 @@ PM_SetTorsoAnimTimer
 -------------------------
 */
 
-void PM_SetTorsoAnimTimer(gentity_t* ent, int* torso_anim_timer, const int time)
+void PM_SetTorsoAnimTimer(gentity_t * ent, int* torso_anim_timer, const int time)
 {
 	*torso_anim_timer = time;
 
@@ -7654,7 +7654,7 @@ void PM_SetTorsoAnimTimer(gentity_t* ent, int* torso_anim_timer, const int time)
 void PM_SaberStartTransAnim(const int saberAnimLevel,
 	const int anim_in,
 	float* animSpeed,
-	const gentity_t* gent,
+	const gentity_t * gent,
 	const int fatigued)
 {
 	// Wall-run (Fallen Order style): the run lasts as long as its animation, so it plays slower and longer (in MP the
@@ -7669,7 +7669,7 @@ void PM_SaberStartTransAnim(const int saberAnimLevel,
 }
 
 // Boba's own flamethrower (the stretched arm) for Boba and the Mandalorians; a model without the clip keeps BOTH_FLAMETHROWER
-int BG_BobaFlameAnim(const entityState_t* s, const int animIndex)
+int BG_BobaFlameAnim(const entityState_t * s, const int animIndex)
 {
 	if ((s->botclass == BCLASS_BOBAFETT || s->botclass == BCLASS_MANDOLORIAN
 		|| s->botclass == BCLASS_MANDOLORIAN1 || s->botclass == BCLASS_MANDOLORIAN2
@@ -7759,7 +7759,7 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 	if (anim == BOTH_PULL_IMPALE_STAB && saberAnimLevel == SS_BLASTER && weapon == WP_SABER)
 	{
 #endif
-		*animSpeed *= SABERBLASTER_IMPALE_STAB_SPEED;
+		* animSpeed *= SABERBLASTER_IMPALE_STAB_SPEED;
 	}
 	char buf[128] = { 0 };
 
@@ -7793,7 +7793,7 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 	if (fatigued & 1 << FLAG_RIPOSTE)
 	{
 #endif
-		*animSpeed *= 1.15f;
+		* animSpeed *= 1.15f;
 	}
 
 #ifndef SP_GAME
@@ -8069,7 +8069,6 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 				}
 			}
 		}
-
 	}
 
 	//======================================================================
@@ -8103,10 +8102,10 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 			}
 		}
 	}
-}
+	}
 
 #ifdef SP_GAME
-float pm_get_time_scale_mod(const gentity_t* gent)
+float pm_get_time_scale_mod(const gentity_t * gent)
 {
 	if (g_timescale->value)
 	{
@@ -8153,7 +8152,7 @@ static bool PM_AnimSpeedUnchanged(const float playing, const float wanted)
 // Dying in water (DH 2026-10-25): BOTH_DEATH19, played 25% slower (PM_SetAnimFinal); the body floats from its frame
 // 20 (bg_pmove PM_WaterMove) and ragdolls from its frame 45 (G_RagDoll). Returns how many of its frames have played,
 // or -1 when the legs are not in it.
-float PM_WaterDeathFrame(const gentity_t* gent)
+float PM_WaterDeathFrame(const gentity_t * gent)
 {
 	if (!gent || !gent->client || gent->client->ps.legsAnim != BOTH_DEATH19 || !ValidAnimFileIndex(gent->client->clientInfo.animFileIndex))
 	{
@@ -8169,7 +8168,7 @@ float PM_WaterDeathFrame(const gentity_t* gent)
 }
 // The frame of the first right-foot step event (AEV_FOOTSTEP, right foot) of the legs events of a character's
 // animation set within the frames first .. end - 1 of one GLA, or -1
-static int PM_RightFootStepFrame(const gentity_t* gent, const int first, const int end, const int gla_index)
+static int PM_RightFootStepFrame(const gentity_t * gent, const int first, const int end, const int gla_index)
 {
 	const int file_index = gent->client->clientInfo.animFileIndex;
 	if (file_index < 0 || file_index >= level.numKnownAnimFileSets)
@@ -8200,7 +8199,7 @@ static int pm_torsoBlendEnd[MAX_GENTITIES];
 // (DH 2026-12-06) whether the blend into the legs' anim still runs: PM_JetPackAnim waits for it before the next
 // direction (a new blend dropped the running one - the body jumped back to the full old pose and blended again). A time
 // from an earlier level (the array outlives it) is ignored: no blend is longer than 2 s.
-qboolean PM_LegsBlendRunning(const gentity_t* ent)
+qboolean PM_LegsBlendRunning(const gentity_t * ent)
 {
 	if (!ent || ent->s.number < 0 || ent->s.number >= MAX_GENTITIES)
 	{
@@ -8214,7 +8213,7 @@ qboolean PM_LegsBlendRunning(const gentity_t* ent)
 // Dying in water (DH 2026-10-25): BOTH_DEATH19, played 25% slower (cg_players.c, g_combat.c); the body floats from
 // its frame 20 (bg_pmove PM_WaterMove) and ragdolls from its frame 45 (g_active.c, g_client.c BodyFloat). Returns how
 // many of its frames have played, or -1 when the legs are not in it.
-float PM_WaterDeathFrame(const playerState_t* gent, const animation_t* anims)
+float PM_WaterDeathFrame(const playerState_t * gent, const animation_t * anims)
 {
 	if (!gent || !anims || gent->legsAnim != BOTH_DEATH19)
 	{
@@ -8269,13 +8268,13 @@ float PM_JetpackLoopFrame(const int old_anim, const float old_current, const int
 	pos -= floorf(pos / (float)(old_frames)) * (float)(old_frames);
 	if (old_frames == new_frames)
 	{
-		return (float)(new_start) + pos; // same length: the same frame
+		return (float)(new_start)+pos; // same length: the same frame
 	}
 	float beat = (pos - PM_JetpackBeatOffset(old_anim, old_frames)) / PM_JetpackBeat(old_frames);
 	beat -= floorf(beat);
 	float frame = PM_JetpackBeatOffset(new_anim, new_frames) + beat * PM_JetpackBeat(new_frames);
 	frame -= floorf(frame / (float)(new_frames)) * (float)(new_frames);
-	return (float)(new_start) + frame;
+	return (float)(new_start)+frame;
 }
 
 // forward <-> back or left <-> right: the body leans over to the other side
@@ -8297,12 +8296,12 @@ qboolean PM_JetpackTurnAround(const int old_anim, const int new_anim)
 float pm_setAnimStartQ = -1.0f;
 extern qboolean BG_LedgeSetClimbAnim(int anim);
 extern int BG_LedgeSetBlend(int old_anim, int new_anim);
-extern float BG_LedgeAnimSpeed(const gentity_t* gent, int anim);
+extern float BG_LedgeAnimSpeed(const gentity_t * gent, int anim);
 
 void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 	const int set_anim_parts, int anim, const int set_anim_flags,
 	int* torso_anim_timer, int* legs_anim_timer,
-	gentity_t* gent, int blend_time) // default blend_time=350
+	gentity_t * gent, int blend_time) // default blend_time=350
 {
 	// BASIC SETUP AND SAFETY CHECKING
 	//=================================
@@ -8904,7 +8903,7 @@ void PM_SetAnimFinal(int* torso_anim, int* legs_anim,
 // own (the protocol droid: WALK1 / RUN1 and few others) were given saber, staff, dual, pistol... walk and run anims
 // they lack; PM_SetAnimFinal skips those, so the old anim stayed: C-3PO from the character menu (saber out) slid
 // along in the stand pose with his arms still up from the run. Only walk / run anims change, and only when missing.
-static int PM_MoveAnimFallback(const gentity_t* ent, const int anim)
+static int PM_MoveAnimFallback(const gentity_t * ent, const int anim)
 {
 	if (!ent || !ent->client || anim < 0 || anim >= MAX_ANIMATIONS
 		|| !(PM_WalkingAnim(anim) || PM_RunningAnim(anim)) || PM_HasAnimation(ent, anim))
@@ -8927,7 +8926,7 @@ static int PM_MoveAnimFallback(const gentity_t* ent, const int anim)
 }
 
 extern qboolean pm_gunStanceTorsoLock; // bg_pmove.cpp: PM_TorsoAnimation runs for its flags only (g_gunStance)
-void PM_SetAnim(const pmove_t* pm, int set_anim_parts, int anim, const int set_anim_flags, const int blend_time)
+void PM_SetAnim(const pmove_t * pm, int set_anim_parts, int anim, const int set_anim_flags, const int blend_time)
 {
 	if (pm_gunStanceTorsoLock)
 	{
@@ -9007,7 +9006,7 @@ void PM_SetAnim(const pmove_t* pm, int set_anim_parts, int anim, const int set_a
 		&pm->ps->legsAnimTimer, &g_entities[pm->ps->clientNum], blend_time); //was pm->gent
 }
 
-static bool TorsoAgainstWindTest(gentity_t* ent)
+static bool TorsoAgainstWindTest(gentity_t * ent)
 {
 	if (ent && //valid ent
 		ent->client && //a client
@@ -9858,7 +9857,7 @@ static const TorsoMapEntry g_torsoMap[] = {
 // as the hold timer runs out, so setting the fire anim again replayed it every ~250 ms and the NPC
 // looked like it was trying to shoot. The finished anim freezes on its last frame (the aim pose);
 // real shots still restart it in PM_Weapon.
-static void PM_HoldTorsoAimPose(pmove_t* pm, const int anim)
+static void PM_HoldTorsoAimPose(pmove_t * pm, const int anim)
 {
 	if (pm_gunStanceTorsoLock)
 	{
@@ -9878,7 +9877,7 @@ static void PM_HoldTorsoAimPose(pmove_t* pm, const int anim)
 	}
 }
 
-static void PM_ApplyTorsoMap(pmove_t* pm, qboolean weaponBusy, qboolean setSaberReadyOverride)
+static void PM_ApplyTorsoMap(pmove_t * pm, qboolean weaponBusy, qboolean setSaberReadyOverride)
 {
 	const int legs = pm->ps->legsAnim;
 	const size_t count = sizeof(g_torsoMap) / sizeof(g_torsoMap[0]);
@@ -9933,13 +9932,13 @@ static void PM_ApplyTorsoMap(pmove_t* pm, qboolean weaponBusy, qboolean setSaber
 }
 
 // PM_TorsoAnimLightsaberFromLegs will be the only system used when all new anims are added and the new system is finished.
-static void PM_TorsoAnimLightsaberFromLegs(pmove_t* pm)
+static void PM_TorsoAnimLightsaberFromLegs(pmove_t * pm)
 {
 	PM_ApplyTorsoMap(pm, qfalse, qtrue);
 }
 
 // PM_TorsoAnimFromLegs will be the only system used when all new anims are added and the new system is finished.
-static void PM_TorsoAnimFromLegs(pmove_t* pm, qboolean weaponBusy)
+static void PM_TorsoAnimFromLegs(pmove_t * pm, qboolean weaponBusy)
 {
 	PM_ApplyTorsoMap(pm, weaponBusy, qfalse);
 }
@@ -11697,9 +11696,9 @@ static void PM_HandleGunnerAim(qboolean is_walking_and_blocking)
 	case WP_BRYAR_OLD:
 		return qtrue;
 	default:;
-	}
-	return qfalse;
 }
+	return qfalse;
+	}
 
 void PM_HandleGunnerAim(qboolean is_walking_and_blocking)
 {
@@ -11766,7 +11765,7 @@ void PM_RemoveGunnerAimFlag(qboolean removeFlag)
 PM_TorsoAnimation
 -------------------------
 */
-extern qboolean G_BlastShielding(const gentity_t* ent); // g_combat.c
+extern qboolean G_BlastShielding(const gentity_t * ent); // g_combat.c
 
 void PM_TorsoAnimation()
 {
@@ -14859,7 +14858,7 @@ void PM_TorsoAnimation()
 // Anim checking utils
 //=========================================================================
 
-int PM_GetTurnAnim(const gentity_t* gent, const int anim)
+int PM_GetTurnAnim(const gentity_t * gent, const int anim)
 {
 	if (!gent)
 	{
@@ -15156,7 +15155,7 @@ int PM_GetTurnAnim(const gentity_t* gent, const int anim)
 	}
 }
 
-int PM_TurnAnimForLegsAnim(const gentity_t* gent, const int anim)
+int PM_TurnAnimForLegsAnim(const gentity_t * gent, const int anim)
 {
 	if (!gent)
 	{
@@ -15454,7 +15453,7 @@ int PM_TurnAnimForLegsAnim(const gentity_t* gent, const int anim)
 	}
 }
 
-qboolean PM_InOnGroundAnim(playerState_t* ps)
+qboolean PM_InOnGroundAnim(playerState_t * ps)
 {
 	switch (ps->legsAnim)
 	{
@@ -15554,7 +15553,7 @@ qboolean PM_InOnGroundAnims(const int anim)
 
 // anims: the anim table the entity plays (G_EntAnims in the game). Not pm->animations: the only caller is NPC AI
 // (SHR_InOnGroundAnims), which runs outside Pmove, where pm still points at the last Pmove's long-gone stack copy.
-qboolean PM_InOnGroundAnims(const playerState_t* ps, const animation_t* anims)
+qboolean PM_InOnGroundAnims(const playerState_t * ps, const animation_t * anims)
 {
 	switch (ps->legsAnim)
 	{
@@ -15790,7 +15789,7 @@ qboolean PM_InDeathAnim()
 	return qfalse;
 }
 
-qboolean BG_InRoll(const playerState_t* ps, const int anim)
+qboolean BG_InRoll(const playerState_t * ps, const int anim)
 {
 	switch (anim)
 	{
@@ -16592,7 +16591,7 @@ qboolean PM_LungRollAnim(const int anim)
 	return qfalse;
 }
 
-qboolean PM_GoingToAttackDown(const playerState_t* ps)
+qboolean PM_GoingToAttackDown(const playerState_t * ps)
 {
 	if (PM_StabDownAnim(ps->torsoAnim) //stabbing downward
 		|| ps->saberMove == LS_A_LUNGE //lunge
@@ -16629,10 +16628,10 @@ qboolean PM_StabDownAnim(const int anim_in)
 }
 
 #ifdef _CGAME
-static qboolean PM_GoingToAttackDown(const playerState_t* ps)
+static qboolean PM_GoingToAttackDown(const playerState_t * ps)
 {
 #else
-qboolean PM_GoingToAttackDown(const playerState_t* ps)
+qboolean PM_GoingToAttackDown(const playerState_t * ps)
 {
 #endif
 	//racc - is the given ps in an animation that is about to attack the ground?
@@ -16850,7 +16849,7 @@ qboolean PM_ForceUsingSaberAnim(const int anim_in)
 }
 
 #ifdef SP_GAME
-qboolean G_HasKnockdownAnims(const gentity_t* ent)
+qboolean G_HasKnockdownAnims(const gentity_t * ent)
 {
 	if (PM_HasAnimation(ent, BOTH_KNOCKDOWN1)
 		&& PM_HasAnimation(ent, BOTH_KNOCKDOWN2)
@@ -16929,7 +16928,7 @@ qboolean PM_FaceProtectAnim(const int anim)
 	case BOTH_FACEPROTECT:
 		return qtrue;
 	default:;
-	}
+}
 	return qfalse;
 }
 
@@ -16975,7 +16974,7 @@ int SabBeh_AnimateMassiveStaffSlowBounce(const int anim)
 	return anim;
 }
 
-qboolean PM_InRollComplete(const playerState_t* ps, const int anim)
+qboolean PM_InRollComplete(const playerState_t * ps, const int anim)
 {
 	switch (anim)
 	{
@@ -16999,7 +16998,7 @@ qboolean PM_InRollComplete(const playerState_t* ps, const int anim)
 // 09.12.2026; SP G_StaffKataInPlace): JKA's push forward, its jump, its kick and its roll out are timed for Raven's clip
 // and have nothing to go with in this one. (A style's copy of the Master set plays NAME_<SET>'s frames for NAME, so the
 // legs hold the base name.)
-qboolean BG_StaffKataInPlace(const animation_t* animations, const int legsAnim)
+qboolean BG_StaffKataInPlace(const animation_t * animations, const int legsAnim)
 {
 	if (!animations || (legsAnim != BOTH_A7_SOULCAL && legsAnim != BOTH_A7_SOULCAL_GALEN))
 	{
@@ -17122,9 +17121,9 @@ qboolean PM_SaberLockBreakAnim(const int anim)
 #else
 		return qtrue;
 	default:;
-	}
-	return PM_SuperBreakLoseAnim(anim) || PM_SuperBreakWinAnim(anim);
 }
+	return PM_SuperBreakLoseAnim(anim) || PM_SuperBreakWinAnim(anim);
+	}
 #endif
 
 qboolean PM_GetupAnimNoMove(const int legs_anim)
@@ -17549,7 +17548,7 @@ qboolean PM_InKataAnim(const int anim_in)
 	return qfalse;
 }
 
-qboolean PM_CanRollFromSoulCal(const playerState_t* ps)
+qboolean PM_CanRollFromSoulCal(const playerState_t * ps)
 {
 	if (ps->legsAnim == BOTH_A7_SOULCAL
 		&& ps->SHR_legsAnimTimer < 700
@@ -17600,7 +17599,7 @@ qboolean BG_FullBodyTauntAnim(const int anim)
 	default:;
 	}
 	return qfalse;
-}
+	}
 
 qboolean BG_FullBodyEmoteAnim(const int anim)
 {
@@ -17730,7 +17729,7 @@ qboolean BG_IsAlreadyinTauntAnim(const int anim)
 	default:;
 	}
 	return qfalse;
-}
+	}
 
 qboolean PM_Bobaspecialanim(const int anim)
 {
@@ -17811,7 +17810,7 @@ qboolean PM_Bobaspecialanim(const int anim)
 	default:;
 	}
 	return qfalse;
-}
+	}
 
 qboolean BG_AnimRequiresResponce(const int anim)
 {
@@ -17843,7 +17842,7 @@ qboolean BG_AnimIsSurrenderingandRequiresResponce(const int anim)
 	return qfalse;
 }
 
-qboolean WP_SaberAttacking(const gentity_t* self)
+qboolean WP_SaberAttacking(const gentity_t * self)
 {
 	if (!self || !self->client)
 	{
@@ -17912,7 +17911,7 @@ END: Animation utility functions (sequence checking)
 ==============================================================================
 */
 
-static void BG_FlipPart(playerState_t* ps, const int part)
+static void BG_FlipPart(playerState_t * ps, const int part)
 {
 	if (part == SETANIM_TORSO)
 	{
@@ -18142,7 +18141,7 @@ static qboolean BG_MapCutsceneFrames(const char* map, int* first_frame, int* num
 }
 
 // the map's own clips into the Master's anim set (game and cgame alike, right after the Master's animation.cfg)
-static void BG_AddMapCutsceneAnims(animation_t* anim_set)
+static void BG_AddMapCutsceneAnims(animation_t * anim_set)
 {
 	static char text[16384];
 	const char* text_p = text;
@@ -18216,7 +18215,7 @@ stringID_table_t footstepTypeTable[NUM_FOOTSTEP_TYPES + 1] =
 	{ NULL, -1 }
 };
 
-int CheckAnimFrameForEventType(const animevent_t* anim_events, const int key_frame, const animEventType_t event_type)
+int CheckAnimFrameForEventType(const animevent_t * anim_events, const int key_frame, const animEventType_t event_type)
 {
 	for (int i = 0; i < MAX_ANIM_EVENTS; i++)
 	{
@@ -18241,11 +18240,11 @@ int CheckAnimFrameForEventType(const animevent_t* anim_events, const int key_fra
 }
 
 static qboolean bg_animEvtStyles = qfalse; // reading models/players/_humanoid/styles/
-static qboolean BG_StyleOnBaseFrames(const animation_t* animations, int anim);
+static qboolean BG_StyleOnBaseFrames(const animation_t * animations, int anim);
 
 static char bgCutsceneEventMap[MAX_QPATH]; // set while a map's own cutscene events are read (BG_ParseAnimationEvtFile)
 
-static void ParseAnimationEvtBlock(const char* aeb_filename, animevent_t* anim_events, const animation_t* animations,
+static void ParseAnimationEvtBlock(const char* aeb_filename, animevent_t * anim_events, const animation_t * animations,
 	const char** text_p)
 {
 	const char* token;
@@ -18827,7 +18826,7 @@ static char bgAnimEvtTextBuffer[BG_ANIM_TEXT_BUFFER_SIZE];
 static int bgAnimEvtTextUsed = 0;
 
 // The Master set's events (slot 0) as the start of another slot's; the strings are copied, a later line may rewrite them
-static void BG_CopyAnimEvents(animevent_t* to, const animevent_t* from)
+static void BG_CopyAnimEvents(animevent_t * to, const animevent_t * from)
 {
 	for (int i = 0; i < MAX_ANIM_EVENTS; i++)
 	{
@@ -19199,7 +19198,7 @@ static float BG_SaberAnimSlowdown(const int anim)
 	return 1.0f;
 }
 
-int bg_parse_animation_file(const char* filename, animation_t* anim_set, const qboolean is_humanoid)
+int bg_parse_animation_file(const char* filename, animation_t * anim_set, const qboolean is_humanoid)
 {
 	char* text_p = NULL;
 	int i = 0;
@@ -19450,7 +19449,7 @@ set's own). The server timers, prediction and networked anim numbers all carry t
 
 static byte bgGLASkelBuf[BG_GLA_SKEL_READ_SIZE];
 
-static int BG_ReadFileStart(const char* path, byte* buf, const int bufSize)
+static int BG_ReadFileStart(const char* path, byte * buf, const int bufSize)
 {
 	fileHandle_t f = 0;
 	const int len = trap->FS_Open(path, &f, FS_READ);
@@ -19471,7 +19470,7 @@ static int BG_ReadFileStart(const char* path, byte* buf, const int bufSize)
 	return n;
 }
 
-static int BG_ReadFileInt(const byte* buf, const int len, const int ofs)
+static int BG_ReadFileInt(const byte * buf, const int len, const int ofs)
 {
 	int v = 0;
 
@@ -19484,7 +19483,7 @@ static int BG_ReadFileInt(const byte* buf, const int len, const int ofs)
 }
 
 // gla (mdxaHeader_t): numBones at 84; the bone offset table follows the 100 byte header, each bone starts with its name
-static qboolean BG_GLAHasBone(const byte* buf, const int len, const char* boneName)
+static qboolean BG_GLAHasBone(const byte * buf, const int len, const char* boneName)
 {
 	if (len < BG_GLA_HEADER_SIZE || memcmp(buf, "2LGA", 4) != 0)
 	{
@@ -19604,13 +19603,13 @@ static qboolean BG_IsCreaturePlayerPath(const char* path)
 	return qfalse;
 }
 
-static qboolean BG_AnimHasFrames(const animation_t* animations, const int anim)
+static qboolean BG_AnimHasFrames(const animation_t * animations, const int anim)
 {
 	return anim >= 0 && anim < MAX_ANIMATIONS && animations[anim].numFrames > 0 ? qtrue : qfalse;
 }
 
 // first anim of the list (ending with -1) the set has, -1 if none
-static int BG_FirstAnimPresent(const animation_t* animations, const int* list)
+static int BG_FirstAnimPresent(const animation_t * animations, const int* list)
 {
 	for (; *list >= 0; list++)
 	{
@@ -19647,7 +19646,7 @@ static qboolean BG_NameNumberIsEven(const char* name)
 // skeleton, its own animation.cfg) has the character's anims but not the MP-only ones the master set adds (BOTH_RUN3_MP,
 // BOTH_SPRINT_MP, MELEE_STANCE_*, BOTH_PARRY_WALK*, other characters' stances...). What it plays for one it lacks:
 // the same anim without the MP / variant suffix, a saber stance for a stance, a walk for a walking guard. -1: none.
-static int BG_HumanoidSetCandidate(const animation_t* animations, const char* name)
+static int BG_HumanoidSetCandidate(const animation_t * animations, const char* name)
 {
 	static const char* const suffixes[] = { "_MP", "_ALT", "_OLD", "_NEW", "_MD2", "_SABER" };
 	static const int walk[] = { BOTH_WALK1, -1 };
@@ -19695,7 +19694,7 @@ static int BG_HumanoidSetCandidate(const animation_t* animations, const char* na
 
 // The anim an own-skeleton set (or, humanoidSet, a dedicated humanoid set) plays for an anim it lacks (name, its MP
 // anim name). -1: none of the candidates exists.
-static int BG_OwnSkelReplacement(const animation_t* animations, const char* name, const qboolean legs, const qboolean humanoidSet)
+static int BG_OwnSkelReplacement(const animation_t * animations, const char* name, const qboolean legs, const qboolean humanoidSet)
 {
 	static const int sbdStandLegs[] = { BOTH_STAND1, -1 };
 	static const int sbdStandTorso[] = { TORSO_WEAPONREADY2, TORSO_WEAPONIDLE2, BOTH_STAND1, -1 };
@@ -19887,7 +19886,7 @@ static int BG_OwnSkelReplacement(const animation_t* animations, const char* name
 
 // General Grievous' own set (see BG_FourArmAnims)
 static animation_t* BG_FourArmSet(void);
-static void BG_SetFourArmSet(animation_t* anims);
+static void BG_SetFourArmSet(animation_t * anims);
 
 // MovieDuels: work out the skeleton flags of a newly loaded (non-master) anim set and, for an own-skeleton set, build
 // its anim resolution tables.
@@ -19972,7 +19971,7 @@ static void BG_SetAnimSetSkeletonInfo(const int index, const char* filename)
 }
 
 // the anim set slot these anims belong to (-1 if unknown)
-static int BG_AnimSetIndexFor(const animation_t* animations)
+static int BG_AnimSetIndexFor(const animation_t * animations)
 {
 	if (!animations)
 	{
@@ -19996,7 +19995,7 @@ static int BG_AnimSetIndexFor(const animation_t* animations)
 	return -1;
 }
 
-int BG_ResolveOwnSkelAnim(const animation_t* animations, const int anim, const qboolean legs)
+int BG_ResolveOwnSkelAnim(const animation_t * animations, const int anim, const qboolean legs)
 {
 	if (!animations || anim < 0 || anim >= MAX_ANIMATIONS || BG_IsHumanoidAnims(animations) ||
 		animations[anim].numFrames > 0)
@@ -20014,7 +20013,7 @@ int BG_ResolveOwnSkelAnim(const animation_t* animations, const int anim, const q
 	return table ? table[anim] : anim;
 }
 
-int BG_AnimSetSkelClass(const animation_t* animations)
+int BG_AnimSetSkelClass(const animation_t * animations)
 {
 	const int index = BG_AnimSetIndexFor(animations);
 	return index > 0 ? bgAllAnims[index].skelClass : CLASS_NONE;
@@ -20066,7 +20065,7 @@ int BG_SkeletonClass(const int NPC_class, const int animIndex)
 // SP (CG_G2PlayerAngles, cg_players.cpp): whose legs turn the way he goes and whose back, neck and head turn to where he
 // looks (BG_G2PlayerAngles), whatever skeleton he has. All but these: they turn as a whole, some with a head of its own
 // (the game's bone angles, G_G2NPCAngles)
-qboolean BG_BendsToView(const entityState_t* es, const int animIndex)
+qboolean BG_BendsToView(const entityState_t * es, const int animIndex)
 {
 	if (BG_AnimSetIsHumanoidLike(animIndex))
 	{
@@ -20317,7 +20316,7 @@ Base animation for overall body
 #ifdef _DEBUG
 // d_animLog 1 (Debug builds only, 2026-11-03): the anims the player (client 0) and entity d_animLogEnt start on the
 // legs / torso, server side, in the same lines as SP's d_animLog (bg_panimate.cpp PM_SetAnimFinal), to compare them
-static void BG_AnimLog(const playerState_t* ps, const char* part, const int anim, const qboolean restart)
+static void BG_AnimLog(const playerState_t * ps, const char* part, const int anim, const qboolean restart)
 {
 	if (d_animLog.integer && (ps->clientNum == 0 || ps->clientNum == d_animLogEnt.integer) && anim >= 0
 		&& anim < MAX_ANIMATIONS)
@@ -20337,7 +20336,7 @@ Base animation for overall body
 */
 // (2026-12-22) an anim number that is none (-1, an anim nobody picked): the snapshot sends it as 65535, and every client dropped
 // out with "Bad animation number: 65535". The one he plays goes on; the server's console says who it was, once a second
-static qboolean BG_BadAnim(const playerState_t* ps, const char* part, const int anim)
+static qboolean BG_BadAnim(const playerState_t * ps, const char* part, const int anim)
 {
 	if (anim >= 0 && anim < MAX_TOTALANIMATIONS)
 	{
@@ -20373,12 +20372,12 @@ int BG_ClipBlend(const int effectFlags, const qboolean torso)
 	return bg_clipBlend[effectFlags >> (torso ? PEF_BLENDTORSO : PEF_BLENDLEGS) & 7];
 }
 
-static void BG_NoteClipBlend(playerState_t* ps, const int bits)
+static void BG_NoteClipBlend(playerState_t * ps, const int bits)
 {
 	ps->PlayerEffectFlags = ps->PlayerEffectFlags & ~(7 << bits) | bg_nextBlend << bits;
 }
 
-static void BG_StartLegsAnim(playerState_t* ps, const int anim)
+static void BG_StartLegsAnim(playerState_t * ps, const int anim)
 {
 	if (BG_BadAnim(ps, "legs", anim))
 	{
@@ -20418,9 +20417,9 @@ static void BG_StartLegsAnim(playerState_t* ps, const int anim)
 	}
 	ps->legsAnim = anim;
 	BG_NoteClipBlend(ps, PEF_BLENDLEGS);
-}
+	}
 
-static void BG_StartTorsoAnim(playerState_t* ps, int anim);
+static void BG_StartTorsoAnim(playerState_t * ps, int anim);
 
 // MovieDuels: the droideka's rolled-up / folding legs anims (SP): its torso plays the same anim (the ball has no
 // separate torso pose), so walker-pose torso bones never mix with ball-pose legs
@@ -20527,7 +20526,7 @@ TORSO Animations
 Override animations for upper body
 ===================
 */
-static void BG_StartTorsoAnim(playerState_t* ps, int anim)
+static void BG_StartTorsoAnim(playerState_t * ps, int anim)
 {
 	if (BG_BadAnim(ps, "torso", anim))
 	{
@@ -20559,7 +20558,7 @@ static void BG_StartTorsoAnim(playerState_t* ps, int anim)
 	}
 	ps->torsoAnim = anim;
 	BG_NoteClipBlend(ps, PEF_BLENDTORSO);
-}
+	}
 
 // SP's PM_TorsoAnimation does nothing for an NPC a script makes march with his hands up (SET_FORCED_MARCH, the warden
 // on artus_detention): his torso keeps TORSO_SURRENDER_START, which his AI sets (AI_Default.c NPC_BSDefault). MP has no
@@ -20621,7 +20620,7 @@ PM_SetLegsAnimTimer
 extern void Q3_TaskIDClear(int* taskID);
 #endif
 
-void BG_SetLegsAnimTimer(playerState_t* ps, const int time)
+void BG_SetLegsAnimTimer(playerState_t * ps, const int time)
 {
 	ps->legsTimer = time;
 
@@ -20658,7 +20657,7 @@ void BG_SetLegsAnimTimer(playerState_t* ps, const int time)
 PM_SetTorsoAnimTimer
 -------------------------
 */
-void BG_SetTorsoAnimTimer(playerState_t* ps, const int time)
+void BG_SetTorsoAnimTimer(playerState_t * ps, const int time)
 {
 	ps->torsoTimer = time;
 
@@ -20697,7 +20696,7 @@ PM_SetAnimFinal
 */
 
 // SP's PM_SetAnimFinal: how long a clip is held - its pictures less one, at the speed it plays
-static int BG_HoldTime(const animation_t* clip, const float speed, const int setAnimFlags)
+static int BG_HoldTime(const animation_t * clip, const float speed, const int setAnimFlags)
 {
 	const float picture = fabsf((float)clip->frameLerp);
 	const int msec = (int)((float)(clip->numFrames - 1) * picture / (speed > 0.0f ? speed : 1.0f));
@@ -20709,7 +20708,7 @@ static int BG_HoldTime(const animation_t* clip, const float speed, const int set
 	return msec;
 }
 
-static void BG_SetAnimFinal(playerState_t* ps, const animation_t* animations, const int setAnimParts, const int anim, const int setAnimFlags)
+static void BG_SetAnimFinal(playerState_t * ps, const animation_t * animations, const int setAnimParts, const int anim, const int setAnimFlags)
 {
 	float editAnimSpeed = 1.0f;
 
@@ -21168,7 +21167,7 @@ static void BG_BuildStyleVariants(void)
 
 #ifdef _CGAME
 // qtrue when this NAME_SET anim plays the frames of its base anim
-static qboolean BG_StyleOnBaseFrames(const animation_t* animations, const int anim)
+static qboolean BG_StyleOnBaseFrames(const animation_t * animations, const int anim)
 {
 	BG_BuildStyleVariants();
 	const int base = anim >= 0 && anim < MAX_ANIMATIONS ? bgStyleVariantBase[anim] : -1;
@@ -21177,7 +21176,7 @@ static qboolean BG_StyleOnBaseFrames(const animation_t* animations, const int an
 }
 #endif
 
-qboolean BG_IsHumanoidAnims(const animation_t* animations)
+qboolean BG_IsHumanoidAnims(const animation_t * animations)
 {
 	if (!animations)
 	{
@@ -21206,7 +21205,7 @@ static qboolean BG_StyleSlowsSaber(void)
 	return g_SaberAttackSpeedMD.integer && atoi(realisticBlockingBuf) ? qtrue : qfalse;
 }
 
-static void BG_StyleSlowSaberAnim(animation_t* animations, const int base)
+static void BG_StyleSlowSaberAnim(animation_t * animations, const int base)
 {
 	animations[base].frameLerp = (short)(animations[base].frameLerp * BG_SaberAnimSlowdown(base));
 }
@@ -21216,7 +21215,7 @@ static animation_t* BG_FourArmSet(void)
 	return bgFourArmSet;
 }
 
-static void BG_SetFourArmSet(animation_t* anims)
+static void BG_SetFourArmSet(animation_t * anims)
 {
 	bgFourArmSet = anims;
 	memset(bgFourArmAnims, 0, sizeof bgFourArmAnims);
@@ -21225,7 +21224,7 @@ static void BG_SetFourArmSet(animation_t* anims)
 static animation_t* BG_FourArmAnims(int animStyle);
 
 // General Grievous' own set (2026-12-26)? Its table or one of its two copies
-qboolean BG_AnimsFourArms(const animation_t* animations)
+qboolean BG_AnimsFourArms(const animation_t * animations)
 {
 	return animations && bgFourArmSet
 		&& (animations == bgFourArmSet || animations == bgFourArmAnims[0] || animations == bgFourArmAnims[1]) ? qtrue : qfalse;
@@ -21233,7 +21232,7 @@ qboolean BG_AnimsFourArms(const animation_t* animations)
 
 // the sets whose skeleton has the humanoid legs the foot IK moves (hip, knee, ankle and the foot tags): the Master set
 // with its copies, and his (2026-12-26: his feet did not follow stairs and slopes in MP, in SP they did)
-qboolean BG_HasHumanoidLegs(const animation_t* animations)
+qboolean BG_HasHumanoidLegs(const animation_t * animations)
 {
 	return BG_IsHumanoidAnims(animations) || BG_AnimsFourArms(animations) ? qtrue : qfalse;
 }
@@ -21317,7 +21316,7 @@ static animation_t* BG_FourArmAnims(const int animStyle)
 
 // The table a character with this style plays: its style's copy of the Master set when it is on the Master set (or on
 // another style's copy of it), Grievous' copies of his own set, else the table it has
-animation_t* BG_StyledAnims(animation_t* animations, int animStyle)
+animation_t* BG_StyledAnims(animation_t * animations, int animStyle)
 {
 	if (BG_AnimsFourArms(animations))
 	{
@@ -21393,7 +21392,7 @@ animation_t* BG_StyledAnims(animation_t* animations, int animStyle)
 // (BG_StyledAnims) whose set's NAME_SET took the base anim's place, so other frames than the Master set's? The Master
 // set itself, another skeleton's table and a set without the anim: no.
 // Grievous' copies of his own set: other frames than his set's base anim has.
-qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
+qboolean BG_StyledAnimIsOwn(const animation_t * animations, const int anim)
 {
 	if (anim >= 0 && anim < MAX_ANIMATIONS && BG_AnimsFourArms(animations))
 	{
@@ -21407,7 +21406,7 @@ qboolean BG_StyledAnimIsOwn(const animation_t* animations, const int anim)
 }
 
 // The anim this style plays for anim (anim itself when the style has no version of it, or the set lacks the frames)
-int BG_StyleAnim(const int animStyle, const animation_t* animations, const int anim)
+int BG_StyleAnim(const int animStyle, const animation_t * animations, const int anim)
 {
 	if (animStyle <= ANIMSTYLE_DEFAULT || animStyle >= ANIMSTYLE_COUNT || anim < 0 || anim >= MAX_ANIMATIONS || BG_StyleAnimKept(anim))
 	{
@@ -21468,7 +21467,7 @@ animFlags_t BG_AnimStyleFlags(const int animStyle)
 	return flags;
 }
 
-void BG_SetAnim(playerState_t* ps, const animation_t* animations, int setAnimParts, int anim, const int setAnimFlags)
+void BG_SetAnim(playerState_t * ps, const animation_t * animations, int setAnimParts, int anim, const int setAnimFlags)
 {
 	if (BG_BadAnim(ps, "set", anim))
 	{
@@ -21614,7 +21613,7 @@ void PM_SetAnimBlend(const int setAnimParts, const int anim, const int setAnimFl
 	bg_nextBlend = 0;
 }
 
-float BG_GetSelfTorsoAnimPoint(const playerState_t* ps, const int animSetIndex)
+float BG_GetSelfTorsoAnimPoint(const playerState_t * ps, const int animSetIndex)
 {
 	if (ps == NULL)
 	{
@@ -21694,7 +21693,7 @@ float BG_GetSelfTorsoAnimPoint(const playerState_t* ps, const int animSetIndex)
 	return percent;
 }
 
-float BG_GetLegsAnimPoint(const playerState_t* ps, const int animSetIndex)
+float BG_GetLegsAnimPoint(const playerState_t * ps, const int animSetIndex)
 {
 	// Safety: validate playerState
 	if (ps == NULL)
@@ -21795,13 +21794,13 @@ qboolean BG_HopAnim(const int anim)
 #else
 		return qtrue;
 	default:;
-	}
+}
 	return qfalse;
 }
 #endif
 
 #ifndef _CGAME
-qboolean WP_SaberAttacking(const gentity_t* self)
+qboolean WP_SaberAttacking(const gentity_t * self)
 {
 	if (PM_SaberInParry(self->client->ps.saberMove))
 	{

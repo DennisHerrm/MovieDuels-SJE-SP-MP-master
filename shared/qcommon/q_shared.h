@@ -3772,7 +3772,6 @@ typedef struct playerState_s {
 		saved_game.write<int32_t>(SaberSmashStartTime);
 		saved_game.write<int32_t>(SaberSmashLastStartTime);
 		saved_game.write<int32_t>(Smash_Count);
-
 	}
 
 	void sg_import(
@@ -4035,7 +4034,6 @@ typedef struct playerState_s {
 		saved_game.read<int32_t>(SaberSmashStartTime);
 		saved_game.read<int32_t>(SaberSmashLastStartTime);
 		saved_game.read<int32_t>(Smash_Count);
-
 	}
 }; // PlayerStateBase
 

@@ -113,8 +113,8 @@ static bool BG_FighterUpdate(Vehicle_t* p_veh, const usercmd_t* pUcmd, vec3_t tr
 #define FIGHTER_MODERN_BOOST_EASE	2.0f	// x acceleration: easing back to the top speed after a boost
 
 //this stuff has got to be predicted, so..
-qboolean BG_FighterUpdate(Vehicle_t* p_veh, const usercmd_t* pUcmd, vec3_t trMins, vec3_t trMaxs, const float gravity,
-	void (*traceFunc)(trace_t* results, const vec3_t start, const vec3_t lmins,
+qboolean BG_FighterUpdate(Vehicle_t * p_veh, const usercmd_t * pUcmd, vec3_t trMins, vec3_t trMaxs, const float gravity,
+	void (*traceFunc)(trace_t * results, const vec3_t start, const vec3_t lmins,
 		const vec3_t lmaxs, const vec3_t end, int passEntityNum, int content_mask))
 {
 	vec3_t bottom = { 0 };
@@ -180,7 +180,7 @@ qboolean BG_FighterUpdate(Vehicle_t* p_veh, const usercmd_t* pUcmd, vec3_t trMin
 
 #ifndef _CGAME
 // Like a think or move command, this updates various vehicle properties.
-static SHR_bool Update(Vehicle_t* p_veh, const usercmd_t* p_ucmd)
+static SHR_bool Update(Vehicle_t * p_veh, const usercmd_t * p_ucmd)
 {
 #ifdef SP_GAME
 	const gentity_t* parent = p_veh->m_pParentEntity;
@@ -250,7 +250,7 @@ static SHR_bool Update(Vehicle_t* p_veh, const usercmd_t* p_ucmd)
 	return true;
 #else
 		return qfalse;
-	}
+}
 
 	return qtrue;
 #endif
@@ -292,7 +292,7 @@ static SHR_bool Eject(Vehicle_t* p_veh, bgEntity_t* pEnt, const qboolean force_e
 	return false;
 #else
 		return qtrue;
-	}
+}
 
 	return qfalse;
 #endif
@@ -344,7 +344,6 @@ static float PredictedAngularDecrement(const float scale, const float time_mod, 
 // (2026-10-13) the responsive flight: g_fighterArcade on, a fighter flown by the player (AI pilots keep the old flight)
 static qboolean FighterArcade(const Vehicle_t* p_veh)
 {
-
 	return (qboolean)(SHR_CVAR_SET(g_fighterArcade) && SHR_CVAR(g_fighterArcade).integer
 		&& p_veh->m_pVehicleInfo->type == VH_FIGHTER
 		&& p_veh->m_pPilot
@@ -466,7 +465,7 @@ static qboolean FighterOverValidLandingSurface(const Vehicle_t* p_veh)
 qboolean FighterIsLanded(const Vehicle_t* p_veh, playerState_t* parent_ps)
 {
 #else
-qboolean FighterIsLanded(const Vehicle_t* p_veh, const playerState_t* parent_ps)
+qboolean FighterIsLanded(const Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #endif
 	if (FighterOverValidLandingSurface(p_veh)
@@ -481,7 +480,7 @@ qboolean FighterIsLanded(const Vehicle_t* p_veh, const playerState_t* parent_ps)
 }
 
 #ifdef _CGAME
-static qboolean FighterIsLanding(Vehicle_t* p_veh, const playerState_t* parent_ps)
+static qboolean FighterIsLanding(Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 	if (FighterOverValidLandingSurface(p_veh)
 
@@ -495,10 +494,10 @@ static qboolean FighterIsLanding(Vehicle_t* p_veh, const playerState_t* parent_p
 }
 #else
 #ifdef SP_GAME
-static qboolean FighterIsLanding(Vehicle_t* p_veh, playerState_t* parent_ps)
+static qboolean FighterIsLanding(Vehicle_t * p_veh, playerState_t * parent_ps)
 {
 #else
-static qboolean FighterIsLanding(Vehicle_t* p_veh, const playerState_t* parent_ps)
+static qboolean FighterIsLanding(Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #endif
 	if (FighterOverValidLandingSurface(p_veh)
@@ -515,7 +514,7 @@ static qboolean FighterIsLanding(Vehicle_t* p_veh, const playerState_t* parent_p
 }
 #else
 		return qtrue;
-	}
+}
 	return qfalse;
 }
 #endif
@@ -542,11 +541,10 @@ static qboolean FighterIsLaunching(Vehicle_t* p_veh, const playerState_t* parent
 		return qtrue;
 	}
 	return qfalse;
-}
+	}
 
-static qboolean FighterSuspended(const Vehicle_t* p_veh, const playerState_t* parent_ps)
+static qboolean FighterSuspended(const Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
-
 #ifndef _CGAME
 	if (!p_veh->m_pPilot //empty
 		&& !parent_ps->speed //not moving
@@ -568,7 +566,7 @@ static qboolean FighterSuspended(const Vehicle_t* p_veh, const playerState_t* pa
 // ProcessMoveCommands the Vehicle.
 #define FIGHTER_MIN_TAKEOFF_FRACTION 0.7f
 
-static void ProcessMoveCommands(Vehicle_t* p_veh)
+static void ProcessMoveCommands(Vehicle_t * p_veh)
 {
 	/************************************************************************************/
 	/*	BEGIN	Here is where we move the vehicle (forward or back or whatever). BEGIN	*/
@@ -774,15 +772,15 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	}
 	speedInc = p_veh->m_pVehicleInfo->acceleration * p_veh->m_fTimeModifier;
 #elif defined(_CGAME)
-		}
 	}
+}
 #else
 			//NOTE: turbo sound can't be part of effect if effect is played on every muzzle!
 			if (p_veh->m_pVehicleInfo->soundTurbo)
 			{
 				G_EntitySound((gentity_t*)p_veh->m_pParentEntity, CHAN_AUTO, p_veh->m_pVehicleInfo->soundTurbo);
 			}
-		}
+}
 	}
 #endif
 	const qboolean arcade = FighterArcade(p_veh); // (2026-10-13)
@@ -926,7 +924,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 			{
 				p_veh->m_ucmd.forwardmove = 0;
 			}
-		}
+			}
 		//else not accel, decel or braking
 		else if (p_veh->m_pVehicleInfo->throttleSticks)
 		{
@@ -1009,7 +1007,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 				}
 			}
 		}
-	}
+		}
 	else
 	{
 		if (p_veh->m_ucmd.forwardmove < 0)
@@ -1103,7 +1101,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 #ifdef SP_GAME
 				p_veh->m_fStrafeTime -= 50 * p_veh->m_fTimeModifier;
 			}
-		}
+			}
 		else
 		{
 			//strafe left
@@ -1117,8 +1115,8 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 					strafeSpeed += cur_strafe_speed; //so it doesn't add up
 #else
 				parent_ps->hackingTime -= 50 * p_veh->m_fTimeModifier;
+				}
 			}
-		}
 		else
 		{
 			//strafe left
@@ -1145,7 +1143,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 		}
 		//strafing takes away from forward speed?  If so, strafePerc above should use speedMax
 		//parent_ps->speed *= (1.0f-p_veh->m_pVehicleInfo->strafePerc);
-	}
+		}
 	else //if ( p_veh->m_fStrafeTime )
 	{
 #ifdef SP_GAME
@@ -1181,7 +1179,7 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 #endif
 			}
 		}
-	}
+			}
 	//STRAFING==============================================================================
 	if (parent_ps->speed > speedMax && arcade && BG_VehicleModern(p_veh) && curTime >= p_veh->m_iTurboTime)
 	{
@@ -1296,16 +1294,16 @@ static void ProcessMoveCommands(Vehicle_t* p_veh)
 	/********************************************************************************/
 	/*	END Here is where we move the vehicle (forward or back or whatever). END	*/
 	/********************************************************************************/
-}
+		}
 
-extern void BG_VehicleTurnRateForSpeed(const Vehicle_t* p_veh, float speed, float* mPitchOverride,
+extern void BG_VehicleTurnRateForSpeed(const Vehicle_t * p_veh, float speed, float* mPitchOverride,
 	float* mYawOverride);
 
 #ifdef SP_GAME
-static void FighterWingMalfunctionCheck(Vehicle_t* p_veh, const playerState_t* parent_ps)
+static void FighterWingMalfunctionCheck(Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #else
-static void FighterWingMalfunctionCheck(const Vehicle_t* p_veh, const playerState_t* parent_ps)
+static void FighterWingMalfunctionCheck(const Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #endif
 	float mPitchOverride = 1.0f;
@@ -1341,10 +1339,10 @@ static void FighterWingMalfunctionCheck(const Vehicle_t* p_veh, const playerStat
 }
 
 #ifdef SP_GAME
-static void FighterNoseMalfunctionCheck(Vehicle_t* p_veh, const playerState_t* parent_ps)
+static void FighterNoseMalfunctionCheck(Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #else
-static void FighterNoseMalfunctionCheck(const Vehicle_t* p_veh, const playerState_t* parent_ps)
+static void FighterNoseMalfunctionCheck(const Vehicle_t * p_veh, const playerState_t * parent_ps)
 {
 #endif
 	float mPitchOverride = 1.0f;
@@ -1368,13 +1366,13 @@ static void FighterNoseMalfunctionCheck(const Vehicle_t* p_veh, const playerStat
 }
 
 #ifdef SP_GAME
-static void FighterDamageRoutine(Vehicle_t* p_veh, const playerState_t* parent_ps,
-	const playerState_t* rider_ps,
+static void FighterDamageRoutine(Vehicle_t * p_veh, const playerState_t * parent_ps,
+	const playerState_t * rider_ps,
 	const qboolean is_dead)
 {
 #else
-static void FighterDamageRoutine(Vehicle_t* p_veh, bgEntity_t* parent, const playerState_t* parent_ps,
-	const playerState_t* rider_ps,
+static void FighterDamageRoutine(Vehicle_t * p_veh, bgEntity_t * parent, const playerState_t * parent_ps,
+	const playerState_t * rider_ps,
 	const qboolean is_dead)
 {
 #endif
@@ -1468,9 +1466,9 @@ static void FighterDamageRoutine(Vehicle_t* p_veh, bgEntity_t* parent, const pla
 				}
 			}
 			//else: just keep going forward
-		}
+			}
 #ifndef _CGAME
-	}
+			}
 	if (p_veh->m_LandTrace.fraction < 1.0f)
 	{
 		//if you land at all when pieces of your ship are missing, then die
@@ -1512,7 +1510,7 @@ static void FighterDamageRoutine(Vehicle_t* p_veh, bgEntity_t* parent, const pla
 		}
 
 		p_veh->m_vOrientation[ROLL] += p_veh->m_fTimeModifier * factor; //do some spiraling
-	}
+		}
 	else if (p_veh->m_iRemovedSurfaces & SHIPSURF_BROKEN_C ||
 		p_veh->m_iRemovedSurfaces & SHIPSURF_BROKEN_D)
 	{
@@ -1537,7 +1535,7 @@ static void FighterDamageRoutine(Vehicle_t* p_veh, bgEntity_t* parent, const pla
 		}
 
 		p_veh->m_vOrientation[ROLL] += factor * p_veh->m_fTimeModifier;
-	}
+		}
 	else if (p_veh->m_iRemovedSurfaces & SHIPSURF_BROKEN_E ||
 		p_veh->m_iRemovedSurfaces & SHIPSURF_BROKEN_F)
 	{
@@ -1562,11 +1560,11 @@ static void FighterDamageRoutine(Vehicle_t* p_veh, bgEntity_t* parent, const pla
 		}
 
 		p_veh->m_vOrientation[ROLL] -= factor * p_veh->m_fTimeModifier;
+		}
 	}
-}
 
 #ifndef SP_GAME
-void FighterYawAdjust(const Vehicle_t* p_veh, const playerState_t* rider_ps, const playerState_t* parent_ps)
+void FighterYawAdjust(const Vehicle_t * p_veh, const playerState_t * rider_ps, const playerState_t * parent_ps)
 {
 	float angDif = AngleSubtract(p_veh->m_vOrientation[YAW], rider_ps->viewangles[YAW]);
 
@@ -1593,7 +1591,7 @@ void FighterYawAdjust(const Vehicle_t* p_veh, const playerState_t* rider_ps, con
 	}
 }
 
-void FighterPitchAdjust(const Vehicle_t* p_veh, const playerState_t* rider_ps, const playerState_t* parent_ps)
+void FighterPitchAdjust(const Vehicle_t * p_veh, const playerState_t * rider_ps, const playerState_t * parent_ps)
 {
 	float angDif = AngleSubtract(p_veh->m_vOrientation[PITCH], rider_ps->viewangles[PITCH]);
 
@@ -1622,7 +1620,7 @@ void FighterPitchAdjust(const Vehicle_t* p_veh, const playerState_t* rider_ps, c
 
 // (2026-10-13) responsive steering: the ship turns toward the pilot's aim at a fixed rate in deg/s (no easing lag, no
 // slower turning at low speed), banks into the turn and rolls with the strafe keys / left stick, levelling out on release
-static void FighterArcadeOrient(Vehicle_t* p_veh, const playerState_t* rider_ps, const qboolean canPitch, const qboolean canRoll)
+static void FighterArcadeOrient(Vehicle_t * p_veh, const playerState_t * rider_ps, const qboolean canPitch, const qboolean canRoll)
 {
 	const float dt = FighterFrameSeconds(p_veh);
 	const float turnRate = p_veh->m_pVehicleInfo->turningSpeed * SHR_CVAR(g_fighterTurnScale).value * FIGHTER_ARCADE_TURN_FACTOR;
@@ -1675,7 +1673,7 @@ static void FighterArcadeOrient(Vehicle_t* p_veh, const playerState_t* rider_ps,
 //as a gentity, but the MP-compatible access restrictions are based
 //on the bgEntity structure in the MP codebase) -rww
 // ProcessOrientCommands the Vehicle.
-static void ProcessOrientCommands(Vehicle_t* p_veh)
+static void ProcessOrientCommands(Vehicle_t * p_veh)
 {
 	/********************************************************************************/
 	/*	BEGIN	Here is where make sure the vehicle is properly oriented.	BEGIN	*/
@@ -1906,9 +1904,9 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 		{
 #else
 				FighterYawAdjust(p_veh, rider_ps, parent_ps);
-			}
 		}
 	}
+}
 	else if ((p_veh->m_iRemovedSurfaces || parent_ps->electrifyTime >= curTime) //spiralling out of control
 		&& (!(p_veh->m_pParentEntity->s.number % 2) || !(p_veh->m_pParentEntity->s.number % 6)))
 	{
@@ -1928,7 +1926,6 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 			cur_roll = p_veh->m_vOrientation[ROLL];
 
 			FighterNoseMalfunctionCheck(p_veh, parent_ps);
-
 		}
 #ifdef SP_GAME
 		else
@@ -1997,7 +1994,7 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 				}
 			}
 		}
-	}
+		}
 
 	// If you are directly impacting the ground, even out your pitch.
 	if (is_landing_or_landed)
@@ -2076,8 +2073,8 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 					p_veh->m_vOrientation[YAW] -= p_veh->m_vOrientation[ROLL] * 0.05f * p_veh->m_fTimeModifier;
 				}
 			}
+			}
 		}
-	}
 	else
 	{
 		//add in strafing roll, banked the way it goes: a strafe to the left (m_ucmd.rightmove < 0) counts the
@@ -2121,17 +2118,17 @@ static void ProcessOrientCommands(Vehicle_t* p_veh)
 	/********************************************************************************/
 	/*	END	Here is where make sure the vehicle is properly oriented.	END			*/
 	/********************************************************************************/
-}
+	}
 
 #ifdef _CGAME
-void AttachRidersGeneric(const Vehicle_t* p_veh);
+void AttachRidersGeneric(const Vehicle_t * p_veh);
 #else
 #ifdef SP_GAME
-extern void PM_SetAnim(const pmove_t* pm, int set_anim_parts, int anim, int set_anim_flags, int blend_time);
+extern void PM_SetAnim(const pmove_t * pm, int set_anim_parts, int anim, int set_anim_flags, int blend_time);
 #endif
 
 // This function makes sure that the vehicle is properly animated.
-static void AnimateVehicle(Vehicle_t* p_veh)
+static void AnimateVehicle(Vehicle_t * p_veh)
 {
 	int anim = -1;
 #ifdef SP_GAME
@@ -2215,8 +2212,8 @@ static void AnimateVehicle(Vehicle_t* p_veh)
 					}
 					p_veh->m_ulFlags |= VEH_GEARSOPEN;
 					anim = BOTH_GEARS_OPEN;
+					}
 				}
-			}
 			else
 			{
 				//trying to take off and almost halfway off the ground
@@ -2248,18 +2245,18 @@ static void AnimateVehicle(Vehicle_t* p_veh)
 					}
 				}
 			}
+			}
 		}
-	}
 
 	if (anim != -1)
 	{
 		constexpr int i_blend = 300;
 		NPC_SetAnim(p_veh->m_pParentEntity, SETANIM_BOTH, anim, i_flags, i_blend);
 #else
-					}
-				}
-			}
-		}
+	}
+	}
+}
+	}
 	}
 
 	if (anim != -1)
@@ -2268,14 +2265,14 @@ static void AnimateVehicle(Vehicle_t* p_veh)
 		BG_SetAnim(p_veh->m_pParentEntity->playerState, bgAllAnims[p_veh->m_pParentEntity->localAnimIndex].anims, SETANIM_BOTH, anim, i_blend);
 #endif
 	}
-}
+	}
 
 // This function makes sure that the rider's in this vehicle are properly animated.
-static void AnimateRiders(Vehicle_t* p_veh)
+static void AnimateRiders(Vehicle_t * p_veh)
 {}
 #endif
 
-void G_SetFighterVehicleFunctions(vehicleInfo_t* pVehInfo)
+void G_SetFighterVehicleFunctions(vehicleInfo_t * pVehInfo)
 {
 #ifndef _CGAME
 	pVehInfo->AnimateVehicle = AnimateVehicle;
@@ -2290,14 +2287,13 @@ void G_SetFighterVehicleFunctions(vehicleInfo_t* pVehInfo)
 #ifdef _CGAME
 	pVehInfo->AttachRiders = AttachRidersGeneric;
 #endif
-
 }
 
 // Create/Allocate a new Animal Vehicle (initializing it as well).
-void G_CreateFighterNPC(Vehicle_t** p_veh, const char* str_type)
+void G_CreateFighterNPC(Vehicle_t * *p_veh, const char* str_type)
 {
 #ifdef SP_GAME
-	*p_veh = static_cast<Vehicle_t*>(gi.Malloc(sizeof(Vehicle_t), TAG_G_ALLOC, qtrue));
+	* p_veh = static_cast<Vehicle_t*>(gi.Malloc(sizeof(Vehicle_t), TAG_G_ALLOC, qtrue));
 #else
 #ifdef _CGAME
 	if (!*p_veh)

@@ -323,7 +323,7 @@ struct boneInfo_t
 	}
 
 	void sg_export(
-		ojk::SavedGameHelper& saved_game) const
+		ojk::SavedGameHelper & saved_game) const
 	{
 		saved_game.write<int32_t>(boneNumber);
 		saved_game.write<>(matrix);
@@ -397,7 +397,7 @@ struct boneInfo_t
 	}
 
 	void sg_import(
-		ojk::SavedGameHelper& saved_game)
+		ojk::SavedGameHelper & saved_game)
 	{
 		saved_game.read<int32_t>(boneNumber);
 		saved_game.read<>(matrix);
@@ -470,7 +470,7 @@ struct boneInfo_t
 		saved_game.read<int32_t>(airTime);
 #endif
 	}
-};
+	};
 
 //we save from top to boltUsed here. Don't bother saving the position, it gets rebuilt every frame anyway
 struct boltInfo_t

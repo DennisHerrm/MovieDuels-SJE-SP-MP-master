@@ -124,7 +124,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <qcommon/q_string.h>
 #include <string.h>
 
-void CG_StunTrail(centity_t* ent, const weaponInfo_t* wi)
+void CG_StunTrail(centity_t * ent, const weaponInfo_t * wi)
 {
 #endif
 	vec3_t origin = { 0 };
@@ -171,7 +171,7 @@ so the endpoint will reflect the simulated strike (lagging the predicted
 angle)
 ===============
 */
-static void CG_LightningBolt(const centity_t* cent)
+static void CG_LightningBolt(const centity_t * cent)
 {
 	refEntity_t beam = SHR_ZERO;
 
@@ -193,7 +193,7 @@ static void CG_LightningBolt(const centity_t* cent)
 CG_AddWeaponWithPowerups
 ========================
 */
-static void CG_AddWeaponWithPowerups(refEntity_t* gun)
+static void CG_AddWeaponWithPowerups(refEntity_t * gun)
 {
 	// add powerup effects
 	cgi_R_AddRefEntityToScene(gun);
@@ -1443,7 +1443,7 @@ the weapon hand animation has 3 anims,
 =================
 */
 
-static int CG_MapTorsoToWeaponFrame(const clientInfo_t* ci, const int frame, const int anim_num)
+static int CG_MapTorsoToWeaponFrame(const clientInfo_t * ci, const int frame, const int anim_num)
 {
 	// we should use the animNum to map a weapon frame instead of relying on the torso frame
 	if (!ValidAnimFileIndex(ci->animFileIndex))
@@ -1535,7 +1535,7 @@ static int CG_MapTorsoToWeaponFrame(const clientInfo_t* ci, const int frame, con
 			item_info->models[1] = trap->R_RegisterModel(item->world_model[1]);
 		}
 	}
-}
+	}
 
 /*
 ========================================================================================
@@ -1652,11 +1652,11 @@ static int CG_MapTorsoToWeaponFrame(const int frame, const int anim_num)
 	return ret;
 #else
 			return 1 + (frame - animations[anim_num].firstFrame);
-		}
+}
 
 		break;
 	default:;
-	}
+}
 	return -1;
 #endif
 }
@@ -1725,8 +1725,8 @@ static void CG_CalculateWeaponPosition(vec3_t origin, vec3_t angles)
 #else
 			origin[2] += cg.landChange * 0.25 *
 				(LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME;
-		}
 	}
+}
 
 	if (cg_weaponBob.value)
 	{
@@ -3793,13 +3793,13 @@ sound should only be done on the world model case.
 =============
 */
 // (2026-12-27) Galak in his armour, as in SP: his guns are part of his arm, no gun model is put on him (CG_CopyG2WeaponInstance)
-static qboolean CG_IsGalakMech(const centity_t* cent)
+static qboolean CG_IsGalakMech(const centity_t * cent)
 {
 	return cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_GALAKMECH ? qtrue : qfalse;
 }
 
 // the ghoul2 model with the muzzle, and its bolt: the gun in the hand (gunModel), or Galak's arm (SP: handRBolt, genericBolt3)
-static int CG_GunFlashModel(const centity_t* cent, const int gunModel, int* bolt)
+static int CG_GunFlashModel(const centity_t * cent, const int gunModel, int* bolt)
 {
 	if (cent->ghoul2 && CG_IsGalakMech(cent))
 	{
@@ -3820,7 +3820,7 @@ static int CG_GunFlashModel(const centity_t* cent, const int gunModel, int* bolt
 // - Handles muzzle flashes, charge glows, and overload FX
 // - Uses leftweap to select the correct Ghoul2 weapon model (1 = right, 2 = left)
 
-void CG_AddViewWeaponDuals(refEntity_t* parent, playerState_t* ps, centity_t* cent, vec3_t new_angles, qboolean third_person, qboolean leftweap)
+void CG_AddViewWeaponDuals(refEntity_t * parent, playerState_t * ps, centity_t * cent, vec3_t new_angles, qboolean third_person, qboolean leftweap)
 {
 	refEntity_t   gun = { 0 };
 	refEntity_t   barrel = { 0 };
@@ -4368,7 +4368,7 @@ void CG_AddViewWeaponDuals(refEntity_t* parent, playerState_t* ps, centity_t* ce
 
 // The Z6 rotary cannon in the hand of a player (models/weapons2/z6_rotary/model.glm, CG_InitG2Weapons): its barrel bone
 // spins while he fires and coasts down after. With these orientations YAW turns it around the length of the barrels.
-static void CG_Z6SpinBarrel(centity_t* cent)
+static void CG_Z6SpinBarrel(centity_t * cent)
 {
 	vec3_t angles = { 0.0f, 0.0f, 0.0f };
 
@@ -4382,7 +4382,7 @@ static void CG_Z6SpinBarrel(centity_t* cent)
 		NEGATIVE_Z, cgs.game_models, 0, cg.time);
 }
 
-void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent, vec3_t new_angles, qboolean third_person)
+void CG_AddPlayerWeapon(refEntity_t * parent, playerState_t * ps, centity_t * cent, vec3_t new_angles, qboolean third_person)
 {
 	if (third_person)
 	{
@@ -4824,7 +4824,7 @@ CG_AddViewWeapon
 Add the weapon, and flash for the player's view
 ==============
 */
-void CG_AddViewWeapon(playerState_t* ps)
+void CG_AddViewWeapon(playerState_t * ps)
 {
 	refEntity_t hand = { 0 };
 	centity_t* cent = NULL;
@@ -5569,7 +5569,7 @@ void CG_DrawWeaponSelect(void)
 	}
 
 	cgi_R_SetColor(NULL);
-}
+	}
 
 void CG_DrawWeaponSelect_kotor()
 {
@@ -6456,7 +6456,7 @@ void CG_NextWeapon_f(void)
 	}
 
 	cgi_R_SetColor(NULL);
-}
+	}
 
 static qboolean IsCyclingReloadableGun(const int weap)
 {
@@ -6880,7 +6880,7 @@ void CG_PrevWeapon_f(void)
 	{
 		trap->S_MuteSound(cg.snap->ps.clientNum, CHAN_WEAPON);
 	}
-}
+	}
 
 /*
 ===============
@@ -7305,7 +7305,7 @@ void CG_Weapon_f(void)
 	{
 		trap->S_MuteSound(cg.snap->ps.clientNum, CHAN_WEAPON);
 	}
-}
+	}
 
 /*
 ===============
@@ -7666,7 +7666,7 @@ void CG_Weapon_f(void)
 			g_entities[0].client->ps.BlasterAttackChainCount = BLASTERMISHAPLEVEL_NONE;
 		}
 	}
-}
+	}
 
 /*
 ===================
@@ -7747,7 +7747,7 @@ Caused by an EV_FIRE_WEAPON event
 ================
 */
 
-void CG_FireWeapon(centity_t* cent, const qboolean alt_fire)
+void CG_FireWeapon(centity_t * cent, const qboolean alt_fire)
 {
 #else
 			if (CG_WeaponSelectable(weap))
@@ -7758,8 +7758,8 @@ void CG_FireWeapon(centity_t* cent, const qboolean alt_fire)
 
 			weap++;
 			i++;
-		}
-	}
+}
+}
 
 	if (!CG_WeaponSelectable(num))
 	{
@@ -7798,7 +7798,6 @@ void CG_FireWeapon(centity_t* cent, const qboolean alt_fire)
 //triger WP_MELEE or WP_STUN_BATON.  Derogatory comments go here.
 void CG_WeaponClean_f(void)
 {
-
 	if (!cg.snap)
 	{
 		return;
@@ -8076,7 +8075,7 @@ Caused by an EV_FIRE_WEAPON event
 ================
 */
 
-void CG_FireWeapon(centity_t* cent, const qboolean alt_fire)
+void CG_FireWeapon(centity_t * cent, const qboolean alt_fire)
 {
 	int c = 0;
 #endif
@@ -8373,7 +8372,7 @@ void CG_BounceEffect(const int weapon, vec3_t origin, vec3_t normal)
 
 #ifdef SP_GAME
 //----------------------------------------------------------------------
-void CG_MissileStick(const centity_t* cent, const int weapon)
+void CG_MissileStick(const centity_t * cent, const int weapon)
 //----------------------------------------------------------------------
 {
 	sfxHandle_t snd = 0;
@@ -8400,7 +8399,7 @@ void CG_MissileStick(const centity_t* cent, const int weapon)
 	}
 }
 
-qboolean CG_VehicleWeaponImpact(centity_t* cent)
+qboolean CG_VehicleWeaponImpact(centity_t * cent)
 {
 	//see if this is a missile entity that's owned by a vehicle and should do a special, overridden impact effect
 	if (cent->currentState.otherentityNum2
@@ -8414,7 +8413,7 @@ qboolean CG_VehicleWeaponImpact(centity_t* cent)
 	return qfalse;
 }
 #else
-qboolean CG_VehicleWeaponImpact(centity_t* cent)
+qboolean CG_VehicleWeaponImpact(centity_t * cent)
 {
 	//see if this is a missile entity that's owned by a vehicle and should do a special, overridden impact effect
 	if (cent->currentState.eFlags & EF_JETPACK_ACTIVE //hack so we know we're a vehicle Weapon shot
@@ -8441,7 +8440,7 @@ Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
 =================
 */
 #ifdef SP_GAME
-void CG_MissileHitWall(const centity_t* cent, const int weapon, vec3_t origin, vec3_t dir, const qboolean alt_fire)
+void CG_MissileHitWall(const centity_t * cent, const int weapon, vec3_t origin, vec3_t dir, const qboolean alt_fire)
 {
 	int parm = 0;
 
@@ -8783,8 +8782,8 @@ void CG_MissileHitWall(const int weapon, vec3_t origin, vec3_t dir, const qboole
 #endif
 		break;
 	default:;
-	}
-}
+		}
+		}
 
 #ifdef SP_GAME
 /*
@@ -8793,7 +8792,7 @@ CG_MissileHitPlayer
 -------------------------
 */
 
-void CG_MissileHitPlayer(const centity_t* cent, const int weapon, vec3_t origin, vec3_t dir, const qboolean alt_fire)
+void CG_MissileHitPlayer(const centity_t * cent, const int weapon, vec3_t origin, vec3_t dir, const qboolean alt_fire)
 {
 	gentity_t* other = nullptr;
 	qboolean humanoid = qtrue;
@@ -9341,7 +9340,7 @@ void CG_ShutDownG2Weapons(void)
 	CG_ScepterShutdown();
 }
 
-void* CG_G2WeaponInstance(const centity_t* cent, const int weapon)
+void* CG_G2WeaponInstance(const centity_t * cent, const int weapon)
 {
 	const clientInfo_t* ci = NULL;
 
@@ -9381,7 +9380,7 @@ void* CG_G2WeaponInstance(const centity_t* cent, const int weapon)
 	return g2WeaponInstances[weapon];
 }
 
-void* CG_G2WeaponInstance2(const centity_t* cent, const int weapon)
+void* CG_G2WeaponInstance2(const centity_t * cent, const int weapon)
 {
 	const clientInfo_t* ci = NULL;
 
@@ -9421,7 +9420,7 @@ void* CG_G2WeaponInstance2(const centity_t* cent, const int weapon)
 	return g2WeaponInstances2[weapon];
 }
 
-void* CG_G2HolsterWeaponInstance(const centity_t* cent, const int weapon, const qboolean second_saber)
+void* CG_G2HolsterWeaponInstance(const centity_t * cent, const int weapon, const qboolean second_saber)
 {
 	const clientInfo_t* ci = NULL;
 
@@ -9476,7 +9475,7 @@ void* CG_G2HolsterWeaponInstance(const centity_t* cent, const int weapon, const 
 
 // what ghoul2 model do we want to copy ?
 // what ghoul2 model do we want to copy ?
-void CG_CopyG2WeaponInstance(const centity_t* cent, const int weapon_num, void* to_ghoul2)
+void CG_CopyG2WeaponInstance(const centity_t * cent, const int weapon_num, void* to_ghoul2)
 {
 	void* weapG2 = NULL;
 	qboolean hasWeaponInstance = qfalse;
@@ -9624,7 +9623,7 @@ void CG_CopyG2WeaponInstance(const centity_t* cent, const int weapon_num, void* 
 	}
 }
 
-void CG_CheckPlayerG2Weapons(const playerState_t* ps, centity_t* cent)
+void CG_CheckPlayerG2Weapons(const playerState_t * ps, centity_t * cent)
 {
 	qboolean isFollow = qfalse;
 	qboolean isNPC = qfalse;

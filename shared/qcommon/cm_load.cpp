@@ -168,7 +168,7 @@ CMod_LoadShaders
 void CMod_LoadShaders(const lump_t* l, clipMap_t& cm)
 {
 #else
-static void CMod_LoadShaders(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadShaders(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	auto in = reinterpret_cast<dshader_t*>(cmod_base + l->fileofs);
@@ -210,8 +210,8 @@ static void CMod_LoadShaders(const lump_t* l, clipMap_t& cm)
 				out->surfaceFlags |= replaceMaterials[j].materialNum;
 			}
 		}
+		}
 	}
-}
 
 /*
 =================
@@ -219,10 +219,10 @@ CMod_LoadSubmodels
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadSubmodels(const lump_t* l, clipMap_t& cm)
+void CMod_LoadSubmodels(const lump_t * l, clipMap_t & cm)
 {
 #else
-static void CMod_LoadSubmodels(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadSubmodels(const lump_t * l, clipMap_t & cm)
 {
 	cmodel_t* out = nullptr;
 #endif
@@ -317,7 +317,7 @@ static void CMod_LoadSubmodels(const lump_t* l, clipMap_t& cm)
 			indexes[j] = LittleLong in->firstSurface + j;
 		}
 	}
-}
+	}
 
 /*
 =================
@@ -326,10 +326,10 @@ CMod_LoadNodes
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadNodes(const lump_t* l, clipMap_t& cm)
+void CMod_LoadNodes(const lump_t * l, clipMap_t & cm)
 {
 #else
-static void CMod_LoadNodes(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadNodes(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	auto in = reinterpret_cast<dnode_t*>(cmod_base + l->fileofs);
@@ -370,7 +370,7 @@ CM_BoundBrush
 
 =================
 */
-void CM_BoundBrush(cbrush_t* b)
+void CM_BoundBrush(cbrush_t * b)
 {
 	b->bounds[0][0] = -b->sides[0].plane->dist;
 	b->bounds[1][0] = b->sides[1].plane->dist;
@@ -388,7 +388,7 @@ CMod_LoadBrushes
 
 =================
 */
-void CMod_LoadBrushes(const lump_t* l, clipMap_t& cm)
+void CMod_LoadBrushes(const lump_t * l, clipMap_t & cm)
 {
 	auto in = reinterpret_cast<dbrush_t*>(cmod_base + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -401,7 +401,7 @@ void CMod_LoadBrushes(const lump_t* l, clipMap_t& cm)
 	cm.brushes = static_cast<cbrush_t*>(Z_Malloc((static_cast<size_t>(BOX_BRUSHES) + count) * sizeof * cm.brushes, TAG_BSP, qfalse));
 #else
 		Com_Error(ERR_DROP, "CMod_LoadBrushes: funny lump size");
-	}
+}
 	const int count = l->filelen / sizeof * in;
 
 	cm.brushes = static_cast<cbrush_t*>(Hunk_Alloc((BOX_BRUSHES + count) * sizeof * cm.brushes, h_high));
@@ -443,10 +443,10 @@ CMod_LoadLeafs
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadLeafs(const lump_t* l, clipMap_t& cm)
+void CMod_LoadLeafs(const lump_t * l, clipMap_t & cm)
 {
 #else
-static void CMod_LoadLeafs(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadLeafs(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	auto in = reinterpret_cast<dleaf_t*>(cmod_base + l->fileofs);
@@ -500,10 +500,10 @@ CMod_LoadPlanes
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadPlanes(const lump_t* l, clipMap_t& cm)
+void CMod_LoadPlanes(const lump_t * l, clipMap_t & cm)
 {
 #else
-static void CMod_LoadPlanes(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadPlanes(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	auto in = reinterpret_cast<dplane_t*>(cmod_base + l->fileofs);
@@ -549,7 +549,7 @@ CMod_LoadLeafBrushes
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadLeafBrushes(const lump_t* l, clipMap_t& cm)
+void CMod_LoadLeafBrushes(const lump_t * l, clipMap_t & cm)
 {
 	auto in = reinterpret_cast<int*>(cmod_base + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -558,7 +558,7 @@ void CMod_LoadLeafBrushes(const lump_t* l, clipMap_t& cm)
 
 	cm.leafbrushes = static_cast<int*>(Z_Malloc((static_cast<size_t>(BOX_BRUSHES) + count) * sizeof * cm.leafbrushes, TAG_BSP, qfalse));
 #else
-static void CMod_LoadLeafBrushes(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadLeafBrushes(const lump_t * l, clipMap_t & cm)
 {
 	auto in = reinterpret_cast<int*>(cmod_base + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -583,7 +583,7 @@ CMod_LoadLeafSurfaces
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadLeafSurfaces(const lump_t* l, clipMap_t& cm)
+void CMod_LoadLeafSurfaces(const lump_t * l, clipMap_t & cm)
 {
 	auto in = reinterpret_cast<int*>(cmod_base + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -592,7 +592,7 @@ void CMod_LoadLeafSurfaces(const lump_t* l, clipMap_t& cm)
 
 	cm.leafsurfaces = static_cast<int*>(Z_Malloc(count * sizeof * cm.leafsurfaces, TAG_BSP, qfalse));
 #else
-static void CMod_LoadLeafSurfaces(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadLeafSurfaces(const lump_t * l, clipMap_t & cm)
 {
 	auto in = reinterpret_cast<int*>(cmod_base + l->fileofs);
 	if (l->filelen % sizeof * in)
@@ -617,10 +617,10 @@ CMod_LoadBrushSides
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadBrushSides(const lump_t* l, clipMap_t& cm)
+void CMod_LoadBrushSides(const lump_t * l, clipMap_t & cm)
 {
 #else
-static void CMod_LoadBrushSides(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadBrushSides(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	auto in = reinterpret_cast<dbrushside_t*>(cmod_base + l->fileofs);
@@ -661,10 +661,10 @@ CMod_LoadEntityString
 =================
 */
 #ifdef SP_GAME
-void CMod_LoadEntityString(const lump_t* l, clipMap_t& cm, const char* name)
+void CMod_LoadEntityString(const lump_t * l, clipMap_t & cm, const char* name)
 {
 #else
-static void CMod_LoadEntityString(const lump_t* l, clipMap_t& cm, const char* name)
+static void CMod_LoadEntityString(const lump_t * l, clipMap_t & cm, const char* name)
 {
 #endif
 	fileHandle_t h = 0;
@@ -711,12 +711,12 @@ CMod_LoadVisibility
 #ifdef SP_GAME
 constexpr auto VIS_HEADER = 8;
 
-void CMod_LoadVisibility(const lump_t* l, clipMap_t& cm)
+void CMod_LoadVisibility(const lump_t * l, clipMap_t & cm)
 {
 #else
 #define	VIS_HEADER	8
 
-static void CMod_LoadVisibility(const lump_t* l, clipMap_t& cm)
+static void CMod_LoadVisibility(const lump_t * l, clipMap_t & cm)
 {
 #endif
 	const int len = l->filelen;
@@ -759,12 +759,12 @@ CMod_LoadPatches
 #ifdef SP_GAME
 constexpr auto MAX_PATCH_VERTS = 1024;
 
-void CMod_LoadPatches(const lump_t* surfs, const lump_t* verts, clipMap_t& cm)
+void CMod_LoadPatches(const lump_t * surfs, const lump_t * verts, clipMap_t & cm)
 {
 #else
 #define	MAX_PATCH_VERTS		1024
 
-static void CMod_LoadPatches(const lump_t* surfs, const lump_t* verts, clipMap_t& cm)
+static void CMod_LoadPatches(const lump_t * surfs, const lump_t * verts, clipMap_t & cm)
 {
 #endif
 	int count = 0;
@@ -885,7 +885,7 @@ qboolean CM_DeleteCachedMap(const qboolean b_guaranteed_ok_to_delete)
 #ifdef SP_GAME
 extern qboolean Sys_LowPhysicalMemory();
 #endif
-static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* checksum, clipMap_t& cm)
+static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* checksum, clipMap_t & cm)
 {
 #ifndef SP_GAME
 	//rwwRMG - function needs heavy modification
@@ -918,7 +918,7 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 	if (strcmp(cm.name, name) == 0 && clientload)
 	{
 #ifdef SP_GAME
-		*checksum = last_checksum;
+		* checksum = last_checksum;
 		return;
 	}
 
@@ -944,7 +944,7 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 			}
 		}
 		return;
-	}
+		}
 
 	strcpy(orig_name, name);
 
@@ -978,78 +978,78 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 	{
 #endif
 		//	so it's really just a safety measure.
-			Z_Free(gpvCachedMapDiskImage);
-			gpvCachedMapDiskImage = nullptr;
+		Z_Free(gpvCachedMapDiskImage);
+		gpvCachedMapDiskImage = nullptr;
 #ifdef SP_GAME
-			gsCachedMapDiskImage[0] = '\0';
+		gsCachedMapDiskImage[0] = '\0';
 
-			CM_ClearMap();
-		}
+		CM_ClearMap();
+	}
 	}
 
-	// if there's a valid map name, and it's the same as last time (respawn?), and it's the server-load,
-	//	then keep the data from last time...
+// if there's a valid map name, and it's the same as last time (respawn?), and it's the server-load,
+//	then keep the data from last time...
+//
+if (name[0] && strcmp(cm.name, name) == 0 && !clientload && &cm == &cmg)
+{
+	// clear some stuff that needs zeroing...
 	//
-	if (name[0] && strcmp(cm.name, name) == 0 && !clientload && &cm == &cmg)
+	cm.floodvalid = 0;
+	//NO... don't reset this because the brush checkcounts are cached,
+	//so when you load up, brush checkcounts equal the cm.checkcount
+	//and the trace will be skipped (because everything loads and
+	//traces in the same exact order ever time you load the map)
+	cm.checkcount++; // = 0;
+	memset(cm.areas, 0, cm.numAreas * sizeof * cm.areas);
+	memset(cm.areaPortals, 0, static_cast<size_t>(cm.numAreas) * cm.numAreas * sizeof * cm.areaPortals);
+	// the brushes' contents as the map has them: the game may have taken some out on the map before
+	// (CM_BrushContents - a crate it made an entity of; DH 2026-12-12)
+	for (int b = 0; b < cm.numBrushes; b++)
 	{
-		// clear some stuff that needs zeroing...
-		//
-		cm.floodvalid = 0;
-		//NO... don't reset this because the brush checkcounts are cached,
-		//so when you load up, brush checkcounts equal the cm.checkcount
-		//and the trace will be skipped (because everything loads and
-		//traces in the same exact order ever time you load the map)
-		cm.checkcount++; // = 0;
-		memset(cm.areas, 0, cm.numAreas * sizeof * cm.areas);
-		memset(cm.areaPortals, 0, static_cast<size_t>(cm.numAreas) * cm.numAreas * sizeof * cm.areaPortals);
-		// the brushes' contents as the map has them: the game may have taken some out on the map before
-		// (CM_BrushContents - a crate it made an entity of; DH 2026-12-12)
-		for (int b = 0; b < cm.numBrushes; b++)
+		cbrush_t* brush = &cm.brushes[b];
+		if (brush->shaderNum >= 0 && brush->shaderNum < cm.numShaders)
 		{
-			cbrush_t* brush = &cm.brushes[b];
-			if (brush->shaderNum >= 0 && brush->shaderNum < cm.numShaders)
+			brush->contents = cm.shaders[brush->shaderNum].contentFlags;
+			if (com_outcast && com_outcast->integer == 1 && cm.shaders[brush->shaderNum].surfaceFlags & SURF_SLICK)
 			{
-				brush->contents = cm.shaders[brush->shaderNum].contentFlags;
-				if (com_outcast && com_outcast->integer == 1 && cm.shaders[brush->shaderNum].surfaceFlags & SURF_SLICK)
-				{
-					brush->contents &= ~CONTENTS_SOLID; // (as CMod_LoadBrushes)
-				}
+				brush->contents &= ~CONTENTS_SOLID; // (as CMod_LoadBrushes)
 			}
 		}
 	}
-	else
+}
+else
+{
+	void* sub_bsp_data = nullptr;
+	const int* buf = nullptr;
+	// ... else load map from scratch...
+	//
+	if (&cm == &cmg)
 	{
-		void* sub_bsp_data = nullptr;
-		const int* buf = nullptr;
-		// ... else load map from scratch...
-		//
-		if (&cm == &cmg)
+		assert(!clientload); // logic check. I'm assuming that a client load doesn't get this far?
+
+		// free old stuff
+		memset(&cm, 0, sizeof cm);
+		CM_ClearLevelPatches();
+		Z_TagFree(TAG_BSP);
+
+		if (!name[0])
 		{
-			assert(!clientload); // logic check. I'm assuming that a client load doesn't get this far?
-
-			// free old stuff
-			memset(&cm, 0, sizeof cm);
-			CM_ClearLevelPatches();
-			Z_TagFree(TAG_BSP);
-
-			if (!name[0])
-			{
-				cm.numLeafs = 1;
-				cm.numClusters = 1;
-				cm.numAreas = 1;
-				cm.cmodels = static_cast<cmodel_s*>(Z_Malloc(sizeof * cm.cmodels, TAG_BSP, qtrue));
-				*checksum = 0;
-				return;
-			}
+			cm.numLeafs = 1;
+			cm.numClusters = 1;
+			cm.numAreas = 1;
+			cm.cmodels = static_cast<cmodel_s*>(Z_Malloc(sizeof * cm.cmodels, TAG_BSP, qtrue));
+			*checksum = 0;
+			return;
 		}
+	}
 
-		// load the file into a buffer that we either discard as usual at the bottom, or if we've got enough memory
-		//	then keep it long enough to save the renderer re-loading it, then discard it after that.
-		//
-		fileHandle_t h = 0;
-		const int i_bsp_len = FS_FOpenFileRead(name, &h, qfalse);
-		if (!h)
-		{
+	// load the file into a buffer that we either discard as usual at the bottom, or if we've got enough memory
+	//	then keep it long enough to save the renderer re-loading it, then discard it after that.
+	//
+	fileHandle_t h = 0;
+	const int i_bsp_len = FS_FOpenFileRead(name, &h, qfalse);
+	if (!h)
+	{
 #else
 	}
 
@@ -1081,107 +1081,107 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 	if (!buf)
 	{
 #endif
-			Com_Error(ERR_DROP, "Couldn't load %s", name);
+		Com_Error(ERR_DROP, "Couldn't load %s", name);
 #ifdef SP_GAME
-		}
-		//rww - only do this when not loading a sub-bsp!
-		if (&cm == &cmg)
+	}
+	//rww - only do this when not loading a sub-bsp!
+	if (&cm == &cmg)
+	{
+		if (gpvCachedMapDiskImage && gsCachedMapDiskImage[0])
 		{
-			if (gpvCachedMapDiskImage && gsCachedMapDiskImage[0])
-			{
-				//didn't get cleared elsewhere so free it before we allocate the pointer again
-				//Maps with terrain will allow this to happen because they want everything to be cleared out (going between terrain and no-terrain is messy)
-				Z_Free(gpvCachedMapDiskImage);
-			}
-			gsCachedMapDiskImage[0] = '\0'; // flag that map isn't valid, until name is filled in
-			gpvCachedMapDiskImage = Z_Malloc(i_bsp_len, TAG_BSP_DISKIMAGE, qfalse);
-			FS_Read(gpvCachedMapDiskImage, i_bsp_len, h);
-			FS_FCloseFile(h);
-
-			buf = static_cast<int*>(gpvCachedMapDiskImage); // so the rest of the code works as normal
+			//didn't get cleared elsewhere so free it before we allocate the pointer again
+			//Maps with terrain will allow this to happen because they want everything to be cleared out (going between terrain and no-terrain is messy)
+			Z_Free(gpvCachedMapDiskImage);
 		}
-		else
-		{
-			//otherwise, read straight in..
-			sub_bsp_data = Z_Malloc(i_bsp_len, TAG_BSP_DISKIMAGE, qfalse);
-			FS_Read(sub_bsp_data, i_bsp_len, h);
-			FS_FCloseFile(h);
+		gsCachedMapDiskImage[0] = '\0'; // flag that map isn't valid, until name is filled in
+		gpvCachedMapDiskImage = Z_Malloc(i_bsp_len, TAG_BSP_DISKIMAGE, qfalse);
+		FS_Read(gpvCachedMapDiskImage, i_bsp_len, h);
+		FS_FCloseFile(h);
 
-			buf = static_cast<int*>(sub_bsp_data);
+		buf = static_cast<int*>(gpvCachedMapDiskImage); // so the rest of the code works as normal
+	}
+	else
+	{
+		//otherwise, read straight in..
+		sub_bsp_data = Z_Malloc(i_bsp_len, TAG_BSP_DISKIMAGE, qfalse);
+		FS_Read(sub_bsp_data, i_bsp_len, h);
+		FS_FCloseFile(h);
+
+		buf = static_cast<int*>(sub_bsp_data);
 #endif
-		}
+	}
 
-		// carry on as before...
+	// carry on as before...
 
-		last_checksum = LittleLong Com_BlockChecksum(buf, i_bsp_len);
+	last_checksum = LittleLong Com_BlockChecksum(buf, i_bsp_len);
 
 #ifndef SP_GAME
 	if (checksum)
 		*checksum = last_checksum;
 #endif
-		header = *(dheader_t*)buf;
-		for (size_t i = 0; i < sizeof(dheader_t) / 4; i++)
-		{
-			reinterpret_cast<int*>(&header)[i] = LittleLong reinterpret_cast<int*>(&header)[i];
-		}
-
-		if (header.version != BSP_VERSION)
-		{
-			Z_Free(gpvCachedMapDiskImage);
-			gpvCachedMapDiskImage = nullptr;
-
-			Com_Error(ERR_DROP, "CM_LoadMap: %s has wrong version number (%i should be %i)"
-				, name, header.version, BSP_VERSION);
-		}
-
-		cmod_base = (byte*)buf;
-
-		// load into heap
-		CMod_LoadShaders(&header.lumps[LUMP_SHADERS], cm);
-		CMod_LoadLeafs(&header.lumps[LUMP_LEAFS], cm);
-		CMod_LoadLeafBrushes(&header.lumps[LUMP_LEAFBRUSHES], cm);
-		CMod_LoadLeafSurfaces(&header.lumps[LUMP_LEAFSURFACES], cm);
-		CMod_LoadPlanes(&header.lumps[LUMP_PLANES], cm);
-		CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES], cm);
-		CMod_LoadBrushes(&header.lumps[LUMP_BRUSHES], cm);
-		CMod_LoadSubmodels(&header.lumps[LUMP_MODELS], cm);
-		CMod_LoadNodes(&header.lumps[LUMP_NODES], cm);
-		CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], cm, name);
-		CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY], cm);
-		CMod_LoadPatches(&header.lumps[LUMP_SURFACES], &header.lumps[LUMP_DRAWVERTS], cm);
-		CM_BuildLeafAccel(cm);
-
-		TotalSubModels += cm.numSubModels;
-#ifdef SP_GAME
-		// we are NOT freeing the file, because it is cached for the ref
-		//actually we do because the new hunk sys won't allow it
-		// actually we DON'T now <g>, if we've got enough ram to keep it for the renderer's disk-load...
-		//
-		if (Sys_LowPhysicalMemory())
-		{
-			Z_Free(gpvCachedMapDiskImage);
-			gpvCachedMapDiskImage = nullptr;
-		}
-		else
-		{
-			// ... do nothing, and let the renderer free it after it's finished playing with it...
-			//
-		}
-
-		if (sub_bsp_data)
-		{
-			Z_Free(sub_bsp_data);
-		}
-
-		if (&cm == &cmg)
-		{
-			CM_InitBoxHull();
-
-			Q_strncpyz(gsCachedMapDiskImage, name, sizeof gsCachedMapDiskImage); // so the renderer can check it
-		}
+	header = *(dheader_t*)buf;
+	for (size_t i = 0; i < sizeof(dheader_t) / 4; i++)
+	{
+		reinterpret_cast<int*>(&header)[i] = LittleLong reinterpret_cast<int*>(&header)[i];
 	}
 
-	*checksum = last_checksum;
+	if (header.version != BSP_VERSION)
+	{
+		Z_Free(gpvCachedMapDiskImage);
+		gpvCachedMapDiskImage = nullptr;
+
+		Com_Error(ERR_DROP, "CM_LoadMap: %s has wrong version number (%i should be %i)"
+			, name, header.version, BSP_VERSION);
+	}
+
+	cmod_base = (byte*)buf;
+
+	// load into heap
+	CMod_LoadShaders(&header.lumps[LUMP_SHADERS], cm);
+	CMod_LoadLeafs(&header.lumps[LUMP_LEAFS], cm);
+	CMod_LoadLeafBrushes(&header.lumps[LUMP_LEAFBRUSHES], cm);
+	CMod_LoadLeafSurfaces(&header.lumps[LUMP_LEAFSURFACES], cm);
+	CMod_LoadPlanes(&header.lumps[LUMP_PLANES], cm);
+	CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES], cm);
+	CMod_LoadBrushes(&header.lumps[LUMP_BRUSHES], cm);
+	CMod_LoadSubmodels(&header.lumps[LUMP_MODELS], cm);
+	CMod_LoadNodes(&header.lumps[LUMP_NODES], cm);
+	CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], cm, name);
+	CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY], cm);
+	CMod_LoadPatches(&header.lumps[LUMP_SURFACES], &header.lumps[LUMP_DRAWVERTS], cm);
+	CM_BuildLeafAccel(cm);
+
+	TotalSubModels += cm.numSubModels;
+#ifdef SP_GAME
+	// we are NOT freeing the file, because it is cached for the ref
+	//actually we do because the new hunk sys won't allow it
+	// actually we DON'T now <g>, if we've got enough ram to keep it for the renderer's disk-load...
+	//
+	if (Sys_LowPhysicalMemory())
+	{
+		Z_Free(gpvCachedMapDiskImage);
+		gpvCachedMapDiskImage = nullptr;
+	}
+	else
+	{
+		// ... do nothing, and let the renderer free it after it's finished playing with it...
+		//
+	}
+
+	if (sub_bsp_data)
+	{
+		Z_Free(sub_bsp_data);
+	}
+
+	if (&cm == &cmg)
+	{
+		CM_InitBoxHull();
+
+		Q_strncpyz(gsCachedMapDiskImage, name, sizeof gsCachedMapDiskImage); // so the renderer can check it
+	}
+}
+
+*checksum = last_checksum;
 #else
 	if (&cm == &cmg)
 	{
@@ -1223,7 +1223,7 @@ static void CM_LoadMap_Actual(const char* name, const qboolean clientload, int* 
 	CM_CleanLeafCache();
 #else
 		Q_strncpyz(cm.name, orig_name, sizeof cm.name);
-	}
+}
 #endif
 }
 
@@ -1308,7 +1308,7 @@ int CM_TotalMapContents()
 CM_ClipHandleToModel
 ==================
 */
-cmodel_t* CM_ClipHandleToModel(const clipHandle_t handle, clipMap_t** clip_map)
+cmodel_t* CM_ClipHandleToModel(const clipHandle_t handle, clipMap_t * *clip_map)
 {
 	if (handle < 0)
 	{
@@ -1319,7 +1319,7 @@ cmodel_t* CM_ClipHandleToModel(const clipHandle_t handle, clipMap_t** clip_map)
 CM_clip_handleToModel
 ==================
 */
-cmodel_t* CM_clip_handleToModel(const clipHandle_t handle, clipMap_t** clip_map)
+cmodel_t* CM_clip_handleToModel(const clipHandle_t handle, clipMap_t * *clip_map)
 {
 	if (handle < 0)
 	{
@@ -1367,10 +1367,10 @@ cmodel_t* CM_clip_handleToModel(const clipHandle_t handle, clipMap_t** clip_map)
 #else
 		Com_Error(ERR_DROP, "CM_clip_handleToModel: bad handle (count: %i) < (handle: %i) < (max: %i)",
 			cmg.numSubModels, handle, MAX_SUBMODELS);
-	}
+}
 	Com_Error(ERR_DROP, "CM_clip_handleToModel: bad handle %i", handle + MAX_SUBMODELS);
 #endif
-}
+	}
 
 /*
 ==================
@@ -1591,7 +1591,7 @@ int CM_FindSubBSP(const int modelIndex)
 	return -1;
 }
 
-int CM_ModelContents_Actual(const clipHandle_t model, clipMap_t* cm)
+int CM_ModelContents_Actual(const clipHandle_t model, clipMap_t * cm)
 {
 #ifdef SP_GAME
 	if (!cm)
@@ -1641,10 +1641,10 @@ int CM_ModelContents_Actual(const clipHandle_t model, clipMap_t* cm)
 			// HERNH?  How could we have a null surf within our cmod->leaf.numLeafSurfaces?
 			contents |= cm->surfaces[surfaceNum]->contents;
 		}
-	}
+		}
 
 	return contents;
-}
+	}
 
 int CM_ModelContents(const clipHandle_t model, const int sub_bsp_index)
 {
@@ -1733,7 +1733,7 @@ using accelBuildItem_t = struct accelBuildItem_s
 
 // brush->bounds come from the first six sides (CM_BoundBrush). They are only a valid
 // container for the brush when those sides really are the six axial planes.
-static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
+static bool CM_AccelBrushBoundsUsable(const cbrush_t * b)
 {
 	static constexpr float expected[6][3] = { { -1, 0, 0 },{ 1, 0, 0 },{ 0, -1, 0 },{ 0, 1, 0 },{ 0, 0, -1 },{ 0, 0, 1 } };
 
@@ -1759,7 +1759,7 @@ static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
 	return true;
 }
 
-static void CM_AccelBuild_r(std::vector<cmAccelNode_t>& nodes, std::vector<int>& items, accelBuildItem_t* it, const int n, const int self)
+static void CM_AccelBuild_r(std::vector<cmAccelNode_t>&nodes, std::vector<int>&items, accelBuildItem_t * it, const int n, const int self)
 {
 	float mins[3], maxs[3], cmins[3], cmaxs[3];
 
@@ -1815,7 +1815,7 @@ static void CM_AccelBuild_r(std::vector<cmAccelNode_t>& nodes, std::vector<int>&
 	CM_AccelBuild_r(nodes, items, it + mid, n - mid, child + 1);
 }
 
-void CM_BuildLeafAccel(clipMap_t& cm)
+void CM_BuildLeafAccel(clipMap_t & cm)
 {
 	std::vector<cmAccelNode_t> nodes;
 	std::vector<int> items;
@@ -1917,7 +1917,7 @@ node is reached by the swept trace volume. Returns the count, or -1 when the cal
 should walk the whole leaf instead.
 ==================
 */
-int CM_AccelCollect(const clipMap_t* local, const cLeaf_t* leaf, const vec3_t mins, const vec3_t maxs, const cmSweep_t* sweep, int* out, const int maxOut)
+int CM_AccelCollect(const clipMap_t * local, const cLeaf_t * leaf, const vec3_t mins, const vec3_t maxs, const cmSweep_t * sweep, int* out, const int maxOut)
 {
 	int stack[64];
 	int sp = 0;
@@ -1997,7 +1997,7 @@ using accelBuildItem_t = struct accelBuildItem_s
 
 // brush->bounds come from the first six sides (CM_BoundBrush). They are only a valid
 // container for the brush when those sides really are the six axial planes.
-static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
+static bool CM_AccelBrushBoundsUsable(const cbrush_t * b)
 {
 	static constexpr float expected[6][3] = { { -1, 0, 0 },{ 1, 0, 0 },{ 0, -1, 0 },{ 0, 1, 0 },{ 0, 0, -1 },{ 0, 0, 1 } };
 
@@ -2023,7 +2023,7 @@ static bool CM_AccelBrushBoundsUsable(const cbrush_t* b)
 	return true;
 }
 
-static void CM_AccelBuild_r(std::vector<cmAccelNode_t>& nodes, std::vector<int>& items, accelBuildItem_t* it, const int n, const int self)
+static void CM_AccelBuild_r(std::vector<cmAccelNode_t>&nodes, std::vector<int>&items, accelBuildItem_t * it, const int n, const int self)
 {
 	float mins[3], maxs[3], cmins[3], cmaxs[3];
 
@@ -2079,7 +2079,7 @@ static void CM_AccelBuild_r(std::vector<cmAccelNode_t>& nodes, std::vector<int>&
 	CM_AccelBuild_r(nodes, items, it + mid, n - mid, child + 1);
 }
 
-void CM_BuildLeafAccel(clipMap_t& cm)
+void CM_BuildLeafAccel(clipMap_t & cm)
 {
 	std::vector<cmAccelNode_t> nodes;
 	std::vector<int> items;
@@ -2177,7 +2177,7 @@ node is reached by the swept trace volume. Returns the count, or -1 when the cal
 should walk the whole leaf instead.
 ==================
 */
-int CM_AccelCollect(const clipMap_t* local, const cLeaf_t* leaf, const vec3_t mins, const vec3_t maxs, const cmSweep_t* sweep, int* out, const int maxOut)
+int CM_AccelCollect(const clipMap_t * local, const cLeaf_t * leaf, const vec3_t mins, const vec3_t maxs, const cmSweep_t * sweep, int* out, const int maxOut)
 {
 	int stack[64];
 	int sp = 0;

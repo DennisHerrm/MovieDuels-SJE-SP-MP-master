@@ -435,7 +435,7 @@ typedef struct mdxmVertex_s {
 static int G2_GetVertWeights(const mdxmVertex_t* pVert)
 {
 #else
-static __attribute__((unused)) int G2_GetVertWeights(const mdxmVertex_t* pVert)
+static __attribute__((unused)) int G2_GetVertWeights(const mdxmVertex_t * pVert)
 {
 #endif
 	const int iNumWeights = (pVert->uiNmWeightsAndBoneIndexes >> 30) + 1; // 1..4 count
@@ -444,7 +444,7 @@ static __attribute__((unused)) int G2_GetVertWeights(const mdxmVertex_t* pVert)
 }
 
 #ifdef SP_GAME
-static int G2_GetVertBoneIndex(const mdxmVertex_t* pVert, const int iWeightNum)
+static int G2_GetVertBoneIndex(const mdxmVertex_t * pVert, const int iWeightNum)
 {
 	const int iBoneIndex = pVert->uiNmWeightsAndBoneIndexes >> iG2_BITS_PER_BONEREF * iWeightNum & (1 <<
 		iG2_BITS_PER_BONEREF) - 1;
@@ -452,19 +452,19 @@ static int G2_GetVertBoneIndex(const mdxmVertex_t* pVert, const int iWeightNum)
 	return iBoneIndex;
 }
 
-static float G2_GetVertBoneWeight(const mdxmVertex_t* pVert, const int iWeightNum, float& fTotalWeight,
+static float G2_GetVertBoneWeight(const mdxmVertex_t * pVert, const int iWeightNum, float& fTotalWeight,
 	const int iNumWeights)
 {
 	float fBoneWeight = 0.0f;
 #else
-static __attribute__((unused)) int G2_GetVertBoneIndex(const mdxmVertex_t* pVert, const int iWeightNum)
+static __attribute__((unused)) int G2_GetVertBoneIndex(const mdxmVertex_t * pVert, const int iWeightNum)
 {
 	const int iBoneIndex = (pVert->uiNmWeightsAndBoneIndexes >> (iG2_BITS_PER_BONEREF * iWeightNum)) & ((1 << iG2_BITS_PER_BONEREF) - 1);
 
 	return iBoneIndex;
 }
 
-static __attribute__((unused)) float G2_GetVertBoneWeight(const mdxmVertex_t* pVert, const int iWeightNum, float& fTotalWeight, int iNumWeights)
+static __attribute__((unused)) float G2_GetVertBoneWeight(const mdxmVertex_t * pVert, const int iWeightNum, float& fTotalWeight, int iNumWeights)
 {
 	float fBoneWeight;
 #endif

@@ -208,7 +208,7 @@ public:
 	};
 #else
 		RP_DISABLE_EFFECTORS // this removes effectors given by the effectorsToTurnOff member
-	};
+};
 #endif
 
 	vec3_t angles;

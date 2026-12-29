@@ -262,7 +262,7 @@ static void NPC_BSTusken_Attack(void)
 			G_SetEnemy(NPCS.NPC, closest);
 #endif
 		}
-	}
+		}
 
 	// Update Our Last Seen Time
 	//---------------------------
@@ -323,13 +323,13 @@ static void NPC_BSTusken_Attack(void)
 
 				WeaponThink();
 				TIMER_Set(NPCS.NPC, "attackDelay", NPCS.NPCInfo->shotTime - level.time);
-			}
+				}
 
 			if (!TIMER_Done(NPCS.NPC, "duck"))
 			{
 				NPCS.ucmd.upmove = -127;
 			}
-		}
+			}
 
 		// Or Should I Move?
 		//-------------------
@@ -339,7 +339,7 @@ static void NPC_BSTusken_Attack(void)
 			NPCS.NPCInfo->goalRadius = lunge_range;
 			Tusken_Move();
 		}
-	}
+		}
 
 	// UPDATE ANGLES
 	//---------------
@@ -348,18 +348,18 @@ static void NPC_BSTusken_Attack(void)
 		NPC_FaceEnemy(qtrue);
 	}
 	NPC_UpdateAngles(qtrue, qtrue);
-}
+	}
 
 #ifndef SP_GAME
 // may a staff hurt this one? As SP: not another of his own class - but two players are all of one class
-qboolean G_StaffMayHurt(const gentity_t* self, const gentity_t* other)
+qboolean G_StaffMayHurt(const gentity_t * self, const gentity_t * other)
 {
 	return !other->client || other == self->enemy || self->s.number < MAX_CLIENTS
 		|| other->client->NPC_class != self->client->NPC_class ? qtrue : qfalse;
 }
 
 // a staff's hit: with SP's weapon numbers it hits again and again while the swing lasts, otherwise once a swing
-void G_StaffHasHit(gentity_t* self)
+void G_StaffHasHit(gentity_t * self)
 {
 	if (!BG_MissionWeaponsSP())
 	{
@@ -367,7 +367,7 @@ void G_StaffHasHit(gentity_t* self)
 	}
 }
 
-static int Tusken_StaffDamage(const gentity_t* self)
+static int Tusken_StaffDamage(const gentity_t * self)
 {
 	if (BG_MissionWeaponsSP())
 	{
@@ -378,7 +378,7 @@ static int Tusken_StaffDamage(const gentity_t* self)
 }
 #endif
 
-void Tusken_StaffTracenew(gentity_t* self)
+void Tusken_StaffTracenew(gentity_t * self)
 {
 #ifdef SP_GAME
 	if (!self->ghoul2.size()
@@ -469,9 +469,9 @@ void Tusken_StaffTracenew(gentity_t* self)
 			}
 		}
 	}
-}
+	}
 
-qboolean G_TuskenAttackAnimDamage(gentity_t* self)
+qboolean G_TuskenAttackAnimDamage(gentity_t * self)
 {
 	if (self->client->ps.torsoAnim == BOTH_TUSKENATTACK1 ||
 		self->client->ps.torsoAnim == BOTH_TUSKENATTACK2 ||

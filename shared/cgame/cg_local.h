@@ -2066,7 +2066,7 @@ typedef struct cgMedia_s {
 	qhandle_t	medalAssist;
 	qhandle_t	medalCapture;
 
-		// sounds
+	// sounds
 	sfxHandle_t	selectSound;
 	sfxHandle_t	footsteps[FOOTSTEP_TOTAL][4];
 

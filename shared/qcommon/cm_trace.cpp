@@ -155,7 +155,7 @@ POSITION TESTING
 CM_TestBoxInBrush
 ================
 */
-void CM_TestBoxInBrush(traceWork_t* tw, trace_t& trace, cbrush_t* brush)
+void CM_TestBoxInBrush(traceWork_t * tw, trace_t & trace, cbrush_t * brush)
 {
 	int i = 0;
 	cplane_t* plane = nullptr;
@@ -271,7 +271,7 @@ CM_PlaneCollision
 ================
 */
 
-bool CM_PlaneCollision(traceWork_t* tw, cbrushside_t* side)
+bool CM_PlaneCollision(traceWork_t * tw, cbrushside_t * side)
 {
 	float f = 0.0f;
 	cplane_t* plane = side->plane;
@@ -352,7 +352,7 @@ CM_TraceThroughBrush
 ================
 */
 #ifdef SP_GAME
-void CM_TraceThroughBrush(traceWork_t* tw, trace_t& trace, const cbrush_t* brush, const bool info_only)
+void CM_TraceThroughBrush(traceWork_t * tw, trace_t & trace, const cbrush_t * brush, const bool info_only)
 {
 #else
 void CM_TraceThroughBrush(traceWork_t * tw, trace_t & trace, cbrush_t * brush, const bool info_only)
@@ -447,10 +447,10 @@ CM_TestInLeaf
 ================
 */
 #ifdef SP_GAME
-void CM_TestInLeaf(traceWork_t* tw, const cLeaf_t* leaf, const clipMap_t* local)
+void CM_TestInLeaf(traceWork_t * tw, const cLeaf_t * leaf, const clipMap_t * local)
 {
 #else
-void CM_TestInLeaf(traceWork_t* tw, trace_t& trace, cLeaf_t* leaf, clipMap_t* local)
+void CM_TestInLeaf(traceWork_t * tw, trace_t & trace, cLeaf_t * leaf, clipMap_t * local)
 {
 #endif
 	int k = 0;
@@ -496,7 +496,7 @@ void CM_TestInLeaf(traceWork_t* tw, trace_t& trace, cLeaf_t* leaf, clipMap_t* lo
 #endif
 			return;
 		}
-	}
+		}
 
 	// test against all patches
 	if (!cm_noCurves->integer)
@@ -536,10 +536,10 @@ void CM_TestInLeaf(traceWork_t* tw, trace_t& trace, cLeaf_t* leaf, clipMap_t* lo
 				trace.fraction = 0;
 				trace.contents = patch->contents;
 				return;
-			}
-		}
-	}
-	}
+}
+}
+}
+}
 
 /*
 ==================
@@ -548,7 +548,7 @@ CM_TestCapsuleInCapsule
 capsule inside capsule check
 ==================
 */
-void CM_TestCapsuleInCapsule(traceWork_t * tw, trace_t & trace, const clipHandle_t model)
+void CM_TestCapsuleInCapsule(traceWork_t* tw, trace_t& trace, const clipHandle_t model)
 {
 	vec3_t mins, maxs;
 	vec3_t top, bottom;
@@ -623,7 +623,7 @@ CM_TestBoundingBoxInCapsule
 bounding box inside capsule check
 ==================
 */
-void CM_TestBoundingBoxInCapsule(traceWork_t * tw, trace_t & trace, const clipHandle_t model)
+void CM_TestBoundingBoxInCapsule(traceWork_t* tw, trace_t& trace, const clipHandle_t model)
 {
 	vec3_t mins, maxs, offset{}, size[2]{};
 
@@ -662,7 +662,7 @@ CM_PositionTest
 #define	MAX_POSITION_LEAFS	1024
 
 #ifdef SP_GAME
-void CM_PositionTest(traceWork_t * tw)
+void CM_PositionTest(traceWork_t* tw)
 {
 #else
 void CM_PositionTest(traceWork_t * tw, trace_t & trace)
@@ -881,7 +881,7 @@ void CM_TraceThroughBrush(traceWork_t * tw, const cbrush_t * brush)
 		{
 			break;
 		}
-	}
+}
 }
 
 /*
@@ -898,7 +898,7 @@ CM_TraceThroughPatch
 ================
 */
 
-void CM_TraceThroughPatch(traceWork_t * tw, trace_t & trace, cPatch_t * patch)
+void CM_TraceThroughPatch(traceWork_t* tw, trace_t& trace, cPatch_t* patch)
 {
 	c_patch_traces++;
 
@@ -920,7 +920,7 @@ void CM_TraceThroughPatch(traceWork_t * tw, trace_t & trace, cPatch_t * patch)
 CM_TraceToLeaf
 ================
 */
-void CM_TraceToLeaf(traceWork_t * tw, const cLeaf_t * leaf, const clipMap_t * local)
+void CM_TraceToLeaf(traceWork_t* tw, const cLeaf_t* leaf, const clipMap_t* local)
 {
 #else
 /*
@@ -1004,7 +1004,7 @@ void CM_TraceThroughLeaf(traceWork_t * tw, trace_t & trace, clipMap_t * local, c
 			}
 		}
 	}
-	}
+}
 
 #define RADIUS_EPSILON		1.0f
 
@@ -1369,7 +1369,7 @@ void CM_TraceToLeaf(traceWork_t * tw, trace_t & trace, cLeaf_t * leaf, clipMap_t
 #endif
 			return;
 		}
-	}
+		}
 
 	// trace line against all patches in the leaf
 	if (!cm_noCurves->integer)
@@ -1422,9 +1422,9 @@ void CM_TraceThroughTree(traceWork_t * tw, clipMap_t * local, const int num, con
 			{
 				return;
 			}
-		}
-	}
-	}
+}
+}
+}
 
 /*
 ==================
@@ -1436,7 +1436,7 @@ trace volumes it is possible to hit something in a later leaf with
 a smaller intercept fraction.
 ==================
 */
-void CM_TraceThroughTree(traceWork_t * tw, trace_t & trace, clipMap_t * local, const int num, const float p1_f,
+void CM_TraceThroughTree(traceWork_t* tw, trace_t& trace, clipMap_t* local, const int num, const float p1_f,
 	const float p2_f, vec3_t p1, vec3_t p2)
 {
 #endif
@@ -1617,11 +1617,11 @@ void CM_TraceThroughTree(traceWork_t * tw, trace_t & trace, clipMap_t * local, c
 CM_BoxTrace
 ==================
 */
-static void CM_BoxTraceActual(trace_t * results, const vec3_t start, const vec3_t end,
+static void CM_BoxTraceActual(trace_t* results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	clipHandle_t model, int brushmask);
 
-void CM_BoxTrace(trace_t * results, const vec3_t start, const vec3_t end,
+void CM_BoxTrace(trace_t* results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	const clipHandle_t model, const int brushmask)
 {
@@ -1662,7 +1662,7 @@ void CM_BoxTrace(trace_t * results, const vec3_t start, const vec3_t end,
 	CM_BoxTraceActual(results, start, end, mins, maxs, model, brushmask);
 }
 
-static void CM_BoxTraceActual(trace_t * results, const vec3_t start, const vec3_t end,
+static void CM_BoxTraceActual(trace_t* results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	const clipHandle_t model, const int brushmask)
 {
@@ -1854,7 +1854,7 @@ Handles offseting and rotation of the end points for moving and
 rotating entities
 ==================
 */
-void CM_TransformedBoxTrace(trace_t * results, const vec3_t start, const vec3_t end,
+void CM_TransformedBoxTrace(trace_t* results, const vec3_t start, const vec3_t end,
 	const vec3_t mins, const vec3_t maxs,
 	const clipHandle_t model, const int brushmask,
 	const vec3_t origin, const vec3_t angles)
@@ -2083,21 +2083,21 @@ static void CM_TraceActual(trace_t * trace, const vec3_t start, const vec3_t end
 	{
 		if (model && cmod->firstNode == -1)
 		{
-				if (model == CAPSULE_MODEL_HANDLE)
+			if (model == CAPSULE_MODEL_HANDLE)
+			{
+				if (tw.sphere.use)
 				{
-					if (tw.sphere.use)
-					{
-						CM_TestCapsuleInCapsule(&tw, *trace, model);
-					}
-					else
-					{
-						CM_TestBoundingBoxInCapsule(&tw, *trace, model);
-					}
+					CM_TestCapsuleInCapsule(&tw, *trace, model);
 				}
 				else
 				{
-					CM_TestInLeaf(&tw, *trace, &cmod->leaf, local);
+					CM_TestBoundingBoxInCapsule(&tw, *trace, model);
 				}
+			}
+			else
+			{
+				CM_TestInLeaf(&tw, *trace, &cmod->leaf, local);
+			}
 		}
 		else if (cmod->firstNode == -1)
 		{
@@ -2131,21 +2131,21 @@ static void CM_TraceActual(trace_t * trace, const vec3_t start, const vec3_t end
 		//
 		if (model && cmod->firstNode == -1)
 		{
-				if (model == CAPSULE_MODEL_HANDLE)
+			if (model == CAPSULE_MODEL_HANDLE)
+			{
+				if (tw.sphere.use)
 				{
-					if (tw.sphere.use)
-					{
-						CM_TraceCapsuleThroughCapsule(&tw, *trace, model);
-					}
-					else
-					{
-						CM_TraceBoundingBoxThroughCapsule(&tw, *trace, model);
-					}
+					CM_TraceCapsuleThroughCapsule(&tw, *trace, model);
 				}
 				else
 				{
-					CM_TraceThroughLeaf(&tw, *trace, local, &cmod->leaf);
+					CM_TraceBoundingBoxThroughCapsule(&tw, *trace, model);
 				}
+			}
+			else
+			{
+				CM_TraceThroughLeaf(&tw, *trace, local, &cmod->leaf);
+			}
 		}
 		else
 		{
@@ -2343,7 +2343,7 @@ in MP (md_eitd's ring around the arena, "maularrives"; 11 md_ maps). For the Mis
 (SV_EntityContact), 2026-12-15.
 ==================
 */
-void CM_TransformedBoxContact(trace_t * trace, const vec3_t mins, const vec3_t maxs, const clipHandle_t model,
+void CM_TransformedBoxContact(trace_t* trace, const vec3_t mins, const vec3_t maxs, const clipHandle_t model,
 	const vec3_t origin, const vec3_t angles, const int capsule)
 {
 	cm_boxPositionTest = qtrue;
@@ -2360,7 +2360,7 @@ Returns true if culled out
 =================
 */
 
-bool CM_CullBox(const cplane_t * frustum, const vec3_t transformed[8])
+bool CM_CullBox(const cplane_t* frustum, const vec3_t transformed[8])
 {
 	int i = 0, j = 0;
 	const cplane_t* frust = nullptr;
@@ -2394,7 +2394,7 @@ Returns true if culled out
 =================
 */
 
-bool CM_CullWorldBox(const cplane_t * frustum, const vec3pair_t bounds)
+bool CM_CullWorldBox(const cplane_t* frustum, const vec3pair_t bounds)
 {
 	vec3_t transformed[8]{};
 

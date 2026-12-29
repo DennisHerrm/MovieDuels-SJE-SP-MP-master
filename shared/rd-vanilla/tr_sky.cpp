@@ -195,7 +195,7 @@ static void AddSkyPolygon(const int nump, vec3_t vecs)
 		if (t > sky_maxs[1][axis])
 			sky_maxs[1][axis] = t;
 	}
-}
+	}
 
 #define	ON_EPSILON		0.1f			// point on plane side epsilon
 #ifdef SP_GAME
@@ -458,7 +458,7 @@ static void DrawSkySide(struct image_s* image, const int mins[2], const int maxs
 	}
 }
 
-static void DrawSkyBox(const shader_t* shader)
+static void DrawSkyBox(const shader_t * shader)
 {
 #ifdef SP_GAME
 	sky_min = 0.0f;
@@ -671,7 +671,7 @@ static void FillCloudBox(const int stage)
 /*
 ** R_BuildCloudData
 */
-void R_BuildCloudData(const shaderCommands_t* input)
+void R_BuildCloudData(const shaderCommands_t * input)
 {
 	assert(input->shader->sky);
 

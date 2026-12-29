@@ -5489,7 +5489,7 @@ void ForceThrow(gentity_t* self, qboolean pull)
 	{
 		vision_arc = 180;
 	}
-	if (bg_spForce && cone < 1.0f)
+	if (bg_spForce&& cone < 1.0f)
 	{
 		vision_arc = cone > 0.7f ? 74 : 107; // as wide as SP's cone (ForceThrow_ReachesSP)
 	}
@@ -9844,7 +9844,6 @@ void WP_LightningBegins(gentity_t* self)
 
 static void wp_force_power_run(gentity_t* self, const forcePowers_t forcePower, const usercmd_t* cmd)
 {
-
 	switch ((int)forcePower)
 	{
 	case FP_HEAL:

@@ -6032,7 +6032,6 @@ static void Q3_SetItem(int entID, const char* item_name)
 
 	//gitem_t *item = BG_FindItemForHoldable(inv);
 	//RegisterItem(item);	//make sure the item is cached in case this runs at startup
-
 }
 
 /*
@@ -13581,7 +13580,7 @@ What he picks there is given to him where he stands: no death, no map restart, n
 #define JOIN_MENU_QUIET		1200 // ms without a camera, a video or a lock before it opens (a cutscene's black bars are gone after 1000)
 #define JOIN_MENU_INTRO		5000 // ms a known intro has to begin
 #define JOIN_MENU_ANSWER	15000 // ms of play after it opened in which his changes count as made in it (its character page closes
-									 // everything on Apply: he may open the menu again for his sabers or force powers)
+// everything on Apply: he may open the menu again for his sabers or force powers)
 #define JOIN_MENU_APPLY		100	 // ms after the last change before it is given to him (they come one by one)
 
 static int join_menu_level = -1; // the map start the menu was opened on

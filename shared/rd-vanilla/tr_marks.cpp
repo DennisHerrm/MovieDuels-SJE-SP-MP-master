@@ -169,9 +169,9 @@ R_BoxSurfaces_r
 =================
 */
 #ifdef SP_GAME
-void R_BoxSurfaces_r(const mnode_t* node, vec3_t mins, vec3_t maxs, surfaceType_t** list, const int listsize, int* listlength, vec3_t dir) {
+void R_BoxSurfaces_r(const mnode_t * node, vec3_t mins, vec3_t maxs, surfaceType_t * *list, const int listsize, int* listlength, vec3_t dir) {
 #else
-static void R_BoxSurfaces_r(const mnode_t* node, vec3_t mins, vec3_t maxs, surfaceType_t** list, const int listsize, int* listlength, vec3_t dir)
+static void R_BoxSurfaces_r(const mnode_t * node, vec3_t mins, vec3_t maxs, surfaceType_t * *list, const int listsize, int* listlength, vec3_t dir)
 {
 #endif
 	int			s = 0;
@@ -247,9 +247,9 @@ R_AddMarkFragments
 */
 #ifdef SP_GAME
 void R_AddMarkFragments(int num_clip_points, vec3_t clip_points[2][MAX_VERTS_ON_POLY],
-	const int num_planes, vec3_t* normals, const float* dists,
+	const int num_planes, vec3_t * normals, const float* dists,
 	const int max_points, vec3_t point_buffer,
-	int max_fragments, markFragment_t* fragment_buffer,
+	int max_fragments, markFragment_t * fragment_buffer,
 	int* returned_points, int* returned_fragments, vec3_t mins, vec3_t maxs)
 {
 	// Skip polygons that are nowhere near the mark before chopping them by all planes:
@@ -266,7 +266,7 @@ void R_AddMarkFragments(int num_clip_points, vec3_t clip_points[2][MAX_VERTS_ON_
 		}
 	}
 #else
-static void R_AddMarkFragments(int num_clip_points, vec3_t clip_points[2][MAX_VERTS_ON_POLY], const int num_planes, vec3_t* normals, const float* dists, const int max_points, vec3_t point_buffer, markFragment_t* fragment_buffer, int* returned_points, int* returned_fragments)
+static void R_AddMarkFragments(int num_clip_points, vec3_t clip_points[2][MAX_VERTS_ON_POLY], const int num_planes, vec3_t * normals, const float* dists, const int max_points, vec3_t point_buffer, markFragment_t * fragment_buffer, int* returned_points, int* returned_fragments)
 {
 #endif
 
@@ -326,8 +326,8 @@ R_MarkFragments
 
 =================
 */
-int R_MarkFragments(int num_points, const vec3_t* points, const vec3_t projection,
-	const int max_points, vec3_t point_buffer, const int max_fragments, markFragment_t* fragment_buffer) {
+int R_MarkFragments(int num_points, const vec3_t * points, const vec3_t projection,
+	const int max_points, vec3_t point_buffer, const int max_fragments, markFragment_t * fragment_buffer) {
 	int				numsurfaces = 0;
 #ifdef SP_GAME
 	int				i = 0, k = 0;
@@ -500,7 +500,7 @@ int R_MarkFragments(int num_points, const vec3_t* points, const vec3_t projectio
 							&returned_points, &returned_fragments, mins, maxs);
 #else
 							max_points, point_buffer, fragment_buffer,
-							&returned_points, &returned_fragments);
+							& returned_points, & returned_fragments);
 #endif
 
 						if (returned_fragments == max_fragments) {
@@ -529,7 +529,7 @@ int R_MarkFragments(int num_points, const vec3_t* points, const vec3_t projectio
 							&returned_points, &returned_fragments, mins, maxs);
 #else
 							max_points, point_buffer, fragment_buffer,
-							&returned_points, &returned_fragments);
+							& returned_points, & returned_fragments);
 #endif
 
 						if (returned_fragments == max_fragments) {
@@ -575,13 +575,13 @@ int R_MarkFragments(int num_points, const vec3_t* points, const vec3_t projectio
 					&returned_points, &returned_fragments, mins, maxs);
 #else
 					max_points, point_buffer, fragment_buffer,
-					&returned_points, &returned_fragments);
+					& returned_points, & returned_fragments);
 #endif
 				if (returned_fragments == max_fragments) {
 					return returned_fragments;	// not enough space for more fragments
 				}
+				}
 			}
-		}
 #ifdef SP_GAME
 		else if (*surfaces[i] == SF_TRIANGLES)
 		{
@@ -632,17 +632,17 @@ int R_MarkFragments(int num_points, const vec3_t* points, const vec3_t projectio
 					num_planes, normals, dists,
 					max_points, point_buffer, fragment_buffer, &returned_points, &returned_fragments);
 #endif
-					if (returned_fragments == max_fragments)
-					{
-						return returned_fragments;	// not enough space for more fragments
-					}
+				if (returned_fragments == max_fragments)
+				{
+					return returned_fragments;	// not enough space for more fragments
+				}
 				}
 #ifdef SP_GAME
 			}
 		}
-		else {
+	else {
 #endif
-		}
 	}
-	return returned_fragments;
-}
+		}
+return returned_fragments;
+		}

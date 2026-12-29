@@ -1102,7 +1102,7 @@ static void GLimp_InitExtensions()
 #else
 	glConfig.doStencilShadowsInOneDrawcall = qtrue;
 #endif
-}
+	}
 
 #ifdef SP_GAME
 /*
@@ -1325,7 +1325,7 @@ Return value must be freed with Hunk_FreeTempMemory()
 ==================
 */
 
-byte* RB_ReadPixels(const int x, const int y, const int width, const int height, size_t* offset, int* padlen)
+byte* RB_ReadPixels(const int x, const int y, const int width, const int height, size_t * offset, int* padlen)
 {
 	R_SyncRenderThread();	// r_smp: GL here on the main thread (nothing on the render thread)
 #ifdef SP_GAME
@@ -1751,7 +1751,7 @@ void R_ScreenShot_f() {
 #else
 			ri.Printf(PRINT_ALL, "ScreenShot: Couldn't create a file\n");
 			return;
-		}
+}
 	}
 
 	R_TakeScreenshotJPEG(0, 0, glConfig.vidWidth, glConfig.vidHeight, checkname);
@@ -2078,7 +2078,7 @@ void GfxInfo_f()
 	{
 		ri.Printf(PRINT_ALL, "Light Grid size set to (%.2f %.2f %.2f)\n", tr.world->lightGridSize[0], tr.world->lightGridSize[1], tr.world->lightGridSize[2]);
 	}
-}
+	}
 
 static void R_AtiHackToggle_f()
 {
@@ -3072,7 +3072,7 @@ backEndData_t* R_SmpAllocBackEndData()
 }
 
 // r_smp: the front end state the back end reads, copied when a frame is handed over
-void R_SmpCaptureFrameState(smpFrameState_t* fs)
+void R_SmpCaptureFrameState(smpFrameState_t * fs)
 {
 	extern int skyboxportal;
 	extern int drawskyboxportal;
@@ -3140,7 +3140,7 @@ GetRefAPI
 
 @@@@@@@@@@@@@@@@@@@@@
 */
-refexport_t* GetRefAPI(const int api_version, refimport_t* refimp)
+refexport_t* GetRefAPI(const int api_version, refimport_t * refimp)
 {
 	static refexport_t re;
 
@@ -3385,29 +3385,29 @@ GetRefAPI
 
 @@@@@@@@@@@@@@@@@@@@@
 */
-extern void R_LoadImage(const char* shortname, byte** pic, int* width, int* height);
+extern void R_LoadImage(const char* shortname, byte * *pic, int* width, int* height);
 extern void RE_WorldEffectCommand(const char* command);
 extern void RE_WorldSurfacesApart(const int* surfaces, int count);
 extern void RE_HideWorldSurface(int surface, qboolean hide);
-extern void RE_GetModelBounds(const refEntity_t* ref_ent, vec3_t bounds1, vec3_t bounds2);
-extern void G2API_AnimateG2Models(CGhoul2Info_v& ghoul2, const int acurrent_time, CRagDollUpdateParams* params);
-extern qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte* mask);
-extern qboolean G2API_GetRagBonePos(CGhoul2Info_v& ghoul2, const char* boneName, vec3_t pos, vec3_t entAngles, vec3_t ent_pos, vec3_t entScale);
-extern qboolean G2API_RagEffectorKick(CGhoul2Info_v& ghoul2, const char* boneName, vec3_t velocity);
-extern qboolean G2API_RagForceSolve(CGhoul2Info_v& ghoul2, const qboolean force);
-extern qboolean G2API_SetBoneIKState(CGhoul2Info_v& ghoul2, const int time, const char* boneName, const int ikState, sharedSetBoneIKStateParams_t* params);
-extern qboolean G2API_IKMove(CGhoul2Info_v& ghoul2, int time, sharedIKMoveParams_t* params);
-extern qboolean G2API_RagEffectorGoal(CGhoul2Info_v& ghoul2, const char* boneName, vec3_t pos);
-extern qboolean G2API_RagPCJGradientSpeed(CGhoul2Info_v& ghoul2, const char* boneName, const float speed);
-extern qboolean G2API_RagPCJConstraint(CGhoul2Info_v& ghoul2, const char* boneName, vec3_t min, vec3_t max);
-extern void G2API_SetRagDoll(CGhoul2Info_v& ghoul2, CRagDollParams* parms);
+extern void RE_GetModelBounds(const refEntity_t * ref_ent, vec3_t bounds1, vec3_t bounds2);
+extern void G2API_AnimateG2Models(CGhoul2Info_v & ghoul2, const int acurrent_time, CRagDollUpdateParams * params);
+extern qboolean R_inPVS(const vec3_t p1, const vec3_t p2, byte * mask);
+extern qboolean G2API_GetRagBonePos(CGhoul2Info_v & ghoul2, const char* boneName, vec3_t pos, vec3_t entAngles, vec3_t ent_pos, vec3_t entScale);
+extern qboolean G2API_RagEffectorKick(CGhoul2Info_v & ghoul2, const char* boneName, vec3_t velocity);
+extern qboolean G2API_RagForceSolve(CGhoul2Info_v & ghoul2, const qboolean force);
+extern qboolean G2API_SetBoneIKState(CGhoul2Info_v & ghoul2, const int time, const char* boneName, const int ikState, sharedSetBoneIKStateParams_t * params);
+extern qboolean G2API_IKMove(CGhoul2Info_v & ghoul2, int time, sharedIKMoveParams_t * params);
+extern qboolean G2API_RagEffectorGoal(CGhoul2Info_v & ghoul2, const char* boneName, vec3_t pos);
+extern qboolean G2API_RagPCJGradientSpeed(CGhoul2Info_v & ghoul2, const char* boneName, const float speed);
+extern qboolean G2API_RagPCJConstraint(CGhoul2Info_v & ghoul2, const char* boneName, vec3_t min, vec3_t max);
+extern void G2API_SetRagDoll(CGhoul2Info_v & ghoul2, CRagDollParams * parms);
 #ifdef G2_PERFORMANCE_ANALYSIS
 extern void G2Time_ResetTimers(void);
 extern void G2Time_ReportTimers(void);
 #endif
 extern IGhoul2InfoArray& TheGhoul2InfoArray();
 
-extern "C" Q_EXPORT refexport_t* QDECL GetRefAPI(const int api_version, const refimport_t* refimp) {
+extern "C" Q_EXPORT refexport_t* QDECL GetRefAPI(const int api_version, const refimport_t * refimp) {
 	static refexport_t	re;
 
 	ri = *refimp;
@@ -3655,73 +3655,73 @@ extern "C" {
 			return nullptr;
 		}
 
-		// the RE_ functions are Renderer Entry points
+	// the RE_ functions are Renderer Entry points
 
-		re.Shutdown = RE_Shutdown;
-		re.BeginRegistration = RE_BeginRegistration;
-		re.RegisterModel = RE_RegisterModel;
-		re.RegisterServerModel = RE_RegisterServerModel;
-		re.RegisterSkin = RE_RegisterSkin;
-		re.RegisterServerSkin = RE_RegisterServerSkin;
-		re.RegisterShader = RE_RegisterShader;
-		re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
-		re.ShaderNameFromIndex = RE_ShaderNameFromIndex;
-		re.LoadWorld = RE_LoadWorldMap;
-		re.SetWorldVisData = RE_SetWorldVisData;
-		re.EndRegistration = RE_EndRegistration;
-		re.BeginFrame = RE_BeginFrame;
-		re.EndFrame = RE_EndFrame;
-		re.MarkFragments = R_MarkFragments;
-		re.LerpTag = R_LerpTag;
-		re.ModelBounds = R_ModelBounds;
-		re.DrawRotatePic = RE_RotatePic;
-		re.DrawRotatePic2 = RE_RotatePic2;
-		re.ClearScene = RE_ClearScene;
-		re.ClearDecals = RE_ClearDecals;
-		re.AddRefEntityToScene = RE_AddRefEntityToScene;
-		re.AddMiniRefEntityToScene = RE_AddMiniRefEntityToScene;
-		re.AddPolyToScene = RE_AddPolyToScene;
-		re.AddDecalToScene = RE_AddDecalToScene;
-		re.LightForPoint = R_LightForPoint;
-		re.AddLightToScene = RE_AddLightToScene;
-		re.AddAdditiveLightToScene = RE_AddAdditiveLightToScene;
+	re.Shutdown = RE_Shutdown;
+	re.BeginRegistration = RE_BeginRegistration;
+	re.RegisterModel = RE_RegisterModel;
+	re.RegisterServerModel = RE_RegisterServerModel;
+	re.RegisterSkin = RE_RegisterSkin;
+	re.RegisterServerSkin = RE_RegisterServerSkin;
+	re.RegisterShader = RE_RegisterShader;
+	re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
+	re.ShaderNameFromIndex = RE_ShaderNameFromIndex;
+	re.LoadWorld = RE_LoadWorldMap;
+	re.SetWorldVisData = RE_SetWorldVisData;
+	re.EndRegistration = RE_EndRegistration;
+	re.BeginFrame = RE_BeginFrame;
+	re.EndFrame = RE_EndFrame;
+	re.MarkFragments = R_MarkFragments;
+	re.LerpTag = R_LerpTag;
+	re.ModelBounds = R_ModelBounds;
+	re.DrawRotatePic = RE_RotatePic;
+	re.DrawRotatePic2 = RE_RotatePic2;
+	re.ClearScene = RE_ClearScene;
+	re.ClearDecals = RE_ClearDecals;
+	re.AddRefEntityToScene = RE_AddRefEntityToScene;
+	re.AddMiniRefEntityToScene = RE_AddMiniRefEntityToScene;
+	re.AddPolyToScene = RE_AddPolyToScene;
+	re.AddDecalToScene = RE_AddDecalToScene;
+	re.LightForPoint = R_LightForPoint;
+	re.AddLightToScene = RE_AddLightToScene;
+	re.AddAdditiveLightToScene = RE_AddAdditiveLightToScene;
 
-		re.RenderScene = RE_RenderScene;
-		re.SetColor = RE_SetColor;
-		re.DrawStretchPic = RE_StretchPic;
-		re.DrawStretchRaw = RE_StretchRaw;
-		re.UploadCinematic = RE_UploadCinematic;
+	re.RenderScene = RE_RenderScene;
+	re.SetColor = RE_SetColor;
+	re.DrawStretchPic = RE_StretchPic;
+	re.DrawStretchRaw = RE_StretchRaw;
+	re.UploadCinematic = RE_UploadCinematic;
 
-		re.RegisterFont = RE_RegisterFont;
-		re.Font_StrLenPixels = RE_Font_StrLenPixels;
-		re.Font_StrLenChars = RE_Font_StrLenChars;
-		re.Font_HeightPixels = RE_Font_HeightPixels;
-		re.Font_DrawString = RE_Font_DrawString;
-		re.Language_IsAsian = Language_IsAsian;
-		re.Language_UsesSpaces = Language_UsesSpaces;
-		re.AnyLanguage_ReadCharFromString = AnyLanguage_ReadCharFromString;
+	re.RegisterFont = RE_RegisterFont;
+	re.Font_StrLenPixels = RE_Font_StrLenPixels;
+	re.Font_StrLenChars = RE_Font_StrLenChars;
+	re.Font_HeightPixels = RE_Font_HeightPixels;
+	re.Font_DrawString = RE_Font_DrawString;
+	re.Language_IsAsian = Language_IsAsian;
+	re.Language_UsesSpaces = Language_UsesSpaces;
+	re.AnyLanguage_ReadCharFromString = AnyLanguage_ReadCharFromString;
 
-		re.RemapShader = R_RemapShader;
-		re.GetEntityToken = R_GetEntityToken;
-		re.inPVS = R_inPVS;
-		re.GetLightStyle = RE_GetLightStyle;
-		re.SetLightStyle = RE_SetLightStyle;
-		re.GetBModelVerts = RE_GetBModelVerts;
+	re.RemapShader = R_RemapShader;
+	re.GetEntityToken = R_GetEntityToken;
+	re.inPVS = R_inPVS;
+	re.GetLightStyle = RE_GetLightStyle;
+	re.SetLightStyle = RE_SetLightStyle;
+	re.GetBModelVerts = RE_GetBModelVerts;
 
-		// missing from 1.01
-		re.SetRangedFog = SetRangedFog;
-		re.SetRefractionProperties = SetRefractionProperties;
-		re.GetDistanceCull = GetDistanceCull;
-		re.GetRealRes = GetRealRes;
-		re.AutomapElevationAdjustment = R_AutomapElevationAdjustment; //tr_world.cpp
-		re.InitializeWireframeAutomap = R_InitializeWireframeAutomap; //tr_world.cpp
-		re.AddWeatherZone = RE_AddWeatherZone;
-		re.WorldEffectCommand = RE_WorldEffectCommand;
-		re.GetWindVector = R_GetWindVectorAt;	// BOTH_WIND in MP (bg_pmove.c PM_TorsoAgainstWind)
-		re.GetWindGusting = R_GetWindGusting;
-		re.IsOutside = R_IsOutside;
-		re.WorldSurfacesApart = RE_WorldSurfacesApart;
-		re.HideWorldSurface = RE_HideWorldSurface;
+	// missing from 1.01
+	re.SetRangedFog = SetRangedFog;
+	re.SetRefractionProperties = SetRefractionProperties;
+	re.GetDistanceCull = GetDistanceCull;
+	re.GetRealRes = GetRealRes;
+	re.AutomapElevationAdjustment = R_AutomapElevationAdjustment; //tr_world.cpp
+	re.InitializeWireframeAutomap = R_InitializeWireframeAutomap; //tr_world.cpp
+	re.AddWeatherZone = RE_AddWeatherZone;
+	re.WorldEffectCommand = RE_WorldEffectCommand;
+	re.GetWindVector = R_GetWindVectorAt;	// BOTH_WIND in MP (bg_pmove.c PM_TorsoAgainstWind)
+	re.GetWindGusting = R_GetWindGusting;
+	re.IsOutside = R_IsOutside;
+	re.WorldSurfacesApart = RE_WorldSurfacesApart;
+	re.HideWorldSurface = RE_HideWorldSurface;
 #else
 		Com_Printf("Mismatched REF_API_VERSION: expected %i, got %i\n", REF_API_VERSION, api_version);
 		return nullptr;
@@ -3748,21 +3748,21 @@ extern "C" {
 	re.RegisterServerSkin = RE_RegisterServerSkin;
 #endif
 
-		// G2 stuff
-		re.InitSkins = R_InitSkins;
-		re.InitShaders = R_InitShaders;
-		re.SVModelInit = R_SVModelInit;
-		re.HunkClearCrap = RE_HunkClearCrap;
+	// G2 stuff
+	re.InitSkins = R_InitSkins;
+	re.InitShaders = R_InitShaders;
+	re.SVModelInit = R_SVModelInit;
+	re.HunkClearCrap = RE_HunkClearCrap;
 
-		// G2API
-		re.G2API_AddBolt = G2API_AddBolt;
-		re.G2API_AddBoltSurfNum = G2API_AddBoltSurfNum;
-		re.G2API_AddSurface = G2API_AddSurface;
-		re.G2API_AnimateG2ModelsRag = G2API_AnimateG2ModelsRag;
-		re.G2API_AttachEnt = G2API_AttachEnt;
-		re.G2API_AttachG2Model = G2API_AttachG2Model;
-		re.G2API_AttachInstanceToEntNum = G2API_AttachInstanceToEntNum;
-		re.G2API_AbsurdSmoothing = G2API_AbsurdSmoothing;
+	// G2API
+	re.G2API_AddBolt = G2API_AddBolt;
+	re.G2API_AddBoltSurfNum = G2API_AddBoltSurfNum;
+	re.G2API_AddSurface = G2API_AddSurface;
+	re.G2API_AnimateG2ModelsRag = G2API_AnimateG2ModelsRag;
+	re.G2API_AttachEnt = G2API_AttachEnt;
+	re.G2API_AttachG2Model = G2API_AttachG2Model;
+	re.G2API_AttachInstanceToEntNum = G2API_AttachInstanceToEntNum;
+	re.G2API_AbsurdSmoothing = G2API_AbsurdSmoothing;
 #ifndef DEDICATED
 		re.G2API_BoltsAsDrawn = G2API_BoltsAsDrawn;
 #endif

@@ -4,7 +4,7 @@ they came with (rmd_allMaps). Documentation: rendmd/README.md
 
   materials   rendmd/<map>/<texture>_n + _rmo override what the map's textures have (R_AAA_Material)
   lighting    linear light; baked light from light.rmd; reflections traced on screen in lightall.glsl against last frame's picture,
-              reflection probes fill in what the screen does not show; contact shadows
+			  reflection probes fill in what the screen does not show; contact shadows
   view        jittered every frame, resolved with motion vectors (temporal AA)
   post        haze and light scattering, TAA, motion blur, depth of field, bloom, filmic tone map
 
@@ -14,6 +14,7 @@ Everything is a cvar (rmd_*), read live unless marked "map load".
 #include <vector>
 #include "tr_local.h"
 #include "tr_aaa.h"
+#include "tr_weather.h"
 
 extern bool r_levelsSnap;
 extern int r_numdlights;
@@ -23,7 +24,7 @@ enum
 {
 	V_ON, V_SSR, V_SSRSTEPS, V_SSRDIST, V_CONTACT, V_EMISSIVE, V_SABER, V_SABERLIGHT, V_FILM, V_HERO, V_BODY, V_TAA, V_BLOOM, V_MBLUR, V_DOF, V_DOFFOCUS,
 	V_FOG, V_SCATTER, V_EXPOSURE, V_CONTRAST, V_SATURATION, V_VIGNETTE, V_GRAIN, V_DEBUG, V_MATERIALS, V_MSAA,
-	V_ALLMAPS, V_SABER3D, V_SABERSTYLE, V_SABERWIDTH, V_SABERGLOW, V_SABERBLUR, V_SABERTRAIL, V_SABERREACH, V_SABERSHADOWS, V_CLASH, V_FACES, V_HEAT, V_DUST, V_GLARE, V_PRESET, V_MAPFOG, V_MAPFOGCOLOR, V_COUNT
+	V_ALLMAPS, V_SABER3D, V_SABERSTYLE, V_SABERWIDTH, V_SABERGLOW, V_SABERBLUR, V_SABERTRAIL, V_SABERSTROKE, V_SABERREACH, V_SABERSHADOWS, V_CLASH, V_FACES, V_HEAT, V_DUST, V_GLARE, V_PRESET, V_MAPFOG, V_MAPFOGCOLOR, V_COUNT
 };
 static struct { const char* name; const char* def; cvar_t* cv; } s_v[V_COUNT] = {
 	{ "rmd_enable", "1", nullptr },					// map load: the whole path
@@ -59,6 +60,7 @@ static struct { const char* name; const char* def; cvar_t* cv; } s_v[V_COUNT] = 
 	{ "rmd_saberGlow", "1", nullptr },
 	{ "rmd_saberBlur", "1", nullptr },			// 1 = blurred along the swing like film
 	{ "rmd_saberTrail", "1", nullptr },		// the streak a swing leaves behind a solid blade: strength, 0 = none, 1 = normal, up to 2 = twice as strong
+	{ "rmd_saberStroke", "0", nullptr },		// 0 = as the blade was made (Zinney's blades have his strokes), 1 Zinney's Clone Wars stroke behind every blade, 2 his Shadow Lord stroke
 	{ "rmd_saberReach", "260", nullptr },		// how far a blade lights the room
 	{ "rmd_saberShadows", "0", nullptr },		// blades that throw real shadows, nearest first
 	{ "rmd_clash", "1", nullptr },				// flash where blades meet
@@ -111,17 +113,29 @@ rendmd/<map>/scene.cfg: what this map has. The file switches the path on for the
   lava <name>                                                lava shaders (part of the name; "lava" everywhere when left out)
   haze <density> r g b   embers <n> minx miny minz maxx maxy maxz   exposure <stops>
   sky <r g b>        colour the sky picture is multiplied with
+  mist <z> <height> <density> r g b [wind x y]               mist that lies on the ground at z and thins out over that height, in drifting wisps
+  dry minx miny minz maxx maxy maxz                          no mist in here (rooms), up to 8
+  storm <sky> <stops> r g b                                  lightning: how much brighter the sky and, out of doors, the picture get, and its colour
+  bolt <seconds> <seconds>                                   a flash every so many seconds, how far ahead; up to 6. A shader flashes with it by
+															 rgbGen wave inversesawtooth -19 20 <ahead / seconds> <1 / seconds>
   drop <image>                                               painted reflection stages to leave out (part of the image name)
+  retex <shader> <new shader> [units]  [minx miny minz maxx maxy maxz]   other pictures on the map's surfaces, only in this look.
+					 new shader "none" hides them. units: size of one repeat, laid straight over the world; 0 or missing keeps the map's own layout
+  materials <folder>                                         rendmd/<folder> is looked through for _n and _rmo after rendmd/<map>
 ========================================================================
 */
-struct scene_t { bool own; int zones, columns, drops; vec4_t zmin[4], zmax[4], lamp[4], col[16]; char plasma[64], glass[64], strip[64], drop[8][64]; float stripY; char lava[64]; vec4_t haze; vec3_t emberMin, emberMax; int embers; float exposure; vec4_t sky; };
+struct scene_t { bool own; int zones, columns, drops; vec4_t zmin[12], zmax[12], lamp[12], col[16]; char plasma[64], glass[64], strip[64], drop[8][64]; float stripY; char lava[64]; vec4_t haze; vec3_t emberMin, emberMax; int embers; float exposure; vec4_t sky; char materials[64]; float mist[8]; vec4_t dry[16]; int drys; float storm[5], bolt[6][2]; int bolts; };
 static scene_t s_scene;
+struct retex_t { char from[64], to[64]; float units; vec3_t lo, hi; };
+static std::vector<retex_t> s_retex;
 static struct { vec4_t box[8]; float z[8]; int n; } s_heat;	// lava seen from above: rectangle and height
 
+static cvar_t* s_roomLights;			// rmd_roomLights: lamps of a room, 1 on, 0 out (light_off.rmd)
 static char s_dataMap[64];			// whose light.rmd: maps that are the same place share one
 static bool LoadScene(const char* map)
 {
 	memset(&s_scene, 0, sizeof(s_scene));
+	s_retex.clear();
 	Q_strncpyz(s_dataMap, map, sizeof(s_dataMap));
 	void* buf = nullptr;
 	if (ri.FS_ReadFile(va("rendmd/%s/scene.cfg", map), &buf) <= 0 || !buf)
@@ -143,7 +157,7 @@ static bool LoadScene(const char* map)
 			ri.FS_FreeFile(buf);
 			return LoadScene(other);
 		}
-		if (!Q_stricmp(key, "zone") && s_scene.zones < 4)
+		if (!Q_stricmp(key, "zone") && s_scene.zones < 12)
 		{
 			const int z = s_scene.zones++;
 			VectorSet4(s_scene.zmin[z], f(0), f(1), f(2), 0); VectorSet4(s_scene.zmax[z], f(3), f(4), f(5), 0); VectorSet4(s_scene.lamp[z], f(6), f(7), f(8), n > 9 ? f(9) : 1.0f);
@@ -154,15 +168,70 @@ static bool LoadScene(const char* map)
 		else if (!Q_stricmp(key, "haze")) VectorSet4(s_scene.haze, f(1), f(2), f(3), f(0));
 		else if (!Q_stricmp(key, "sky")) VectorSet4(s_scene.sky, f(0), f(1), f(2), 1.0f);
 		else if (!Q_stricmp(key, "exposure")) s_scene.exposure = f(0);
+		else if (!Q_stricmp(key, "mist")) for (int i = 0; i < 8; i++) s_scene.mist[i] = f(i);
+		else if (!Q_stricmp(key, "dry") && s_scene.drys < 8) { vec4_t* q = s_scene.dry + 2 * s_scene.drys++; VectorSet4(q[0], f(0), f(1), f(2), 0.0f); VectorSet4(q[1], f(3), f(4), f(5), 0.0f); }
+		else if (!Q_stricmp(key, "storm")) for (int i = 0; i < 5; i++) s_scene.storm[i] = f(i);
+		else if (!Q_stricmp(key, "bolt") && s_scene.bolts < 6 && f(0) > 0.5f) { s_scene.bolt[s_scene.bolts][0] = f(0); s_scene.bolt[s_scene.bolts++][1] = f(1); }
 		else if (!Q_stricmp(key, "embers")) { s_scene.embers = static_cast<int>(f(0)); VectorSet(s_scene.emberMin, f(1), f(2), f(3)); VectorSet(s_scene.emberMax, f(4), f(5), f(6)); }
 		else if (!Q_stricmp(key, "glass")) Q_strncpyz(s_scene.glass, arg[0], 64);
 		else if (!Q_stricmp(key, "strip")) { Q_strncpyz(s_scene.strip, arg[0], 64); s_scene.stripY = f(1); }
+		else if (!Q_stricmp(key, "materials")) Q_strncpyz(s_scene.materials, arg[0], 64);
+		else if (!Q_stricmp(key, "retex") && n >= 2)
+		{
+			retex_t r; Q_strncpyz(r.from, arg[0], 64); Q_strncpyz(r.to, arg[1], 64); r.units = f(2);
+			for (int i = 0; i < 3; i++) { r.lo[i] = n > 8 ? f(3 + i) : -1e9f; r.hi[i] = n > 8 ? f(6 + i) : 1e9f; }
+			s_retex.push_back(r);
+		}
 		else if (!Q_stricmp(key, "drop") && s_scene.drops < 8) Q_strncpyz(s_scene.drop[s_scene.drops++], arg[0], 64);
 	}
 	RMD_EndParse();
 	ri.FS_FreeFile(buf);
 	s_scene.own = true;
 	return true;
+}
+
+// a surface of the map gets another shader (retex in scene.cfg): its name, or null. Works on the map as it lies in memory, before it is read
+const char* R_AAA_Retex(const char* shader, drawVert_t* v, const int count)
+{
+	if (!s_active || s_retex.empty() || count <= 0) return nullptr;
+	const retex_t* r = nullptr;
+	vec3_t mid = { 0, 0, 0 }, n = { 0, 0, 0 };
+	for (const retex_t& q : s_retex)
+	{
+		if (Q_stricmp(q.from, shader)) continue;
+		if (!r) for (int i = 0; i < count; i++) for (int j = 0; j < 3; j++) { mid[j] += v[i].xyz[j] / count; n[j] += v[i].normal[j]; }
+		r = &q;
+		if (mid[0] >= q.lo[0] && mid[1] >= q.lo[1] && mid[2] >= q.lo[2] && mid[0] < q.hi[0] && mid[1] < q.hi[1] && mid[2] < q.hi[2]) break;
+		r = nullptr; VectorClear(mid); VectorClear(n);
+	}
+	if (!r) return nullptr;
+	if (!Q_stricmp(r->to, "none"))
+	{	// shrunk to a point
+		for (int i = 1; i < count; i++) VectorCopy(v[0].xyz, v[i].xyz);
+		return nullptr;
+	}
+	if (r->units > 0.0f)
+	{
+		const float x = fabsf(n[0]), y = fabsf(n[1]), z = fabsf(n[2]);
+		const int a = z >= x && z >= y ? 0 : x >= y ? 1 : 0, b = z >= x && z >= y ? 1 : 2;
+		for (int i = 0; i < count; i++) { v[i].st[0] = v[i].xyz[a] / r->units; v[i].st[1] = -v[i].xyz[b] / r->units; }
+	}
+	return r->to;
+}
+
+static bool EyeOutside() { vec3_t e; VectorCopy(backEnd.viewParms.ori.origin, e); return R_IsOutside(e); }
+bool R_AAA_Own() { return s_active && s_scene.own; }
+
+// lightning: 0 to 1, a sharp start that dies within a twentieth of its round. The same wave as rgbGen wave inversesawtooth -19 20
+static float Flash(const double seconds)
+{
+	float sum = 0.0f;
+	for (int i = 0; i < s_scene.bolts; i++)
+	{
+		double u = (seconds + s_scene.bolt[i][1]) / s_scene.bolt[i][0]; u -= floor(u);
+		sum = Q_max(sum, static_cast<float>(1.0 - 20.0 * u));
+	}
+	return sum;
 }
 
 int R_AAA_ShaderKind(const char* name)
@@ -291,6 +360,8 @@ void R_AAA_Register()
 {
 	for (auto& v : s_v)
 		v.cv = RMD_Cvar(v.name, v.def, CVAR_ARCHIVE);
+	s_roomLights = RMD_Cvar("rmd_roomLights", "1", 0);	// not kept: a map always starts with its lamps on
+	if (s_levelMap[0]) ri.Cvar_Set("rmd_roomLights", "1");
 
 	// a level load names its map before the renderer restarts; a vid_restart in a running map does not
 	// (the renderer can restart a second time in the load, when "mapname" is still "nomap" or the map before)
@@ -368,11 +439,11 @@ materials
 struct matRule_t { const char* key; float rough, metal; };
 // textures without files in aaa/<map>/: the first key found in the name wins
 static const matRule_t matRules[] = {
-	{ "glass", 0.08f, 0.0f }, { "floor", 0.34f, 0.0f }, { "marble", 0.22f, 0.0f }, { "statue", 0.45f, 0.0f },
-	{ "brick", 0.82f, 0.0f }, { "stone", 0.75f, 0.0f }, { "grass", 1.0f, 0.0f }, { "crate", 0.55f, 0.0f },
-	{ "basemetal", 0.52f, 0.25f }, { "doomgiver/basic", 0.62f, 0.05f }, { "factory/basic", 0.58f, 0.2f }, { "chute", 0.45f, 0.6f },
-	{ "pitwall", 0.42f, 0.3f }, { "t_wall", 0.40f, 0.2f }, { "elevat", 0.40f, 0.6f }, { "console", 0.35f, 0.3f }, { "barrel", 0.45f, 0.5f },
-	{ "pipe", 0.38f, 0.8f }, { "light", 0.30f, 0.0f }, { "powertube", 0.25f, 0.3f }, { "door", 0.40f, 0.4f },
+	{ "glass", 0.08f, 0.0f },{ "floor", 0.34f, 0.0f },{ "marble", 0.22f, 0.0f },{ "statue", 0.45f, 0.0f },
+	{ "brick", 0.82f, 0.0f },{ "stone", 0.75f, 0.0f },{ "grass", 1.0f, 0.0f },{ "crate", 0.55f, 0.0f },
+	{ "basemetal", 0.52f, 0.25f },{ "doomgiver/basic", 0.62f, 0.05f },{ "factory/basic", 0.58f, 0.2f },{ "chute", 0.45f, 0.6f },
+	{ "pitwall", 0.42f, 0.3f },{ "t_wall", 0.40f, 0.2f },{ "elevat", 0.40f, 0.6f },{ "console", 0.35f, 0.3f },{ "barrel", 0.45f, 0.5f },
+	{ "pipe", 0.38f, 0.8f },{ "light", 0.30f, 0.0f },{ "powertube", 0.25f, 0.3f },{ "door", 0.40f, 0.4f },
 };
 
 // characters that came without material maps. skin, cloth, leather and metal shared one shine: that is the plastic look
@@ -518,7 +589,13 @@ bool R_AAA_Material(shaderStage_t* stage, const char* diffuseName, const int fla
 	if (s_own && r_normalMapping->integer && !stage->bundle[TB_NORMALMAP].image[0])	// only maps with data of their own have pictures there
 	{
 		Com_sprintf(name, sizeof(name), "rendmd/%s/%s_n", s_map, base);
-		if (image_t* img = R_FindImageFile(name, IMGTYPE_NORMAL, dataFlags))
+		image_t* img = R_FindImageFile(name, IMGTYPE_NORMAL, dataFlags);
+		if (!img && s_scene.materials[0])
+		{
+			Com_sprintf(name, sizeof(name), "rendmd/%s/%s_n", s_scene.materials, base);
+			img = R_FindImageFile(name, IMGTYPE_NORMAL, dataFlags);
+		}
+		if (img)
 		{
 			stage->bundle[TB_NORMALMAP] = stage->bundle[0];
 			stage->bundle[TB_NORMALMAP].numImageAnimations = 0;
@@ -533,6 +610,11 @@ bool R_AAA_Material(shaderStage_t* stage, const char* diffuseName, const int fla
 		{
 			Com_sprintf(name, sizeof(name), "rendmd/%s/%s_rmo", s_map, base);
 			R_LoadPackedMaterialImage(stage, name, dataFlags);
+			if (!stage->bundle[TB_ORMSMAP].image[0] && s_scene.materials[0])
+			{
+				Com_sprintf(name, sizeof(name), "rendmd/%s/%s_rmo", s_scene.materials, base);
+				R_LoadPackedMaterialImage(stage, name, dataFlags);
+			}
 		}
 		if (!stage->bundle[TB_ORMSMAP].image[0])
 		{
@@ -573,6 +655,10 @@ rendmd/<map>/light.rmd (made by rendmd/bake.cpp): light traced offline
 */
 static std::vector<int> s_sorted;
 static struct { bool on; int vol[3]; vec3_t org, step; uint32_t* cells; int verts; int* vertId; uint32_t* vertCol; } s_bake;
+// more light volumes, for maps with several places far from each other (light_vol.rmd)
+struct bakeVol_t { int n[3]{}; vec3_t org{}, step{}; std::vector<uint32_t> cells; };
+static std::vector<bakeVol_t> s_bakeVols;
+static void LoadBakeVolumes();
 bool R_AAA_BakeActive() { return s_active && s_bake.on; }
 
 static void Unpack(const uint32_t v, float* o)
@@ -581,10 +667,265 @@ static void Unpack(const uint32_t v, float* o)
 	o[0] = (v & 511) * d; o[1] = (v >> 9 & 511) * d; o[2] = (v >> 18 & 511) * d;
 }
 
+/*
+========================================================================
+rendmd/<map>/light_off.rmd (made by rendmd/tools/room_lights.py): the same light with the lamps of a room out.
+It holds only what differs: 32 x 32 blocks of the light pictures, corners, cells of the light volume, and a part of the
+names of the shaders whose glow belongs to those lamps. rmd_roomLights goes from one to the other while the map runs.
+========================================================================
+*/
+static struct dim_t
+{
+	bool on = false; int S = 0, D = 0, perX = 0; image_t* light = nullptr, * dir = nullptr;
+	std::vector<int> tile, cellId;				// page, x, y in blocks; cell numbers
+	std::vector<uint32_t> lit, dark, cellLit, cellDark;
+	std::vector<byte> dirLit, dirDark;
+	std::vector<std::pair<int, uint32_t>> vert;	// corner of the map, dark light; sorted
+	struct surf_t { int first; srfBspSurface_t* cv; };
+	std::vector<surf_t> surfs;
+	struct corner_t { GLuint vbo; size_t at; float lit[3], dark[3]; };
+	std::vector<corner_t> corners;
+	std::vector<image_t*> probeLit, probeDark;
+	char glow[64]{}; vec3_t lo{}, hi{};
+	float now = 0.0f, from = 0.0f, to = 0.0f; int start = 0; bool cornersDone = false, probesDark = false;
+} s_dim;
+static std::vector<float> s_room;
+static constexpr int DIM_TILE = 32;
+
+bool R_AAA_HasRoomLights() { return s_active && s_dim.on; }
+void R_AAA_BakeSurface(const int firstVert, const int numVerts, srfBspSurface_t* cv)
+{
+	if (!s_dim.on) return;
+	const auto a = std::lower_bound(s_dim.vert.begin(), s_dim.vert.end(), std::make_pair(firstVert, 0u));
+	if (a != s_dim.vert.end() && a->first < firstVert + numVerts) s_dim.surfs.push_back({ firstVert, cv });
+}
+
+static uint32_t Pack(const float* c)
+{
+	const float m = Q_max(c[0], Q_max(c[1], c[2]));
+	if (m <= 1e-7f) return 0;
+	int e = 0; (void)frexpf(m * 1.001f, &e);	// m < 2^e
+	e = Q_max(e, -15);
+	const float k = ldexpf(1.0f, 9 - e);
+	const auto q = [k](const float x) { return static_cast<uint32_t>(Q_min(511.0f, Q_max(0.0f, x) * k + 0.5f)); };
+	return q(c[0]) | q(c[1]) << 9 | q(c[2]) << 18 | static_cast<uint32_t>(e + 15) << 27;
+}
+
+static uint32_t Mix(const uint32_t dark, const uint32_t lit, const float f)
+{
+	if (dark == lit || f >= 1.0f) return lit;
+	if (f <= 0.0f) return dark;
+	float a[3], b[3]; Unpack(dark, a); Unpack(lit, b);
+	for (int j = 0; j < 3; j++) a[j] += (b[j] - a[j]) * f;
+	return Pack(a);
+}
+
+static void RoomTexture(const uint32_t* c, const int first, const int count)
+{	// what the haze takes from the light volume
+	for (int i = first; i < first + count; i++)
+	{
+		float sum[3] = {}, t[3];
+		for (int k = 0; k < 7; k++) { Unpack(c[i * 8 + k], t); for (int j = 0; j < 3; j++) sum[j] += t[j] * (k < 6 ? 1.0f / 6.0f : 0.25f); }
+		for (int j = 0; j < 3; j++) s_room[i * 3 + j] = c[i * 8 + 7] >> 24 ? Q_min(sum[j], 4.0f) : 0.0f;
+	}
+}
+
+static void LoadDim(const byte* px, const byte* dp, const int pages, const int S, const int D, const int perX, const int cells)
+{
+	void* buf = nullptr;
+	const int len = ri.FS_ReadFile(va("rendmd/%s/light_off.rmd", s_dataMap), &buf);
+	if (len < 128 || !buf) return;
+	const byte* b = static_cast<const byte*>(buf);
+	const int* h = reinterpret_cast<const int*>(b);	// magic, version, S, D, blocks, corners, cells, 0, lo[3], hi[3], name[64]
+	const int T = DIM_TILE, U = S ? T * D / S : 0, nt = h[4], nv = h[5], nc = h[6];
+	const size_t need = 120 + static_cast<size_t>(nt) * (12 + T * T * 4 + U * U * 3) + static_cast<size_t>(nv) * 8 + static_cast<size_t>(nc) * 36;
+	bool ok = h[0] == 0x4F4C4D52 && h[1] == 1 && h[2] == S && h[3] == D && nt >= 0 && nv >= 0 && nc >= 0 && static_cast<size_t>(len) == need;
+	const int* t = reinterpret_cast<const int*>(b + 120);
+	for (int i = 0; ok && i < nt; i++) ok = t[i * 3] >= 0 && t[i * 3] < pages && t[i * 3 + 1] >= 0 && t[i * 3 + 1] < S / T && t[i * 3 + 2] >= 0 && t[i * 3 + 2] < S / T;
+	const byte* q = b + 120 + static_cast<size_t>(nt) * 12;
+	const byte* const qv = q + static_cast<size_t>(nt) * (T * T * 4 + U * U * 3), * const qc = qv + static_cast<size_t>(nv) * 8;
+	for (int i = 0; ok && i < nc; i++) ok = reinterpret_cast<const int*>(qc)[i] >= 0 && reinterpret_cast<const int*>(qc)[i] < cells;
+	if (!ok)
+	{
+		ri.Printf(PRINT_WARNING, REND_LOOK_NAME ": light_off.rmd does not fit this map\n");
+		ri.FS_FreeFile(buf);
+		return;
+	}
+	s_dim.S = S; s_dim.D = D; s_dim.perX = perX;
+	s_dim.tile.assign(t, t + nt * 3);
+	s_dim.dark.resize(static_cast<size_t>(nt) * T * T); memcpy(s_dim.dark.data(), q, s_dim.dark.size() * 4);
+	s_dim.dirDark.assign(q + s_dim.dark.size() * 4, qv);
+	s_dim.lit.resize(s_dim.dark.size()); s_dim.dirLit.resize(s_dim.dirDark.size());
+	for (int i = 0; i < nt; i++)
+	{
+		const byte* a = px + static_cast<size_t>(t[i * 3]) * S * S * 4, * d = dp + static_cast<size_t>(t[i * 3]) * D * D * 3;
+		for (int y = 0; y < T; y++) memcpy(&s_dim.lit[(static_cast<size_t>(i) * T + y) * T], a + ((static_cast<size_t>(t[i * 3 + 2]) * T + y) * S + t[i * 3 + 1] * T) * 4, T * 4);
+		for (int y = 0; y < U; y++) memcpy(&s_dim.dirLit[(static_cast<size_t>(i) * U + y) * U * 3], d + ((static_cast<size_t>(t[i * 3 + 2]) * U + y) * D + t[i * 3 + 1] * U) * 3, U * 3);
+	}
+	s_dim.vert.resize(nv);
+	for (int i = 0; i < nv; i++) s_dim.vert[i] = { reinterpret_cast<const int*>(qv)[i], reinterpret_cast<const uint32_t*>(qv)[nv + i] };
+	std::sort(s_dim.vert.begin(), s_dim.vert.end());
+	s_dim.cellId.assign(reinterpret_cast<const int*>(qc), reinterpret_cast<const int*>(qc) + nc);
+	s_dim.cellDark.resize(static_cast<size_t>(nc) * 8); memcpy(s_dim.cellDark.data(), qc + static_cast<size_t>(nc) * 4, static_cast<size_t>(nc) * 32);
+	s_dim.cellLit.resize(s_dim.cellDark.size());
+	for (int i = 0; i < nc; i++) memcpy(&s_dim.cellLit[static_cast<size_t>(i) * 8], s_bake.cells + static_cast<size_t>(s_dim.cellId[i]) * 8, 32);
+	for (int i = 0; i < 3; i++) { s_dim.lo[i] = reinterpret_cast<const float*>(b)[8 + i]; s_dim.hi[i] = reinterpret_cast<const float*>(b)[11 + i]; }
+	memcpy(s_dim.glow, b + 56, 64); s_dim.glow[63] = '\0';
+	s_dim.now = s_dim.from = s_dim.to = 1.0f;
+	s_dim.on = true;
+	ri.Printf(PRINT_ALL, REND_LOOK_NAME ": rmd_roomLights works here, %d blocks, %d corners, %d cells\n", nt, nv, nc);
+	ri.FS_FreeFile(buf);
+}
+
+// f: 1 lamps on, 0 out
+static void SetRoomLights(const float f)
+{
+	const int T = DIM_TILE, U = s_dim.S ? T * s_dim.D / s_dim.S : 0;
+	s_dim.now = f;
+	R_IssuePendingRenderCommands();
+	if (!s_dim.tile.empty())
+	{
+		uint32_t block[DIM_TILE * DIM_TILE]; byte dir[DIM_TILE * DIM_TILE * 3];
+		qglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		GL_SelectTexture(TB_LIGHTMAP);
+		const int nt = static_cast<int>(s_dim.tile.size()) / 3;
+		qglBindTexture(GL_TEXTURE_2D, s_dim.light->texnum);
+		for (int i = 0; i < nt; i++)
+		{
+			const uint32_t* a = &s_dim.dark[static_cast<size_t>(i) * T * T], * b = &s_dim.lit[static_cast<size_t>(i) * T * T];
+			for (int k = 0; k < T * T; k++) block[k] = Mix(a[k], b[k], f);
+			const int* t = &s_dim.tile[i * 3];
+			qglTexSubImage2D(GL_TEXTURE_2D, 0, t[0] % s_dim.perX * s_dim.S + t[1] * T, t[0] / s_dim.perX * s_dim.S + t[2] * T, T, T, GL_RGB, 0x8C3E, block);
+		}
+		qglBindTexture(GL_TEXTURE_2D, s_dim.dir->texnum);
+		for (int i = 0; i < nt; i++)
+		{
+			const byte* a = &s_dim.dirDark[static_cast<size_t>(i) * U * U * 3], * b = &s_dim.dirLit[static_cast<size_t>(i) * U * U * 3];
+			for (int k = 0; k < U * U * 3; k++) dir[k] = static_cast<byte>(a[k] + (b[k] - a[k]) * f + 0.5f);
+			const int* t = &s_dim.tile[i * 3];
+			qglTexSubImage2D(GL_TEXTURE_2D, 0, t[0] % s_dim.perX * s_dim.D + t[1] * U, t[0] / s_dim.perX * s_dim.D + t[2] * U, U, U, GL_RGB, GL_UNSIGNED_BYTE, dir);
+		}
+		glState.currenttextures[TB_LIGHTMAP] = s_dim.dir->texnum;
+		qglPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		GL_SelectTexture(0);
+	}
+	if (!s_dim.cornersDone)
+	{	// the corners have their places in the buffers only once the world is there
+		s_dim.cornersDone = true;
+		for (const auto& u : s_dim.surfs)
+		{
+			if (!u.cv->vbo) continue;
+			auto a = std::lower_bound(s_dim.vert.begin(), s_dim.vert.end(), std::make_pair(u.first, 0u));
+			for (; a != s_dim.vert.end() && a->first < u.first + u.cv->numVerts; ++a)
+			{
+				const int i = a->first - u.first;
+				dim_t::corner_t c;
+				c.vbo = u.cv->vbo->vertexesVBO; c.at = u.cv->vbo->offsets[ATTR_INDEX_COLOR] + static_cast<size_t>(u.cv->vbo->strides[ATTR_INDEX_COLOR]) * (u.cv->firstVert + i);
+				if (u.cv->verts) VectorCopy(u.cv->verts[i].vertexColors[0], c.lit); else { vec4_t lit = { 0, 0, 0, 0 }; R_AAA_BakeVertex(a->first, lit); VectorCopy(lit, c.lit); }
+				Unpack(a->second, c.dark);
+				s_dim.corners.push_back(c);
+			}
+		}
+		std::sort(s_dim.corners.begin(), s_dim.corners.end(), [](const dim_t::corner_t& a, const dim_t::corner_t& b) { return a.vbo != b.vbo ? a.vbo < b.vbo : a.at < b.at; });
+	}
+	for (size_t i = 0; i < s_dim.corners.size(); )
+	{
+		size_t e = i; while (e < s_dim.corners.size() && s_dim.corners[e].vbo == s_dim.corners[i].vbo) e++;
+		const size_t from = s_dim.corners[i].at, size = s_dim.corners[e - 1].at + 12 - from;
+		qglBindBuffer(GL_ARRAY_BUFFER, s_dim.corners[i].vbo);
+		byte* m = static_cast<byte*>(qglMapBufferRange(GL_ARRAY_BUFFER, from, size, GL_MAP_WRITE_BIT));
+		if (m)
+		{
+			for (; i < e; i++)
+			{
+				const auto& c = s_dim.corners[i]; float o[3];
+				for (int j = 0; j < 3; j++) o[j] = c.dark[j] + (c.lit[j] - c.dark[j]) * f;
+				memcpy(m + (c.at - from), o, 12);
+			}
+			qglUnmapBuffer(GL_ARRAY_BUFFER);
+		}
+		i = e;
+	}
+	qglBindBuffer(GL_ARRAY_BUFFER, 0);
+	glState.currentVBO = nullptr;
+
+	for (size_t i = 0; i < s_dim.cellId.size(); i++)
+	{
+		uint32_t* o = s_bake.cells + static_cast<size_t>(s_dim.cellId[i]) * 8;
+		const uint32_t* a = &s_dim.cellDark[i * 8], * b = &s_dim.cellLit[i * 8];
+		for (int k = 0; k < 7; k++) o[k] = Mix(a[k], b[k], f);
+		o[7] = f < 0.5f ? a[7] : b[7];
+		RoomTexture(s_bake.cells, s_dim.cellId[i], 1);
+	}
+	if (!s_dim.cellId.empty() && s_texRoom)
+	{
+		GL_SelectTexture(5);
+		qglBindTexture(GL_TEXTURE_3D, s_texRoom);
+		qglTexImage3D(GL_TEXTURE_3D, 0, GL_R11F_G11F_B10F, s_bake.vol[0], s_bake.vol[1], s_bake.vol[2], 0, GL_RGB, GL_FLOAT, s_room.data());
+		GL_SelectTexture(0);
+	}
+	if (s_dim.glow[0])
+		for (int i = 0; i < tr.numShaders; i++)
+		{
+			shader_t* sh = tr.shaders[i];
+			if (!sh || !Q_stristr(sh->name, s_dim.glow)) continue;
+			for (int k = 0; k < MAX_SHADER_STAGES; k++)
+			{
+				shaderStage_t* st = sh->stages[k];
+				if (!st || !st->active || !st->glow) continue;
+				st->rgbGen = CGEN_CONST;
+				VectorSet(st->constantColor, f * tr.identityLight, f * tr.identityLight, f * tr.identityLight);
+			}
+		}
+	const bool dark = f < 0.5f;
+	if (dark != s_dim.probesDark && !s_dim.probeDark.empty())
+	{	// what floors and metal mirror
+		s_dim.probesDark = dark;
+		for (int i = 0; i < tr.numCubemaps && i < static_cast<int>(s_dim.probeDark.size()); i++)
+			if (s_dim.probeDark[i]) tr.cubemaps[i].image = dark ? s_dim.probeDark[i] : s_dim.probeLit[i];
+	}
+}
+
+// at the end of the load: the reflection pictures of the room are drawn a second time in the dark
+void R_AAA_RoomProbes(void (*render)(int cubemap, bool bounce))
+{
+	if (!R_AAA_HasRoomLights()) return;
+	const int n = Q_min(tr.numCubemaps, 128);
+	s_dim.probeLit.assign(n, nullptr); s_dim.probeDark.assign(n, nullptr);
+	std::vector<int> mine;
+	for (int i = 0; i < n; i++)
+	{
+		const float* o = tr.cubemaps[i].origin; bool in = tr.cubemaps[i].image != nullptr;
+		for (int j = 0; j < 3; j++) in = in && o[j] >= s_dim.lo[j] && o[j] <= s_dim.hi[j];
+		if (in) mine.push_back(i);
+	}
+	SetRoomLights(0.0f);
+	for (const int i : mine) { s_dim.probeLit[i] = tr.cubemaps[i].image; tr.cubemaps[i].image = nullptr; render(i, false); }
+	for (const int i : mine) render(i, true);
+	for (const int i : mine) { s_dim.probeDark[i] = tr.cubemaps[i].image; }
+	s_dim.probesDark = true;
+	SetRoomLights(1.0f);
+	ri.Printf(PRINT_ALL, REND_LOOK_NAME ": %d reflection pictures of the dark room\n", static_cast<int>(mine.size()));
+}
+
+// once a frame
+void R_AAA_RoomLights()
+{
+	if (!R_AAA_HasRoomLights() || !tr.world || !s_roomLights) return;
+	const float want = Com_Clamp(0.0f, 1.0f, s_roomLights->value);
+	const int ms = ri.Milliseconds();
+	if (want != s_dim.to) { s_dim.from = s_dim.now; s_dim.to = want; s_dim.start = ms; }
+	if (s_dim.now == s_dim.to) return;
+	const float t = Com_Clamp(0.0f, 1.0f, (ms - s_dim.start) / 350.0f);	// a lamp takes a moment to die
+	SetRoomLights(t >= 1.0f ? s_dim.to : s_dim.from + (s_dim.to - s_dim.from) * t);
+}
+
 static void FreeBake()
 {
+	s_dim = dim_t{};
 	free(s_bake.cells); free(s_bake.vertId); free(s_bake.vertCol);
 	memset(&s_bake, 0, sizeof(s_bake));
+	s_bakeVols.clear();
 }
 
 void R_AAA_LoadOutdoor() { if (s_active || R_OUT_Map()) R_OUT_LoadWorld(s_dataMap); }
@@ -621,60 +962,55 @@ void R_AAA_LoadBake()
 	const byte* px = b + 72, * dp = px + static_cast<size_t>(pages) * S * S * 4;
 	if (pages)
 	{	// maps lit by their vertices alone have none
-	const int flags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE;
-	image_t* light = R_CreateImage("_rendmdLight", nullptr, 4, 4, IMGTYPE_COLORALPHA, flags, GL_RGBA8);
-	image_t* dir = R_CreateImage("_rendmdLightDir", nullptr, 4, 4, IMGTYPE_COLORALPHA, flags, GL_RGBA8);
-	qglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	GL_SelectTexture(TB_LIGHTMAP);
-	qglDeleteTextures(1, &light->texnum);	// the engine made it with fixed storage
-	qglGenTextures(1, &light->texnum);
-	qglBindTexture(GL_TEXTURE_2D, light->texnum);
-	glState.currenttextures[TB_LIGHTMAP] = light->texnum;
-	qglTexImage2D(GL_TEXTURE_2D, 0, 0x8C3D, perX * S, perY * S, 0, GL_RGB, 0x8C3E, nullptr);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	light->width = perX * S; light->height = perY * S;
-	for (int i = 0; i < pages; i++)
-		qglTexSubImage2D(GL_TEXTURE_2D, 0, i % perX * S, i / perX * S, S, S, GL_RGB, 0x8C3E, px + static_cast<size_t>(i) * S * S * 4);	// GL_UNSIGNED_INT_5_9_9_9_REV
-	GL_SelectTexture(TB_LIGHTMAP);
-	qglDeleteTextures(1, &dir->texnum);	// the engine made it with fixed storage
-	qglGenTextures(1, &dir->texnum);
-	qglBindTexture(GL_TEXTURE_2D, dir->texnum);
-	glState.currenttextures[TB_LIGHTMAP] = dir->texnum;
-	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, perX * D, perY * D, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	dir->width = perX * D; dir->height = perY * D;
-	for (int i = 0; i < pages; i++)
-		qglTexSubImage2D(GL_TEXTURE_2D, 0, i % perX * D, i / perX * D, D, D, GL_RGB, GL_UNSIGNED_BYTE, dp + static_cast<size_t>(i) * D * D * 3);
-	qglPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-	ri.Printf(PRINT_ALL, REND_LOOK_NAME ": light upload, GL error %x, texture %d replaces %d\n", qglGetError(), light->texnum, tr.lightmaps[0]->texnum);
-	GL_SelectTexture(0);
-	tr.lightmaps[0] = light;
-	if (!tr.deluxemaps)
-		tr.deluxemaps = static_cast<image_t**>(Hunk_Alloc(tr.numLightmaps * sizeof(image_t*), h_low));
-	tr.deluxemaps[0] = dir;
-	tr.worldDeluxeMapping = qtrue;
+		const int flags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE;
+		image_t* light = R_CreateImage("_rendmdLight", nullptr, 4, 4, IMGTYPE_COLORALPHA, flags, GL_RGBA8);
+		image_t* dir = R_CreateImage("_rendmdLightDir", nullptr, 4, 4, IMGTYPE_COLORALPHA, flags, GL_RGBA8);
+		qglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		GL_SelectTexture(TB_LIGHTMAP);
+		qglDeleteTextures(1, &light->texnum);	// the engine made it with fixed storage
+		qglGenTextures(1, &light->texnum);
+		qglBindTexture(GL_TEXTURE_2D, light->texnum);
+		glState.currenttextures[TB_LIGHTMAP] = light->texnum;
+		qglTexImage2D(GL_TEXTURE_2D, 0, 0x8C3D, perX * S, perY * S, 0, GL_RGB, 0x8C3E, nullptr);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		light->width = perX * S; light->height = perY * S;
+		for (int i = 0; i < pages; i++)
+			qglTexSubImage2D(GL_TEXTURE_2D, 0, i % perX * S, i / perX * S, S, S, GL_RGB, 0x8C3E, px + static_cast<size_t>(i) * S * S * 4);	// GL_UNSIGNED_INT_5_9_9_9_REV
+		GL_SelectTexture(TB_LIGHTMAP);
+		qglDeleteTextures(1, &dir->texnum);	// the engine made it with fixed storage
+		qglGenTextures(1, &dir->texnum);
+		qglBindTexture(GL_TEXTURE_2D, dir->texnum);
+		glState.currenttextures[TB_LIGHTMAP] = dir->texnum;
+		qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, perX * D, perY * D, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		dir->width = perX * D; dir->height = perY * D;
+		for (int i = 0; i < pages; i++)
+			qglTexSubImage2D(GL_TEXTURE_2D, 0, i % perX * D, i / perX * D, D, D, GL_RGB, GL_UNSIGNED_BYTE, dp + static_cast<size_t>(i) * D * D * 3);
+		qglPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		ri.Printf(PRINT_ALL, REND_LOOK_NAME ": light upload, GL error %x, texture %d replaces %d\n", qglGetError(), light->texnum, tr.lightmaps[0]->texnum);
+		GL_SelectTexture(0);
+		tr.lightmaps[0] = light;
+		if (!tr.deluxemaps)
+			tr.deluxemaps = static_cast<image_t**>(Hunk_Alloc(tr.numLightmaps * sizeof(image_t*), h_low));
+		tr.deluxemaps[0] = dir;
+		tr.worldDeluxeMapping = qtrue;
+		s_dim.light = light; s_dim.dir = dir;
 	}
 
 	const byte* v = dp + static_cast<size_t>(pages) * D * D * 3;
 	{	// light of the rooms for the haze
-		const uint32_t* c = reinterpret_cast<const uint32_t*>(v + verts * 8);
-		std::vector<float> room(static_cast<size_t>(cells) * 3);
-		for (int i = 0; i < cells; i++)
-		{
-			float sum[3] = {}, t[3];
-			for (int k = 0; k < 7; k++) { Unpack(c[i * 8 + k], t); for (int j = 0; j < 3; j++) sum[j] += t[j] * (k < 6 ? 1.0f / 6.0f : 0.25f); }
-			for (int j = 0; j < 3; j++) room[i * 3 + j] = c[i * 8 + 7] >> 24 ? Q_min(sum[j], 4.0f) : 0.0f;
-		}
+		s_room.resize(static_cast<size_t>(cells) * 3);
+		RoomTexture(reinterpret_cast<const uint32_t*>(v + verts * 8), 0, cells);
 		if (!s_texRoom) qglGenTextures(1, &s_texRoom);
 		GL_SelectTexture(5);
 		qglBindTexture(GL_TEXTURE_3D, s_texRoom);
-		qglTexImage3D(GL_TEXTURE_3D, 0, GL_R11F_G11F_B10F, h[6], h[7], h[8], 0, GL_RGB, GL_FLOAT, room.data());
+		qglTexImage3D(GL_TEXTURE_3D, 0, GL_R11F_G11F_B10F, h[6], h[7], h[8], 0, GL_RGB, GL_FLOAT, s_room.data());
 		qglTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		qglTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		qglTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 0);
@@ -694,8 +1030,39 @@ void R_AAA_LoadBake()
 	s_sorted.assign(s_bake.vertId, s_bake.vertId + verts);
 	std::sort(s_sorted.begin(), s_sorted.end());
 	s_bake.on = true;
+	LoadDim(px, dp, pages, S, D, perX, cells);
+	LoadBakeVolumes();
 	ri.Printf(PRINT_ALL, REND_LOOK_NAME ": baked light, %d pages of %d, volume %d x %d x %d\n", pages, S, h[6], h[7], h[8]);
 	ri.FS_FreeFile(buf);
+}
+
+/*
+rendmd/<map>/light_vol.rmd: further light volumes. int magic, int count, then for each: float org[3], step[3], int n[3], n[0]*n[1]*n[2] cells
+of 8 uint32 as in light.rmd
+*/
+static void LoadBakeVolumes()
+{
+	void* buf = nullptr;
+	const int len = ri.FS_ReadFile(va("rendmd/%s/light_vol.rmd", s_dataMap), &buf);
+	if (len < 8 || !buf)
+		return;
+	const byte* b = static_cast<const byte*>(buf), * end = b + len;
+	int head[2]; memcpy(head, b, 8); b += 8;
+	bool ok = head[0] == 0x564C4D52 && head[1] >= 0 && head[1] <= 256;
+	for (int i = 0; ok && i < head[1]; i++)
+	{
+		bakeVol_t v;
+		if (end - b < 36) { ok = false; break; }
+		memcpy(v.org, b, 12); memcpy(v.step, b + 12, 12); memcpy(v.n, b + 24, 12); b += 36;
+		for (int k = 0; k < 3; k++) ok = ok && v.n[k] > 0 && v.n[k] <= 4096 && v.step[k] > 0.0f;
+		const size_t size = ok ? static_cast<size_t>(v.n[0]) * v.n[1] * v.n[2] * 32 : 0;
+		if (!ok || static_cast<size_t>(end - b) < size) { ok = false; break; }
+		v.cells.resize(size / 4); memcpy(v.cells.data(), b, size); b += size;
+		s_bakeVols.push_back(std::move(v));
+	}
+	ri.FS_FreeFile(buf);
+	if (!ok) { s_bakeVols.clear(); ri.Printf(PRINT_WARNING, REND_LOOK_NAME ": light_vol.rmd is damaged\n"); return; }
+	ri.Printf(PRINT_ALL, REND_LOOK_NAME ": %d more light volumes\n", static_cast<int>(s_bakeVols.size()));
 }
 
 // light of a vertex lit surface; the ids are sorted by surface, so the next one asked for is usually the next one
@@ -724,7 +1091,8 @@ void R_AAA_FindLava(const world_t* w)
 		const msurface_t& f = w->surfaces[i];
 		if (!f.shader || f.shader->aaaKind != 5) continue;
 		vec3_t lo, hi;
-		if (f.cullinfo.type & CULLINFO_BOX) { VectorCopy(f.cullinfo.bounds[0], lo); VectorCopy(f.cullinfo.bounds[1], hi); } else continue;
+		if (f.cullinfo.type & CULLINFO_BOX) { VectorCopy(f.cullinfo.bounds[0], lo); VectorCopy(f.cullinfo.bounds[1], hi); }
+		else continue;
 		const float x = hi[0] - lo[0], y = hi[1] - lo[1], z = hi[2] - lo[2];
 		if (x * y < 4096.0f || z > 0.35f * Q_min(x, y)) continue;	// lying, not falling
 		all.push_back({ { lo[0], lo[1], hi[0], hi[1] }, 0.5f * (lo[2] + hi[2]), x * y });
@@ -751,18 +1119,35 @@ bool R_AAA_BakeEntity(const vec3_t point, trRefEntity_t* ent)
 	if (R_OUT_Entity(point, ent)) return true;
 	if (!s_bake.on)
 		return false;
+	// the volume round the point; between them the nearest, the finer one where two overlap
+	const int* n = s_bake.vol; const float* org = s_bake.org, * step = s_bake.step; const uint32_t* cells = s_bake.cells;
+	if (!s_bakeVols.empty())
+	{
+		auto away = [&point](const int* vn, const float* vo, const float* vs)
+			{
+				float d = 0.0f;
+				for (int i = 0; i < 3; i++) { const float o = Q_max(0.0f, Q_max(vo[i] - point[i], point[i] - vo[i] - (vn[i] - 1) * vs[i])); d += o * o; }
+				return d;
+			};
+		float best = away(n, org, step);
+		for (const bakeVol_t& v : s_bakeVols)
+		{
+			const float d = away(v.n, v.org, v.step);
+			if (d < best || (d == best && v.step[0] < step[0])) { best = d; n = v.n; org = v.org; step = v.step; cells = v.cells.data(); }
+		}
+	}
 	int at[3]; float fr[3];
 	for (int i = 0; i < 3; i++)
 	{
-		const float x = Com_Clamp(0.0f, s_bake.vol[i] - 1.001f, (point[i] - s_bake.org[i]) / s_bake.step[i]);
+		const float x = Com_Clamp(0.0f, n[i] - 1.001f, (point[i] - org[i]) / step[i]);
 		at[i] = static_cast<int>(x); fr[i] = x - at[i];
 	}
 	float cube[6][3] = {}, dc[3] = {}, dir[3] = {}, total = 0.0f;
 	for (int c = 0; c < 8; c++)
 	{
 		const int x = at[0] + (c & 1), y = at[1] + (c >> 1 & 1), z = at[2] + (c >> 2);
-		if (x >= s_bake.vol[0] || y >= s_bake.vol[1] || z >= s_bake.vol[2]) continue;
-		const uint32_t* q = s_bake.cells + (static_cast<size_t>(z * s_bake.vol[1] + y) * s_bake.vol[0] + x) * 8;
+		if (x >= n[0] || y >= n[1] || z >= n[2]) continue;
+		const uint32_t* q = cells + (static_cast<size_t>(z * n[1] + y) * n[0] + x) * 8;
 		if (!(q[7] >> 24)) continue;	// inside a wall
 		const float w = (c & 1 ? fr[0] : 1 - fr[0]) * (c & 2 ? fr[1] : 1 - fr[1]) * (c & 4 ? fr[2] : 1 - fr[2]) + 1e-5f;
 		float t[3];
@@ -1404,6 +1789,14 @@ static const char* const fsFog = R"(
 uniform vec4 lp[16];
 uniform vec4 lc[16];
 uniform vec4 lq[16];
+uniform vec4 mist, mistc, mistw, dry[16];
+float H3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float V3(vec3 p)
+{
+	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(H3(i), H3(i + vec3(1, 0, 0)), f.x), mix(H3(i + vec3(0, 1, 0)), H3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(H3(i + vec3(0, 0, 1)), H3(i + vec3(1, 0, 1)), f.x), mix(H3(i + vec3(0, 1, 1)), H3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 void main()
 {
 	float d = texelFetch(t0, ivec2(gl_FragCoord.xy), 0).r;
@@ -1446,6 +1839,27 @@ void main()
 			g += exp(-q / 60.0) * 0.8 + exp(-q / 260.0) * 0.07;
 		}
 		L += vec3(0.075, 0.062, 0.135) * (g * p3.x);
+	}
+	// mist on the ground
+	if (mist.z > 0.0)
+	{
+		float top = mist.x + mist.y * 5.0, t0_ = 0.0, t1_ = min(length(v), 14000.0);
+		if (p0.z > top) t0_ = rd.z < -1e-4 ? (top - p0.z) / rd.z : 1e9; else if (rd.z > 1e-4) t1_ = min(t1_, (top - p0.z) / rd.z);
+		if (t1_ > t0_)
+		{
+			float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + mistw.w * vec2(5.588, 3.21), vec2(0.06711056, 0.00583715)))), sum = 0.0, was = 0.0;
+			for (int i = 0; i < 14; i++)
+			{
+				float a = (float(i) + j) / 14.0, b = (float(i) + 1.0) / 14.0; a = a * a; b = b * b;
+				vec3 p = p0.xyz + rd * (t0_ + (t1_ - t0_) * a); float w = (t1_ - t0_) * (b - was); was = b;
+				bool in_ = false; for (int k = 0; k < int(mistw.z); k++) in_ = in_ || all(greaterThan(p, dry[k * 2].xyz)) && all(lessThan(p, dry[k * 2 + 1].xyz));
+				if (in_) continue;
+				vec3 s = vec3(p.xy + mistw.xy, p.z * 1.7 - mistw.x * 0.15);
+				float n = V3(s / 420.0) * 0.6 + V3(s / 150.0 + 7.0) * 0.28 + V3(s / 60.0 + 3.0) * 0.12;
+				sum += w * exp(-max(p.z - mist.x, 0.0) / mist.y) * smoothstep(-130.0, -40.0, p.z - mist.x) * smoothstep(0.26, 0.72, n) * 1.8;
+			}
+			float m = exp(-sum * mist.z); L = L * m + mistc.rgb * (1.0 - m); T *= m;
+		}
 	}
 	o = vec4(L, T);
 }
@@ -1708,9 +2122,9 @@ static const char* const fsShowMotion = "void main() { o = vec4(abs(texture(t0, 
 struct prog_t { const char* name; const char* const* text; GLuint id; GLint p[11], m0, lp, lc, lb, ms; };
 enum { P_TAA, P_DOWN, P_UP, P_FOG, P_TILE, P_BLUR, P_DOF, P_FINAL, P_COPY, P_MOTION, P_SABER, P_CLASH, P_SPARK, P_AIR, P_DARK, P_OPEN, P_ROOM, P_DUST, P_BLADE, P_COUNT };
 static prog_t s_prog[P_COUNT] = {
-	{ "taa", &fsTaa }, { "down", &fsDown }, { "up", &fsUp }, { "fog", &fsFog }, { "tile", &fsTile },
-	{ "blur", &fsBlur }, { "dof", &fsDof }, { "final", &fsFinal }, { "copy", &fsCopy }, { "motion", &fsShowMotion },
-	{ "saber", &fsSaber }, { "clash", &fsClash }, { "spark", &fsSpark }, { "air", &fsAir }, { "dark", &fsDark }, { "open", &fsOpen }, { "room", &fsRoom }, { "dust", &fsDust }, { "blade", &fsBlade }
+	{ "taa", &fsTaa },{ "down", &fsDown },{ "up", &fsUp },{ "fog", &fsFog },{ "tile", &fsTile },
+	{ "blur", &fsBlur },{ "dof", &fsDof },{ "final", &fsFinal },{ "copy", &fsCopy },{ "motion", &fsShowMotion },
+	{ "saber", &fsSaber },{ "clash", &fsClash },{ "spark", &fsSpark },{ "air", &fsAir },{ "dark", &fsDark },{ "open", &fsOpen },{ "room", &fsRoom },{ "dust", &fsDust },{ "blade", &fsBlade }
 };
 
 // the GL context goes away: its names mean nothing in the next one
@@ -1982,6 +2396,14 @@ static void DrawHaze(FBO_t* srcFbo)
 		qglUniform4fv(p->lp, n, lp[0]);
 		qglUniform4fv(p->lc, n, lc[0]);
 	}
+	{
+		const auto M = [&](const char* name, const float a, const float b, const float c, const float d) { qglUniform4f(qglGetUniformLocation(p->id, name), a, b, c, d); };
+		const float* m = s_scene.mist; const double t = backEnd.refdef.time * 0.001; const float f = 1.0f + s_scene.storm[0] * 0.5f * Flash(t);
+		M("mist", m[0], Q_max(1.0f, m[1]), R_AAA_Own() ? m[2] * fog * 2.5f : 0.0f, 0.0f);
+		M("mistc", m[3] * f, m[4] * f, m[5] * f, 0.0f);
+		M("mistw", static_cast<float>(fmod(-m[6] * t, 1e6)), static_cast<float>(fmod(-m[7] * t, 1e6)), static_cast<float>(s_scene.drys), V(V_TAA) ? static_cast<float>(backEndData->realFrameNumber % 64) : 0.0f);
+		if (s_scene.drys) qglUniform4fv(qglGetUniformLocation(p->id, "dry"), s_scene.drys * 2, s_scene.dry[0]);
+	}
 	GL_BindToTMU(tr.hdrDepthImage, 0);
 	Draw();
 	qglColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -2052,7 +2474,7 @@ static void DrawBlades(const GLuint target, const float focus)
 		U(p->p[9], focus, s_height * 0.014f * dof, dof > 0.0f ? 1.6f : 0.0f, b.dark ? 1.0f : 0.0f);
 		const bool drawn = st.zinney && s_zinney[0];
 		const float fps = st.zinney == 3 && b.color[0] > 0.9f && b.color[1] < 0.1f ? 40.0f : 17.7f;	// as in his shaders
-		U(p->p[10], !drawn ? 0.0f : st.zinney == 1 ? 9.0f : 1.0f + static_cast<int>(now * 0.001f * fps + b.track * 3) % 8, !drawn ? 0.0f : st.zinney == 3 ? 1.0f : st.zinney == 1 ? 2.0f : 3.0f);
+		U(p->p[10], !drawn ? 0.0f : st.zinney == 1 ? 9.0f : 1.0f + static_cast<int>(now * 0.001f * fps + b.track * 3) % 8, static_cast<float>(b.stroke));
 		Draw();
 	}
 	p = nullptr;
@@ -2270,20 +2692,20 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	Draw();
 	DrawBlades(s_texDown, 0.0f);
 	const auto smaller = [&]()
-	{
-	p = Use(P_DOWN);
-	Tex(0, s_texDown);
-	for (int i = 1; i < MIPS; i++)
-	{
-		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, i - 1);
-		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
-		Target(s_texDown, i, s_width >> i, s_height >> i);
-		U(p->p[0], 1.0f / Q_max(1, s_width >> (i - 1)), 1.0f / Q_max(1, s_height >> (i - 1)), 0.0f, i == 1 ? 1.0f : 0.0f);
-		Draw();
-	}
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-	qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, MIPS - 1);
-	};
+		{
+			p = Use(P_DOWN);
+			Tex(0, s_texDown);
+			for (int i = 1; i < MIPS; i++)
+			{
+				qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, i - 1);
+				qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
+				Target(s_texDown, i, s_width >> i, s_height >> i);
+				U(p->p[0], 1.0f / Q_max(1, s_width >> (i - 1)), 1.0f / Q_max(1, s_height >> (i - 1)), 0.0f, i == 1 ? 1.0f : 0.0f);
+				Draw();
+			}
+			qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+			qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, MIPS - 1);
+		};
 	smaller();
 
 	p = Use(P_UP);
@@ -2397,7 +2819,7 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 		GL_SetViewportAndScissor(box[0], box[1], box[2], box[3]);
 	}
 	p = Use(debug == 1 ? P_MOTION : P_FINAL);
-	U(p->p[0], powf(2.0f, (V(V_EXPOSURE) + (tr.world && tr.world->globalFog ? 0.4f : 0.0f)) + s_scene.exposure + R_OUT_Exposure()), Com_Clamp(0.0f, 1.0f, V(V_BLOOM)), Com_Clamp(0.5f, 2.0f, V(V_CONTRAST)), Com_Clamp(0.0f, 2.0f, V(V_SATURATION)));	// maps with fog everywhere: as bright as rend2 shows them (measured on vjun1)
+	U(p->p[0], powf(2.0f, (V(V_EXPOSURE) + (tr.world && tr.world->globalFog ? 0.4f : 0.0f)) + s_scene.exposure + (s_scene.bolts && EyeOutside() ? s_scene.storm[1] * Flash(backEnd.refdef.time * 0.001) : 0.0f) + R_OUT_Exposure()), Com_Clamp(0.0f, 1.0f, V(V_BLOOM)), Com_Clamp(0.5f, 2.0f, V(V_CONTRAST)), Com_Clamp(0.0f, 2.0f, V(V_SATURATION)));	// maps with fog everywhere: as bright as rend2 shows them (measured on vjun1)
 	U(p->p[1], Com_Clamp(0.0f, 1.0f, V(V_VIGNETTE)), Q_max(0.0f, V(V_GRAIN)), (backEnd.refdef.time % 100000) * 0.001f, static_cast<float>(s_width) / s_height);
 	U(p->p[2], 0.105f, AdaptMin(), AdaptMax(), autoExp ? 1.0f : 0.0f);
 	const float sand = R_OUT_Day() && full && debug != 1 ? Com_Clamp(0.0f, 4.0f, V(V_HEAT)) : 0.0f;
@@ -2423,7 +2845,8 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 	if ((heat > 0.0f || sky) && debug != 1)
 	{
 		vec4_t hz[8] = {};
-		VectorCopy(s_scene.sky, hz[0] + 1);
+		const float fl = s_scene.bolts ? s_scene.storm[0] * Flash(backEnd.refdef.time * 0.001) : 0.0f;
+		for (int i = 0; i < 3; i++) hz[0][1 + i] = s_scene.sky[i] * (1.0f + fl * s_scene.storm[2 + i]);
 		for (int i = 0; i < 8; i++) hz[i][0] = s_heat.z[i];
 		qglUniform4fv(p->lp, 8, s_heat.box[0]);
 		qglUniform4fv(p->lc, 8, hz[0]);
