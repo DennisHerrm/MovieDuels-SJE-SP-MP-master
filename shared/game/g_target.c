@@ -1823,6 +1823,7 @@ void SP_target_speaker(gentity_t * ent)
 	extern qboolean G_MissionStateDefer(const vec3_t spot, float yaw);
 	extern void G_MissionStateWait(int msec);
 	extern void G_Shop_Revived(gentity_t * reviver); // g_pazaak.c
+extern void G_Pazaak_Revived(const gentity_t* reviver, const gentity_t* revived); // g_pazaak.c: no shop or pazaak for them for 10 s
 	extern void G_MissionStateCancel(void);
 	extern void G_MissionStateRestore(const char* campaign, int id);
 
@@ -4720,8 +4721,10 @@ void SP_target_speaker(gentity_t * ent)
 						&& level.time - td->reviverTime[i] <= MISSION_REVIVER_ACTIVE)
 					{
 						G_Shop_Revived(&g_entities[i]);
+						G_Pazaak_Revived(&g_entities[i], NULL);
 					}
 				}
+				G_Pazaak_Revived(ent, downed);
 				G_MissionClearDown(target);
 				td->revives = revives; // (kept through the clear: it is this life's count)
 				downed->health = health;

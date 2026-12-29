@@ -3860,6 +3860,8 @@ static void WP_FireStunBaton(gentity_t * ent, const qboolean alt_fire)
 // - Traces for a hit and applies damage with class/anim-based modifiers.
 // - Keeps original behaviour, but fixes precedence bugs and adds safety.
 //-----------------------------------------------------------------------------
+extern qboolean WP_SaberBlockMelee(gentity_t* blocker, gentity_t* attacker, vec3_t point); // wp_saberblocking.c (2026-12-29)
+
 static void WP_FireMelee(gentity_t * ent, qboolean alt_fire)
 {
 	trace_t tr = { 0 };
@@ -3979,6 +3981,11 @@ static void WP_FireMelee(gentity_t * ent, qboolean alt_fire)
 	if (tr.entityNum != ENTITYNUM_NONE)
 	{
 		gentity_t* tr_ent = &g_entities[tr.entityNum];
+
+		if (creatureAnim == -1 && tr_ent->takedamage && WP_SaberBlockMelee(tr_ent, ent, tr.endpos))
+		{
+			return; // his saber met the fist
+		}
 
 		// Play punch sound on attacker
 		G_Sound(ent,

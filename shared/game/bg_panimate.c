@@ -2642,6 +2642,8 @@ qboolean PM_MotionBoneSnaps(const int old_anim, const int new_anim)
 	return PM_MotionBoneTurned(old_anim, qtrue) != PM_MotionBoneTurned(new_anim, qfalse) ? qtrue : qfalse;
 }
 
+#define SWING_VSPLAYER_SPEED	0.95f	// an NPC's or bot's saber swings against a player: 5% slower (2026-12-29, Jace; PM_SaberStartTransAnim)
+
 qboolean PM_BounceAnim(const int anim)
 {
 	//check for saber bounce animation
@@ -7631,6 +7633,9 @@ void PM_SetTorsoAnimTimer(gentity_t * ent, int* torso_anim_timer, const int time
 #define SWING_SCEPTER		(gent->client->ps.weapons[WP_SCEPTER] && SWING_TWOSABERS && saberAnimLevel == SS_DUAL && gent->weaponModel[1])
 #define SWING_AFTERRAGE		(gent->client->ps.forceRageRecoveryTime > level.time)
 #define SWING_NORANK		(gent->NPC && gent->NPC->rank == RANK_CIVILIAN)
+// (2026-12-29, Jace) an NPC whose enemy is the player: his swings are 5% slower, against another NPC they are not
+#define SWING_VSPLAYER		(gent->NPC && gent->s.number >= MAX_CLIENTS && gent->enemy && !G_ControlledByPlayer(gent) \
+	&& (gent->enemy->s.number < MAX_CLIENTS || G_ControlledByPlayer(gent->enemy)))
 #define SWING_LONGBLADE		(gent->client && (gent->client->ps.saber[0].type == SABER_LANCE || gent->client->ps.saber[0].type == SABER_TRIDENT))
 #define SWING_FLAG(flag)	(g_SerenityJediEngineMode->integer && (fatigued & 1 << (flag)) != 0)
 #define SWING_SCRIPTED		(gent->client && gent->client->ps.forceUpperAnimSpeed)
@@ -7724,6 +7729,7 @@ int PM_AnimLength(const animNumber_t anim)
 #define SWING_SCEPTER		(self->eFlags2 & EF2_SCEPTER && SWING_TWOSABERS && saberAnimLevel == SS_DUAL)
 #define SWING_AFTERRAGE		(effectFlags & 1 << PEF_RAGETIRED)
 #define SWING_NORANK		(effectFlags & 1 << PEF_NORANK)
+#define SWING_VSPLAYER		(effectFlags & 1 << PEF_VSPLAYER)
 #define SWING_LONGBLADE		(saber[0] && (saber[0]->type == SABER_LANCE || saber[0]->type == SABER_TRIDENT))
 #define SWING_FLAG(flag)	((fatigued & 1 << (flag)) != 0)
 #define SWING_SCRIPTED		(scriptSpeed > 0.0f)
@@ -7832,6 +7838,16 @@ void PM_SaberStartTransAnim(const int clientNum, const int saberAnimLevel, const
 				*animSpeed *= SWING_SCALE(1);
 			}
 		}
+	}
+
+	//======================================================================
+	// 1b. An NPC or bot who fights a player: 5% slower swings (not his parries, bounces and kicks)
+	//======================================================================
+	if (SWING_VSPLAYER && (anim >= BOTH_A1_T__B_ && anim <= BOTH_ROLL_STAB || anim >= BOTH_A7__L__R_GALEN && anim <= BOTH_A7_TR_BL_GALEN
+		|| anim >= BOTH_R7__L_S7_GALEN && anim <= BOTH_R7_TR_S7_GALEN || anim >= BOTH_A5__L__R_YODA && anim <= BOTH_T5_TL_BR_YODA)
+		&& !(anim >= BOTH_P1_S1_T_ && anim <= BOTH_H7_S7_BR) && !PM_BounceAnim(anim) && !PM_KickingAnim(anim))
+	{
+		*animSpeed *= SWING_VSPLAYER_SPEED;
 	}
 
 	//======================================================================

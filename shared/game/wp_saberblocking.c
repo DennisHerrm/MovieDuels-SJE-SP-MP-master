@@ -4394,3 +4394,120 @@ static qboolean sab_beh_attack_blocked(gentity_t * attacker, gentity_t * blocker
 				}
 			}
 			}
+
+/*
+================
+WP_SaberBlockMelee (2026-12-29, Jace)
+
+A punch, a slap, a hilt bash or a staff strike at someone who holds the block button with his saber on: the blade goes to the
+side the blow comes from (the poses of any other saber block), with the block's sound and effect, and the attacker is thrown
+back a little and staggers. qfalse: not blocked, the blow lands as it always did - no block button, saber off or thrown, hit
+from behind, in a swing of his own, stunned, or out of block points. A kick still breaks a block.
+================
+*/
+#define MELEE_BLOCK_KNOCKBACK	40	// (a hilt bash that is only braced against shoves 20, a kick 70)
+extern qboolean InFront(vec3_t spot, vec3_t from, vec3_t from_angles, float thresh_hold);
+extern void G_Kick_Throw(gentity_t* targ, const vec3_t new_dir, float push);
+extern void WP_BlockPointsDrain(const gentity_t* self, int fatigue);
+#ifndef SP_GAME
+extern void NPC_SetAnim(gentity_t* ent, int setAnimParts, int anim, int setAnimFlags);
+extern qboolean G_CanBeEnemy(const gentity_t* self, const gentity_t* enemy); // w_saber.c
+#endif
+extern qboolean WP_SaberBlockNonRandom(gentity_t* self, vec3_t hitloc, qboolean missileBlock);
+extern qboolean WP_SaberBlockNonRandom_MD(gentity_t* self, vec3_t hitloc, qboolean missileBlock);
+
+qboolean WP_SaberBlockMelee(gentity_t* blocker, gentity_t* attacker, vec3_t point)
+{
+	vec3_t away = SHR_ZERO;
+
+	if (!blocker || !attacker || blocker == attacker || !blocker->client || !attacker->client || blocker->health <= 0)
+	{
+		return qfalse;
+	}
+
+	playerState_t* ps = &blocker->client->ps;
+
+	if (ps->weapon != WP_SABER || !SHR_SaberActive(ps) || ps->saberInFlight || ps->saberLockTime > level.time
+		|| !(ps->ManualBlockingFlags & (1 << MBF_HOLDINGBLOCK | 1 << MBF_HOLDINGBLOCKANDATTACK))
+		|| !InFront(attacker->SHR_currentOrigin, blocker->SHR_currentOrigin, ps->viewangles, 0.0f))
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	if (OnSameTeam(blocker, attacker))
+	{
+		return qfalse;
+	}
+#else
+	if (!G_CanBeEnemy(attacker, blocker)) // (knows the NPCs of the missions; OnSameTeam takes them for the player's side)
+	{
+		return qfalse;
+	}
+	if (ps->duelInProgress && ps->duelIndex != attacker->s.number
+		|| attacker->client->ps.duelInProgress && attacker->client->ps.duelIndex != blocker->s.number)
+	{
+		return qfalse; // (nobody else's business)
+	}
+#endif
+#ifdef SP_GAME
+	const qboolean md_pose = g_SerenityJediEngineMode->integer && (blocker->s.number < MAX_CLIENTS || G_ControlledByPlayer(blocker)) ? qtrue : qfalse;
+#else
+	const qboolean md_pose = blocker->s.number < MAX_CLIENTS || G_ControlledByPlayer(blocker) ? qtrue : qfalse;
+#endif
+	if (!(md_pose ? WP_SaberBlockNonRandom_MD(blocker, point, qfalse) : WP_SaberBlockNonRandom(blocker, point, qfalse)))
+	{
+		return qfalse;
+	}
+
+	WP_BlockPointsDrain(blocker, FATIGUE_BP_ABSORB); // as for a kick he braces against
+
+	VectorSubtract(attacker->SHR_currentOrigin, blocker->SHR_currentOrigin, away);
+	away[2] = 0.0f;
+	if (VectorNormalize(away) < 0.1f)
+	{
+		AngleVectors(ps->viewangles, away, NULL, NULL);
+	}
+
+	// the sound and the effect of a saber block, the saber's own if its file names one
+#ifdef SP_GAME
+	if (ps->saber[0].blockSound[0])
+	{
+		G_Sound(blocker, ps->saber[0].blockSound[Q_irand(0, 2)]);
+	}
+	else
+	{
+		G_Sound(blocker, G_SoundIndex(va("sound/weapons/saber/saberblock%d.mp3", Q_irand(1, 90))));
+	}
+	G_PlayEffect(ps->saber[0].blockEffect ? ps->saber[0].blockEffect : G_EffectIndex("saber/saber_block"), point, away);
+#else
+	{
+		gentity_t* te = G_TempEntity(point, EV_SABER_BLOCK); // (cg_event.c plays both)
+
+		VectorCopy(point, te->s.origin);
+		VectorCopy(away, te->s.angles);
+		te->s.eventParm = 1;
+		te->s.otherentityNum2 = te->s.otherEntityNum = blocker->s.number;
+		te->s.weapon = te->s.legsAnim = 0; // his first saber, first blade
+	}
+#endif
+
+	// and the attacker comes off worse
+	if (!(attacker->flags & FL_NO_KNOCKBACK))
+	{
+		G_Kick_Throw(attacker, away, MELEE_BLOCK_KNOCKBACK);
+	}
+	if (attacker->health > 0 && !PM_InKnockDown(&attacker->client->ps))
+	{
+		NPC_SetAnim(attacker, SETANIM_BOTH, BOTH_BASHED1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		if (attacker->client->ps.weapon == WP_SABER)
+		{
+			attacker->client->ps.saberMove = LS_READY;
+			attacker->client->ps.saberBlocked = BLOCKED_NONE;
+		}
+		if (attacker->client->ps.weaponTime < attacker->client->ps.SHR_torsoAnimTimer)
+		{
+			attacker->client->ps.weaponTime = attacker->client->ps.SHR_torsoAnimTimer; // no blow while he staggers
+		}
+	}
+	return qtrue;
+}

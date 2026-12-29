@@ -210,6 +210,17 @@ vec3 DeformPosition(const vec3 pos, const vec3 normal, const vec2 st)
 			return pos + normal * bulgeHeight;
 		}
 
+		case DEFORM_WIND:
+		{	// trees and plants: gusts travel over the land, stems lean and swing, leaves flutter. attr_Color.a: how freely this corner moves
+			float t = u_entityTime + u_frameTime + u_Time, w = attr_Color.a, ph = dot( pos.xy, vec2( 0.0021, 0.0033 ) );
+			vec2 way = vec2( 0.835, 0.550 );
+			float go = dot( pos.xy, way ), gust = 0.55 + 0.27 * sin( t * 0.53 - go * 0.0013 ) + 0.18 * sin( t * 0.29 - go * 0.0006 + 2.1 );
+			float sw = t * u_DeformParams0.w * 2.0 * M_PI, along = gust * ( 0.42 + 0.58 * sin( sw + ph ) ), over = gust * 0.34 * sin( sw * 0.77 + ph * 1.7 + 1.3 );
+			vec3 p = pos + vec3( way * along + vec2( -way.y, way.x ) * over, 0.0 ) * ( w * u_DeformParams0.x );
+			float fl = sin( t * 5.1 + dot( pos, vec3( 0.047, 0.039, 0.053 ) ) ) * 0.65 + sin( t * 8.7 + dot( pos, vec3( -0.061, 0.055, 0.031 ) ) ) * 0.35;
+			return p + normal * ( fl * gust * u_DeformParams0.y * min( w * 6.0, 1.0 ) );
+		}
+
 		case DEFORM_WAVE:
 		{
 			float base = u_DeformParams0.x;
@@ -1099,7 +1110,7 @@ void main()
 {
 	vec4 color  = texture(u_DiffuseMap, var_DiffuseTex);
 #ifdef REND2_RENDMD
-	if (u_EnableTextures.x < -101.5)	// a saber picture is added up as it was painted, not in linear light
+	if (u_EnableTextures.x < -101.5 || (u_EnableTextures.y > 0.5 && u_EnableTextures.y < 1.5))	// a saber picture is added up as it was painted, not in linear light
 		color.rgb = mix(12.92 * color.rgb, 1.055 * pow(max(color.rgb, vec3(0.0)), vec3(0.4166666)) - 0.055, greaterThanEqual(color.rgb, vec3(0.0031308)));
 #endif /* REND2_RENDMD */
 	color *= var_Color;
@@ -1205,6 +1216,8 @@ void main()
 		else
 			color.rgb *= (u_EnableTextures.x > 0.0 && u_AAA3.x > 0.0 ? AAALampTint(var_AAAWorld) : vec3(1.0)) * (1.0 + (u_AAA0.w - 1.0) * clamp(u_EnableTextures.x, 0.0, 1.0) * smoothstep(0.12, 0.75, max(color.r, max(color.g, color.b))));
 	}
+	if (u_AAA0.x < -0.5 && u_EnableTextures.x < 8.5 && u_EnableTextures.x > -9.5 && u_EnableTextures.y < 0.5)	// a menu: straight to the screen (its saber glows are that already: lifted, their faint ends became a wide band with hard edges)
+		color.rgb = pow(max(color.rgb, vec3(0.0)), vec3(1.0 / 2.2));
 	if (u_AAA0.x > 0.5 && (any(isnan(color)) || any(isinf(color))))
 		color = vec4(0.0);
 #endif /* REND2_RENDMD */

@@ -5374,6 +5374,17 @@ void S_UnCacheDynamicMusic()
 	{
 		FreeMusic(&tMusic_Info[i]);
 	}
+
+	// (2026-12-29, Jace's crash from doom_comm to duel_dotf) ... and nothing plays from it any more. The dynamic music still counted
+	// as running after a change of game (S_BeginRegistration): the next map's music state then went to a place in the freed track
+	for (auto& i : tMusic_Info)
+	{
+		S_StopBackgroundTrack_Actual(&i);
+		i.bActive = qfalse;
+		i.bExists = qfalse;
+		i.bTrackSwitchPending = qfalse;
+	}
+	bMusic_IsDynamic = qfalse; // S_StartBackgroundTrack sets it again
 }
 
 static qboolean S_StartBackgroundTrack_Actual(MusicInfo_t * pMusicInfo, const qboolean qbDynamic, const char* intro,

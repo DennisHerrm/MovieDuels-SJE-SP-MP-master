@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/shr_names.h"
 
 #include "game/g_npcshared.h"
+extern qboolean WP_SaberBlockMelee(gentity_t* blocker, gentity_t* attacker, vec3_t point); // wp_saberblocking.c (2026-12-29)
 
 #ifndef SP_GAME
 static float tuskenEnemyDist;
@@ -436,6 +437,12 @@ void Tusken_StaffTracenew(gentity_t * self)
 			{
 				//hit something
 				gentity_t* traceEnt = &g_entities[trace.entityNum];
+				if (WP_SaberBlockMelee(traceEnt, self, trace.endpos))
+				{
+					last_hit = trace.entityNum; // his saber met the staff
+					hit = qtrue;
+				}
+				else
 #ifdef SP_GAME
 				if (traceEnt->takedamage
 					&& (!traceEnt->client || traceEnt == self->enemy || traceEnt->client->NPC_class != self->client->NPC_class))

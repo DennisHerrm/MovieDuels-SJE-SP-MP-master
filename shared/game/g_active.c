@@ -5014,6 +5014,8 @@ void DoImpact(gentity_t * self, gentity_t * other, const qboolean damage_self)
 
 			extern void G_Kick_Throw(gentity_t * targ, const vec3_t new_dir, float push);
 
+extern qboolean WP_SaberBlockMelee(gentity_t* blocker, gentity_t* attacker, vec3_t point); // wp_saberblocking.c (2026-12-29)
+
 			static gentity_t* G_KickTrace(gentity_t * ent, vec3_t kick_dir, const float kick_dist, vec3_t kick_end, const int kick_damage,
 				const float kick_push, const qboolean do_sound_on_walls)
 			{
@@ -5108,6 +5110,15 @@ void DoImpact(gentity_t * self, gentity_t * other, const qboolean damage_self)
 								//don't hit same ent more than once per kick
 								if (hitEnt->takedamage)
 								{
+									// a hilt bash or a slap against a raised saber: blocked (a kick is not)
+									if (!in_camera && (ent->client->ps.torsoAnim == BOTH_A7_HILT
+										|| ent->client->ps.torsoAnim == BOTH_SMACK_L || ent->client->ps.torsoAnim == BOTH_SMACK_R
+										|| ent->client->ps.torsoAnim == BOTH_A7_SLAP_L || ent->client->ps.torsoAnim == BOTH_A7_SLAP_R)
+										&& WP_SaberBlockMelee(hitEnt, ent, trace.endpos))
+									{
+										TIMER_Set(hitEnt, "kickedDebounce", 500);
+										return hitEnt;
+									}
 									//hurt it
 									if (!in_camera)
 									{
@@ -14687,6 +14698,40 @@ void DoImpact(gentity_t * self, gentity_t * other, const qboolean damage_self)
 				extern void G_UseHint(gentity_t * ent);
 				extern gentity_t* npc_set_down; // NPC_spawn.c
 
+// (2026-12-29, Jace) An NPC or bot who fights a player (not another NPC or bot) swings his saber 5% slower. The flag is sent
+// with him, so every client plays his swings as the server times them (bg_panimate.c PM_SaberStartTransAnim); it stays as it
+// is for the length of a swing. SP asks for his enemy there.
+extern int Bot_CurrentEnemy(int client);
+static void G_SwingVsPlayer(gentity_t* ent)
+{
+	const gentity_t* foe = NULL;
+
+	if (PM_SaberInAttack(ent->client->ps.saberMove))
+	{
+		return;
+	}
+	if (ent->s.eType == ET_NPC)
+	{
+		foe = ent->enemy;
+	}
+	else if (ent->r.svFlags & SVF_BOT)
+	{
+		const int enemy = Bot_CurrentEnemy(ent->s.number);
+		if (enemy >= 0 && enemy < MAX_CLIENTS)
+		{
+			foe = &g_entities[enemy];
+		}
+	}
+	if (foe && foe->inuse && foe->client && foe->s.number < MAX_CLIENTS && !(foe->r.svFlags & SVF_BOT))
+	{
+		ent->client->ps.PlayerEffectFlags |= 1 << PEF_VSPLAYER;
+	}
+	else
+	{
+		ent->client->ps.PlayerEffectFlags &= ~(1 << PEF_VSPLAYER);
+	}
+}
+
 				static void ClientThink_real(gentity_t * ent)
 				{
 					if (!ent || !ent->client)
@@ -18352,6 +18397,7 @@ void DoImpact(gentity_t * self, gentity_t * other, const qboolean damage_self)
 					wp_saber_start_missile_block_check(ent, &pm.cmd);
 				}
 
+				G_SwingVsPlayer(ent);
 				// SS_BLASTER: remember the saberlock enemy, a lock shot breaks the lock inside Pmove
 				ent->client->saberBlasterLockEnemy = ent->client->ps.saberLockTime >= level.time ? ent->client->ps.saberLockEnemy : ENTITYNUM_NONE;
 

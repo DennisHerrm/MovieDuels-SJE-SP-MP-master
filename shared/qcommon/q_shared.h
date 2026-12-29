@@ -5644,6 +5644,7 @@ typedef enum
 	PEF_NORANK, // an NPC whose file gives him no rank: his swings are slower
 	PEF_BLENDTORSO, // three bits each: how long his clips blend in (bg_panimate.c BG_ClipBlend)
 	PEF_BLENDLEGS = PEF_BLENDTORSO + 3,
+	PEF_VSPLAYER = PEF_BLENDLEGS + 3, // an NPC or bot who fights a player: his swings are a little slower (16 bits are sent: one is left)
 } PlayerEffectFlags_e;
 
 enum {

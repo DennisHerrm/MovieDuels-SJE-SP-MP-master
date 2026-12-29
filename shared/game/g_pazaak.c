@@ -453,6 +453,29 @@ static void Shop_OpeningFrame(void)
 	}
 }
 
+// (2026-12-29, Jace) A revive is done: for 10 s neither the one who revived nor the one who was revived gets the shop, the
+// talk question or a pazaak match. (USE, held for the revive, opened the menu at once.) SP and MP
+#define PZK_REVIVE_WAIT	10000
+static int pzkReviveUntil[MAX_GENTITIES];
+
+void G_Pazaak_Revived(const gentity_t* reviver, const gentity_t* revived)
+{
+	if (reviver)
+	{
+		pzkReviveUntil[reviver->s.number] = level.time + PZK_REVIVE_WAIT;
+	}
+	if (revived)
+	{
+		pzkReviveUntil[revived->s.number] = level.time + PZK_REVIVE_WAIT;
+	}
+}
+
+static qboolean Pzk_JustRevived(const gentity_t* ent)
+{
+	const int left = pzkReviveUntil[ent->s.number] - level.time;
+	return left > 0 && left <= PZK_REVIVE_WAIT ? qtrue : qfalse; // (more than that: from before a loaded game)
+}
+
 // Why the player can't start a match now (nullptr: he can)
 static const char* Pzk_BusyReason(const gentity_t * ent)
 {
@@ -464,6 +487,10 @@ static const char* Pzk_BusyReason(const gentity_t * ent)
 	if (Pzk_InCutscene())
 	{
 		return "A cutscene is playing.";
+	}
+	if (Pzk_JustRevived(ent))
+	{
+		return "Someone has only just been revived.";
 	}
 #ifdef SP_GAME
 	if (ent->s.m_iVehicleNum || ps->m_iVehicleNum)
@@ -1104,7 +1131,7 @@ static qboolean Pzk_TryChallenge(const gentity_t * ent, const char* script, cons
 	for (int i = 0; i < pzkNumChallenges; i++)
 	{
 		pzkChallenge_t* c = &pzkChallenges[i];
-		if (c->asked || Q_stricmp(c->script, name))
+		if (c->asked || Q_stricmp(c->script, name) || Pzk_JustRevived(&g_entities[0]))
 		{
 			continue;
 		}
@@ -1378,6 +1405,11 @@ static void Pzk_Challenge(gentity_t * ent)
 		const char* name = target->s.number < MAX_CLIENTS ? target->client->pers.netname
 			: target->fullName && target->fullName[0] ? target->fullName : "He";
 		trap->SendServerCommand(ent->s.number, va("cp \"%s^7 is too far away.\nYou must be closer to challenge someone to Pazaak.\"", name));
+		return;
+	}
+	if (target && target->client && Pzk_JustRevived(target))
+	{
+		Pzk_Print(ent->s.number, "^5Pazaak:^7 he has only just been revived. Try later.");
 		return;
 	}
 	if (target && target->client && target->s.number < MAX_CLIENTS && !(target->r.svFlags & SVF_BOT))
@@ -1724,7 +1756,7 @@ static const char* Pzk_NPCBusy(const gentity_t * npc, const gentity_t * player)
 		return "is busy fighting and cannot respond.";
 	}
 	if (npc->client->ps.groundEntityNum == ENTITYNUM_NONE || npc->waterlevel >= 2 || npc->client->ps.m_iVehicleNum
-		|| npc->svFlags & SVF_ICARUS_FREEZE || player->client->ps.viewEntity == npc->s.number)
+		|| npc->svFlags & SVF_ICARUS_FREEZE || player->client->ps.viewEntity == npc->s.number || Pzk_JustRevived(npc))
 	{
 		return "is busy and cannot respond.";
 	}
@@ -3260,7 +3292,7 @@ static qboolean Shop_CanTalk(gentity_t * player, gentity_t * other)
 	}
 	// (2026-12-21) Missions: not with someone who is down, nor next to one, nor while USE is still held after a revive -
 	// USE revives then (held; the talk menu took the key: next to t2_rancor's downed prisoners "buy / pazaak" came up)
-	if (G_MissionIsDowned(other->s.number) || G_MissionUseIsRevive(player))
+	if (G_MissionIsDowned(other->s.number) || G_MissionUseIsRevive(player) || Pzk_JustRevived(other))
 	{
 		return qfalse;
 	}

@@ -23410,6 +23410,7 @@ qboolean G_NPCDownThink(gentity_t * npc)
 }
 
 static qboolean s_playerReviving = qfalse; // the player is in the revive anim
+extern void G_Pazaak_Revived(const gentity_t* reviver, const gentity_t* revived); // g_pazaak.c
 
 // (2026-12-25, dennis) he stopped reviving, or the NPC is up: the anim lets go of him at once, as MP
 // (g_target.c G_MissionReviveAnimEnd)
@@ -23501,6 +23502,7 @@ void G_NPCReviveThink(gentity_t * player, usercmd_t * ucmd)
 		d->reviveWork = 0;
 		d->lastWork = 0;
 		d->revives++;
+		G_Pazaak_Revived(player, target); // no shop or pazaak menu for either for 10 s
 		target->flags &= ~FL_NOTARGET;
 		target->health = health;
 		target->client->ps.stats[STAT_HEALTH] = health;

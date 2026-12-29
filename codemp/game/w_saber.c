@@ -330,6 +330,8 @@ static void G_DebugBlockBoxLines(vec3_t mins, vec3_t maxs, const int duration)
 }
 
 //general check for performing certain attacks against others
+extern qboolean WP_SaberBlockMelee(gentity_t* blocker, gentity_t* attacker, vec3_t point); // wp_saberblocking.c (2026-12-29)
+
 qboolean G_CanBeEnemy(const gentity_t* self, const gentity_t* enemy)
 {
 	//ptrs!
@@ -10023,6 +10025,11 @@ static void G_PunchSomeMofos(gentity_t* ent)
 			}
 			ent->client->jediKickIndex = tr.entityNum;
 			ent->client->jediKickTime = level.time + ent->client->ps.torsoTimer;
+
+			if (tr_ent->takedamage && WP_SaberBlockMelee(tr_ent, ent, tr.endpos))
+			{
+				return; // his saber met the fist
+			}
 
 			G_Sound(ent, CHAN_AUTO, G_SoundIndex(va("sound/weapons/melee/punch%d", Q_irand(1, 4))));
 

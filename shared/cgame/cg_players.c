@@ -26884,63 +26884,58 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 		}
 #endif
 
-		// Grass cutting smoke (2026-11-03, DH, cg_grassCutSmoke): thin lines of smoke rise from the cut grass ends along the
-		// blade's low end from last frame (from) to now (to), one every 8 units (at most 4), each six light puffs that grow as
-		// they rise at different speeds (a thin column that clears the grass, 40+ units tall) and fade within 2-3 s
-		// (gfx/effects/jk_smoke5). At most 64 lines live at a time.
-		static void CG_GrassCutSmoke(const vec3_t from, const vec3_t to, const qhandle_t shader)
+		// Grass cutting embers (2026-12-29, cg_grassCutEmbers, in place of the smoke of 2026-11-03): small red embers spring off the
+		// cut ends along the blade's low end from last frame (from) to now (to), fall to the ground and go out within 1.5 s.
+		// Four every 8 units (at most 12 a call), at most 128 live at a time.
+		static void CG_GrassCutEmbers(const vec3_t from, const vec3_t to, const qhandle_t shader)
 		{
-			static int lineTimes[64];
+			static int emberTimes[128];
 			vec3_t d = { 0 };
 			VectorSubtract(to, from, d);
-			int n = (int)(VectorLength(d) / 8.0f) + 1;
-			n = n > 4 ? 4 : n;
+			int n = 4 * ((int)(VectorLength(d) / 8.0f) + 1);
+			n = n > 12 ? 12 : n;
 			for (int i = 0; i < n; i++)
 			{
 				int slot = -1;
-				for (int k = 0; k < 64 && slot < 0; k++)
+				for (int k = 0; k < 128 && slot < 0; k++)
 				{
-					slot = cg.time - lineTimes[k] >= 2400 || cg.time < lineTimes[k] ? k : -1;
+					slot = cg.time - emberTimes[k] >= 1500 || cg.time < emberTimes[k] ? k : -1;
 				}
 				if (slot < 0)
 				{
 					return;
 				}
-				lineTimes[slot] = cg.time;
+				emberTimes[slot] = cg.time;
 				vec3_t org = { 0 };
 				VectorMA(from, (i + 0.5f) / n, d, org);
 				org[0] += Q_flrand(-2.0f, 2.0f);
 				org[1] += Q_flrand(-2.0f, 2.0f);
-				for (int k = 0; k < 6; k++)
-				{
+				const float size = Q_flrand(0.7f, 1.2f);
+				const int life = (int)Q_flrand(800.0f, 1500.0f);
+				// FX_ALPHA_LINEAR | FX_SIZE_LINEAR | FX_APPLY_PHYSICS: it dies down and shrinks, and lands instead of falling through
 #ifdef SP_GAME
-					const vec3_t vel = { Q_flrand(-1.0f, 1.0f), Q_flrand(-1.0f, 1.0f), 6.0f + k * 3.0f };
-					const vec3_t accel = { 0.0f, 0.0f, 1.5f };
-					const vec3_t light = { 0.8f, 0.8f, 0.77f };
-					FX_AddParticle(-1, org, vel, accel, 0.0f, 1.5f + k * 0.25f, 4.0f + k * 0.6f, 0.0f, 0.4f - k * 0.04f, 0.0f, 0.0f, light, light,
-						0.0f, Q_flrand(0.0f, 360.0f), Q_flrand(-20.0f, 20.0f), vec3_origin, vec3_origin, 0.0f, 0, 0, 2200 + k * 150, shader,
-						FX_ALPHA_LINEAR | FX_SIZE_LINEAR | FX_USE_ALPHA);
+				const vec3_t vel = { Q_flrand(-14.0f, 14.0f), Q_flrand(-14.0f, 14.0f), Q_flrand(8.0f, 26.0f) };
+				const vec3_t accel = { 0.0f, 0.0f, -90.0f };
+				const vec3_t red = { 1.0f, Q_flrand(0.1f, 0.3f), 0.04f };
+				FX_AddParticle(-1, org, vel, accel, 0.0f, size, size * 0.4f, 0.0f, 1.0f, 0.0f, 0.0f, red, red,
+					0.0f, 0.0f, 0.0f, vec3_origin, vec3_origin, 0.2f, 0, 0, life, shader,
+					FX_ALPHA_LINEAR | FX_SIZE_LINEAR | FX_APPLY_PHYSICS);
 #else
-					addspriteArgStruct_t s = { 0 };
-					VectorCopy(org, s.origin);
-					VectorSet(s.vel, Q_flrand(-1.0f, 1.0f), Q_flrand(-1.0f, 1.0f), 6.0f + k * 3.0f);
-					VectorSet(s.accel, 0.0f, 0.0f, 1.5f);
-					s.scale = 1.5f + k * 0.25f;
-					s.dscale = 4.0f + k * 0.6f;
-					s.sAlpha = 0.4f - k * 0.04f;
-					s.eAlpha = 0.0f;
-					s.rotation = Q_flrand(0.0f, 360.0f);
-					s.bounce = 0.0f;
-					s.life = 2200 + k * 150;
-					s.shader = shader;
-					s.rotationDelta = Q_flrand(-20.0f, 20.0f);
-					VectorSet(s.rgb, 0.8f, 0.8f, 0.77f);
-					// as SP: FX_ALPHA_LINEAR | FX_SIZE_LINEAR (it thins out and grows; without them it stood there as a small ball until it
-					// was gone at once) | FX_USE_ALPHA (it fades with alpha, not by darkening: alpha-blended smoke)
-					s.flags = 0x00000001 | 0x00000100 | 0x08000000;
-					trap->FX_AddSprite(&s);
+				addspriteArgStruct_t s = { 0 };
+				VectorCopy(org, s.origin);
+				VectorSet(s.vel, Q_flrand(-14.0f, 14.0f), Q_flrand(-14.0f, 14.0f), Q_flrand(8.0f, 26.0f));
+				VectorSet(s.accel, 0.0f, 0.0f, -90.0f);
+				s.scale = size;
+				s.dscale = size * 0.4f;
+				s.sAlpha = 1.0f;
+				s.eAlpha = 0.0f;
+				s.bounce = 0.2f;
+				s.life = life;
+				s.shader = shader;
+				VectorSet(s.rgb, 1.0f, Q_flrand(0.1f, 0.3f), 0.04f);
+				s.flags = 0x00000001 | 0x00000100 | 0x02000000;
+				trap->FX_AddSprite(&s);
 #endif
-				}
 			}
 		}
 		// Grass cutting (2026-11-02): a blade that swings low through the grass (within 48 units above its owner's feet) tells
@@ -26951,12 +26946,13 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 		// twice in a row, where it cuts, over ground of grass material or where the renderer saw the cut land in grass or a
 		// plant model, r_grassCutHit). The sounds are about 6 s long, so one plays per stroke: a new one starts when the blade
 		// comes back into the grass after 400 ms out of it, or when the last one has run out, on CHAN_MUSIC (no other sound
-		// uses it) for that cutter, so a new stroke replaces the one before instead of piling up (checked every 100 ms). cg_grassCutSmoke 1: thin lines of smoke rise from the cut ends there (CG_GrassCutSmoke).
+		// uses it) for that cutter, so a new stroke replaces the one before instead of piling up (checked every 100 ms).
+		// cg_grassCutEmbers 1: small red embers fall from the cut ends there (CG_GrassCutEmbers).
 		static void CG_GrassCut(const centity_t * cent, const int saberNum, const int bladeNum, const vec3_t base, const vec3_t tip)
 		{
-			static vmCvar_t cg_grassCutFx, cg_grassCutDebrisTime, cg_grassCutSound, cg_grassCutSmoke, r_grassCutHit;
-			static qhandle_t smokeShader;
-			static int lastSmoke[MAX_GENTITIES];
+			static vmCvar_t cg_grassCutFx, cg_grassCutDebrisTime, cg_grassCutSound, cg_grassCutEmbers, r_grassCutHit;
+			static qhandle_t emberShader;
+			static int lastEmbers[MAX_GENTITIES];
 			static sfxHandle_t strikeSounds[8];
 			static int lastSound[MAX_GENTITIES], lastSoundCheck[MAX_GENTITIES], lastGrass[MAX_GENTITIES];
 			static int lastStrike = -1;
@@ -26971,7 +26967,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 #ifdef SP_GAME
 			if (!registered || cg.time < registerTime - 1000 || mediaEpoch != cg_mediaEpoch)
-			{	// once, and again on a new map (SP: the clock starts again) and after a vid_restart (2026-12-20: the smoke
+			{	// once, and again on a new map (SP: the clock starts again) and after a vid_restart (2026-12-20: the ember
 				// shader's old handle is another shader's then, cg_mediaEpoch)
 				mediaEpoch = cg_mediaEpoch;
 #else
@@ -26990,9 +26986,9 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				cgi_Cvar_Register(&cg_grassCutDebrisTime, "cg_grassCutDebrisTime", "10", CVAR_ARCHIVE);
 				cgi_Cvar_Register(&cg_grassCutSound, "cg_grassCutSound", "1", CVAR_ARCHIVE);
 				cgi_Cvar_Register(&r_grassCutHit, "r_grassCutHit", "0", 0);
-				cgi_Cvar_Register(&cg_grassCutSmoke, "cg_grassCutSmoke", "1", CVAR_ARCHIVE);
-				smokeShader = cgi_R_RegisterShader("gfx/effects/jk_smoke5");
-				memset(lastSmoke, 0, sizeof(lastSmoke));
+				cgi_Cvar_Register(&cg_grassCutEmbers, "cg_grassCutEmbers", "1", CVAR_ARCHIVE);
+				emberShader = cgi_R_RegisterShader("gfx/effects/sabers/red_glow");
+				memset(lastEmbers, 0, sizeof(lastEmbers));
 				registered = qtrue;
 			}
 			if (cg.time > registerTime)
@@ -27034,11 +27030,11 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			cgi_Cvar_Update(&cg_grassCutFx);
 			cgi_Cvar_Update(&cg_grassCutDebrisTime);
 			cgi_Cvar_Update(&cg_grassCutSound);
-			cgi_Cvar_Update(&cg_grassCutSmoke);
+			cgi_Cvar_Update(&cg_grassCutEmbers);
 			const SHR_bool soundDue = cg_grassCutSound.integer && (cg.time - lastSoundCheck[num] >= 100 || cg.time < lastSoundCheck[num]) ? qtrue : qfalse;
-			const SHR_bool smokeDue = cg_grassCutSmoke.integer && smokeShader && (cg.time - lastSmoke[num] >= 100 || cg.time < lastSmoke[num])
+			const SHR_bool embersDue = cg_grassCutEmbers.integer && emberShader && (cg.time - lastEmbers[num] >= 100 || cg.time < lastEmbers[num])
 				? qtrue : qfalse;
-			if (soundDue || smokeDue)
+			if (soundDue || embersDue)
 			{
 				if (soundDue)
 				{
@@ -27080,12 +27076,12 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 						}
 						lastGrass[num] = cg.time;
 					}
-					if (smokeDue)
-					{	// smoke from the cut ends along the blade's low end since last frame
+					if (embersDue)
+					{	// embers from the cut ends along the blade's low end since last frame
 						vec3_t lastLow = { 0 };
 						VectorCopy(pb[2] < pt[2] ? pb : pt, lastLow);
-						CG_GrassCutSmoke(lastLow, from, smokeShader);
-						lastSmoke[num] = cg.time;
+						CG_GrassCutEmbers(lastLow, from, emberShader);
+						lastEmbers[num] = cg.time;
 					}
 				}
 			}
