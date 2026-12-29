@@ -790,7 +790,7 @@ void SV_SectorList_f()
 
 //===========================================================================
 #ifdef SP_GAME
-using moveclip_t = struct
+struct moveclip_t
 {
 	vec3_t boxmins = { 0, 0, 0 }, boxmaxs = { 0, 0, 0 }; // enclose the test object along entire move
 	const float* mins = NULL;

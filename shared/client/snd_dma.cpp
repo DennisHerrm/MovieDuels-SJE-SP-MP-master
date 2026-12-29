@@ -111,7 +111,7 @@ constexpr int iMP3MusicStream_DiskBytesToRead = 10000; //4096;
 constexpr int iMP3MusicStream_DiskBufferSize = iMP3MusicStream_DiskBytesToRead * 2; //*10;
 
 #ifdef SP_GAME
-using MusicInfo_t = struct
+struct MusicInfo_t
 {
 #else
 using MusicInfo_t = struct MusicInfo_s

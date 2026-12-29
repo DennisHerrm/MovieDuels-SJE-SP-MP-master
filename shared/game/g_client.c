@@ -6851,7 +6851,7 @@ void G_InitPlayerFromCvars(gentity_t * ent)
 	// Bad casting I know, but NPC_type can also come the memory manager,
 	// and you can't free a const-pointer later on. This seemed like the
 	// better options.
-	ent->NPC_type = static_cast<char*>("player"); //default for now
+	ent->NPC_type = const_cast<char*>("player"); //default for now
 	if (ent->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(ent->client->clientInfo.customBasicSoundDir,
 		TAG_G_ALLOC))
 	{
@@ -8326,7 +8326,7 @@ qboolean ClientSpawn(gentity_t * ent, SavedGameJustLoaded_e e_saved_game_just_lo
 		ent->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
 		if (!ent->NPC_type)
 		{
-			ent->NPC_type = static_cast<char*>("player");
+			ent->NPC_type = const_cast<char*>("player");
 		}
 		ent->classname = const_cast<char*>("player");
 		ent->targetname = ent->script_targetname = const_cast<char*>("player");

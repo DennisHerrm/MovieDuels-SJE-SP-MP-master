@@ -7136,7 +7136,7 @@ void SP_misc_atst_drivable(gentity_t * ent)
 	G_SoundIndex("sound/chars/atst/atst_hatch_close");
 
 	NPC_ATST_Precache();
-	ent->NPC_type = static_cast<char*>("atst");
+	ent->NPC_type = const_cast<char*>("atst");
 	NPC_PrecacheAnimationCFG(ent->NPC_type);
 	//open the hatch
 	misc_atst_setanim(ent, ent->rootBone, BOTH_STAND2);

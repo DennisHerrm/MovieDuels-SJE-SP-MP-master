@@ -26457,7 +26457,8 @@ static void PM_Friction(void)
 									}
 
 #define OVERRIDE_ROLL_CHECK g_entities[pm->ps->clientNum].npc_roll_start
-									int strafe_anim = -1;
+									int strafe_anim; // set on its own line: the goto to DoFootSteps may not jump over an initialisation
+									strafe_anim = -1;
 
 									if (pm->ps->pm_flags & PMF_DUCKED || OVERRIDE_ROLL_CHECK)
 									{
