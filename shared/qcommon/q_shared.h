@@ -5626,6 +5626,7 @@ using PlayerEffectFlags_e = enum PlayerEffectFlags_e2
 	CF_UNDERSIZEDJEDI,
 	CF_AIMINGGUN,
 	CF_SABERSMASHING,
+	CF_LEFTGUN, // two pistols: the left one fired the last shot (PM_Weapon), so the right one is next
 } communicatingflags_e;
 
 typedef enum

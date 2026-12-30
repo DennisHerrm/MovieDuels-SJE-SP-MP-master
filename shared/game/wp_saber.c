@@ -702,6 +702,11 @@ void G_CreateG2AttachedWeaponModel(gentity_t* ent, const char* ps_weapon_model, 
 			{
 				gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[weapon_num]], "*flash");
 			}
+			if (weapon_num == 1 && ent->NPC && ent->client && ent->client->ps.weapon != WP_SABER
+				&& ent->client->ps.weapon != WP_SCEPTER && ent->client->ps.weapon != WP_DROIDEKA)
+			{
+				ent->count = 1; // a pistol in each hand: the left one fires first, as the player's (PM_FinishWeaponChange, 2026-12-30)
+			}
 		}
 	}
 }
