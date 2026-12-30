@@ -3296,6 +3296,7 @@ static qboolean Script_SetItemRect(itemDef_t * item, char** args)
 					item2->window.rect.y = rect.y;
 					item2->window.rect.w = rect.w;
 					item2->window.rect.h = rect.h;
+					item2->textRect.w = 0; // the text moves along (a translated text stayed at the old place)
 				}
 			}
 		}
