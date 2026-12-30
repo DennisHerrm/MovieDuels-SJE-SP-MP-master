@@ -1287,8 +1287,13 @@ static void RoQReset()
 {
 	if (currentHandle < 0) return;
 
-	FS_FCloseFile(cinTable[currentHandle].iFile);
-	FS_FOpenFileRead(cinTable[currentHandle].fileName, &cinTable[currentHandle].iFile, qtrue);
+	// back to the start of the open file. (It used to be closed and opened again: that opens the whole pk3 and searches it for
+	// its directory. With two videos on one menu page each of them starts over in every frame: a quarter of the frame time.)
+	if (!FS_Rewind(cinTable[currentHandle].iFile, cinTable[currentHandle].fileName))
+	{
+		FS_FCloseFile(cinTable[currentHandle].iFile);
+		FS_FOpenFileRead(cinTable[currentHandle].fileName, &cinTable[currentHandle].iFile, qtrue);
+	}
 	// let the background thread start reading ahead
 	FS_Read(cin.file, 16, cinTable[currentHandle].iFile);
 	RoQ_init();

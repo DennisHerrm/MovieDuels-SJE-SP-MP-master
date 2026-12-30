@@ -932,15 +932,15 @@ using srfFlare_t = struct srfFlare_s {
 	vec3_t			color;
 
 #ifndef DEDICATED
-	// asynchronous depth test (RB_TestZFlare, tr_surface.cpp)
-	int				pboQueued;		// frame + 1 of the last queued depth read, 0 = none
-	int				pboSlot;
-	int				pboVisible;
-	float			pboEyeZ;
-	float			pboProj[3];		// projectionMatrix[10], [11], [14] of that frame
+	// visibility asked from the GPU (RB_TestZFlare, tr_surface.cpp)
+	int				queryFrame;		// frame + 1 of the last test, 0 = none
+	int				querySlot;		// query + 1, 0 = none
+	int				queryVisible;	// the last answer
 };
 
-void R_ShutdownFlarePbos();
+void R_ShutdownFlareQueries();
+void RB_DrawFlareTests();
+extern int flare_testCount;	// flares waiting for RB_DrawFlareTests
 #else
 };
 #endif
@@ -1485,6 +1485,7 @@ using trGlobals_t = struct trGlobals_s {
 
 	// A rectangular texture representing the normally rendered scene.
 	GLuint					sceneImage;
+	qboolean				sceneImageGamma;	// it has the format of the gamma pass (RB_GammaCorrectRender)
 
 	// Image used to downsample and blur scene to.	- AReis
 	GLuint					blurImage;

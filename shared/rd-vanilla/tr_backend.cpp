@@ -2143,7 +2143,16 @@ static void RB_GammaCorrectRender()
 	GL_SelectTexture(0);
 	qglEnable(GL_TEXTURE_RECTANGLE_ARB);
 	qglBindTexture(GL_TEXTURE_RECTANGLE_ARB, tr.sceneImage);
-	qglCopyTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA, 0, 0, glConfig.vidWidth, glConfig.vidHeight, 0);
+	if (tr.sceneImageGamma)
+	{
+		qglCopyTexSubImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, 0, 0, 0, 0, glConfig.vidWidth, glConfig.vidHeight);
+	}
+	else
+	{
+		// the first time only: this makes a new texture, which every frame did
+		qglCopyTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA, 0, 0, glConfig.vidWidth, glConfig.vidHeight, 0);
+		tr.sceneImageGamma = qtrue;
+	}
 
 	GL_SelectTexture(1);
 	qglEnable(GL_TEXTURE_3D);

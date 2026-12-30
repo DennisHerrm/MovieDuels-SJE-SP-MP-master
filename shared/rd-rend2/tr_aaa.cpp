@@ -2349,24 +2349,34 @@ static void FollowLitBody(const bool snap)
 
 static float AdaptMin() { return 0.7f; }
 
+static float HalfToFloat(const uint16_t h)
+{
+	const int e = h >> 10 & 31, m = h & 1023;
+	const float v = e == 0 ? ldexpf(static_cast<float>(m), -24) : e == 31 ? (m ? 0.0f : 65504.0f) : ldexpf(static_cast<float>(m + 1024), e - 25);
+	return h & 0x8000 ? -v : v;
+}
+
 static void ReadAdaptation(const bool autoExp)
 {
 	if (!autoExp) { s_adaptNow = 2.0f; return; }
-	float px[4] = {};
 	if (!s_levelPbo[0])
 	{
 		qglGenBuffers(3, s_levelPbo);
-		for (const GLuint b : s_levelPbo) { qglBindBuffer(GL_PIXEL_PACK_BUFFER, b); qglBufferData(GL_PIXEL_PACK_BUFFER, sizeof(px), nullptr, GL_STREAM_READ); }
+		for (const GLuint b : s_levelPbo) { qglBindBuffer(GL_PIXEL_PACK_BUFFER, b); qglBufferData(GL_PIXEL_PACK_BUFFER, 4 * sizeof(float), nullptr, GL_STREAM_READ); }
 		s_levelFrame = 0;
 	}
 	FBO_Bind(tr.calcLevelsFbo);
 	qglBindBuffer(GL_PIXEL_PACK_BUFFER, s_levelPbo[s_levelFrame % 3]);
-	qglReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, nullptr);
+	// in the image's own format: a read as GL_FLOAT is converted by the driver on the CPU, which then waits here until the GPU
+	// has drawn the whole frame, buffer object or not (measured: 4.1 ms, 0.05 ms without the conversion)
+	const bool half = tr.calcLevelsImage->internalFormat == GL_RGBA16F;
+	qglReadPixels(0, 0, 1, 1, GL_RGBA, half ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
 	if (++s_levelFrame >= 3)
 	{
 		qglBindBuffer(GL_PIXEL_PACK_BUFFER, s_levelPbo[s_levelFrame % 3]);
-		qglGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, sizeof(px), px);
-		s_levelNow = px[1] * 20.0f - 10.0f;
+		uint16_t raw[4] = {};
+		qglGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, half ? sizeof(raw) : 4, raw);
+		s_levelNow = (half ? HalfToFloat(raw[1]) : reinterpret_cast<const byte*>(raw)[1] / 255.0f) * 20.0f - 10.0f;
 		const float avg = powf(2.0f, s_levelNow);
 		s_adaptNow = Com_Clamp(AdaptMin(), AdaptMax(), powf(0.105f / Q_max(avg, 1e-5f), 0.58f));
 	}

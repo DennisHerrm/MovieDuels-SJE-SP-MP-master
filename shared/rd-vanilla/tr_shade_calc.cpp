@@ -1070,8 +1070,9 @@ void RB_CalcFogTexCoords(float* dst_tex_coords)
 			}
 		}
 
-		dst_tex_coords[0] = Q_isnan(s) ? 0.0f : s;
-		dst_tex_coords[1] = Q_isnan(s) ? 0.0f : t;
+		// (s != s: not a number; Q_isnan is a call into the C library for every vertex)
+		dst_tex_coords[0] = s != s ? 0.0f : s;
+		dst_tex_coords[1] = s != s ? 0.0f : t;
 		dst_tex_coords += 2;
 	}
 }

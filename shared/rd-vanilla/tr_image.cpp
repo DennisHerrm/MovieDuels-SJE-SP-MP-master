@@ -1777,6 +1777,7 @@ static void R_CreateBuiltinImages(void)
 
 	// Create the scene image. - AReis
 	tr.sceneImage = 1024 + giTextureBindNum++;
+	tr.sceneImageGamma = qfalse;
 	qglBindTexture(GL_TEXTURE_RECTANGLE_ARB, tr.sceneImage);
 	qglTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA16, glConfig.vidWidth, glConfig.vidHeight, 0, GL_RGB, GL_FLOAT, nullptr);
 	qglTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_MIN_FILTER, GL_LINEAR);

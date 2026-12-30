@@ -732,7 +732,8 @@ void GLimp_InitExtensions()
 		loaded = (qboolean)(loaded && GetGLFunction(qglObjectLabel, "glObjectLabel", qfalse));
 		loaded = (qboolean)(loaded && GetGLFunction(qglObjectPtrLabel, "glObjectPtrLabel", qfalse));
 
-		glRefConfig.annotateResources = loaded;
+		// names for a graphics debugger (RenderDoc): only with r_debugContext 1, they cost every frame time in the driver
+		glRefConfig.annotateResources = (qboolean)(loaded && r_debugContext->integer);
 
 		ri.Printf(PRINT_ALL, result[loaded], extension);
 	}

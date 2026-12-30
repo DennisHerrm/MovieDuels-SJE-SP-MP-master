@@ -23249,9 +23249,9 @@ static const char* G_NPCDownHim(const gentity_t * ent)
 // cgame: the level.time this entity went down, 0 = not down
 int G_NPCDownedTime(const int entNum)
 {
-	if (entNum <= 0 || entNum >= MAX_GENTITIES)
+	if (entNum <= 0 || entNum >= MAX_GENTITIES || !s_npcDown[entNum].downTime)
 	{
-		return 0;
+		return 0;	// (the small list first: every drawn frame asks for all 1024 entities)
 	}
 	const gentity_t* ent = &g_entities[entNum];
 	if (!ent->inuse || !ent->NPC || !ent->client || ent->health <= 0 || s_npcDown[entNum].npc != ent->NPC)

@@ -1431,8 +1431,8 @@ static const videoReadbackGL_t& R_VideoReadbackGL()
 		s_videoGLLoaded = true;
 		s_videoGL = videoReadbackGL_t();
 		s_videoGL.ReadPixels = qglReadPixels;
-		if (glConfig.extensions_string && strstr(glConfig.extensions_string, "GL_ARB_pixel_buffer_object")
-			&& strstr(glConfig.extensions_string, "GL_ARB_vertex_buffer_object"))
+		// (not glConfig.extensions_string: MP cuts that off after 128 names)
+		if (ri.GL_ExtensionSupported("GL_ARB_pixel_buffer_object") && ri.GL_ExtensionSupported("GL_ARB_vertex_buffer_object"))
 		{
 			s_videoGL.GenBuffers = reinterpret_cast<decltype(s_videoGL.GenBuffers)>(ri.GL_GetProcAddress("glGenBuffersARB"));
 			s_videoGL.DeleteBuffers = reinterpret_cast<decltype(s_videoGL.DeleteBuffers)>(ri.GL_GetProcAddress("glDeleteBuffersARB"));
@@ -3105,7 +3105,7 @@ void RE_Shutdown(qboolean destroyWindow, qboolean restarting)
 	R_ShutdownRenderJobs();	// job workers first: they may be using cloth state
 	R_ImagePrefetch_RendererShutdown(static_cast<qboolean>(!destroyWindow && !restarting));	// a map load's flush keeps its prefetch
 	R_MeshClothShutdown();
-	R_ShutdownFlarePbos(); // flare depth-read buffers (the GL context may go away below)
+	R_ShutdownFlareQueries(); // flare visibility queries (the GL context may go away below)
 #ifdef SP_GAME
 	R_VideoCaptureShutdown(R_VideoReadbackGL()); // its pixel buffer objects (the GL context may go away below)
 	s_videoGLLoaded = false;
