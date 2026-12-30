@@ -2485,6 +2485,7 @@ extern void NPC_BSCivilian_Default(int b_state);
 extern void NPC_BSSD_Default();
 extern void NPC_BehaviorSet_Trooper(int b_state);
 extern bool Pilot_MasterUpdate();
+extern qboolean G_KeepsOffVehicles(const gentity_t* ent);
 extern qboolean NPC_FighterAI();
 
 static void NPC_RunBehavior(const int team, const int b_state)
@@ -2500,6 +2501,7 @@ static void NPC_RunBehavior(const int team, const int b_state)
 #else
 extern qboolean NPC_FighterAI(void);
 extern qboolean Pilot_MasterUpdate(void); // AI_Vehicle.c
+extern qboolean G_KeepsOffVehicles(const gentity_t* ent);
 
 static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 {
@@ -2526,7 +2528,7 @@ static void NPC_RunBehavior(const npcteam_t team, const int b_state)
 	{
 		NPC_BSCinematic();
 	}
-	else if ((SHR_NPCInfo->scriptFlags & SCF_PILOT) && Pilot_MasterUpdate())
+	else if ((SHR_NPCInfo->scriptFlags & SCF_PILOT) && (G_IsRidingVehicle(NPCS.NPC) || !G_KeepsOffVehicles(NPCS.NPC)) && Pilot_MasterUpdate())
 	{
 		// on a swoop or on the way to one (AI_Vehicle.c, as SP)
 		return;

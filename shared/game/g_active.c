@@ -64,6 +64,7 @@ extern void WP_SaberUpdateJKA(gentity_t* self, const usercmd_t* ucmd);
 extern void wp_saber_start_missile_block_check_md(gentity_t* self, const usercmd_t* ucmd);
 extern void WP_ForcePowersUpdate(gentity_t* self, usercmd_t* ucmd);
 extern qboolean InFront(vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f);
+extern qboolean G_KeepsOffVehicles(const gentity_t* ent); // AI_Vehicle.c
 extern qboolean PM_LockAngles(gentity_t* ent, usercmd_t* ucmd);
 extern qboolean PM_AdjustAngleForWallRun(gentity_t* ent, usercmd_t* ucmd, qboolean doMove);
 extern qboolean PM_AdjustAngleForWallRunUp(gentity_t* ent, usercmd_t* ucmd, qboolean doMove);
@@ -15470,10 +15471,10 @@ static void G_SwingVsPlayer(gentity_t* ent)
 									if (ent->client->NPC_class != CLASS_VEHICLE)
 									{
 										//um... vehicles shouldn't ride other vehicles, mmkay?
-										if (ground_ent->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL && PM_HasAnimation(
+										if (!G_KeepsOffVehicles(ent) && (ground_ent->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL && PM_HasAnimation(
 											ent, BOTH_VT_IDLE)
 											|| ground_ent->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER && PM_HasAnimation(
-												ent, BOTH_VS_IDLE))
+												ent, BOTH_VS_IDLE)))
 										{
 											ground_ent->m_pVehicle->m_pVehicleInfo->Board(ground_ent->m_pVehicle, ent);
 										}

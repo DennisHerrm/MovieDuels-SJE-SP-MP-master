@@ -1293,6 +1293,10 @@ break;
 			vec3_t origin,
 			const int i_loop_time, const bool is_relative)
 		{
+			if (CG_ForceFxHidden(fx_name))
+			{
+				return;
+			}
 			vec3_t axis[3] = {};
 			//FIXME: shouldn't this be initialized to something?  It isn't in the EV_PLAY_EFFECT call... irrelevant?
 			int boltInfo = 0;
@@ -1324,6 +1328,10 @@ break;
 
 		void CG_PlayEffect(const char* fx_name, vec3_t origin, const vec3_t fwd)
 		{
+			if (CG_ForceFxHidden(fx_name))
+			{
+				return;
+			}
 			vec3_t temp = {}, axis[3]{};
 
 			// Assume angles, we'll do a cross product to finish up
@@ -1602,3 +1610,38 @@ break;
 			velocity[2] = HEAD_JUMP + crandoms() * DECAPITATE_VELOCITY;
 }
 #endif
+
+/*
+=================
+CG_ForceFxHidden
+
+cg_immersiveForce 1 (2026-12-30): no Force power shows an effect on or around who uses it or whom it is used on, but the ones that
+are something in the world: lightning, drain, destruction, blast, projection and judgement. This is for the effects the game plays
+by name; what is drawn on the figures is asked in cg_players.c, the colour over the whole picture in cg_draw.c.
+=================
+*/
+qboolean CG_ForceFxHidden(const char* name)
+{
+	static const char* const hidden[] = { "confusion", "confusion_old", "crush_snap", "fear", "force_touch", "grip_neck", "heal",
+		"heal2", "invin", "pushblur", "rage2" };
+	char base[64] = { 0 };
+
+	if (!cg_immersiveForce.integer || !name || Q_stricmpn(name, "force/", 6))
+	{
+		return qfalse;
+	}
+	Q_strncpyz(base, name + 6, sizeof base);
+	char* const dot = strchr(base, '.');
+	if (dot)
+	{
+		*dot = 0;
+	}
+	for (int i = 0; i < (int)(sizeof hidden / sizeof hidden[0]); i++)
+	{
+		if (!Q_stricmp(base, hidden[i]))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}

@@ -2648,7 +2648,7 @@ static bool ScreenBox(const vec3_t* pts, const int n, const float reach, int* bo
 static void DrawBlades(const GLuint target, const float focus)
 {
 	const int embers = V(V_HEAT) > 0.0f ? Q_min(s_scene.embers, 96) : 0;
-	if (!s_blades && !s_sparksAlive && !embers)
+	if (!s_blades && !embers)
 		return;
 	Target(target, 0, s_width, s_height);
 	const float* eye = backEnd.viewParms.ori.origin;
@@ -2726,17 +2726,6 @@ static void DrawBlades(const GLuint target, const float focus)
 		Draw();
 	}
 	p = nullptr;
-	for (const auto& k : s_spark)
-	{
-		vec3_t pts[2]; float heat; int bx[4];
-		if (!SparkAt(k, now, pts, &heat) || !ScreenBox(pts, 2, 1.2f, bx)) continue;
-		if (!p) { p = Use(P_SPARK); if (!p) break; qglUniformMatrix4fv(p->m0, 1, GL_FALSE, s_curInvVP); U(p->p[0], eye[0], eye[1], eye[2], px); }
-		GL_SetViewportAndScissor(0, 0, s_width, s_height);
-		qglScissor(bx[0], bx[1], bx[2], bx[3]);
-		U(p->p[1], pts[0][0], pts[0][1], pts[0][2], 0.11f);
-		U(p->p[2], pts[1][0], pts[1][1], pts[1][2], heat);
-		Draw();
-	}
 	for (int i = 0; i < embers; i++)
 	{	// glowing ash on the hot wind: a box of it goes with the eye
 		auto rnd = [&](const int k) { const float f = sinf(i * 12.9898f + k * 78.233f) * 43758.547f; return f - floorf(f); };
@@ -2986,7 +2975,7 @@ bool RB_AAA_PostProcess(FBO_t* srcFbo, vec4i_t box)
 		shown = shown == s_work ? tmp->colorImage[0] : s_work;
 	}
 
-	if (s_blades || s_sparksAlive || (s_scene.embers && V(V_HEAT) > 0.0f))
+	if (s_blades || (s_scene.embers && V(V_HEAT) > 0.0f))
 	{	// after the lens and the blur of the scene: a blade has its own. the history stays clean
 		if (shown == cur)
 		{

@@ -5514,6 +5514,10 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 
 	case EV_PLAY_EFFECT_BOLTED:
 		DEBUGNAME("EV_PLAY_EFFECT_BOLTED");
+		if (CG_ForceFxHidden(CG_ConfigString(CS_EFFECTS + es->eventParm)))
+		{
+			break; // (cg_immersiveForce)
+		}
 		{
 			centity_t* effect_on = &cg_entities[es->owner];
 
@@ -5607,6 +5611,10 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 	case EV_PLAY_EFFECT_ID:
 	case EV_PLAY_PORTAL_EFFECT_ID:
 		DEBUGNAME("EV_PLAY_EFFECT_ID");
+		if (CG_ForceFxHidden(CG_ConfigString(CS_EFFECTS + es->eventParm)))
+		{
+			break; // (cg_immersiveForce)
+		}
 		{
 			vec3_t fx_dir = { 0 };
 			qboolean portal_effect = qfalse;
@@ -6278,6 +6286,10 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 
 			s = CG_ConfigString(CS_EFFECTS + es->eventParm);
 			// Ghoul2 Insert Start
+			if (CG_ForceFxHidden(s))
+			{
+				break; // (cg_immersiveForce)
+			}
 			if (es->boltInfo != 0)
 			{
 				const bool is_relative = !!es->weapon;
@@ -6308,6 +6320,10 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 		// play an effect bolted onto a muzzle
 	case EV_PLAY_MUZZLE_EFFECT:
 		DEBUGNAME("EV_PLAY_MUZZLE_EFFECT");
+		if (CG_ForceFxHidden(CG_ConfigString(CS_EFFECTS + es->eventParm)))
+		{
+			break; // (cg_immersiveForce)
+		}
 		s = CG_ConfigString(CS_EFFECTS + es->eventParm);
 
 		theFxScheduler.PlayEffect(s, es->otherEntityNum);

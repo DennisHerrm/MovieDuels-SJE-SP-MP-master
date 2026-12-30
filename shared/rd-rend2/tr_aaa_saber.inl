@@ -55,16 +55,13 @@ struct bladeTrack_t
 	bool trail; int trailTime, trailShown; float trailOn; byte trailRgb[3];	// the game last asked for a trail then, in this colour
 	int n; struct { int time; vec3_t base, dir; float len; } h[BLADE_PAST];
 };
-struct clash_t { vec3_t at, color; float power; int start, seen, spat; };
-struct spark_t { vec3_t from, vel; int born; float life; };
+struct clash_t { vec3_t at, color; float power; int start, seen; };
 
 static const int MAX_BLADES_RMD = 8;
 static blade_t		s_blade[MAX_BLADES_RMD];
 static int			s_blades;
 static bladeTrack_t	s_track[16];
 static clash_t		s_clash[4];
-static spark_t		s_spark[48];
-static int			s_nextSpark, s_sparksAlive;
 extern int			r_numpolys;
 
 // SerenityJediEngine names its blade pictures differently from Movie Duels (gfx/effects/Ep3Sabers/saber_core, not
@@ -264,33 +261,6 @@ static dlight_t* NewLight(trRefdef_t* rd)
 	dlight_t* d = &rd->dlights[rd->num_dlights++];
 	memset(d, 0, sizeof(*d));
 	return d;
-}
-
-// a spark flies, falls and cools. pts: the streak it leaves while the shutter is open
-static bool SparkAt(const spark_t& k, const int now, vec3_t* pts, float* heat)
-{
-	const float t = (now - k.born) * 0.001f;
-	if (k.life <= 0.0f || t < 0.0f || t > k.life) return false;
-	for (int e = 0; e < 2; e++)
-	{
-		const float a = Q_max(0.0f, t - e * 0.018f), slow = (1.0f - expf(-a * 2.2f)) / 2.2f;
-		VectorMA(k.from, slow, k.vel, pts[e]);
-		pts[e][2] -= 190.0f * a * a;
-	}
-	*heat = 1.0f - t / k.life;
-	return true;
-}
-
-static void Spit(const vec3_t at, const int now, const int n, const float speed)
-{
-	for (int i = 0; i < n; i++)
-	{
-		spark_t& k = s_spark[s_nextSpark++ % 48];
-		VectorCopy(at, k.from);
-		const float a = randoms() * 6.2832f, z = crandoms() * 0.8f + 0.25f, r = sqrtf(Q_max(0.05f, 1.0f - Q_min(z * z, 0.95f))), v = speed * (0.35f + 0.9f * randoms() * randoms());
-		VectorSet(k.vel, cosf(a) * r * v, sinf(a) * r * v, z * v);
-		k.born = now - (rand() & 7); k.life = 0.22f + 0.5f * randoms();
-	}
 }
 
 // front end, once the scene's things are known: find the blades
@@ -500,7 +470,7 @@ void R_AAA_Sabers(trRefdef_t* rd)
 				d->radius = 120.0f;
 			}
 
-	// blades that meet: a flash
+	// blades that meet: a glowing ball of light (2026-12-30: no more sparks; its sound is the cgame's, cg_sabercontact.c)
 	const float clash = Q_max(0.0f, V(V_CLASH));
 	for (int a = 0; a < s_blades && clash > 0.0f; a++)
 		for (int c = a + 1; c < s_blades; c++)
@@ -515,13 +485,11 @@ void R_AAA_Sabers(trRefdef_t* rd)
 			if (slot < 0)
 			{
 				for (int j = 0; j < 4; j++) if (slot < 0 || s_clash[j].seen < s_clash[slot].seen) slot = j;
-				s_clash[slot].start = s_clash[slot].spat = now;
-				Spit(at, now, 11, 260.0f);
+				s_clash[slot].start = now;
 			}
 			clash_t& k = s_clash[slot];
 			VectorCopy(at, k.at);
 			k.seen = now; k.power = clash;
-			if (now - k.spat > 70) { k.spat = now; Spit(at, now, 1 + (rand() & 1), 170.0f); }
 			// the halo: warm in the films, the two blades mixed where they really light the air
 			const bool warm = s_blade[a].st >= &s_styles[1] && s_blade[a].st <= &s_styles[6];
 			vec3_t mixed; VectorAdd(s_blade[a].color, s_blade[c].color, mixed);
@@ -529,8 +497,6 @@ void R_AAA_Sabers(trRefdef_t* rd)
 			static const vec3_t fire = { 1.0f, 0.50f, 0.20f };
 			for (int j = 0; j < 3; j++) k.color[j] = fire[j] * (1.0f - share) + mixed[j] / Q_max(top, 0.1f) * share;
 		}
-	s_sparksAlive = 0;
-	for (auto& k : s_spark) { vec3_t p[2]; float h; if (SparkAt(k, now, p, &h)) s_sparksAlive++; else if (now < k.born || now - k.born > 2000) k.life = 0.0f; }
 	for (auto& k : s_clash)
 	{
 		const float f = k.power > 0.0f ? R_AAA_ClashPower(k, now) : 0.0f;

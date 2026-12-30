@@ -1022,6 +1022,9 @@ vmCvar_t cg_SpinningBarrels;
 vmCvar_t cg_Bloodmist;
 
 vmCvar_t cg_Weather;
+vmCvar_t cg_weatherSounds;
+vmCvar_t cg_saberContactSound;
+vmCvar_t cg_immersiveForce;
 
 vmCvar_t cg_jkoeffects;
 
@@ -1304,6 +1307,9 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_Bloodmist, "g_Bloodmist", "1", CVAR_ARCHIVE },
 
 	{ &cg_Weather, "r_weather", "0", CVAR_ARCHIVE },
+	{ &cg_weatherSounds, "cg_weatherSounds", "1", CVAR_ARCHIVE }, // the weather's sounds: volume, 0 = off (cg_weathersound.c)
+	{ &cg_saberContactSound, "cg_saberContactSound", "1", CVAR_ARCHIVE }, // the hiss of blades that touch: volume, 0 = off (cg_sabercontact.c)
+	{ &cg_immersiveForce, "cg_immersiveForce", "0", CVAR_ARCHIVE }, // 1: Force powers show no effects, but lightning, drain, destruction, blast, projection and judgement (cg_effects.c)
 
 	{ &cg_jkoeffects, "cg_outcastpusheffect", "1", CVAR_ARCHIVE },
 
@@ -1943,6 +1949,9 @@ static void CG_WeatherSend(const char* command)
 
 	// the gameplay copy of the shown weather (saber rain fizz)
 	BG_WeatherParseCommand(&cgs.weather, command);
+
+	// its sounds (cg_weathersound.c)
+	CG_WeatherSoundCommand(command);
 }
 
 // sends the renderer the whole weather this client shows

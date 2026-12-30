@@ -3120,3 +3120,4 @@ typedef struct wristWeapon_s
 #endif
 
 #include "game/g_funcs.h"
+#include "game/g_forcebeast.h"

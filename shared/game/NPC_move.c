@@ -1589,6 +1589,10 @@ return qfalse;
 		return tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD ? tr.entityNum : ENTITYNUM_WORLD;
 	}
 
+	static qboolean breaker_wallsStay = qfalse; // (NPC_BreakerWallBetween: a big wall is not his to break)
+	static int breaker_lastHit = ENTITYNUM_NONE; // what NPC_BreakerEdgeOpen found on the way it was asked for
+	static qboolean NPC_BreakerIsWall(const gentity_t * self, int entNum);
+
 	// SP's G_EntIsBreakable( entityNum, breaker ): a breakable with an NPC_targetname is only that NPC's to break.
 	qboolean NPC_BreakerCanBreak(const gentity_t * self, const int entNum)
 	{
@@ -1608,7 +1612,7 @@ return qfalse;
 		{
 			return qfalse;
 		}
-		return qtrue;
+		return breaker_wallsStay && NPC_BreakerIsWall(self, entNum) ? qfalse : qtrue;
 	}
 
 	// Can he walk straight to a point: with his own box (a node may be nearer to a wall than he is wide - near enough
@@ -1661,6 +1665,7 @@ return qfalse;
 			edge->hit = NPC_BreakerTrace(breaker_pos[a], breaker_pos[b], ENTITYNUM_NONE, qfalse);
 			edge->time = level.time > 0 ? level.time : 1;
 		}
+		breaker_lastHit = edge->hit;
 		if (edge->hit == ENTITYNUM_NONE)
 		{
 			return qtrue;
@@ -2157,6 +2162,260 @@ return qfalse;
 		plan->have = qfalse;
 		G_SetEnemy(self, found);
 		return qtrue;
+	}
+
+	/*
+	The big walls only he can break (2026-12-30): t3_stamp, "the mutant rancor never comes through". His way to a wall like that is
+	one of many things that has to go right (his enemy, the net, the blocked entity, the swing of a hand), and with a few players
+	running about one of them went wrong too often. So the walls are watched: the players are out of his reach and such a wall is
+	what closes his part of the map to them. After BREAKER_WALL_WAIT ms he goes to that wall and beats on it until it is gone, and
+	if he cannot even get to it, it breaks after BREAKER_WALL_LAST ms.
+	*/
+#define BREAKER_WALL_WIDE	256.0f	// it is a wall from this size on, less is a crate
+#define BREAKER_WALL_HIGH	300.0f
+#define BREAKER_WALL_WAIT	7000
+#define BREAKER_WALL_LAST	25000
+#define BREAKER_WALL_NEAR	700.0f	// so far he goes for it ...
+#define BREAKER_WALL_REACH	160.0f	// ... and from here he hits it
+#define BREAKER_WALL_AREA	2500.0f	// the players are somewhere near it
+
+	typedef struct breakerWatch_s
+	{
+		int levelStart;
+		int next; // the next look
+		int wall; // number of the wall, 0 = none
+		int since; // since when it is in his way
+		int swing; // his next swing at it
+		int hit; // when the swing lands, 0 = none on its way
+	} breakerWatch_t;
+
+	static breakerWatch_t breaker_watch[MAX_GENTITIES];
+
+	static float NPC_BreakerBoxGap(const gentity_t * a, const gentity_t * b)
+	{
+		float gap = 0.0f;
+
+		for (int i = 0; i < 2; i++)
+		{
+			const float d = a->r.absmin[i] > b->r.absmax[i] ? a->r.absmin[i] - b->r.absmax[i]
+				: b->r.absmin[i] > a->r.absmax[i] ? b->r.absmin[i] - a->r.absmax[i] : 0.0f;
+
+			gap += d * d;
+		}
+		return sqrtf(gap);
+	}
+
+	static qboolean NPC_BreakerIsWall(const gentity_t * self, const int entNum)
+	{
+		if (entNum < MAX_CLIENTS || entNum >= ENTITYNUM_WORLD)
+		{
+			return qfalse;
+		}
+
+		const gentity_t* ent = &g_entities[entNum];
+
+		return ent->inuse && ent->r.linked && ent->r.bmodel && ent->takedamage && ent->health > 0
+			&& ent->NPC_targetname && ent->NPC_targetname[0]
+			&& self->targetname && !Q_stricmp(ent->NPC_targetname, self->targetname)
+			&& (ent->r.absmax[0] - ent->r.absmin[0] >= BREAKER_WALL_WIDE || ent->r.absmax[1] - ent->r.absmin[1] >= BREAKER_WALL_WIDE)
+			&& ent->r.absmax[2] - ent->r.absmin[2] >= BREAKER_WALL_HIGH ? qtrue : qfalse;
+	}
+
+	// the wall between him and this player, 0 = none
+	static int NPC_BreakerWallBetween(const gentity_t * self, const gentity_t * player, const int num_nodes)
+	{
+		vec3_t from = { 0 }, to = { 0 };
+		trace_t tr = { 0 };
+
+		// straight ahead, past his crates
+		VectorCopy(self->r.currentOrigin, from);
+		from[2] += self->r.maxs[2] * 0.5f;
+		VectorCopy(player->r.currentOrigin, to);
+		int pass = self->s.number;
+		for (int i = 0; i < 4; i++)
+		{
+			trap->Trace(&tr, from, NULL, NULL, to, pass, CONTENTS_SOLID, qfalse, 0, 0);
+			if (tr.fraction == 1.0f || tr.entityNum < 0 || tr.entityNum >= ENTITYNUM_WORLD)
+			{
+				break;
+			}
+			if (NPC_BreakerIsWall(self, tr.entityNum))
+			{
+				return tr.entityNum;
+			}
+			VectorCopy(tr.endpos, from);
+			pass = tr.entityNum;
+		}
+		if (tr.fraction == 1.0f)
+		{
+			return 0; // he sees him
+		}
+
+		// around corners: the part of the net he gets to without breaking a wall, and the wall at its edge nearest to the player
+		if (num_nodes < 2 || num_nodes > BREAKER_MAX_NODES)
+		{
+			return 0;
+		}
+		if (breaker_edges_level != level.startTime)
+		{
+			memset(breaker_edges, 0, sizeof breaker_edges);
+			breaker_edges_level = level.startTime;
+		}
+		for (int i = 0; i < num_nodes; i++)
+		{
+			trap->Nav_GetNodePosition(i, breaker_pos[i]);
+		}
+		breaker_wallsStay = qtrue;
+		const int nearest = NPC_BreakerNearestTo(self, player->r.currentOrigin, num_nodes);
+		breaker_wallsStay = qfalse;
+		if (nearest == WAYPOINT_NONE)
+		{
+			return 0;
+		}
+
+		const int node = trap->Nav_GetNearestNode((sharedEntity_t*)player, player->waypoint, NF_CLEAR_PATH, WAYPOINT_NONE);
+
+		if (node >= 0 && node < num_nodes && breaker_cost[node] < BREAKER_NO_WAY)
+		{
+			return 0; // he gets to him as it is
+		}
+
+		int found = 0;
+		float found_gap = BREAKER_WALL_AREA;
+
+		for (int i = 0; i < num_nodes; i++)
+		{
+			if (breaker_cost[i] >= BREAKER_NO_WAY)
+			{
+				continue;
+			}
+
+			int num_edges = trap->Nav_GetNodeNumEdges(i);
+
+			if (num_edges > BREAKER_MAX_EDGES)
+			{
+				num_edges = BREAKER_MAX_EDGES;
+			}
+			for (int k = 0; k < num_edges; k++)
+			{
+				const int other = trap->Nav_GetNodeEdge(i, k);
+
+				if (other < 0 || other >= num_nodes || breaker_cost[other] < BREAKER_NO_WAY)
+				{
+					continue;
+				}
+				breaker_lastHit = ENTITYNUM_NONE;
+				if (!NPC_BreakerWayOpen(self, i, other) || !NPC_BreakerIsWall(self, breaker_lastHit))
+				{
+					continue;
+				}
+
+				const float gap = NPC_BreakerBoxGap(player, &g_entities[breaker_lastHit]);
+
+				if (gap < found_gap)
+				{
+					found = breaker_lastHit;
+					found_gap = gap;
+				}
+			}
+		}
+		return found;
+	}
+
+	// every frame, before he thinks of anything else (NPC_BSRancor_Default)
+	void NPC_BreakerWallWatch(gentity_t * self)
+	{
+		if (level.gametype != GT_SINGLE_PLAYER || !self || !self->client || !self->NPC || self->health <= 0
+			|| !(self->NPC->aiFlags & NPCAI_NAV_THROUGH_BREAKABLES) || !self->targetname
+			|| self->s.number < MAX_CLIENTS || self->s.number >= MAX_GENTITIES)
+		{
+			return;
+		}
+
+		breakerWatch_t* watch = &breaker_watch[self->s.number];
+
+		if (watch->levelStart != level.startTime)
+		{
+			memset(watch, 0, sizeof * watch);
+			watch->levelStart = level.startTime;
+		}
+		if (self->count || !self->enemy && !self->wait)
+		{
+			watch->wall = 0; // (he has somebody in his hand, or has not seen anybody yet)
+			return;
+		}
+		if (watch->wall && !NPC_BreakerIsWall(self, watch->wall))
+		{
+			if (self->NPC->blockedEntity == &g_entities[watch->wall])
+			{
+				self->NPC->blockedEntity = NULL;
+			}
+			watch->wall = 0; // it is gone
+			watch->next = 0;
+		}
+		if (level.time >= watch->next)
+		{
+			const gentity_t* player = self->enemy && self->enemy->s.number < MAX_CLIENTS && self->enemy->client
+				&& self->enemy->health > 0 ? self->enemy : FindClosestPlayer(self->r.currentOrigin, -1);
+			const int wall = player ? NPC_BreakerWallBetween(self, player, trap->Nav_GetNumNodes()) : 0;
+
+			watch->next = level.time + 1000;
+			if (wall != watch->wall)
+			{
+				watch->wall = wall;
+				watch->since = level.time;
+				watch->swing = watch->hit = 0;
+				if (wall && trap->Cvar_VariableIntegerValue("developer"))
+				{
+					trap->Print("%s: wall %d is in the way\n", self->targetname, wall);
+				}
+			}
+		}
+		if (!watch->wall)
+		{
+			return;
+		}
+
+		gentity_t* wall = &g_entities[watch->wall];
+		const int waited = level.time - watch->since;
+		const float gap = NPC_BreakerBoxGap(self, wall);
+
+		if (waited < BREAKER_WALL_WAIT)
+		{
+			return;
+		}
+		if (waited >= BREAKER_WALL_LAST)
+		{
+			G_Damage(wall, self, self, NULL, NULL, wall->health + 100, DAMAGE_NO_PROTECTION, MOD_MELEE);
+			return;
+		}
+		if (gap > BREAKER_WALL_NEAR)
+		{
+			return; // (his way takes him there, or it does not)
+		}
+
+		// to the wall (AI_Rancor.c Rancor_AttackBBrush), whatever else was in his way or how long he tried before
+		self->NPC->blockedEntity = wall;
+		TIMER_Remove(self, "blockedEntityIgnore");
+		TIMER_Remove(self, "blockedEntityTimeOut");
+		if (gap > BREAKER_WALL_REACH)
+		{
+			return;
+		}
+		if (watch->hit && level.time >= watch->hit)
+		{
+			watch->hit = 0;
+			G_Damage(wall, self, self, NULL, NULL, 200, DAMAGE_NO_PROTECTION, MOD_MELEE);
+			return;
+		}
+		if (!watch->hit && level.time >= watch->swing && TIMER_Done(self, "attacking") && TIMER_Done(self, "breathAttack"))
+		{
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_MELEE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			TIMER_Set(self, "attacking", self->client->ps.legsTimer);
+			TIMER_Remove(self, "takingPain");
+			watch->hit = level.time + 900;
+			watch->swing = level.time + 1700;
+		}
 	}
 
 	static int NPC_BreakerRoute_Direction(gentity_t * self, gentity_t * goal, vec3_t dir)

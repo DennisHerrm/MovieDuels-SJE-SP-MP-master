@@ -1319,3 +1319,43 @@ void Pilot_Steer_Vehicle(void)
 	NPC_UpdateAngles(qtrue, qtrue);
 	}
 #endif
+
+// Who is needed for the story stays off the vehicles (2026-12-30): a companion who took a swoop, or stepped onto one, was gone
+// when the cutscene waited for him, and it never went on. That is: a friend of the players who has a name in the map or its
+// scripts, the people of the story, and whoever can't die. Those who ride by their trade (swoop troopers) do as before. A script
+// that puts one on a vehicle still can: it is asked where they get on by themselves.
+extern qboolean G_KeepsOffVehicles(const gentity_t* ent); // (also in NPC.c, g_active.c)
+qboolean G_KeepsOffVehicles(const gentity_t* ent)
+{
+	if (!ent || !ent->client || !ent->NPC || ent->s.number < MAX_CLIENTS)
+	{
+		return qfalse;
+	}
+#ifndef SP_GAME
+	if (level.gametype != GT_SINGLE_PLAYER)
+	{
+		return qfalse;
+	}
+#endif
+	switch (ent->client->NPC_class)
+	{
+	case CLASS_KYLE:
+	case CLASS_LUKE:
+	case CLASS_JAN:
+	case CLASS_LANDO:
+	case CLASS_MONMOTHA:
+	case CLASS_MORGANKATARN:
+	case CLASS_DESANN:
+	case CLASS_TAVION:
+	case CLASS_ALORA:
+		return qtrue;
+	default:
+		break;
+	}
+	if (ent->flags & FL_UNDYING)
+	{
+		return qtrue;
+	}
+	return ent->client->playerTeam == SHR_TEAM_PLAYER
+		&& (ent->targetname && ent->targetname[0] || ent->script_targetname && ent->script_targetname[0]) ? qtrue : qfalse;
+}

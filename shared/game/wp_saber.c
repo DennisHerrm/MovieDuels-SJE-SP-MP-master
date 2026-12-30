@@ -29290,6 +29290,10 @@ return 1;
 			}
 
 			G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
+			if (!pull)
+			{
+				G_ForcePushBeasts(self, center, forward, radius, cone, self->client->ps.forcePowerLevel[FP_PUSH]);
+			}
 			num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 			for (e = 0; e < num_listed_entities; e++)
@@ -30929,6 +30933,10 @@ return 1;
 			}
 
 			G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
+			if (!pull)
+			{
+				G_ForcePushBeasts(self, center, forward, radius, cone, self->client->ps.forcePowerLevel[FP_PUSH]);
+			}
 			num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 			for (e = 0; e < num_listed_entities; e++)
@@ -32642,6 +32650,10 @@ return 1;
 					}
 
 					G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
+					if (!pull)
+					{
+						G_ForcePushBeasts(self, center, forward, radius, cone, self->client->ps.forcePowerLevel[FP_PUSH]);
+					}
 					num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 					for (e = 0; e < num_listed_entities; e++)
@@ -32773,6 +32785,10 @@ return 1;
 					}
 
 					G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
+					if (!pull)
+					{
+						G_ForcePushBeasts(self, center, forward, radius, cone, self->client->ps.forcePowerLevel[FP_PUSH]);
+					}
 					num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 					for (e = 0; e < num_listed_entities; e++)
@@ -32924,6 +32940,10 @@ return 1;
 				}
 
 				G_ThingStaticsCone(self, center, forward, radius, cone); // (the map's own crates it reaches become things first)
+				if (!pull)
+				{
+					G_ForcePushBeasts(self, center, forward, radius, cone, self->client->ps.forcePowerLevel[FP_PUSH]);
+				}
 				num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 				for (e = 0; e < num_listed_entities; e++)
@@ -35626,6 +35646,7 @@ return 1;
 			}
 
 			G_ThingStaticsCone(self, center, forward, radius, -1.0f); // (the map's own crates it reaches become things first)
+			G_ForcePushBeasts(self, center, forward, radius, -1.0f, FORCE_LEVEL_3);
 			num_listed_entities = gi.EntitiesInBox(mins, maxs, entity_list, MAX_GENTITIES);
 
 			for (e = 0; e < num_listed_entities; e++)
@@ -38158,8 +38179,8 @@ return 1;
 		const int num = gi.EntitiesInBox(mins, maxs, list, MAX_GENTITIES);
 		int used = 0;
 #else
-			mins[i] = eye[i] - MAX_GRIP_DISTANCE;
-			maxs[i] = eye[i] + MAX_GRIP_DISTANCE;
+			mins[i] = eye[i] - WP_ForceArcReach();
+			maxs[i] = eye[i] + WP_ForceArcReach();
 	}
 		const int num = trap->EntitiesInBox(mins, maxs, list, MAX_GENTITIES);
 #endif
@@ -38217,7 +38238,7 @@ return 1;
 				VectorCopy(ent->client->ps.origin, spot);
 				spot[2] += ent->client->ps.viewheight * 0.5f;
 				VectorSubtract(spot, eye, dir);
-				if (VectorNormalize(dir) > MAX_GRIP_DISTANCE)
+				if (VectorNormalize(dir) > WP_ForceArcReach())
 				{
 					continue;
 				}
@@ -39365,6 +39386,10 @@ return 1;
 			case CLASS_RANCOR: //much too big to grip!
 			case CLASS_WAMPA: //much too big to grip!
 			case CLASS_SAND_CREATURE: //much too big to grip!
+				if (G_BeastMayBeHeld(traceEnt, self->client->ps.forcePowerLevel[FP_GRIP]))
+				{
+					break; // (2026-12-30) not lifted or choked, but held where he stands (g_forcebeast.c)
+				}
 				return;
 				//no droids either...?
 			case CLASS_GONK:
@@ -39524,6 +39549,7 @@ return 1;
 				//if we pick up & carry, drop their weap
 				if (traceEnt->s.weapon
 					&& traceEnt->client->NPC_class != CLASS_ROCKETTROOPER
+					&& !G_ForceBeast(traceEnt) // (an AT-ST's guns are a part of it)
 					&& traceEnt->client->NPC_class != CLASS_VEHICLE
 					&& traceEnt->client->NPC_class != CLASS_HAZARD_TROOPER
 					&& traceEnt->client->NPC_class != CLASS_TUSKEN
@@ -49184,6 +49210,10 @@ return 1;
 				case CLASS_RANCOR: //much too big to grip!
 				case CLASS_WAMPA: //much too big to grip!
 				case CLASS_SAND_CREATURE: //much too big to grip!
+					if (G_BeastMayBeHeld(traceEnt, self->client->ps.forcePowerLevel[FP_GRASP]))
+					{
+						break; // (2026-12-30) not lifted or choked, but held where he stands (g_forcebeast.c)
+					}
 					return;
 					//no droids either...?
 				case CLASS_GONK:
@@ -49333,6 +49363,7 @@ return 1;
 					//if we pick up & carry, drop their weap
 					if (traceEnt->s.weapon
 						&& traceEnt->client->NPC_class != CLASS_ROCKETTROOPER
+						&& !G_ForceBeast(traceEnt) // (an AT-ST's guns are a part of it)
 						&& traceEnt->client->NPC_class != CLASS_VEHICLE
 						&& traceEnt->client->NPC_class != CLASS_HAZARD_TROOPER
 						&& traceEnt->client->NPC_class != CLASS_TUSKEN
@@ -51811,6 +51842,20 @@ return 1;
 					WP_ForcePoseAnim(self, BOTH_FORCEGRIP_HOLD);
 					//we were already playing this anim, we didn't want to restart it, but we want to hold it
 					WP_HoldForcePose(&self->client->ps);
+					if (grip_ent->client && G_ForceBeast(grip_ent))
+					{
+						// (2026-12-30) a rancor, a wampa, an AT-ST: held where he stands (g_forcebeast.c)
+						const int beast_held = G_BeastHeld(self, grip_ent, self->client->ps.forcePowerLevel[FP_GRIP], qtrue);
+						if (!beast_held)
+						{
+							WP_ForcePowerStop(self, FP_GRIP);
+						}
+						else if (beast_held > 1)
+						{
+							WP_ForcePowerDrain(self, FP_GRIP, 3);
+						}
+						return;
+					}
 					VectorCopy(self->client->ps.viewangles, angles);
 					angles[0] -= 10;
 					AngleVectors(angles, dir, nullptr, nullptr);
@@ -52732,6 +52777,20 @@ return 1;
 						WP_ForceGraspPose(self);
 					}
 					//get their org
+					if (grip_ent->client && G_ForceBeast(grip_ent))
+					{
+						// (2026-12-30) a rancor, a wampa, an AT-ST: held where he stands (g_forcebeast.c)
+						const int beast_held = G_BeastHeld(self, grip_ent, self->client->ps.forcePowerLevel[FP_GRASP], qfalse);
+						if (!beast_held)
+						{
+							WP_ForcePowerStop(self, FP_GRASP);
+						}
+						else if (beast_held > 1)
+						{
+							WP_ForcePowerDrain(self, FP_GRASP, 3);
+						}
+						return;
+					}
 					VectorCopy(self->client->ps.viewangles, angles);
 					angles[0] -= 10;
 					AngleVectors(angles, dir, nullptr, nullptr);

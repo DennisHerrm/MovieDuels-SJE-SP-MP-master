@@ -4757,11 +4757,47 @@ BOTH_CONSOLE1 is held on him (g_combat.c G_NPCReviveThink, g_target.c G_MissionD
 #ifdef SP_GAME
 extern qboolean G_PlayerReviving(); // g_combat.c
 #endif
+// (2026-12-30) He hangs on a ledge, or flies in a force jump dash or a long leap: his body keeps its direction there, but he may look
+// around. This also keeps the camera where it was when the ledge turns him to the wall.
+static qboolean CG_LooksAround(void)
+{
+	const playerState_t* ps = &cg.predictedPlayerState;
+
+	if (!cg.snap || in_camera || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL
+#ifndef SP_GAME
+		|| cg.snap->ps.pm_flags & PMF_FOLLOW || cg.demoPlayback || ps->m_iVehicleNum
+#endif
+		)
+	{
+		return qfalse;
+	}
+#ifdef SP_GAME
+	switch (ps->legsAnim)
+#else
+	switch (BG_UnstyleAnim(ps->legsAnim))
+#endif
+	{
+	case BOTH_FORCEJUMPDASH_START:
+	case BOTH_FORCEJUMPDASH_ATTACK:
+	case BOTH_FORCEJUMPDASH_LAND:
+	case BOTH_FORCELONGLEAP_START:
+	case BOTH_FORCELONGLEAP_ATTACK:
+	case BOTH_FORCELONGLEAP_ATTACK2:
+	case BOTH_FORCELONGLEAP_LAND:
+	case BOTH_FORCELONGLEAP_LAND2:
+		return qtrue;
+	default:
+		return PM_InLedgeMove(ps->legsAnim);
+	}
+}
+
 static void CG_DownedLook(void)
 {
 	static qboolean wasDown = qfalse;
 	static float look[2] = { 0.0f, 0.0f }; // PITCH, YAW: the camera's offset from his held view angles
 	static int lastAngles[2] = { 0, 0 };
+	static float lastView[2] = { 0.0f, 0.0f }; // his view angles a frame ago
+	static int lastTime = 0;
 	usercmd_t cmd = { 0 };
 #ifdef SP_GAME
 	float* angles = cg.refdefViewAngles;
@@ -4780,9 +4816,25 @@ static void CG_DownedLook(void)
 #endif
 
 	cgi_GetUserCmd(cgi_GetCurrentCmdNumber(), &cmd);
-	if (isDown)
+	const float view[2] = { angles[PITCH], angles[YAW] };
+	const qboolean isFree = !isDown && cg.time - lastTime >= 0 && cg.time - lastTime < 500 && CG_LooksAround() ? qtrue : qfalse;
+	if (isFree)
 	{
-		if (wasDown)
+		// the camera goes with the mouse or the stick: what his held body did not follow of it is the offset
+		look[PITCH] += SHORT2ANGLE((short)(cmd.angles[PITCH] - lastAngles[PITCH])) - AngleSubtract(view[PITCH], lastView[PITCH]);
+		look[YAW] = AngleNormalize180(look[YAW] + SHORT2ANGLE((short)(cmd.angles[YAW] - lastAngles[YAW]))
+			- AngleSubtract(view[YAW], lastView[YAW]));
+	}
+	lastView[PITCH] = view[PITCH];
+	lastView[YAW] = view[YAW];
+	lastTime = cg.time;
+	if (isDown || isFree)
+	{
+		if (isFree)
+		{
+			// (above)
+		}
+		else if (wasDown)
 		{
 			look[PITCH] += SHORT2ANGLE((short)(cmd.angles[PITCH] - lastAngles[PITCH]));
 			look[YAW] = AngleNormalize180(look[YAW] + SHORT2ANGLE((short)(cmd.angles[YAW] - lastAngles[YAW])));
@@ -7489,6 +7541,8 @@ void CG_DrawActiveFrame(const int server_time, const stereoFrame_t stereo_view, 
 
 	// This is done from the vieworg to get origin for non‑attenuated sounds.
 	cgi_S_UpdateAmbientSet(CG_ConfigString(CS_AMBIENT_SET), cg.refdef.vieworg);
+	CG_WeatherSounds(); // rain, wind ... (cg_weathersound.c)
+	CG_SaberContactSounds(); // blades that touch (cg_sabercontact.c)
 #else
 	// warning sounds when powerup is wearing off
 	CG_PowerupTimerSounds();
@@ -7515,6 +7569,8 @@ void CG_DrawActiveFrame(const int server_time, const stereoFrame_t stereo_view, 
 	{
 		trap->S_UpdateAmbientSet(cstr, cg.refdef.vieworg);
 	}
+	CG_WeatherSounds(); // rain, wind ... (cg_weathersound.c)
+	CG_SaberContactSounds(); // blades that touch (cg_sabercontact.c)
 #endif
 
 	// update audio positions

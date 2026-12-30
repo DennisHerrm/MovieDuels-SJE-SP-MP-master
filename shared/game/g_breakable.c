@@ -580,6 +580,12 @@ void SP_func_breakable(gentity_t * self)
 #ifndef SP_GAME
 	}
 
+	// Missions (2026-12-30): a wall only one NPC can break (t3_stamp's rancor: 1100 to 1400 health) goes down in a few blows
+	if (level.gametype == GT_SINGLE_PLAYER && self->NPC_targetname && self->NPC_targetname[0] && self->health > 400)
+	{
+		self->health = 400;
+	}
+
 	G_SpawnInt("showhealth", "0", &t);
 
 	if (t)

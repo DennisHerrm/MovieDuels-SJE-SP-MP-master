@@ -58,6 +58,10 @@ extern	cvar_t* g_Weather;
 // and cgame ask about it (wind, outside) and change it. With r_smp on, every use takes this lock.
 // Changes that load images (RE_WorldEffectCommand) wait for the render thread instead.
 static std::recursive_mutex s_weMutex;
+
+#ifdef SP_GAME
+#include "rd-common/tr_weathernote.h"	// the cgame's weather sounds
+#endif
 #define WE_LOCK() std::unique_lock<std::recursive_mutex> weLock(s_weMutex, std::defer_lock); if (R_SmpActive()) weLock.lock()
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -2196,6 +2200,7 @@ void R_InitWorldEffects()
 	mLocalWindZones.clear();
 	mOutside.Reset();
 #ifdef SP_GAME
+	WE_NoteClear();
 	mGlobalWindSpeed = 0.0f;
 	mGlobalWindDirection[0] = 1.0f;
 	mGlobalWindDirection[1] = 0.0f;
@@ -2395,6 +2400,10 @@ void RE_WorldEffectCommand(const char* command) // vanilla sp
 	{
 		return;
 	}
+
+#ifdef SP_GAME
+	WE_NoteCommand(command);
+#endif
 
 #ifndef SP_GAME
 	COM_BeginParseSession("RE_WorldEffectCommand");

@@ -7992,6 +7992,7 @@ qboolean G_ForceGraspable(const gentity_t * self, const gentity_t * droid)
 	{
 	case CLASS_BATTLEDROID:
 	case CLASS_SBD:
+	case CLASS_ROCKETTROOPER: // (2026-12-30: a man in armour, but the armour gives way as a droid's does)
 		return qtrue;
 	case CLASS_GONK:
 	case CLASS_R2D2:
@@ -8131,6 +8132,11 @@ void G_ForceCrushStart(gentity_t * droid)
 #endif
 	c->next = level.time + FORCECRUSH_LIFT;
 	c->health = droid->health;
+	if (droid->client->NPC_class == CLASS_ROCKETTROOPER)
+	{
+		extern void jet_fly_stop(gentity_t* self); // NPC_utils.c
+		jet_fly_stop(droid); // (the grip holds him up now)
+	}
 #ifdef SP_GAME
 	G_SoundOnEnt(droid, CHAN_BODY, "sound/weapons/force/force_crush_start.mp3");
 #else
@@ -8176,7 +8182,7 @@ qboolean G_ForceCrushThink(gentity_t * self, gentity_t * droid, const int grip_l
 #else
 	droid->pain_debounce_time = level.time + 2000;
 #endif
-	if (g_standard_humanoid(droid) && grip_level > FORCE_LEVEL_1)
+	if ((g_standard_humanoid(droid) || droid->client->NPC_class == CLASS_ROCKETTROOPER) && grip_level > FORCE_LEVEL_1)
 	{
 #ifdef SP_GAME
 		NPC_SetAnim(droid, SETANIM_BOTH, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD); // limp
@@ -19467,12 +19473,20 @@ if (targ->client && targ->client->NPC_class == CLASS_ATST)
 		return;
 #endif
 	}
+	if (mod == MOD_FORCE_LIGHTNING && damage > 0 && targ->client)
+	{
+		G_BeastShocked(targ, attacker); // (2026-12-30: a rancor, a wampa, an AT-ST staggers now and then, g_forcebeast.c)
+	}
 	if (targ->client
 		&& targ->client->NPC_class == CLASS_RANCOR
 		&& (!attacker || !attacker->client || attacker->client->NPC_class != CLASS_RANCOR))
 	{
 		// I guess always do 10 points of damage...feel free to tweak as needed
-		if (damage < 10)
+		if (mod == MOD_FORCE_LIGHTNING)
+		{
+			damage = damage > 3 ? 3 : damage; // (many small ones: lightning hurts him too)
+		}
+		else if (damage < 10)
 		{
 			//ignore piddly little damage
 			damage = 0;

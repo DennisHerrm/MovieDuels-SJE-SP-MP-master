@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_npcshared.h"
 
 #ifndef SP_GAME
+extern void NPC_BreakerWallWatch(gentity_t* self); // NPC_move.c
+
 void Rancor_SetBolts(const gentity_t* self)
 {
 	if (self && self->client)
@@ -1985,6 +1987,7 @@ else
 		AddSightEvent(NPCS.NPC, NPCS.NPC->SHR_currentOrigin, 1024, AEL_DANGER_GREAT, 50);
 
 #ifndef SP_GAME
+		NPC_BreakerWallWatch(NPCS.NPC); // (the big wall between him and the players)
 		Rancor_Crush();
 
 		NPCS.NPC->client->ps.eFlags2 &= ~(EF2_USE_ALT_ANIM | EF2_GENERIC_NPC_FLAG);

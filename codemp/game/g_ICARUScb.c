@@ -9855,6 +9855,8 @@ static void G_MissionSetObjective(const char* name, const int state)
 	trap->SendServerCommand(-1, va("mobj %s %i", obj->name, obj->state));
 }
 
+static void G_MissionSendPrisoners(int clientNum);
+
 // a player came in: the whole table (g_client.c ClientBegin)
 void G_MissionSendObjectives(const int clientNum)
 {
@@ -9864,6 +9866,7 @@ void G_MissionSendObjectives(const int clientNum)
 	}
 	G_MissionObjectivesInit();
 	trap->SendServerCommand(clientNum, "mobjclear");
+	G_MissionSendPrisoners(clientNum);
 	for (int i = 0; i < numMissionObjectives; i++)
 	{
 		if (missionObjectives[i].state)
@@ -15351,7 +15354,29 @@ static qboolean SetVar_IsNumber(const char* s)
 	return end && !*end ? qtrue : qfalse;
 }
 
-void SetVar(const char* type_name, const char* data)
+// Missions (2026-12-30): t2_rancor's script counts the freed prisoners in two variables, which are in the text of an objective
+// ("You have saved %d of %d prisoners."). SP copies them into cvars (PrisonerObjCheck); here every player is told:
+// "mobjnum <saved> <all>" (cg_servercmds.c)
+#define PRISONERS_SAVED	"ui_prisonerobj_currtotal"
+#define PRISONERS_ALL	"ui_prisonerobj_maxtotal"
+
+static void G_MissionSendPrisoners(const int clientNum)
+{
+	const DeclaredVariable_t* saved = GetDeclaredVariableFromName(PRISONERS_SAVED);
+	const DeclaredVariable_t* all = GetDeclaredVariableFromName(PRISONERS_ALL);
+
+	trap->SendServerCommand(clientNum, va("mobjnum %i %i", saved ? atoi(saved->Data) : 0, all ? atoi(all->Data) : 0));
+}
+
+static void G_MissionVarChanged(const char* name)
+{
+	if (level.gametype == GT_SINGLE_PLAYER && (!strcmp(name, PRISONERS_SAVED) || !strcmp(name, PRISONERS_ALL)))
+	{
+		G_MissionSendPrisoners(-1);
+	}
+}
+
+static void SetVar_Value(const char* type_name, const char* data)
 {
 	DeclaredVariable_t* var = GetDeclaredVariableFromName(type_name);
 	float incr = 0.0f;
@@ -15389,6 +15414,12 @@ void SetVar(const char* type_name, const char* data)
 	G_DebugPrint(WL_ERROR, "ICARUS Declared Variable %s could not be created!\n", type_name);
 }
 
+void SetVar(const char* type_name, const char* data)
+{
+	SetVar_Value(type_name, data);
+	G_MissionVarChanged(type_name);
+}
+
 // Missions (g_missionstate.c): this map's variables, for a checkpoint's state
 int G_MissionVarCount(void)
 {
@@ -15418,6 +15449,7 @@ void G_MissionVarSet(const char* name, const char* data)
 	if (var != NULL)
 	{
 		Q_strncpyz(var->Data, data, sizeof var->Data);
+		G_MissionVarChanged(name);
 	}
 }
 

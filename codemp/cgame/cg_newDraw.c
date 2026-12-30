@@ -806,49 +806,8 @@ static void CG_DatapadHUD(void)
 	CG_DrawPic(0, 0, 640, 480, dpMedia.frame);
 }
 
-// a text with the prisoners' count in it (t2_rancor): SP puts the numbers in; without them the text ends before
-static void CG_DatapadObjectiveNumbers(char* text, const int size)
-{
-	char now[16] = { 0 }, all[16] = { 0 };
-	char* p = strchr(text, '%');
-
-	if (!p)
-	{
-		return;
-	}
-	trap->Cvar_VariableStringBuffer("ui_prisonerobj_currtotal", now, sizeof now);
-	trap->Cvar_VariableStringBuffer("ui_prisonerobj_maxtotal", all, sizeof all);
-	if (atoi(all) > 0)
-	{
-		static char full[1024];
-		const int count[2] = { atoi(now), atoi(all) };
-		int n = 0, k = 0;
-
-		for (p = text; *p && n < (int)sizeof full - 16; p++)
-		{
-			if (*p == '%' && (p[1] == 'd' || p[1] == 'i') && k < 2)
-			{
-				Com_sprintf(full + n, (int)sizeof full - n, "%i", count[k++]);
-				n = (int)strlen(full);
-				p++;
-			}
-			else
-			{
-				full[n++] = *p;
-				full[n] = 0;
-			}
-		}
-		Q_strncpyz(text, full, size);
-		return;
-	}
-	*p = 0;
-	while (p > text && (p[-1] == ' ' || p[-1] == '(' || p[-1] == ':' || p[-1] == '['))
-	{
-		*--p = 0;
-	}
-}
-
 extern int CG_MissionObjectiveAt(int index, char* name, int nameSize); // cg_servercmds.c: its state, -1 = no more
+extern void CG_MissionObjectiveNumbers(char* text, int size); // cg_servercmds.c: the prisoners' count (t2_rancor)
 
 // (2026-12-25) the door codes some objectives come with (kejim_post, doom_comm): in one row, left to right in the order of
 // their objectives, in the lower part of the blue box. They stood below each other and in the text.
@@ -931,7 +890,7 @@ static void CG_DatapadObjectives(void)
 		{
 			Q_strncpyz(text, name, sizeof text);
 		}
-		CG_DatapadObjectiveNumbers(text, sizeof text);
+		CG_MissionObjectiveNumbers(text, sizeof text);
 		lines += CG_DatapadBoxedText(DP_OBJ_X, DP_OBJ_Y + line_height * lines, DP_OBJ_WIDTH, DP_OBJ_HEIGHT, text,
 			dpMedia.fontMedium, 1.0f, 1.0f, colorTable[CT_BLUE3]);
 

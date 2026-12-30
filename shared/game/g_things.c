@@ -2305,6 +2305,162 @@ static qboolean Jolt_RagNow(gentity_t * other)
 #endif
 }
 
+// Who stands on a thing somebody holds up (2026-12-30: "team mates who stand on a box stay on it while it is carried"). He is
+// taken along by as much as it went and put back on his feet on its top, unless he jumps or a wall is in his way.
+#define THING_RIDERS_MOST 8
+#define THING_RIDE_KEEP 300 // ms: he stood on it that short a time ago - the box sank away under him, he did not step off
+static int s_rideThing[MAX_GENTITIES]; // by client: the held thing he stood on last + 1
+static int s_rideTime[MAX_GENTITIES]; // and when
+
+static qboolean Thing_RidesHeld(const gentity_t * who)
+{
+	const int ground = who->client ? who->client->ps.groundEntityNum : ENTITYNUM_NONE;
+
+	if (who->client && ground >= 0 && ground < ENTITYNUM_WORLD)
+	{
+		const thing_t* t = Thing_Get(&g_entities[ground]);
+
+		return t && t->holder != ENTITYNUM_NONE ? qtrue : qfalse;
+	}
+	return who->client && s_rideThing[who->s.number] && level.time >= s_rideTime[who->s.number]
+		&& level.time - s_rideTime[who->s.number] < THING_RIDE_KEEP && who->client->ps.velocity[2] < 40.0f ? qtrue : qfalse;
+}
+
+static void Thing_CarryRiders(gentity_t * ent, const vec3_t before)
+{
+	gentity_t* riders[THING_RIDERS_MOST] = { NULL };
+	int contents[THING_RIDERS_MOST] = { 0 };
+	const int number = ent->s.number, own = ent->SHR_contents;
+	int count = 0;
+	vec3_t move = { 0 };
+
+	VectorSubtract(ent->SHR_currentOrigin, before, move);
+	if (VectorLengthSquared(move) > 256.0f * 256.0f)
+	{
+		return; // (put somewhere else)
+	}
+#ifdef SP_GAME
+	for (int i = 0; i < globals.num_entities && i < ENTITYNUM_WORLD && count < THING_RIDERS_MOST; i++)
+#else
+	for (int i = 0; i < level.num_entities && i < ENTITYNUM_WORLD && count < THING_RIDERS_MOST; i++)
+#endif
+	{
+		gentity_t* who = &g_entities[i];
+
+		if (!who->inuse || !who->client || who->health <= 0 || !who->SHR_linked || number == i || i == s_things[number].holder
+			|| who->client->NPC_class == CLASS_VEHICLE)
+		{
+			continue;
+		}
+#ifndef SP_GAME
+		if (who->client->sess.sessionTeam == TEAM_SPECTATOR || who->client->ps.m_iVehicleNum && who->s.number < MAX_CLIENTS)
+		{
+			continue;
+		}
+#endif
+		if (who->client->ps.groundEntityNum != number)
+		{
+			if (s_rideThing[i] != number + 1 || !Thing_RidesHeld(who) || who->client->ps.groundEntityNum != ENTITYNUM_NONE)
+			{
+				continue; // (off it)
+			}
+		}
+		else
+		{
+			s_rideThing[i] = number + 1;
+			s_rideTime[i] = level.time;
+		}
+		riders[count] = who;
+		contents[count++] = who->SHR_contents;
+	}
+	if (!count)
+	{
+		return;
+	}
+
+	// they go together with it: neither it nor one of them is in another's way
+	ent->SHR_contents = 0;
+	for (int k = 0; k < count; k++)
+	{
+		riders[k]->SHR_contents = 0;
+	}
+
+	vec3_t went[THING_RIDERS_MOST] = { { 0 } };
+
+	for (int k = 0; k < count; k++)
+	{
+		gentity_t* who = riders[k];
+		const int mask = who->clipmask ? who->clipmask : MASK_PLAYERSOLID;
+		trace_t tr;
+		vec3_t to = { 0 };
+
+		VectorAdd(who->client->ps.origin, move, to);
+		SHR_Trace(&tr, who->client->ps.origin, who->SHR_mins, who->SHR_maxs, to, who->s.number, mask);
+		if (tr.startsolid || tr.allsolid)
+		{
+			VectorCopy(who->client->ps.origin, went[k]);
+			continue;
+		}
+		VectorCopy(tr.endpos, went[k]);
+		if (tr.fraction < 1.0f)
+		{
+			// along the wall
+			vec3_t left = { 0 };
+
+			VectorSubtract(to, tr.endpos, left);
+			VectorMA(left, -1.01f * DotProduct(left, tr.plane.normal), tr.plane.normal, left);
+			VectorAdd(tr.endpos, left, to);
+			SHR_Trace(&tr, went[k], who->SHR_mins, who->SHR_maxs, to, who->s.number, mask);
+			if (!tr.startsolid && !tr.allsolid)
+			{
+				VectorCopy(tr.endpos, went[k]);
+			}
+		}
+	}
+	ent->SHR_contents = own;
+
+	// and onto its top
+	for (int k = 0; k < count; k++)
+	{
+		gentity_t* who = riders[k];
+		const int mask = who->clipmask ? who->clipmask : MASK_PLAYERSOLID;
+		trace_t tr;
+		vec3_t up = { 0 }, down = { 0 };
+
+		VectorCopy(went[k], up);
+		VectorCopy(went[k], down);
+		up[2] += STEPSIZE;
+		down[2] -= STEPSIZE + 6.0f;
+		SHR_Trace(&tr, up, who->SHR_mins, who->SHR_maxs, down, who->s.number, mask);
+		if (tr.startsolid || tr.allsolid)
+		{
+			SHR_Trace(&tr, went[k], who->SHR_mins, who->SHR_maxs, down, who->s.number, mask); // (a low ceiling)
+		}
+		if (tr.startsolid || tr.allsolid)
+		{
+			continue; // (Jolt_LiftOut)
+		}
+		if (tr.fraction < 1.0f && tr.entityNum == number)
+		{
+			VectorCopy(tr.endpos, went[k]);
+			who->client->ps.groundEntityNum = number;
+			s_rideThing[who->s.number] = number + 1;
+			s_rideTime[who->s.number] = level.time;
+			if (who->client->ps.velocity[2] < 0.0f)
+			{
+				who->client->ps.velocity[2] = 0.0f;
+			}
+		}
+		VectorCopy(went[k], who->client->ps.origin);
+		VectorCopy(went[k], who->SHR_currentOrigin);
+	}
+	for (int k = 0; k < count; k++)
+	{
+		riders[k]->SHR_contents = contents[k];
+		SHR_LinkEntity(riders[k]);
+	}
+}
+
 // is 'e' something a crate meets (and that the physics does not move)?
 static qboolean Jolt_Obstacle(const gentity_t * e)
 {
@@ -2325,6 +2481,10 @@ static qboolean Jolt_Obstacle(const gentity_t * e)
 #endif
 		return qfalse; // (a body on the floor: no wall. Nor one knocked down who lies as a ragdoll - what fell on him falls on.)
 		// on him falls on.)
+	}
+	if (e->client && Thing_RidesHeld(e))
+	{
+		return qfalse; // (he goes with the box he stands on: nothing its way up has to push - Thing_CarryRiders)
 	}
 	return qtrue;
 	}
@@ -5321,6 +5481,8 @@ static qboolean Jolt_Run(gentity_t * ent, thing_t * t)
 	{
 		MDP_MakeDynamic(n, 0); // (out of the world: it stays where it fell to)
 	}
+	vec3_t before = { 0 };
+	VectorCopy(ent->SHR_currentOrigin, before);
 	VectorCopy(origin, ent->SHR_currentOrigin);
 	VectorCopy(angles, ent->SHR_currentAngles);
 	VectorCopy(mins, ent->SHR_mins);
@@ -5377,6 +5539,10 @@ static qboolean Jolt_Run(gentity_t * ent, thing_t * t)
 	{
 #endif
 		SHR_LinkEntity(ent);
+		if (holder)
+		{
+			Thing_CarryRiders(ent, before);
+		}
 		if (t->awake)
 		{
 			Jolt_LiftOut(ent);

@@ -24567,7 +24567,7 @@ static void CG_DrawZoomMask(void)
 			float rage_time = 0.0f;
 #endif
 			//force effects
-			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_RAGE)
+			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_RAGE && !cg_immersiveForce.integer)
 			{
 				if (!cgRageTime)
 				{
@@ -24781,7 +24781,7 @@ static void CG_DrawZoomMask(void)
 #endif
 			}
 
-			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_ABSORB)
+			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_ABSORB && !cg_immersiveForce.integer)
 			{
 				if (!cgAbsorbTime)
 				{
@@ -24854,7 +24854,7 @@ static void CG_DrawZoomMask(void)
 				}
 			}
 
-			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_PROTECT)
+			if (cg.snap->ps.SHR_forcePowersActive & 1 << FP_PROTECT && !cg_immersiveForce.integer)
 			{
 				if (!cgProtectTime)
 				{

@@ -13184,6 +13184,10 @@ constexpr auto REFRACT_EFFECT_DURATION = 500;
 
 static void CG_ForcePushRefraction(vec3_t org, const centity_t * cent, const float scale_factor, vec3_t colour)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	refEntity_t ent = {};
 	vec3_t ang = {};
 	float scale = 0.0f;
@@ -13339,6 +13343,10 @@ static void CG_ForcePushRefraction(vec3_t org, const centity_t * cent, const flo
 
 static void CG_ForceRepulseRefraction(vec3_t org, const centity_t * cent, const float scale_factor, vec3_t colour)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	refEntity_t ent = {};
 	vec3_t ang = {};
 	float scale = 0.0f;
@@ -13486,6 +13494,10 @@ static void CG_ForceRepulseRefraction(vec3_t org, const centity_t * cent, const 
 
 void CG_ForcePushBlur(const vec3_t org, const qboolean dark_side)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 #else
 		player_foot_step(side_origin, print_yaw, 6, cent, foot_step_type);
 }
@@ -13690,6 +13702,10 @@ void CG_ClothWindZones(void)
 
 static void CG_ForcePushBlur(vec3_t org, centity_t * cent)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	if (com_outcast.integer == 2) // NO EFFECT
 	{
 		//no effect
@@ -13944,6 +13960,10 @@ static void CG_ForcePushBlur(vec3_t org, centity_t * cent)
 //-------------------------------------------
 static void CG_GraspBlur(const vec3_t org)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	localEntity_t* ex = CG_AllocLocalEntity();
 	ex->leType = LE_PUFF;
 	ex->refEntity.reType = RT_SPRITE;
@@ -13980,6 +14000,10 @@ static void CG_GraspBlur(const vec3_t org)
 
 static void CG_ForceDeadlySightBlur(const vec3_t org)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	localEntity_t* ex = CG_AllocLocalEntity();
 	ex->leType = LE_PUFF;
 	ex->refEntity.reType = RT_SPRITE;
@@ -14305,6 +14329,10 @@ static void CG_GrassForceWave(const centity_t * cent)
 #ifdef SP_GAME
 static void CG_ForcePushBodyBlur(const centity_t * cent, const vec3_t origin, vec3_t tempAngles)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	vec3_t fx_org = {};
 	mdxaBone_t boltMatrix = {};
 
@@ -14422,6 +14450,10 @@ extern markPoly_t* CG_AllocMark();
 #else
 static void CG_ForceRepulseRefraction(vec3_t org, centity_t * cent, vec3_t colour)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	if (!cent || !cg_renderToTextureFX.integer)
 	{
 		localEntity_t* ex = CG_AllocLocalEntity();
@@ -14604,6 +14636,10 @@ static const char* cg_pushBoneNames[] =
 
 static void CG_ForcePushBodyBlur(centity_t * cent)
 {
+	if (cg_immersiveForce.integer)
+	{
+		return;
+	}
 	mdxaBone_t boltMatrix = { 0 };
 
 	if (!BG_AnimSetIsHumanoidLike(cent->localAnimIndex))
@@ -15742,6 +15778,10 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 	// "all effects as in SP"; MP drew its own bright red one and a red saber glow at the gripping hand)
 	static void CG_ForceBlurSP(const vec3_t org, const qboolean dark)
 	{
+		if (cg_immersiveForce.integer)
+		{
+			return;
+		}
 		for (int k = 0; k < 2; k++)
 		{
 			localEntity_t* ex = CG_AllocLocalEntity();
@@ -17267,7 +17307,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 		// FORCE speed does blur trails
 		//------------------------------------------------------
 		if (!doing_dash_action
-			&& cg_speedTrail.integer
+			&& cg_speedTrail.integer && !cg_immersiveForce.integer
 			&& (gent->client->ps.forcePowersActive & 1 << FP_SPEED //in force speed
 				|| cent->gent->client->ps.legsAnim == BOTH_FORCELONGLEAP_START
 				//or force long jump - FIXME: only 1st half of that anim?
@@ -17483,7 +17523,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			&& cent->gent->client->ps.groundEntityNum != ENTITYNUM_NONE
 			&& powerups & 1 << PW_INVINCIBLE)
 		{
-			theFxScheduler.PlayEffect(cgs.effects.forceInvincibility, cent->lerpOrigin);
+			if (!cg_immersiveForce.integer) theFxScheduler.PlayEffect(cgs.effects.forceInvincibility, cent->lerpOrigin);
 		}
 
 		if (cg_SerenityJediEngineMode.integer == 2
@@ -17492,7 +17532,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			&& cent->gent->health > 1
 			&& powerups & 1 << PW_MEDITATE && !in_camera)
 		{
-			theFxScheduler.PlayEffect(cgs.effects.forceInvincibility, cent->lerpOrigin);
+			if (!cg_immersiveForce.integer) theFxScheduler.PlayEffect(cgs.effects.forceInvincibility, cent->lerpOrigin);
 			cgi_R_AddLightToScene(cent->lerpOrigin, 60 + (rand() & 20), 0.9f, 0.9f, 0.9f); //white
 		}
 
@@ -17506,7 +17546,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 		//new Jedi Academy force powers
 		//Rage effect
-		if (cent->gent->client->ps.forcePowersActive & 1 << FP_RAGE &&
+		if (!cg_immersiveForce.integer && cent->gent->client->ps.forcePowersActive & 1 << FP_RAGE &&
 			(cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum))
 		{
 			ent->renderfx |= RF_RGB_TINT;
@@ -17619,7 +17659,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 		//FIXME: Tavion possessed effect?  White?
 		//For now, these two are using the old shield shader. This is just so that you
 		//can tell it apart from the JM/duel shaders, but it's still very obvious.
-		if (cent->gent->client->ps.forcePowersActive & 1 << FP_PROTECT
+		if (!cg_immersiveForce.integer && cent->gent->client->ps.forcePowersActive & 1 << FP_PROTECT
 			&& cent->gent->client->ps.forcePowersActive & 1 << FP_ABSORB)
 		{
 			//using both at once, save ourselves some rendering
@@ -17662,7 +17702,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 			cgi_R_AddRefEntityToScene(ent);
 		}
-		else if (cent->gent->client->ps.forcePowersActive & 1 << FP_PROTECT)
+		else if (!cg_immersiveForce.integer && cent->gent->client->ps.forcePowersActive & 1 << FP_PROTECT)
 		{
 			//protect is represented by green..
 			if (cent->gent->client->ps.forcePowerLevel[FP_PROTECT] > FORCE_LEVEL_2) // if i have fp 3 i get this color
@@ -17719,7 +17759,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				cgi_R_AddRefEntityToScene(ent);
 			}
 		}
-		else if (cent->gent->client->ps.forcePowersActive & 1 << FP_ABSORB)
+		else if (!cg_immersiveForce.integer && cent->gent->client->ps.forcePowersActive & 1 << FP_ABSORB)
 		{
 			//absorb is represented by blue..
 			if (cent->gent->client->ps.forcePowerLevel[FP_ABSORB] > FORCE_LEVEL_2) // if i have fp 3 i get this color
@@ -27426,6 +27466,12 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 			VectorAdd(end, axis[0], end);
 
+			if (cent->gent->client->ps.saber[saberNum].type != SABER_SITH_SWORD)
+			{
+				CG_SaberContactBlade(cent->currentState.number, scent, saberNum, bladeNum, org, axis[0],
+					cent->gent->client->ps.saber[saberNum].blade[bladeNum].length);
+			}
+
 			if (length > 0.0f && !(cent->gent->client->ps.saberInFlight && saberNum == 0))
 			{
 				CG_GrassCut(cent, saberNum, bladeNum, org, end);
@@ -28693,6 +28739,12 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			VectorMA(org, saber_len, axis[0], end);
 
 			VectorAdd(end, axis[0], end);
+
+			if (!dont_draw && client->saber[saberNum].type != SABER_SITH_SWORD)
+			{
+				CG_SaberContactBlade(cent->currentState.number, scent, saberNum, bladeNum, org, axis[0],
+					client->saber[saberNum].blade[bladeNum].length);
+			}
 
 			if (saber_len > 0.0f && !from_saber)
 			{
@@ -40249,7 +40301,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				{
 					vec3_t blue = {};
 					VectorScale(colorTable[CT_LTBLUE1], 255.0f, blue);
-					cgi_R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
+					if (!cg_immersiveForce.integer) cgi_R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
 					CG_ForceRepulseRefraction(cent->gent->client->renderInfo.crotchPoint, cent, 2.0f, blue);
 				}
 				else if (cent->gent->client->ps.powerups[PW_FORCE_PUSH_RHAND] > cg.time)
@@ -40535,7 +40587,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 							// we are currently confused, so play an effect
 							if (TIMER_Done(cent->gent, "confusionEffectDebounce"))
 							{
-								theFxScheduler.PlayEffect(cgs.effects.forceConfusion, head.origin);
+								if (!cg_immersiveForce.integer) theFxScheduler.PlayEffect(cgs.effects.forceConfusion, head.origin);
 								TIMER_Set(cent->gent, "confusionEffectDebounce", 1000);
 							}
 						}
@@ -42273,7 +42325,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				|| cent->currentState.legsAnim == BOTH_FORCELONGLEAP_START
 				|| cent->currentState.legsAnim == BOTH_FORCELONGLEAP_ATTACK
 				|| cent->currentState.legsAnim == BOTH_FORCEJUMPDASH_START // and the force jump dash
-				|| cent->currentState.legsAnim == BOTH_FORCEJUMPDASH_ATTACK) || do_alpha || !cg_speedTrail.integer)
+				|| cent->currentState.legsAnim == BOTH_FORCEJUMPDASH_ATTACK) || do_alpha || !cg_speedTrail.integer || cg_immersiveForce.integer)
 			{
 				cent->frame_minus1_refreshed = 0;
 				cent->frame_minus2_refreshed = 0;
@@ -42560,7 +42612,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			{
 				vec3_t blue = { 0 };
 				VectorScale(colorTable[CT_LTBLUE1], 255.0f, blue);
-				trap->R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
+				if (!cg_immersiveForce.integer) trap->R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
 				CG_ForceRepulseRefraction(cent->lerpOrigin, NULL, blue);
 			}
 
@@ -42571,7 +42623,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				vec3_t blue = { 0 };
 				const int savedFade = cent->bodyFadeTime;
 				VectorScale(colorTable[CT_LTBLUE1], 255.0f, blue);
-				trap->R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
+				if (!cg_immersiveForce.integer) trap->R_AddLightToScene(cent->lerpOrigin, 200 + (rand() & 31), 0.2f, 0.2f, 1.0f);
 				cent->bodyFadeTime = cent->repulseFadeTime;
 				CG_ForceRepulseRefraction(cent->lerpOrigin, cent, blue);
 				cent->repulseFadeTime = cent->bodyFadeTime;
@@ -42718,7 +42770,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 					CG_ForceBlurSP(old_md, qtrue);
 				}
 
-				if (choking && cg_outcastpusheffect.integer != 0)
+				if (choking && cg_outcastpusheffect.integer != 0 && !cg_immersiveForce.integer)
 				{
 					static int s_gripNeckTime[MAX_GENTITIES];
 					static int s_gripNeckFx;
@@ -42902,7 +42954,11 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 					//
 					// Choose FX based on frozen state
 					//
-					if (frozen)
+					if (cg_immersiveForce.integer)
+					{
+						// (no effects of the Force)
+					}
+					else if (frozen)
 					{
 						// Frozen mindtrick → NEW effect
 						trap->FX_PlayEntityEffectID(
@@ -43144,7 +43200,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 					handName[2][1] = boltMatrix.matrix[1][2];
 					handName[2][2] = boltMatrix.matrix[2][2];
 
-					trap->FX_PlayEntityEffectID(cgs.effects.forceInvincibility, temp_axis, handName, -1, -1, -1, -1);
+					if (!cg_immersiveForce.integer) trap->FX_PlayEntityEffectID(cgs.effects.forceInvincibility, temp_axis, handName, -1, -1, -1, -1);
 				}
 			}
 
@@ -43178,7 +43234,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 					handName[2][1] = boltMatrix.matrix[1][2];
 					handName[2][2] = boltMatrix.matrix[2][2];
 
-					trap->FX_PlayEntityEffectID(cgs.effects.forceInvincibility, temp_axis, handName, -1, -1, -1, -1);
+					if (!cg_immersiveForce.integer) trap->FX_PlayEntityEffectID(cgs.effects.forceInvincibility, temp_axis, handName, -1, -1, -1, -1);
 				}
 			}
 
@@ -44056,7 +44112,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			// add powerups floating behind the player
 			CG_PlayerPowerups(cent);
 
-			if (cent->currentState.forcePowersActive & 1 << FP_RAGE &&
+			if (!cg_immersiveForce.integer && cent->currentState.forcePowersActive & 1 << FP_RAGE &&
 				(cg.renderingThirdPerson || cent->currentState.number != cg.snap->ps.clientNum
 					|| cg_trueguns.integer || cg.predictedPlayerState.weapon == WP_SABER
 					|| cg.predictedPlayerState.weapon == WP_MELEE))
@@ -44281,7 +44337,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 			//For now, these two are using the old shield shader. This is just so that you
 			//can tell it apart from the JM/duel shaders, but it's still very obvious.
-			if (cent->currentState.forcePowersActive & 1 << FP_PROTECT
+			if (!cg_immersiveForce.integer && cent->currentState.forcePowersActive & 1 << FP_PROTECT
 				&& cent->currentState.forcePowersActive & 1 << FP_ABSORB)
 			{
 				//using both at once, save ourselves some rendering
@@ -44316,7 +44372,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 				}
 				trap->R_AddRefEntityToScene(&legs);
 			}
-			else if (cent->currentState.forcePowersActive & 1 << FP_PROTECT)
+			else if (!cg_immersiveForce.integer && cent->currentState.forcePowersActive & 1 << FP_PROTECT)
 			{
 				//protect is represented by green..
 				if (cg.snap->ps.fd.forcePowerLevel[FP_PROTECT] > FORCE_LEVEL_2) // if i have fp 3 i get this color
@@ -44347,7 +44403,7 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 
 				trap->R_AddRefEntityToScene(&legs);
 			}
-			else if (cent->currentState.forcePowersActive & 1 << FP_ABSORB)
+			else if (!cg_immersiveForce.integer && cent->currentState.forcePowersActive & 1 << FP_ABSORB)
 			{
 				//aborb is represented by blue..
 				if (cg.snap->ps.fd.forcePowerLevel[FP_ABSORB] > FORCE_LEVEL_2) // if i have fp 3 i get this color
