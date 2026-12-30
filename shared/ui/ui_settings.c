@@ -4379,28 +4379,8 @@ int Settings_GamepadKey(const menuDef_t* menu, const int key)
 
 /* ---------------------------------------------------------------- called by ui_shared.c */
 
-#ifdef SETTINGS_TEST
-#include <windows.h>
-static LONGLONG paintSum, paintMax, paintNum;
-static LONGLONG Ticks(void)
-{
-	LARGE_INTEGER t;
-	QueryPerformanceCounter(&t);
-	return t.QuadPart;
-}
-static void Timed(const LONGLONG t0)
-{
-	const LONGLONG t = Ticks() - t0;
-	paintSum += t;
-	paintNum++;
-	paintMax = t > paintMax ? t : paintMax;
-}
-#endif
 void Settings_Paint(menuDef_t* menu)
 {
-#ifdef SETTINGS_TEST
-	const LONGLONG t0 = Ticks();
-#endif
 	qboolean listDone = qfalse;
 	int i;
 
@@ -4409,9 +4389,6 @@ void Settings_Paint(menuDef_t* menu)
 		&& (int)DC->cursorx == rec.cursorx && (int)DC->cursory == rec.cursory)
 	{
 		Play();
-#ifdef SETTINGS_TEST
-		Timed(t0);
-#endif
 		return;
 	}
 	rec.menu = menu;
@@ -4478,9 +4455,6 @@ void Settings_Paint(menuDef_t* menu)
 	}
 	Play();
 	Hover(menu);
-#ifdef SETTINGS_TEST
-	Timed(t0);
-#endif
 }
 
 void Settings_Opened(menuDef_t* menu)
@@ -4527,108 +4501,6 @@ void Settings_Opened(menuDef_t* menu)
 	st.menu = menu;
 }
 
-#ifdef SETTINGS_TEST // hidden tests: ui_settingsTest "m x y" (1920 x 1080), "c", "d", "u", "k key", "t text", "s"
-#include <stdio.h>
-#ifdef SP_GAME
-void Menu_HandleMouseMove(const menuDef_t* menu, float x, float y);
-#endif
-static void Say(const char* what)
-{
-	Com_Printf("SETTINGS %s at %d return %s\n", what, DC->realTime, Get("ui_settingsReturn"));
-}
-
-static void Settings_Test(void)
-{
-	char b[256];
-	int x, y;
-	menuDef_t* menu = Menu_GetFocused();
-	DC->getCVarString("ui_settingsTest", b, sizeof b);
-	if (!b[0]) // the steps of a file: "w frames", "x console command" or one of the words above
-	{
-		static FILE* f = NULL;
-		static int wait = 0, lastTime = 0;
-		if (!f)
-		{
-			DC->getCVarString("ui_settingsTestFile", b, sizeof b);
-			if (!b[0] || !(f = fopen(b, "r")))
-			{
-				return;
-			}
-		}
-		if (DC->realTime == lastTime)
-		{
-			return; // still loading
-		}
-		lastTime = DC->realTime;
-		if (--wait > 0 || !fgets(b, sizeof b, f))
-		{
-			return;
-		}
-		b[strcspn(b, "\r\n")] = 0;
-		wait = 6;
-		if (b[0] == 'w')
-		{
-			wait = atoi(b + 2);
-			return;
-		}
-		if (b[0] == 'x')
-		{
-			Com_Printf("TEST %s\n", b + 2);
-			DC->executeText(EXEC_APPEND, va("%s\n", b + 2));
-			return;
-		}
-	}
-	DC->setCVar("ui_settingsTest", "");
-	if (b[0] == 's')
-	{
-		Com_Printf("SETTINGS menu %s sel %s value %s pending %d undo %d changed %d rows %d hits %d keys %d nav %d edit %d drop %d zoom %d leave %d keep %d search %s pics %d\n", menu ? menu->window.name : "-",
-			menu && menu->settings && menu->settings->sel && menu->settings->sel->cvar ? menu->settings->sel->cvar : "-", menu && menu->settings && menu->settings->sel && menu->settings->sel->cvar ? Get(menu->settings->sel->cvar) : "-",
-			st.numPending, st.numHistory, ChangedCount(), st.numRows, st.numHits, st.keys, st.nav, st.edit != NULL, st.drop != NULL, st.zoom, st.leave, st.keepUntil != 0, st.search, numPics);
-		{
-			const hit_t* h = HitAt((float)DC->cursorx, (float)DC->cursory);
-			if (paintNum)
-			{
-				Com_Printf("SETTINGS time average %.1f us, longest %.1f us, %d pictures, %d frames\n", paintSum / 10.0 / paintNum, paintMax / 10.0, numPics, (int)paintNum);
-			}
-			paintSum = paintMax = paintNum = 0;
-			Com_Printf("SETTINGS at %d %d hit %d of %d kind %d %s %d (%.1f %.1f - %.1f %.1f)\n", (int)DC->cursorx, (int)DC->cursory, h ? (int)(h - st.hits) : -1, st.numHits, h ? h->kind : -1, h && h->item && h->item->cvar ? h->item->cvar : "-", h ? h->param : 0, h ? h->x0 : 0, h ? h->y0 : 0, h ? h->x1 : 0, h ? h->y1 : 0);
-		}
-		return;
-	}
-	if (!menu)
-	{
-		return;
-	}
-	if ((b[0] == 'm' || b[0] == 'c' || b[0] == 'd') && sscanf(b + 1, "%d %d", &x, &y) == 2)
-	{
-		DC->cursorx = x / 3;
-		DC->cursory = y * 480 / 1080;
-		Menu_HandleMouseMove(menu, (float)DC->cursorx, (float)DC->cursory);
-	}
-	if (b[0] == 'c' || b[0] == 'd')
-	{
-		Menu_HandleKey(menu, A_MOUSE1, qtrue);
-	}
-	if (b[0] == 'c' || b[0] == 'u')
-	{
-		Menu_HandleKey(menu, A_MOUSE1, qfalse);
-	}
-	if (b[0] == 'k')
-	{
-		int key = atoi(b + 1);
-		const int pad = Settings_GamepadKey(menu, key);
-		Menu_HandleKey(menu, pad ? pad : key, qtrue);
-	}
-	if (b[0] == 't')
-	{
-		const char* p;
-		for (p = b + 2; *p; p++)
-		{
-			Menu_HandleKey(menu, (unsigned char)*p | K_CHAR_FLAG, qtrue);
-		}
-	}
-}
-#endif
 
 // every frame, before the menus are painted: after a video restart in the main menu the page comes back
 void Settings_Frame(void)
@@ -4636,32 +4508,11 @@ void Settings_Frame(void)
 	char name[64];
 	int i;
 
-#ifdef SETTINGS_TEST
-	Settings_Test();
-#endif
 
 	if (st.restartTime && DC->realTime - st.restartTime < 5000)
 	{
 		return; // the restart comes with the next frame. It clears this
 	}
-#ifdef SETTINGS_TEST
-	{
-		static int was = -1;
-		int now = 0;
-		for (i = 0; i < menuCount; i++)
-		{
-			if (Menus[i].settings && Menus[i].window.flags & WINDOW_VISIBLE)
-			{
-				now = i;
-			}
-		}
-		if (now != was)
-		{
-			Say(now ? Menus[now].window.name : "closed");
-		}
-		was = now;
-	}
-#endif
 	DC->getCVarString("ui_settingsReturn", name, sizeof name);
 	if (!name[0])
 	{
@@ -4693,9 +4544,6 @@ void Settings_Frame(void)
 				if (DC->realTime - st.askTime > 200 || DC->realTime < st.askTime)
 				{
 					st.askTime = DC->realTime;
-#ifdef SETTINGS_TEST
-					Com_Printf("SETTINGS ask %s at %d\n", name, DC->realTime);
-#endif
 					DC->executeText(EXEC_APPEND, va("uimenu %s\n", name));
 				}
 #endif
