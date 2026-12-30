@@ -245,6 +245,44 @@ int menuCount = 0; // how many
 menuDef_t* menuStack[MAX_OPEN_MENUS];
 int openMenuCount = 0;
 
+// Text that moves into position when a menu or a page of it opens (2026-12-30), for every menu, as the new game menu does with its
+// "transition" lines. Off as long as ui_menuSlide is 0, the default. In MP the server's value counts for everybody on it (systeminfo,
+// g_xcvar.h); it is in no menu. See MenuSlide_Begin.
+#define MENU_SLIDE_TIME		450 // ms, the menus' own transitions take about 500
+#define MENU_SLIDE_WAY		400.0f // from outside of the screen
+#define MENU_SLIDE_PAGE		3 // so many texts at once are a page, less are a hint or a switch
+static int menuSlidePaint = 10; // counts the paints
+static int menuSlideClosed = 0; // when a menu was last closed
+static qboolean menuSlidePage = qfalse; // a click has just shown something
+static float menuSlideShift = 0; // how far the item being painted is from its place, to the right
+static qboolean menuSlideOn = qfalse; // ui_menuSlide, read once a paint
+
+static int MenuSlide_Time(void)
+{
+#ifdef SP_GAME
+	return Sys_Milliseconds();
+#else
+	return trap->Milliseconds();
+#endif
+}
+
+// a menu opens: after a time without any menu nothing of the last one counts as "still there"
+static void MenuSlide_Opening(void)
+{
+	for (int i = 0; i < menuCount; i++)
+	{
+		if (Menus[i].window.flags & WINDOW_VISIBLE)
+		{
+			return;
+		}
+	}
+	const int away = MenuSlide_Time() - menuSlideClosed;
+	if (away < 0 || away > 300)
+	{
+		menuSlidePaint += 2;
+	}
+}
+
 #ifdef SP_GAME
 static int strPoolIndex = 0;
 static char strPool[STRING_POOL_SIZE];
@@ -2799,6 +2837,8 @@ void Menus_CloseByName(const char* p)
 	{
 		return;
 	}
+
+	menuSlideClosed = MenuSlide_Time();
 
 	// Run the close script for the menu
 	Menu_RunCloseScript(menu);
@@ -8560,6 +8600,7 @@ Menus_Activate
 */
 void Menus_Activate(menuDef_t * menu)
 {
+	MenuSlide_Opening();
 	menu->window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
 
 #ifdef SP_GAME
@@ -9097,6 +9138,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 #ifndef SP_GAME
 		g_waitingForKey = qfalse;
 #endif
+		menuSlideClosed = MenuSlide_Time();
 		for (int i = 0; i < menuCount; i++)
 		{
 			Menu_RunCloseScript(&Menus[i]);
@@ -9216,6 +9258,204 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 	}
 
 #ifdef SP_GAME
+	static qboolean Item_EnableShowViaCvar(const itemDef_t * item, int flag);
+#else
+	static qboolean Item_EnableShowViaCvar(itemDef_t * item, int flag);
+	static void Item_Paint(itemDef_t * item);
+#endif
+
+	// Would Item_Paint draw it now, and is it a text (or a setting with its text)?
+	static qboolean MenuSlide_IsText(itemDef_t * item)
+	{
+		if (!(item->window.flags & WINDOW_VISIBLE) || item->appearanceSlot || item->disabled && item->disabledHidden)
+		{
+			return qfalse;
+		}
+		switch (item->type)
+		{
+		case ITEM_TYPE_TEXT:
+		case ITEM_TYPE_BUTTON:
+		case ITEM_TYPE_EDITFIELD:
+		case ITEM_TYPE_NUMERICFIELD:
+		case ITEM_TYPE_YESNO:
+		case ITEM_TYPE_MULTI:
+		case ITEM_TYPE_BIND:
+		case ITEM_TYPE_SLIDER:
+#ifdef SP_GAME
+		case ITEM_TYPE_SLIDER_INTEGER:
+#else
+		case ITEM_TYPE_INTSLIDER:
+#endif
+			if (!(item->text && item->text[0]) && !(item->cvar && item->cvar[0]))
+			{
+				return qfalse; // (a picture)
+			}
+			break;
+		case ITEM_TYPE_OWNERDRAW:
+			if (!(item->text && item->text[0]))
+			{
+				return qfalse;
+			}
+			break;
+		default:
+			return qfalse;
+		}
+		if (item->window.background && item->window.rect.h > 100)
+		{
+			return qfalse; // the picture of a page with a text on it
+		}
+		if (item->window.ownerDrawFlags && DC->ownerDrawVisible && !DC->ownerDrawVisible(item->window.ownerDrawFlags))
+		{
+			return qfalse;
+		}
+		if (item->cvarFlags & (CVAR_SHOW | CVAR_HIDE) && !Item_EnableShowViaCvar(item, CVAR_SHOW))
+		{
+			return qfalse;
+		}
+		return qtrue;
+	}
+
+	// The menu before this one had the same text in the same place (the row of big buttons, "Back"): it stays where it is.
+	static qboolean MenuSlide_WasThere(const menuDef_t * menu, const itemDef_t * item)
+	{
+		if (!item->text || !item->text[0])
+		{
+			return qfalse;
+		}
+		for (int m = 0; m < menuCount; m++)
+		{
+			if (&Menus[m] == menu || Menus[m].slideSeen != menuSlidePaint - 1)
+			{
+				continue;
+			}
+			for (int i = 0; i < Menus[m].itemCount; i++)
+			{
+				const itemDef_t* old = Menus[m].items[i];
+				if (old->slideSeen == menuSlidePaint - 1 && old->text && old->window.rect.x == item->window.rect.x
+					&& old->window.rect.y == item->window.rect.y && !Q_stricmp(old->text, item->text))
+				{
+					return qtrue;
+				}
+			}
+		}
+		return qfalse;
+	}
+
+	/*
+	=================
+	MenuSlide_Begin
+
+	Before a menu is painted: the texts that were not on screen in the last paint move into position, from the side they stand on, or
+	from below when they stand in the middle. That is for a menu that opens and for a page that a click shows. Not for: question boxes
+	(the text would come from outside of the box), what the game paints itself (HUD, loading screen), and menus that move their texts
+	with their own "transition" lines.
+	=================
+	*/
+	static void MenuSlide_Begin(menuDef_t * menu, const qboolean forcePaint)
+	{
+		if (!menuSlideOn || forcePaint || menu->window.flags & WINDOW_FORCED)
+		{
+			return;
+		}
+
+		const int before = menuSlidePaint - 1;
+		const qboolean opened = menu->slideSeen != before ? qtrue : qfalse;
+		int fresh = 0;
+		qboolean own = qfalse;
+
+		for (int i = 0; i < menu->itemCount; i++)
+		{
+			itemDef_t* item = menu->items[i];
+			if (!MenuSlide_IsText(item))
+			{
+				item->slideLeft = 0;
+				continue;
+			}
+			if (item->window.flags & WINDOW_INTRANSITION)
+			{
+				own = qtrue;
+			}
+			if (item->slideSeen != before)
+			{
+				item->slideLeft = -1; // (new on screen)
+				fresh++;
+			}
+			else if (item->slideLeft < 0)
+			{
+				item->slideLeft = 0;
+			}
+			item->slideSeen = menuSlidePaint;
+		}
+
+		if (fresh && !own && (opened || menuSlidePage && fresh >= MENU_SLIDE_PAGE) && !(menu->window.flags & WINDOW_POPUP))
+		{
+			for (int i = 0; i < menu->itemCount; i++)
+			{
+				itemDef_t* item = menu->items[i];
+				if (item->slideLeft != -1 || opened && MenuSlide_WasThere(menu, item))
+				{
+					continue;
+				}
+				const float middle = item->window.rect.x + item->window.rect.w * 0.5f - SCREEN_WIDTH * 0.5f;
+				item->slideLeft = MENU_SLIDE_TIME;
+				item->slideX = middle < -12 ? -MENU_SLIDE_WAY : middle > 12 ? MENU_SLIDE_WAY : 0;
+				item->slideY = item->slideX != 0 ? 0 : item->window.rect.y < 100 ? -120.0f : MENU_SLIDE_WAY;
+			}
+		}
+
+		menu->slideSeen = menuSlidePaint;
+	}
+
+	// Item_Paint, away from its place by what is left of the way. Only the picture moves: the mouse finds the item where it will be.
+	static void Item_PaintSlide(itemDef_t * item)
+	{
+		if (item->slideLeft <= 0)
+		{
+#ifdef SP_GAME
+			Item_Paint(item, qtrue);
+#else
+			Item_Paint(item);
+#endif
+			return;
+		}
+
+		const float left = (float)item->slideLeft / MENU_SLIDE_TIME;
+		const float x = item->window.rect.x, y = item->window.rect.y;
+		const float textX = item->textRect.x, textY = item->textRect.y;
+		const float textW = item->textRect.w;
+		const float movedX = x + item->slideX * left * left, movedY = y + item->slideY * left * left;
+
+		item->window.rect.x = movedX;
+		item->window.rect.y = movedY;
+		if (textW != 0)
+		{
+			item->textRect.x += movedX - x;
+			item->textRect.y += movedY - y;
+		}
+
+		menuSlideShift = movedX - x;
+#ifdef SP_GAME
+		Item_Paint(item, qtrue);
+#else
+		Item_Paint(item);
+#endif
+		menuSlideShift = 0;
+
+		if (item->window.rect.x == movedX && item->window.rect.y == movedY) // (a script may have given it a new place)
+		{
+			item->window.rect.x = x;
+			item->window.rect.y = y;
+		}
+		item->textRect.x = textX;
+		item->textRect.y = textY;
+		if (textW == 0)
+		{
+			item->textRect.w = 0; // measured away from its place: again next time
+		}
+		item->slideLeft -= DC->frameTime < 1 ? 1 : DC->frameTime > 50 ? 50 : DC->frameTime; // (a page that has to load does not skip it)
+	}
+
+#ifdef SP_GAME
 	/*
 	=================
 	Menu_PaintAll
@@ -9228,10 +9468,13 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			captureFunc(captureData);
 		}
 
+		menuSlideOn = DC->getCVarValue("ui_menuSlide") != 0 ? qtrue : qfalse;
+		menuSlidePaint++;
 		for (int i = 0; i < menuCount; i++)
 		{
 			Menu_Paint(&Menus[i], qfalse);
 		}
+		menuSlidePage = qfalse;
 
 		if (uis.debugMode)
 		{
@@ -9284,10 +9527,13 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			captureFunc(captureData);
 		}
 
+		menuSlideOn = DC->getCVarValue("ui_menuSlide") != 0 ? qtrue : qfalse;
+		menuSlidePaint++;
 		for (int i = 0; i < Menu_Count(); i++)
 		{
 			Menu_Paint(&Menus[i], qfalse);
 		}
+		menuSlidePage = qfalse;
 
 		if (debugMode)
 		{
@@ -9354,6 +9600,8 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 		// paint the background and or border
 		Window_Paint(&menu->window, menu->fadeAmount, menu->fadeClamp, menu->fadeCycle);
 
+		MenuSlide_Begin(menu, forcePaint);
+
 		// Loop through all items for the menu and paint them
 #ifdef SP_GAME
 		int iSlotsVisible = 0;
@@ -9366,7 +9614,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			if (!menu->items[i]->appearanceSlot)
 			{
 #ifdef SP_GAME
-				Item_Paint(menu->items[i], qtrue);
+				Item_PaintSlide(menu->items[i]);
 			}
 			else // Timed order of appearance
 			{
@@ -9384,7 +9632,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			// Time to show another item
 		{
 #else
-				Item_Paint(menu->items[i]);
+				Item_PaintSlide(menu->items[i]);
 		}
 			else // Timed order of appearance
 			{
@@ -10670,7 +10918,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 
 			const int startingXPos = item->textRect.x + item->textRect.w + 8;
 
-			while (startingXPos + textWidth >= SCREEN_WIDTH)
+			while (startingXPos - menuSlideShift + textWidth >= SCREEN_WIDTH && textScale > 0.1f) // (measured at its place: a text still on its way in never fits)
 			{
 				textScale -= .05f;
 				textWidth = DC->textWidth(g_nameBind, textScale, uiInfo.uiDC.Assets.qhMediumFont);
@@ -16430,6 +16678,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			{
 				if (item)
 				{
+					menuSlidePage = qtrue; // (what it shows may be a page)
 					Item_RunScript(item, item->action);
 				}
 			}
@@ -17221,7 +17470,7 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 					float textWidth = DC->textWidth(g_nameBind, textScale, item->i_menu_font);
 					const int startingXPos = item->textRect.x + item->textRect.w + 8;
 
-					while (startingXPos + textWidth >= SCREEN_WIDTH)
+					while (startingXPos - menuSlideShift + textWidth >= SCREEN_WIDTH && textScale > 0.1f) // (measured at its place: a text still on its way in never fits)
 					{
 						textScale -= .05f;
 						textWidth = DC->textWidth(g_nameBind, textScale, item->i_menu_font);

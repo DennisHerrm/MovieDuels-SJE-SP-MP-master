@@ -3040,6 +3040,8 @@ static cvarTable_t cvarTable[] =
 	{ &ui_md_update, "md_update", "9", nullptr, CVAR_ROM }, // set by ui/main.menu: uiScript mdUpdate 9
 
 	{ &UI_AnimationStyle, "g_AnimationStyle", "0", nullptr, CVAR_ARCHIVE },// I may need this later.
+
+	{ nullptr, "ui_menuSlide", "0", nullptr, 0 }, // internal, in no menu: 1 = the text of a menu page moves into position (ui_shared.c)
 };
 
 constexpr auto FP_UPDATED_NONE = -1;

@@ -661,6 +661,10 @@ using itemDef_t = struct itemDef_s
 	int xoffset = 0;
 	qboolean disabled = qfalse; // Does this item ignore mouse and keyboard focus
 	qboolean disabledHidden = qfalse; // hide the item when 'disabled' is true (for generic image items)
+
+	int slideSeen = 0; // the paint in which it was last on screen (MenuSlide_Begin)
+	int slideLeft = 0; // milliseconds until its text is in position, 0 = there
+	float slideX = 0, slideY = 0; // where it comes from
 };
 
 using menuDef_t = struct menuDef_s
@@ -723,6 +727,10 @@ typedef struct itemDef_s {
 	int			xoffset;
 
 	qboolean disabledHidden;				// hide the item when 'disabled' is true (for generic image items)
+
+	int			slideSeen;					// the paint in which it was last on screen (MenuSlide_Begin)
+	int			slideLeft;					// milliseconds until its text is in position, 0 = there
+	float		slideX, slideY;				// where it comes from
 } itemDef_t;
 
 typedef struct menuDef_s {
@@ -751,6 +759,7 @@ typedef struct menuDef_s {
 	float appearanceTime; //	when next item should appear
 	int appearanceCnt; //	current item displayed
 	float appearanceIncrement; //
+	int slideSeen; // the paint in which it was last on screen (MenuSlide_Begin)
 #endif
 	int descX; // X position of description
 	int descY; // X position of description
@@ -795,6 +804,7 @@ qboolean Int_Parse(const char** p, int* i);
 	float		appearanceTime;				//	when next item should appear
 	int			appearanceCnt;				//	current item displayed
 	float		appearanceIncrement;		//
+	int			slideSeen;					// the paint in which it was last on screen (MenuSlide_Begin)
 } menuDef_t;
 
 typedef struct cachedAssets_s {
