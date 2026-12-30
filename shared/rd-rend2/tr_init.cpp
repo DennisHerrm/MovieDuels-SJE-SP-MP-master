@@ -919,7 +919,8 @@ static void R_SaveScreenshotPNG(
 		pixels,
 		screenshotReadback->width,
 		screenshotReadback->height,
-		3);
+		3,
+		screenshotReadback->strideInBytes);
 }
 
 /*

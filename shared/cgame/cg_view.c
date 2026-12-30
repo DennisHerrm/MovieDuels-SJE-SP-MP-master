@@ -1080,10 +1080,15 @@ void CG_CalcVrect()
 	constexpr int size = 100;
 
 	cg.refdef.width = static_cast<double>(cgs.glconfig.vidWidth) * size * 0.01;
-	cg.refdef.width &= ~1;
-
 	cg.refdef.height = static_cast<double>(cgs.glconfig.vidHeight) * size * 0.01;
-	cg.refdef.height &= ~1;
+
+	// the whole screen stays whole, also with an odd size (Windows at 150%: 1707 x 1067): RendMD took one pixel less
+	// for a view in a window and left out the blades, the dust, the heat and SMAA
+	if (size < 100)
+	{
+		cg.refdef.width &= ~1;
+		cg.refdef.height &= ~1;
+	}
 
 	cg.refdef.x = (static_cast<double>(cgs.glconfig.vidWidth) - cg.refdef.width) * 0.5;
 	cg.refdef.y = (static_cast<double>(cgs.glconfig.vidHeight) - cg.refdef.height) * 0.5;
@@ -1174,10 +1179,14 @@ void CG_CalcVrect(void)
 		}
 	}
 	cg.refdef.width = cgs.glconfig.vidWidth * size / 100;
-	cg.refdef.width &= ~1;
-
 	cg.refdef.height = cgs.glconfig.vidHeight * size / 100;
-	cg.refdef.height &= ~1;
+
+	// the whole screen stays whole, also with an odd size, see above
+	if (size < 100)
+	{
+		cg.refdef.width &= ~1;
+		cg.refdef.height &= ~1;
+	}
 
 	cg.refdef.x = (cgs.glconfig.vidWidth - cg.refdef.width) / 2;
 	cg.refdef.y = (cgs.glconfig.vidHeight - cg.refdef.height) / 2;

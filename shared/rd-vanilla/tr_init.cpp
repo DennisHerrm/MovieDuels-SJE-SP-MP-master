@@ -1490,7 +1490,7 @@ static void R_TakeScreenshotPNG(const int x, const int y, const int width, const
 	int padlen = 0;
 
 	byte* buffer = RB_ReadPixels(x, y, width, height, &offset, &padlen);
-	RE_SavePNG(fileName, buffer, width, height, 3);
+	RE_SavePNG(fileName, buffer + offset, width, height, 3, static_cast<size_t>(width) * 3 + padlen);
 #ifdef SP_GAME
 	R_Free(buffer);
 #else

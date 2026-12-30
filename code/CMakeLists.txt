@@ -360,6 +360,7 @@ if(BuildSPEngine OR BuildJK2SPEngine)
 			"${SPDir}/win32/MovieDuels-SP.ico"
 			"${SharedDir}/win32/resource.h"
 			"${SPDir}/win32/winquake.rc"
+			"${SharedDir}/sys/win_manifest.manifest"
 			)
 		source_group("win32" FILES ${SPEngineWin32Files})
 		set(SPEngineFiles ${SPEngineFiles} ${SPEngineWin32Files})
