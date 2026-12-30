@@ -38,6 +38,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "ui/ui_shared.h"
 #include "ui/menudef.h"
+#ifndef _CGAME
+#include "ui/ui_settings.h"
+#endif
 
 #include "qcommon/stringed_ingame.h"
 
@@ -123,6 +126,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <qcommon/q_color.h>
 #include <string.h>
 #include "ui/menudef.h"
+#ifndef _CGAME
+#include "ui/ui_settings.h"
+#endif
 
 extern stringID_table_t animTable[MAX_ANIMATIONS + 1];
 extern void UI_UpdateCharacterSkin(void);
@@ -2121,6 +2127,9 @@ void String_Init(void)
 	UI_InitMemory();
 	Item_SetupKeywordHash();
 	Menu_SetupKeywordHash();
+#ifndef _CGAME
+	Settings_Reset();
+#endif
 
 	if (DC && DC->getBindingBuf)
 	{
@@ -4574,8 +4583,29 @@ static qboolean Script_Orbit(itemDef_t * item, char** args)
 	return qtrue;
 }
 
+#ifndef _CGAME
+// settings reset | undo | apply | discard | back
+#ifdef SP_GAME
+static qboolean Script_Settings(itemDef_t * item, const char** args)
+#else
+static qboolean Script_Settings(itemDef_t * item, char** args)
+#endif
+{
+	const char* what;
+	(void)item;
+	if (String_Parse(args, &what))
+	{
+		Settings_Script(what);
+	}
+	return qtrue;
+}
+#endif
+
 commandDef_t commandList[] =
 {
+#ifndef _CGAME
+	{ "settings", &Script_Settings },
+#endif
 	{ "activate", &Script_Activate }, // menu
 	{ "close", &Script_Close }, // menu
 	{ "exec", &Script_Exec }, // group/name
@@ -7984,6 +8014,10 @@ qboolean Item_Parse(itemDef_t * item)
 		const keywordHash_t* key = KeywordHash_Find(itemParseKeywordHash, token);
 		if (!key)
 		{
+			if (Settings_ItemKeyword(item, token, 0))
+			{
+				continue;
+			}
 			PC_ParseWarning(va("Unknown item keyword '%s'", token));
 			continue;
 		}
@@ -8271,8 +8305,29 @@ static qboolean Script_playLooped(itemDef_t * item, char** args)
 	return qtrue;
 }
 
+#ifndef _CGAME
+// settings reset | undo | apply | discard | back
+#ifdef SP_GAME
+static qboolean Script_Settings(itemDef_t * item, const char** args)
+#else
+static qboolean Script_Settings(itemDef_t * item, char** args)
+#endif
+{
+	const char* what;
+	(void)item;
+	if (String_Parse(args, &what))
+	{
+		Settings_Script(what);
+	}
+	return qtrue;
+}
+#endif
+
 commandDef_t commandList[] =
 {
+#ifndef _CGAME
+	{ "settings", &Script_Settings },
+#endif
 	{ "fadein", &Script_FadeIn }, // group/name
 	{ "fadeout", &Script_FadeOut }, // group/name
 	{ "show", &Script_Show }, // group/name
@@ -8513,6 +8568,9 @@ static void Display_CloseCinematics();
 
 menuDef_t* Menus_ActivateByName(const char* p)
 {
+#ifndef _CGAME
+	p = Settings_MenuAlias(p); // the names of the old setup and controls menus
+#endif
 	menuDef_t* m = NULL;
 	menuDef_t* focus = Menu_GetFocused();
 
@@ -8600,6 +8658,12 @@ Menus_Activate
 */
 void Menus_Activate(menuDef_t * menu)
 {
+#ifndef _CGAME
+	if (menu->settings)
+	{
+		Settings_Opened(menu);
+	}
+#endif
 	MenuSlide_Opening();
 	menu->window.flags |= WINDOW_HASFOCUS | WINDOW_VISIBLE;
 
@@ -9071,6 +9135,10 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 
 			if (!key)
 			{
+				if (Settings_MenuKeyword(menu, token2, 0))
+				{
+					continue;
+				}
 				PC_ParseWarning(va("Unknown menu keyword %s", token2));
 				continue;
 			}
@@ -9109,6 +9177,9 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			if (Menu_Parse(buffer, menu))
 			{
 				Menu_PostParse(menu);
+#ifndef _CGAME
+				Settings_CheckMenu(menu);
+#endif
 				menuCount++;
 			}
 		}
@@ -9468,6 +9539,9 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			captureFunc(captureData);
 		}
 
+#ifndef _CGAME
+		Settings_Frame();
+#endif
 		menuSlideOn = DC->getCVarValue("ui_menuSlide") != 0 ? qtrue : qfalse;
 		menuSlidePaint++;
 		for (int i = 0; i < menuCount; i++)
@@ -9527,6 +9601,9 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 			captureFunc(captureData);
 		}
 
+#ifndef _CGAME
+		Settings_Frame();
+#endif
 		menuSlideOn = DC->getCVarValue("ui_menuSlide") != 0 ? qtrue : qfalse;
 		menuSlidePaint++;
 		for (int i = 0; i < Menu_Count(); i++)
@@ -9599,6 +9676,25 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 
 		// paint the background and or border
 		Window_Paint(&menu->window, menu->fadeAmount, menu->fadeClamp, menu->fadeCycle);
+
+#ifndef _CGAME
+		if (menu->settings)
+		{
+			for (int k = 0; k < menu->itemCount; k++) // the video behind it
+			{
+				if (menu->items[k]->window.style == WINDOW_STYLE_CINEMATIC)
+				{
+#ifdef SP_GAME
+					Item_Paint(menu->items[k], qtrue);
+#else
+					Item_Paint(menu->items[k]);
+#endif
+				}
+			}
+			Settings_Paint(menu);
+			return;
+		}
+#endif
 
 		MenuSlide_Begin(menu, forcePaint);
 
@@ -13011,6 +13107,15 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 		return g_waitingForKey;
 	}
 
+#ifndef _CGAME
+	// a settings page waits for a key: the controller buttons arrive as they are
+	void Display_SetKeyBindPending(const qboolean pending)
+	{
+		g_waitingForKey = pending;
+		g_bindItem = NULL;
+	}
+#endif
+
 	void ToWindowCoords(float* x, float* y, const windowDef_t * window)
 	{
 		if (window->border != 0)
@@ -14159,6 +14264,14 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 		{
 			return;
 		}
+
+#ifndef _CGAME
+		if (menu->settings)
+		{
+			Settings_MouseMove(menu, x, y);
+			return;
+		}
+#endif
 
 		if (!(menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)))
 		{
@@ -16726,6 +16839,17 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 
 				inHandler = qtrue;
 #endif
+#ifndef _CGAME
+				if (menu != NULL && menu->settings)
+				{
+					Settings_HandleKey(menu, key, down);
+					return;
+				}
+				if (g_waitingForKey && !g_bindItem) // a settings page was closed while it waited for a key
+				{
+					g_waitingForKey = qfalse;
+				}
+#endif
 				if (g_waitingForKey && down)
 				{
 					Item_Bind_HandleKey(g_bindItem, key, down);
@@ -18919,6 +19043,12 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 					const keywordHash_t* key = KeywordHash_Find(itemParseKeywordHash, token.string);
 					if (!key)
 					{
+#ifndef _CGAME
+						if (Settings_ItemKeyword(item, token.string, handle))
+						{
+							continue;
+						}
+#endif
 						PC_SourceError(handle, "unknown menu item keyword %s", token.string);
 						continue;
 					}
@@ -19050,6 +19180,12 @@ static void Item_SetScreenCoords(itemDef_t * item, float x, float y)
 					const keywordHash_t* key = KeywordHash_Find(menuParseKeywordHash, nest.string);
 					if (!key)
 					{
+#ifndef _CGAME
+						if (Settings_MenuKeyword(menu, nest.string, inbuffer))
+						{
+							continue;
+						}
+#endif
 						PC_SourceError(inbuffer, "unknown menu keyword %s", nest.string);
 						continue;
 					}

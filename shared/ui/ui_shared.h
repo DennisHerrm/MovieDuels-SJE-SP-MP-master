@@ -665,6 +665,7 @@ using itemDef_t = struct itemDef_s
 	int slideSeen = 0; // the paint in which it was last on screen (MenuSlide_Begin)
 	int slideLeft = 0; // milliseconds until its text is in position, 0 = there
 	float slideX = 0, slideY = 0; // where it comes from
+	struct settingDef_s* setting = nullptr; // only on the settings pages (ui_settings.c)
 };
 
 using menuDef_t = struct menuDef_s
@@ -731,6 +732,7 @@ typedef struct itemDef_s {
 	int			slideSeen;					// the paint in which it was last on screen (MenuSlide_Begin)
 	int			slideLeft;					// milliseconds until its text is in position, 0 = there
 	float		slideX, slideY;				// where it comes from
+	struct settingDef_s* setting;			// only on the settings pages (ui_settings.c)
 } itemDef_t;
 
 typedef struct menuDef_s {
@@ -766,6 +768,7 @@ typedef struct menuDef_s {
 	vec4_t descColor; // description text color for items
 	int descAlignment; // Description of alignment
 	float descScale; // Description scale
+	struct settingsMenu_s* settings; // only on the settings pages (ui_settings.c)
 #ifdef SP_GAME
 	int descTextStyle; // ( optional ) style, normal and shadowed are it for now
 };

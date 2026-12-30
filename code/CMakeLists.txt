@@ -324,6 +324,8 @@ if(BuildSPEngine OR BuildJK2SPEngine)
 		"${SPDir}/ui/ui_connect.cpp"
 		"${SharedDir}/ui/ui_main.c"
 		"${SharedDir}/ui/ui_saber.c"
+		"${SharedDir}/ui/ui_settings.c"
+		"${SharedDir}/ui/ui_settings.h"
 		"${SharedDir}/ui/ui_shared.c"
 		"${SharedDir}/ui/ui_syscalls.c"
 		"${SPDir}/ui/gameinfo.h"
@@ -484,6 +486,7 @@ set_source_files_properties(
 	"${SharedDir}/ui/ui_main.c"
 	"${SharedDir}/ui/ui_pazaak.c"
 	"${SharedDir}/ui/ui_saber.c"
+	"${SharedDir}/ui/ui_settings.c"
 	"${SharedDir}/ui/ui_shared.c"
 	"${SharedDir}/ui/ui_syscalls.c"
 	PROPERTIES LANGUAGE CXX)
