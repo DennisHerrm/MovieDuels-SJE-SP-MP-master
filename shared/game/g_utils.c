@@ -3998,6 +3998,84 @@ static qboolean G_TryUseWeaponItem(gentity_t * ent, const vec3_t src, const vec3
 	return qtrue;
 }
 
+// ... and when the use key hits nothing else: the gun he stands at and faces, also when his view does not go right through it
+// (2026-12-30, Jace: guns on racks could not be taken). A rack hangs higher than he looks, its guns are too high for the touch
+// too (BG_PlayerTouchesItem: 36 units), and in a rack that is flush with the wall the middle of a gun lies in the wall, so
+// "clear sight" ended just in front of it. The nearest to where he looks, at arm's length, up to a little above his head.
+#define USE_GUN_REACH		64.0f	// along the ground, from his middle
+#define USE_GUN_UP			40.0f	// above his eyes
+#define USE_GUN_DOWN		72.0f	// below his eyes (what lies at his feet)
+#define USE_GUN_FACING		0.7f	// along the ground: 45 degrees to either side
+#define USE_GUN_IN_WALL		20.0f	// so deep the middle of a gun can be in the wall behind its rack
+
+static qboolean G_TryTakeGunInReach(gentity_t * ent, const vec3_t src, const vec3_t vf)
+{
+	static int touch[MAX_GENTITIES];
+	vec3_t mins = { 0 }, maxs = { 0 }, flat = { 0 };
+	gentity_t* best = NULL;
+	float best_dot = -1.0f;
+
+	if (level.gametype != GT_SINGLE_PLAYER || ent->s.number >= MAX_CLIENTS || ent->r.svFlags & SVF_BOT)
+	{
+		return qfalse;
+	}
+	VectorSet(flat, vf[0], vf[1], 0.0f);
+	if (VectorNormalize(flat) < 0.1f)
+	{
+		return qfalse; // (straight up or down)
+	}
+	VectorSet(mins, src[0] - USE_GUN_REACH, src[1] - USE_GUN_REACH, src[2] - USE_GUN_DOWN);
+	VectorSet(maxs, src[0] + USE_GUN_REACH, src[1] + USE_GUN_REACH, src[2] + USE_GUN_UP);
+	const int num = trap->EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+
+	for (int i = 0; i < num; i++)
+	{
+		gentity_t* item = &g_entities[touch[i]];
+		vec3_t center = { 0 }, way = { 0 }, ground = { 0 }, left = { 0 };
+		trace_t tr = { 0 };
+
+		if (!item->inuse || item->s.eType != ET_ITEM || !item->item || item->s.eFlags & (EF_NODRAW | EF_ITEMPLACEHOLDER)
+			|| !BG_ItemNeedsUse(level.gametype, &item->s)
+			|| !BG_CanItemBeGrabbed(level.gametype, &item->s, &ent->client->ps))
+		{
+			continue;
+		}
+		VectorAdd(item->r.absmin, item->r.absmax, center);
+		VectorScale(center, 0.5f, center);
+		VectorSubtract(center, src, way);
+		VectorSet(ground, way[0], way[1], 0.0f);
+		const float dist = VectorNormalize(ground);
+		if (dist > USE_GUN_REACH || dist > 16.0f && DotProduct(ground, flat) < USE_GUN_FACING)
+		{
+			continue; // too far, or beside or behind him (what lies at his feet has no side)
+		}
+		VectorNormalize(way);
+		const float dot = DotProduct(way, vf);
+		if (dot <= best_dot)
+		{
+			continue;
+		}
+		trap->Trace(&tr, src, NULL, NULL, center, ent->s.number, MASK_SOLID, qfalse, 0, 0);
+		if (tr.fraction < 1.0f && tr.entityNum != item->s.number)
+		{
+			VectorSubtract(center, tr.endpos, left);
+			if (VectorLength(left) > USE_GUN_IN_WALL)
+			{
+				continue; // behind a wall or a closed door
+			}
+		}
+		best = item;
+		best_dot = dot;
+	}
+
+	if (!best)
+	{
+		return qfalse;
+	}
+	Touch_Item(best, ent, NULL);
+	return qtrue;
+}
+
 /*
 -------------------------
 Missions: a usable NPC the use key cannot hit (2026-12-13, the team: ns_streets, "the bar keeper is not triggered")
@@ -4326,6 +4404,10 @@ void G_ChangeMap(const char* mapname, const char* spawntarget, const qboolean hu
 		|| !g_entities[trace.entityNum].client && !ValidUseTarget(&g_entities[trace.entityNum]))
 	{
 		notSolidNPC = G_MissionNotSolidUsableNPC(ent, src, vf);
+		if (!notSolidNPC && G_TryTakeGunInReach(ent, src, vf))
+		{
+			return; // Missions: took the gun he stands at (a rack)
+		}
 	}
 	if (!notSolidNPC && (trace.fraction == 1.0f || trace.entityNum == ENTITYNUM_NONE))
 	{
