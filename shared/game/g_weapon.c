@@ -133,7 +133,7 @@ extern void rocketThink(gentity_t* ent);
 vec3_t forward, vright, up;
 vec3_t muzzle;
 static vec3_t muzzle2;
-static vec3_t forward2; // where the second pistol (the droideka's left arm) points: as the first, but for an NPC (2026-12-23)
+static vec3_t forward2; // where the droideka's left arm points: as the right one, but for an NPC (2026-12-23)
 const int FROZEN_TIME = 5000;
 
 // SDB Pistol
@@ -616,20 +616,9 @@ static void WP_FireBryarPistol(gentity_t * ent, const qboolean alt_fire)
 
 	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
-	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
-	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, forward2, dir);
-	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_BRYAR_PISTOL;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->classname = "bryar_proj";
-		missile2->s.weapon = WP_BRYAR_PISTOL;
-	}
 
 	if (alt_fire)
 	{
@@ -657,34 +646,6 @@ static void WP_FireBryarPistol(gentity_t * ent, const qboolean alt_fire)
 
 		VectorSet(missile->r.maxs, box_size, box_size, box_size);
 		VectorSet(missile->r.mins, -box_size, -box_size, -box_size);
-
-		if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-		{
-			count = (level.time - ent->client->ps.weaponChargeTime) / BRYAR_CHARGE_UNIT;
-
-			if (count < 1)
-			{
-				count = 1;
-			}
-			else if (count > BRYAR_MAX_CHARGE)
-			{
-				count = BRYAR_MAX_CHARGE;
-			}
-
-			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
-				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
-			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
-			}
-
-			missile2->s.generic1 = count;
-
-			box_size = BRYAR_ALT_SIZE * (count * 0.5);
-
-			VectorSet(missile2->r.maxs, box_size, box_size, box_size);
-			VectorSet(missile2->r.mins, -box_size, -box_size, -box_size);
-		}
 	}
 
 	missile->damage = damage;
@@ -701,24 +662,6 @@ static void WP_FireBryarPistol(gentity_t * ent, const qboolean alt_fire)
 	missile->clipmask = MASK_SHOT;
 	// we don't want it to bounce forever
 	missile->bounceCount = 8;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->damage = damage;
-		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-
-		if (alt_fire)
-		{
-			missile->methodOfDeath = MOD_BRYAR_PISTOL_ALT;
-		}
-		else
-		{
-			missile->methodOfDeath = MOD_BRYAR_PISTOL;
-		}
-		missile2->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
-		// we don't want it to bounce forever
-		missile2->bounceCount = 8;
-	}
 }
 
 //----------------------------------------------
@@ -796,20 +739,9 @@ static void WP_FireReyPistol(gentity_t * ent, qboolean alt_fire)
 
 	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
-	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
-	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, forward2, dir);
-	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_REY;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->classname = "bryar_proj";
-		missile2->s.weapon = WP_REY;
-	}
 
 	if (alt_fire)
 	{
@@ -837,34 +769,6 @@ static void WP_FireReyPistol(gentity_t * ent, qboolean alt_fire)
 
 		VectorSet(missile->r.maxs, box_size, box_size, box_size);
 		VectorSet(missile->r.mins, -box_size, -box_size, -box_size);
-
-		if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-		{
-			count = (level.time - ent->client->ps.weaponChargeTime) / REY_CHARGE_UNIT;
-
-			if (count < 1)
-			{
-				count = 1;
-			}
-			else if (count > BRYAR_MAX_CHARGE)
-			{
-				count = BRYAR_MAX_CHARGE;
-			}
-
-			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
-				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
-			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
-			}
-
-			missile2->s.generic1 = count;
-
-			box_size = REY_ALT_SIZE * (count * 0.5);
-
-			VectorSet(missile2->r.maxs, box_size, box_size, box_size);
-			VectorSet(missile2->r.mins, -box_size, -box_size, -box_size);
-		}
 	}
 
 	missile->damage = damage;
@@ -881,24 +785,6 @@ static void WP_FireReyPistol(gentity_t * ent, qboolean alt_fire)
 	missile->clipmask = MASK_SHOT;
 	// we don't want it to bounce forever
 	missile->bounceCount = 8;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->damage = damage;
-		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-
-		if (alt_fire)
-		{
-			missile->methodOfDeath = MOD_REY_ALT;
-		}
-		else
-		{
-			missile->methodOfDeath = MOD_REY;
-		}
-		missile2->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
-		// we don't want it to bounce forever
-		missile2->bounceCount = 8;
-	}
 }
 
 //----------------------------------------------
@@ -912,20 +798,9 @@ static void WP_FireClonePistol(gentity_t * ent, qboolean alt_fire)
 
 	WP_PistolDir(ent, alt_fire, forward, dir);
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
-	// the second pistol's bolt only with two pistols (2026-12-13, as Jango's: it was made with every shot - with one
-	// pistol an empty missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, forward2, dir);
-	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "clone_proj";
 	missile->s.weapon = WP_CLONEPISTOL;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->classname = "clone_proj";
-		missile2->s.weapon = WP_CLONEPISTOL;
-	}
 
 	if (alt_fire)
 	{
@@ -953,34 +828,6 @@ static void WP_FireClonePistol(gentity_t * ent, qboolean alt_fire)
 
 		VectorSet(missile->r.maxs, box_size, box_size, box_size);
 		VectorSet(missile->r.mins, -box_size, -box_size, -box_size);
-
-		if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-		{
-			count = (level.time - ent->client->ps.weaponChargeTime) / WP_SPA(ent, CLONEPISTOL_CHARGE_UNIT, 150.0f);
-
-			if (count < 1)
-			{
-				count = 1;
-			}
-			else if (count > BRYAR_MAX_CHARGE)
-			{
-				count = BRYAR_MAX_CHARGE;
-			}
-
-			damage = BRYAR_PISTOL_ALT_DPDAMAGE + (float)count / BRYAR_MAX_CHARGE * (BRYAR_PISTOL_ALT_DPMAXDAMAGE -
-				BRYAR_PISTOL_ALT_DPDAMAGE);
-			if (WP_MissionPlayerShot(ent) || WP_MissionNPCShot(ent))
-			{
-				damage = SPW_PISTOL_DAMAGE * count; // (SP: the damage times the charge; an NPC does not charge)
-			}
-
-			missile2->s.generic1 = count;
-
-			box_size = CLONEPISTOL_ALT_SIZE * (count * 0.5);
-
-			VectorSet(missile2->r.maxs, box_size, box_size, box_size);
-			VectorSet(missile2->r.mins, -box_size, -box_size, -box_size);
-		}
 	}
 
 	missile->damage = damage;
@@ -997,24 +844,6 @@ static void WP_FireClonePistol(gentity_t * ent, qboolean alt_fire)
 	missile->clipmask = MASK_SHOT;
 	// we don't want it to bounce forever
 	missile->bounceCount = 8;
-
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		missile2->damage = damage;
-		missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-
-		if (alt_fire)
-		{
-			missile->methodOfDeath = MOD_CLONEPISTOL_ALT;
-		}
-		else
-		{
-			missile->methodOfDeath = MOD_CLONEPISTOL;
-		}
-		missile2->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
-		// we don't want it to bounce forever
-		missile2->bounceCount = 8;
-	}
 }
 
 /*
@@ -1624,20 +1453,10 @@ static void WP_FireJangoPistolMissile(gentity_t * ent, vec3_t start, vec3_t dir,
 	const int velocity = WP_MissionBoltSpeed(ent, JANGO_VELOCITY, SPW_JANGO_VEL, SPW_NPC_VEL_CUT, SPW_NPC_HARD_VEL_CUT);
 	WP_PistolDir(ent, alt_fire, forward, dir); // (Missions: SP's spread for an NPC, for each bolt its own)
 	gentity_t* missile = CreateMissile(muzzle, dir, velocity, 10000, ent, alt_fire);
-	// the second pistol's bolt only with two pistols (2026-12-10: it was made with every shot - with one pistol an empty
-	// missile, no weapon, no clipmask, flew on unseen for 10 s and held an entity)
-	WP_PistolDir(ent, alt_fire, forward2, dir);
-	gentity_t* missile2 = ent->client->ps.eFlags & EF3_DUAL_WEAPONS
-		? CreateMissile(muzzle2, dir, velocity, 10000, ent, alt_fire) : NULL;
 
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_JANGO;
 
-	if (missile2)
-	{
-		missile2->classname = "bryar_proj";
-		missile2->s.weapon = WP_JANGO;
-	}
 	missile->damage = damage;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
 
@@ -1645,18 +1464,6 @@ static void WP_FireJangoPistolMissile(gentity_t * ent, vec3_t start, vec3_t dir,
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 	// we don't want it to bounce forever
 	missile->bounceCount = 8;
-
-	if (missile2)
-	{
-		// (the second bolt's knockback and kind of death: these two lines set the first bolt's again)
-		missile2->damage = damage;
-		missile2->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_EXTRA_KNOCKBACK;
-
-		missile2->methodOfDeath = MOD_JANGO;
-		missile2->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
-		// we don't want it to bounce forever
-		missile2->bounceCount = 8;
-	}
 }
 
 //---------------------------------------------------------
@@ -6554,6 +6361,15 @@ qboolean WP_PlayerAimRay(const gentity_t * ent, vec3_t start, vec3_t dir)
 	return qtrue;
 }
 
+// First person, the player's two pistols: does the left one fire now, from muzzle2? One bolt per shot, in turn, as in third
+// person (2026-12-30: both fired at once). count is the hand, every shot of a pair changes it. An NPC's muzzle is always that
+// of the hand which fires (cg_players.c)
+static qboolean WP_LeftPistolNext(const gentity_t * ent)
+{
+	return ent->s.number < MAX_CLIENTS && ent->weaponModel[1] > 0 && ent->count
+		&& ent->client->ps.eFlags & EF2_TWO_PISTOLS ? qtrue : qfalse;
+}
+
 // Call after the muzzle point is known (and muzzle2, where a second gun fires from its own): replaces forward_vec
 // (and vright_vec, up) by the direction from the muzzle to what the player aims at.
 static void WP_PlayerAimAtCrosshair(const gentity_t * ent)
@@ -6573,9 +6389,16 @@ static void WP_PlayerAimAtCrosshair(const gentity_t * ent)
 	VectorCopy(muzzle, from);
 	if (!cg_trueguns.integer && !cg.renderingThirdPerson && ent->weaponModel[1] > 0 && DistanceSquared(muzzle, muzzle2) < 48.0f * 48.0f)
 	{
-		// first person with two guns: every other shot starts at muzzle2 with this same direction - aim from between them
-		VectorAdd(muzzle, muzzle2, from);
-		VectorScale(from, 0.5f, from);
+		// first person with two guns: his pistols fire in turn, so from the one that fires now. The droideka: from between them
+		if (ent->client->ps.eFlags & EF2_TWO_PISTOLS)
+		{
+			VectorCopy(WP_LeftPistolNext(ent) ? muzzle2 : muzzle, from);
+		}
+		else
+		{
+			VectorAdd(muzzle, muzzle2, from);
+			VectorScale(from, 0.5f, from);
+		}
 	}
 	VectorSubtract(tr.endpos, from, to_target);
 #else
@@ -7013,12 +6836,6 @@ static void G_AIClipShot(gentity_t * ent, const qboolean alt_fire)
 			}
 		}
 	}
-#ifndef SP_GAME
-	if (ent->NPC && ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-	{
-		cost *= 2; // (both his pistols fire at once here, SP's one after the other)
-	}
-#endif
 	ent->aiClipShots += cost;
 
 	if (ent->aiClipShots >= G_AIClipSize(ent))
@@ -7490,7 +7307,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 			CalcMuzzlePoint(ent, forward_vec, muzzle, 0);
 			WP_NPCAimAtEnemy(ent);
 
-			if (!cg_trueguns.integer && !cg.renderingThirdPerson && (ent->client->ps.eFlags & EF2_JANGO_DUALS || ent->client->ps.eFlags & EF2_DUAL_CLONE_PISTOLS || ent->client->ps.eFlags & EF2_DUAL_PISTOLS))
+			if (!cg_trueguns.integer && !cg.renderingThirdPerson && ent->client->ps.eFlags & EF2_TWO_PISTOLS)
 			{
 				CalcMuzzlePoint2(ent, muzzle2, 0);
 			}
@@ -7597,19 +7414,26 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 		AngleVectors(ent->client->ps.viewangles, forward, vright, up);
 	}
 
-	CalcMuzzlePoint(ent, forward, vright, muzzle);
-	if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS || ent->s.weapon == WP_DROIDEKA) // the droideka fires from both arms
+	// two pistols fire in turn, the left one first (PM_Weapon): everything below is for the gun that fires now
+	const qboolean two_pistols = BG_TwoPistols(ent->client->ps.eFlags, ent->s.weapon);
+	const qboolean left_gun = two_pistols && ent->client->ps.communicatingflags & 1u << CF_LEFTGUN ? qtrue : qfalse;
+
+	if (left_gun)
+	{
+		CalcMuzzlePoint2(ent, forward, vright, muzzle);
+	}
+	else
+	{
+		CalcMuzzlePoint(ent, forward, vright, muzzle);
+	}
+	if (ent->s.weapon == WP_DROIDEKA) // the droideka fires from both arms
 	{
 		CalcMuzzlePoint2(ent, forward, vright, muzzle2);
 	}
 
 	// the shot from the gun, not the eyes (G_WeaponMuzzle)
-	if (G_UseWeaponMuzzle(ent) && G_WeaponMuzzle(ent, qfalse, muzzle))
+	if (G_UseWeaponMuzzle(ent) && G_WeaponMuzzle(ent, left_gun, muzzle))
 	{
-		if (ent->client->ps.eFlags & EF3_DUAL_WEAPONS)
-		{
-			G_WeaponMuzzle(ent, qtrue, muzzle2);
-		}
 		// a player: at the middle of his screen (g_aimConverge); the others at what their eyes look at
 		if (!WP_PlayerAimAtCrosshair(ent, muzzle))
 		{
@@ -7622,11 +7446,10 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	}
 	WP_NPCAimAtEnemy(ent, muzzle);
 	VectorCopy(forward, forward2);
-	if (ent->NPC && WP_MissionNPCShot(ent)
-		&& (ent->client->ps.eFlags & EF3_DUAL_WEAPONS || ent->s.weapon == WP_DROIDEKA))
+	if (ent->NPC && WP_MissionNPCShot(ent) && ent->s.weapon == WP_DROIDEKA)
 	{
-		// missions: an NPC's second pistol (the droideka's left arm) aims at his enemy from its own muzzle (2026-12-23): its
-		// bolt flew beside the first one's, so past him - every second bolt
+		// missions: the droideka's left arm aims at the enemy from its own muzzle (2026-12-23): its bolt flew beside the
+		// first one's, so past him - every second bolt
 		vec3_t first[3] = { { 0 } };
 
 		VectorCopy(forward, first[0]);
@@ -7707,8 +7530,14 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 		{
 			ent->client->BoltsFired++;
 
+#ifdef SP_GAME
 			if (ent->client->BoltsFired == 2)
 			{
+#else
+			// (two pistols outside the missions fire twice as fast, one bolt a shot: a step of heat every fourth one)
+			if (ent->client->BoltsFired >= (two_pistols && !WP_MissionPlayerShot(ent) ? 4 : 2))
+			{
+#endif
 				if (ent->client->SHR_usercmd.forwardmove == 0 && ent->client->SHR_usercmd.rightmove == 0)
 				{
 					G_AddBlasterAttackChainCount(ent, BLASTERMISHAPLEVEL_MIN);
@@ -7758,12 +7587,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	case WP_BLASTER_PISTOL:
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireBryarPistolDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_PISTOLS)
-			{
-				WP_FireBryarPistolDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireBryarPistolDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -7937,12 +7761,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	case WP_REBELBLASTER:
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireRebelBlasterDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_PISTOLS)
-			{
-				WP_FireRebelBlasterDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireRebelBlasterDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -8014,12 +7833,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 #ifdef SP_GAME
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireReyPistolDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_PISTOLS)
-			{
-				WP_FireReyPistolDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireReyPistolDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -8032,12 +7846,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	case WP_JANGO:
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireJangoPistol(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_PISTOLS)
-			{
-				WP_FireJangoPistol(ent, alt_fire, qtrue);
-			}
+			WP_FireJangoPistol(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -8048,12 +7857,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	case WP_DUAL_PISTOL:
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireJangoFPPistolDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_JANGO_DUALS)
-			{
-				WP_FireJangoFPPistolDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireJangoFPPistolDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -8064,12 +7868,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 	case WP_DUAL_CLONEPISTOL:
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireMandoClonePistolDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_CLONE_PISTOLS)
-			{
-				WP_FireMandoClonePistolDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireMandoClonePistolDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{
@@ -8119,12 +7918,7 @@ void FireWeapon(gentity_t * ent, const qboolean alt_fire)
 #ifdef SP_GAME
 		if (!cg_trueguns.integer && !cg.renderingThirdPerson)
 		{
-			WP_FireClonePistolDuals(ent, alt_fire, qfalse);
-
-			if (ent->client->ps.eFlags & EF2_DUAL_PISTOLS)
-			{
-				WP_FireClonePistolDuals(ent, alt_fire, qtrue);
-			}
+			WP_FireClonePistolDuals(ent, alt_fire, WP_LeftPistolNext(ent));
 		}
 		else
 		{

@@ -732,6 +732,7 @@ qboolean PM_StrafeLeftAnim(int anim); // ... to the left
 qboolean PM_GunStancePoseAnim(int anim); // a gun stance of the weapon set or its idle (bg_pmove.c, bg_gunStance)
 qboolean PM_GunStanceTimedAnim(int anim); // a shot / reload / fail / recharge clip of the weapon set
 int PM_GunStanceOfClip(int anim); // the stance such a clip belongs to, or -1
+qboolean BG_TwoPistols(int eFlags, int weapon); // a pistol in each hand: they fire in turn, the left one first (CF_LEFTGUN)
 #pragma pack(pop)
 
 extern qboolean			bgpa_ftext_loaded;
@@ -1274,6 +1275,7 @@ constexpr auto EF2_JANGO_DUALS = 1 << 11;
 constexpr auto EF2_DUAL_PISTOLS = 1 << 12;
 constexpr auto EF2_DUAL_CLONE_PISTOLS = 1 << 13;
 constexpr auto EF2_DUAL_CALONORD = 1 << 14;
+constexpr auto EF2_TWO_PISTOLS = EF2_JANGO_DUALS | EF2_DUAL_PISTOLS | EF2_DUAL_CLONE_PISTOLS | EF2_DUAL_CALONORD; // a pistol in each hand: they fire in turn (gent->count)
 
 using powerup_t = enum
 {

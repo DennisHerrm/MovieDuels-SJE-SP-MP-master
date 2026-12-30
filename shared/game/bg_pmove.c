@@ -21784,19 +21784,18 @@ static void PM_Friction(void)
 									return qtrue;
 								}
 
-								// Two pistols show their shots left and right in turn, as SP. A player's pair takes the price of two shots each time (his
-								// client knows his ammunition too), an NPC has no ammunition to count by
-								static qboolean PM_LeftGunFires(const int num)
+								// A pistol in each hand: one bolt per shot, left and right in turn, as SP (2026-12-30)
+								qboolean BG_TwoPistols(const int eFlags, const int weapon)
 								{
-									static int npcShots[MAX_GENTITIES];
-									const weaponData_t* gun = &weaponData[pm->ps->weapon];
-									const int price = gun->energyPerShot * 2;
+									return eFlags & EF3_DUAL_WEAPONS && (weapon == WP_BRYAR_PISTOL || weapon == WP_REY
+										|| weapon == WP_JANGO || weapon == WP_CLONEPISTOL) ? qtrue : qfalse;
+								}
 
-									if (num >= MAX_CLIENTS)
-									{
-										return ++npcShots[num] & 1 ? qfalse : qtrue;
-									}
-									return pm->ps->ammo[gun->ammoIndex] / (price > 0 ? price : 1) & 1 ? qtrue : qfalse;
+								// Did the left one of two pistols fire the last shot (PM_Weapon)?
+								static qboolean PM_LeftGunFired(void)
+								{
+									return BG_TwoPistols(pm->ps->eFlags, pm->ps->weapon)
+										&& pm->ps->communicatingflags & 1u << CF_LEFTGUN ? qtrue : qfalse;
 								}
 
 								static qboolean PM_SPGunAimHeld(void);
@@ -21865,7 +21864,7 @@ static void PM_Friction(void)
 									if (PM_GunShotDue(num))
 									{
 										s_gunStanceLastShot[num] = now;
-										const int fire = s_gunStanceClips[cls][PM_LeftGunFires(num) ? GUNCLIP_ATTACK_LEFT : GUNCLIP_ATTACK];
+										const int fire = s_gunStanceClips[cls][PM_LeftGunFired() ? GUNCLIP_ATTACK_LEFT : GUNCLIP_ATTACK];
 										if (fire >= 0 && pm->animations[fire].numFrames > 0)
 										{
 #endif
@@ -29955,6 +29954,11 @@ static void PM_Friction(void)
 											//Changing weaps, remove dual weaps
 											pm->ps->eFlags &= ~EF2_DUAL_CALONORD;
 										}
+
+										if (pm->gent && pm->ps->clientNum < MAX_CLIENTS && pm->ps->eFlags & EF2_TWO_PISTOLS && pm->gent->weaponModel[1] > 0)
+										{
+											pm->gent->count = 1; // a pistol in each hand: the left one fires first (2026-12-30)
+										}
 									}
 
 									//This controls saber movement anims //JaceSolaris
@@ -30285,6 +30289,7 @@ static void PM_Friction(void)
 										pm->ps->weapon = weapon;
 										pm->ps->weaponstate = WEAPON_RAISING;
 										pm->ps->weaponTime += 250;
+										pm->ps->communicatingflags &= ~(1u << CF_LEFTGUN); // two pistols: the left one fires first
 										}
 #endif
 
@@ -48725,10 +48730,9 @@ static void PM_Friction(void)
 													{
 														if (pm->ps->eFlags & EF3_DUAL_WEAPONS)
 														{
-															if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].energyPerShot * 2
+															if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].energyPerShot
 																&&
-																pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].altEnergyPerShot *
-																2)
+																pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].altEnergyPerShot)
 															{
 																//the weapon is out of ammo essentially because it cannot fire primary or secondary, so do the switch
 																//regardless of if the player is attacking or not
@@ -50559,14 +50563,6 @@ static void PM_Friction(void)
 													// charging weapons may want to do their own ammo logic.
 													true_count = PM_DoChargingAmmoUsage(&amount);
 #else
-												if (pm->ps->eFlags & EF3_DUAL_WEAPONS &&
-													(pm->ps->weapon == WP_BRYAR_PISTOL ||
-														pm->ps->weapon == WP_REY ||
-														pm->ps->weapon == WP_JANGO ||
-														pm->ps->weapon == WP_CLONEPISTOL))
-												{
-													amount *= 2;
-												}
 												if (BG_MissionWeaponsSP() && pm->ps->clientNum < MAX_CLIENTS
 													&& (pm->ps->weaponstate == WEAPON_CHARGING || pm->ps->weaponstate == WEAPON_CHARGING_ALT))
 												{
@@ -50654,6 +50650,10 @@ static void PM_Friction(void)
 
 												// a fire event follows (for PM_GunStance), as SP: who has only begun to swing shows the set's shot when his blow lands
 												PM_GunShotLeft();
+												if (BG_TwoPistols(pm->ps->eFlags, pm->ps->weapon))
+												{
+													pm->ps->communicatingflags ^= 1u << CF_LEFTGUN; // this shot from the other hand (FireWeapon)
+												}
 
 												if (pm->cmd.buttons & BUTTON_ALT_ATTACK)
 												{
@@ -51144,13 +51144,11 @@ static void PM_Friction(void)
 														add_time *= 2;
 													}
 												}
-												if (BG_MissionWeaponsSP() && pm->ps->eFlags & EF3_DUAL_WEAPONS
-													&& (pm->ps->weapon == WP_BRYAR_PISTOL || pm->ps->weapon == WP_REY || pm->ps->weapon == WP_CLONEPISTOL
-														|| pm->ps->weapon == WP_JANGO))
+												if (!BG_MissionWeaponsSP() && BG_TwoPistols(pm->ps->eFlags, pm->ps->weapon))
 												{
-													// Missions, SP's shot delays (bg_weapons.c): two pistols fire both bolts at once here, SP's fire in turn, one
-													// bolt per delay - so twice the delay, the same bolts in the same time
-													add_time *= 2;
+													// two pistols fire in turn, one bolt per shot: half the delay, as many bolts in the same time as when both fired
+													// at once. Missions have SP's shot delays (bg_weapons.c), which are for one bolt already
+													add_time /= 2;
 #ifndef _CGAME
 												}
 												if (pm->ps->clientNum >= MAX_CLIENTS)

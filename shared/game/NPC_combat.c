@@ -2414,18 +2414,6 @@ void ShootThink(void)
 	else
 	{
 		delay = SHR_NPCInfo->burstSpacing + Q_irand(-150, 150);
-#ifndef SP_GAME
-	}
-
-	if (NPCS.client->ps.eFlags & EF3_DUAL_WEAPONS
-		&& (NPCS.client->ps.weapon == WP_BRYAR_PISTOL || NPCS.client->ps.weapon == WP_REY
-			|| NPCS.client->ps.weapon == WP_JANGO || NPCS.client->ps.weapon == WP_CLONEPISTOL))
-	{
-		// two pistols fire both bolts at once here, SP's one after the other: twice the pause, so the same bolts in the
-		// same time (as for the players' two pistols in the missions, PM_Weapon; 2026-12-22). No pause, in a burst: one
-		// bolt at every decision, 50 ms
-		delay = delay ? delay * 2 : FRAMETIME;
-#endif
 	}
 
 	SHR_NPCInfo->shotTime = level.time + delay;

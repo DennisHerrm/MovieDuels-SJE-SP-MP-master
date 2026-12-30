@@ -1875,6 +1875,22 @@ float CG_MachinegunSpinAngle(centity_t* cent)
 }
 
 #ifdef SP_GAME
+// A pistol in each hand: they fire in turn (gent->count is the hand of the next shot; 2026-12-30)
+static qboolean CG_LeftPistolNext(const centity_t* cent)
+{
+	return cent->gent && cent->gent->weaponModel[1] > 0 && cent->gent->count ? qtrue : qfalse;
+}
+
+// ... in first person only the one that fired last recoils: this one keeps still
+static qboolean CG_PistolKeepsStill(const playerState_t* ps, const centity_t* cent, const qboolean left)
+{
+	if (!(ps->eFlags & EF2_TWO_PISTOLS) || ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING)
+	{
+		return qfalse;
+	}
+	return CG_LeftPistolNext(cent) == left ? qtrue : qfalse;
+}
+
 //--------------------------------------------------------------------------
 static void CG_DoMuzzleFlash(centity_t* cent, vec3_t org, vec3_t dir, const weaponData_t* w_data)
 {
@@ -2285,6 +2301,11 @@ void CG_AddViewWeapon(playerState_t* ps)
 			hand.backlerp = 0.0f;
 		}
 	}
+	if (CG_PistolKeepsStill(ps, cent, qfalse))
+	{
+		hand.oldframe = hand.frame = 0;
+		hand.backlerp = 0.0f;
+	}
 
 	// add the weapon(s)
 	int num_sabers = 1;
@@ -2412,13 +2433,14 @@ void CG_AddViewWeapon(playerState_t* ps)
 
 	// Do special charge bits
 	//-----------------------
-	if (ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BRYAR_PISTOL
+	if ((!(ps->eFlags & EF2_TWO_PISTOLS) || !CG_LeftPistolNext(cent)) && // (of two pistols the one that fires next)
+		(ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BRYAR_PISTOL
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_SBD_BLASTER
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BLASTER_PISTOL
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_REY
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_CLONEPISTOL
 		|| ps->weapon == WP_BOWCASTER && ps->weaponstate == WEAPON_CHARGING
-		|| ps->weapon == WP_DEMP2 && ps->weaponstate == WEAPON_CHARGING_ALT)
+		|| ps->weapon == WP_DEMP2 && ps->weaponstate == WEAPON_CHARGING_ALT))
 	{
 		int shader = 0;
 		float val = 0.0f, scale = 1.0f;
@@ -2794,6 +2816,11 @@ void CG_AddViewWeaponDuals(playerState_t* ps)
 			hand.backlerp = 0.0f;
 		}
 	}
+	if (CG_PistolKeepsStill(ps, cent, qtrue))
+	{
+		hand.oldframe = hand.frame = 0;
+		hand.backlerp = 0.0f;
+	}
 
 	// add the weapon(s)
 	int num_sabers = 1;
@@ -2920,7 +2947,11 @@ void CG_AddViewWeaponDuals(playerState_t* ps)
 		// Seems like we should always do this in case we have an animating muzzle flash....that way we can always store the correct muzzle dir, etc.
 		CG_PositionEntityOnTagDual(&flash, &gun, gun.hModel, "tag_flash");
 
-		if (ps->weapon == WP_BRYAR_PISTOL
+		if (ps->eFlags & EF2_TWO_PISTOLS)
+		{
+			cent->muzzleFlashTime = 0; // (each of the two has its own flash: muzzleFlashTimeR, muzzleFlashTimeL)
+		}
+		else if (ps->weapon == WP_BRYAR_PISTOL
 			|| ps->weapon == WP_SBD_BLASTER
 			|| ps->weapon == WP_BLASTER_PISTOL
 			|| ps->weapon == WP_REY
@@ -2944,13 +2975,14 @@ void CG_AddViewWeaponDuals(playerState_t* ps)
 
 	// Do special charge bits
 	//-----------------------
-	if (ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BRYAR_PISTOL
+	if ((!(ps->eFlags & EF2_TWO_PISTOLS) || CG_LeftPistolNext(cent)) && // (of two pistols the one that fires next)
+		(ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BRYAR_PISTOL
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_SBD_BLASTER
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BLASTER_PISTOL
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_REY
 		|| ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_CLONEPISTOL
 		|| ps->weapon == WP_BOWCASTER && ps->weaponstate == WEAPON_CHARGING
-		|| ps->weapon == WP_DEMP2 && ps->weaponstate == WEAPON_CHARGING_ALT)
+		|| ps->weapon == WP_DEMP2 && ps->weaponstate == WEAPON_CHARGING_ALT))
 	{
 		int shader = 0;
 		float val = 0.0f, scale = 1.0f;
@@ -3815,6 +3847,12 @@ static int CG_GunFlashModel(const centity_t * cent, const int gunModel, int* bol
 	return gunModel;
 }
 
+// Two pistols fire in turn, the left one first: did it fire the last shot (PM_Weapon)?
+static qboolean CG_LeftGunFired(const centity_t * cent)
+{
+	return cent->currentState.communicatingflags & 1u << CF_LEFTGUN ? qtrue : qfalse;
+}
+
 // Draws a player's weapon (dual-capable version).
 // - Handles first-person and third-person
 // - Handles muzzle flashes, charge glows, and overload FX
@@ -4011,7 +4049,8 @@ void CG_AddViewWeaponDuals(refEntity_t * parent, playerState_t * ps, centity_t *
 	//
 	// SPECIAL CHARGE GLOW (bryar, bowcaster, DEMP2)
 	//
-	if ((ps ||
+	if (CG_LeftGunFired(cent) != leftweap && // (the one that fires next)
+		(ps ||
 		cg.renderingThirdPerson ||
 		cg.predictedPlayerState.clientNum != cent->currentState.number ||
 		cg_trueguns.integer) &&
@@ -4174,6 +4213,10 @@ void CG_AddViewWeaponDuals(refEntity_t * parent, playerState_t * ps, centity_t *
 	//
 	// WORLD / THIRD-PERSON MUZZLE FLASH & OVERHEAT FX
 	//
+	if (CG_LeftGunFired(cent) != leftweap)
+	{
+		return; // the other one fired
+	}
 	if (ps ||
 		cg.renderingThirdPerson ||
 		cg_trueguns.integer ||
@@ -4981,11 +5024,19 @@ void CG_AddViewWeapon(playerState_t * ps)
 	// DUAL WEAPON PATH
 	//
 
+	refEntity_t still = hand; // only the one that fired last recoils (in the draw and the drop both move)
+
+	if (ps->weaponstate != WEAPON_RAISING && ps->weaponstate != WEAPON_DROPPING)
+	{
+		still.frame = still.oldframe = 0;
+		still.backlerp = 0.0f;
+	}
+
 	//
 	// RIGHT-HAND WEAPON (Ghoul2 index 1)
 	//
 	CG_AddViewWeaponDuals(
-		&hand,
+		CG_LeftGunFired(cent) ? &still : &hand,
 		ps,
 		cent,
 		angles,
@@ -4997,7 +5048,7 @@ void CG_AddViewWeapon(playerState_t * ps)
 	// LEFT-HAND WEAPON (Ghoul2 index 2)
 	//
 	{
-		refEntity_t leftHand = hand;
+		refEntity_t leftHand = CG_LeftGunFired(cent) ? hand : still;
 		vec3_t leftAngles = { 0 };
 
 		// Offset the left-hand weapon slightly
@@ -8133,8 +8184,18 @@ void CG_FireWeapon(centity_t * cent, const qboolean alt_fire)
 		ent->weapon == WP_DUAL_PISTOL ||
 		ent->weapon == WP_DUAL_CLONEPISTOL)
 	{
-		cent->muzzleFlashTimeR = cg.time;
-		cent->muzzleFlashTimeL = cg.time;
+		if (!(cent->currentState.eFlags & EF2_TWO_PISTOLS))
+		{
+			cent->muzzleFlashTimeR = cent->muzzleFlashTimeL = cg.time; // the droideka: both arms
+		}
+		else if (cent->gent && cent->gent->weaponModel[1] > 0 && !CG_LeftPistolNext(cent))
+		{
+			cent->muzzleFlashTimeL = cg.time; // two pistols fire in turn: the right one is next, so this was the left one
+		}
+		else
+		{
+			cent->muzzleFlashTimeR = cg.time;
+		}
 	}
 
 	if (g_entities[0].client && g_entities[0].client->ps.BlasterAttackChainCount >= BLASTERMISHAPLEVEL_OVERLOAD)
