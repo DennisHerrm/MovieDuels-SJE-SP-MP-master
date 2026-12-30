@@ -4507,8 +4507,40 @@ void WP_SetSaber(gentity_t * ent, const int saberNum, const char* saber_name)
 	return qtrue;
 }
 
+// where a saber stands in the text of all .sab files. The menus ask for the same one many times in every frame
+static struct
+{
+	char		name[MAX_QPATH];
+	const char*	p;			// behind its name
+} saberPlaces[8];
+static int nextSaberPlace;
+
+static const char* SaberPlace(const char* saber_name)
+{
+	int i;
+	for (i = 0; i < 8; i++)
+	{
+		if (saberPlaces[i].p && !Q_stricmp(saberPlaces[i].name, saber_name))
+		{
+			return saberPlaces[i].p;
+		}
+	}
+	return NULL;
+}
+
+static void SetSaberPlace(const char* saber_name, const char* p)
+{
+	if (strlen(saber_name) < sizeof saberPlaces[0].name)
+	{
+		Q_strncpyz(saberPlaces[nextSaberPlace].name, saber_name, sizeof saberPlaces[0].name);
+		saberPlaces[nextSaberPlace].p = p;
+		nextSaberPlace = (nextSaberPlace + 1) & 7;
+	}
+}
+
 qboolean WP_SaberParseParm(const char* saber_name, const char* parmname, char* saberData)
 {
+	const char* known;
 	const char* token = NULL;
 	const char* value = NULL;
 	const char* p = NULL;
@@ -4519,11 +4551,12 @@ qboolean WP_SaberParseParm(const char* saber_name, const char* parmname, char* s
 	}
 
 	//try to parse it out
-	p = saberParms;
+	known = SaberPlace(saber_name);
+	p = known ? known : saberParms;
 	COM_BeginParseSession("saberinfo");
 
 	// look for the right saber
-	while (p)
+	while (p && !known)
 	{
 		token = COM_ParseExt(&p, qtrue);
 		if (token[0] == 0)
@@ -4533,6 +4566,7 @@ qboolean WP_SaberParseParm(const char* saber_name, const char* parmname, char* s
 
 		if (!Q_stricmp(token, saber_name))
 		{
+			SetSaberPlace(saber_name, p);
 			break;
 		}
 
@@ -4948,6 +4982,7 @@ void WP_SaberLoadParms(void)
 {
 #endif
 	int totallen = 0;
+	memset(saberPlaces, 0, sizeof saberPlaces);
 	saberParms[0] = 0;
 
 	//now load in the extra .sab extensions

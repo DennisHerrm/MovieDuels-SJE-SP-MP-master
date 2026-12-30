@@ -437,6 +437,37 @@ static qboolean UI_ParseLiteral(const char** data, const char* string)
 	return qfalse;
 }
 
+// where a saber stands in the text of all .sab files. The menus ask for the same one many times in every frame
+static struct
+{
+	char		name[MAX_QPATH];
+	const char*	p;			// behind its name
+} saberPlaces[8];
+static int nextSaberPlace;
+
+static const char* SaberPlace(const char* saber_name)
+{
+	int i;
+	for (i = 0; i < 8; i++)
+	{
+		if (saberPlaces[i].p && !Q_stricmp(saberPlaces[i].name, saber_name))
+		{
+			return saberPlaces[i].p;
+		}
+	}
+	return NULL;
+}
+
+static void SetSaberPlace(const char* saber_name, const char* p)
+{
+	if (strlen(saber_name) < sizeof saberPlaces[0].name)
+	{
+		Q_strncpyz(saberPlaces[nextSaberPlace].name, saber_name, sizeof saberPlaces[0].name);
+		saberPlaces[nextSaberPlace].p = p;
+		nextSaberPlace = (nextSaberPlace + 1) & 7;
+	}
+}
+
 static qboolean UI_SaberParseParm(const char* saber_name, const char* parmname, char* saber_data)
 {
 	const char* token = nullptr;
@@ -449,11 +480,12 @@ static qboolean UI_SaberParseParm(const char* saber_name, const char* parmname, 
 	}
 
 	//try to parse it out
-	p = SaberParms;
+	const char* known = SaberPlace(saber_name);
+	p = known ? known : SaberParms;
 	COM_BeginParseSession();
 
 	// look for the right saber
-	while (p)
+	while (p && !known)
 	{
 		token = COM_ParseExt(&p, qtrue);
 		if (token[0] == 0)
@@ -464,6 +496,7 @@ static qboolean UI_SaberParseParm(const char* saber_name, const char* parmname, 
 
 		if (!Q_stricmp(token, saber_name))
 		{
+			SetSaberPlace(saber_name, p);
 			break;
 		}
 
@@ -850,6 +883,7 @@ void UI_SaberLoadParms()
 	int totallen = 0;
 	char* marker = SaberParms;
 	marker[0] = '\0';
+	memset(saberPlaces, 0, sizeof saberPlaces);
 
 	//now load in the sabers
 	const int file_cnt = ui.FS_GetFileList("ext_data/sabers", ".sab", saber_extension_list_buf,
