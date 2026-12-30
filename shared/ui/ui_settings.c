@@ -276,6 +276,8 @@ static const char* Fill(const char* text, const char* with)
 /* ---------------------------------------------------------------- pictures and boxes */
 
 static float PXx, PXy;				// one pixel of a 1920 x 1080 screen in menu units
+static float pixel = 1;				// the same in pixels of the screen
+static int numSizes;				// letters drawn ahead for this screen, see Sized
 static qboolean dry;				// only measure
 static qboolean clipping;
 static float clipTop, clipBottom;
@@ -298,6 +300,11 @@ static void SetUnits(void)
 	const float u = w / 1920.0f < h / 1080.0f ? w / 1920.0f : h / 1080.0f;
 	PXx = u * SCREEN_WIDTH / w;
 	PXy = u * SCREEN_HEIGHT / h;
+	if (fabsf(pixel - u) > .0001f)
+	{
+		pixel = u;
+		numSizes = 0;
+	}
 }
 
 static void Until(const int time); // a new picture of the page is due at that time
@@ -562,12 +569,100 @@ static struct
 	int engine;
 	float cap;				// height of a capital letter
 } font;
+/* The same letters drawn ahead for one size, pixel for pixel (gfx/menus/settings/font/<size>.tga and .dat, made by schrift.c from
+the outlines of the font). The big picture above is much larger than the text on the screen and gets soft when it is made smaller.
+Each letter is there up to four times, moved by a part of a pixel, so the spaces stay even. */
+typedef struct sized_s
+{
+	int size, phases, width, height;
+	struct
+	{
+		unsigned short x, y;
+		short left, top;		// from the pen, above the base line
+		unsigned short w, h;
+	} letters[4][256];
+	qhandle_t shader;			// 0: there is no such file
+} sized_t;
+#define MAX_SIZES 24
+static sized_t sizes[MAX_SIZES];
 static qboolean foreign;	// this language goes through the renderer
 
 // the picture letters are made for a 4:3 screen that is pulled to 16:9; they keep that width on every screen
 #define FONT_EM		88.0f
-#define FX(px) (PX(px) * (4.0f / 3.0f) / FONT_EM)
-#define FY(px) (PY(px) / FONT_EM)
+#define FX(px) (Em(px) * PXx / pixel * (4.0f / 3.0f) / FONT_EM)
+#define FY(px) (Em(px) * PXy / pixel / FONT_EM)
+
+// the sizes there are: every pixel, then every second and every fourth
+static int SizeOf(const float px)
+{
+	const float n = px * pixel;
+	const int size = n < 40 ? (int)(n + .5f) : n < 64 ? (int)(n * .5f + .5f) * 2 : (int)(n * .25f + .5f) * 4;
+	return size < 12 || size > 96 ? 0 : size;
+}
+
+static const sized_t* Sized(const float px)
+{
+	const int size = SizeOf(px);
+	sized_t* f = NULL;
+	int i;
+
+	if (!size)
+	{
+		return NULL;
+	}
+	for (i = 0; i < numSizes; i++)
+	{
+		if (sizes[i].size == size)
+		{
+			return sizes[i].shader ? &sizes[i] : NULL;
+		}
+	}
+	if (numSizes == MAX_SIZES)
+	{
+		return NULL; // the big picture then
+	}
+	f = &sizes[numSizes++];
+	memset(f, 0, sizeof *f);
+	{
+		const char* name = va("gfx/menus/settings/font/%d.dat", size);
+#ifdef SP_GAME
+		void* file = nullptr;
+		const int len = static_cast<int>(ui.FS_ReadFile(name, &file));
+		if (file)
+		{
+			if (len >= 16 && len <= static_cast<int>(offsetof(sized_t, shader)))
+			{
+				memcpy(f, file, len);
+			}
+			ui.FS_FreeFile(file);
+		}
+#else
+		fileHandle_t file = 0;
+		const int len = trap->FS_Open(name, &file, FS_READ);
+		if (file)
+		{
+			if (len >= 16 && len <= (int)offsetof(sized_t, shader))
+			{
+				trap->FS_Read(f, len, file);
+			}
+			trap->FS_Close(file);
+		}
+#endif
+	}
+	if (f->size == size && f->phases >= 1 && f->phases <= 4 && f->width > 0 && f->height > 0)
+	{
+		f->shader = DC->registerShaderNoMip(va("gfx/menus/settings/font/%d", size));
+	}
+	f->size = size;
+	return f->shader ? f : NULL;
+}
+
+// the size of a text in pixels of the screen
+static float Em(const float px)
+{
+	const sized_t* f = font.ok ? Sized(px) : NULL;
+	return f ? (float)f->size : px * pixel;
+}
 
 #define TX_LEFT		0
 #define TX_CENTER	1
@@ -699,7 +794,11 @@ static float TextWidthN(const char* s, int n, const float px, const int flags)
 			return w;
 		}
 		Q_strncpyz(part, s, n + 1 < (int)sizeof part ? n + 1 : (int)sizeof part);
+#ifdef SP_GAME
 		return (float)DC->textWidth(part, EngineScale(px), font.engine);
+#else
+		return trap->ext.R_Font_StrLenPixels(part, font.engine, EngineScale(px)); // textWidth takes the number of a menu font here
+#endif
 	}
 	for (; *s && n > 0; s++, n--)
 	{
@@ -777,6 +876,41 @@ static void TextN(float x, const float yc, const float px, const float* c, const
 	}
 	Color(c, alpha);
 	base = yc + font.cap * sy * .5f;
+	{
+		const sized_t* f = Sized(px);
+		if (f)
+		{
+			const float ux = PXx / pixel, uy = PXy / pixel, step = (float)f->phases, adv = f->size * (4.0f / 3.0f) / FONT_EM;
+			const float line = floorf(base / uy + .5f);
+			float pen = x / ux;
+			for (; *s && n > 0; s++, n--)
+			{
+				int c1, at, part;
+				if (*s == '^' && n > 1 && s[1] >= '0' && s[1] <= '9')
+				{
+					s++;
+					n--;
+					continue;
+				}
+				c1 = Letter(s, flags);
+				at = (int)floorf(pen * step + .5f);
+				part = at % f->phases;
+				if (part < 0)
+				{
+					part += f->phases;
+				}
+				at = (at - part) / f->phases;
+				if (f->letters[part][c1].w)
+				{
+					const int lx = f->letters[part][c1].x, ly = f->letters[part][c1].y, w = f->letters[part][c1].w, h = f->letters[part][c1].h;
+					Quad((at + f->letters[part][c1].left) * ux, (line - f->letters[part][c1].top) * uy, w * ux, h * uy,
+						(float)lx / f->width, (float)ly / f->height, (float)(lx + w) / f->width, (float)(ly + h) / f->height, f->shader);
+				}
+				pen += font.f.letters[c1].horizAdvance * adv;
+			}
+			return;
+		}
+	}
 	for (; *s && n > 0; s++, n--)
 	{
 		const letter_t* l;
@@ -2700,7 +2834,7 @@ static void PaintRow(const menuDef_t* menu, const row_t* r, const float x, const
 		}
 		Bar(x, y + h, w, PY(1), cLine, .35f);
 	}
-	AddHit(x, y, w, h, HIT_ROW, item, 0);
+	AddHit(x, y, w, h, r->kind == ROW_SET && IsSwitch(item) && !off ? HIT_TOGGLE : HIT_ROW, item, 0); // a click on the name turns a switch, too
 
 	if (r->kind == ROW_SET)
 	{
@@ -4591,6 +4725,7 @@ void Settings_Reset(void)
 	memset(&st, 0, sizeof st);
 	Q_strncpyz(st.lastPage, page, sizeof st.lastPage);
 	memset(&font, 0, sizeof font);
+	numSizes = 0;
 	rec.dirty = qtrue;
 	numPics = 0;
 	keysRead = qfalse;
@@ -4852,7 +4987,7 @@ qboolean Settings_ItemKeyword(itemDef_t* item, const char* key, const int handle
 	switch (o)
 	{
 	case 0: s->renderer = (int)OneNumber(handle); break;
-	case 1: s->corner = OneNumber(handle); break;
+	case 1: s->corner = OneNumber(handle); item->window.borderSize = 0; break; // the engine moves an item in by its border
 	case 2: s->cornerMask = (int)OneNumber(handle); break;
 	case 3: s->defval = OneText(handle); break;
 	case 4: s->step = OneNumber(handle); break;
