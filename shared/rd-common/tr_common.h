@@ -151,7 +151,7 @@ void RE_SaveJPG(const char* filename, int quality, int image_width, int image_he
 
 // Save raw image data as PNG image file.
 #ifdef SP_GAME
-int RE_SavePNG(const char* filename, const byte* buf, size_t width, size_t height, int byteDepth);
+int RE_SavePNG(const char* filename, const byte* buf, size_t width, size_t height, int byteDepth, size_t stride);
 
 void* R_Malloc(const int iSize, const memtag_t eTag, const qboolean bZeroit = qfalse);
 void R_Free(void* pvAddress);
@@ -159,5 +159,5 @@ int R_MemSize(const memtag_t eTag);
 void R_MorphMallocTag(void* pvBuffer, memtag_t eDesiredTag);
 void* R_Hunk_Alloc(const int iSize, const qboolean bZeroit = qtrue);
 #else
-int RE_SavePNG(const char* filename, const byte* buf, size_t width, size_t height, int byte_depth);
+int RE_SavePNG(const char* filename, const byte* buf, size_t width, size_t height, int byte_depth, size_t stride);
 #endif

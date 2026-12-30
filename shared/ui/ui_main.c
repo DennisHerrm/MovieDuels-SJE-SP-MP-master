@@ -42,6 +42,7 @@ USER INTERFACE MAIN
 #include "ui/menudef.h"
 
 #include "ui/ui_shared.h"
+#include "ui/ui_settings.h"
 #include "ui/ui_pazaak.h"
 
 #include "game/bg_public.h"
@@ -1671,6 +1672,7 @@ USER INTERFACE MAIN
 #include "cgame/animtable.h" //we want this to be compiled into the module because we access it in the shared module.
 #include "game/bg_saga.h"
 #include "ui/ui_shared.h"
+#include "ui/ui_settings.h"
 #include <string.h>
 #include <qcommon/q_shared.h>
 #include <game/bg_weapons.h>
@@ -17289,6 +17291,8 @@ static void UI_Init(qboolean inGameLoad)
 	uiInfo.uiDC.ownerDrawHandleKey = &UI_OwnerDrawHandleKey;
 
 	uiInfo.uiDC.registerSkin = re.RegisterSkin;
+	uiInfo.uiDC.registerShaderNoMip = ui.R_RegisterShaderNoMip; // the keywords asset_shader and font called an empty pointer
+	uiInfo.uiDC.registerFont = ui.R_RegisterFont;
 
 	uiInfo.uiDC.g2_SetSkin = re.G2API_SetSkin;
 	uiInfo.uiDC.g2_SetBoneAnim = re.G2API_SetBoneAnim;
@@ -19792,6 +19796,12 @@ static int UI_GamepadMenuKey(const int key)
 	if (Display_KeyBindPending())
 	{
 		return key;
+	}
+
+	const int settings = Settings_GamepadKey(Menu_GetFocused(), key); // the settings pages: A on a row, the shoulder buttons
+	if (settings)
+	{
+		return settings;
 	}
 
 	switch (key)
