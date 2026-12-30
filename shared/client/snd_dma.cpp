@@ -5387,6 +5387,37 @@ void S_UnCacheDynamicMusic()
 	bMusic_IsDynamic = qfalse; // S_StartBackgroundTrack sets it again
 }
 
+// Opens a music MP3 at the start of the music itself and returns how long that is. Some files begin with an info tag (ID3v2: title,
+// artist, cover picture). With one of 4 KB or more the decoder didn't get to see any music in the first 8 KB of the file and
+// refused it: "Bad or unsupported file" (t3_bounty, 2026-12-30)
+static int S_OpenMusicMP3(const char* name, fileHandle_t* file)
+{
+	const int len = FS_FOpenFileRead(name, file, qtrue);
+
+	byte head[10] = {};
+	if (!*file || len <= static_cast<int>(sizeof head))
+	{
+		return len;
+	}
+	FS_Read(head, sizeof head, *file);
+
+	int tag = 0;
+	if (head[0] == 'I' && head[1] == 'D' && head[2] == '3' && !((head[6] | head[7] | head[8] | head[9]) & 0x80))
+	{
+		tag = static_cast<int>(sizeof head) + (head[6] << 21 | head[7] << 14 | head[8] << 7 | head[9]);
+		if (head[5] & 0x10) // the tag has a footer too
+		{
+			tag += static_cast<int>(sizeof head);
+		}
+		if (tag >= len)
+		{
+			tag = 0; // broken tag: leave it to the decoder
+		}
+	}
+	FS_Seek(*file, tag, FS_SEEK_SET);
+	return len - tag;
+}
+
 static qboolean S_StartBackgroundTrack_Actual(MusicInfo_t * pMusicInfo, const qboolean qbDynamic, const char* intro,
 	const char* loop)
 {
@@ -5440,7 +5471,7 @@ static qboolean S_StartBackgroundTrack_Actual(MusicInfo_t * pMusicInfo, const qb
 		}
 		else
 		{
-			pMusicInfo->iLoadedDataLen = FS_FOpenFileRead(name, &pMusicInfo->s_backgroundFile, qtrue);
+			pMusicInfo->iLoadedDataLen = S_OpenMusicMP3(name, &pMusicInfo->s_backgroundFile);
 		}
 
 		if (!pMusicInfo->s_backgroundFile)

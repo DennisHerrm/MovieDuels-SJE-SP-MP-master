@@ -1545,6 +1545,10 @@ static void NPC_ApplyScriptFlags(void)
 	}
 	}
 
+#ifndef SP_GAME
+extern qboolean NAV_FliesByNet(const gentity_t* actor); // NPC_nav.c
+#endif
+
 static void NPC_HandleAIFlags(void)
 {
 	// Update Guys With Jet Packs
@@ -1606,6 +1610,14 @@ static void NPC_HandleAIFlags(void)
 			jet_fly_stop(SHR_NPC); // EVENTUALLY, Remove All Other Calls
 		}
 	}
+
+#ifndef SP_GAME
+	// The Fetts and Mandalorians, as SP: their way over the net leads through the air (NAV_NetFlyToNext, 2026-12-29)
+	if (NPCS.NPCInfo->aiFlags & NPCAI_FLY && NAV_FliesByNet(NPCS.NPC) && !JET_Flying(NPCS.NPC))
+	{
+		JET_FlyStart(NPCS.NPC);
+	}
+#endif
 
 	//FIXME: make these flags checks a function call like NPC_CheckAIFlagsAndTimers
 	if (SHR_NPCInfo->aiFlags & NPCAI_LOST)
@@ -3846,6 +3858,10 @@ static void NPC_JetJumpThink(void)
 	vec3_t ground = { 0 };
 	trace_t trace = { 0 };
 
+	if (NPCS.NPCInfo->aiFlags & NPCAI_FLY && !NPCS.NPC->enemy && !NPCS.NPCInfo->goalEntity && NAV_FliesByNet(NPCS.NPC))
+	{
+		NPCS.NPCInfo->aiFlags &= ~NPCAI_FLY; // (nobody to fight and nowhere to go: he comes down)
+	}
 	if (!NPCS.NPCInfo->jetJump || NPCS.NPCInfo->aiFlags & NPCAI_FLY)
 	{
 		return; // (NPCAI_FLY: a rocket trooper flies on)
@@ -3864,6 +3880,11 @@ static void NPC_JetJumpThink(void)
 	{
 		NPCS.NPCInfo->jetJump = qfalse;
 		jet_fly_stop(NPCS.NPC);
+	}
+	else if (!NPCS.NPC->enemy && !NPCS.NPCInfo->goalEntity && NPCS.NPCInfo->behaviorState != BS_CINEMATIC && NAV_FliesByNet(NPCS.NPC))
+	{
+		// (he has no weight with his jets on and would hang there)
+		NPCS.NPC->client->ps.velocity[2] = Com_Clamp(-200.0f, 200.0f, NPCS.NPC->client->ps.velocity[2] * 0.7f - 40.0f);
 	}
 }
 

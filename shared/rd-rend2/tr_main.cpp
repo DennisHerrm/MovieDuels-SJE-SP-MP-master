@@ -1935,8 +1935,26 @@ void R_SetupPshadowMaps(trRefdef_t* refdef)
 			if (!radius)
 				continue;
 
+			// Where the figure really is: in some cutscenes the animation carries it far off from its origin, out of its own
+			// shadow map (SomaZ 2026-12-30). The first 8 units don't count, or the shadow would tremble with every breath
+			vec3_t figureOrigin, rootOffset;
+			VectorCopy(ent->e.lightingOrigin, figureOrigin);
+			if (R_GhoulRootBoneOffset(ent, rootOffset))
+			{
+				const float moved[2] = {
+					rootOffset[0] * ent->e.axis[0][0] + rootOffset[1] * ent->e.axis[1][0] + rootOffset[2] * ent->e.axis[2][0],
+					rootOffset[0] * ent->e.axis[0][1] + rootOffset[1] * ent->e.axis[1][1] + rootOffset[2] * ent->e.axis[2][1] };
+				const float dist = sqrtf(moved[0] * moved[0] + moved[1] * moved[1]);
+
+				if (dist > 8.0f)
+				{
+					figureOrigin[0] += moved[0] * (dist - 8.0f) / dist;
+					figureOrigin[1] += moved[1] * (dist - 8.0f) / dist;
+				}
+			}
+
 			// Cull entities that are behind the viewer by more than lightRadius
-			VectorSubtract(ent->e.lightingOrigin, refdef->vieworg, diff);
+			VectorSubtract(figureOrigin, refdef->vieworg, diff);
 			if (DotProduct(diff, refdef->viewaxis[0]) < -r_pshadowDist->value)
 				continue;
 
@@ -1946,7 +1964,7 @@ void R_SetupPshadowMaps(trRefdef_t* refdef)
 			shadow.entityNums[0] = i;
 			shadow.viewRadius = radius;
 			shadow.lightRadius = r_pshadowDist->value;
-			VectorCopy(ent->e.lightingOrigin, shadow.viewOrigin);
+			VectorCopy(figureOrigin, shadow.viewOrigin);
 			shadow.sort = DotProduct(diff, diff) / (radius * radius);
 			VectorCopy(ent->e.origin, shadow.entityOrigins[0]);
 			shadow.entityRadiuses[0] = radius;

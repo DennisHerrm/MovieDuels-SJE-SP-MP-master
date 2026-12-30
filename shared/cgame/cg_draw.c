@@ -2064,27 +2064,31 @@ static void CG_DrawWeaponSBDBlaster(const int x, const int y)
 	}
 }
 
+qhandle_t CG_BryarIcon(int weapon); // cg_weapons.c
+
 static void CG_DrawWeaponBlasterPistol(const int x, const int y)
 {
+	const qhandle_t icon = CG_BryarIcon(WP_BRYAR_PISTOL) ? CG_BryarIcon(WP_BRYAR_PISTOL) : cgs.media.weapontype_blaster_pistol;
+
 	if (g_SerenityJediEngineHudMode.integer == 0) //movie duels right
 	{
-		CG_DrawPic(x + 30, y + 35, 20, 20, cgs.media.weapontype_blaster_pistol);
+		CG_DrawPic(x + 30, y + 35, 20, 20, icon);
 	}
 	else if (g_SerenityJediEngineHudMode.integer == 1) //movie duels right
 	{
-		CG_DrawPic(x + 30, y + 35, 20, 20, cgs.media.weapontype_blaster_pistol);
+		CG_DrawPic(x + 30, y + 35, 20, 20, icon);
 	}
 	else if (g_SerenityJediEngineHudMode.integer == 2) //movie duels right
 	{
-		CG_DrawPic(x + 36, y + 20, 20, 20, cgs.media.weapontype_blaster_pistol);
+		CG_DrawPic(x + 36, y + 20, 20, 20, icon);
 	}
 	else if (g_SerenityJediEngineHudMode.integer == 3) //movie duels right
 	{
-		CG_DrawPic(x + 21, y + 38, 20, 20, cgs.media.weapontype_blaster_pistol);
+		CG_DrawPic(x + 21, y + 38, 20, 20, icon);
 	}
 	else
 	{
-		CG_DrawPic(x + 30, y + 35, 20, 20, cgs.media.weapontype_blaster_pistol);
+		CG_DrawPic(x + 30, y + 35, 20, 20, icon);
 	}
 }
 
@@ -4570,6 +4574,7 @@ static void CG_DrawCusweapontype(const centity_t * cent, const menuDef_t * menu_
 	}
 	else if (cent->currentState.weapon == WP_BRYAR_PISTOL)
 	{
+		qhandle_t CG_BryarIcon(int weapon); // cg_weapons.c
 		focus_item = Menu_FindItemByName(menu_hud, "weapontype_blaster_pistol");
 
 		if (focus_item)
@@ -4581,7 +4586,7 @@ static void CG_DrawCusweapontype(const centity_t * cent, const menuDef_t * menu_
 				focus_item->window.rect.y + 5,
 				focus_item->window.rect.w,
 				focus_item->window.rect.h,
-				focus_item->window.background
+				CG_BryarIcon(WP_BRYAR_PISTOL) ? CG_BryarIcon(WP_BRYAR_PISTOL) : focus_item->window.background
 			);
 		}
 	}

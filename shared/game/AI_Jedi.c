@@ -18562,7 +18562,7 @@ void npc_bs_jedi_follow_leader(void)
 
 		void Boba_FlyThink(gentity_t * self)
 		{
-			if (self->NPC && self->NPC->jetJump && !(self->NPC->aiFlags & NPCAI_FLY))
+			if (self->NPC && self->NPC->jetJump)
 			{
 				return; // (2026-12-25) as SP: not out of the sky when the time is up, NPC_JetJumpThink ends it near the ground
 			}

@@ -711,6 +711,7 @@ return NULL;
 	If qfalse is returned, *obstacle will be the blocking entity
 	============
 	*/
+	extern qboolean G_MissionStandInUnseen(const gentity_t* ent); // g_ICARUScb.c
 	qboolean G_MoverPush(gentity_t * pusher, vec3_t move, vec3_t amove, gentity_t * *obstacle)
 	{
 		int i = 0;
@@ -959,13 +960,16 @@ return NULL;
 			if (check->s.eFlags & EF_MISSILE_STICK)
 			{
 #else
-				if (!G_TestEntityPosition(check))
+				// (2026-12-29) nor a cutscene's hidden stand-in for the player: in co-op it stands inside the player who set the cutscene off,
+				// so it was found stuck and "blocked" every mover whose box it was in - t2_rancor's four windows went shut again at once
+				if (G_MissionStandInUnseen(check) || !G_TestEntityPosition(check))
 				{
 					continue;
 				}
 			}
 
-			if (G_TryPushingEntity(check, pusher, move, amove))
+			if (G_TryPushingEntity(check, pusher, move, amove)
+				|| G_MissionStandInUnseen(check))
 			{
 				continue;
 			}

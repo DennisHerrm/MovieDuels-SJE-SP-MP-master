@@ -456,6 +456,8 @@ static struct
 	qhandle_t background[3], prongs[3]; // weapons, inventory, force
 } dpMedia;
 
+const char* CG_BryarNameKey(int weapon); // cg_weapons.c
+
 // the order SP shows them in
 static const struct
 {
@@ -1106,7 +1108,8 @@ static void CG_DatapadWeapons(void)
 #endif
 	CG_DatapadDrawIcon(320 - 45 / 2, 300 - (45 - 22) / 2 + 10, 45, CG_DatapadWeaponIcon(dpWeaponSelect));
 
-	CG_DatapadDesc(dpWeapons[dpWeaponSelect].desc, text, sizeof text);
+	// (BLASTER_PISTOL_DESC is SP's text for the bryar, Kyle Katarn's gun)
+	CG_DatapadDesc(CG_BryarNameKey(dpWeapons[dpWeaponSelect].weapon) ? "BLASTER_PISTOL_DESC" : dpWeapons[dpWeaponSelect].desc, text, sizeof text);
 	if (text[0])
 	{
 		CG_DatapadBoxedText(40, 60, 560, 300, text, dpMedia.fontSmall2, 1.0f, 1.5f, colorTable[CT_WHITE]);

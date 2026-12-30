@@ -3816,6 +3816,7 @@ void RB_SurfaceGhoul(CRenderableSurface* surf);
 void RB_G2PrepareDrawSurfs(drawSurf_t* drawSurfs, int numDrawSurfs);
 void RB_G2FinishDrawSurfs();
 void R_ShutdownRenderJobs();
+bool R_GhoulRootBoneOffset(const trRefEntity_t* ent, vec3_t offset);
 void RB_TransformBones(const trRefEntity_t* ent, const trRefdef_t* refdef, int currentFrameNum, gpuFrame_t* frame);
 int RB_GetBoneUboOffset(CRenderableSurface* surf);
 int RB_GetPreviousBoneUboOffset(CRenderableSurface* surf);

@@ -6437,6 +6437,11 @@ void CG_NextWeapon_f(void)
 		char upper_key[1024] = { 0 };
 
 		strcpy(upper_key, cg_weapons[cg.weaponSelect].item->classname);
+		const char* CG_BryarNameKey(int weapon_num);
+		if (CG_BryarNameKey(cg.weaponSelect))
+		{
+			strcpy(upper_key, CG_BryarNameKey(cg.weaponSelect)); // Kyle Katarn's bryar
+		}
 
 		if (trap->SE_GetStringTextString(
 			va("MD_MP_GAME_%s", Q_strupr(upper_key)),
@@ -9274,11 +9279,152 @@ static void* g2WeaponInstances[WP_NUM_WEAPONS]; // indexed by weapon number: WP_
 static void* g2WeaponInstances2[WP_NUM_WEAPONS];
 void* g2HolsterWeaponInstances[WP_NUM_WEAPONS];
 
+/*
+Kyle Katarn's gun is the bryar (2026-12-29). MP's WP_BRYAR_PISTOL has the blaster pistol's model, SP's has the bryar's
+(ext_data/weapons.dat). Who has the blaster saber style (SS_BLASTER: Kyle, Cal Kestis; game: G_SaberBlasterKyleModel) carries
+the bryar as in SP: in his left hand, on his hip and as his gun. Everybody else keeps the blaster pistol.
+*/
+#define BRYAR_WORLD_MODEL "models/weapons2/briar_pistol/briar_pistol_w.glm"
+
+typedef enum
+{
+	BRYAR_RIGHT_HAND,
+	BRYAR_LEFT_HAND,
+	BRYAR_HOLSTER,
+	NUM_BRYAR_INSTANCES
+} bryarInstance_t;
+
+static void* g2BryarInstances[NUM_BRYAR_INSTANCES];
+static qboolean bryarLooksReady = qfalse; // (CG_BryarFrame)
+static qboolean bryarLookOn = qfalse;
+
+static void CG_InitBryar(void)
+{
+	memset(g2BryarInstances, 0, sizeof g2BryarInstances);
+	bryarLooksReady = bryarLookOn = qfalse;
+	for (int i = 0; i < NUM_BRYAR_INSTANCES; i++)
+	{
+		trap->G2API_InitGhoul2Model(&g2BryarInstances[i], BRYAR_WORLD_MODEL, 0, 0, 0, 0, 0);
+		if (g2BryarInstances[i] && i != BRYAR_HOLSTER)
+		{
+			trap->G2API_SetBoltInfo(g2BryarInstances[i], 0, i == BRYAR_LEFT_HAND ? 1 : 0);
+			trap->G2API_AddBolt(g2BryarInstances[i], 0, "*flash");
+		}
+	}
+}
+
+static void CG_ShutDownBryar(void)
+{
+	for (int i = 0; i < NUM_BRYAR_INSTANCES; i++)
+	{
+		trap->G2API_CleanGhoul2Models(&g2BryarInstances[i]);
+	}
+}
+
+static qboolean CG_BryarModelName(const char* model)
+{
+	return model && model[0] && (Q_stristr(model, "kyle") || Q_stristr(model, "kestis") || Q_stristr(model, "jedi_cal")
+		|| !Q_stricmpn(model, "cal_", 4) || Q_stristr(model, "/cal_")) ? qtrue : qfalse;
+}
+
+// the bryar for him, NULL = the weapon's own model
+static void* CG_BryarInstance(const centity_t* cent, const int weapon, const bryarInstance_t which)
+{
+	const char* model = NULL;
+
+	if (weapon != WP_BRYAR_PISTOL || !g2BryarInstances[which])
+	{
+		return NULL;
+	}
+	if (cent->currentState.eType == ET_NPC)
+	{
+		model = CG_ConfigString(CS_MODELS + cent->currentState.modelIndex); // (an NPC's clientInfo has no model name)
+	}
+	else if (cent->currentState.eType == ET_PLAYER && cent->currentState.number >= 0 && cent->currentState.number < MAX_CLIENTS)
+	{
+		model = cgs.clientinfo[cent->currentState.number].modelName;
+	}
+	return CG_BryarModelName(model) ? g2BryarInstances[which] : NULL;
+}
+
+/*
+The same for what a player sees of his own gun (2026-12-29): the icons (weapon bar, wheel, datapad, HUD, the blaster style's clip
+meter), the first person model and the name. They belong to him who is looked at, so WP_BRYAR_PISTOL's are changed over as he
+is, or is not, Kyle.
+*/
+typedef struct bryarLook_s
+{
+	qhandle_t icon;
+	qhandle_t iconNoAmmo;
+	qhandle_t viewModel;
+	qhandle_t handsModel;
+} bryarLook_t;
+
+static bryarLook_t bryarLook, pistolLook;
+
+// every frame, once there is a snapshot (CG_DrawActiveFrame)
+void CG_BryarFrame(void)
+{
+	weaponInfo_t* weapon = &cg_weapons[WP_BRYAR_PISTOL];
+	const int viewed = cg.snap->ps.clientNum;
+
+	if (!bryarLooksReady)
+	{
+		CG_RegisterWeapon(WP_BRYAR_PISTOL);
+		pistolLook.icon = cgs.media.weaponIcons[WP_BRYAR_PISTOL];
+		pistolLook.iconNoAmmo = cgs.media.weaponIcons_NA[WP_BRYAR_PISTOL];
+		pistolLook.viewModel = weapon->viewModel;
+		pistolLook.handsModel = weapon->handsModel;
+
+		bryarLook.icon = trap->R_RegisterShaderNoMip("gfx/hud/w_icon_briar");
+		bryarLook.iconNoAmmo = trap->R_RegisterShaderNoMip("gfx/hud/w_icon_briar_na");
+		bryarLook.viewModel = trap->R_RegisterModel("models/weapons2/briar_pistol/briar_pistol.md3");
+		bryarLook.handsModel = trap->R_RegisterModel("models/weapons2/briar_pistol/briar_pistol_hand.md3");
+		if (!bryarLook.icon)
+		{
+			bryarLook.icon = pistolLook.icon;
+			bryarLook.iconNoAmmo = pistolLook.iconNoAmmo;
+		}
+		else if (!bryarLook.iconNoAmmo)
+		{
+			bryarLook.iconNoAmmo = bryarLook.icon;
+		}
+		if (!bryarLook.viewModel || !bryarLook.handsModel)
+		{
+			bryarLook.viewModel = pistolLook.viewModel;
+			bryarLook.handsModel = pistolLook.handsModel;
+		}
+		bryarLooksReady = qtrue;
+	}
+
+	bryarLookOn = viewed >= 0 && viewed < MAX_CLIENTS ? CG_BryarModelName(cgs.clientinfo[viewed].modelName) : qfalse;
+
+	const bryarLook_t* look = bryarLookOn ? &bryarLook : &pistolLook;
+
+	cgs.media.weaponIcons[WP_BRYAR_PISTOL] = look->icon;
+	cgs.media.weaponIcons_NA[WP_BRYAR_PISTOL] = look->iconNoAmmo;
+	weapon->viewModel = look->viewModel;
+	weapon->handsModel = look->handsModel;
+}
+
+// the bryar's icon if this weapon is the bryar for him who is looked at, else 0
+qhandle_t CG_BryarIcon(const int weapon)
+{
+	return bryarLookOn && weapon == WP_BRYAR_PISTOL ? bryarLook.icon : 0;
+}
+
+// the same for the string with its name, else NULL
+const char* CG_BryarNameKey(const int weapon)
+{
+	return bryarLookOn && weapon == WP_BRYAR_PISTOL ? "WEAPON_BRYAR_PISTOL" : NULL;
+}
+
 void CG_InitG2Weapons(void)
 {
 	int i = 0;
 	memset(g2WeaponInstances, 0, sizeof g2WeaponInstances);
 	memset(g2WeaponInstances2, 0, sizeof g2WeaponInstances2);
+	CG_InitBryar();
 
 	for (gitem_t* item = bg_itemlist + 1; item->classname; item++)
 	{
@@ -9337,6 +9483,7 @@ void CG_ShutDownG2Weapons(void)
 		trap->G2API_CleanGhoul2Models(&g2WeaponInstances2[i]);
 		trap->G2API_CleanGhoul2Models(&g2HolsterWeaponInstances[i]);
 	}
+	CG_ShutDownBryar();
 	CG_ScepterShutdown();
 }
 
@@ -9346,7 +9493,8 @@ void* CG_G2WeaponInstance(const centity_t * cent, const int weapon)
 
 	if (weapon != WP_SABER)
 	{
-		return g2WeaponInstances[weapon];
+		void* bryar_g2 = CG_BryarInstance(cent, weapon, BRYAR_RIGHT_HAND); // Kyle Katarn
+		return bryar_g2 ? bryar_g2 : g2WeaponInstances[weapon];
 	}
 
 	if (cent->currentState.eType != ET_PLAYER &&
@@ -9386,7 +9534,8 @@ void* CG_G2WeaponInstance2(const centity_t * cent, const int weapon)
 
 	if (weapon != WP_SABER)
 	{
-		return g2WeaponInstances2[weapon];
+		void* bryar_g2 = CG_BryarInstance(cent, weapon, BRYAR_LEFT_HAND); // Kyle Katarn
+		return bryar_g2 ? bryar_g2 : g2WeaponInstances2[weapon];
 	}
 
 	if (cent->currentState.eType != ET_PLAYER &&
@@ -9426,7 +9575,8 @@ void* CG_G2HolsterWeaponInstance(const centity_t * cent, const int weapon, const
 
 	if (weapon != WP_SABER)
 	{
-		return g2HolsterWeaponInstances[weapon];
+		void* bryar_g2 = CG_BryarInstance(cent, weapon, BRYAR_HOLSTER); // Kyle Katarn
+		return bryar_g2 ? bryar_g2 : g2HolsterWeaponInstances[weapon];
 	}
 
 	if (cent->currentState.eType != ET_PLAYER &&

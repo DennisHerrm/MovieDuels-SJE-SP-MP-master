@@ -12623,6 +12623,13 @@ static qboolean G_MissionStandIn(const gentity_t* ent)
 	return ent && ent->NPC && G_MissionSceneActor(ent) ? qtrue : qfalse;
 }
 
+// a stand-in nobody sees and that is solid to nobody (co-op, G_MissionStandInsThink): it is in no mover's way, g_mover.c
+// G_MoverPush (2026-12-29)
+qboolean G_MissionStandInUnseen(const gentity_t* ent)
+{
+	return G_MissionStandIn(ent) && G_MissionSkipsCutscenes() ? qtrue : qfalse;
+}
+
 // Q3_PlaySound, a voice line: not heard in co-op if it is an actor's (sound/chars/) in a cutscene that plays out unseen -
 // from its camera's ENABLE until its script turns it off, also past MISSION_CUTSCENE_MAX_TIME - or a stand-in's. Its
 // script still waits for it as long as it plays, so the cutscene keeps its time.

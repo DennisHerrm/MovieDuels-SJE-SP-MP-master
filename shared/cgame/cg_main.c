@@ -10938,6 +10938,8 @@ static void CG_RegisterSounds(void)
 		return item->classname;
 	}
 #else
+	const char* CG_BryarNameKey(int weapon); // cg_weapons.c
+
 	// the weapon's name as SP's wheel shows it: SP's string (sp_ingame.str, loaded in MP too) of SP's item for that weapon.
 	// MP's own names (MD_MP_GAME) only where SP has none; the new guns' MP item names ("battledroid", "Westar_if") have no
 	// string at all
@@ -10960,6 +10962,13 @@ static void CG_RegisterSounds(void)
 		if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS || !cg_weapons[weapon].item)
 		{
 			return "";
+		}
+		const char* bryar = CG_BryarNameKey(weapon); // Kyle Katarn's
+
+		if (bryar && (trap->SE_GetStringTextString(va("SP_INGAME_%s", bryar), text, sizeof text)
+			|| trap->SE_GetStringTextString(va("MD_MP_GAME_%s", bryar), text, sizeof text)))
+		{
+			return text;
 		}
 		if (spName[weapon] && (trap->SE_GetStringTextString(va("SP_INGAME_%s", spName[weapon]), text, sizeof text)
 			|| trap->SE_GetStringTextString(va("MD_MP_GAME_%s", spName[weapon]), text, sizeof text)))

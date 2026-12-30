@@ -2775,6 +2775,8 @@ gentity_t* G_PlayEffectID(const int fxID, vec3_t org, vec3_t ang)
 G_PlayBoltedEffect
 =============
 */
+#include "game/bg_effectbolts.h"
+
 gentity_t* G_PlayBoltedEffect(const int fxID, gentity_t * owner, const char* bolt)
 {
 	if (!owner || !owner->ghoul2)
@@ -2795,6 +2797,15 @@ gentity_t* G_PlayBoltedEffect(const int fxID, gentity_t * owner, const char* bol
 	te->s.eventParm = fxID;
 	te->s.owner = owner->s.number;
 	te->s.generic1 = boltIndex;
+	// the client numbers its bolts itself: it goes by the name (bg_effectbolts.h)
+	for (int i = 0; i < NUM_EFFECT_BOLTS; i++)
+	{
+		if (!Q_stricmp(bolt, bg_effectBolts[i]))
+		{
+			te->s.weapon = i + 1;
+			break;
+		}
+	}
 
 	return te;
 }

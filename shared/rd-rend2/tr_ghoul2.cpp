@@ -4460,6 +4460,35 @@ static bool RB_SliceFillBoneModes(const trRefEntity_t* ent, CGhoul2Info_v& ghoul
 
 static void R_HolsteredSaber(const trRefEntity_t* ent, CGhoul2Info_v& ghoul2, int index, const trRefdef_t* rd);
 
+// How far the animation has carried a figure off from where it stands, in its own axes (SomaZ 2026-12-30, "Fix pShadows for some
+// cinematics"): from the pose of the last frame. False = not known yet
+bool R_GhoulRootBoneOffset(const trRefEntity_t* ent, vec3_t offset)
+{
+	VectorClear(offset);
+	if (!ent->e.ghoul2)
+	{
+		return false;
+	}
+
+	CGhoul2Info_v& ghoul2 = *((CGhoul2Info_v*)ent->e.ghoul2);
+	if (!ghoul2.IsValid() || !ghoul2.size() || !ghoul2[0].mBoneCache || !ghoul2[0].mBoneCache->header || ghoul2[0].mBoneCache->mFinalBones.size() < 2)
+	{
+		return false;
+	}
+
+	// the hip bone. Its matrix moves the model from its rest pose, so the bone itself is at matrix x rest position
+	const CBoneCache& boneCache = *ghoul2[0].mBoneCache;
+	const mdxaSkelOffsets_t* offsets = (const mdxaSkelOffsets_t*)((const byte*)boneCache.header + sizeof(mdxaHeader_t));
+	const mdxaSkel_t* hip = (const mdxaSkel_t*)((const byte*)boneCache.header + sizeof(mdxaHeader_t) + offsets->offsets[1]);
+	const mdxaBone_t& moved = boneCache.mFinalBones[1].boneMatrix;
+	for (int i = 0; i < 3; i++)
+	{
+		offset[i] = moved.matrix[i][0] * hip->BasePoseMat.matrix[0][3] + moved.matrix[i][1] * hip->BasePoseMat.matrix[1][3]
+			+ moved.matrix[i][2] * hip->BasePoseMat.matrix[2][3] + moved.matrix[i][3];
+	}
+	return true;
+}
+
 void RB_TransformBones(const trRefEntity_t* ent, const trRefdef_t* refdef, int currentFrameNum, gpuFrame_t* frame)
 {
 	if (!ent->e.ghoul2 || !G2API_HaveWeGhoul2Models(*((CGhoul2Info_v*)ent->e.ghoul2)))

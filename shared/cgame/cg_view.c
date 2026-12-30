@@ -6896,6 +6896,9 @@ void CG_DrawActiveFrame(const int server_time, const stereoFrame_t stereo_view, 
 		return;
 	}
 
+	void CG_BryarFrame(void); // cg_weapons.c
+	CG_BryarFrame(); // Kyle Katarn's gun is the bryar: its icons and first person model
+
 	// the MD wheel (cg_weapons.c): its pointer from this frame's turn, its buttons; while it is open the turn is slow
 	// and the moves carry its state (the weapon byte's top bits)
 	CG_MDWheel_Frame();

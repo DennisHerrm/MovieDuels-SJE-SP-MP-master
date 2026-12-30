@@ -79,6 +79,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <qcommon/q_math.h>
 #include <qcommon/q_platform.h>
 #include <game/bg_public.h>
+#include "game/bg_effectbolts.h"
 
 extern void CG_ToggleBinoculars(const centity_t* cent, const int force_zoom);
 //==========================================================================
@@ -5554,7 +5555,9 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 				}
 
 				// Validate bolt index in C (avoid C++ types/constructs)
-				const int boltIdx = es->generic1;
+				// The name of the bolt, as the server's number for it is not the client's (bg_effectbolts.h)
+				const int boltIdx = es->weapon > 0 && es->weapon <= NUM_EFFECT_BOLTS
+					? trap->G2API_AddBolt(effect_on->ghoul2, 0, bg_effectBolts[es->weapon - 1]) : es->generic1;
 				qboolean haveBolt = qfalse;
 
 				if (boltIdx >= 0)
@@ -5594,8 +5597,9 @@ void CG_EntityEvent(centity_t * cent, vec3_t position)
 				}
 
 				// attach the effect on the entity
+				// (a breath is blown out into the room, as SP: it does not turn with the head once it is out)
 				trap->FX_PlayBoltedEffectID(e_id, es->origin, effect_on->ghoul2,
-					es->generic1, es->owner, 0, 0, qtrue);
+					boltIdx, es->owner, 0, 0, es->weapon == EFFECT_BOLT_MOUTH ? qfalse : qtrue);
 			}
 		}
 		break;
