@@ -2720,11 +2720,13 @@ void Menu_ShowItemByName(menuDef_t * menu, const char* p, const qboolean bShow)
 	}
 #endif
 
-	for (int i = 0; i < count; i++)
+	// one walk over the menu (it was one from the start for every item found; the MP force menu does this 8 times per frame)
+	for (int i = 0, found = 0; i < menu->itemCount && found < count; i++)
 	{
-		itemDef_t* item = Menu_GetMatchingItemByNumber(menu, i, p);
-		if (item != NULL)
+		itemDef_t* item = menu->items[i];
+		if (Q_stricmp(item->window.name, p) == 0 || item->window.group && Q_stricmp(item->window.group, p) == 0)
 		{
+			found++;
 			if (bShow)
 			{
 				item->window.flags |= WINDOW_VISIBLE;

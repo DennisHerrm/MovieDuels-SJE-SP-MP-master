@@ -743,16 +743,11 @@ Perform dynamic lighting with another rendering pass
 static void ProjectDlightTexture2()
 {
 	int		i = 0;
-	static byte clip_bits[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(clip_bits, 0, sizeof(clip_bits)); // cleared each time, as the {} on the stack was
-	static float tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-	memset(tex_coords_array, 0, sizeof(tex_coords_array)); // cleared each time, as the {} on the stack was
-	static float old_tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-	memset(old_tex_coords_array, 0, sizeof(old_tex_coords_array)); // cleared each time, as the {} on the stack was
-	static unsigned int color_array[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(color_array, 0, sizeof(color_array)); // cleared each time, as the {} on the stack was
-	static glIndex_t hit_indexes[SHADER_MAX_INDEXES]; // off the stack (C6262)
-	memset(hit_indexes, 0, sizeof(hit_indexes)); // cleared each time, as the {} on the stack was
+	static byte clip_bits[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static float tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
+	static float old_tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
+	static unsigned int color_array[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static glIndex_t hit_indexes[SHADER_MAX_INDEXES]; // off the stack (C6262); every entry is written before it is read
 #else
 /*
 ===================
@@ -765,18 +760,12 @@ static void ProjectDlightTexture2(void)
 {
 	int		i = 0, l = 0;
 	vec3_t	origin;
-	static byte clipBits[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(clipBits, 0, sizeof(clipBits)); // cleared each time, as the {} on the stack was
-	static float texCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-	memset(texCoordsArray, 0, sizeof(texCoordsArray)); // cleared each time, as the {} on the stack was
-	static float oldTexCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-	memset(oldTexCoordsArray, 0, sizeof(oldTexCoordsArray)); // cleared each time, as the {} on the stack was
-	static float vertCoordsArray[SHADER_MAX_VERTEXES][4]; // off the stack (C6262)
-	memset(vertCoordsArray, 0, sizeof(vertCoordsArray)); // cleared each time, as the {} on the stack was
-	static unsigned int colorArray[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(colorArray, 0, sizeof(colorArray)); // cleared each time, as the {} on the stack was
-	static glIndex_t hitIndexes[SHADER_MAX_INDEXES]; // off the stack (C6262)
-	memset(hitIndexes, 0, sizeof(hitIndexes)); // cleared each time, as the {} on the stack was
+	static byte clipBits[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static float texCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
+	static float oldTexCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
+	static float vertCoordsArray[SHADER_MAX_VERTEXES][4]; // off the stack (C6262); every entry is written before it is read
+	static unsigned int colorArray[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static glIndex_t hitIndexes[SHADER_MAX_INDEXES]; // off the stack (C6262); every entry is written before it is read
 #endif
 	int		numIndexes = 0;
 	float	radius = 0.0f;
@@ -806,8 +795,7 @@ static void ProjectDlightTexture2(void)
 	for (int l = 0; l < backEnd.refdef.num_dlights; l++)
 	{
 		vec3_t dist;
-		static float vert_coords_array[SHADER_MAX_VERTEXES][4]; // off the stack (C6262)
-		memset(vert_coords_array, 0, sizeof(vert_coords_array)); // cleared each time, as the {} on the stack was
+		static float vert_coords_array[SHADER_MAX_VERTEXES][4]; // off the stack (C6262); every entry is written before it is read
 		vec3_t origin;
 		if (!(tess.dlightBits & 1 << l)) {
 #else
@@ -1235,10 +1223,8 @@ static void ProjectDlightTexture()
 	int		i = 0;
 	float* tex_coords = nullptr;
 	byte* colors = nullptr;
-	static byte clip_bits[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(clip_bits, 0, sizeof(clip_bits)); // cleared each time, as the {} on the stack was
-	static glIndex_t hit_indexes[SHADER_MAX_INDEXES]; // off the stack (C6262)
-	memset(hit_indexes, 0, sizeof(hit_indexes)); // cleared each time, as the {} on the stack was
+	static byte clip_bits[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static glIndex_t hit_indexes[SHADER_MAX_INDEXES]; // off the stack (C6262); every entry is written before it is read
 #else
 static void ProjectDlightTexture(void)
 {
@@ -1246,14 +1232,10 @@ static void ProjectDlightTexture(void)
 	vec3_t	origin;
 	float* tex_coords = nullptr;
 	byte* colors = nullptr;
-	static byte clipBits[SHADER_MAX_VERTEXES]; // off the stack (C6262)
-	memset(clipBits, 0, sizeof(clipBits)); // cleared each time, as the {} on the stack was
-	static float texCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-	memset(texCoordsArray, 0, sizeof(texCoordsArray)); // cleared each time, as the {} on the stack was
-	static byte colorArray[SHADER_MAX_VERTEXES][4]; // off the stack (C6262)
-	memset(colorArray, 0, sizeof(colorArray)); // cleared each time, as the {} on the stack was
-	static glIndex_t hitIndexes[SHADER_MAX_INDEXES]; // off the stack (C6262)
-	memset(hitIndexes, 0, sizeof(hitIndexes)); // cleared each time, as the {} on the stack was
+	static byte clipBits[SHADER_MAX_VERTEXES]; // off the stack (C6262); every entry is written before it is read
+	static float texCoordsArray[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
+	static byte colorArray[SHADER_MAX_VERTEXES][4]; // off the stack (C6262); every entry is written before it is read
+	static glIndex_t hitIndexes[SHADER_MAX_INDEXES]; // off the stack (C6262); every entry is written before it is read
 #endif
 	int		numIndexes = 0;
 	float	scale = 0.0f;
@@ -1268,10 +1250,8 @@ static void ProjectDlightTexture(void)
 
 #ifdef SP_GAME
 	for (int l = 0; l < backEnd.refdef.num_dlights; l++) {
-		static byte color_array[SHADER_MAX_VERTEXES][4]; // off the stack (C6262)
-		memset(color_array, 0, sizeof(color_array)); // cleared each time, as the {} on the stack was
-		static float tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262)
-		memset(tex_coords_array, 0, sizeof(tex_coords_array)); // cleared each time, as the {} on the stack was
+		static byte color_array[SHADER_MAX_VERTEXES][4]; // off the stack (C6262); every entry is written before it is read
+		static float tex_coords_array[SHADER_MAX_VERTEXES][2]; // off the stack (C6262); every entry is written before it is read
 		vec3_t origin;
 		if (!(tess.dlightBits & 1 << l)) {
 #else
@@ -2923,6 +2903,11 @@ static void RB_IterateStagesGeneric(const shaderCommands_t * input)
 
 		input = &tess;
 #endif
+
+		if (flare_testCount)
+		{
+			RB_DrawFlareTests();	// before this batch, also when none of its flares is visible
+		}
 
 		if (input->numIndexes == 0)
 		{

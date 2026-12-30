@@ -2323,6 +2323,25 @@ int FS_Seek(const fileHandle_t f, const long offset, int origin) {
 }
 
 /*
+=================
+FS_Rewind
+
+Back to the start of a file in a pk3 that was opened with uniqueFILE, without opening the pk3 again. qfalse if the handle
+is not (or no longer) that file: the caller opens it then.
+=================
+*/
+qboolean FS_Rewind(const fileHandle_t f, const char* filename) {
+	if (f <= 0 || f >= MAX_FILE_HANDLES || !filename || !fsh[f].zipFile || !fsh[f].handleFiles.unique || !fsh[f].handleFiles.file.z
+		|| Q_stricmp(fsh[f].name, filename) != 0) {
+		return qfalse;
+	}
+	if (unzSetOffset(fsh[f].handleFiles.file.z, fsh[f].zipFilePos) != UNZ_OK || unzOpenCurrentFile(fsh[f].handleFiles.file.z) != UNZ_OK) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+/*
 ======================================================================================
 
 CONVENIENCE FUNCTIONS FOR ENTIRE FILES

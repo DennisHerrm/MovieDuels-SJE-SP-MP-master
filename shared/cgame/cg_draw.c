@@ -14629,7 +14629,7 @@ static void CG_DrawZoomMask(void)
 				float x = 0.0f, y = 0.0f;
 
 #ifdef SP_GAME
-				if (!cent->currentValid || !G_NPCDownedTime(n))
+				if (!G_NPCDownedTime(n) || !cent->currentValid)
 				{
 					continue;
 				}

@@ -36832,9 +36832,10 @@ if (tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f || always_do)
 			{
 #ifdef SP_GAME
 				const gentity_t* body = &g_entities[n];
-				if (!body->inuse || !body->client || body->health > 0 || !body->ghoul2.IsValid()
-					|| body->playerModel < 0 || body->playerModel >= static_cast<int>(body->ghoul2.size())
-					|| cg_footIkBodyDrawn[n] <= 0 || cg.time < cg_footIkBodyDrawn[n] || cg.time - cg_footIkBodyDrawn[n] > 200)
+				// (the small list first: this goes over all 1024 entities in every frame)
+				if (cg_footIkBodyDrawn[n] <= 0 || cg.time < cg_footIkBodyDrawn[n] || cg.time - cg_footIkBodyDrawn[n] > 200
+					|| !body->inuse || !body->client || body->health > 0 || !body->ghoul2.IsValid()
+					|| body->playerModel < 0 || body->playerModel >= static_cast<int>(body->ghoul2.size()))
 				{
 #else
 				const centity_t* body = &cg_entities[n];
