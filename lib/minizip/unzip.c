@@ -761,6 +761,32 @@ extern unzFile ZEXPORT unzOpen64(const void* path)
 	return unzOpenInternal(path, NULL, 1);
 }
 
+/* MovieDuels (2026-12-31): opens the zip file of "file" (opened from this path and still open) once more, as unzOpen would,
+   but takes over what is known about its central directory instead of searching and reading it again. */
+extern unzFile ZEXPORT unzReOpen(const char* path, const unzFile file)
+{
+	if (file == NULL)
+		return NULL;
+	unz64_s us = *(const unz64_s*)file;
+	us.pfile_in_zip_read = NULL;
+	us.encrypted = 0;
+	us.filestream = ZOPEN64(us.z_filefunc,
+		path,
+		ZLIB_FILEFUNC_MODE_READ |
+		ZLIB_FILEFUNC_MODE_EXISTING);
+	if (us.filestream == NULL)
+		return NULL;
+
+	unz64_s* s = (unz64_s*)ALLOC(sizeof(unz64_s));
+	if (s == NULL)
+	{
+		ZCLOSE64(us.z_filefunc, us.filestream);
+		return NULL;
+	}
+	*s = us;
+	return (unzFile)s;
+}
+
 /*
   Close a ZipFile opened with unzOpen.
   If there is files inside the .Zip opened with unzOpenCurrentFile (see later),
