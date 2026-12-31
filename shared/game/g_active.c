@@ -140,6 +140,8 @@ extern void G_Kick_Throw(gentity_t* targ, const vec3_t new_dir, const float push
 extern void sab_beh_animate_slow_bounce_blocker(gentity_t* blocker);
 extern void G_SaberRiposteUpdate(gentity_t* ent); // w_saberblocking.c: riposte window / swing timers (g_saberPerfectParry, 2026-11-09)
 #endif
+
+extern void G_ReachForNothing(gentity_t* ent, const usercmd_t* ucmd); // (g_utils.c, SP and MP)
 #include "game/g_grievous.h"
 extern void wp_saber_start_missile_block_check(gentity_t* self, const usercmd_t* ucmd);
 extern qboolean WP_SaberPerfectBlockPress(const gentity_t* ent, int window); // w_saberblocking.c: perfect block mash lockout (2026-11-10)
@@ -18117,6 +18119,7 @@ static void G_SwingVsPlayer(gentity_t* ent)
 						G_CheckClientIdleGuns(ent, ucmd);
 					}
 				}
+				G_ReachForNothing(ent, ucmd); // use pressed with nothing there
 
 				if (client->ps.weapon == WP_STUN_BATON && holding_stun && g_SerenityJediEngineMode->integer == 2)
 				{
@@ -19665,6 +19668,7 @@ static void G_SwingVsPlayer(gentity_t* ent)
 				{
 					G_CheckClientIdleGuns(ent, ucmd);
 				}
+				G_ReachForNothing(ent, ucmd); // use pressed with nothing there
 
 				// This code was moved here from clientThink to fix a problem with g_synchronousClients
 				// being set to 1 when in vehicles.

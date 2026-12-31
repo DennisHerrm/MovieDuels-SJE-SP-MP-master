@@ -728,6 +728,7 @@ qboolean CG_PlayerMeditating()
 }
 
 extern qboolean G_PlayerReviving(); // g_combat.c: the same while he revives someone (cg_view.c CG_DownedLook)
+extern qboolean CG_LooksAround(void); // cg_view.c: and at a ledge, in a force jump dash or a long leap
 
 qboolean CG_CheckModifyUCmd(usercmd_t * cmd, vec3_t viewangles)
 {
@@ -769,8 +770,8 @@ qboolean CG_CheckModifyUCmd(usercmd_t * cmd, vec3_t viewangles)
 		}
 		if (G_CheckClampUcmd(&g_entities[0], cmd))
 		{
-			// meditating or reviving: the view is held, the mouse is left for the camera
-			if (!CG_PlayerMeditating() && !G_PlayerReviving())
+			// meditating, reviving, at a ledge or in a dash: the view is held, the mouse is left for the camera
+			if (!CG_PlayerMeditating() && !G_PlayerReviving() && !CG_LooksAround())
 			{
 				CG_SetClientViewAngles(g_entities[0].client->ps.viewangles, qfalse);
 			}

@@ -133,7 +133,6 @@ public:
 	virtual float GetFloatValue();
 
 protected:
-	virtual void InitBaseToken();
 
 	char* m_string;
 	CToken* m_next;
@@ -351,7 +350,6 @@ public:
 	CTokenizerState* GetNext();
 	void SetNext(CTokenizerState* next);
 	virtual bool ProcessElse();
-	bool Skipping();
 
 protected:
 	void Init(bool skip);

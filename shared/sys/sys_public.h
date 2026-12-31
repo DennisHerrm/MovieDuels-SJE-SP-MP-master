@@ -164,8 +164,6 @@ char** Sys_ListFiles(const char* directory, const char* extension, char* filter,
 void Sys_FreeFileList(char** ps_list);
 //rwwRMG - changed to fileList to not conflict with list type
 
-time_t Sys_FileTime(const char* path);
-
 qboolean Sys_LowPhysicalMemory();
 
 void Sys_SetProcessorAffinity();

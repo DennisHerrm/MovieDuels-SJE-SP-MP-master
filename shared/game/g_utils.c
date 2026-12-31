@@ -3197,6 +3197,109 @@ void G_EntitySound(gentity_t * ent, soundChannel_t channel, const int soundIndex
 
 /*
 ==============
+G_ReachForNothing
+
+(Jace 2026-12-31) A player who stands still and presses use with nothing there to use reaches out all the same, with the anim
+of a button or a door. TryUse only notes that it found nothing: the anim comes later in the same think, when the triggers he
+stands in have had their use and an idle anim has let go of his arms. No weaponTime, so an attack isn't held up by it.
+==============
+*/
+extern qboolean PM_StanceIdleAnim(int anim);
+extern qboolean PM_InKnockDown(const playerState_t* ps);
+static qboolean s_usedNothing[MAX_CLIENTS]; // TryUse found nothing in this think
+static qboolean s_reaching[MAX_CLIENTS]; // he reaches out for nothing
+
+static void G_UsedNothing(const gentity_t* ent)
+{
+	if (ent->s.number >= 0 && ent->s.number < MAX_CLIENTS)
+	{
+		s_usedNothing[ent->s.number] = qtrue;
+	}
+}
+
+void G_ReachForNothing(gentity_t* ent, const usercmd_t* ucmd)
+{
+	const int num = ent->s.number;
+
+	if (num < 0 || num >= MAX_CLIENTS)
+	{
+		return;
+	}
+	const qboolean usedNothing = s_usedNothing[num];
+	s_usedNothing[num] = qfalse;
+
+	playerState_t* ps = &ent->client->ps;
+	if (ps->torsoAnim != BOTH_BUTTON_HOLD)
+	{
+		s_reaching[num] = qfalse;
+	}
+	if (!usedNothing)
+	{
+		return;
+	}
+
+	if (ucmd->forwardmove || ucmd->rightmove || ucmd->upmove || ps->leanofs
+		|| ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1] > 100.0f)
+	{
+		// he walks or leans while he still holds the key
+#ifdef SP_GAME
+		if (s_reaching[num])
+		{
+			NPC_SetAnim(ent, SETANIM_TORSO, BOTH_BUTTON_RELEASE, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		}
+#endif
+		s_reaching[num] = qfalse;
+		return;
+	}
+
+	if (ucmd->buttons & ~(BUTTON_USE | BUTTON_WALKING) // (use goes with other keys too: fakes, special attacks, orders)
+		|| ent->health <= 0
+		|| ps->pm_type != PM_NORMAL
+		|| ps->pm_flags & PMF_DUCKED
+		|| ps->groundEntityNum == ENTITYNUM_NONE
+		|| ps->weaponTime > 0
+		|| ps->saberInFlight
+		|| ps->saberLockTime > level.time
+		|| ent->s.m_iVehicleNum
+		|| ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD
+#ifdef SP_GAME
+		|| in_camera
+		|| cg.zoomMode
+		|| ps->eFlags & EF_LOCKED_TO_WEAPON
+		|| !PM_HasAnimation(ent, BOTH_BUTTON_HOLD)
+#else
+		|| ent->r.svFlags & SVF_BOT // (bots press use all the time)
+		|| ps->zoomMode
+		|| ps->emplacedIndex
+		|| ps->forceHandExtend != HANDEXTEND_NONE
+#endif
+		|| PM_InKnockDown(ps))
+	{
+		return;
+	}
+
+	if (ps->torsoAnim == BOTH_BUTTON_HOLD)
+	{
+		if (ps->SHR_torsoAnimTimer < 500)
+		{
+			ps->SHR_torsoAnimTimer = 500; // he still holds the key
+		}
+		return;
+	}
+	if (ps->SHR_torsoAnimTimer != 0 && ps->torsoAnim != BOTH_BUTTON_RELEASE && !PM_StanceIdleAnim(ps->torsoAnim))
+	{
+		return; // his arms are busy with something else
+	}
+#ifdef SP_GAME
+	NPC_SetAnim(ent, SETANIM_TORSO, BOTH_BUTTON_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+#else
+	G_SetAnim(ent, NULL, SETANIM_TORSO, BOTH_BUTTON_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
+#endif
+	s_reaching[num] = qtrue;
+}
+
+/*
+==============
 ValidUseTarget
 
 Returns whether or not the targeted entity is useable
@@ -4267,6 +4370,7 @@ void TryUse(gentity_t * ent)
 
 	if (trace.fraction == 1.0f || trace.entityNum >= ENTITYNUM_WORLD)
 	{
+		G_UsedNothing(ent);
 		return;
 	}
 	if (trace.fraction == 1.0f || trace.entityNum < 1)
@@ -4331,6 +4435,7 @@ tryJetPack:
 			ItemUse_Jetpack(ent);
 		}
 	}
+	G_UsedNothing(ent);
 }
 
 void G_ChangeMap(const char* mapname, const char* spawntarget, const qboolean hub)
@@ -4553,8 +4658,10 @@ tryJetPack:
 		{
 			ItemUse_UseDisp(ent, HI_AMMODISP);
 			G_AddEvent(ent, EV_USE_ITEM0 + HI_AMMODISP, 0);
+			return;
 		}
 	}
+	G_UsedNothing(ent);
 }
 
 extern void Touch_Multi(gentity_t * self, gentity_t * other, trace_t * trace);

@@ -209,10 +209,6 @@ int PS_ExpectTokenType(script_t* script, int type, int subtype, token_t* token);
 //remove any leading and trailing double quotes from the token
 void StripDoubleQuotes(char* string);
 //remove any leading and trailing single quotes from the token
-//read a possible signed integer
-signed long int ReadSignedInt(script_t* script);
-//read a possible signed floating point number
-long double ReadSignedFloat(script_t* script);
 //set an array with punctuations, NULL restores default C/C++ set
 void SetScriptPunctuations(script_t* script, punctuation_t* p);
 //set script flags

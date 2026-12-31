@@ -77,6 +77,7 @@ static float V(const int i) { return s_v[i].cv ? s_v[i].cv->value : 0.0f; }
 
 static char		s_levelMap[MAX_QPATH];		// named by the level load, before the renderer starts again
 static char		s_map[MAX_QPATH];
+static bool		s_mapMp;				// it is in maps/mp
 static bool		s_active, s_own;
 static int		s_cubemapPass;
 
@@ -97,10 +98,13 @@ static int		s_history;					// frames of usable history
 static int		s_taaIndex;
 
 static bool s_levelNew;	// named by a level load and not used yet
+static bool s_levelMp;	// it is in maps/mp
+static bool InMpFolder(const char* name) { return name && (!Q_stricmpn(name, "mp/", 3) || !Q_stricmpn(name, "maps/mp/", 8)); }
 void R_AAA_LevelLoadBegin(const char* mapName)
 {
 	Q_strncpyz(s_levelMap, COM_SkipPath(mapName ? const_cast<char*>(mapName) : const_cast<char*>("")), sizeof(s_levelMap));
 	COM_StripExtension(s_levelMap, s_levelMap, sizeof(s_levelMap));
+	s_levelMp = InMpFolder(mapName);
 	s_levelNew = true;
 }
 
@@ -166,6 +170,7 @@ int R_AAA_ModelLights(dlight_t* to, const int room, const trRefEntity_t* ents, c
 
 static cvar_t* s_roomLights;			// rmd_roomLights: lamps of a room, 1 on, 0 out (light_off.rmd)
 static char s_dataMap[64];			// whose light.rmd: maps that are the same place share one
+static bool s_sceneNone;			// "none" in scene.cfg: this map has nothing of its own, rendmd/<map> is another map of its name
 static bool LoadScene(const char* map)
 {
 	memset(&s_scene, 0, sizeof(s_scene)); s_scene.wind = 1.0f;
@@ -184,6 +189,13 @@ static bool LoadScene(const char* map)
 		char arg[16][64] = {}; int n = 0;
 		while (n < 16 && (t = COM_ParseExt(&p, qfalse))[0]) Q_strncpyz(arg[n++], t, 64);
 		auto f = [&](int i) { return static_cast<float>(atof(arg[i])); };
+		if (!Q_stricmp(key, "none"))
+		{
+			s_sceneNone = true;
+			RMD_EndParse();
+			ri.FS_FreeFile(buf);
+			return false;
+		}
 		if (!Q_stricmp(key, "use") && arg[0][0] && Q_stricmp(arg[0], map))
 		{
 			char other[64]; Q_strncpyz(other, arg[0], sizeof(other));
@@ -426,20 +438,33 @@ void R_AAA_Register()
 	// a level load names its map before the renderer restarts; a vid_restart in a running map does not
 	// (the renderer can restart a second time in the load, when "mapname" is still "nomap" or the map before)
 	if (s_levelMap[0] && (s_levelNew || ri.Cvar_VariableIntegerValue("sv_running")))
+	{
 		Q_strncpyz(s_map, s_levelMap, sizeof(s_map));
+		s_mapMp = s_levelMp;
+	}
 	else if (ri.Cvar_VariableIntegerValue("sv_running"))
+	{
 		Q_strncpyz(s_map, COM_SkipPath(ri.Cvar_VariableString("mapname")), sizeof(s_map));	// MP: "mp/duel6"
+		s_mapMp = InMpFolder(ri.Cvar_VariableString("mapname"));
+	}
 	else
 	{
 		s_map[0] = '\0';
+		s_mapMp = false;
 #ifndef SP_GAME
 		// a client of another server: the engine says which map it is on its way to (cl_main.cpp, CL_InitRenderer)
 		Q_strncpyz(s_map, COM_SkipPath(ri.Cvar_VariableString("cl_levelMap")), sizeof(s_map));
+		s_mapMp = InMpFolder(ri.Cvar_VariableString("cl_levelMap"));
 #endif
 	}
 	s_levelNew = false;
 
-	const bool own = s_own = LoadScene(s_map);
+	// maps/mp/hoth2, taspir1 and taspir2 are other maps than the SP missions of these names: rendmd/mp/<map> comes first for a map
+	// in maps/mp, then rendmd/<map> as for all others
+	char mpMap[64];
+	Com_sprintf(mpMap, sizeof(mpMap), "mp/%.60s", s_map);
+	s_sceneNone = false;
+	const bool own = s_own = s_mapMp && s_map[0] && LoadScene(mpMap) || !s_sceneNone && LoadScene(s_map);
 	R_OUT_Load(s_dataMap);
 	// one DLL, two renderers: as <mod>-RendMD9 it has the RendMD9 look, under any other name it is rend2 with larger maps
 	const char* self = ri.Cvar_VariableString("cl_renderer");

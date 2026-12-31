@@ -4768,9 +4768,22 @@ extern qboolean G_PlayerReviving(); // g_combat.c
 #endif
 // (2026-12-30) He hangs on a ledge, or flies in a force jump dash or a long leap: his body keeps its direction there, but he may look
 // around. This also keeps the camera where it was when the ledge turns him to the wall.
-static qboolean CG_LooksAround(void)
+#ifndef SP_GAME
+static
+#endif
+qboolean CG_LooksAround(void)
 {
+#ifdef SP_GAME
+	// the game's state, a snapshot ahead of cg.predictedPlayerState (as CG_PlayerMeditating): CG_CheckModifyUCmd (cg_predict.c) asks
+	// this too, and stops to reset the mouse to his held view in the same frame. Until then no mouse move came through here
+	if (!g_entities[0].inuse || !g_entities[0].client)
+	{
+		return qfalse;
+	}
+	const playerState_t* ps = &g_entities[0].client->ps;
+#else
 	const playerState_t* ps = &cg.predictedPlayerState;
+#endif
 
 	if (!cg.snap || in_camera || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL
 #ifndef SP_GAME
