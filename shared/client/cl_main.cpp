@@ -3176,7 +3176,14 @@ void CL_StartHunkUsers(void)
 	if (!cls.uiStarted)
 	{
 		cls.uiStarted = qtrue;
+		const bool listFolders = !FS_LookupCacheActive();	// (2026-12-31) not inside a map load: the menus look for files too
+		if (listFolders) {
+			FS_LookupCacheBegin();
+		}
 		CL_InitUI();
+		if (listFolders) {
+			FS_LookupCacheEnd();
+		}
 #ifdef SP_GAME
 	}
 

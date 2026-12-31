@@ -67,6 +67,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/qcommon.h"
 #endif
 #include "q_profile.h"
+#include <algorithm>
 #include <cerrno>
 #include <string>
 #include <unordered_map>
@@ -282,6 +283,7 @@ typedef struct pack_s {
 	fileInPack_t* buildBuffer;				// buffer with the filenames etc.
 	int				gameData;					// FS_DATA_JKA / FS_DATA_JKO: one game's own data (fs_jkaPaks / fs_jkoPaks), 0 = neither
 	char			language[16];				// (2026-12-16) language pack: "deutsch" etc. by its name (FS_SetPakLanguage), "" = none
+	int* nameOrder;					// (2026-12-31) buildBuffer indexes sorted by name (FS_PakNamesUnder), nullptr = not built yet
 } pack_t;
 
 // (2026-12-11) the original data of the two games (FS_OtherGameSound)
@@ -750,6 +752,11 @@ void FS_LookupCacheBegin()
 	fs_lookupSkipped = 0;
 	fs_lookupActive = fs_lookupCache->integer != 0;
 	fs_lookupStartMs = Sys_Milliseconds();
+}
+
+bool FS_LookupCacheActive()
+{
+	return fs_lookupActive;
 }
 
 // the end of a map load (CL_InitCGame, before RE_EndRegistration), or the file system restarting
@@ -1900,7 +1907,7 @@ long FS_FOpenFileRead(const char* filename, fileHandle_t * file, qboolean unique
 
 						if (uniqueFILE) {
 							// open a new file on the pakfile
-							fsh[*file].handleFiles.file.z = unzOpen(pak->pakFilename);
+							fsh[*file].handleFiles.file.z = unzReOpen(pak->pakFilename, pak->handle);	// (2026-12-31) unzOpen searched the pk3's directory again for every file
 							if (fsh[*file].handleFiles.file.z == nullptr) {
 								Com_Error(ERR_FATAL, "Couldn't open %s", pak->pakFilename);
 							}
@@ -2796,6 +2803,9 @@ static void FS_FreePak(pack_t * thepak)
 {
 	unzClose(thepak->handle);
 	Z_Free(thepak->buildBuffer);
+	if (thepak->nameOrder) {
+		Z_Free(thepak->nameOrder);
+	}
 	Z_Free(thepak);
 }
 
@@ -2884,6 +2894,49 @@ static int FS_AddFileToList(char* name, char* list[MAX_FOUND_FILES], int nfiles)
 
 /*
 ===============
+FS_PakNamesUnder
+
+(2026-12-31) The entries of a pk3 whose name starts with the first pathLength characters of path (in any case), in the
+order of the pk3. FS_ListFilteredFiles went through every name of every pk3 for each folder it lists; MP's menu lists the
+folder of every player model (more than 500) whenever a server is joined or a map starts. The names of a pk3 are sorted
+once, when a folder is listed for the first time. false = not possible, look at all names as before.
+===============
+*/
+static bool FS_PakNamesUnder(pack_t* pak, const char* path, const int pathLength, std::vector<int>& found)
+{
+	const fileInPack_t* files = pak->buildBuffer;
+
+	found.clear();
+	if (pathLength <= 0 || pak->numfiles <= 0) {
+		return false;
+	}
+	if (!pak->nameOrder) {
+		std::vector<int> order(pak->numfiles);
+		for (int i = 0; i < pak->numfiles; i++) {
+			if (!files[i].name) {
+				return false;
+			}
+			order[i] = i;
+		}
+		std::sort(order.begin(), order.end(), [files](const int a, const int b) {
+			return Q_stricmp(files[a].name, files[b].name) < 0;
+			});
+		pak->nameOrder = static_cast<int*>(Z_Malloc(pak->numfiles * static_cast<int>(sizeof(int)), TAG_FILESYS, qfalse));
+		memcpy(pak->nameOrder, order.data(), order.size() * sizeof(int));
+	}
+	const int* const end = pak->nameOrder + pak->numfiles;
+	const int* first = std::lower_bound(static_cast<const int*>(pak->nameOrder), end, path, [files, pathLength](const int a, const char* p) {
+		return Q_stricmpn(files[a].name, p, pathLength) < 0;
+		});
+	for (; first != end && !Q_stricmpn(files[*first].name, path, pathLength); ++first) {
+		found.push_back(*first);
+	}
+	std::sort(found.begin(), found.end());
+	return true;
+}
+
+/*
+===============
 FS_ListFilteredFiles
 
 Returns a uniqued list of files that match the given criteria
@@ -2897,6 +2950,7 @@ static char** FS_ListFilteredFiles(const char* path, const char* extension, char
 char** FS_ListFilteredFiles(const char* path, const char* extension, char* filter, int* numfiles) {
 #endif
 	std::vector<char*> list(MAX_FOUND_FILES); // 32 KB: heap, not stack (C6262)
+	std::vector<int> under;	// FS_PakNamesUnder
 	int				i = 0;
 	int pathDepth = 0;
 	char			zpath[MAX_ZPATH];
@@ -2947,7 +3001,10 @@ char** FS_ListFilteredFiles(const char* path, const char* extension, char* filte
 			// look through all the pak file elements
 			const pack_t* pak = search->pack;
 			const fileInPack_t* buildBuffer = pak->buildBuffer;
-			for (i = 0; i < pak->numfiles; i++) {
+			const bool narrowed = !filter && FS_PakNamesUnder(search->pack, path, pathLength, under);
+			const int numNames = narrowed ? static_cast<int>(under.size()) : pak->numfiles;
+			for (int n = 0; n < numNames; n++) {
+				i = narrowed ? under[n] : n;
 				int depth = 0;
 
 				// check for directory match

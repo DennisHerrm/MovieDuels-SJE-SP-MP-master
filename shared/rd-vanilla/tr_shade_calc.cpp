@@ -1239,6 +1239,153 @@ void RB_CalcRotateTexCoords(const float degs_per_second, float* dst_tex_coords)
 	RB_CalcTransformTexCoords(&tmi, dst_tex_coords);
 }
 
+// ---- lighting of four vertices at a time (2026-12-31) -------------------------------------------------------------
+// RB_CalcDiffuseColor and RB_CalcSpecularAlpha took a fifth of the frame with 30 characters in view. The same steps in
+// the same order as for one vertex, so the colors are the same to the last bit; the last 0-3 vertices are still done
+// one by one. x64 always has SSE2; a processor with AVX2 (nearly all since 2013) does eight at a time.
+#if defined(_M_X64) || defined(__x86_64__)
+#define RB_LIGHT_SSE2 1
+#include <emmintrin.h>
+
+static inline __m128 RB_Dot4(const __m128 ax, const __m128 ay, const __m128 az, const __m128 bx, const __m128 by, const __m128 bz)
+{
+	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(ax, bx), _mm_mul_ps(ay, by)), _mm_mul_ps(az, bz));
+}
+
+// Q_rsqrt
+static inline __m128 RB_Rsqrt4(const __m128 number)
+{
+	const __m128 x2 = _mm_mul_ps(number, _mm_set1_ps(0.5F));
+	const __m128 y = _mm_castsi128_ps(_mm_sub_epi32(_mm_set1_epi32(0x5f3759df), _mm_srai_epi32(_mm_castps_si128(number), 1)));
+	return _mm_mul_ps(y, _mm_sub_ps(_mm_set1_ps(1.5F), _mm_mul_ps(_mm_mul_ps(x2, y), y)));
+}
+
+// to int, at most 255, the low byte of it
+static inline __m128i RB_ColorByte4(const __m128 value)
+{
+	const __m128i top = _mm_set1_epi32(255);
+	const __m128i j = _mm_cvttps_epi32(value);
+	const __m128i over = _mm_cmpgt_epi32(j, top);
+	return _mm_and_si128(_mm_or_si128(_mm_and_si128(over, top), _mm_andnot_si128(over, j)), top);
+}
+
+#if defined(_MSC_VER)
+#define RB_LIGHT_AVX2 1
+#include <immintrin.h>
+#include <intrin.h>
+
+static bool RB_HasAVX2()
+{
+	static const bool has = []
+	{
+		int r[4] = {};
+		__cpuid(r, 0);
+		if (r[0] < 7)
+		{
+			return false;
+		}
+		__cpuid(r, 1);
+		constexpr int osxsaveAvx = 1 << 27 | 1 << 28;
+		if ((r[2] & osxsaveAvx) != osxsaveAvx || (_xgetbv(0) & 6) != 6)
+		{
+			return false;	// the system does not save the wide registers
+		}
+		__cpuidex(r, 7, 0);
+		return (r[1] & 1 << 5) != 0;
+	}();
+	return has;
+}
+
+static inline __m256 RB_Dot8(const __m256 ax, const __m256 ay, const __m256 az, const __m256 bx, const __m256 by, const __m256 bz)
+{
+	return _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(ax, bx), _mm256_mul_ps(ay, by)), _mm256_mul_ps(az, bz));
+}
+
+static inline __m256 RB_Rsqrt8(const __m256 number)
+{
+	const __m256 x2 = _mm256_mul_ps(number, _mm256_set1_ps(0.5F));
+	const __m256 y = _mm256_castsi256_ps(_mm256_sub_epi32(_mm256_set1_epi32(0x5f3759df), _mm256_srai_epi32(_mm256_castps_si256(number), 1)));
+	return _mm256_mul_ps(y, _mm256_sub_ps(_mm256_set1_ps(1.5F), _mm256_mul_ps(_mm256_mul_ps(x2, y), y)));
+}
+
+static inline __m256i RB_ColorByte8(const __m256 value)
+{
+	const __m256i top = _mm256_set1_epi32(255);
+	return _mm256_and_si256(_mm256_min_epi32(_mm256_cvttps_epi32(value), top), top);
+}
+
+// eight vec4_t in a row -> their x, y and z
+static inline void RB_Load8(const float* v, __m256& x, __m256& y, __m256& z)
+{
+	const auto pair = [v](const int i)
+	{
+		return _mm256_insertf128_ps(_mm256_castps128_ps256(_mm_loadu_ps(v + 4 * i)), _mm_loadu_ps(v + 4 * i + 16), 1);
+	};
+	const __m256 a = pair(0), b = pair(1), c = pair(2), d = pair(3);
+	const __m256 xyAB = _mm256_unpacklo_ps(a, b), xyCD = _mm256_unpacklo_ps(c, d);
+	x = _mm256_shuffle_ps(xyAB, xyCD, 0x44);
+	y = _mm256_shuffle_ps(xyAB, xyCD, 0xee);
+	z = _mm256_shuffle_ps(_mm256_unpackhi_ps(a, b), _mm256_unpackhi_ps(c, d), 0x44);
+}
+
+// RB_CalcSpecularAlpha of a model for the first count / 8 * 8 vertices. alphas: the first alpha. Returns how many are done
+static int RB_SpecularAlpha8(unsigned char* alphas, const int count, const float* dir, const float* view)
+{
+	const __m256 lx = _mm256_set1_ps(dir[0]), ly = _mm256_set1_ps(dir[1]), lz = _mm256_set1_ps(dir[2]);
+	const __m256 viewX = _mm256_set1_ps(view[0]), viewY = _mm256_set1_ps(view[1]), viewZ = _mm256_set1_ps(view[2]);
+	int i = 0;
+
+	for (; i + 8 <= count; i += 8)
+	{
+		__m256 vx, vy, vz, nx, ny, nz;
+		RB_Load8(tess.xyz[i], vx, vy, vz);
+		RB_Load8(tess.normal[i], nx, ny, nz);
+
+		const __m256 d = _mm256_mul_ps(_mm256_set1_ps(2.0f), RB_Dot8(nx, ny, nz, lx, ly, lz));
+		const __m256 rx = _mm256_sub_ps(_mm256_mul_ps(nx, d), lx);
+		const __m256 ry = _mm256_sub_ps(_mm256_mul_ps(ny, d), ly);
+		const __m256 rz = _mm256_sub_ps(_mm256_mul_ps(nz, d), lz);
+		const __m256 ex = _mm256_sub_ps(viewX, vx), ey = _mm256_sub_ps(viewY, vy), ez = _mm256_sub_ps(viewZ, vz);
+		__m256 l = _mm256_mul_ps(RB_Dot8(rx, ry, rz, ex, ey, ez), RB_Rsqrt8(RB_Dot8(ex, ey, ez, ex, ey, ez)));
+		const __m256 away = _mm256_cmp_ps(l, _mm256_setzero_ps(), _CMP_LT_OS);
+		l = _mm256_mul_ps(l, l);
+		l = _mm256_mul_ps(l, l);
+		const __m256i alpha = _mm256_andnot_si256(_mm256_castps_si256(away), RB_ColorByte8(_mm256_mul_ps(l, _mm256_set1_ps(255.0f))));
+
+		__m256i* const out = reinterpret_cast<__m256i*>(alphas - 3 + 4 * i);
+		_mm256_storeu_si256(out, _mm256_or_si256(_mm256_and_si256(_mm256_loadu_si256(out), _mm256_set1_epi32(0x00ffffff)), _mm256_slli_epi32(alpha, 24)));
+	}
+	_mm256_zeroupper();
+	return i;
+}
+
+// RB_CalcDiffuseColor for the first count / 8 * 8 vertices. Returns how many are done
+static int RB_DiffuseColor8(unsigned char* colors, const int count, const float* dir, const float* ambient, const float* directed, const int ambientOnly)
+{
+	const __m256 dirX = _mm256_set1_ps(dir[0]), dirY = _mm256_set1_ps(dir[1]), dirZ = _mm256_set1_ps(dir[2]);
+	int i = 0;
+
+	for (; i + 8 <= count; i += 8)
+	{
+		__m256 nx, ny, nz;
+		RB_Load8(tess.normal[i], nx, ny, nz);
+
+		const __m256 incoming = RB_Dot8(nx, ny, nz, dirX, dirY, dirZ);
+		const __m256i dark = _mm256_castps_si256(_mm256_cmp_ps(incoming, _mm256_setzero_ps(), _CMP_LE_OS));
+		const auto channel = [&](const int c)
+		{
+			return RB_ColorByte8(_mm256_add_ps(_mm256_set1_ps(ambient[c]), _mm256_mul_ps(incoming, _mm256_set1_ps(directed[c]))));
+		};
+		const __m256i lit = _mm256_or_si256(_mm256_or_si256(channel(0), _mm256_slli_epi32(channel(1), 8)),
+			_mm256_or_si256(_mm256_slli_epi32(channel(2), 16), _mm256_set1_epi32(static_cast<int>(0xff000000))));
+		_mm256_storeu_si256(reinterpret_cast<__m256i*>(&colors[i * 4]), _mm256_blendv_epi8(lit, _mm256_set1_epi32(ambientOnly), dark));
+	}
+	_mm256_zeroupper();
+	return i;
+}
+#endif
+#endif
+
 /*
 ** RB_CalcSpecularAlpha
 **
@@ -1257,7 +1404,57 @@ void RB_CalcSpecularAlpha(unsigned char* alphas)
 	alphas += 3;
 
 	const int num_vertexes = tess.numVertexes;
-	for (int i = 0; i < num_vertexes; i++, v += 4, normal += 4, alphas += 4) {
+	int i = 0;
+#ifdef RB_LIGHT_SSE2
+	const bool worldLight = backEnd.currentEntity && (backEnd.currentEntity->e.hModel || backEnd.currentEntity->e.ghoul2);
+	const float* const dir = worldLight ? backEnd.currentEntity->lightDir : lightOrigin;
+#ifdef RB_LIGHT_AVX2
+	if (worldLight && num_vertexes >= 8 && RB_HasAVX2())
+	{
+		i = RB_SpecularAlpha8(alphas, num_vertexes, dir, backEnd.ori.viewOrigin);
+		v += i * 4;
+		normal += i * 4;
+		alphas += i * 4;
+	}
+#endif
+	const __m128 dirX = _mm_set1_ps(dir[0]), dirY = _mm_set1_ps(dir[1]), dirZ = _mm_set1_ps(dir[2]);
+	const __m128 viewX = _mm_set1_ps(backEnd.ori.viewOrigin[0]), viewY = _mm_set1_ps(backEnd.ori.viewOrigin[1]), viewZ = _mm_set1_ps(backEnd.ori.viewOrigin[2]);
+	const __m128i keepRGB = _mm_set1_epi32(0x00ffffff);
+
+	for (; i + 4 <= num_vertexes; i += 4, v += 16, normal += 16, alphas += 16)
+	{
+		__m128 vx = _mm_loadu_ps(v), vy = _mm_loadu_ps(v + 4), vz = _mm_loadu_ps(v + 8), vw = _mm_loadu_ps(v + 12);
+		__m128 nx = _mm_loadu_ps(normal), ny = _mm_loadu_ps(normal + 4), nz = _mm_loadu_ps(normal + 8), nw = _mm_loadu_ps(normal + 12);
+		_MM_TRANSPOSE4_PS(vx, vy, vz, vw);
+		_MM_TRANSPOSE4_PS(nx, ny, nz, nw);
+
+		__m128 lx = dirX, ly = dirY, lz = dirZ;
+		if (!worldLight)
+		{
+			lx = _mm_sub_ps(dirX, vx);
+			ly = _mm_sub_ps(dirY, vy);
+			lz = _mm_sub_ps(dirZ, vz);
+			const __m128 scale = RB_Rsqrt4(RB_Dot4(lx, ly, lz, lx, ly, lz));
+			lx = _mm_mul_ps(lx, scale);
+			ly = _mm_mul_ps(ly, scale);
+			lz = _mm_mul_ps(lz, scale);
+		}
+		const __m128 d = _mm_mul_ps(_mm_set1_ps(2.0f), RB_Dot4(nx, ny, nz, lx, ly, lz));
+		const __m128 rx = _mm_sub_ps(_mm_mul_ps(nx, d), lx);
+		const __m128 ry = _mm_sub_ps(_mm_mul_ps(ny, d), ly);
+		const __m128 rz = _mm_sub_ps(_mm_mul_ps(nz, d), lz);
+		const __m128 ex = _mm_sub_ps(viewX, vx), ey = _mm_sub_ps(viewY, vy), ez = _mm_sub_ps(viewZ, vz);
+		__m128 l = _mm_mul_ps(RB_Dot4(rx, ry, rz, ex, ey, ez), RB_Rsqrt4(RB_Dot4(ex, ey, ez, ex, ey, ez)));
+		const __m128 away = _mm_cmplt_ps(l, _mm_setzero_ps());
+		l = _mm_mul_ps(l, l);
+		l = _mm_mul_ps(l, l);
+		const __m128i alpha = _mm_andnot_si128(_mm_castps_si128(away), RB_ColorByte4(_mm_mul_ps(l, _mm_set1_ps(255.0f))));
+
+		__m128i* const out = reinterpret_cast<__m128i*>(alphas - 3);
+		_mm_storeu_si128(out, _mm_or_si128(_mm_and_si128(_mm_loadu_si128(out), keepRGB), _mm_slli_epi32(alpha, 24)));
+	}
+#endif
+	for (; i < num_vertexes; i++, v += 4, normal += 4, alphas += 4) {
 		vec3_t lightDir;
 		vec3_t viewer;
 		if (backEnd.currentEntity &&
@@ -1316,12 +1513,39 @@ void RB_CalcDiffuseColor(unsigned char* colors)
 	VectorCopy(ent->directedLight, directed_light);
 	VectorCopy(ent->lightDir, lightDir);
 
-	float* v = tess.xyz[0];
 	float* normal = tess.normal[0];
 
 	const int num_vertexes = tess.numVertexes;
 
-	for (int i = 0; i < num_vertexes; i++, v += 4, normal += 4)
+	int i = 0;
+#ifdef RB_LIGHT_SSE2
+#ifdef RB_LIGHT_AVX2
+	if (num_vertexes >= 8 && RB_HasAVX2())
+	{
+		i = RB_DiffuseColor8(colors, num_vertexes, lightDir, ambient_light, directed_light, ambient_light_int);
+		normal += i * 4;
+	}
+#endif
+	const __m128 dirX = _mm_set1_ps(lightDir[0]), dirY = _mm_set1_ps(lightDir[1]), dirZ = _mm_set1_ps(lightDir[2]);
+	const __m128i ambientOnly = _mm_set1_epi32(ambient_light_int), opaque = _mm_set1_epi32(static_cast<int>(0xff000000));
+
+	for (; i + 4 <= num_vertexes; i += 4, normal += 16)
+	{
+		__m128 nx = _mm_loadu_ps(normal), ny = _mm_loadu_ps(normal + 4), nz = _mm_loadu_ps(normal + 8), nw = _mm_loadu_ps(normal + 12);
+		_MM_TRANSPOSE4_PS(nx, ny, nz, nw);
+
+		const __m128 incoming = RB_Dot4(nx, ny, nz, dirX, dirY, dirZ);
+		const __m128i dark = _mm_castps_si128(_mm_cmple_ps(incoming, _mm_setzero_ps()));
+		__m128i lit = opaque;
+		for (int c = 0; c < 3; c++)
+		{
+			const __m128i j = RB_ColorByte4(_mm_add_ps(_mm_set1_ps(ambient_light[c]), _mm_mul_ps(incoming, _mm_set1_ps(directed_light[c]))));
+			lit = _mm_or_si128(lit, _mm_sll_epi32(j, _mm_cvtsi32_si128(8 * c)));
+		}
+		_mm_storeu_si128(reinterpret_cast<__m128i*>(&colors[i * 4]), _mm_or_si128(_mm_and_si128(dark, ambientOnly), _mm_andnot_si128(dark, lit)));
+	}
+#endif
+	for (; i < num_vertexes; i++, normal += 4)
 	{
 		const float incoming = DotProduct(normal, lightDir);
 		if (incoming <= 0) {

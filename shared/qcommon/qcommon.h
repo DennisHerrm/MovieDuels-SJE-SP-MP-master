@@ -825,6 +825,7 @@ void FS_Shutdown(qboolean closemfp);
 #endif
 void FS_LookupCacheBegin();	// files.cpp: missing-file lookups during a map load
 void FS_LookupCacheEnd();
+bool FS_LookupCacheActive();
 void FS_LookupCacheFlush();
 
 #ifdef SP_GAME

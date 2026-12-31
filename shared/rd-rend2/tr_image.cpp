@@ -3294,104 +3294,125 @@ static void R_CreateEnvBrdfLUT(void)
 	if (!r_cubeMapping->integer)
 		return;
 
+	// (2026-12-31) The table is the same every time: made once while the renderer is loaded (it was made again at every map
+	// start), its rows on the render job workers.
 	static uint16_t data[LUT_WIDTH][LUT_HEIGHT][3]; // ~98 KB, off the stack (C6262)
-	memset(data, 0, sizeof(data));
+	static bool dataReady = false;
 
 	unsigned const numSamples = 1024;
 
-	for (unsigned y = 0; y < LUT_HEIGHT; ++y)
+	const auto makeRows = [&](const int firstRow, const int endRow)
 	{
-		float const NdotV = (y + 0.5f) / LUT_HEIGHT;
-		float const vx = sqrtf(1.0f - NdotV * NdotV);
-		float const vy = 0.0f;
-		float const vz = NdotV;
-
-		for (unsigned x = 0; x < LUT_WIDTH; ++x)
+		for (unsigned y = firstRow; y < static_cast<unsigned>(endRow); ++y)
 		{
-			float const roughness = (x + 0.5f) / LUT_WIDTH;
-			float const m = roughness * roughness;
-			float const m2 = m * m;
+			float const NdotV = (y + 0.5f) / LUT_HEIGHT;
+			float const vx = sqrtf(1.0f - NdotV * NdotV);
+			float const vy = 0.0f;
+			float const vz = NdotV;
 
-			float scale = 0.0f;
-			float bias = 0.0f;
-			float velvet = 0.0f;
-
-			for (unsigned i = 0; i < numSamples; ++i)
+			for (unsigned x = 0; x < LUT_WIDTH; ++x)
 			{
-				float const e1 = (float)i / numSamples;
-				float const e2 = (float)((double)ReverseBits(i) / (double)0x100000000LL);
-				float const phi = 2.0f * M_PI * e1;
+				float const roughness = (x + 0.5f) / LUT_WIDTH;
+				float const m = roughness * roughness;
+				float const m2 = m * m;
 
-				// GGX Distribution
+				float scale = 0.0f;
+				float bias = 0.0f;
+				float velvet = 0.0f;
+
+				for (unsigned i = 0; i < numSamples; ++i)
 				{
-					float const cosTheta = sqrtf((1.0f - e2) / (1.0f + (m2 - 1.0f) * e2));
-					float const sinTheta = sqrtf(1.0f - cosTheta * cosTheta);
+					float const e1 = (float)i / numSamples;
+					float const e2 = (float)((double)ReverseBits(i) / (double)0x100000000LL);
+					float const phi = 2.0f * M_PI * e1;
 
-					float const hx = sinTheta * cosf(phi);
-					float const hy = sinTheta * sinf(phi);
-					float const hz = cosTheta;
-
-					float const vdh = vx * hx + vy * hy + vz * hz;
-					float const lz = 2.0f * vdh * hz - vz;
-
-					float const NdotL = MAX(lz, 0.0f);
-					float const NdotH = MAX(hz, 0.0f);
-					float const VdotH = MAX(vdh, 0.0f);
-
-					if (NdotL > 0.0f)
+					// GGX Distribution
 					{
-						float const visibility = GSmithCorrelated(roughness, NdotV, NdotL);
-						float const NdotLVisPDF = NdotL * visibility * (4.0f * VdotH / NdotH);
-						float const fresnel = powf(1.0f - VdotH, 5.0f);
+						float const cosTheta = sqrtf((1.0f - e2) / (1.0f + (m2 - 1.0f) * e2));
+						float const sinTheta = sqrtf(1.0f - cosTheta * cosTheta);
 
-						scale += NdotLVisPDF * (1.0f - fresnel);
-						bias += NdotLVisPDF * fresnel;
+						float const hx = sinTheta * cosf(phi);
+						float const hy = sinTheta * sinf(phi);
+						float const hz = cosTheta;
+
+						float const vdh = vx * hx + vy * hy + vz * hz;
+						float const lz = 2.0f * vdh * hz - vz;
+
+						float const NdotL = MAX(lz, 0.0f);
+						float const NdotH = MAX(hz, 0.0f);
+						float const VdotH = MAX(vdh, 0.0f);
+
+						if (NdotL > 0.0f)
+						{
+							float const visibility = GSmithCorrelated(roughness, NdotV, NdotL);
+							float const NdotLVisPDF = NdotL * visibility * (4.0f * VdotH / NdotH);
+							float const fresnel = powf(1.0f - VdotH, 5.0f);
+
+							scale += NdotLVisPDF * (1.0f - fresnel);
+							bias += NdotLVisPDF * fresnel;
+						}
+					}
+
+					// Charlie Distribution
+					{
+						float const sinTheta = sqrtf(powf(e2, (2.0f * roughness) / ((2.0f * roughness) + 1.0f)));
+						float const cosTheta = sqrtf(1.0f - sinTheta * sinTheta);
+
+						float const hx = sinTheta * cosf(phi);
+						float const hy = sinTheta * sinf(phi);
+						float const hz = cosTheta;
+
+						float const vdh = vx * hx + vy * hy + vz * hz;
+						float const lz = 2.0f * vdh * hz - vz;
+
+						float const NdotL = MAX(lz, 0.0f);
+						float const NdotH = MAX(hz, 0.0f);
+						float const VdotH = MAX(vdh, 0.0f);
+
+						if (NdotL > 0.0f)
+						{
+							float const velvetV = V_Neubelt(NdotV, NdotL);
+							float const rcp_pdf = 4.0f * VdotH / NdotH;
+							velvet += NdotL * velvetV * rcp_pdf;
+						}
 					}
 				}
 
-				// Charlie Distribution
-				{
-					float const sinTheta = sqrtf(powf(e2, (2.0f * roughness) / ((2.0f * roughness) + 1.0f)));
-					float const cosTheta = sqrtf(1.0f - sinTheta * sinTheta);
+				scale /= numSamples;
+				bias /= numSamples;
+				velvet /= numSamples * 2.0f * M_PI;
 
-					float const hx = sinTheta * cosf(phi);
-					float const hy = sinTheta * sinf(phi);
-					float const hz = cosTheta;
-
-					float const vdh = vx * hx + vy * hy + vz * hz;
-					float const lz = 2.0f * vdh * hz - vz;
-
-					float const NdotL = MAX(lz, 0.0f);
-					float const NdotH = MAX(hz, 0.0f);
-					float const VdotH = MAX(vdh, 0.0f);
-
-					if (NdotL > 0.0f)
-					{
-						float const velvetV = V_Neubelt(NdotV, NdotL);
-						float const rcp_pdf = 4.0f * VdotH / NdotH;
-						velvet += NdotL * velvetV * rcp_pdf;
-					}
-				}
+				data[y][x][0] = FloatToHalf(scale);
+				data[y][x][1] = FloatToHalf(bias);
+				data[y][x][2] = FloatToHalf(velvet);
 			}
-
-			scale /= numSamples;
-			bias /= numSamples;
-			velvet /= numSamples * 2.0f * M_PI;
-
-			data[y][x][0] = FloatToHalf(scale);
-			data[y][x][1] = FloatToHalf(bias);
-			data[y][x][2] = FloatToHalf(velvet);
 		}
+	};
+
+	if (!dataReady)
+	{
+		if (qjobs::Pool* pool = R_RenderJobPool())
+		{
+			pool->ParallelFor(LUT_HEIGHT, 4, [&](const int first, const int end) { makeRows(first, end); });
+		}
+		else
+		{
+			makeRows(0, LUT_HEIGHT);
+		}
+		dataReady = true;
 	}
 
+	byte* const pixels = static_cast<byte*>(Hunk_AllocateTempMemory(sizeof(data)));	// a copy: the upload may change it
+	memcpy(pixels, data, sizeof(data));
 	tr.envBrdfImage = R_CreateImage(
 		"*envBrdfLUT",
-		(byte*)data,
+		(byte*)pixels,
 		LUT_WIDTH,
 		LUT_HEIGHT,
 		IMGTYPE_COLORALPHA,
 		IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE,
 		GL_RGB16F);
+	Hunk_FreeTempMemory(pixels);
 }
 
 /*
