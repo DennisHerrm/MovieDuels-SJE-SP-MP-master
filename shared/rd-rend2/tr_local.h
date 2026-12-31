@@ -814,7 +814,7 @@ struct CameraBlock
 	matrix_t viewProjectionMatrix;
 	vec4_t viewInfo;
 	vec3_t viewOrigin;
-	float pad0;
+	float globalFogScale;
 	vec3_t viewForward;
 	float pad1;
 	vec3_t viewLeft;
@@ -3518,6 +3518,7 @@ LIGHTS
 */
 
 void R_DlightBmodel(bmodel_t* bmodel, trRefEntity_t* ent);
+void R_PshadowBmodel(const bmodel_t* bmodel);
 void R_SetupEntityLighting(const trRefdef_t* refdef, trRefEntity_t* ent);
 void R_TransformDlights(const int count, dlight_t* dl, const orientationr_t* ori);
 int R_LightForPoint(vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir);

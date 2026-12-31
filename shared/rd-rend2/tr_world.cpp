@@ -386,7 +386,7 @@ static void R_AddWorldSurface(msurface_t* surf, const trRefEntity_t* entity, int
 	if (pshadowBits) {
 		R_PshadowSurface(surf, pshadowBits);
 	}
-	else if (!(tr.viewParms.flags & VPF_DEPTHSHADOW))
+	else if (entityNum == REFENTITYNUM_WORLD && !(tr.viewParms.flags & VPF_DEPTHSHADOW))	// (a door or lift: R_PshadowBmodel has set them)
 	{
 		R_NoPshadowSurface(surf);
 	}
@@ -433,7 +433,10 @@ void R_AddBrushModelSurfaces(trRefEntity_t* ent, int entityNum)
 	}
 
 	if (!(tr.viewParms.flags & VPF_DEPTHSHADOW))
+	{
 		R_DlightBmodel(bmodel, ent);
+		R_PshadowBmodel(bmodel);
+	}
 
 	world_t* world = R_GetWorld(bmodel->worldIndex);
 	for (int i = 0; i < bmodel->numSurfaces; i++) {

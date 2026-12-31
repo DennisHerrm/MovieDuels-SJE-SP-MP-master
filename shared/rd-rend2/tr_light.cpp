@@ -111,6 +111,62 @@ void R_DlightBmodel(bmodel_t* bmodel, trRefEntity_t* ent)
 }
 
 /*
+=============
+R_PshadowBmodel
+
+(SomaZ f93a48c3) Which shadows of the figures may fall on this door, lift or platform
+=============
+*/
+void R_PshadowBmodel(const bmodel_t* bmodel)
+{
+	int mask = 0;
+
+	for (int i = 0; i < tr.refdef.num_pshadows; i++)
+	{
+		const pshadow_t* shadow = tr.refdef.pshadows + i;
+		vec3_t temp{}, local{};
+		int j = 0;
+
+		VectorSubtract(shadow->viewOrigin, tr.ori.origin, temp);
+		local[0] = DotProduct(temp, tr.ori.axis[0]);
+		local[1] = DotProduct(temp, tr.ori.axis[1]);
+		local[2] = DotProduct(temp, tr.ori.axis[2]);
+
+		// near enough to matter
+		for (j = 0; j < 3; j++)
+		{
+			if (local[j] - bmodel->bounds[1][j] > shadow->lightRadius || bmodel->bounds[0][j] - local[j] > shadow->lightRadius)
+			{
+				break;
+			}
+		}
+		if (j == 3)
+		{
+			mask |= 1 << i;
+		}
+	}
+
+	const world_t* world = R_GetWorld(bmodel->worldIndex);
+	for (int i = 0; i < bmodel->numSurfaces; i++)
+	{
+		const msurface_t* surf = world->surfaces + bmodel->firstSurface + i;
+
+		switch (*surf->data)
+		{
+		case SF_FACE:
+		case SF_GRID:
+		case SF_TRIANGLES:
+		case SF_VBO_MESH:
+			reinterpret_cast<srfBspSurface_t*>(surf->data)->pshadowBits = mask;
+			break;
+
+		default:
+			break;
+		}
+	}
+}
+
+/*
 =============================================================================
 
 LIGHT SAMPLING

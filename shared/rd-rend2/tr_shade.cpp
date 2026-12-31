@@ -949,6 +949,22 @@ static void DrawNormals(shaderCommands_t* input) {
 	//FIXME: implement this
 }
 
+/*
+================
+RB_DrawsGround
+
+The map itself or a part of it that moves (a door, a lift, a platform): the shadows of the figures fall on it (2026-12-31)
+================
+*/
+static bool RB_DrawsGround()
+{
+	if (backEnd.currentEntity == &tr.worldEntity)
+	{
+		return true;
+	}
+	return backEnd.currentEntity->e.reType == RT_MODEL && R_GetModelByHandle(backEnd.currentEntity->e.hModel)->type == MOD_BRUSH;
+}
+
 static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArraysProperties* vertexArrays) {
 	int		l = 0;
 	vec3_t	origin;
@@ -980,6 +996,25 @@ static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArr
 		VectorCopy(ps->lightOrigin, origin);
 		radius = ps->lightRadius;
 
+		vec3_t lightAxis[3];
+		VectorCopy(ps->lightViewAxis[0], lightAxis[0]);
+		VectorCopy(ps->lightViewAxis[1], lightAxis[1]);
+		VectorCopy(ps->lightViewAxis[2], lightAxis[2]);
+		if (backEnd.currentEntity != &tr.worldEntity)
+		{
+			// a door or lift: the shader works with its places as they are in the model, so the light goes there
+			const refEntity_t* ground = &backEnd.currentEntity->e;
+			vec3_t world;
+
+			VectorSubtract(origin, ground->origin, world);
+			VectorSet(origin, DotProduct(world, ground->axis[0]), DotProduct(world, ground->axis[1]), DotProduct(world, ground->axis[2]));
+			for (int k = 0; k < 3; k++)
+			{
+				VectorCopy(lightAxis[k], world);
+				VectorSet(lightAxis[k], DotProduct(world, ground->axis[0]), DotProduct(world, ground->axis[1]), DotProduct(world, ground->axis[2]));
+			}
+		}
+
 		sp = &tr.pshadowShader;
 
 		uniformDataWriter.Start(sp);
@@ -990,13 +1025,13 @@ static void ProjectPshadowVBOGLSL(const shaderCommands_t* input, const VertexArr
 		vector[3] = (float)l;
 		uniformDataWriter.SetUniformVec4(UNIFORM_LIGHTORIGIN, vector);
 
-		VectorScale(ps->lightViewAxis[0], 1.0f, vector);
+		VectorScale(lightAxis[0], 1.0f, vector);
 		uniformDataWriter.SetUniformVec3(UNIFORM_LIGHTFORWARD, vector);
 
-		VectorScale(ps->lightViewAxis[1], 1.0f / ps->viewRadius, vector);
+		VectorScale(lightAxis[1], 1.0f / ps->viewRadius, vector);
 		uniformDataWriter.SetUniformVec3(UNIFORM_LIGHTRIGHT, vector);
 
-		VectorScale(ps->lightViewAxis[2], 1.0f / ps->viewRadius, vector);
+		VectorScale(lightAxis[2], 1.0f / ps->viewRadius, vector);
 		uniformDataWriter.SetUniformVec3(UNIFORM_LIGHTUP, vector);
 
 		uniformDataWriter.SetUniformFloat(UNIFORM_LIGHTRADIUS, radius);
@@ -1069,7 +1104,7 @@ static int RB_LightallPshadows(const shaderCommands_t* input)
 	{
 		return 0;
 	}
-	if (backEnd.currentEntity == &tr.worldEntity
+	if (RB_DrawsGround()
 		&& (input->shader->sort > SS_SEE_THROUGH || input->shader->surfaceFlags & (SURF_NODLIGHT | SURF_SKY)))
 	{
 		return 0;
@@ -1097,7 +1132,7 @@ A figure: where it takes the light of the place it stands in
 static bool RB_StageTakesPshadows(const shaderStage_t* stage)
 {
 	const int lightType = stage->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK;
-	if (backEnd.currentEntity != &tr.worldEntity)
+	if (!RB_DrawsGround())
 	{
 		return lightType == LIGHTDEF_USE_LIGHT_VECTOR;
 	}
@@ -2415,9 +2450,9 @@ void RB_StageIteratorGeneric(void)
 			tess.shader->sort <= SS_OPAQUE &&
 			!(tess.shader->surfaceFlags & (SURF_NODLIGHT | SURF_SKY)) &&
 #ifndef REND2_RENDMD
-			backEnd.currentEntity == &tr.worldEntity &&
 			!RB_LightallPshadows(input) &&
 #endif /* REND2_RENDMD */
+			RB_DrawsGround() &&
 			tr.pshadowArrayImage)
 		{
 			ProjectPshadowVBOGLSL(input, &vertexArrays);

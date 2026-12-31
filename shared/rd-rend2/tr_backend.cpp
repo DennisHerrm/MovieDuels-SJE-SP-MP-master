@@ -2077,7 +2077,7 @@ static void RB_RenderDrawSurfList(drawSurf_t* drawSurfs, int numDrawSurfs)
 		if (r_volumetricFog->integer
 			&& !(backEnd.viewParms.flags & VPF_DEPTHSHADOW)
 			&& !(backEnd.refdef.rdflags & RDF_NOWORLDMODEL)
-			&& !(backEnd.viewParms.isSkyPortal)
+			&& (!tr.world->skyboxportal || backEnd.viewParms.isSkyPortal)	// a map with a sky portal has the fog behind everything in the portal
 			&& tr.world->globalFog
 			&& backEnd.framePostProcessed == qfalse
 			)
@@ -2973,6 +2973,12 @@ static void RB_UpdateCameraConstants(gpuFrame_t* frame)
 #endif /* REND2_RENDMD */
 		if (backEnd.viewParms.viewParmType == VPT_MAIN && frame->currentScene == 0)
 			memcpy(frame->viewProjectionMatrix, cameraBlock.viewProjectionMatrix, sizeof(matrix_t));
+
+		// TODO: Expose skyportal scale to mappers to match global fog?
+		if (backEnd.viewParms.isSkyPortal)
+			cameraBlock.globalFogScale = 2.f;
+		else
+			cameraBlock.globalFogScale = 1.f;
 
 		tr.cameraUboOffsets[tr.cachedViewParms[i].currentViewParm] = RB_AppendConstantsData(
 			frame, &cameraBlock, sizeof(cameraBlock));
